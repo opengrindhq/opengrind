@@ -1,11 +1,17 @@
 function nextGreaterElement(nums1, nums2) {
+    const answer = [];
     const nextGreater = new Map();
-    const waiting = [];
+    const waiting = []; // values still looking for a larger one, largest at the bottom
     for (const value of nums2) {
         while (waiting.length && waiting[waiting.length - 1] < value) {
-            nextGreater.set(waiting.pop(), value);
+            const smaller = waiting.pop();
+            nextGreater.set(smaller, value);
         }
         waiting.push(value);
     }
-    return nums1.map((value) => (nextGreater.has(value) ? nextGreater.get(value) : -1));
+    for (const asked of nums1) {
+        const found = nextGreater.has(asked) ? nextGreater.get(asked) : -1;
+        answer.push(found);
+    }
+    return answer;
 }

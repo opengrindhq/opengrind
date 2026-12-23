@@ -1,8 +1,13 @@
 def next_greater_element(nums1: list[int], nums2: list[int]) -> list[int]:
+    answer = []
     next_greater = {}
-    waiting = []  # values still looking for a bigger one, largest at the bottom
+    waiting = []  # values still looking for a larger one, largest at the bottom
     for value in nums2:
         while waiting and waiting[-1] < value:
-            next_greater[waiting.pop()] = value
+            smaller = waiting.pop()
+            next_greater[smaller] = value
         waiting.append(value)
-    return [next_greater.get(value, -1) for value in nums1]
+    for asked in nums1:
+        found = next_greater.get(asked, -1)
+        answer.append(found)
+    return answer
