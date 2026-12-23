@@ -435,12 +435,12 @@ public sealed partial class AppModel
     private void ChangeList(string id, Func<CatalogLists.List, CatalogLists.List> change) =>
         UpdateProgress(p => p with { MyLists = [.. p.MyLists.Select(l => l.Id == id ? change(l) : l)] });
 
-    /// One question into a list of yours, on the rules Bring in another list follows, so either way of adding gives the list the same shape.
+    /// One question into a list of yours, under the section Bring in another list would give it, and first there.
     public void AddToMyList(string listID, string question)
     {
         if (progress.MyLists.FirstOrDefault(l => l.Id == listID) is not { } list || list.AllItems.Any(i => i.Id == question)) return;
         var categoryOf = QuestionCategoryName();
-        ChangeList(listID, l => ListMaking.Adding([ListMaking.Question(question)], l, categoryOf));
+        ChangeList(listID, l => ListMaking.AddingQuestion(question, l, categoryOf));
     }
 
     public void RemoveFromMyList(string listID, string question) => ChangeList(listID, l => ListMaking.Removing(question, l));

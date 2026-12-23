@@ -16,7 +16,9 @@ private:
         if (left < 0) return -1;
         int right = height(node->right);
         if (right < 0) return -1;
-        if (abs(left - right) > 1) return -1;
-        return 1 + max(left, right);
+        int gap = abs(left - right);
+        if (gap > 1) return -1;
+        int taller = max(left, right);
+        return 1 + taller;
     }
 };
