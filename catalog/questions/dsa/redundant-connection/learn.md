@@ -26,7 +26,7 @@ A loop can't close until its last edge arrives. So the first edge whose two ends
 - **Checking only that both ends were seen before.** Ask whether the two ends must be linked, or only seen. Let them run `seen-trap`.
 - **Checking only for a direct edge between the ends.** Ask whether two nodes must be neighbours to be linked. Let them run `pentagon`.
 - **Testing edges from the top of the list.** Taking edges out one by one finds the loop's first edge that way. Let them run `triangle`.
-- **Joining the two ends, not their roots.** Setting the parent of one end to the other cuts that end away from its old group. Ask what happens to the rest of that group.
+- **Joining the two ends, not their roots.** Setting the parent of one end to the other cuts that end away from its old group. Ask what happens to the rest of that group. Let them run `chord-early`.
 
 ## Prerequisites
 
