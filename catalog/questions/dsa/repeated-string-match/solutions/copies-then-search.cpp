@@ -8,7 +8,8 @@ public:
         for (int k = copies; k <= copies + 1; k++) {
             string joined;
             for (int i = 0; i < k; i++) joined += a;
-            if (joined.find(b) != string::npos) return k;
+            size_t start = joined.find(b);
+            if (start != string::npos) return k;
         }
         return -1;
     }

@@ -1,8 +1,12 @@
-Given two strings, a and b, find the fewest copies of a that must be joined end to end so that b appears inside the joined string. A match may cross the join between two copies.
+You are given two strings, `a` and `b`. Join copies of `a` end to end, with nothing between them.
 
-Return that number of copies. If no number of copies makes b appear, return -1.
+Return the fewest copies of `a` needed so that `b` appears inside the joined string as one unbroken run. `b` may start in one copy and end in another.
+
+If no number of copies works, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= a.length, b.length <= 10^4`
-- `a` and `b` hold only lowercase English letters.
+- `a` and `b` hold lowercase English letters, and may also hold spaces.
