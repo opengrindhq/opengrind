@@ -1,10 +1,13 @@
-The list `prices` holds the price of one share on each day, in order.
+You are given a list `prices`, where `prices[i]` is the price of a stock on day `i`. Days are numbered from 0.
 
-On any day you may buy one share, sell the share you are holding, or do nothing. You may hold at most one share at a time, and you may trade as often as you like. Buying and selling on the same day is allowed.
+On any day you may buy a share, sell the share you hold, or do both. You can hold at most one share at a time, and you can trade as many times as you like.
 
-Return the largest total profit you can make. Only shares that have been sold count toward profit.
+<figure data-figure="question"></figure>
+
+Return the largest total profit you can make. A share you never sell earns nothing, but you have still paid for it. If no trade makes money, return `0`.
 
 ## Constraints
 
 - `1 <= prices.length <= 3 * 10^4`
 - `0 <= prices[i] <= 10^4`
+- Every price is a whole number, and prices can repeat.

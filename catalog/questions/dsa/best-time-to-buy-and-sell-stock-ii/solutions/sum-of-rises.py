@@ -1,3 +1,9 @@
 def max_profit(prices: list[int]) -> int:
-    # A trade over several rising days earns the same as its day-to-day gains, so take every gain.
-    return sum(max(0, b - a) for a, b in zip(prices, prices[1:]))
+    total = 0
+    for day in range(1, len(prices)):
+        yesterday = prices[day - 1]
+        today = prices[day]
+        change = today - yesterday
+        if change > 0:  # hold a share that night only when the price rises
+            total += change
+    return total
