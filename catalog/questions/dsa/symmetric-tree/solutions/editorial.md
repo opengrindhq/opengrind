@@ -1,6 +1,6 @@
 ## Build a mirror copy
 
-Matching values are not enough. A tree can read the same from both ends on every level and still not be symmetric, because a child can be missing on one side only.
+Matching values are not enough. A tree can read the same from both ends on every level and still not be symmetric, because the missing children can fall in places that don't mirror each other.
 
 The picture below runs that tempting idea on the test `same-side-children`, `[1, 2, 2, 3, null, 3, null]`. It reads each level's values and checks that they are the same backwards. Watch the bottom level, where the code drops the empty places.
 
