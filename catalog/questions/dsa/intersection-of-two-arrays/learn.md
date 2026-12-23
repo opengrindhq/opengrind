@@ -1,25 +1,30 @@
 ## Pattern
 
-Membership checks: remember one list in a structure that answers "is it here?" fast, then test the other list against it.
+Membership lookup: put one list in a set, then ask the set about each value of the other list.
 
 ## Key insight
 
-Checking whether a value is in a plain list takes a full scan. Checking it in a set takes about one step. Build the set once from one list, and the work drops from every pair of values to a single pass.
+Finding out whether a list holds a value can take a scan of the whole list. A set answers the same question in about one step. Build it once from `nums1`, and one pass over `nums2` finds every shared value.
 
 ## Questions that lead there
 
-1. For one value from the first list, how many comparisons does a scan of the second list take?
-2. How many values are there in each list? Is that many scans fast enough?
-3. What could you build once that makes each membership check cheap?
-4. Which list should go into that structure, and which one should you walk?
-5. A shared value can appear many times. How do you make sure it is listed once?
+1. Show `question`. Which values belong in the answer, and how many times is each listed?
+2. How would you check whether `nums2` holds the 4, with no cleverness at all?
+3. Show `scan-each`, then step through it. Why is the second 4 skipped?
+4. In the last row, how many comparisons did it take to learn that 6 isn't there?
+5. With 1,000 numbers in each list, how many comparisons could that be?
+6. What could you build once from `nums1` that says at once whether it holds a value?
+7. Show `lookup`, then step through it. When the set says no to 5, which cells does that settle?
+8. The set says yes to 9, but not which row matched. Why is that enough?
+9. The second 9 is in the set too. What keeps it from being listed twice?
 
 ## Traps
 
-- **Repeats in the answer.** Ask what the answer should look like when a shared value appears twice in the first list. Let them run `repeat-trap`.
-- **Range ends.** Ask how many slots a table needs for values from 0 to 1000. Let them run `value-limits`.
+- **Repeats in the answer.** Ask: "If a shared value appears twice in the first list, how many times is it in the answer?" Let them run `repeat-trap`.
+- **A table one slot short.** An array with a slot for each possible value also works here. Ask: "How many different values are there from 0 to 1000?" Let them run `value-limits`.
+- **Stopping at the first shared value.** Ask: "Could there be more than one?" Let them run `several-common`.
 
 ## Prerequisites
 
 - Lists, and a single pass over one.
-- What a set is, and that checking membership in one is quick.
+- What a set is: it keeps one copy of each value, and checking whether it holds one is quick.

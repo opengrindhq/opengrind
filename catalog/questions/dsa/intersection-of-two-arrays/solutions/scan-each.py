@@ -1,6 +1,10 @@
 def intersection(nums1: list[int], nums2: list[int]) -> list[int]:
-    result = []
+    result: list[int] = []
     for x in nums1:
-        if x not in result and any(y == x for y in nums2):
-            result.append(x)
+        if x in result:
+            continue  # an earlier copy of x is already in the answer
+        for y in nums2:
+            if y == x:
+                result.append(x)
+                break
     return result
