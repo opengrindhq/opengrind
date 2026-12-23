@@ -7,4 +7,5 @@ def pivot_array(nums: list[int], pivot: int) -> list[int]:
             equal.append(x)
         else:
             larger.append(x)
-    return smaller + equal + larger
+    result = smaller + equal + larger
+    return result

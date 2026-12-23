@@ -3,11 +3,12 @@ def pivot_array(nums: list[int], pivot: int) -> list[int]:
     nums = list(nums)
     low, mid, high = 0, 0, len(nums) - 1
     while mid <= high:
-        if nums[mid] < pivot:
+        value = nums[mid]
+        if value < pivot:
             nums[low], nums[mid] = nums[mid], nums[low]
             low += 1
             mid += 1
-        elif nums[mid] > pivot:
+        elif value > pivot:
             nums[mid], nums[high] = nums[high], nums[mid]
             high -= 1
         else:

@@ -12,13 +12,13 @@ class Solution {
                 larger.add(x);
             }
         }
-        int[] out = new int[nums.length];
+        int[] result = new int[nums.length];
         int k = 0;
         for (List<Integer> group : List.of(smaller, equal, larger)) {
             for (int x : group) {
-                out[k++] = x;
+                result[k++] = x;
             }
         }
-        return out;
+        return result;
     }
 }
