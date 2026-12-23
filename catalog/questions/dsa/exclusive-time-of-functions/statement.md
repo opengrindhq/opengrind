@@ -1,18 +1,24 @@
-A single-threaded CPU runs a program made of `n` functions, numbered `0` to `n - 1`. A function can call another function, and it can call itself.
+A program has `n` functions, numbered `0` to `n - 1`, and runs on a CPU that does one thing at a time. A function can call another function, or itself. While the call it made runs, the caller waits.
 
-The CPU keeps the running calls in order. When a function starts, it goes on top. When it ends, it comes off. The function on top is the one running at that moment, and the others below it are waiting for their calls to finish.
+You are given `logs`, the starts and ends of all calls in the order they happened. Each log is a string `"id:start:time"` or `"id:end:time"`:
 
-Each event is written as a log `"id:start:time"` or `"id:end:time"`. A start log means the function began at the start of that time unit. An end log means it finished at the end of that time unit. So `"0:start:3"` followed by `"0:end:3"` runs for one time unit, and `"0:start:0"` followed by `"0:end:2"` runs for three.
+- A start log means the function began at the beginning of that unit of time.
+- An end log means it finished at the end of that unit of time.
 
-A function's exclusive time is the total time it spends on top, not counting the time spent in calls it makes.
+So `"0:start:3"` followed by `"0:end:3"` is one unit, and `"0:start:0"` followed by `"0:end:2"` is three.
 
-Return an array where entry `i` is the exclusive time of function `i`.
+A function's exclusive time is the total time it runs itself, over all its calls. Time spent waiting for a call it made doesn't count, even when it called itself: that time belongs to the inner call.
+
+Return an array where entry `i` is the exclusive time of function `i`. A function that never runs has `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 100`
 - `1 <= logs.length <= 500`
-- Each log has the form `"id:start:time"` or `"id:end:time"`, with `0 <= id < n` and `0 <= time <= 10^9`.
-- The logs are in the order they happened, and their times never go down.
+- `0 <= id < n` and `0 <= time <= 10^9`
+- Times never go down from one log to the next.
 - No two start logs share a time, and no two end logs share a time. A start log never comes right after an end log with the same time.
-- Every start log has a matching end log later on, in the usual nested order.
+- Every start log has a matching end log later on, and a call ends only after every call it made has ended.
+- There can be time when no function is running.

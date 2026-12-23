@@ -15,12 +15,18 @@ public:
             long long t = stoll(log.substr(second + 1));
             bool isStart = log.compare(first + 1, 5, "start") == 0;
             if (isStart) {
-                if (!running.empty()) times[running.back()] += t - free;
+                if (!running.empty()) {
+                    int owner = running.back();
+                    long long charged = t - free;
+                    times[owner] += charged;
+                }
                 running.push_back(fid);
                 free = t;
             } else {
-                times[running.back()] += t - free + 1;
+                int owner = running.back();
                 running.pop_back();
+                long long charged = t - free + 1;
+                times[owner] += charged;
                 free = t + 1;
             }
         }

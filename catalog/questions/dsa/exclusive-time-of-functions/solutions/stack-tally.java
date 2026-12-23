@@ -9,11 +9,17 @@ class Solution {
             int fid = Integer.parseInt(parts[0]);
             long t = Long.parseLong(parts[2]);
             if (parts[1].equals("start")) {
-                if (top > 0) times[running[top - 1]] += t - free;
+                if (top > 0) {
+                    int owner = running[top - 1];
+                    long charged = t - free;
+                    times[owner] += charged;
+                }
                 running[top++] = fid;
                 free = t;
             } else {
-                times[running[--top]] += t - free + 1;
+                int owner = running[--top];
+                long charged = t - free + 1;
+                times[owner] += charged;
                 free = t + 1;
             }
         }

@@ -7,10 +7,12 @@ def exclusive_time(n: int, logs: list[str]) -> list[int]:
         fid, t = int(fid), int(t)
         if kind == "start":
             if running:
-                times[running[-1]] += t - free
+                owner, charged = running[-1], t - free
+                times[owner] += charged
             running.append(fid)
             free = t
         else:
-            times[running.pop()] += t - free + 1
+            owner, charged = running.pop(), t - free + 1
+            times[owner] += charged
             free = t + 1
     return times
