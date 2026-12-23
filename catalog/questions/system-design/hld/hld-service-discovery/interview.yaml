@@ -1,0 +1,227 @@
+# The interviewer's notes for Service Discovery, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our backend is split into hundreds of services that call each other, and each runs on many machines.
+  Instances come and go all day. Design the system that tells one service where another is running right now.
+clarifications:
+- ask: How many services and instances are there?
+  answer: '{{services}} with {{instances}}, in one region of three zones.'
+  shows: question
+- ask: How much do they call each other?
+  answer: '{{calls}} at peak. The busiest service, accounts, takes {{accounts_calls}} of those, and a call to it
+    takes about {{call_ms}}.'
+- ask: How often do instances come and go?
+  answer: All day. An instance lives about {{life_h}}. accounts has {{accounts_instances}}, and a rollout replaces
+    all of them in {{rollout_min}}.
+- ask: How soon must a dead instance be off the list?
+  answer: Within about half a minute, on a normal day. But a new call shouldn't fail because of it, even before that.
+- ask: How soon should a new instance get calls?
+  answer: Within about {{hear_s}} of being able to work, and never before.
+- ask: If callers can't reach the registry, what matters more, a fresh list or calls that keep working?
+  answer: Calls that keep working. A list that's a little old is fine.
+- ask: Can every service use a library we provide?
+  answer: Nearly all. A few old ones need another way in.
+- ask: Do we handle requests from outside the company?
+  answer: No. Only calls between our own services.
+- ask: How long does a service take to start?
+  answer: It varies. accounts needs about {{warmup_s}} to load its data.
+- ask: How much can one machine do?
+  answer: Say one machine answers {{registry_reads}}, and its network card sends {{card_rate}}. An instance's
+    row is about {{row_bytes}}.
+path:
+- phase: What we're building
+  minutes: 6
+  steps: []
+- phase: A first design
+  minutes: 12
+  steps:
+  - one-registry
+  - every-call
+  - sooner
+- phase: When an instance is not what the list says
+  minutes: 14
+  steps:
+  - crash
+  - ready
+  - failed-call
+  - planned-stop
+- phase: When the news or the registry fails
+  minutes: 13
+  steps:
+  - big-rollout
+  - registry-dies
+  - silent-zone
+probes:
+- step: every-call
+  first: Walk me through one call from orders to accounts. What happens before it leaves the machine?
+  push:
+  - Your registry stops answering for a minute. What does that call do?
+  - And if orders restarts during that minute?
+  good: Picks an address from a copy inside the caller, with no network trip, because {{calls}} is ten times what
+    one registry machine answers and the answer hardly changes. Keeps the copy on disk too, so calls and restarts
+    survive a registry that is down.
+- step: sooner
+  first: Fifty new instances of accounts have just come up. When does the first caller know, and the last?
+  push:
+  - What does each caller cost you while nothing is changing?
+  good: Holds a connection open from each caller and sends changes as they happen, or asks on a short timer and
+    names the cost. Says how late the last caller is, about {{hear_s}} for 99 in 100, and checks that one registry
+    machine can hold {{instances}} connections. Sends the fifty as one change, not fifty lists.
+- step: crash
+  first: An accounts machine loses power. Tell me everything that happens to its row.
+  push:
+  - How long can it stay listed, at best and at worst?
+  - What would you lose by making that time shorter?
+  good: 'The row lasts only while it is renewed: {{lease_s}}, renewed every {{renew_s}}. It goes {{removal_min_s}}
+    to {{lease_s}} after the crash. Three renewals fit, so one lost message does no harm. A shorter time removes
+    healthy instances that paused.'
+- step: ready
+  first: A new instance answers on its port, and every call to it fails for the first {{warmup_s}}. What went wrong?
+  push:
+  - What exactly would you test, and what would you leave out?
+  good: The instance tests itself and registers only once it can answer a request. The test leaves out shared things
+    such as the database, or one slow database takes every instance off the list at once.
+- step: failed-call
+  first: That machine without power is still listed. What do its callers see?
+  push:
+  - The caller already had a connection open to it. Does your answer change?
+  - One orders instance has a broken network card, and every call it makes fails. What changes for everyone else?
+  good: Waits about {{connect_ms}} to connect, then tries another instance, since nothing was sent. Pings an idle
+    open connection first, and knows that costs nearly every accounts call a short trip. Repeats a call that was sent only if that is safe. Avoids the bad instance for a while
+    in its own copy only, up to half the list, so one broken caller changes nothing for others.
+- step: planned-stop
+  first: A deploy stops an instance with {{in_progress}} in progress. What does it do, in order?
+  push:
+  - A caller that hasn't heard sends it one more call. What happens to that call?
+  good: Says it is leaving, keeps answering for about {{drain_s}}, then refuses new calls in a way that says they
+    didn't run, finishes what it has with a limit of about {{drain_max_s}}, removes its row and exits.
+- step: big-rollout
+  first: accounts replaces all {{accounts_instances}} in {{rollout_min}}. How many bytes leave your registry each
+    second?
+  push:
+  - How does a caller know its copy is wrong?
+  - A caller's connection has been dead for ten minutes, and nothing told it. How does it find out?
+  good: Works out that whole lists are about {{full_push}} against a card's {{card_rate}}, and sends changed rows,
+    about {{change_push}}. Numbers the changes, asks for everything since the last number after a gap, and sends
+    the latest number every few seconds so a quiet connection is known to be dead.
+- step: registry-dies
+  first: The machine that holds the list dies halfway through that deploy. What still works, and what stops?
+  push:
+  - A new machine takes over. What does it know about who is alive?
+  - Why be strict at all? Wouldn't you rather always accept a registration?
+  good: Calls go on from copies, and registering stops. Five machines in three zones agree on one log, and a change
+    counts once three have it. The new leader starts everyone's time from full. Strict is affordable because callers
+    keep copies. Always accepting is a fair choice too, if they give up one order of changes and say so.
+- step: silent-zone
+  first: At one moment, a third of all instances stop talking to the registry. What does it do in the next minute?
+  push:
+  - How does it tell that from a few crashes?
+  - What does your answer cost if you're wrong?
+  good: Suspects the link, since crashes come one at a time. Above a line such as {{pause_line}} of a zone, it stops
+    removing, marks the rows and pages a person. Callers find out which ones answer. Knows that a real death then
+    stays listed, and that callers step around it.
+- step: zone-gone
+  first: This time the zone really lost power. Walk me through the first minute for one caller.
+  good: The rows stay, and one pick in three is dead. All three picks are dead for {{three_dead}} of calls at first.
+    Marks arrive row by row, from about {{marks_at_s}} to {{all_marked_s}}. Second tries avoid marked rows, so failures
+    fade out by then, and after a few failures the caller skips the zone's marked rows. The other zones have room for
+    the load. A person removes the zone.
+- step: old-process
+  first: A process freezes for a minute, is replaced, then wakes up and shuts down cleanly. What happens to the
+    replacement's row?
+  good: Nothing. Every renewal and removal carries the id given at registration, so the old process's removal is
+    refused.
+- step: cut-off-leader
+  first: The machine in charge froze for forty seconds and has just woken up. What must it do before it removes
+    anyone?
+  good: Notice the gap in its own clock and start everyone's time from full, since it heard nobody while frozen.
+    A removal also needs three of the five machines, so if it was replaced, its removals are refused.
+- step: errors
+  first: A broken version passes its own test and fails real calls. Who notices, and how?
+  good: One caller meets the same instance about once every {{meet_again_s}}, so it can't tell. Callers send counts,
+    and the registry marks an instance when many agree, up to a limit. A deploy starts small and stops on bad counts.
+- step: other-callers
+  first: A few old services can't use your library, and next year we open a second region. What changes?
+  good: A small DNS server or a helper process beside the old service reads the same lists. Each region keeps its
+    own registry, with a read-only copy of the other's lists for services that choose to call across.
+wrong_roads:
+- says: Look the address up in the registry before every call
+  exposes: That's {{calls}} against the {{registry_reads}} one machine answers, and calls stop when the registry
+    does.
+  shows: lookup-load
+- says: Each instance removes itself when it stops, so the list stays right
+  exposes: A machine that loses power runs no code, so its row stays for ever.
+- says: A caller that can't reach an instance removes it from the registry
+  exposes: One caller with a bad network card empties the lists for everyone.
+- says: Send every caller the whole list on each change
+  exposes: Fine while changes are rare. In a rollout of accounts it's {{full_push}}, more than a network card sends.
+  shows: rollout-bytes
+- says: Send only the changed rows
+  exposes: A caller that missed one stays wrong and doesn't know it. It needs a number on each change.
+- says: Remove every instance that goes silent, however many there are
+  exposes: One broken link to a zone removes a third of every list, though all of those instances work.
+levels:
+  mid: Designs a registry whose rows last only while they're renewed, with a copy in each caller. Says how long
+    a crash stays listed, and that calls go on when the registry is down.
+  senior: Without being told, asks what happens to calls until a crash is removed, and says which calls are safe
+    to repeat. Explains how a caller knows it missed a change, and stops an instance without losing calls. Sizes
+    a rollout before choosing what to send.
+  staff: Doubts the registry's own hearing, and separates one crash from a silent zone. Has a new leader start every
+    lease from full. Says why the registry can be strict when callers keep copies, refuses messages from a replaced
+    process, and names what they would measure.
+rubric:
+- dimension: requirements
+  strong: Asks how many instances there are, how often they change, how fast a dead one must go, and what matters
+    when the registry can't be reached.
+  weak: Starts drawing a table of addresses, and never asks what happens when the list is wrong.
+  level:
+    mid: Asks about size and how often instances change.
+    senior: Asks how soon a dead instance must go, and whether calls may fail before then.
+    staff: Also settles stale against unavailable before designing, and uses the answer to justify the design.
+- dimension: estimation
+  strong: Compares lookups on every call with one machine, and a rollout's bytes with one network card. Notes that
+    the whole list is only {{registry_bytes}}.
+  weak: Splits the list over many machines without checking its size.
+  level:
+    mid: Sees that a lookup on every call is too many.
+    senior: Works out what a rollout of the busiest service sends to everyone.
+    staff: Also sizes a crash in lost calls, and a lost zone in extra load on the rest.
+- dimension: architecture
+  strong: A registry of a few machines that agree, a library with a copy in each caller, changes sent as they happen,
+    and rows that run out unless renewed.
+  weak: The registry sits on the path of every call.
+  level:
+    mid: Reaches a registry and a copy in each caller, with rows that run out.
+    senior: Adds changes sent as they happen, numbered, and callers that step around failures.
+    staff: Ties each part to one moment when the list is wrong, and leaves out what isn't needed.
+- dimension: deepDive
+  strong: Walks through a crash second by second, for the caller and for the registry. Knows which calls may be
+    repeated, and what a caller does after a gap.
+  weak: Says "the caller retries" or "health checks handle it", and stops there.
+  level:
+    mid: Explains when a crashed instance's row goes, once asked.
+    senior: Handles the open connection to a dead machine, and the order of a planned stop.
+    staff: Handles the silent zone, the new leader and the process that wakes up late.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a library in every service, a slower removal for fewer false ones, a dead
+    instance left listed while a zone is in doubt.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of an old copy.
+    senior: Weighs a short time limit against removing healthy instances.
+    staff: Compares a strict registry with one that always accepts, and says when they'd choose the other.
+- dimension: communication
+  strong: Starts from one plain list, and names what goes wrong before each fix.
+  weak: Lists products and features, with no order.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, one failure at a time.
+    staff: Keeps time, and steers to the hardest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one caller sees at that moment. The good answers
+  are for judging, not for saying. Most candidates stop at a list with a time limit on each row. Push on the calls
+  made between the crash and the removal, then on the connection that was already open. It is fine if they send changes
+  at once from the start; ask what that saves. Two designs both work, so don''t fail either: machines that agree on
+  one order, or machines that each accept writes and swap them. With the second, ask how a caller spots a missed
+  change. A load balancer in front of each service also works at a cost; ask about the extra hop, and who tells the
+  balancer. Shortening the time limit and trusting a single caller''s report both fail, for the reasons in the wrong
+  roads. Keep three minutes for the silent zone, which separates senior from staff. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower.'
