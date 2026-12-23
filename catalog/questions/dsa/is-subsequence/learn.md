@@ -22,9 +22,9 @@ Take each letter of `s` at its first chance in `t`. A later copy leaves fewer le
 
 - **Counting letters.** Ask: "Does the order of the letters in t matter?" Let them run `reversed-order`.
 - **Matching place by place.** Ask what happens when there are letters in between. Let them run `gapped-match`.
-- **Moving in s on every letter of t.** Ask what i stands for when the letters differ. Let them run `gapped-match`.
+- **Moving in s on every letter of t.** Ask what i stands for when the letters differ. Let them run `reversed-order`.
 - **Saying yes when t ends first.** Ask what i must be at the end. Let them run `repeats-short`.
-- **Reading past the end of s.** Ask which letter is needed once all of s is found. Let them run `empty-s-long-t`.
+- **Reading past the end of s.** Ask which letter is needed once all of s is found. Let them run `empty-s-long-t` in Python or Java, which stop with an error there.
 
 ## Prerequisites
 
