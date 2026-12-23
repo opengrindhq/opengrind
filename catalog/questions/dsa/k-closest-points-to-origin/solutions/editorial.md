@@ -43,7 +43,7 @@ A new point above the band goes in and comes straight back out, as (4, 3) does.
 
 A point leaves only when `k` points at least as near are still held. If one of those leaves later, a point at least as near takes its place. So the point that left is never needed again. After the last point, the heap holds the `k` nearest.
 
-One trap is dropping the wrong point. Say we replace the last point kept, not the farthest. On `points = [[5, 0], [1, 0], [2, 0]]` with `k = 2`, the last one kept is (1, 0). The new point (2, 0) is no nearer than that, so it is skipped and (5, 0) stays. The answer is (1, 0) and (2, 0).
+One trap is dropping the wrong point. Say we replace the last point kept, not the farthest. On `points = [[5, 0], [1, 0], [2, 0]]` with `k = 2`, the last one kept is (1, 0). The new point (2, 0) is no nearer than that, so it is skipped. That keeps (5, 0) and (1, 0). The right answer is (1, 0) and (2, 0).
 
 Another is adding `|x| + |y|` in place of the squares. That measures a walk along a grid, not a straight line. On `points = [[3, 0], [2, 2]]` with `k = 1`, it gives 3 and 4, so it returns (3, 0). The squared distances are 9 and 8, and the answer is (2, 2).
 
