@@ -1,9 +1,13 @@
-A community health program keeps one row per enrollee in `enrollees`. `diagnosis_codes` holds the codes that the intake nurse wrote for that enrollee. Codes are separated by single spaces, for example `HYP2 DIAB1`. The value is NULL when the intake form was left blank. It is an empty string when the form was filled in but no code was written.
+The table `enrollees` has one row for each person in a health program. `enrollee_id` is different on every row.
 
-A code is one word between two spaces, or between the start or end of the text and a space. Codes are compared exactly as written, so `diab1` is not the same code as `DIAB1`.
+`diagnosis_codes` holds all of a person's codes in one text, with a single space between codes, as in `HYP2 DIAB1`. It is `NULL` when the form was left blank, and an empty text when no code was written. The same code can appear twice.
 
-Return the id of every enrollee who has at least one code that starts with `DIAB1`. A code such as `DIAB10` starts with `DIAB1`, so it counts. A code that has other letters in front of `DIAB1`, such as `XDIAB1`, does not count. An enrollee with no codes is left out.
+Return the id of every enrollee who has at least one code that starts with `DIAB1`.
+
+- The code can be anywhere in the list.
+- `DIAB10` starts with `DIAB1`, so it counts. `XDIAB1` does not.
+- Capitals matter: `diab1` does not count.
 
 ## Output
 
-One column, `enrollee_id`. One row for each matching enrollee, with no repeats, ordered by `enrollee_id` from smallest to largest.
+One column, `enrollee_id`, with one row for each enrollee who matches. Sort by `enrollee_id`, smallest first.

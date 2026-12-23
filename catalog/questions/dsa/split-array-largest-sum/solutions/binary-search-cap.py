@@ -9,11 +9,13 @@ def split_array(nums: list[int], k: int) -> int:
                 current += x
         return parts
 
-    lo, hi = max(nums), sum(nums)
+    total = sum(nums)
+    lo, hi = max(nums), total
     while lo < hi:
         mid = (lo + hi) // 2
-        if parts_needed(mid) <= k:
-            hi = mid
+        parts = parts_needed(mid)
+        if parts <= k:
+            hi = mid  # mid works, so every larger cap does too; mid may still be the smallest
         else:
-            lo = mid + 1
+            lo = mid + 1  # mid fails, so every smaller cap does too
     return lo

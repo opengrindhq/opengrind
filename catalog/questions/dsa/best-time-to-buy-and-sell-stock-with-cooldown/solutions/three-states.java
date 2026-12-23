@@ -6,7 +6,8 @@ class Solution {
         for (int i = 1; i < prices.length; i++) {
             int previousSold = sold;
             sold = holding + prices[i];
-            holding = Math.max(holding, rest - prices[i]);
+            int buy = rest - prices[i];
+            holding = Math.max(holding, buy);
             rest = Math.max(rest, previousSold);
         }
         return Math.max(sold, rest);

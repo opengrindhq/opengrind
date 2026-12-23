@@ -11,11 +11,14 @@ class Solution {
             stack.push(city);
             while (!stack.isEmpty()) {
                 int current = stack.pop();
+                // Cities linked to this one that nobody marked yet are in the same province.
+                List<Integer> found = new ArrayList<>();
                 for (int nxt = 0; nxt < n; nxt++) {
-                    if (isConnected[current][nxt] == 1 && !seen[nxt]) {
-                        seen[nxt] = true;
-                        stack.push(nxt);
-                    }
+                    if (isConnected[current][nxt] == 1 && !seen[nxt]) found.add(nxt);
+                }
+                for (int nxt : found) {
+                    seen[nxt] = true;
+                    stack.push(nxt);
                 }
             }
         }
