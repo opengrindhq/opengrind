@@ -2,13 +2,14 @@ class Solution {
     private Map<Integer, Integer> nextFree = new HashMap<>();  // a taken day points to the day to try next
 
     public int maxEvents(int[][] events) {
-        int[][] sorted = events.clone();
-        Arrays.sort(sorted, (a, b) -> Integer.compare(a[1], b[1]));
+        int[][] byEnd = events.clone();
+        Arrays.sort(byEnd, (a, b) -> Integer.compare(a[1], b[1]));
         nextFree = new HashMap<>();
         int attended = 0;
-        for (int[] event : sorted) {
-            int day = firstFree(event[0]);
-            if (day <= event[1]) {
+        for (int[] event : byEnd) {
+            int start = event[0], end = event[1];
+            int day = firstFree(start);
+            if (day <= end) {
                 nextFree.put(day, day + 1);
                 attended++;
             }
