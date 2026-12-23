@@ -1,15 +1,19 @@
-A school runs a noticeboard where students post notes. Each note has a `post_id`. Students can flag a note, and moderators can remove it.
+Students flag notes on a school noticeboard, and moderators remove some of them.
 
-Each row of `board_flags` is one flag. `post_id` is the note flagged, `flagged_on` is the day of the flag as text such as '2026-02-02', and `reason` is the reason given, such as 'spam' or 'abuse'. The same note can be flagged many times, on the same day or on different days.
+Each row of `board_flags` is one flag: `post_id` is the note, `flagged_on` is the day of the flag, and `reason` is the reason given, such as 'spam' or 'abuse'. A note can be flagged many times, even on the same day.
 
-Each row of `board_takedowns` is one removal. `post_id` is the note removed, and `taken_down_on` is the day it was removed. A note can be removed more than once. A removal can also be for a note that was never flagged. No column is ever NULL.
+Each row of `board_takedowns` is one removal: `post_id` is the note, and `taken_down_on` is the day it was removed. A note can be removed more than once, and a removed note may never have been flagged.
 
-Only flags whose `reason` is 'spam' count. Take the days that have at least one spam flag. Each such day takes part in the result. For a day, look at the distinct notes flagged as spam on that day, so a note flagged twice that day counts once. A note counts as removed for that day when it has a takedown dated on that same day or on any later day. A takedown dated before the flag does not count. The share for the day is the number of its distinct spam-flagged notes that were removed, divided by the number of its distinct spam-flagged notes, times 100. Keep each share unrounded.
+Days are text such as '2026-02-02'. No column is ever NULL. Either table can be empty.
 
-Days with no spam flags do not take part, not even as 0. Then average the daily shares over all days that take part, so each day counts equally.
+Only flags whose `reason` is 'spam' count. For each day with at least one spam flag, find the share of notes removed:
 
-Return one row with the average, rounded to two decimal places. If no day takes part, return one row holding NULL.
+- Count each note flagged as spam that day once, however many spam flags it has that day.
+- A note counts as removed if it has a removal on that day or on any later day. An earlier removal does not count.
+- The share is the number of removed notes divided by the number of flagged notes, times 100. Do not round it.
+
+Return the average of these daily shares, rounded to two decimal places. Every day with a spam flag counts equally, and a day with none is left out. If no day has a spam flag, return NULL.
 
 ## Output
 
-One column, `avg_removed_pct`, with one row holding the average. There is only one row, so the rows can come in any order.
+One row with one column, `avg_removed_pct`.

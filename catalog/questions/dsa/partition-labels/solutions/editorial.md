@@ -1,22 +1,44 @@
 ## Grow each piece until it closes
 
-Start a piece at the first letter that is not yet placed. Every copy of each letter in the piece must sit inside it, so for each letter inside, look up its last copy in the whole string and stretch the piece to reach it. Keep going over the letters until the piece stops growing. Then cut, and start the next piece after it.
+A cut looks fine until a letter you already passed turns up again. You can't tell from the letters behind you. You have to know what is still ahead.
 
-This is correct, because a piece is only cut once every letter inside it has all its copies inside it. The cost is that each letter lookup scans the string. The piece can grow by up to `n` positions, and each position costs a scan of up to `n`. For 500 letters that is about 250,000 steps. That is fast enough at this size, so it is a fair answer. But the time is O(n²), and the space is O(1).
+The direct way is to ask, for one piece at a time. Start a piece at the first letter left. Search the string for that letter's last copy, and stretch the piece to reach it. The stretch takes in new letters, so do the same for each of them. When every letter in the piece has been checked, cut, and start the next piece after it.
+
+The picture below walks `abacdcd`. The grid under the string has a row for each search. It tints every position the search read, from the right end back to the last copy.
+
+<figure data-figure="grow"></figure>
+
+This is correct. The piece stretches only when it must, and it is cut only when all its letters are inside.
+
+The cost is in the grid. Each of the `n` letters starts its own search, and one search can read up to `n` positions. That is O(n²) time: up to 250,000 reads for 500 letters. It keeps only a few numbers besides the answer, so the space is O(1).
 
 ## Last position of each letter, one sweep
 
-Record where each letter last appears. Then walk from the left. Keep a reach: the furthest last position of any letter passed so far. A piece can end only where the walk has reached its reach, because every letter before that point has all its copies before it.
+The searches keep asking the same question: where is the last copy of this letter? The answer never changes, so work it out once for every letter.
 
-Take `xyzxyzw`. The last positions are x at 3, y at 4, z at 5, and w at 6. The walk goes:
+The picture below shows why the last copy is all we need. Each letter ties together the stretch from its first copy to its last.
 
-- Position 0, x: reach is 3.
-- Position 1, y: reach is 4.
-- Position 2, z: reach is 5.
-- Positions 3 and 4, x and y: reach stays 5.
-- Position 5, z: the walk meets its reach, so cut. The piece has length 6.
-- Position 6, w: reach is 6, so cut. The piece has length 1.
+<figure data-figure="spans"></figure>
 
-The answer is `[6, 1]`.
+A piece can end at a position only when no letter up to there has a copy further right.
 
-The time is O(n), one pass for the last positions and one for the walk. The space is one slot per letter.
+So walk the string once to record each letter's last position. Then walk it again and keep `reach`, the furthest last position of any letter passed. When the walk stands on `reach`, cut there. Taking the best step at each point and never going back is called a greedy method.
+
+The picture below runs this on the same string. Watch position 1: `b` never comes back, but the piece is still open, because `a` does. Then watch position 4, where `d` pushes `reach` past the last `c`.
+
+<figure data-figure="sweep"></figure>
+
+### Why these are the most pieces
+
+Each box under the string is a place for a cut. While `i` is before `reach`, a letter already passed has its last copy at `reach`. A cut there would split that letter, so no valid answer has one. The walk makes every other cut, so no answer can have more.
+
+### Two near misses
+
+- **Looking only at the first letter of a piece.** On `abcbac`, the first `a` reaches position 4, but the `c` inside reaches 5. Cutting after the last `a` splits the `c`. The answer is one piece of 6.
+- **Cutting after any letter that never comes back.** On `aba`, the `b` is finished at position 1, but the `a` isn't. The answer is one piece of 3.
+
+Both forget that the piece must reach the furthest last copy of all its letters.
+
+### Cost
+
+One walk fills the table and one walk makes the cuts, so the time is O(n). The table has at most 26 entries, one for each letter, so the space is O(1) besides the answer.
