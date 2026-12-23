@@ -1,25 +1,30 @@
 ## Pattern
 
-Count how many numbers in a range have a property that is easy to test one by one, then find a shortcut that counts them without testing each one.
+Counting with number theory: find which numbers have the property, then count them without testing each one.
 
 ## Key insight
 
-Bulb b is flipped once for each divisor of b. Divisors pair up: d with b divided by d. An odd count needs a divisor that pairs with itself, and that happens only when b is a perfect square. So the bulbs left on are the perfect squares up to n, and there are as many of them as the whole part of the square root of n.
+The rounds that flip a bulb come in pairs that multiply to its number, and a pair cancels out. One flip is left over only when a round is its own partner. That happens exactly when the bulb's number is a perfect square.
 
 ## Questions that lead there
 
-1. Which rounds flip bulb 12? How many is that?
-2. Each flip corresponds to a divisor. When do divisors pair up into two different numbers, and when does one divisor pair with itself?
-3. What does an odd flip count say about the final state of the bulb?
-4. Which bulbs up to n have an odd number of divisors?
-5. How many perfect squares are there up to n, and how can you count them without a loop?
+1. Show `question`. Which rounds flip bulb 6? What do those numbers have in common?
+2. A bulb starts off. What must be true of its number of flips for it to end on?
+3. How would you find the answer with no shortcut? Show `flip-counts`, then step through it. Which bulbs end on?
+4. How much work is that for a billion bulbs?
+5. Round 2 flips bulb 6. Which other round must flip it too, and why?
+6. Show `pairs`, then step through it to bulb 4. Why does round 2 add only one flip there?
+7. So which bulbs can have an odd number of flips?
+8. How many such bulbs are there from 1 to `n`? How can you get that number without a loop?
+9. What should happen when `n` itself is one of them? Show `one-short`, then step through it.
 
 ## Traps
 
-- **Rounding the root to the nearest whole number.** Ask how many squares fit under 8 when its root is about 2.8. Let them run `just-short`.
-- **Stopping one short of n.** Ask what happens to bulb n when n is itself a square. Let them run `perfect-edge`.
+- **Rounding the root to the nearest whole number.** Ask which squares fit when there are 8 bulbs and the root is about 2.83. Let them run `just-short`.
+- **Leaving out the last bulb.** Ask what happens to it when its number is a square. Let them run `perfect-edge`.
+- **Testing every bulb.** It gives the right answer on small rows, but it is too slow at a billion. Let them run `value-limit`.
 
 ## Prerequisites
 
-- Divisors and how they pair up.
-- Square roots of whole numbers and rounding them down.
+- Divisors, and the remainder operator.
+- Square roots, and rounding down.
