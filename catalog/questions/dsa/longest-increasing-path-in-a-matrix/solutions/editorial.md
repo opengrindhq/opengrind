@@ -4,7 +4,7 @@ The longest path can start anywhere and turn at any cell. Nothing on the grid sh
 
 So try every start. From a cell, walk to each larger neighbour and find the longest path from there. The best of those, plus one for the cell itself, is the longest path from this cell. If nothing beside it is larger, the answer is 1.
 
-The picture below does this on the fourth example. Each step adds the walk from one more start. Watch the orange box, the cell holding 5.
+The picture below does this on the fourth example. Each step after the first adds the walk from one more start. Watch the orange box, the cell holding 5.
 
 <figure data-figure="every-path"></figure>
 
