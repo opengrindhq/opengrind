@@ -4,7 +4,7 @@ Design a service that runs machine learning models for callers all over the worl
 
 {{figure: question}}
 
-We'll follow one payment. Loge is a shop that sells concert tickets, and tonight's big sale starts at 20:00. Ines, in Nantes, wants two.
+We'll follow one payment. Loge is a shop that sells concert tickets, and its big sale starts tonight at 20:00. Ines, in Nantes, wants two.
 
 Loge's checkout asks our service twice. At 20:04, when Ines has typed her card, it asks whether her bank should run an extra check. At 20:06, when she presses Pay, it asks again.
 
@@ -67,7 +67,7 @@ The simplest design is one data centre, say in Virginia. Ines's request leaves F
 
 > Think first: The model answers in a few milliseconds. Why can't one data centre serve the world?
 
-A faster model won't help, since the trip alone is too long. The work has to come to the caller.
+A faster model changes nothing, since the trip alone is too long. The work has to come to the caller.
 
 Run the whole service in {{regions}}, and answer each caller from the nearest. Everything a request touches must be there too. That means the models, and the inputs we look up, such as how often this card was used today. If the models were in Paris and the inputs in Virginia, each request would still wait for the ocean.
 
@@ -96,7 +96,9 @@ The usual first answer is DNS, the internet's phone book. Loge looks up our name
 
 > Think first: Paris goes dark at 20:06. How soon is Loge's next payment answered somewhere else, and who decides that?
 
-The choice must be made for each request, by something close to the caller that knows how the regions are right now. Put small **edge sites** in dozens of cities, all answering at one shared address. The internet's own routing takes each caller to a site close by. This is **anycast**: one address announced from many places. An edge site holds no models. It keeps connections open to the regions of its continent, measures how long each takes, and picks the nearest healthy one for every request.
+The choice must be made for each request, by something close to the caller that knows how the regions are right now. Put small **edge sites** in dozens of cities, all answering at one shared address. The internet's own routing takes each caller to a site close by. This is **anycast**: one address announced from many places.
+
+An edge site holds no models. It keeps connections open to the regions of its continent, measures how long each takes, and picks the nearest healthy one for every request.
 
 | Option | Verdict |
 |---|---|
@@ -122,7 +124,9 @@ Say each region was built to be just full in its own evening. Paris is lost at t
 
 > Think first: Paris is lost at its evening peak. How full may its two neighbours have been a minute earlier?
 
-Could we borrow room when we need it? A new server needs minutes to start and load its models, and Amsterdam is over full within seconds. Could a region where it's night help? It's on another continent, and an answer from there ends at {{cross_total_ms}}. So the room has to be running already, and it has to be next door.
+Could we borrow room when we need it? A new server needs minutes to start and load its models, and Amsterdam is over full within seconds.
+
+Could a region where it's night help? It's on another continent, and an answer from there ends at {{cross_total_ms}}. So the room has to be running already, and it has to be next door.
 
 All three regions of a continent serve all the time, and each keeps room for half of a neighbour's peak. This is **active-active**: every region serves, with room to take over from a lost one. Each is built for {{room_factor}} its own evening. With everybody up, it's {{own_load}} full.
 
@@ -162,7 +166,9 @@ While Paris is under full, its callers stay at home. Above that, each edge sends
 
 Paris is at {{sale_load}}, so moving {{spill_share}} of its requests brings it back to full. Amsterdam and Frankfurt take half of those each, and go from {{own_load}} to {{after_spill_load}}.
 
-Why don't the edges all jump at once? They read the same table and do the same sum, so they move about the same share without asking each other. They change it a few points at a time. And the table counts what Paris's callers *ask for*, including what was moved away. Otherwise Paris would look just full a second later, and the edges would bring it all back. Only a dark region is left at once.
+Why don't the edges all jump at once? They read the same table and do the same sum, so they move about the same share without asking each other. They change it a few points at a time.
+
+The table counts what Paris's callers *ask for*, including what was moved away. Otherwise Paris would look just full a second later, and the edges would bring it all back. Only a dark region is left at once.
 
 The cost falls on the moved requests: each pays {{sibling_extra_ms}} more. Three in four of Paris's payments still end at {{near_ms}}, and a moved one at {{moved_ms}}. And since the share climbs in small moves, Paris is over full for the first seconds of a sale. Step 10 says who hears "busy" then.
 
@@ -236,7 +242,9 @@ The sevens together would accept her: Risk 7 gives her 0.41. So would the eights
 
 > Think first: Risk and Cutoff run on different servers. What makes sure Ines gets both from the same release?
 
-Switching the two at the same moment isn't enough, since her card check may come before the switch and her Pay check after it. So decide the versions once for each request, before anything runs. An **epoch** is a number that names one version of every model. Epoch 41 names the sevens, and 42 the eights. The edge stamps the number on the request, and every server, in any region, uses the version it names.
+Switching the two at the same moment isn't enough, since her card check may come before the switch and her Pay check after it.
+
+So decide the versions once for each request, before anything runs. An **epoch** is a number that names one version of every model. Epoch 41 names the sevens, and 42 the eights. The edge stamps the number on the request, and every server, in any region, uses the version it names.
 
 {{figure: mix}}
 
@@ -244,7 +252,9 @@ A server that doesn't hold that version says so, and the gateway tries one that 
 
 That covers one request. A checkout is two. So Loge sends the number back with the next request of the same checkout, and the edge keeps it instead of stamping a new one.
 
-Ines's card check at 20:04 was stamped 41: Risk 7, Cutoff 7, no extra check needed. By 20:06, when she presses Pay, the edge stamps new checkouts 42. Hers comes back with 41. Suppose it's one of those moved to Amsterdam. It is scored there by the sevens again, and she's accepted.
+Ines's card check at 20:04 was stamped 41: Risk 7, Cutoff 7, no extra check needed. By 20:06, when she presses Pay, the edge stamps new checkouts 42. Hers comes back with 41.
+
+Suppose it's one of those moved to Amsterdam. It is scored there by the sevens again, and she's accepted.
 
 A checkout may keep its number for half an hour, and then the edge stamps a new one.
 
@@ -271,7 +281,9 @@ Edges read the current number every two seconds. For a moment some stamp 41 and 
 
 At 19:57 Paris is ready, and at 20:05 Frankfurt, the last of the {{regions}}. The write makes 42 current, and within two seconds new checkouts get the eights everywhere.
 
-Going back is the same write. Suppose 42 turns out bad at 21:00. Epoch 43 names the sevens, which stay loaded for a day. The write for 43 lands, and within two seconds every edge that can reach the store has stopped stamping 42. It also marks 42 as bad, so checkouts that hold it are stamped again.
+Going back is the same write. Suppose 42 turns out bad at 21:00. Another epoch, 43, names the sevens, which stay loaded for a day. The write for 43 lands, and within two seconds every edge that can reach the store has stopped stamping 42.
+
+The write also marks 42 as bad, so checkouts that hold it are stamped again.
 
 {{figure: switch}}
 
@@ -307,11 +319,13 @@ So the gateway watches the clock. After {{hedge_delay_ms}} without an answer it 
 
 {{figure: second}}
 
-Ines's request lands on a server that has just stopped. {{hedge_delay_ms}} later a copy goes to a second server, which answers in the usual {{typical_ms}}. Loge has the answer after {{rescued_ms}}. Even a copy that meets the slow end of every part is back in {{rescued_slow_ms}}.
+Ines's request lands on a server that has just stopped. {{hedge_delay_ms}} later a copy goes to a second server, which answers in the usual {{typical_ms}}. Loge has the answer after {{rescued_ms}}.
 
-If servers stop independently of each other, both copies are caught in only {{both_stall}} of requests. A score changes nothing, so running it twice is safe.
+Even a copy that meets the slow end of every part is back in {{rescued_slow_ms}}. If servers stop independently of each other, both copies are caught in only {{both_stall}} of requests. A score changes nothing, so running it twice is safe.
 
-What does it cost? Only about 5 requests in 100 wait that long, so the copies add about that much work. We make that a hard limit: 5 copies for every 100 requests, and no more. In a sale every request is slow. Without the limit we would copy them all, and double the load at the worst moment.
+What does it cost? Only about 5 requests in 100 wait that long, so the copies add about that much work. We make that a hard limit: 5 copies for every 100 requests, and no more.
+
+In a sale every request is slow. Without the limit we would copy them all, and double the load at the worst moment.
 
 Why not send every request twice from the start? That doubles the work too. A region that is two thirds full would be asked for a third more than it can take.
 
@@ -370,7 +384,9 @@ So we also plant **test payments**, from a made-up shop. We know what each versi
 
 {{figure: crossings}}
 
-With that bug, a test payment that should score 0.12 comes back 0.63, and the alarm rings. An older epoch wouldn't help here. It names models, and this fault is in the server's own code. So the servers that gave wrong scores are taken out, and their last code release is taken back. If the model's own file were wrong, we would take back the epoch.
+With that bug, a test payment that should score 0.12 comes back 0.63, and the alarm rings.
+
+An older epoch wouldn't help here. It names models, and this fault is in the server's own code. So the servers that gave wrong scores are taken out, and their last code release is taken back. If the model's own file were wrong, we would take back the epoch.
 
 The cost is one request in 1,000 spent on tests. A rare mix-up can pass about 1,000 times before one touches a test. So this catches a bug that keeps happening, and can't rule out a single one.
 
@@ -401,7 +417,7 @@ Start with the clock. Write the target on the board and take off each part, sinc
 | 9 | Steps 5, 9 and 10: the window, second copies, refusing in time |
 | 7 | Steps 3 and 11: losing a region, isolation, and the cost |
 
-Expect pushes on a region that is slow but not dead, on data that lags after a move, on a bad release that reaches everyone, and on the price of the spare room. Go deeper answers each.
+Expect pushes on a region that is slow but not dead, and on data that lags after a move. Expect them on a bad release that reaches everyone, and on the price of the spare room too. Go deeper answers each.
 
 What each level should show:
 
@@ -465,7 +481,9 @@ Once both epochs are loaded everywhere, the current record can name a share as w
 
 Now compare the two groups: the scores, the share of payments refused, the time taken. If they look alike, widen the share by the same write, until it's everyone. A rollback sets the share to none.
 
-How many checkouts are enough? Say 2 in 100 payments are refused today. To notice that it became 3 in 100, a few thousand checkouts in the small group will do. At our traffic that takes seconds. A shift in one small shop, or in real fraud, takes days to show, and no early look will find it.
+How many checkouts are enough? Say 2 in 100 payments are refused today. To notice that it became 3 in 100, a few thousand checkouts in the small group will do. At our traffic that takes seconds.
+
+A shift in one small shop, or in real fraud, takes days to show, and no early look will find it.
 
 ### Rolling back while a release waits {#two-releases}
 
