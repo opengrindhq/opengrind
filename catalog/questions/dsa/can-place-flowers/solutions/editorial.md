@@ -1,26 +1,39 @@
 ## Scan and plant when both sides are free
 
-Walk the row once, left to right. Each empty plot can take a flower only if the plot before it has no flower of its own (the original one, or one planted a moment ago), and the plot after it holds no flower. The ground past either end counts as empty.
+An empty plot is not always a free one. A flower on either side shuts it, and every flower we plant shuts more plots. So the order we plant in seems to matter.
 
-Keep one flag: whether the plot just before the current one has a flower now. Plant when the plot is empty, the flag is clear and the next plot is free. A planted flower sets the flag, so the next plot is skipped. Otherwise the flag becomes "this plot has a flower".
+The slow way is to try every set of empty plots, and keep the largest set where no two flowers touch. A row of `k` empty plots has `2^k` sets, far too many for 20,000 plots.
 
-Planting as early as possible never costs a later spot. A flower only blocks its neighbour, and the scan already knows that, so no choice needs to be undone.
+We don't need to try them. Walk from the left to the first plot that has room, and take any plan that leaves it empty. Moving that plan's first flower back to this plot keeps the plan valid. The flower lands where nothing touches it, and it moves away from the flowers after it.
 
-Take the row `0, 0, 1, 0, 0, 0, 0, 1, 0, 0`. The scan plants at plots 0, 4 and 9:
+<figure data-figure="plant-early"></figure>
 
-| Plot | Holds | Free on both sides? | Planted |
-|---|---|---|---|
-| 0 | empty | yes (ground, plot 1) | yes |
-| 1 | empty | no, plot 0 has a flower | no |
-| 2 | flower | | |
-| 3 | empty | no, plot 2 has a flower | no |
-| 4 | empty | yes | yes |
-| 5 | empty | no, plot 4 has a flower | no |
-| 6 | empty | no, plot 7 has a flower | no |
-| 7 | flower | | |
-| 8 | empty | no, plot 7 has a flower | no |
-| 9 | empty | yes (plot 8, ground) | yes |
+So planting in the first free plot never costs a flower. Here it even opens room for a third. After planting, the same argument holds for the rest of the row. Taking the first choice that is safe, and never undoing it, is called a greedy algorithm.
 
-Three flowers fit, so the answer is `true` for `n` up to 3.
+The scan visits each plot once and plants when three things hold:
 
-Each plot is looked at once: O(n) time, O(1) extra space.
+- The plot itself is empty.
+- The plot before it has no flower, old or new.
+- The plot after it has no flower. Only an old one could be there, because we haven't planted that far.
+
+The ground past either end counts as empty.
+
+The picture below runs this on the first example. Watch the arrows: each one shows which flower shuts a plot.
+
+<figure data-figure="scan"></figure>
+
+The code doesn't change the row. It keeps one flag, `prev_taken`, for whether the plot just passed holds a flower now. Planting sets the flag, and so does walking past an old flower. An empty plot left empty clears it.
+
+At the end, `planted` is the most flowers the row can take. Any smaller number fits too, so the answer is `planted >= n`.
+
+### Look both ways
+
+It is easy to check only the plot before. The flag covers that side, so the scan seems complete. The picture below runs that mistake on `flowerbed = [0, 1, 0]` with `n = 1`.
+
+<figure data-figure="one-side"></figure>
+
+The ends are the other trap. On `flowerbed = [0, 0]` with `n = 1`, code that treats the ground past the row as taken plants nothing. The answer is `true`.
+
+### Cost
+
+Each plot is visited once with constant work, so this is O(n) time, where n is the length of the row. The scan keeps a count and a flag, so it is O(1) space.
