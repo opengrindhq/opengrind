@@ -46,7 +46,7 @@ Three slips break it:
 
 - On a tie, replacing the ways instead of adding them. The test `diamond` then gives 1, not 2.
 - Leaving out the modulo. In `layered-diamonds` there are 2 to the 30th quickest routes, more than a billion.
-- Storing times in 32-bit integers. A route can take almost 200 billion minutes.
+- Storing times in 32-bit integers. A route can take almost 200 billion minutes. On `past-32-bits`, a slow route wraps round to a small number and beats the two quickest.
 
 When a time falls, the old entry stays in the queue. It comes out later with a time above the best, and we skip it.
 

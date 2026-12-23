@@ -26,7 +26,7 @@ The unsettled intersection with the smallest time is final, and so is its count 
 - **Replacing the count on a tie.** Ask: "If two routes tie, is there one route or two?" Let them run `diamond`.
 - **Adding 1 on a tie instead of all the ways.** Ask how many quickest routes come along the road from 2 to 3 in `example-4`.
 - **Leaving out the modulo.** Ask how many routes 30 diamonds in a row have. Let them run `layered-diamonds`.
-- **Times in 32-bit integers.** Ask how long a route of 199 roads can take. Let them run `long-chain`.
+- **Times in 32-bit integers.** Ask how long a route of 199 roads can take. Let them run `past-32-bits`.
 
 ## Prerequisites
 
