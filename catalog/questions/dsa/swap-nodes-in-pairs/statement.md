@@ -1,10 +1,12 @@
-A singly linked list holds whole numbers in order.
+You are given the head of a singly linked list, which may be empty. Swap every two neighbouring nodes: the first with the second, the third with the fourth, and so on.
 
-Work through the list two nodes at a time, starting from the front. In each pair of neighbours, the first node moves behind the second. The pairs keep their order relative to each other. If the list has an odd number of nodes, the last node has no partner and stays where it is.
+If the number of nodes is odd, the last node has no partner and stays where it is.
 
-Return the head of the new list. Rearrange the nodes themselves by changing their links. Do not copy values from one node into another.
+Return the head of the changed list. Change only the links between nodes. Never change the value in a node.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `0 <= number of nodes <= 100`
-- `0 <= Node.val <= 100`
+- `0 <= Node.val <= 100`. Values may repeat.
