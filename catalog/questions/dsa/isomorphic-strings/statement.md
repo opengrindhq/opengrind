@@ -1,9 +1,15 @@
-Two strings have the same shape when one can be turned into the other by renaming its letters, using one consistent renaming for the whole string. Every occurrence of a letter has to be renamed to the same new letter. Two different letters can't be renamed to the same letter. A letter may be renamed to itself.
+You are given two strings `s` and `t` of the same length. Return `true` if `s` can be turned into `t` by renaming its letters, and `false` otherwise.
 
-Given two strings `s` and `t`, return `true` if they have the same shape and `false` otherwise.
+- Every occurrence of a letter in `s` is renamed to the same letter.
+- Two different letters of `s` can't be renamed to the same letter.
+- A letter may be renamed to itself.
+
+The order of the letters never changes. Every character counts as a letter here, including spaces and punctuation, and upper and lower case are different.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 50000`
 - `t.length == s.length`
-- Every character in `s` and `t` is an ASCII character, including spaces and punctuation.
+- Every character in `s` and `t` is an ASCII character.
