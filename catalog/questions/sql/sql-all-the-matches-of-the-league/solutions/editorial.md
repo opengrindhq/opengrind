@@ -16,7 +16,7 @@ This already holds every fixture, but it holds a few rows too many.
 
 ### Cut the crews that meet themselves
 
-The extra rows are the ones where `h` and `a` are the same crew. `crew_id` tells us which, since no two crews share one. So the condition goes in the join: `ON a.crew_id <> h.crew_id`.
+The extra rows are the ones where `h` and `a` are the same crew. `crew_id` tells us which, since no two crews share one. A join takes its condition after the word `ON`, so we write `ON a.crew_id <> h.crew_id`.
 
 <figure data-figure="id-test"></figure>
 
@@ -96,7 +96,7 @@ A `CROSS JOIN` asks for every row with every row, with no condition. The test on
 SELECT h.crew_name AS home_crew, a.crew_name AS away_crew
 FROM regatta_crews h
 CROSS JOIN regatta_crews a
-WHERE h.crew_id <> a.crew_id
+WHERE a.crew_id <> h.crew_id
 ORDER BY h.crew_id, a.crew_id;
 ```
 
