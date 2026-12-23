@@ -1,11 +1,11 @@
 class Solution {
     public int[] oceanViewBuildings(int[] heights) {
         List<Integer> result = new ArrayList<>();
-        int tallest = 0;
+        int tallestRight = 0;
         for (int i = heights.length - 1; i >= 0; i--) {
-            if (heights[i] > tallest) {
+            if (heights[i] > tallestRight) {
                 result.add(i);
-                tallest = heights[i];
+                tallestRight = heights[i];
             }
         }
         Collections.reverse(result);

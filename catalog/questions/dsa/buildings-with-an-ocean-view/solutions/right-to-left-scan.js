@@ -1,10 +1,10 @@
 function oceanViewBuildings(heights) {
   const result = [];
-  let tallest = 0;
+  let tallestRight = 0;
   for (let i = heights.length - 1; i >= 0; i--) {
-    if (heights[i] > tallest) {
+    if (heights[i] > tallestRight) {
       result.push(i);
-      tallest = heights[i];
+      tallestRight = heights[i];
     }
   }
   result.reverse();
