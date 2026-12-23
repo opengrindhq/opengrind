@@ -1,31 +1,33 @@
 ## Pattern
 
-Packing whole groups into a fixed floor area, in two passes where the second pass uses the space the first leaves.
+A result built in named steps, where a later step needs a number an earlier one worked out: size each group, fill with the first group, then fill what is left with the second.
 
 ## Key insight
 
-Count the whole prime batches first, take their area off the floor, then count the whole non-prime batches in what is left. Each category's items are its batch count times the number of types in that category.
+Measure one batch of each category: its area and its number of types. Count whole prime batches on the full floor and take their area off. Count whole non-prime batches on what is left. Items are batches times types, and a category where nothing fits still gets a row with 0.
 
 ## Questions that lead there
 
-1. In the example, what floor area does one prime batch take? Add the prime unit areas together.
-2. With 67 square metres, how many whole prime batches fit, and how much floor is left after them?
-3. Does the non-prime count come out the same if you start from all 67 square metres, or from what is left?
-4. If the floor were only 9 square metres, what would the prime line show? Does the non-prime line still need a row?
-5. One prime batch holds one item of each prime type. How many items does that make in the example?
-6. Once each category has a batch count, what turns that count into the number of items?
-7. Why must the prime count be settled before the non-prime count can be right?
+1. How much floor is there, and what does one row of `item_types` stand for? (picture: floor-and-types)
+2. If a batch holds one item of every prime type, how much floor does it take, and how many items are in it? (picture: one-batch)
+3. Lay prime batches along the floor one after another. Which is the first one that doesn't fit, and why? (picture: prime-first)
+4. Which single calculation gives that count, and how much floor is left after it? (picture: prime-first)
+5. What would it mean to keep the fraction in that count? What happens to the floor left for non-prime? (picture: part-batch)
+6. How much floor may the non-prime batches use? What goes wrong if you count them from the whole floor? (picture: whose-floor)
+7. You have batches for each category. What did the question ask for, and how do you get there? (picture: items)
+8. If prime fills the whole floor, what should the non-prime row show? (picture: empty-category)
+9. The two rows are stacked, and prime must come first. What can you sort by? (picture: empty-category)
 
 ## Traps
 
-- **Full floor for non-prime.** They count non-prime batches from the whole floor. Ask: after three prime batches of 10 in a floor of 37, how much floor is still free for non-prime? Run `leftover-area`.
-- **Dropped empty row.** They leave out a category when no batch fits. Ask: if the prime batches use up the whole floor, what should the non-prime line say? Run `nonprime-no-batch`.
-- **Batches read as items.** They report the batch count. Ask: how many individual items does one prime batch hold when it has two types? Run `exact-fit`.
-- **Part batches.** They count a batch that does not fit completely. Ask: with twenty-five square metres and a prime batch of ten, how many whole prime batches fit? Run `partial-batch`.
+- **Non-prime counted from the whole floor.** Both categories then stand on the same floor. Ask: "How much floor is free once the prime batches are in place?" Let them run `leftover-area`.
+- **Batches given as items.** The count stops one step early. Ask: "How many items does one prime batch hold when there are two prime types?" Let them run `exact-fit`.
+- **Part of a batch counted.** The division keeps its fraction, so stock that doesn't fit is counted. Ask: "What happens to the last batch when only half of it fits?" Let them run `partial-batch`.
+- **The empty category dropped.** A category with no batch loses its row. Ask: "What should the non-prime row show when prime uses the whole floor?" Let them run `nonprime-no-batch`.
 
 ## Prerequisites
 
-- Summing a column per group with GROUP BY.
-- How SQLite divides two whole numbers and what happens to the remainder.
-- Reusing one computed value in a later step with WITH or a subquery.
-- Ordering a result with a sort key and UNION ALL.
+- Grouping rows, with a sum and a count for each group.
+- What SQLite does with the remainder when it divides two whole numbers.
+- Naming a step with WITH and reading it in a later step.
+- Stacking two results with UNION ALL, and why the order then needs an ORDER BY.
