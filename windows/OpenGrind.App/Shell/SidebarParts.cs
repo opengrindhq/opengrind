@@ -84,7 +84,7 @@ public sealed partial class SidebarGoal : PlainButton
         };
         Content = face;
         Click += (_, _) => app.GoToGoal();
-        ContextFlyout = Menu(app, goal);
+        ContextFlyout = GoalActions.Menu(app, goal);
         this.Help(app.GoalNeedsAList ? "Your goal needs a list: choose one" : app.GoalName(goal));
         AutomationProperties.SetName(this, $"Goal: {app.GoalName(goal)}{(detail is null ? "" : ". " + detail)}");
         Hover.Track(this, (h, _) => { hovering = h; Paint(); });
@@ -102,11 +102,21 @@ public sealed partial class SidebarGoal : PlainButton
         face.Background = selected ? Palette.Panel : Palette.Raised;
         face.BorderBrush = selected || hovering ? Palette.AccentRing : Palette.Line2;
     }
+}
 
-    /// What the goal tile's menu offers. Open goal only when there is a page to open: a goal that needs a list asks for one from Change goal.
-    private static MenuFlyout Menu(AppModel app, LocalProgress.GoalType goal)
+/// What the goal's menu offers, on its tile and on its card. Open goal only when there is a page to open: a goal that needs a list asks for
+/// one from Change goal.
+public static class GoalActions
+{
+    public static MenuFlyout Menu(AppModel app, LocalProgress.GoalType goal)
     {
         var menu = new MenuFlyout();
+        Add(menu, app, goal);
+        return menu;
+    }
+
+    public static void Add(MenuFlyout menu, AppModel app, LocalProgress.GoalType goal)
+    {
         MenuFlyoutItem Item(string text, Action action, bool needsSaving)
         {
             var item = new MenuFlyoutItem { Text = text, IsEnabled = !needsSaving || !app.ProgressIsReadOnly };
@@ -120,6 +130,5 @@ public sealed partial class SidebarGoal : PlainButton
         }
         menu.Items.Add(Item("Change goal", () => app.ListSheet = new ListSheet.SetGoal(goal.List), true));
         menu.Items.Add(Item("Clear goal", app.AskToClearGoal, true));
-        return menu;
     }
 }

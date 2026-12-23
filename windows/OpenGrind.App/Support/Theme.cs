@@ -37,6 +37,9 @@ public static class Palette
     private static SolidColorBrush Pair(Color light, Color dark) => Make(d => d ? dark : light);
     private static SolidColorBrush Accent(Func<ColorTheme.Tones, CSSColor> tone) => Make(d => tone(ColorTheme.Current.ToneSet(d)).Color);
 
+    /// The accent at one opacity in light and another in dark.
+    private static SolidColorBrush Shade(double light, double dark) => Make(d => WithAlpha(ColorTheme.Current.ToneSet(d).AccentStroke.Color, d ? dark : light));
+
     /// A token at an opacity, kept in step with it.
     public static SolidColorBrush Faded(SolidColorBrush token, double opacity)
     {
@@ -126,6 +129,10 @@ public static class Palette
     public static SolidColorBrush FillStrong { get; } = Pair(Rgba(0, 0, 0, 0.085), White(0.11));
     /// What isn't done yet of a list's ring or bar.
     public static SolidColorBrush RingTrack { get; } = Pair(0xE4E7EE, 0x22232C);
+    /// A list's squares, one for each question: the harder, the darker.
+    public static SolidColorBrush SquareEasy { get; } = Shade(0.13, 0.17);
+    public static SolidColorBrush SquareMedium { get; } = Shade(0.24, 0.31);
+    public static SolidColorBrush SquareHard { get; } = Shade(0.42, 0.5);
     public static SolidColorBrush Hairline => Line;
     public static SolidColorBrush ThumbRing => Line2;
 

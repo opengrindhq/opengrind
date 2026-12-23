@@ -61,11 +61,11 @@ public sealed partial class ListRing : Grid
 }
 
 /// A catalog list as one line: its ring, its name and its few words, or how much is done. The whole line opens it. `inset` is how far its
-/// hover band reaches past its words.
+/// hover band reaches past its words, `gap` the room between the ring and the name.
 public sealed partial class ListRingRow : PlainButton
 {
     /// `marks`: the goal's flag or a pin after the name, where a page doesn't say it another way.
-    public ListRingRow(AppModel app, ListView list, double inset = 10, bool marks = false)
+    public ListRingRow(AppModel app, ListView list, double inset = 10, double gap = 13, bool marks = false)
     {
         var (solved, total) = app.CatalogProgress(list);
         var name = app.ShortName(list);
@@ -98,7 +98,7 @@ public sealed partial class ListRingRow : PlainButton
         small.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = Ui.Column(3, top, small);
         words.VerticalAlignment = VerticalAlignment.Center;
-        var row = new Grid { ColumnSpacing = 13 };
+        var row = new Grid { ColumnSpacing = gap };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(words, 1);
@@ -108,6 +108,7 @@ public sealed partial class ListRingRow : PlainButton
         Content = face;
         Click += (_, _) => app.Open(new AppModel.Route.List(list.Id));
         Hover.Track(this, (hovering, _) => face.Background = hovering ? Palette.Raised : null);
+        ToolTipService.SetToolTip(title, name);
         AutomationProperties.SetName(this, $"{name}, {Format.Count(total, "question")}. {line}");
     }
 }
