@@ -71,11 +71,17 @@ public sealed partial class ListsView : UserControl
             if (e.PropertyName != nameof(AppModel.Progress)) data = ListsPageData.Read(app);
             Show();
         });
+        // Going back from a list that is deleted makes this page a moment before the list goes, and nothing is heard until the page shows.
+        Loaded += (_, _) => { if (!ReferenceEquals(shown, app.Progress)) Show(); };
         Show();
     }
 
+    /// Your lists, pins and marks as the page last drew them.
+    private LocalProgress? shown;
+
     private void Show()
     {
+        shown = app.Progress;
         make.IsEnabled = !app.ProgressIsReadOnly;
         ShowCards();
         ShowGroups();
@@ -269,7 +275,7 @@ public sealed partial class ListCard : PlainButton
             text.MaxLines = 2;
             text.TextTrimming = TextTrimming.CharacterEllipsis;
         }
-        var squares = new ListSquares(marks, ListsView.CardGrid(marks.Count)) { Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
+        var squares = new ListSquares(marks, ListsView.CardGrid(marks.Count)) { Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
         var foot = new Grid { Height = 17, Margin = new Thickness(0, 13, 0, 0) };
         var count = Ui.Text(Format.Count(tally.Total, "question"), 12.5, Palette.Label2);
         Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
@@ -292,7 +298,7 @@ public sealed partial class ListCard : PlainButton
 
         var face = new Border
         {
-            MinHeight = 168, Padding = new Thickness(18, 16, 18, 15), CornerRadius = new CornerRadius(14), Background = isGoal ? Palette.AccentTint : null,
+            MinHeight = 168, Padding = new Thickness(18, 16, 18, 13), CornerRadius = new CornerRadius(14), Background = isGoal ? Palette.AccentTint : null,
             BorderBrush = isGoal ? Palette.AccentRing : Palette.Line2, BorderThickness = new Thickness(1), Child = column,
         };
         var ring = new Border { CornerRadius = new CornerRadius(17), Margin = new Thickness(-3), BorderBrush = Palette.AccentTint, BorderThickness = new Thickness(3), Opacity = 0 };
