@@ -1,5 +1,6 @@
 def recover_tree(root: TreeNode) -> None:
     nodes = []
+    values = []
     pending = []
     node = root
     while pending or node is not None:
@@ -8,12 +9,15 @@ def recover_tree(root: TreeNode) -> None:
             node = node.left
         node = pending.pop()
         nodes.append(node)
+        values.append(node.val)
         node = node.right
 
     first = None
     second = None
     for k in range(len(nodes) - 1):
-        if nodes[k].val > nodes[k + 1].val:
+        earlier = values[k]
+        later = values[k + 1]
+        if earlier > later:
             if first is None:
                 first = nodes[k]
             second = nodes[k + 1]

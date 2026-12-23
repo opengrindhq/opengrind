@@ -1,6 +1,10 @@
-A search tree has been damaged: its root is given to you, and every value in it is different. Two nodes had their values exchanged by mistake, so the tree no longer follows the search-tree ordering.
+You are given the `root` of a binary search tree with a mistake in it. In a binary search tree, every value in a node's left side is smaller than the node's value, and every value in its right side is larger. Here the values of exactly two nodes were swapped, so the tree breaks that rule.
 
-Restore the tree by swapping those two values back. Do not change the shape of the tree: every node stays where it is, and only the values move. The function returns nothing. The tree itself is the result.
+Swap those two values back. Do not change the shape of the tree: every node stays where it is, and only the two values move.
+
+<figure data-figure="question"></figure>
+
+The function returns nothing. The changed tree is the result.
 
 ## Constraints
 
