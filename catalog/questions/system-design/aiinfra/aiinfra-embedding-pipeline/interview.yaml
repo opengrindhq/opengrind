@@ -13,7 +13,7 @@ clarifications:
   answer: Each source has a feed of its changes that we can read again from any point. An event names the item and its version,
     a number that only grows. It may arrive twice. There are {{changes_per_day}}, and {{text_share}} touch the text.
 - ask: How soon must a change show in search?
-  answer: Within {{freshness_min}}, deletions for privacy above all. Those always come through the feed. We read each feed at least
+  answer: Within {{freshness_min}} for a single edit or deletion, deletions for privacy above all. Those always come through the feed. We read each feed at least
     every {{poll_s}}.
 - ask: Does everything come through the feed?
   answer: No. The ticket system clears very old tickets and says nothing. Those may stay in search for a day or two. Each source
@@ -113,16 +113,19 @@ probes:
   - You removed the last two records. Now a late version 1 arrives. What happens at each place?
   - The customer asks for the ticket to be deleted. Where else is its text?
   good: Writes three vectors, then a record with version 2 and no vector at places 4 and 5. An empty place has no version to compare with, so
-    a late version 1 would fill it. Deletion does this at every place, and also removes the saved text and any set-aside copy. The markers are
+    a late version 1 would fill it. Deletion does this at every place, and also removes the saved text and any set-aside copy.
+    An edit removes only saved text that no place uses, since unchanged chunks still need theirs for a new model. The markers are
     cleared after about a week, long after any task is alive.
 - step: ledger
   first: Version 2 is planned while version 1 is still waiting to be encoded. How do you know which old places to clear?
   push:
   - The program dies after writing two of the five records. Who finishes, and how do they know?
   - An event for a ticket deleted last month is read again. What happens?
+  - The program that reads a feed dies just after it takes an event. What becomes of that event?
   good: Keeps its own row for every place ever planned, with version, a fingerprint of the text and whether the index confirmed it. One
     transaction raises the version if higher, compares places and adds the task. Open rows keep the task open, so the next worker
-    finishes. A deleted ticket's version is kept, so an old event plans nothing. Unchanged, confirmed text isn't encoded again. Costs {{ledger_bytes}},
+    finishes. A deleted ticket's version is kept, so an old event plans nothing. One transaction
+    saves each event in its lane and moves the position in the feed, so a restart loses none. Unchanged, confirmed text isn't encoded again. Costs {{ledger_bytes}},
     and while it's down no change gets in.
 - step: access
   first: Ticket 812 moves to a queue only a few people may open. Its text hasn't changed. What does your pipeline do?
@@ -130,26 +133,30 @@ probes:
   - The vector for that ticket was still being encoded when it moved. What happens?
   - Someone changes team. Which records do you touch?
   - How would you show me that nobody sees what they shouldn't?
-  good: Keeps the groups on each record and filters inside the index, so a page isn't left empty. A group change is a new version that rewrites
+  good: Keeps the groups on each record and filters inside the index, so a page isn't left empty. Its own row for the ticket keeps them too, to see that
+    they changed. A group change is a new version that rewrites
     labels only, with no accelerator. An unconfirmed vector is planned again at the new version. People's groups are looked up at each search,
     so no record changes. Hidden test tickets in closed queues, searched for all day by a program with no access.
 - step: count
   first: No errors, nothing waiting. Convince me the index is complete.
   push:
   - Items keep changing while you compare. Doesn't everything look different?
+  - A ticket gets a new agent, and nothing in the index needs to change. What does your comparison say about it?
   - A source dropped a ticket without telling you. Its version in the index is 5. What do you write?
-  good: 'Compares sources with its own rows daily, and its rows with the index every few hours, by a count and a sum of fingerprints
-    over {{buckets}}. Fixes a time and leaves out what changed after it or isn''t confirmed, since {{hour_changes}} arrive in an hour. Opens only
-    buckets that differ and asks the source. An equal version is refused, so a repair carries a number of its own behind the version.
-    Alarm above {{gap_items}}. Stops when there are too many repairs.'
+  good: 'Counts and fingerprint sums over {{buckets}}. Sources against its own rows daily, by item version. Its rows against the index every few hours, by
+    the version last written to each place, since a change that writes nothing leaves the records behind. Leaves out deleted items, so one still live stands
+    out, and what changed after a fixed time, since {{hour_changes}} arrive in an hour. Opens only buckets that differ and asks the source. A repair
+    carries a number of its own behind the version. Alarm above {{gap_items}}. Stops when there are too many repairs.'
 - step: beside
   first: A better model is ready. Get us onto it without search getting worse for a minute.
   push:
   - A ticket is deleted while you're filling. Where could it come back?
   - Why can't old and new vectors share an index?
+  - The new model is live, and Support brings in another three million tickets. How long does that take?
   good: Builds a second index, since vectors of two models can't be compared. Sends every change to both first, then fills from the saved
     text at the versions it has, so a newer edit wins. About {{build_changes}} arrive during a fill, so the order matters. Deletions are noted in both
-    sets of rows. {{new_fill_accels}} for about an hour, {{new_fill_cost}}.
+    sets of rows. {{new_fill_accels}} for about an hour, {{new_fill_cost}}. Sees that daily work slows too, so {{new_pool_accels}} are kept instead of {{pool_accels}}, at
+    {{new_pool_day_cost}}, and an import takes {{new_import_min}}.
 - step: switch
   first: The new index is full. What exactly changes, and in what order?
   push:
@@ -157,7 +164,7 @@ probes:
   - What does this whole change cost, and what's most of it?
   good: One record names both the index and the model, read whole for every query, and one write changes it. Before it, counts agree and judged
     searches are no worse for each source. The old index keeps getting every change for about {{keep_days}}, so going back is the same write and
-    brings back nothing deleted. The second index costs {{two_index_cost}}, against {{new_fill_cost}} of encoding, so the wait is the thing to shorten.
+    brings back nothing deleted. The old encoders and the old query model stay up for it, at {{pool_day_cost}}. The second index costs {{two_index_cost}}, against {{new_fill_cost}} of encoding, so the wait is the thing to shorten.
 - step: bad-release
   first: A new release of your worker crashes on a character that two tickets in every hundred contain. What happens overnight?
   good: Every full task fails, and halving would set aside thousands of good tickets. Watches the share set aside, and past about one in a
@@ -174,9 +181,10 @@ probes:
     distances of two models can't be compared.
 - step: cost
   first: Finance asks what this costs a day, and what you'd cut first.
-  good: The index is most of it at {{index_day_cost}}, then the accelerators kept ready at {{pool_day_cost}}. The day's own encoding is {{day_text_cost}}. Cuts the
-    wait after a model change first, then the index's size with shorter vectors or fewer bits, checked on judged searches. The index's memory fills
-    first as items grow.
+  good: The index is most of it at {{index_day_cost}}, then the accelerators kept ready at {{pool_day_cost}}. The day's own encoding is {{day_text_cost}}. With the
+    new model the accelerators kept ready are {{new_pool_day_cost}}, more than the index. Cuts the wait after a model change first, then the idle accelerators, by
+    borrowing them when an import is announced, then the index's size with shorter vectors or fewer bits, checked on judged searches. The
+    index's memory fills first as items grow, with room for {{spare_items}} more.
 wrong_roads:
 - says: Encodes everything again each night
   exposes: A deletion in the morning stays findable all day, and an edit has minutes.
