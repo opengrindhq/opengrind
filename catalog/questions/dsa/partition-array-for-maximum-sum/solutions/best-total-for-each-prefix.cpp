@@ -11,8 +11,12 @@ public:
             long long biggest = 0;
             // The last piece ends at i. Grow it one element to the left at a time.
             for (int length = 1; length <= min(k, i); length++) {
-                biggest = max(biggest, (long long)arr[i - length]);
-                best[i] = max(best[i], best[i - length] + biggest * length);
+                int start = i - length;
+                biggest = max(biggest, (long long)arr[start]);
+                long long piece = length * biggest;
+                long long before = best[start];
+                long long total = before + piece;
+                best[i] = max(best[i], total);
             }
         }
         return best[n];

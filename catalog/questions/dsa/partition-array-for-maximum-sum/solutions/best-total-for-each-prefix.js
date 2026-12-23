@@ -10,8 +10,12 @@ function maxSumAfterPartitioning(arr, k) {
         let biggest = 0;
         // The last piece ends at i. Grow it one element to the left at a time.
         for (let length = 1; length <= Math.min(k, i); length++) {
-            biggest = Math.max(biggest, arr[i - length]);
-            best[i] = Math.max(best[i], best[i - length] + biggest * length);
+            const start = i - length;
+            biggest = Math.max(biggest, arr[start]);
+            const piece = length * biggest;
+            const before = best[start];
+            const total = before + piece;
+            best[i] = Math.max(best[i], total);
         }
     }
     return best[n];

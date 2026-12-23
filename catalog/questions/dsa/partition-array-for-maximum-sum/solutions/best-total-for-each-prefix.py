@@ -5,6 +5,10 @@ def max_sum_after_partitioning(arr: list[int], k: int) -> int:
         biggest = 0
         # The last piece ends at i. Grow it one element to the left at a time.
         for length in range(1, min(k, i) + 1):
-            biggest = max(biggest, arr[i - length])
-            best[i] = max(best[i], best[i - length] + biggest * length)
+            start = i - length
+            biggest = max(biggest, arr[start])
+            piece = length * biggest
+            before = best[start]
+            total = before + piece
+            best[i] = max(best[i], total)
     return best[n]

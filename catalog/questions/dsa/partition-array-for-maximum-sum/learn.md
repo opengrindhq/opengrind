@@ -1,28 +1,32 @@
 ## Pattern
 
-Split a sequence into pieces and build the best total for each prefix from the best totals before it.
+Dynamic programming over prefixes: cut a list into pieces by trying every last piece, on best totals already worked out.
 
 ## Key insight
 
-The best split of the first i elements ends with one last piece. Whatever comes before that piece is itself the best split of an earlier prefix. So each answer is built from answers already found, and the last piece only has to try lengths from 1 to k.
+Every split ends with a last piece of 1 to k numbers. The part in front of it is the same question on a shorter list, already answered. As the last piece grows by one number, its largest is the old largest or the new number.
 
 ## Questions that lead there
 
-1. What does the last piece of a split of the first i elements look like?
-2. For each length of that piece, what else must be in the total?
-3. If you knew the best total for every shorter prefix, how many choices would the last piece have?
-4. As the last piece grows one element to the left, what needs to be tracked to get its value?
-5. Why is cutting full blocks from the left not always best?
-6. In what order must the prefix totals be filled in?
+1. Show `question`. If a piece holds 2, 8 and 3, what does it add to the total?
+2. Cut full pieces of 3 from the left. What total do you get? Can you find a better split?
+3. No first cut is safe to pick. What can you say for sure about the last piece? How long can it be?
+4. Say you fix the last piece. How should the numbers in front of it be cut, and does that depend on the last piece?
+5. Show `last-piece` and step through it. At each step, what does the last piece give, and what does the box in front add? Why does box 4 keep 27 when the piece of 2 is tried?
+6. Why is the box in front always final by the time it is read?
+7. How many numbers does each step read to find the largest? Which of them were read a step earlier?
+8. When the piece takes in one more number, what are the only two values its largest can be?
+9. Show `carry-largest` and step through it. What does each cell need, apart from the cell to its right? Why does each row start afresh?
 
 ## Traps
 
-- **Cutting fixed blocks.** Ask whether a shorter piece in the middle could give a bigger total. Let them run `fixed-blocks-trap`.
-- **Pieces shorter than k only.** Ask whether a piece of exactly k elements is ever allowed, and what it gains. Let them run `pair-beats-singles`.
-- **Zeros inside a piece.** Ask what a piece becomes when zeros sit beside a large value. Let them run `zero-around-nines`.
+- **Cutting full pieces from the left.** Ask what happens if the first piece is shorter. Let them run `fixed-blocks-trap`.
+- **Stopping one short of k.** Ask whether a piece of exactly k numbers is allowed, and what it gains. Let them run `pair-beats-singles`.
+- **Multiplying by the piece's first or last number.** Ask which value every number in the piece turns into. Let them run `one-tall-middle`.
+- **A 32-bit total.** Let them run `sum-past-32-bits`.
 
 ## Prerequisites
 
-- Arrays and consecutive pieces of an array.
-- Building a table from smaller inputs, one entry at a time.
-- Running maximum: carrying the largest value seen so far as a range grows.
+- Lists, and a loop inside a loop.
+- Filling a list from left to right using earlier entries.
+- Keeping the largest value seen so far.
