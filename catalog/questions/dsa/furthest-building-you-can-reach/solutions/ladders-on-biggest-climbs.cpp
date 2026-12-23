@@ -13,8 +13,9 @@ public:
             if (climb <= 0) continue;
             covered.push(climb);
             if ((int)covered.size() > ladders) {
-                bricks -= covered.top();
+                int smallest = covered.top();
                 covered.pop();
+                bricks -= smallest;  // it gives up its ladder
                 if (bricks < 0) return i;
             }
         }

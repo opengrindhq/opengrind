@@ -1,28 +1,34 @@
 ## Pattern
 
-A walk from left to right, where each climb must be paid for and the payment choice can be changed later.
+A greedy walk with a min-heap: pay for each climb as you meet it, and change an earlier choice when a bigger climb arrives.
 
 ## Key insight
 
-A ladder pays for any climb, so it is worth most on the biggest one. Keep the climbs covered by ladders so far. When you run out of ladders, the smallest covered climb is the cheapest one to move to bricks. Every other covered climb keeps its ladder.
+A ladder saves the most bricks on the biggest climb. So when there is one climb too many for the ladders, pay for the smallest of them with bricks, the new one included. The others keep their ladders.
 
 ## Questions that lead there
 
-1. Walk the row. Where do you have to pay, and what are your choices at each climb?
-2. Suppose you could see every climb at once. Which ones would you give ladders to?
-3. Does a ladder help more on a small climb or a big one? Why does that matter?
-4. Once you have used all the ladders and a new climb comes, which earlier climb is the cheapest to pay with bricks?
-5. What does moving that climb to bricks cost you, and what does it leave covered?
+1. Show `question`. Which steps cost something, and what are your two ways to pay?
+2. Two ways reach the same building with the same number of ladders used. Which one would you keep?
+3. So what is worth writing down for each building? Show `every-count`, then step through it.
+4. How much work is that for 100,000 buildings and 100,000 ladders?
+5. What if you use the ladders first and the bricks after? Show `ladders-early`, then step through it. Which ladder was wasted?
+6. If you could see every climb first, which ones would get the ladders?
+7. You can't see them first. A climb arrives and every ladder is in use. Which one climb is the cheapest to pay with bricks?
+8. Show `smallest-gives-up`, then step through it. When does the new climb pay for itself, and when does an earlier one?
+9. The bricks run out. How do you know no other way of paying gets further?
+10. What has to hand you the smallest climb quickly, again and again?
 
 ## Traps
 
-- **Ladders on the first climbs.** Ask: "Is the first climb always the one a ladder should cover?" Let them run `ladder-on-largest-trap`.
-- **Bricks on every climb they can cover.** Ask: "What if a small climb uses up the bricks a big one needed?" Let them run `bricks-first-trap`.
-- **Counting a downhill step.** Ask: "Does a step down cost bricks?" Let them run `fall-then-climb`.
-- **Equal heights.** A flat step is free. It should never join the climbs at all. Let them run `plateau-duplicates`.
+- **Ladders on the first climbs.** Ask: "Which climb saves you the most bricks?" Let them run `ladder-on-largest-trap`.
+- **Bricks whenever they cover the climb.** Ask: "What if the first climb is big and the later ones are small?" Let them run `bricks-first-trap`.
+- **Counting a step down.** Ask: "What does going down cost, and what would your code do with a negative climb?" Let them run `fall-then-climb`.
+- **Always giving the new climb the ladder.** The new climb may be the smallest. Ask what happens to the climb of 2 in `example-4`, then let them run `bricks-first-trap`.
+- **Returning the wrong building.** When a climb can't be paid, the answer is the building it starts from. Let them run `example-2`.
 
 ## Prerequisites
 
-- Walking an array once while keeping a running state.
-- The idea of a priority queue or heap, at least as a black box.
+- Walking an array once while keeping a running total.
+- A min-heap, at least as a box that hands back its smallest item.
 - Saying why a greedy choice is safe, at least informally.
