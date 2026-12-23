@@ -12,6 +12,7 @@ public:
         sort(order.begin(), order.end(), [&](int a, int b) { return ends[a] < ends[b]; });
         int count = 0, lastEnd = -1;
         for (int i : order) {
+            // Every meeting taken so far ends by lastEnd, so one comparison is enough.
             if (starts[i] > lastEnd) {
                 count++;
                 lastEnd = ends[i];

@@ -1,4 +1,12 @@
-You have one meeting room and a list of meetings. Meeting `i` runs from `starts[i]` to `ends[i]`. Only one meeting can use the room at a time. Return the largest number of meetings the room can hold. A meeting that starts at the exact moment another one ends counts as overlapping with it.
+You have one meeting room and a list of meetings. Meeting `i` runs from `starts[i]` to `ends[i]`.
+
+The room can hold only one meeting at a time. A meeting that starts at the exact moment another one ends overlaps with it, so the two can't both use the room.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of meetings the room can hold.
+
+The meetings can be in any order. Two meetings can have the same start and end; they count as separate meetings, and they overlap.
 
 ## Constraints
 
