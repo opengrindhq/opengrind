@@ -15,7 +15,9 @@ def multiply(num1: str, num2: str) -> str:
     total = "0"
     for place, digit in enumerate(reversed(num2)):
         partial = "0"
-        for _ in range(int(digit)):
+        for copy in range(1, int(digit) + 1):
             partial = add_strings(partial, num1)
-        total = add_strings(total, partial + "0" * place)
+        # A digit one place further left is worth ten times more: one more zero.
+        shifted = partial + "0" * place
+        total = add_strings(total, shifted)
     return total.lstrip("0") or "0"
