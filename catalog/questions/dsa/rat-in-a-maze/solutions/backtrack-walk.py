@@ -14,8 +14,8 @@ def find_paths(grid: list[list[int]]) -> list[str]:
                 seen[nr][nc] = True
                 route.append(name)
                 walk(nr, nc, route)
-                route.pop()
-                seen[nr][nc] = False
+                seen[nr][nc] = False  # free the cell, so another route can use it
+                undone = route.pop()
 
     if grid[0][0] == 1:
         seen[0][0] = True
