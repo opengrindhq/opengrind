@@ -24,8 +24,7 @@ Along a row the sums never fall. So the smallest pair not yet taken is always at
 - **Following only the first row.** Ask: "Which fronts did you never look at?" Let them run `row-trap`.
 - **Dropping repeats.** Ask whether a value that appears twice in a list makes two pairs. Let them run `repeated-pair`.
 - **Forgetting the next pair.** Ask what stands at the front of a row once its front is taken. Let them run `single-row`.
-- **Starting every row.** Ask how many rows can matter when k is small. Let them run `counting-up`.
-- **Comparing by subtraction.** In a language with 32-bit integers, ask how far apart two sums can be. Let them run `sums-past-32-bits`.
+- **Starting every row.** It is right, but wasteful. Ask how many rows can matter when k is small.
 
 ## Prerequisites
 

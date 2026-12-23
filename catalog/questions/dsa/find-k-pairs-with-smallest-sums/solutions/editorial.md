@@ -34,7 +34,7 @@ The row can change at any step. Following only the first row misses this. On `nu
 
 Repeated values make separate pairs. On `nums1 = [2, 2]`, `nums2 = [3]` and `k = 2`, the answer is `[2, 3]` twice. So each heap entry holds the two positions, not only the values.
 
-A sum lies between -2 billion and 2 billion, which just fits in 32 bits. The gap between two sums can reach 4 billion, which doesn't. So compare two sums directly; never subtract one from the other in 32 bits. The code here keeps sums in 64 bits, which is safe either way.
+A sum lies between -2 billion and 2 billion, which just fits in 32 bits. In the first approach, two sums in the heap can be 4 billion apart, which doesn't. So compare sums there directly, and never by subtracting in 32 bits. The code here keeps sums in 64 bits, which is safe either way.
 
 ### Cost
 
