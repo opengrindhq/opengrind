@@ -6,16 +6,21 @@ class Solution {
 public:
     int twoCitySchedCost(vector<vector<int>>& costs) {
         int n = costs.size() / 2;
-        // Start with everyone in city B, then move the n candidates whose move to city A costs the least extra.
-        int total = 0;
+        // Start with everyone in city B, and note what moving each candidate to city A would add.
+        int all_in_b = 0;
         vector<int> extra;
-        for (auto& c : costs) {
-            total += c[1];
-            extra.push_back(c[0] - c[1]);
+        for (auto& cost : costs) {
+            int a = cost[0], b = cost[1];
+            all_in_b += b;
+            extra.push_back(a - b);
         }
-        sort(extra.begin(), extra.end());
+        // Then make the n cheapest moves.
+        vector<int> cheapest = extra;
+        sort(cheapest.begin(), cheapest.end());
+        int total = all_in_b;
         for (int i = 0; i < n; ++i) {
-            total += extra[i];
+            int move = cheapest[i];
+            total += move;
         }
         return total;
     }
