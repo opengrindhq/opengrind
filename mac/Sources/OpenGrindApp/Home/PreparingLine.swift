@@ -33,7 +33,7 @@ struct PreparingBox: View {
             heading("Preparing for")
             VStack(spacing: 0) {
                 ForEach(HomeFile.shared.choices) { choice in
-                    CheckLine(title: choice.name, isOn: app.settings.preparing.choices.contains(choice.id)) { app.settings.preparing.toggle(choice.id) }
+                    CheckLine(title: choice.name, isOn: app.settings.preparing.choices.contains(choice.id), offInk: Palette.label2) { app.settings.preparing.toggle(choice.id) }
                 }
             }
             .padding(.horizontal, -8)

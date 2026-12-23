@@ -156,6 +156,8 @@ struct CardMenuRule: View {
 struct CheckLine<Trailing: View>: View {
     let title: String
     let isOn: Bool
+    /// The words while it isn't ticked.
+    var offInk = Palette.label
     let toggle: () -> Void
     @ViewBuilder var trailing: Trailing
     @State private var hovering = false
@@ -165,7 +167,7 @@ struct CheckLine<Trailing: View>: View {
         Button(action: toggle) {
             HStack(spacing: 10) {
                 CheckBox(isOn: isOn)
-                Text(title).font(.ui(13.5, .medium)).foregroundStyle(isOn ? Palette.label : Palette.label2).lineLimit(1)
+                Text(title).font(.ui(13.5, .medium)).foregroundStyle(isOn ? Palette.label : offInk).lineLimit(1)
                 Spacer(minLength: 0)
                 trailing
             }
@@ -182,8 +184,8 @@ struct CheckLine<Trailing: View>: View {
 }
 
 extension CheckLine where Trailing == EmptyView {
-    init(title: String, isOn: Bool, toggle: @escaping () -> Void) {
-        self.init(title: title, isOn: isOn, toggle: toggle) { EmptyView() }
+    init(title: String, isOn: Bool, offInk: Color = Palette.label, toggle: @escaping () -> Void) {
+        self.init(title: title, isOn: isOn, offInk: offInk, toggle: toggle) { EmptyView() }
     }
 }
 

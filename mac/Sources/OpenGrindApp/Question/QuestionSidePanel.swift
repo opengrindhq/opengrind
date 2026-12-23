@@ -1,3 +1,4 @@
+import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
@@ -216,28 +217,55 @@ struct QuestionListsSection: View {
                     .padding(.top, 5)
                 }
             }
-            AddToListButton(app: app, id: entry.id).padding(.top, 6)
+            AddToListMenu(app: app, id: entry.id).padding(.top, 6)
         }
     }
 }
 
-/// "Add to list" on a question's page: a card of your lists, ticked where the question is. A tick puts it in or takes it out at once.
-struct AddToListButton: View {
+/// "Add to list ⌄": a card of your lists, ticked where the question is. A tick puts it in or takes it out at once and the card stays, so a
+/// question goes on several lists in one visit.
+struct AddToListMenu: View {
     @Bindable var app: AppModel
     let id: String
+    /// The quiet face, for a row of small controls.
+    var compact = false
+    /// Says when the card comes and goes, for a page with keys of its own.
+    var opened: (Bool) -> Void = { _ in }
     @State private var isOpen = false
 
     var body: some View {
-        Button { isOpen.toggle() } label: {
-            HStack(spacing: 7) {
-                Text("Add to list")
-                Image(systemName: "chevron.down").font(.ui(9, .bold)).foregroundStyle(Palette.accentText)
+        face
+            // A list can't be saved while progress is read-only.
+            .disabled(app.progressIsReadOnly)
+            .cardPopover(isPresented: $isOpen, edge: compact ? .trailing : .leading) { AddToListCard(app: app, id: id) { isOpen = false } }
+            .onChange(of: isOpen) { opened(isOpen) }
+            .onDisappear { if isOpen { opened(false) } }
+    }
+
+    @ViewBuilder private var face: some View {
+        if compact {
+            Button { isOpen.toggle() } label: { MenuFace(text: "Add to list") }.buttonStyle(.plain)
+        } else {
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 7) {
+                    Text("Add to list")
+                    Image(systemName: "chevron.down").font(.ui(9, .bold)).foregroundStyle(Palette.accentText)
+                }
             }
+            .buttonStyle(.opengrind(isOpen ? .open : .secondary, .regular))
         }
-        .buttonStyle(.opengrind(isOpen ? .open : .secondary, .page))
-        // A list can't be saved while progress is read-only.
-        .disabled(app.progressIsReadOnly)
-        .cardPopover(isPresented: $isOpen) { AddToListCard(app: app, id: id) { isOpen = false } }
+    }
+}
+
+/// One of your lists in Add to list, and whether it has the question.
+struct AddToListRow: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var has: Bool
+
+    /// Your lists newest first, as the Lists page has them.
+    static func of(_ mine: [CatalogLists.List], question: String) -> [AddToListRow] {
+        mine.reversed().map { list in AddToListRow(id: list.id, name: list.name, has: list.allItems.contains { $0.id == question }) }
     }
 }
 
@@ -246,23 +274,22 @@ struct AddToListCard: View {
     let id: String
     let close: () -> Void
     private static let rowHeight: CGFloat = 34
-    /// How many lists show before the card scrolls.
-    private static let shown = 8
+    /// Eight lists and half of the next, which says there are more.
+    private static let longest = rowHeight * 8.5
 
     var body: some View {
-        let lists = app.progress.myLists
+        let rows = AddToListRow.of(app.progress.myLists, question: id)
         VStack(alignment: .leading, spacing: 0) {
-            if !lists.isEmpty {
+            if !rows.isEmpty {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(lists) { list in
-                            let has = list.allItems.contains { $0.id == id }
-                            CheckLine(title: list.name, isOn: has) { app.setInMyList(list.id, question: id, !has) }.help(list.name)
+                        ForEach(rows) { row in
+                            CheckLine(title: row.name, isOn: row.has) { app.setInMyList(row.id, question: id, !row.has) }.help(row.name)
                         }
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: CGFloat(min(lists.count, Self.shown)) * Self.rowHeight)
+                .frame(height: min(CGFloat(rows.count) * Self.rowHeight, Self.longest))
                 CardMenuRule()
             }
             NewListLine {
@@ -304,34 +331,6 @@ extension AppModel {
     func setInMyList(_ list: String, question: String, _ isIn: Bool) {
         guard !progressIsReadOnly else { return }
         if isIn { addToMyList(list, question: question) } else { removeFromMyList(list, question: question) }
-    }
-}
-
-/// "Add to list ⌄" at the top of an open card, where there is no room for a page's button.
-struct AddToListMenu: View {
-    @Bindable var app: AppModel
-    let id: String
-
-    var body: some View {
-        var items = app.progress.myLists.map { list in
-            let has = list.allItems.contains { $0.id == id }
-            return DropdownItem(id: list.id, title: list.name, detail: has ? "Added" : nil, isEnabled: !has)
-        }
-        items.append(DropdownItem(id: "new", kind: .action, title: "New list…", systemImage: "plus", group: "new"))
-        return Dropdown(
-            title: "Add to list", items: items, selection: nil, listWidth: 200, filterable: false, chrome: false,
-            onChoose: { choice in
-                if choice == "new" {
-                    app.listSheet = .newList(adding: id)
-                } else {
-                    app.addToMyList(choice, question: id)
-                }
-            }
-        ) {
-            MenuFace(text: "Add to list")
-        }
-        // A list can't be saved while progress is read-only.
-        .disabled(app.progressIsReadOnly)
     }
 }
 

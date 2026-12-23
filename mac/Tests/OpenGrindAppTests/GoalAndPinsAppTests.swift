@@ -283,6 +283,8 @@ struct GoalAndPinsAppTests {
         #expect(holds(one) && !holds(two))
         app.setInMyList(one, question: "two-sum", true)
         #expect(app.progress.myLists.first { $0.id == one }?.allItems.count == 1, "never twice")
+        #expect(AddToListRow.of(app.progress.myLists, question: "two-sum") == [.init(id: two, name: "Two", has: false), .init(id: one, name: "One", has: true)],
+                "newest first, as on Lists")
         app.setInMyList(one, question: "two-sum", false)
         #expect(!holds(one))
     }
