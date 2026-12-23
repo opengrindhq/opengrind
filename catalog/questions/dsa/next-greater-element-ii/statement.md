@@ -1,4 +1,10 @@
-Treat the list `nums` as a ring: the value after the last one is the first one. For every position, find the first value strictly greater than the value there, searching forward from that position and wrapping around the ring if needed. Return these answers in position order. If no strictly greater value exists anywhere in the ring, the answer for that position is `-1`.
+You are given a list of integers `nums`. Treat it as a ring: after the last value comes the first one again.
+
+For each position, search forward around the ring for the first value strictly greater than the value there. Return these values as a list, in position order. If no value in the ring is greater, that position's answer is `-1`.
+
+<figure data-figure="question"></figure>
+
+Values can repeat, and an equal value is not greater. A real answer can also be `-1`, since values can be negative.
 
 ## Constraints
 
