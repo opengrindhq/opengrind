@@ -26,7 +26,7 @@ These are all the pages that friends offer. Some of them should not be in the re
 
 ### Drop the pages the singer already likes
 
-Singer 1 already likes page 10, so singer 2 should not offer it. We check each row against `page_fans` again, this time for the singer we list for. `NOT EXISTS` is true when the query inside it finds no row.
+Singer 2 offers page 10 to singer 1, who already likes it. That row should go. We check each row against `page_fans` again, this time for the singer we list for. `NOT EXISTS` is true when the query inside it finds no row.
 
 <figure data-figure="own"></figure>
 

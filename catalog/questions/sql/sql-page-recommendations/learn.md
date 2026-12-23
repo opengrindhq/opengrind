@@ -11,7 +11,7 @@ A friendship row names its two singers in either order, so read it from both end
 1. Look at the two tables (picture: two-tables). Who are singer 1's friends, and which of their pages are new to singer 1?
 2. Take `first_singer` as the singer and `second_singer` as the friend (picture: friend-list). Which friend does singer 1 lose, and which page goes with that friend? How would you get them back?
 3. One friendship is stored in both orders. How many times should each of its two pairs be in the friend list (picture: friend-list)?
-4. Now each friend's pages are needed (picture: pages). Which column of the friend list matches `singer_id` in `page_fans`? Why does singer 4's page reach nobody?
+4. Now each friend's pages are needed (picture: pages). Which column of the friend list matches `singer_id` in `page_fans`? Why does singer 4's row reach nobody?
 5. Some offers are pages the singer already likes (picture: own). What would you look for in `page_fans` to find them?
 6. Singer 2 likes pages 10 and 11, and a friend offers page 10 (picture: compare). What goes wrong if you keep the offer when it differs from one of singer 2's pages?
 7. Page 11 comes to singer 1 from two friends (picture: once). What do the two rows look like once the friend column is gone, and what should happen to them?
