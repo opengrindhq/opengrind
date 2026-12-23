@@ -172,7 +172,7 @@ public sealed partial class HomeScreen : UserControl
     private void ShowLists()
     {
         shortLists.Children.Clear();
-        shortLists.Children.Add(new HomeHeading("Short lists", trailing: new HomeLink("All lists", () => app.Show(AppModel.Section.Lists))));
+        shortLists.Children.Add(new HomeHeading("Short lists", trailing: data.IsRead ? new HomeLink("All lists", () => app.Show(AppModel.Section.Lists)) : null));
         var column = new StackPanel { Margin = new Thickness(-10, 0, -10, 0) };
         foreach (var id in round.Lists)
         {
@@ -280,7 +280,7 @@ public sealed partial class HomeQuestionRow : PlainButton
     public const double Inset = 12;
     private readonly AppModel app;
     private readonly CatalogRepository.ExploreRow row;
-    private readonly ContentPresenter glyph = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ContentPresenter glyph = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock title;
     private readonly TextBlock companies;
     private readonly ColumnDefinition companyColumn = new();
@@ -359,7 +359,7 @@ internal static class PlaceholderBar
 {
     public static Border Make(double width, double height) => new()
     {
-        Width = width, Height = height, CornerRadius = new CornerRadius(height / 2), Background = Palette.FillStrong, HorizontalAlignment = HorizontalAlignment.Left,
+        Width = width, Height = height, CornerRadius = new CornerRadius(height / 2), Background = Palette.Raised2, HorizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Center,
     };
 }
@@ -387,7 +387,7 @@ internal sealed partial class HomeRowPlaceholder : Grid
         SetColumn(name, 1);
         SetColumn(companies, 2);
         SetColumn(pill, 3);
-        line.Children.Add(new Ellipse { Width = 18, Height = 18, Stroke = Palette.Glyph3, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center });
+        line.Children.Add(new Ellipse { Width = 18, Height = 18, Stroke = Palette.Glyph3, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left });
         line.Children.Add(name);
         line.Children.Add(companies);
         line.Children.Add(pill);
@@ -421,7 +421,7 @@ internal static class ListRingPlaceholder
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var ring = new Grid { Width = 34, Height = 34 };
-        ListRing.Add(ring, 34, 2.6, Palette.FillStrong, 0);
+        ListRing.Add(ring, 34, 2.6, ListRing.Track, 0);
         var words = Ui.Column(8, PlaceholderBar.Make(112, 11), PlaceholderBar.Make(146, 9));
         words.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(words, 1);

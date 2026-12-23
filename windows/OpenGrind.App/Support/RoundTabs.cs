@@ -117,7 +117,7 @@ public sealed partial class RoundTabs : Grid
             menu?.Close();
             choose(tab.Id);
         }, isChosen: tab.Id == selected));
-        menu = CardPopover.Open(button, new CardMenu(rest), gap: -2);
+        menu = CardPopover.Open(button, new CardMenu(rest), gap: -2, shift: -15);
     }
 
     private static double Width(RoundTab tab) =>

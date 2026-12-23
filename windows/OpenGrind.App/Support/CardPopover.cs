@@ -36,6 +36,7 @@ public sealed class CardPopover
     private readonly FrameworkElement control;
     private readonly Edge edge;
     private readonly double gap;
+    private readonly double shift;
     private readonly bool matchesWidth;
     private readonly bool takesKeyboard;
     private readonly Action? closed;
@@ -48,12 +49,13 @@ public sealed class CardPopover
     /// Whether it is still up.
     public bool IsOpen { get; private set; }
 
-    private CardPopover(CardPopoverHost host, FrameworkElement control, Edge edge, double gap, bool matchesWidth, bool takesKeyboard, Action? closed)
+    private CardPopover(CardPopoverHost host, FrameworkElement control, Edge edge, double gap, double shift, bool matchesWidth, bool takesKeyboard, Action? closed)
     {
         this.host = host;
         this.control = control;
         this.edge = edge;
         this.gap = gap;
+        this.shift = shift;
         this.matchesWidth = matchesWidth;
         this.takesKeyboard = takesKeyboard;
         this.closed = closed;
@@ -66,13 +68,14 @@ public sealed class CardPopover
     }
 
     /// A card under `control`. `edge` is the side the two share, and with `matchesWidth` the card is as wide as the control, for the names a
-    /// field finds. With `takesKeyboard` false the keyboard stays where it is (a field being typed in). Null when the control is in no page.
-    public static CardPopover? Open(FrameworkElement control, UIElement body, Edge edge = Edge.Leading, double gap = 8, bool matchesWidth = false,
+    /// field finds. `shift` moves it sideways, so a menu's words stand under a control that has no edge of its own. With `takesKeyboard` false
+    /// the keyboard stays where it is (a field being typed in). Null when the control is in no page.
+    public static CardPopover? Open(FrameworkElement control, UIElement body, Edge edge = Edge.Leading, double gap = 8, double shift = 0, bool matchesWidth = false,
         bool takesKeyboard = true, Action? closed = null)
     {
         if (CardPopoverHost.Around(control) is not { } host) return null;
         host.Open?.Close();
-        var made = new CardPopover(host, control, edge, gap, matchesWidth, takesKeyboard, closed);
+        var made = new CardPopover(host, control, edge, gap, shift, matchesWidth, takesKeyboard, closed);
         made.Show(body);
         return made;
     }
@@ -159,6 +162,7 @@ public sealed class CardPopover
         catch (ArgumentException) { return; }
         if (matchesWidth && Math.Abs((double.IsNaN(card.Width) ? 0 : card.Width) - box.Width) > 0.5) card.Width = box.Width;
         if (card.ActualHeight <= 0) return;
+        box.X += shift;
         var origin = Origin(new Size(card.ActualWidth, card.ActualHeight), box, edge, gap, new Size(host.ActualWidth, host.ActualHeight));
         var there = new Thickness(Math.Round(origin.X), Math.Round(origin.Y), 0, 0);
         if (Math.Abs(card.Margin.Left - there.Left) > 0.5 || Math.Abs(card.Margin.Top - there.Top) > 0.5) card.Margin = there;

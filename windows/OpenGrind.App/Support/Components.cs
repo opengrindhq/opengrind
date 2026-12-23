@@ -442,7 +442,7 @@ public sealed partial class OpenGrindButton : PlainButton
     }
 
     /// From the button's edge to its words.
-    public static double Inset(Size size) => size switch { Size.Small => 9, Size.Regular => 12, Size.Page => 13, Size.Medium => 14, _ => 18 };
+    public static double Inset(Size size) => size switch { Size.Small => 9, Size.Regular => 12, Size.Page => 13, Size.Medium => 14, _ => 20 };
 
     /// A glyph and words: SwiftUI's `Label(text, systemImage:)` in a button. Both take the button's own colour.
     public static StackPanel Label(string systemImage, string text, Kind kind = Kind.Secondary, Size size = Size.Regular)

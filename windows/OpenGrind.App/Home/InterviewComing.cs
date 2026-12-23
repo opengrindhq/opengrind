@@ -70,6 +70,7 @@ public sealed partial class InterviewComing : UserControl
         {
             var asked = (box as HomeTourRequest.BoxType.Company)?.Text ?? "";
             if (prompt.Box.Text != asked) prompt.Box.Text = asked;
+            if (asked.Length > 0) prompt.Box.Focus(FocusState.Programmatic);
         });
         without.IsEnabled = !app.ProgressIsReadOnly;
         ShowChips();
