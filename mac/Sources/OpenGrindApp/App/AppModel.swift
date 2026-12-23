@@ -393,6 +393,7 @@ final class AppModel {
     /// The choices Home and Lists draw straight from, out of `pageMemo` where their pages see them change: a page that reads one with `memo`
     /// as it draws would keep the click and show nothing. The other pages hold their choices in a state of their own.
     private(set) var drawnMemo: [String: String] = [:]
+    /// A page that draws from another choice names it here.
     static let drawnMemos: Set = [HomeScreen.roundMemo, ListsView.allCardsMemo, ListsView.foldedMemo]
     /// What Companies shows, out of `pageMemo` where its page sees it change. The page draws only from this, and its
     /// controls write only the memo (`chooseCompanies`), so what Back brings back is what was on screen.

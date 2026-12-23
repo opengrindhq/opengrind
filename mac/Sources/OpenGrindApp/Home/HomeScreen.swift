@@ -10,6 +10,7 @@ struct HomeScreen: View {
     @State private var data = HomeData()
     @State private var width: CGFloat = 1000
 
+    /// Which tab was chosen, in the page's memo. Drawn from `drawnMemo`, which this page sees change.
     nonisolated static let roundMemo = "round"
 
     var body: some View {
