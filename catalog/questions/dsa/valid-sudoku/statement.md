@@ -1,14 +1,18 @@
 You get a 9 by 9 grid called `board`. Each cell holds a digit from `1` to `9`, or a `.` for an empty cell.
 
-Decide whether the filled cells follow these rules:
+The board is split into nine boxes of 3 by 3 cells, shaded in turn in the picture.
 
-- Each row has no digit repeated.
-- Each column has no digit repeated.
-- Each of the nine 3 by 3 boxes has no digit repeated.
+<figure data-figure="question"></figure>
 
-Empty cells do not count. A board can follow the rules even if it cannot be completed.
+The board is valid when:
 
-Return `true` if every rule holds, and `false` if any rule is broken.
+- No digit repeats within a row.
+- No digit repeats within a column.
+- No digit repeats within a box.
+
+Return `true` if the board is valid, and `false` if any rule is broken.
+
+Empty cells never break a rule. A valid board may be one that can't be completed.
 
 ## Constraints
 

@@ -1,28 +1,25 @@
 class Solution {
     public List<List<String>> partition(String s) {
         List<List<String>> result = new ArrayList<>();
-        walk(s, 0, new ArrayList<>(), result);
+        List<String> current = new ArrayList<>(); // the pieces taken so far, shared by every call
+        walk(s, 0, current, result);
         return result;
     }
 
     private void walk(String s, int start, List<String> current, List<List<String>> result) {
         if (start == s.length()) {
-            result.add(new ArrayList<>(current));
+            List<String> cut = new ArrayList<>(current); // a copy: current keeps changing
+            result.add(cut);
             return;
         }
         for (int end = start + 1; end <= s.length(); end++) {
-            if (isPalindrome(s, start, end - 1)) {
-                current.add(s.substring(start, end));
+            String piece = s.substring(start, end);
+            String mirrored = new StringBuilder(piece).reverse().toString();
+            if (piece.equals(mirrored)) {
+                current.add(piece);
                 walk(s, end, current, result);
                 current.remove(current.size() - 1);
             }
         }
-    }
-
-    private boolean isPalindrome(String s, int lo, int hi) {
-        while (lo < hi) {
-            if (s.charAt(lo++) != s.charAt(hi--)) return false;
-        }
-        return true;
     }
 }
