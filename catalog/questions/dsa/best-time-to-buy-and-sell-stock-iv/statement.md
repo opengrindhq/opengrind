@@ -1,8 +1,10 @@
-You are given the daily prices of one stock, `prices`, where `prices[i]` is the price on day `i`. You are also given a limit `k`.
+You are given the daily prices of one stock as a list, `prices`. Entry `i` is the price on day `i`. You are also given a limit, `k`.
 
-Find the most profit you can make with at most `k` trades. A trade is one buy followed later by one sell. You can hold at most one share at a time, so you must sell before you buy again. You may skip any day.
+You may make at most `k` trades. A trade is one buy followed by one sale on a later day. You can hold at most one share at a time, so you must sell before you buy again.
 
-Return the most profit you can make.
+<figure data-figure="question"></figure>
+
+Return the largest total profit you can make. If no trade makes money, return 0.
 
 ## Constraints
 
