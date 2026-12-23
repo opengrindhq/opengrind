@@ -27,7 +27,7 @@ So the moves for one removal are the numbers **still there** between the front a
 
 ### Counting what is left
 
-Scanning the spots for every count would be O(n²) again. Instead, keep a count for each of `n` blocks of spots. Block `i` covers the last few of the first `i` spots. How many is the lowest set bit of `i`, the value of the last 1 in its binary form.
+Scanning the spots for every count would be O(n²) again. Instead, keep a count for each of `n` blocks of spots. Block `i` covers the last few of the first `i` spots. Its size is the lowest set bit of `i`: the value of the last 1 in its binary form.
 
 <figure data-figure="blocks"></figure>
 
