@@ -1,6 +1,8 @@
-You start on cell 0 of a row of cells numbered 0 to `n - 1`. Cell `i` holds a whole number `nums[i]`. From cell `i` you may jump forward to any cell from `i + 1` up to `i + nums[i]`, as long as that cell is in the row.
+You have a row of cells, `nums`, numbered from 0. You start on cell 0. The value at a cell is the longest jump you may make from it: from cell `i` you can jump forward to any cell from `i + 1` to `i + nums[i]`, as long as it is in the row. A value of 0 means you can't jump from there.
 
-Return the fewest jumps that take you from cell 0 to the last cell. The last cell can always be reached.
+Return the fewest jumps that take you to the last cell. The last cell can always be reached. If there is only one cell, the answer is 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
