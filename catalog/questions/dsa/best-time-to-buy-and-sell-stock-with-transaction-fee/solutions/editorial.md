@@ -49,4 +49,4 @@ Start holding at minus the first price, not at zero. Zero would mean the first s
 
 ### Cost
 
-There is one pass over the prices, so this is O(n) time. Only a few numbers are stored, so it is O(1) extra space. Our Python code also copies the list when it slices off the first price. Loop over positions if that copy matters.
+There is one pass over the prices, so this is O(n) time. Only a few numbers are stored, so it is O(1) extra space.
