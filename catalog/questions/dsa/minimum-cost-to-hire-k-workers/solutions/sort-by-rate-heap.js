@@ -6,8 +6,9 @@
  */
 function mincostToHireWorkers(quality, wage, k) {
     const n = quality.length;
+    const rates = quality.map((q, i) => wage[i] / q);  // the least each worker takes per unit of quality
     const order = Array.from({ length: n }, (_, i) => i);
-    order.sort((a, b) => wage[a] / quality[a] - wage[b] / quality[b]);
+    order.sort((a, b) => rates[a] - rates[b]);
 
     // A max-heap of the qualities in the group, stored in an array.
     const heap = [];
@@ -43,11 +44,17 @@ function mincostToHireWorkers(quality, wage, k) {
     let total = 0;
     let best = Infinity;
     for (const i of order) {
-        const rate = wage[i] / quality[i];
+        const rate = rates[i];  // the highest rate so far, so everyone in the heap accepts it
         push(quality[i]);
         total += quality[i];
-        if (heap.length > k) total -= pop();
-        if (heap.length === k) best = Math.min(best, rate * total);
+        if (heap.length > k) {
+            const dropped = pop();
+            total -= dropped;
+        }
+        if (heap.length === k) {
+            const cost = rate * total;
+            best = Math.min(best, cost);
+        }
     }
     return best;
 }
