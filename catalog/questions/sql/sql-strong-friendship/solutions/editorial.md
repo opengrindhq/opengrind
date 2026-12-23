@@ -34,7 +34,7 @@ The test `a < b` does two jobs. It keeps each pair once, and it puts the smaller
 
 ### Step 3: find who a pair shares
 
-A shared friend is on both pupils' lists. So we join `friend` twice, once for each pupil of the pair. We call the two copies `f1` and `f2`.
+A shared friend is on both pupils' lists. So we join `friend` twice, once for each pupil of the pair. We call the two copies `f1` and `f2`. `f1` holds the friends of `pupil_low`, and `f2` the friends of `pupil_high`.
 
 <figure data-figure="shared"></figure>
 
