@@ -1,6 +1,12 @@
-You get the head of a singly linked list. Its last node may link back to a node earlier in the list, which makes a loop. Count how many nodes are in the loop. If the list has no loop, return `0`.
+You are given the head of a singly linked list. Its last node may link back to a node of the list, and then the list has a loop: from that node on, following the links goes round for ever.
 
-The list is never empty. You are not told where the loop starts; you only need its length.
+Return the number of nodes in the loop. Nodes before the loop don't count. If the list has no loop, return `0`.
+
+<figure data-figure="question"></figure>
+
+The last node can link back to any node: the head, one in the middle, or itself. You are not told which.
+
+Values can repeat. Two nodes with the same value are still different nodes, so a repeated value is not a loop.
 
 ## Constraints
 
