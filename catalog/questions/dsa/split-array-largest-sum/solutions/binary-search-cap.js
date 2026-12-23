@@ -4,11 +4,12 @@
  * @return {number}
  */
 function splitArray(nums, k) {
-    let lo = 0, hi = 0;
+    let lo = 0, total = 0;
     for (const x of nums) {
         lo = Math.max(lo, x);
-        hi += x;
+        total += x;
     }
+    let hi = total;
     while (lo < hi) {
         const mid = Math.floor((lo + hi) / 2);
         // Count the parts needed when no part may go above mid.
@@ -22,9 +23,9 @@ function splitArray(nums, k) {
             }
         }
         if (parts <= k) {
-            hi = mid;
+            hi = mid;  // mid works, so every larger cap does too; mid may still be the smallest
         } else {
-            lo = mid + 1;
+            lo = mid + 1;  // mid fails, so every smaller cap does too
         }
     }
     return lo;

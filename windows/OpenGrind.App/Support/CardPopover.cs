@@ -39,6 +39,7 @@ public sealed class CardPopover
     private readonly double shift;
     private readonly bool matchesWidth;
     private readonly bool takesKeyboard;
+    private readonly Control? first;
     private readonly Action? closed;
     private readonly Grid layer = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly Grid card = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
@@ -49,7 +50,7 @@ public sealed class CardPopover
     /// Whether it is still up.
     public bool IsOpen { get; private set; }
 
-    private CardPopover(CardPopoverHost host, FrameworkElement control, Edge edge, double gap, double shift, bool matchesWidth, bool takesKeyboard, Action? closed)
+    private CardPopover(CardPopoverHost host, FrameworkElement control, Edge edge, double gap, double shift, bool matchesWidth, bool takesKeyboard, Control? first, Action? closed)
     {
         this.host = host;
         this.control = control;
@@ -58,6 +59,8 @@ public sealed class CardPopover
         this.shift = shift;
         this.matchesWidth = matchesWidth;
         this.takesKeyboard = takesKeyboard;
+        this.first = first;
+        SecondClick.Watch(card);
         this.closed = closed;
         keys = (_, e) =>
         {
@@ -69,13 +72,13 @@ public sealed class CardPopover
 
     /// A card under `control`. `edge` is the side the two share, and with `matchesWidth` the card is as wide as the control, for the names a
     /// field finds. `shift` moves it sideways, so a menu's words stand under a control that has no edge of its own. With `takesKeyboard` false
-    /// the keyboard stays where it is (a field being typed in). Null when the control is in no page.
+    /// the keyboard stays where it is (a field being typed in); `first` is what has it otherwise, in place of the card's first control. Null when the control is in no page.
     public static CardPopover? Open(FrameworkElement control, UIElement body, Edge edge = Edge.Leading, double gap = 8, double shift = 0, bool matchesWidth = false,
-        bool takesKeyboard = true, Action? closed = null)
+        bool takesKeyboard = true, Control? first = null, Action? closed = null)
     {
         if (CardPopoverHost.Around(control) is not { } host) return null;
         host.Open?.Close();
-        var made = new CardPopover(host, control, edge, gap, shift, matchesWidth, takesKeyboard, closed);
+        var made = new CardPopover(host, control, edge, gap, shift, matchesWidth, takesKeyboard, first, closed);
         made.Show(body);
         return made;
     }
@@ -123,7 +126,7 @@ public sealed class CardPopover
             Place(null, new object());
             Motion.Ease(layer, TimeSpan.FromMilliseconds(120));
             layer.Opacity = 1;
-            if (takesKeyboard && FocusManager.FindFirstFocusableElement(card) is Control first) first.Focus(FocusState.Programmatic);
+            if (takesKeyboard && (first ?? FocusManager.FindFirstFocusableElement(card)) is Control it) it.Focus(FocusState.Programmatic);
         };
     }
 
@@ -139,6 +142,7 @@ public sealed class CardPopover
     {
         if (!IsOpen) return;
         IsOpen = false;
+        SecondClick.Swallow();
         if (host.Open == this) host.Open = null;
         layer.LayoutUpdated -= Place;
         control.Unloaded -= Gone;

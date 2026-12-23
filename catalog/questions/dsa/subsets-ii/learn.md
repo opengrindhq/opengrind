@@ -1,27 +1,32 @@
 ## Pattern
 
-Build every subset by deciding one value at a time, and merge the branches that would build the same subset.
+Backtracking over a sorted list: build a subset one value at a time, and in each place try each different value once.
 
 ## Key insight
 
-Equal values make equal branches. When the list is sorted, the copies of a value sit together, so at each level only the first copy is offered as a choice. A later copy is still allowed one level deeper, which is what lets a subset hold the value twice.
+Two equal values make a repeat only when they are tried in the same place. After sorting they are neighbours, so skip a value equal to the one before it, unless it is the first one tried there.
 
 ## Questions that lead there
 
-1. How many subsets does a list of n distinct values have? What changes when two values are equal?
-2. If you pick the first 4 and then pick the second 4 at the same level, what subset do you build? Could you have built the same subset another way?
-3. What must be true about the list for equal values to be next to each other?
-4. At one level, which copies of a value should you still be allowed to choose?
-5. How does the rule change one level deeper, after you have already chosen a copy?
+1. Show `question`. The list holds two 4s. Why is `[4]` returned only once?
+2. How would you list every subset if you didn't mind repeats? Show `all-choices`, then step through it.
+3. Which boxes are crossed out? What did each one pick differently from the tinted box?
+4. For ten equal values, how many subsets does this build, and how many does it keep?
+5. How could you know a subset will be a repeat before building it? What does sorting the list do for you?
+6. Show `cut-repeats`, and step to the first crossed-out box. What was tried in that place just before?
+7. Could the skipped 4 have started anything the first 4 didn't?
+8. One step earlier, the second 4 was taken, though it equals the 4 before it. What was different there?
+9. What if the code skipped every value equal to the one before it? Show `cut-too-much`, then step through it.
 
 ## Traps
 
-- **Equal values far apart.** The skip needs the copies next to each other. Let them run `gapped-repeats`.
-- **Skipping every repeat.** A repeat one level deeper is a real choice. Let them run `pair-then-larger`.
-- **The same subset twice.** A list of all equal values gives only one subset per count. Let them run `all-equal`.
+- **Skipping every repeat.** Ask where the first copy is now: tried in this same place, or already in the subset? Let them run `pair-then-larger`.
+- **Not sorting first.** The skip only sees neighbours. Ask which equal values stand side by side, then let them run `gapped-repeats`.
+- **Thinking only pairs matter.** Ask what each place tries when every value is the same. Let them run `all-equal`.
+- **Recording the path itself.** Every subset in the answer then changes as the path does. Ask what is in the answer after the last value is taken back out. Let them run `example-1`.
 
 ## Prerequisites
 
-- Recursion that adds a value, recurses, then takes it back.
-- Sorting a list so that equal values are together.
-- Subsets of a list as yes or no choices.
+- Recursion that adds a value, calls itself, then takes the value back out.
+- Sorting puts equal values side by side.
+- Every subset of a list as a take-or-leave choice for each value.

@@ -15,6 +15,7 @@ function findItinerary(tickets) {
         if (options && options.length > 0) {
             stack.push(options.pop());
         } else {
+            // No ticket left: everything after this stop is already recorded.
             route.push(stack.pop());
         }
     }
