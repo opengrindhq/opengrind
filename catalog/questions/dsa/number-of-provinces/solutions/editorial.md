@@ -32,9 +32,9 @@ The picture below follows the stack through all three provinces. Watch city 3 jo
 
 ### Why each province is counted once
 
-The scan reaches some city of every province first. Nothing has marked it, because walks from other provinces can't get in. So it adds one. Its walk then marks the rest of the province, so none of those cities adds again.
+In each province, the scan comes to one city before all the others. Nothing has marked it, because walks from other provinces can't get in. So it adds one. Its walk then marks the rest of the province, so none of those cities adds again.
 
-The near-miss is to mark only the cities linked directly to the start. On `loop-of-five`, five cities in a ring, city 0 marks 1 and 4 but not 2. City 2 is then counted as a second province, and the answer is 1.
+The near-miss is to mark only the cities linked directly to the start. On `loop-of-five`, five cities in a ring, city 0 marks 1 and 4 but not 2. City 2 is then counted as a second province: it returns 2, but the answer is 1.
 
 Two shortcuts fail as well. Counting different rows gives 3 on `chain-of-three`, though all three cities are one province. Taking `n` minus the number of links gives 0 on `full-triangle`, because the third link joins nothing new.
 
