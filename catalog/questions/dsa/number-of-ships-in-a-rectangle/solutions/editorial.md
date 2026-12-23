@@ -1,11 +1,42 @@
-## Ask about each point
-
-Ask `hasShips` about every single point in the rectangle, and count the points that answer true. This is correct, because each ship sits on exactly one point. But a rectangle of 1000 by 1000 has a million points, and the limit is 400 questions. O(area) questions, which is too many.
-
 ## Split into four and recurse
 
-Ask about the whole rectangle first. If the answer is no, there are no ships inside, and the count is 0. If the rectangle is a single point and the answer is yes, the count is 1. Otherwise, cut it at the middle column and the middle row. That makes four smaller rectangles. Together they cover the original exactly, with no point in two of them. Count each part the same way and add the four results.
+You can't see the ships. All you can ask is whether a rectangle holds any, and a yes doesn't say where or how many.
 
-Most parts are empty, so the search skips them with a single question. With at most 10 ships, only a few parts are non-empty at each depth of the cut, and the coordinates go up to 1000, so about ten levels of cutting are needed. The total number of questions stays under about 350, inside the limit of 400. O(k * log C) questions, where k is the number of ships and C is the largest coordinate.
+The simplest plan is to ask about each point alone and count the times the answer is yes. It is correct, because a point holds at most one ship. But the largest rectangle has about a million points, and only 400 questions are allowed.
 
-On the first example, the rectangle from `(1, 0)` to `(6, 6)` holds the ships at `(2, 5)`, `(7, 1)`, `(4, 4)` and `(9, 9)`. The first question is yes. The middle column is 3 and the middle row is 3. The lower-left part, columns 1 to 3 and rows 0 to 3, is empty. The lower-right part, columns 4 to 6 and rows 0 to 3, is empty too, since the ship at column 7 lies outside the rectangle. The upper-left part (columns 1 to 3, rows 4 to 6) holds `(2, 5)`, and the upper-right part (columns 4 to 6, rows 4 to 6) holds `(4, 4)`. Each of those ends at one ship, so the total is 2.
+So we need one question to settle many points. A no does that: it rules out every point of the rectangle at once. Only a yes needs more work.
+
+When a rectangle says yes, cut it into four smaller ones and ask about each. The parts must cover every point, and share none. Then their counts add up to the whole count. The picture below cuts the first example's rectangle this way.
+
+<figure data-figure="four-parts"></figure>
+
+Each part is the same task on a smaller rectangle, so the function calls itself on it. Two cases stop the calls:
+
+- The rectangle says no. Its count is 0.
+- The rectangle is a single point and says yes. Its count is 1.
+
+Solving smaller copies of a problem and adding up their answers is called divide and conquer. The four parts are called quadrants.
+
+The picture below walks the whole first example. Watch how many points each no crosses out. The two lower parts, 24 of the 42 points, are gone after three questions.
+
+<figure data-figure="walk"></figure>
+
+On this small rectangle, 21 questions replace 42. On the whole plane, an empty sea takes one question where asking about each point takes a million.
+
+### Why every ship is counted once
+
+A ship's point lies in exactly one of the four parts at every cut. So one path of cuts leads to it, ending at that single point, where it adds 1. A part that says no holds no ship, so skipping it loses nothing.
+
+The middle column `mx` must belong to one side. The left parts end at `mx`, and the right parts start at `mx + 1`. Rows work the same way with `my`. A tempting cut leaves the middle line out of both sides. The picture below shows it on `midline-ship`, where the answer is 1.
+
+<figure data-figure="skipped-line"></figure>
+
+A rectangle one column wide has no right half: its right parts would start past their own end. Return 0 for those before asking, because `hasShips` doesn't accept such corners.
+
+### Cost
+
+Only rectangles that hold a ship are cut. Rectangles at the same level share no point, so 10 ships are in at most 10 of them. Each cut halves the sides, and ten cuts turn a side of 1,001 points into single points. The table below adds up the questions.
+
+<figure data-figure="most-questions"></figure>
+
+So 341 questions are always enough. For `k` ships and a longest side of `C` points, that is O(k × log C) questions, or one if there are no ships. The calls waiting on each other are one per level, so the space is O(log C).
