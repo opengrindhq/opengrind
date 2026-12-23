@@ -15,8 +15,8 @@ Turn each stay into whole minutes first. Add the minutes per car for the rate, a
 5. If you turn each stay into whole hours first, what does a stay of 45 minutes become? What happens to TW-3's rate? (picture: whole-hours)
 6. HK-7's latest stay, and its longest, is in Mill. Is Mill where it spent the most time? (picture: lot-totals)
 7. The totals per car don't mention a lot. What do you have to group by to compare the lots? (picture: lot-totals)
-8. TW-3 has the same minutes in both lots. Which one does the statement ask for, and how do you sort the lots so that it comes first? (picture: pick)
-9. You have the totals for each car and one lot for each car. How do you put them in one row? (picture: answer)
+8. TW-3 has the same minutes in both lots. Which one does the statement ask for, and how do you sort one car's lots so that it comes first? (picture: pick)
+9. You have the totals for each car and one lot for each car. How do you make sure each car gets its own lot in its row? (picture: answer)
 
 ## Traps
 

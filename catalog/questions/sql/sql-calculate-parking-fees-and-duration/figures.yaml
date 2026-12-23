@@ -10,7 +10,7 @@ tables:
       FROM (SELECT DISTINCT plate FROM parking_stays) ORDER BY plate
     timed: |
       SELECT plate, substr(entered_at, 12, 5), substr(left_at, 12, 5),
-             printf('%.6f', julianday(left_at) - julianday(entered_at)),
+             printf('%.10f', julianday(left_at) - julianday(entered_at)),
              printf('%.7f', (julianday(left_at) - julianday(entered_at)) * 1440),
              CAST(ROUND((julianday(left_at) - julianday(entered_at)) * 1440) AS INTEGER),
              lot
@@ -40,28 +40,20 @@ tables:
                CAST(ROUND((julianday(left_at) - julianday(entered_at)) * 1440) AS INTEGER) AS minutes
         FROM parking_stays
       )
-      SELECT plate, lot, SUM(minutes),
-             CASE WHEN ROW_NUMBER() OVER (PARTITION BY plate ORDER BY SUM(minutes) DESC, lot) = 1 THEN 'kept' ELSE 'dropped' END
-      FROM mins GROUP BY plate, lot ORDER BY plate, SUM(minutes) DESC, lot
+      SELECT plate, lot, SUM(minutes)
+      FROM mins GROUP BY plate, lot ORDER BY plate, lot
     latest: |
       SELECT plate, lot
       FROM parking_stays WHERE plate = 'HK-7' ORDER BY entered_at DESC LIMIT 1
-    pick_last: |
-      WITH per_lot AS (
-        SELECT plate, lot, SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS lot_minutes
-        FROM parking_stays GROUP BY plate, lot
-      )
-      SELECT c.plate,
-             (SELECT p.lot FROM per_lot p WHERE p.plate = c.plate ORDER BY p.lot_minutes DESC, p.lot DESC LIMIT 1)
-      FROM (SELECT DISTINCT plate FROM parking_stays) c ORDER BY c.plate
-    pick_first: |
-      WITH per_lot AS (
-        SELECT plate, lot, SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS lot_minutes
-        FROM parking_stays GROUP BY plate, lot
-      )
-      SELECT c.plate,
-             (SELECT p.lot FROM per_lot p WHERE p.plate = c.plate ORDER BY p.lot_minutes DESC, p.lot ASC LIMIT 1)
-      FROM (SELECT DISTINCT plate FROM parking_stays) c ORDER BY c.plate
+    run_clear: |
+      SELECT lot, CAST(SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS INTEGER) AS lot_minutes
+      FROM parking_stays WHERE plate = 'HK-7' GROUP BY lot ORDER BY lot_minutes DESC, lot ASC
+    run_backwards: |
+      SELECT lot, CAST(SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS INTEGER) AS lot_minutes
+      FROM parking_stays WHERE plate = 'TW-3' GROUP BY lot ORDER BY lot_minutes DESC, lot DESC
+    run_forwards: |
+      SELECT lot, CAST(SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS INTEGER) AS lot_minutes
+      FROM parking_stays WHERE plate = 'TW-3' GROUP BY lot ORDER BY lot_minutes DESC, lot ASC
     kept: |
       WITH mins AS (
         SELECT plate, lot, fee_paid,
@@ -100,7 +92,6 @@ tables:
     car_wrong: {value: true, sql: "SELECT ROUND(SUM(fee_paid) / SUM(CAST(ROUND((julianday(left_at) - julianday(entered_at)) * 1440) AS INTEGER) / 60), 2) FROM parking_stays WHERE plate = 'HK-7'"}
     tied_whole: {value: true, sql: "SELECT SUM(CAST(ROUND((julianday(left_at) - julianday(entered_at)) * 1440) AS INTEGER) / 60) FROM parking_stays WHERE plate = 'TW-3'"}
     top_lot: {value: true, sql: "SELECT lot FROM parking_stays WHERE plate = 'HK-7' GROUP BY lot ORDER BY SUM(julianday(left_at) - julianday(entered_at)) DESC LIMIT 1"}
-    top_min: {value: true, sql: "SELECT CAST(SUM(ROUND((julianday(left_at) - julianday(entered_at)) * 1440)) AS INTEGER) AS m FROM parking_stays WHERE plate = 'HK-7' GROUP BY lot ORDER BY m DESC LIMIT 1"}
     last_lot: {value: true, sql: "SELECT lot FROM parking_stays WHERE plate = 'HK-7' ORDER BY entered_at DESC LIMIT 1"}
   answer: kept
 figures:
@@ -110,7 +101,7 @@ figures:
     say:
       stages:
         rows: "Each row is one stay, coloured by car. All are on one day, so only the clock times are shown."
-        wanted: "We want one row for each car: {{given.car}} and {{given.tied}}. The fee, the rate and the lot must each be worked out from the stays."
+        wanted: "We want one row for each car: {{given.car}} and {{given.tied}}. The busiest lot is the one where the car spent the most minutes in total, over all its stays there."
     figures:
       - id: rows
         form: grid
@@ -137,8 +128,8 @@ figures:
       stages:
         times: "The two times are text, so we can't subtract them yet."
         days: "julianday turns a time into a count of days. Subtracting two gives the stay as a part of a day."
-        raw: "A day has {{given.day_minutes}} minutes, so multiply by that. {{given.tied}}'s two stays are equally long, but they come out a hair apart: the computer stores such decimals with a tiny error."
-        rounded: "ROUND removes the error. Both stays are now exactly {{given.tied_min}}. Without ROUND, {{given.tied}}'s stay in {{given.tied_lot_b}} would look longer than the one in {{given.tied_lot_a}}, and we compare lots later."
+        raw: "A day has {{given.day_minutes}} minutes, so multiply by that. {{given.tied}}'s two equal stays don't come out equal, because the computer stores the days with a tiny error in the last digits."
+        rounded: "ROUND removes the error, so both stays are exactly {{given.tied_min}}. Without it, {{given.tied_lot_b}} would look busier than {{given.tied_lot_a}} for {{given.tied}}, when the two really tie."
     figures:
       - id: times
         form: grid
@@ -174,7 +165,7 @@ figures:
           from: {each: "{{given.timed}}", pick: ["[5]"]}
     rows: [[times, days], [raw, rounded]]
     marks:
-      - {id: noisy, kind: highlight, at: ["raw:3/2", "raw:4/2"], tone: bad, reveal: raw}
+      - {id: noisy, kind: highlight, at: ["days:3/0", "days:4/0", "raw:3/2", "raw:4/2"], tone: bad, reveal: raw}
       - {id: equal, kind: highlight, at: ["rounded:3/*", "rounded:4/*"], tone: good, reveal: rounded}
 
   - id: totals
@@ -184,7 +175,7 @@ figures:
       stages:
         stays: "Each stay now has a fee and its minutes."
         sums: "GROUP BY plate puts a car's stays together, and SUM adds them. {{given.car}} paid {{given.car_fee}} for {{given.car_min}} minutes."
-        rate: "Minutes over {{given.hour}} gives hours: {{given.car_min}} minutes is {{given.car_hours}} hours. The fee over the hours is the rate, {{given.car_rate}}, rounded only here at the end."
+        rate: "Minutes over {{given.hour}} gives hours: {{given.car_min}} minutes is {{given.car_hours}} hours. The fee over the hours is the rate, {{given.car_rate}}. Round only this result, to two decimals, not the hours."
     figures:
       - id: stays
         form: grid
@@ -256,9 +247,9 @@ figures:
     look: sketch
     say:
       stages:
-        stays: "The totals for each car don't say which lot. So we go back to the stays, now with the lot of each."
-        latest: "The latest stay is a tempting pick. {{given.car}}'s is in {{given.last_lot}}, and it is also the longest, {{given.stay_3}} minutes."
-        sums: "But {{given.car}} was in {{given.top_lot}} twice: {{given.stay_1}} + {{given.stay_2}} = {{given.top_min}} minutes, more than {{given.stay_3}}. So we GROUP BY plate and lot, and compare the totals, not single stays."
+        stays: "The busiest lot is the one where the car spent the most minutes in total. The totals for each car have no lot in them, so we go back to the stays."
+        latest: "The latest stay is a tempting pick. {{given.car}}'s is in {{given.last_lot}}, and it is also the longest. But it is wrong: one stay can't tell us the total for a lot."
+        sums: "{{given.car}} was in {{given.top_lot}} twice: {{given.stay_1}} + {{given.stay_2}} minutes, together more than {{given.stay_3}}. So we GROUP BY plate and lot, and compare the totals, not single stays."
     figures:
       - id: stays
         form: grid
@@ -287,53 +278,58 @@ figures:
     rows: [[stays], [latest, sums]]
     marks:
       - {id: last-stay, kind: highlight, at: ["stays:2/*", "latest:0/*"], tone: bad, reveal: latest}
-      - {id: most, kind: highlight, at: ["sums:0/*"], tone: good, reveal: sums}
+      - {id: most, kind: highlight, at: ["sums:1/*"], tone: good, reveal: sums}
 
   - id: pick
     title: One lot for each car, and a tie
     look: sketch
     say:
       stages:
-        lists: "Each car's lots, most minutes first. {{given.car}}'s first lot is clear, but {{given.tied}} spent {{given.tied_min}} minutes in both, so minutes alone can't decide."
-        backwards: "If a tie goes to the last name, {{given.tied}} gets {{given.tied_lot_b}}. The question asks for the name that comes first."
-        forwards: "Sort each car's lots by lot_minutes DESC, then lot ASC, and keep only the first. {{given.tied_lot_a}} comes before {{given.tied_lot_b}}, so {{given.tied}} gets {{given.tied_lot_a}}."
+        lists: "These are the totals from the last picture. Each car needs only one lot, the one with the most minutes."
+        one-car: "A small query runs once for each car and sees only that car's lots. For {{given.car}} it sorts lot_minutes DESC, largest first, and LIMIT 1 keeps only the top row: {{given.top_lot}}."
+        backwards: "The run for {{given.tied}} finds a tie, {{given.tied_min}} minutes in both, so the name must decide. With lot DESC, Z to A, {{given.tied_lot_b}} is on top, but the question asks for the name that comes first."
+        forwards: "With lot ASC, A to Z, {{given.tied_lot_a}} is on top, and LIMIT 1 keeps it. Each run gives one lot, so each car gets one."
     figures:
       - id: lists
         form: grid
-        title: minutes for each car and lot
-        reveal: [{id: lists, role: setup, label: each car's lots with the most minutes first}]
+        title: minutes by car and lot
+        reveal: [{id: lists, role: setup, label: the minutes of each car in each lot}]
         grid:
           style: table
           columns: [plate, lot, lot_minutes]
           from: {each: "{{given.lot_groups}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.car}}", tone: c1}, {is: "{{given.tied}}", tone: c2}, {is: "{{given.top_lot}}", tone: c3}, {is: "{{given.last_lot}}", tone: c5}]}
+      - id: one-car
+        form: grid
+        title: "run for {{given.car}}"
+        reveal: [{id: one-car, role: answer, label: the lots of one car sorted and cut to one}]
+        grid:
+          style: table
+          columns: [lot, lot_minutes]
+          from: {each: "{{given.run_clear}}", pick: ["[0]", "[1]"]}
       - id: backwards
         form: grid
-        title: wrong, lot DESC
+        title: "{{given.tied}}, wrong: lot DESC"
         reveal: [{id: backwards, role: answer, label: a tie given to the last name}]
         grid:
           style: table
-          columns: [plate, busiest_lot]
-          from: {each: "{{given.pick_last}}", pick: ["[0]", "[1]"]}
-      - id: first-only
-        form: grid
-        title: LIMIT
-        reveal: [{id: forwards, role: answer, label: a tie given to the first name}]
-        grid:
-          style: table
-          columns: [first of each car]
-          from: {each: "{{given.lot_groups}}", pick: ["[3]"], tones: [{is: kept, tone: good}, {is: dropped, tone: muted}]}
+          columns: [lot, lot_minutes]
+          from: {each: "{{given.run_backwards}}", pick: ["[0]", "[1]"]}
       - id: forwards
         form: grid
-        title: right, lot ASC
+        title: "{{given.tied}}, right: lot ASC"
         reveal: [{id: forwards, role: answer, label: a tie given to the first name}]
         grid:
           style: table
-          columns: [plate, busiest_lot]
-          from: {each: "{{given.pick_first}}", pick: ["[0]", "[1]"]}
-    rows: [[lists, first-only], [backwards, forwards]]
+          columns: [lot, lot_minutes]
+          from: {each: "{{given.run_forwards}}", pick: ["[0]", "[1]"]}
+    rows: [[lists, one-car], [backwards, forwards]]
     marks:
-      - {id: wrong-lot, kind: highlight, at: ["backwards:1/*"], tone: bad, reveal: backwards}
-      - {id: right-lot, kind: highlight, at: ["forwards:1/*"], tone: good, reveal: forwards}
+      - {id: clear-kept, kind: highlight, at: ["one-car:0/*"], tone: good, reveal: one-car}
+      - {id: clear-dropped, kind: highlight, at: ["one-car:1/*"], tone: muted, reveal: one-car}
+      - {id: wrong-kept, kind: highlight, at: ["backwards:0/*"], tone: bad, reveal: backwards}
+      - {id: wrong-dropped, kind: highlight, at: ["backwards:1/*"], tone: muted, reveal: backwards}
+      - {id: right-kept, kind: highlight, at: ["forwards:0/*"], tone: good, reveal: forwards}
+      - {id: right-dropped, kind: highlight, at: ["forwards:1/*"], tone: muted, reveal: forwards}
 
   - id: answer
     title: Both parts, side by side
@@ -341,7 +337,7 @@ figures:
     say:
       stages:
         parts: "Two results, each with one row for each car: the totals, and the lot we picked."
-        final: "Matching them on plate gives one finished row for each car, in order of plate. For the rate, {{given.car}}'s minutes became hours: {{given.car_fee}} over {{given.car_hours}} is {{given.car_rate}}."
+        final: "The small query keeps only lots with the same plate, so each car's row gets its own lot, as a JOIN on plate would give. The rate replaces the minutes, and ORDER BY plate sorts the rows."
     figures:
       - id: sums
         form: grid
@@ -353,12 +349,12 @@ figures:
           from: {each: "{{given.car_totals}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.car}}", tone: c1}, {is: "{{given.tied}}", tone: c2}]}
       - id: lots
         form: grid
-        title: the lot we picked
+        title: the lot each run kept
         reveal: [{id: parts, role: setup, label: the totals and the lot of each car}]
         grid:
           style: table
           columns: [plate, busiest_lot]
-          from: {each: "{{given.pick_first}}", pick: ["[0]", "[1]"], tones: [{is: "{{given.car}}", tone: c1}, {is: "{{given.tied}}", tone: c2}]}
+          from: {each: "{{given.kept}}", pick: ["[0]", "[3]"], tones: [{is: "{{given.car}}", tone: c1}, {is: "{{given.tied}}", tone: c2}]}
       - id: final
         form: grid
         title: the answer
