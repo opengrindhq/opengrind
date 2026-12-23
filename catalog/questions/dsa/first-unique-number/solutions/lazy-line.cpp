@@ -14,7 +14,9 @@ public:
     }
 
     int showFirstUnique() {
-        while (!line.empty() && count[line.front()] > 1) line.pop_front();
+        while (!line.empty() && count[line.front()] > 1) {
+            line.pop_front();  // a repeat never becomes unique again
+        }
         return line.empty() ? -1 : line.front();
     }
 
