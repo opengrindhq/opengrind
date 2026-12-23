@@ -10,6 +10,7 @@ function totalCost(costs, k, candidates) {
     const order = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
     const left = new MinHeap(order);
     const right = new MinHeap(order);
+    // Workers from lo to hi are not yet in either group.
     let lo = 0;
     let hi = n - 1;
     while (left.size < candidates && lo <= hi) {
@@ -21,21 +22,24 @@ function totalCost(costs, k, candidates) {
         hi--;
     }
     let total = 0;
-    for (let s = 0; s < k; s++) {
+    for (let session = 0; session < k; session++) {
         const fromRight = right.size > 0 && (left.size === 0 || order(right.peek(), left.peek()));
+        let cost;
+        // Refill only the end that was used, from the workers not yet in a group.
         if (fromRight) {
-            total += right.pop()[0];
+            cost = right.pop()[0];
             if (lo <= hi) {
                 right.push([costs[hi], hi]);
                 hi--;
             }
         } else {
-            total += left.pop()[0];
+            cost = left.pop()[0];
             if (lo <= hi) {
                 left.push([costs[lo], lo]);
                 lo++;
             }
         }
+        total += cost;
     }
     return total;
 }

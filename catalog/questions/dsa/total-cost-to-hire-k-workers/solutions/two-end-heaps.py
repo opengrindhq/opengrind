@@ -12,16 +12,18 @@ def total_cost(costs: list[int], k: int, candidates: int) -> int:
         heapq.heappush(right, (costs[hi], hi))
         hi -= 1
     total = 0
-    for _ in range(k):
-        side = right if right and (not left or right[0] < left[0]) else left
-        cost, _ = heapq.heappop(side)
-        total += cost
+    for session in range(k):
+        from_right = bool(right) and (not left or right[0] < left[0])
         # Refill only the end that was used, from the workers not yet in a group.
-        if lo <= hi:
-            if side is left:
-                heapq.heappush(left, (costs[lo], lo))
-                lo += 1
-            else:
+        if from_right:
+            cost, i = heapq.heappop(right)
+            if lo <= hi:
                 heapq.heappush(right, (costs[hi], hi))
                 hi -= 1
+        else:
+            cost, i = heapq.heappop(left)
+            if lo <= hi:
+                heapq.heappush(left, (costs[lo], lo))
+                lo += 1
+        total += cost
     return total
