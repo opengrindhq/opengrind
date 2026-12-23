@@ -1,22 +1,20 @@
-INF = 2147483647
-
-
 def fill_distances(rooms):
+    INF = 2147483647
     m, n = len(rooms), len(rooms[0])
 
-    def walk(i, j, d):
-        if not (0 <= i < m and 0 <= j < n) or rooms[i][j] != INF:
+    def walk(r, c, steps):
+        if not (0 <= r < m and 0 <= c < n) or rooms[r][c] != INF:
             return
-        rooms[i][j] = d
-        walk(i + 1, j, d + 1)
-        walk(i - 1, j, d + 1)
-        walk(i, j + 1, d + 1)
-        walk(i, j - 1, d + 1)
+        rooms[r][c] = steps
+        walk(r + 1, c, steps + 1)
+        walk(r - 1, c, steps + 1)
+        walk(r, c + 1, steps + 1)
+        walk(r, c - 1, steps + 1)
 
-    for i in range(m):
-        for j in range(n):
-            if rooms[i][j] == 0:
-                walk(i + 1, j, 1)
-                walk(i - 1, j, 1)
-                walk(i, j + 1, 1)
-                walk(i, j - 1, 1)
+    for r in range(m):
+        for c in range(n):
+            if rooms[r][c] == 0:
+                walk(r + 1, c, 1)
+                walk(r - 1, c, 1)
+                walk(r, c + 1, 1)
+                walk(r, c - 1, 1)

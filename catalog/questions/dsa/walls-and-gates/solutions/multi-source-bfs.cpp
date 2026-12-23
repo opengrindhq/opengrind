@@ -1,4 +1,3 @@
-#include <queue>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -6,22 +5,26 @@ using namespace std;
 class Solution {
 public:
     void fillDistances(vector<vector<int>>& rooms) {
-        const int INF = 2147483647;
+        const int INF = 2147483647;  // an open room with no distance yet
         int m = rooms.size(), n = rooms[0].size();
-        queue<pair<int, int>> q;
-        for (int i = 0; i < m; i++)
-            for (int j = 0; j < n; j++)
-                if (rooms[i][j] == 0) q.push({i, j});
-        int dr[] = {1, -1, 0, 0};
-        int dc[] = {0, 0, 1, -1};
-        while (!q.empty()) {
-            pair<int, int> cur = q.front();
-            q.pop();
-            for (int d = 0; d < 4; d++) {
-                int ni = cur.first + dr[d], nj = cur.second + dc[d];
-                if (ni >= 0 && ni < m && nj >= 0 && nj < n && rooms[ni][nj] == INF) {
-                    rooms[ni][nj] = rooms[cur.first][cur.second] + 1;
-                    q.push({ni, nj});
+        vector<pair<int, int>> queue;
+        for (int r = 0; r < m; r++) {
+            for (int c = 0; c < n; c++) {
+                if (rooms[r][c] == 0) queue.push_back({r, c});
+            }
+        }
+        const int dr[] = {1, -1, 0, 0};
+        const int dc[] = {0, 0, 1, -1};
+        size_t head = 0;
+        while (head < queue.size()) {
+            auto [r, c] = queue[head];
+            head++;
+            int distance = rooms[r][c] + 1;
+            for (int k = 0; k < 4; k++) {
+                int nr = r + dr[k], nc = c + dc[k];
+                if (nr >= 0 && nr < m && nc >= 0 && nc < n && rooms[nr][nc] == INF) {
+                    rooms[nr][nc] = distance;
+                    queue.push_back({nr, nc});
                 }
             }
         }

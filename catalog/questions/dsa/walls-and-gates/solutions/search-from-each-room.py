@@ -1,24 +1,23 @@
 from collections import deque
 
-INF = 2147483647
 
-
-def fill_distances(rooms):
+def fill_distances(rooms: list[list[int]]) -> None:
+    INF = 2147483647  # an open room with no distance yet
     m, n = len(rooms), len(rooms[0])
-    for i in range(m):
-        for j in range(n):
-            if rooms[i][j] != INF:
+    for r in range(m):
+        for c in range(n):
+            if rooms[r][c] != INF:
                 continue
-            seen = {(i, j)}
-            queue = deque([(i, j, 0)])
-            best = INF
+            seen = {(r, c)}
+            queue = deque([(r, c, 0)])
+            nearest = INF
             while queue:
-                ci, cj, d = queue.popleft()
-                if rooms[ci][cj] == 0:
-                    best = d
+                y, x, steps = queue.popleft()
+                if rooms[y][x] == 0:
+                    nearest = steps
                     break
-                for ni, nj in ((ci + 1, cj), (ci - 1, cj), (ci, cj + 1), (ci, cj - 1)):
-                    if 0 <= ni < m and 0 <= nj < n and rooms[ni][nj] != -1 and (ni, nj) not in seen:
-                        seen.add((ni, nj))
-                        queue.append((ni, nj, d + 1))
-            rooms[i][j] = best
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < m and 0 <= nx < n and rooms[ny][nx] != -1 and (ny, nx) not in seen:
+                        seen.add((ny, nx))
+                        queue.append((ny, nx, steps + 1))
+            rooms[r][c] = nearest

@@ -1,15 +1,19 @@
-Picture a floor plan with `m` rows and `n` columns, stored as `rooms`. Each cell is one of three kinds:
+You are given a grid `rooms` with `m` rows and `n` columns. Each cell holds one of three numbers:
 
-- `-1`: a wall, which nothing can pass through.
-- `0`: a gate.
-- `2147483647`: an open room whose distance is still unknown.
+- `-1` is a wall. You can't walk through it.
+- `0` is a gate.
+- `2147483647` is an open room whose distance isn't known yet.
 
-For every open room, write the number of steps to the closest gate. Steps go up, down, left or right and may not cross walls. A room that no gate can reach keeps the value `2147483647`.
+For every open room, write in its cell the fewest steps from it to a gate. A step moves one cell up, down, left or right, never diagonally, and never onto a wall.
+
+<figure data-figure="question"></figure>
+
+A room that can't reach any gate keeps the value `2147483647`. There may be no gate at all. Walls and gates stay as they are.
 
 Change `rooms` in place. The function returns nothing.
 
 ## Constraints
 
 - `1 <= m, n <= 250`
-- Each cell is `-1`, `0`, or `2147483647`.
-- Every real distance is less than `2147483647`.
+- Every row has the same length.
+- Each cell is `-1`, `0` or `2147483647`.
