@@ -1,0 +1,433 @@
+format: 1
+tables:
+  dataset: ties-and-dates
+  queries:
+    members: SELECT member_id, member_name FROM members ORDER BY member_id
+    films: SELECT film_id, film_title FROM films ORDER BY film_id
+    scores: SELECT member_id, film_id, stars, scored_on FROM scores ORDER BY score_id
+    member_rows: |
+      SELECT m.member_name, s.scored_on
+      FROM scores s JOIN members m ON m.member_id = s.member_id
+      ORDER BY m.member_id, s.scored_on
+    member_counts: |
+      SELECT m.member_name AS name, COUNT(*) AS n
+      FROM scores s JOIN members m ON m.member_id = s.member_id
+      GROUP BY m.member_id, m.member_name ORDER BY m.member_id
+    member_sorted: |
+      SELECT m.member_name AS name, COUNT(*) AS n
+      FROM scores s JOIN members m ON m.member_id = s.member_id
+      GROUP BY m.member_id, m.member_name ORDER BY n DESC, name
+    film_rows: |
+      SELECT f.film_title, s.stars, s.scored_on, strftime('%m', s.scored_on),
+             CASE WHEN strftime('%m', s.scored_on) = '02' THEN 'keep' ELSE 'drop' END
+      FROM scores s JOIN films f ON f.film_id = s.film_id
+      ORDER BY f.film_id, s.scored_on
+    february_rows: |
+      SELECT f.film_title, s.stars
+      FROM scores s JOIN films f ON f.film_id = s.film_id
+      WHERE strftime('%m', s.scored_on) = '02'
+      ORDER BY f.film_id, s.scored_on
+    film_averages: |
+      SELECT title, GROUP_CONCAT(stars, ' + '), COUNT(*), printf('%.2f', AVG(stars))
+      FROM (SELECT f.film_id AS id, f.film_title AS title, s.stars AS stars
+            FROM scores s JOIN films f ON f.film_id = s.film_id
+            WHERE strftime('%m', s.scored_on) = '02'
+            ORDER BY f.film_id, s.scored_on)
+      GROUP BY id, title ORDER BY id
+    film_sorted: |
+      SELECT f.film_title AS title, printf('%.2f', AVG(s.stars))
+      FROM scores s JOIN films f ON f.film_id = s.film_id
+      WHERE strftime('%m', s.scored_on) = '02'
+      GROUP BY f.film_id, f.film_title ORDER BY AVG(s.stars) DESC, title
+    member_both_ways: |
+      SELECT m.member_name, COUNT(*), SUM(strftime('%m', s.scored_on) = '02')
+      FROM scores s JOIN members m ON m.member_id = s.member_id
+      GROUP BY m.member_id, m.member_name ORDER BY COUNT(*) DESC, m.member_name
+    film_both_ways: |
+      SELECT f.film_title, printf('%.2f', AVG(CASE WHEN strftime('%m', s.scored_on) = '02' THEN s.stars END)),
+             printf('%.2f', AVG(s.stars))
+      FROM scores s JOIN films f ON f.film_id = s.film_id
+      GROUP BY f.film_id, f.film_title
+      ORDER BY AVG(CASE WHEN strftime('%m', s.scored_on) = '02' THEN s.stars END) DESC, f.film_title
+    top_member: |
+      SELECT m.member_name AS pick
+      FROM scores s JOIN members m ON m.member_id = s.member_id
+      GROUP BY m.member_id, m.member_name ORDER BY COUNT(*) DESC, m.member_name LIMIT 1
+    top_film: |
+      SELECT f.film_title AS pick
+      FROM scores s JOIN films f ON f.film_id = s.film_id
+      WHERE strftime('%m', s.scored_on) = '02'
+      GROUP BY f.film_id, f.film_title ORDER BY AVG(s.stars) DESC, f.film_title LIMIT 1
+    stacked: &answer |
+      WITH member_counts AS (
+        SELECT m.member_name AS name, COUNT(*) AS n
+        FROM scores s
+        JOIN members m ON m.member_id = s.member_id
+        GROUP BY m.member_id, m.member_name
+      ),
+      top_member AS (
+        SELECT name AS pick FROM member_counts ORDER BY n DESC, name ASC LIMIT 1
+      ),
+      february AS (
+        SELECT film_id, AVG(stars) AS avg_stars
+        FROM scores
+        WHERE strftime('%m', scored_on) = '02'
+        GROUP BY film_id
+      ),
+      top_film AS (
+        SELECT f.film_title AS pick
+        FROM february JOIN films f ON f.film_id = february.film_id
+        ORDER BY february.avg_stars DESC, f.film_title ASC LIMIT 1
+      )
+      SELECT pick FROM top_member
+      UNION ALL
+      SELECT pick FROM top_film
+    quiet_rows:
+      dataset: no-february
+      sql: |
+        SELECT m.member_name, f.film_title, s.scored_on
+        FROM scores s JOIN members m ON m.member_id = s.member_id JOIN films f ON f.film_id = s.film_id
+        ORDER BY m.member_id, s.scored_on
+    quiet_counts:
+      dataset: no-february
+      sql: |
+        SELECT m.member_name AS name, COUNT(*) AS n
+        FROM scores s JOIN members m ON m.member_id = s.member_id
+        GROUP BY m.member_id, m.member_name ORDER BY n DESC, name
+    quiet_parts:
+      dataset: no-february
+      sql: |
+        WITH top_member AS (
+          SELECT m.member_name AS pick FROM scores s JOIN members m ON m.member_id = s.member_id
+          GROUP BY m.member_id, m.member_name ORDER BY COUNT(*) DESC, m.member_name LIMIT 1
+        ),
+        top_film AS (
+          SELECT f.film_title AS pick FROM scores s JOIN films f ON f.film_id = s.film_id
+          WHERE strftime('%m', s.scored_on) = '02'
+          GROUP BY f.film_id, f.film_title ORDER BY AVG(s.stars) DESC, f.film_title LIMIT 1
+        )
+        SELECT 'top_member' AS half, COUNT(*) FROM top_member
+        UNION ALL SELECT 'top_film', COUNT(*) FROM top_film
+        ORDER BY half DESC
+    quiet_answer: {dataset: no-february, sql: *answer}
+    shared_members:
+      dataset: shared-name
+      sql: |
+        SELECT m.member_name AS name, COUNT(*) AS n
+        FROM scores s JOIN members m ON m.member_id = s.member_id
+        GROUP BY m.member_id, m.member_name ORDER BY n DESC, name
+    shared_films:
+      dataset: shared-name
+      sql: |
+        SELECT f.film_title AS title, printf('%.2f', AVG(s.stars))
+        FROM scores s JOIN films f ON f.film_id = s.film_id
+        WHERE strftime('%m', s.scored_on) = '02'
+        GROUP BY f.film_id, f.film_title ORDER BY AVG(s.stars) DESC, title
+    shared_union:
+      dataset: shared-name
+      sql: |
+        WITH top_member AS (
+          SELECT m.member_name AS pick FROM scores s JOIN members m ON m.member_id = s.member_id
+          GROUP BY m.member_id, m.member_name ORDER BY COUNT(*) DESC, m.member_name LIMIT 1
+        ),
+        top_film AS (
+          SELECT f.film_title AS pick FROM scores s JOIN films f ON f.film_id = s.film_id
+          WHERE strftime('%m', s.scored_on) = '02'
+          GROUP BY f.film_id, f.film_title ORDER BY AVG(s.stars) DESC, f.film_title LIMIT 1
+        )
+        SELECT pick FROM top_member UNION SELECT pick FROM top_film ORDER BY pick
+    shared_all: {dataset: shared-name, sql: *answer}
+    n_scores: {value: true, sql: "SELECT COUNT(*) FROM scores"}
+    n_kept: {value: true, sql: "SELECT COUNT(*) FROM scores WHERE strftime('%m', scored_on) = '02'"}
+    old_year: {value: true, sql: "SELECT MIN(strftime('%Y', scored_on)) FROM scores"}
+    twin: {dataset: shared-name, value: true, sql: "SELECT m.member_name FROM members m JOIN films f ON f.film_title = m.member_name"}
+  answer: stacked
+figures:
+  - id: three-tables
+    title: One table of scores, two questions
+    look: sketch
+    say:
+      stages:
+        people: "One half of the answer is one of these names: the member who gave the most scores."
+        titles: "The other half is one of these titles: the film with the best February average."
+        given-scores: "Both halves are worked out from these {{given.n_scores}} scores. Their dates are not all in February, and that matters for the film only."
+    figures:
+      - id: people
+        form: grid
+        title: members
+        reveal: [{id: people, role: setup, label: the members}]
+        grid:
+          style: table
+          columns: [member_id, member_name]
+          from: {each: "{{given.members}}", pick: ["[0]", "[1]"], tones: &names [{is: Omar, tone: c1}, {is: Lena, tone: c2}, {is: Tess, tone: c3}, {is: Tide, tone: c4}, {is: Gravel, tone: c5}, {is: Opal, tone: c6}]}
+      - id: titles
+        form: grid
+        title: films
+        reveal: [{id: titles, role: setup, label: the films}]
+        grid:
+          style: table
+          columns: [film_id, film_title]
+          from: {each: "{{given.films}}", pick: ["[0]", "[1]"], tones: *names}
+      - id: given-scores
+        form: grid
+        title: scores
+        reveal: [{id: given-scores, role: setup, label: the scores}]
+        grid:
+          style: table
+          columns: [member_id, film_id, stars, scored_on]
+          from: {each: "{{given.scores}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[people, titles], [given-scores]]
+
+  - id: most-scores
+    title: Who gave the most scores
+    look: sketch
+    say:
+      stages:
+        by-member: "JOIN matches each score's member_id to a member, to get the name. All {{given.n_scores}} rows stay, whatever their date, because every score counts here."
+        counted: "GROUP BY makes one row for each member, and COUNT counts that member's rows. {{given.member_sorted[1][0]}} and {{given.member_sorted[0][0]}} both have {{given.member_sorted[0][1]}}, so the count alone can't choose."
+        first-member: "Sort by the count, highest first, then by name. {{given.member_sorted[0][0]}} comes before {{given.member_sorted[1][0]}} in the alphabet, so LIMIT keeps {{given.member_sorted[0][0]}} and drops the grey rows."
+    figures:
+      - id: by-member
+        form: grid
+        title: scores with names
+        reveal: [{id: by-member, role: setup, label: "every score, by member"}]
+        grid:
+          style: table
+          columns: [member_name, scored_on]
+          from: {each: "{{given.member_rows}}", pick: ["[0]", "[1]"], tones: *names}
+      - id: counted
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: counted, role: answer, label: one count for each member}]
+        grid:
+          style: table
+          columns: [name, n]
+          from: {each: "{{given.member_counts}}", pick: ["[0]", "[1]"], tones: *names}
+      - id: first-member
+        form: grid
+        title: sorted, first row kept
+        reveal: [{id: first-member, role: answer, label: "sorted by count, then name"}]
+        grid:
+          style: table
+          columns: [name, n]
+          from: {each: "{{given.member_sorted}}", pick: ["[0]", "[1]"], tones: *names}
+    rows: [[by-member, counted], [first-member]]
+    marks:
+      - {id: winner, kind: highlight, at: ["first-member:0/*"], tone: good, reveal: first-member}
+      - {id: cut, kind: highlight, at: ["first-member:1/*", "first-member:2/*"], tone: muted, reveal: first-member}
+
+  - id: february-only
+    title: Which scores the film average may use
+    look: sketch
+    say:
+      stages:
+        by-film: "The same {{given.n_scores}} scores, listed film by film, with each title found by its film_id. {{given.film_sorted[0][0]}} has one from {{given.old_year}}, and {{given.film_sorted[2][0]}} has some from outside February."
+        month-check: "WHERE looks at the month only, so {{given.film_sorted[0][0]}}'s {{given.old_year}} score stays: February of any year counts. {{given.film_sorted[2][0]}}'s January and March scores go, which leaves {{given.n_kept}} rows."
+    figures:
+      - id: by-film
+        form: grid
+        title: scores with titles
+        reveal: [{id: by-film, role: setup, label: "every score, by film"}]
+        grid:
+          style: table
+          columns: [film_title, stars, scored_on]
+          from: {each: "{{given.film_rows}}", pick: ["[0]", "[1]", "[2]"], tones: *names}
+      - id: month-check
+        form: grid
+        title: WHERE
+        reveal: [{id: month-check, role: answer, label: the month of each score}]
+        grid:
+          style: table
+          columns: [month, verdict]
+          tones: [{is: keep, tone: good}, {is: drop, tone: bad}]
+          from: {each: "{{given.film_rows}}", pick: ["[3]", "[4]"]}
+    rows: [[by-film, month-check]]
+    marks:
+      - {id: gone, kind: highlight, at: ["by-film:4/*", "by-film:6/*"], tone: muted, reveal: month-check}
+
+  - id: best-average
+    title: The film with the best February average
+    look: sketch
+    say:
+      stages:
+        february-rows: "These {{given.n_kept}} February scores are the only ones the average may use. {{given.film_sorted[2][0]}} has just one left."
+        averaged: "GROUP BY makes one row for each film. AVG adds its stars and divides by how many scores it has, so {{given.film_sorted[0][0]}} and {{given.film_sorted[1][0]}} both get {{given.film_sorted[0][1]}}."
+        first-film: "Sort by the average, highest first, then by title. {{given.film_sorted[0][0]}} comes before {{given.film_sorted[1][0]}} in the alphabet, so LIMIT keeps {{given.film_sorted[0][0]}} and drops the grey rows."
+    figures:
+      - id: february-rows
+        form: grid
+        title: after WHERE
+        reveal: [{id: february-rows, role: setup, label: the February scores}]
+        grid:
+          style: table
+          columns: [film_title, stars]
+          from: {each: "{{given.february_rows}}", pick: ["[0]", "[1]"], tones: *names}
+      - id: averaged
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: averaged, role: answer, label: one average for each film}]
+        grid:
+          style: table
+          columns: [title, stars added, scores, average]
+          from: {each: "{{given.film_averages}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *names}
+      - id: first-film
+        form: grid
+        title: sorted, first row kept
+        reveal: [{id: first-film, role: answer, label: "sorted by average, then title"}]
+        grid:
+          style: table
+          columns: [title, average]
+          from: {each: "{{given.film_sorted}}", pick: ["[0]", "[1]"], tones: *names}
+    rows: [[february-rows, averaged], [first-film]]
+    marks:
+      - {id: winner, kind: highlight, at: ["first-film:0/*"], tone: good, reveal: first-film}
+      - {id: cut, kind: highlight, at: ["first-film:1/*", "first-film:2/*"], tone: muted, reveal: first-film}
+
+  - id: one-rule
+    title: One date rule for both halves
+    look: sketch
+    say:
+      stages:
+        filter-both: "Wrong: count only February's scores for the members too. {{given.member_sorted[0][0]}} falls from {{given.member_sorted[0][1]}} to {{given.member_both_ways[0][2]}}, so {{given.member_sorted[1][0]}} wins with {{given.member_both_ways[1][2]}}, though {{given.member_sorted[0][0]}} is the right answer."
+        filter-none: "Also wrong: average every month for the films. {{given.film_sorted[2][0]}} rises from {{given.film_sorted[2][1]}} to {{given.film_both_ways[2][2]}} and beats {{given.film_sorted[0][0]}}, on scores that should not count."
+    figures:
+      - id: filter-both
+        form: grid
+        title: each member's scores
+        reveal: [{id: filter-both, role: setup, label: "the member count, with and without the filter"}]
+        grid:
+          style: table
+          columns: [member, "all dates (right)", "February only (wrong)"]
+          from: {each: "{{given.member_both_ways}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: filter-none
+        form: grid
+        title: each film's average
+        reveal: [{id: filter-none, role: answer, label: "the film average, with and without the filter"}]
+        grid:
+          style: table
+          columns: [film, "February only (right)", "all dates (wrong)"]
+          from: {each: "{{given.film_both_ways}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[filter-both], [filter-none]]
+    marks:
+      - {id: right-member, kind: highlight, at: ["filter-both:0/1"], tone: good, reveal: filter-both}
+      - {id: wrong-member, kind: highlight, at: ["filter-both:1/2"], tone: bad, reveal: filter-both}
+      - {id: right-film, kind: highlight, at: ["filter-none:0/1"], tone: good, reveal: filter-none}
+      - {id: wrong-film, kind: highlight, at: ["filter-none:2/2"], tone: bad, reveal: filter-none}
+
+  - id: stack
+    title: Two winners in one column
+    look: sketch
+    say:
+      stages:
+        halves: "top_member holds the member with the most scores, and top_film the film with the best February average. Each is already cut to one row, and both call their column pick."
+        whole: "UNION ALL puts the film's row under the member's row. {{given.member_sorted[0][0]}} and {{given.film_sorted[0][0]}} were each found with their own date rule, and stacking changes neither."
+    figures:
+      - id: half-member
+        form: grid
+        title: top_member
+        reveal: [{id: halves, role: setup, label: the two single rows}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.top_member}}", pick: ["[0]"], tones: *names}
+      - id: half-film
+        form: grid
+        title: top_film
+        reveal: [{id: halves, role: setup, label: the two single rows}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.top_film}}", pick: ["[0]"], tones: *names}
+      - id: whole
+        form: grid
+        title: UNION ALL
+        reveal: [{id: whole, role: answer, label: the two rows stacked}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.stacked}}", pick: ["[0]"], tones: *names}
+    rows: [[half-member, half-film, whole]]
+
+  - id: same-words
+    title: A member and a film with the same name
+    look: sketch
+    say:
+      stages:
+        both-win: "New tables, where {{given.twin}} is a member and also a film. The member {{given.twin}} gave the most scores, and the film {{given.twin}} has the best February average."
+        merged: "Plain UNION drops a row that reads the same as another. The two winners become one row, so one answer is lost."
+        both-kept: "UNION ALL never compares rows. Both winners stay: one row for the member, one for the film."
+    figures:
+      - id: twin-member
+        form: grid
+        title: members, sorted
+        reveal: [{id: both-win, role: setup, label: the winner of each half}]
+        grid:
+          style: table
+          columns: [name, n]
+          from: {each: "{{given.shared_members}}", pick: ["[0]", "[1]"]}
+      - id: twin-film
+        form: grid
+        title: films, sorted
+        reveal: [{id: both-win, role: setup, label: the winner of each half}]
+        grid:
+          style: table
+          columns: [title, average]
+          from: {each: "{{given.shared_films}}", pick: ["[0]", "[1]"]}
+      - id: merged
+        form: grid
+        title: UNION
+        reveal: [{id: merged, role: answer, label: stacked with UNION}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.shared_union}}", pick: ["[0]"]}
+      - id: both-kept
+        form: grid
+        title: UNION ALL
+        reveal: [{id: both-kept, role: answer, label: stacked with UNION ALL}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.shared_all}}", pick: ["[0]"]}
+    rows: [[twin-member, twin-film], [merged, both-kept]]
+    marks:
+      - {id: winner-member, kind: highlight, at: ["twin-member:0/*"], tone: c1, reveal: both-win}
+      - {id: winner-film, kind: highlight, at: ["twin-film:0/*"], tone: c5, reveal: both-win}
+      - {id: one-left, kind: highlight, at: ["merged:0/*"], tone: bad, reveal: merged}
+      - {id: kept-member, kind: highlight, at: ["both-kept:0/*"], tone: c1, reveal: both-kept}
+      - {id: kept-film, kind: highlight, at: ["both-kept:1/*"], tone: c5, reveal: both-kept}
+
+  - id: quiet-february
+    title: Scores, but none in February
+    look: sketch
+    say:
+      stages:
+        no-match: "New tables again. No date here is in February, so the film's WHERE drops every row."
+        row-counts: "The member half counts every date, so {{given.quiet_counts[0][0]}} wins with {{given.quiet_counts[0][1]}} scores to {{given.quiet_counts[1][0]}}'s {{given.quiet_counts[1][1]}}. The film half has no rows to group, so it gives no row at all, not a NULL."
+        lone-pick: "UNION ALL has only the member's row to return, so the answer is {{given.quiet_counts[0][0]}} alone. No special rule is needed."
+    figures:
+      - id: no-match
+        form: grid
+        title: scores with names
+        reveal: [{id: no-match, role: setup, label: scores outside February}]
+        grid:
+          style: table
+          columns: [member_name, film_title, scored_on]
+          from: {each: "{{given.quiet_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: row-counts
+        form: grid
+        title: rows from each half
+        reveal: [{id: row-counts, role: answer, label: how many rows each half gives}]
+        grid:
+          style: table
+          columns: [half, rows]
+          from: {each: "{{given.quiet_parts}}", pick: ["[0]", "[1]"]}
+      - id: lone-pick
+        form: grid
+        title: UNION ALL
+        reveal: [{id: lone-pick, role: answer, label: what comes back}]
+        grid:
+          style: table
+          columns: [pick]
+          from: {each: "{{given.quiet_answer}}", pick: ["[0]"]}
+    rows: [[no-match], [row-counts, lone-pick]]
