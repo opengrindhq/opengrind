@@ -567,6 +567,7 @@ public sealed partial class AppSidebar : Grid
 
     private readonly ContentPresenter goalHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel pinnedHost = new() { Spacing = 2 };
+    private readonly Dictionary<string, PinnedListRow> pinnedRows = [];
     private SidebarGoal? goalTile;
     private readonly List<FrameworkElement> dynamicInteractive = [];
 
@@ -591,6 +592,7 @@ public sealed partial class AppSidebar : Grid
         }
         if (byPlace.TryGetValue(AppModel.Section.Home, out var home)) home.Visibility = app.ShowsHome ? Visibility.Visible : Visibility.Collapsed;
         pinnedHost.Children.Clear();
+        pinnedRows.Clear();
         var pinned = app.SidebarPinnedLists;
         if (pinned.Count > 0)
         {
@@ -615,6 +617,7 @@ public sealed partial class AppSidebar : Grid
                     menu.Items.Add(rename);
                 }
                 row.ContextFlyout = menu;
+                pinnedRows[list.Id] = row;
                 pinnedHost.Children.Add(row);
                 dynamicInteractive.Add(row);
             }
@@ -655,6 +658,7 @@ public sealed partial class AppSidebar : Grid
     private void Light()
     {
         foreach (var (place, row) in byPlace) row.Selected = app.SidebarLit == place;
+        foreach (var (list, row) in pinnedRows) row.Selected = app.LitPinnedList == list;
     }
 
     /// A section's count, or none: a zero says nothing a person needs.
@@ -681,6 +685,11 @@ public sealed partial class PinnedListRow : PlainButton
     private readonly Border face;
     private readonly TextBlock name;
     private bool selected, hovering;
+
+    public bool Selected
+    {
+        set { if (selected == value) return; selected = value; Paint(); }
+    }
 
     public PinnedListRow(string title, int solved, int total, bool selected, Action action)
     {
