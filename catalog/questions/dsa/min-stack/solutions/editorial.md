@@ -36,7 +36,7 @@ The picture below runs it on the same calls. Watch `mins` when 1 is popped: the 
 
 Each entry of `mins` is the smallest value at or below its height. That holds when it is pushed: the entry below already covers every older value, so one comparison is enough. It keeps holding, because the values below can't change while this one sits on top of them. So the top of `mins` always covers the whole stack.
 
-The trap is a repeated minimum. Suppose you save space by adding to `mins` only when a value is strictly smaller. Push -1, -1 and 0, then pop twice. The second pop takes a -1 and removes the only entry for it, while the other -1 is still on the stack. With one entry for every value, each copy has its own.
+The trap is a repeated minimum. Suppose you save space by adding to `mins` only when a value is strictly smaller, and removing from it when a popped value equals its top. Push -1, -1 and 0, then pop twice. The second pop takes a -1 and removes the only entry for it, while the other -1 is still on the stack. With one entry for every value, each copy has its own.
 
 ### Cost
 
