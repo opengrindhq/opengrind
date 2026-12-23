@@ -1,4 +1,4 @@
-You are given `paths`, a list of strings. Each string describes one directory and the files directly inside it.
+You are given `paths`, a list of strings. Each string describes one directory and files directly inside it. The same directory may appear in more than one string.
 
 A string starts with the directory, such as `docs/x`. After it come one or more files, separated by single spaces. Each file is written as `name(content)`: its name, then the text it holds in brackets.
 
