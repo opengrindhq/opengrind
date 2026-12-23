@@ -4,14 +4,16 @@
  * @return {string}
  */
 function gcdOfStrings(str1, str2) {
-    if (str1 + str2 !== str2 + str1) {
+    const forward = str1 + str2;
+    const backward = str2 + str1;
+    if (forward !== backward) {
         return "";
     }
     let a = str1.length, b = str2.length;
     while (b !== 0) {
-        const t = a % b;
+        const left = a % b;
         a = b;
-        b = t;
+        b = left;
     }
     return str1.slice(0, a);
 }
