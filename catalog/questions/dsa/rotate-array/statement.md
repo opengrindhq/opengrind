@@ -1,6 +1,12 @@
-You are given a list of integers, `nums`, and a count, `k`. Move every value `k` places toward the end of the list. A value that would run past the last place comes back in at the front, so the list wraps around.
+You are given a list of integers, `nums`, and a count, `k`. Move every value `k` places toward the end of the list. A value that goes past the last place carries on from the front.
 
-Change `nums` itself. There is nothing to return.
+`k` can be larger than the list. Then the values go round more than once.
+
+Change `nums` itself and return nothing.
+
+The picture shows the first example, where `k` is 1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

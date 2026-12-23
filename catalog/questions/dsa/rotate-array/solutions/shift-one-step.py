@@ -1,3 +1,4 @@
 def rotate(nums: list[int], k: int) -> None:
-    for _ in range(k):
-        nums.insert(0, nums.pop())
+    for move in range(1, k + 1):
+        value = nums.pop()  # the last value
+        nums.insert(0, value)  # every other value slides one place along
