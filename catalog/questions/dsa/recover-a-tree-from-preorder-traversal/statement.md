@@ -1,13 +1,15 @@
-A binary tree was written out by a depth-first walk. The walk visits each node before its children, and it finishes the left child's whole subtree before it starts the right one.
+You are given `traversal`, a binary tree written out as a string. Rebuild the tree and return its root.
 
-Each node is written as a run of dashes followed by its value. The number of dashes is the node's depth, which is its number of steps below the root. The root has depth 0, so it has no dashes. A node one level down has one dash, a node two levels down has two, and so on. Values are whole numbers written with no spaces.
+The tree was written in preorder: each node first, then its whole left subtree, then its whole right subtree.
 
-A node with only one child has that child as its left child.
+Each node is written as some dashes followed by its value. The number of dashes is the node's depth, the number of steps down from the root. The root has no dashes, its children have one, their children have two, and so on.
 
-The string `traversal` is this written walk. Rebuild the tree it came from and return its root.
+<figure data-figure="question"></figure>
+
+A node with only one child has it on the left. The string always comes from a real tree, and values may repeat.
 
 ## Constraints
 
 - `1 <= number of nodes <= 1000`
 - `1 <= node value <= 10^9`
-- `traversal` contains only digits and dashes, and it is a valid walk of some binary tree.
+- `traversal` holds only digits and dashes.

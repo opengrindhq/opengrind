@@ -22,14 +22,19 @@ public:
                 i++;
             }
             TreeNode* node = new TreeNode(value);
-            // Cut the path back to this node's depth: its parent is then on top.
-            path.resize(depth);
+            // Cut the path back to this node's depth: its parent is then last.
+            while ((int)path.size() > depth) {
+                path.pop_back();
+            }
             if (path.empty()) {
                 root = node;
-            } else if (path.back()->left == nullptr) {
-                path.back()->left = node;
             } else {
-                path.back()->right = node;
+                TreeNode* parent = path.back();
+                if (parent->left == nullptr) {
+                    parent->left = node;
+                } else {
+                    parent->right = node;
+                }
             }
             path.push_back(node);
         }

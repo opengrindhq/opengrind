@@ -7,22 +7,24 @@ def recover_from_preorder(traversal: str) -> TreeNode:
         while traversal[i] == "-":
             depth += 1
             i += 1
-        start = i
+        value = 0
         while i < len(traversal) and traversal[i].isdigit():
+            value = value * 10 + int(traversal[i])
             i += 1
-        entries.append((depth, int(traversal[start:i])))
+        entries.append((depth, value))
 
     nodes = [TreeNode(value) for _, value in entries]
-    for k, (depth, _) in enumerate(entries):
-        if depth == 0:
-            continue
+    # Node 0 is the root. Every later node hangs from an earlier one.
+    for k in range(1, len(entries)):
+        depth = entries[k][0]
         # The parent is the nearest earlier node exactly one level up.
         j = k - 1
         while entries[j][0] != depth - 1:
             j -= 1
+        node = nodes[k]
         parent = nodes[j]
         if parent.left is None:
-            parent.left = nodes[k]
+            parent.left = node
         else:
-            parent.right = nodes[k]
+            parent.right = node
     return nodes[0]

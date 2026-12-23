@@ -1,28 +1,32 @@
 ## Pattern
 
-Read the nodes in order and keep track of the path from the root to the latest node. Each new node hangs off the path at the level above it.
+A stack that holds the path from the root to the latest node, while a preorder listing is read once from left to right.
 
 ## Key insight
 
-In a preorder walk, a node comes right after its parent (if it is the first child) or right after the parent's finished left subtree (if it is the second). So the parent of any node is always on the path from the root to the node written just before it. Cutting that path back to the node's depth leaves the parent on top.
+When a node arrives at depth `d`, everything written earlier at depth `d` or deeper is finished. Cut those nodes from the path, and the last one left is the parent.
 
 ## Questions that lead there
 
-1. Which node is the parent of the node that follows a leaf? How far up the walk is it?
-2. What does a node's number of dashes tell you about where its parent sits in the walk?
-3. If you kept every node you have read, how would you find the nearest one a level above?
-4. Once you have that path, what do you do with nodes you no longer need?
-5. A node has only one child. Which slot does that child fill, and why?
-6. Could a sibling ever be the right parent?
+1. Show `question`. How does the string say that 1 is deeper than 3?
+2. The 6 is written right after the 1. Why isn't 6 a child of 1?
+3. What do you know about a parent's place in the string, and about its depth?
+4. Several earlier nodes may have the right depth. Which one is the parent, and why?
+5. Show `scan-back`, then step through it. What happens to the grey nodes?
+6. When 12 arrives at depth 2, can any later node still hang from 7 or 2?
+7. So which nodes do you need to keep? How many can there be at each depth?
+8. Show `keep-path`, then step through it. What does the cut leave at the end?
+9. How do you know whether the new node goes on the left or the right?
 
 ## Traps
 
-- **Trusting the previous node.** Ask who the parent of a node is when the node before it was a leaf. Let them run `mixed-small`.
-- **Keeping a sibling on the path.** Ask what the path should look like after a branch ends. Let them run `sibling-trap`.
-- **Reading the values.** Ask what happens to a value that has several digits. Let them run `top-values`.
+- **Hanging each node from the one written just before.** Ask who the parent is when that node was a leaf. Let them run `mixed-small`.
+- **Cutting one node too few.** Ask what is last on the path when a sibling arrives. Let them run `sibling-trap`.
+- **Reading one digit as the whole value.** Ask what the string looks like for a value of 12. Let them run `top-values`.
+- **Putting a lone child on the right.** Ask which side the statement gives it. Let them run `single-child-trap`.
 
 ## Prerequisites
 
-- Binary trees and preorder traversal.
-- Using a stack to keep track of the current path.
-- Parsing a string by reading runs of characters.
+- Binary trees and preorder: a node, its left subtree, its right subtree.
+- A stack: add to the end, remove from the end.
+- Reading a number from a string digit by digit.
