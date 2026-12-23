@@ -1,4 +1,5 @@
 class Solution {
+    // What each subtree reports to its parent.
     private static class SubtreeInfo {
         boolean isBST;
         int sum;
@@ -13,6 +14,7 @@ class Solution {
         }
     }
 
+    // The empty tree is a search tree with sum 0.
     private int maxSum = 0;
 
     public int maxSumBST(TreeNode root) {
@@ -23,23 +25,25 @@ class Solution {
 
     private SubtreeInfo dfs(TreeNode node) {
         if (node == null) {
+            // An empty side never blocks its parent: its smallest is above everything, its largest below.
             return new SubtreeInfo(true, 0, Integer.MAX_VALUE, Integer.MIN_VALUE);
         }
 
         SubtreeInfo left = dfs(node.left);
         SubtreeInfo right = dfs(node.right);
 
-        if (left.isBST && right.isBST && left.maxVal < node.val && node.val < right.minVal) {
-            int currSum = node.val + left.sum + right.sum;
+        boolean isBST = left.isBST && right.isBST && left.maxVal < node.val && node.val < right.minVal;
+        int currSum = 0;
+        int minVal = 0;
+        int maxVal = 0;
+        if (isBST) {
+            currSum = node.val + left.sum + right.sum;
+            minVal = Math.min(node.val, left.minVal);
+            maxVal = Math.max(node.val, right.maxVal);
             maxSum = Math.max(maxSum, currSum);
-            return new SubtreeInfo(
-                true,
-                currSum,
-                Math.min(node.val, left.minVal),
-                Math.max(node.val, right.maxVal)
-            );
         }
 
-        return new SubtreeInfo(false, 0, 0, 0);
+        SubtreeInfo report = new SubtreeInfo(isBST, currSum, minVal, maxVal);
+        return report;
     }
 }
