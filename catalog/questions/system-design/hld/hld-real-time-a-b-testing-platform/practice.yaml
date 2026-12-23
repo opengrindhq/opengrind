@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  Design the results side of an experimentation platform for an online shop. A flag library already splits shoppers and records who was shown what.
+  Take the events its apps send, {{event_peak}} at peak, and show each variant's result live. Teams will look all day and may stop early.
+  The shop must never slow down, and the page must stay honest when counting falls behind.
+plan:
+- part: Scope, the metric, and how results are used
+  minutes: 5
+- part: Collect events, and show first numbers
+  minutes: 8
+- part: Count people, across many machines, through a crash
+  minutes: 12
+- part: Unfinished shoppers and late orders
+  minutes: 8
+- part: Looking early, stopping, and falling behind
+  minutes: 12
+checkpoints:
+- id: store-stalls
+  case: Your event store stops answering for half a minute at the evening peak. How long does a cart page take to open?
+  passes: As long as always. The app notes the event in memory and sends it later, to a log that takes it quickly.
+  steps: [background]
+  hints:
+  - Who is waiting for whom?
+  - The shopper doesn't need the event to be saved.
+  - Send events in the background, in batches, to a log that others read later.
+- id: one-refresh
+  case: It's the last day of your biggest experiment. What does one refresh of its page read?
+  passes: A few rows. Each event was added to running sums once, as it arrived.
+  steps: [running-counts]
+  hints:
+  - How many of those events were there a minute ago?
+  - Two weeks of its events are {{refresh_events}}.
+  - Read each event once, keep running sums, and let the page read those.
+- id: orders-twice
+  case: Rui orders for 20 euros and then for 30, within his hour. How many people ordered, and how much did he spend?
+  passes: One person, 50 euros. His record is corrected, and the sums change by the difference.
+  steps: [per-user]
+  hints:
+  - Is your number about orders or about people?
+  - Something has to remember that he ordered before.
+  - Keep a record per shopper. Take his old total out of the sums, and put the new one in.
+- id: two-machines
+  case: Rui's two orders reach two different machines. Does either know about the other?
+  passes: It can't happen. Everything one shopper does goes to one machine, picked by the shopper's id.
+  steps: [split-by-user]
+  hints:
+  - What do both orders have in common?
+  - Splitting by experiment sends {{hot_events}} to one machine.
+  - Split the log by a hash of the shopper's id.
+- id: sent-twice
+  case: An app sends a batch, gets no reply, and sends it again. Is the order in it counted twice?
+  passes: No. Both copies reach the same machine, and the shopper's record has already counted that id.
+  steps: [split-by-user, wrong-order]
+  hints:
+  - How could you tell a copy from a second order?
+  - Give every event an id when it happens.
+  - Keep the ids a shopper's record has counted, and skip one that's there.
+- id: dies-midway
+  case: A machine changes the sums, and dies before noting how far it had read. What do the sums say once it's replaced?
+  passes: The same as without the crash. The sums and the place in the log are saved in one transaction.
+  steps: [restart]
+  hints:
+  - What will the replacement read again?
+  - It has to know which changes the sums already hold.
+  - Save the place with the sums. Read again from the checkpoint, and send nothing until past that place.
+- id: only-sooner
+  case: New makes people order after {{new_delay}}, not {{old_delay}}, and no more people order. What does your page say three hours in?
+  passes: No difference. Only shoppers whose full hour is over are in the numbers.
+  steps: [full-hour]
+  hints:
+  - Which shoppers haven't had their chance yet?
+  - More of new's unfinished shoppers have already ordered.
+  - Add a shopper only once their hour is over, in both variants.
+- id: tunnel
+  case: Rui's 10:02 order arrives at 10:13. His hour ended at 10:12. Is it in his total?
+  passes: Yes. His hour closes a short wait after its end, and an even later order still corrects the sums.
+  steps: [late-orders]
+  hints:
+  - When did the order happen?
+  - Nearly all events arrive within {{wait_min}}.
+  - Close an hour when events from {{wait_min}} after it are arriving, and correct for later ones.
+- id: green-tuesday
+  case: On Tuesday the usual test shows a win. The team has looked every hour. Does your page call it?
+  passes: No. It uses a test that holds at every look, and the score is still far from its line.
+  steps: [every-look]
+  hints:
+  - How many chances has luck had by now?
+  - Read every hour for two weeks, the usual test names a winner, one page or the other, in {{peek_hourly}} of experiments that change nothing.
+  - Use a test made to be read at any time, and accept that it needs more shoppers.
+- id: day-three
+  case: On Wednesday one experiment is clearly winning, and another is clearly losing. What happens to each?
+  passes: The losing one stops at once, by itself. The winning one runs until a full week is in, and a person ships it.
+  steps: [stop-rule]
+  hints:
+  - What does a day of waiting cost in each case?
+  - No weekend shopper has been counted yet.
+  - Harm stops at the first look that shows it. A win counts only after {{min_days}}.
+- id: workers-stop
+  case: All counting stops from 20:05 to 20:35. What does the page say at 20:30, and is any verdict made?
+  passes: It says what it's complete up to and how far behind it is. No new verdict is made until that moves.
+  steps: [fall-behind]
+  hints:
+  - Are the last numbers wrong, or just old?
+  - You already know up to when the counts are complete.
+  - Show that time on the page, and hold verdicts while it stands still.
+- id: catch-up
+  case: The counting is back at 20:35, with {{backlog}} waiting and the peak still on. When is the page fresh again?
+  passes: Within {{catchup}}, from the capacity you kept spare. Hours close by the events' own times.
+  steps: [fall-behind]
+  hints:
+  - New events keep coming while you clear the old ones.
+  - Only capacity above the peak helps.
+  - Divide what's waiting by the spare capacity, here {{spare}}.
+- id: payments-fail
+  case: The counting is down, and at 20:20 new starts failing payments. How long does it stay up?
+  passes: Minutes. Errors are counted on a small path of their own, which can stop the experiment.
+  steps: [sudden-harm, stop-rule]
+  hints:
+  - Which of your parts still work at 20:20?
+  - A few error counts need far less than a record per shopper.
+  - Let the app write the variant on each error. Count errors per variant over the last few minutes, on separate workers, and stop on a big jump that lasts.
+- id: uneven-groups
+  case: The plan was half and half. New has 49,000 shoppers, old has 51,000. What does your page say?
+  passes: That the groups aren't comparable. It makes no verdict until someone finds out why.
+  steps: [unfair-groups]
+  hints:
+  - Could luck do this?
+  - Something may be losing shoppers in one variant.
+  - Check the group sizes at every look, before any score.
+self_check:
+  mid:
+  - I kept the shop from ever waiting for us.
+  - I counted each event once, into sums the page reads.
+  - I counted people, not orders.
+  senior:
+  - I split the events by shopper, and said why not by experiment.
+  - I saved the place in the log with the sums.
+  - I counted only shoppers whose hour is over.
+  - I said how long I wait for late events, and what happens to later ones.
+  - I didn't put the usual test on a page people read all day.
+  staff:
+  - I chose a way to look early, and said what it costs in shoppers.
+  - I gave harm and a win different rules, before the start.
+  - I said what the page shows while counting is behind, and how long catching up takes.
+  - I kept a way to stop harm while counting is down.
+  - I checked the group sizes, and the live numbers against the raw files.
+variants:
+- id: small-shop
+  title: A shop a hundredth the size
+  change: The shop has 2 million shoppers a day, and five experiments. Which parts would you leave out, and which problems remain?
+- id: slow-metric
+  title: A metric that takes a week
+  change: The main metric is whether a shopper comes back within seven days. What does the page show in the first week, and how do you stop harm?
+- id: marketplace
+  title: Shoppers who affect each other
+  change: In a marketplace, a buyer in new can take an item that a buyer in old wanted. What do you split, and what does that do to the time an experiment needs?
