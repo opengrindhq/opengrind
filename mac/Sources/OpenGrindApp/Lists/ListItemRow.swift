@@ -43,6 +43,26 @@ extension EnvironmentValues {
     @Entry var listPageLayout = ListPageLayout(page: 1204, room: 1204)
 }
 
+/// The cross at the end of a row of yours. Nothing is asked first: the question is still there to add again.
+private struct TakeOutButton: View {
+    static let label = "Take it out of this list"
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button { RowClick.onFirst(action) } label: {
+            Image(systemName: "xmark").font(.ui(10.5, .semibold)).foregroundStyle(Palette.label2)
+                .frame(width: 26, height: 26)
+                .background(hovering ? Palette.fill : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(Self.label)
+        .accessibilityLabel(Self.label)
+    }
+}
+
 /// A question in a list: whether you've done it, its name, what it is about, who asks it and how hard it is. The whole row opens it.
 struct ListItemRow: View {
     static let inset: CGFloat = 12
@@ -106,6 +126,8 @@ struct ListItemRow: View {
                         if let state { RoomStateLabel(state: state) } else { DifficultyPill(difficulty: entry.difficulty) }
                     }
                     .frame(width: 70, alignment: .leading)
+                    // With the row's own margin, the cross's place: showing it moves nothing.
+                    if isMine { Color.clear.frame(width: 12, height: 1) }
                 }
                 .padding(.horizontal, Self.inset)
                 .frame(height: Self.height)
@@ -119,7 +141,11 @@ struct ListItemRow: View {
             .overlay(alignment: .top) {
                 if hasRule { Hairline().padding(.leading, 46).padding(.trailing, Self.inset).opacity(hovering ? 0 : 1) }
             }
+            .overlay(alignment: .trailing) {
+                if let onRemove, hovering { TakeOutButton(action: onRemove).padding(.trailing, 5) }
+            }
             .onHover { hovering = $0 }
+            .accessibilityActions { if let onRemove { Button(TakeOutButton.label, action: onRemove) } }
             .animation(.easeOut(duration: 0.12), value: hovering)
             .contextMenu {
                 QuestionContextMenu(app: app, id: id, entry: entry, open: { open(toggles: false) }, beforeSession: { open(toggles: false) }, onRemove: onRemove)

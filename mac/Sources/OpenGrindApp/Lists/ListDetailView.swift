@@ -20,6 +20,9 @@ struct ListDetailView: View {
     /// The line that was at the top when this page was left. Read once, as the page comes up, because the scroll view reports the page's own top first.
     @State private var placeLeft: String?
     @State private var place = ListPlace()
+    /// The finder over the rows of a list of yours.
+    @State private var isFinding = false
+    @State private var finder = QuestionFinder()
 
     static let roundMemo = "listRound"
 
@@ -121,7 +124,15 @@ struct ListDetailView: View {
         let list = app.list(id)
         let shape = list.map(shape(of:))
         VStack(alignment: .leading, spacing: 0) {
-            if let list, let shape {
+            if let list, let shape, shape.isEmpty, list.isMine {
+                PageHeader(app: app) { ListHeaderActions(app: app, list: list, confirmsDelete: $confirmsDelete) }
+                ScrollView {
+                    EmptyOwnList(app: app, finder: finder, list: list, title: title(list)).pageMargins().padding(.top, 14).padding(.bottom, Metrics.pageMargin)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // The first question added makes this the usual page, with the finder still there.
+                .onDisappear { if app.list(id)?.items.isEmpty == false { isFinding = true } }
+            } else if let list, let shape {
                 PageHeader(app: app) { ListHeaderActions(app: app, list: list, confirmsDelete: $confirmsDelete) }
                 ScrollViewReader { proxy in
                     CardPanelSplit(app: app, changed: { cardMoved(to: $0, proxy: proxy) }) {
@@ -172,6 +183,9 @@ struct ListDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ListTop { top(list, shape: shape) }.id(Self.pageTop)
+                if isFinding, list.isMine {
+                    QuestionFinderView(app: app, finder: finder, listID: list.id) { isFinding = false }.padding(.top, 16)
+                }
                 if shape.isEmpty {
                     noQuestions(list).padding(.top, 11)
                 } else {
@@ -259,6 +273,23 @@ struct ListDetailView: View {
     /// question down when a card opens beside the list.
     private func tools(_ list: ListView, shape: Shape) -> some View {
         ListToolsRow { chips(shape) } actions: { words in
+            if list.isMine {
+                Button {
+                    RowClick.onFirst {
+                        if !isFinding { finder = QuestionFinder() }
+                        isFinding.toggle()
+                    }
+                } label: {
+                    switch words {
+                    case .full: PlusLabel(title: "Add questions")
+                    case .short: PlusLabel(title: "Add")
+                    case .icons: ListHeaderIcon(systemImage: "plus")
+                    }
+                }
+                .buttonStyle(.opengrind(isFinding ? .open : .secondary, .page))
+                .disabled(app.progressIsReadOnly)
+                .accessibilityLabel("Add questions")
+            }
             assessmentButton(shape, words: words)
             Button {
                 RowClick.onFirst {
@@ -379,16 +410,6 @@ struct ListDetailView: View {
         if list.list.kind == .company && list.members == nil {
             EmptyNote(systemImage: "hourglass", title: "Waiting for evidence",
                       message: "It fills in once people have shared interviews at \(list.list.rule.map { app.companyName($0.company) } ?? "this company").")
-        } else if list.isMine {
-            EmptyNote(systemImage: "text.badge.plus", title: "No questions yet",
-                      message: "Open any question and use Add to list on its page to put it here, or bring in another list.") {
-                HStack(spacing: 8) {
-                    Button("Explore questions") { app.show(.explore) }.buttonStyle(.opengrind(.secondary, .small))
-                    Button("Bring in another list…") { app.listSheet = .addTo(list.id) }
-                        .buttonStyle(.opengrind(.secondary, .small))
-                        .disabled(app.progressIsReadOnly)
-                }
-            }
         } else {
             EmptyNote(systemImage: "square.stack.3d.up", title: "No questions in this list", message: Self.emptyCatalogListNote)
         }

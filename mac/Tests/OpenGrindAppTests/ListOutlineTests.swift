@@ -260,6 +260,39 @@ struct OpenListScreenTests {
         #expect(added.groups == app.progress.myLists.first { $0.id == viaSheet }?.groups, "the same shape either way")
     }
 
+    @Test("The finder's Add puts a question in the list, and its row stays; asked lately leaves out what the list has")
+    func finderAdds() async throws {
+        let (app, temp) = try await app()
+        _ = temp
+        let list = app.createList(named: "January interviews")
+        let finder = QuestionFinder()
+        finder.read(app, list: list, count: 5)
+        #expect(finder.isLately && finder.rows.count == 5)
+        let first = try #require(finder.rows.first).id
+        app.addToMyList(list, question: first)
+        app.addToMyList(list, question: first)
+        #expect(app.list(list)?.items.map(\.id) == [first], "once, however often it is pressed")
+        #expect(finder.rows.first?.id == first, "adding reads nothing again, so its row is there to say Added")
+
+        let later = QuestionFinder()
+        later.read(app, list: list, count: 5)
+        #expect(later.rows.count == 5 && !later.rows.contains { $0.id == first })
+
+        finder.text = "  two sum "
+        finder.read(app, list: list, count: 5)
+        #expect(!finder.isLately && finder.rows.count <= 5)
+        #expect(finder.rows.first?.title.localizedCaseInsensitiveContains("two sum") == true)
+        finder.text = "zzzz no such words"
+        finder.read(app, list: list, count: 5)
+        #expect(finder.rows.isEmpty && !finder.isLately)
+    }
+
+    @Test("Each round gives a question in turn, none twice")
+    func roundsInTurn() {
+        #expect(QuestionFinder.taking(4, inTurnFrom: [["a", "b", "c"], ["x"], ["a", "y"]]) == ["a", "x", "b", "y"])
+        #expect(QuestionFinder.taking(4, inTurnFrom: []) == [])
+    }
+
     @Test("A long list makes only the rows in view, and a card far down it is still scrolled to")
     func longListIsLazy() async throws {
         let (app, temp) = try await app()
