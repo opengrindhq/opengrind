@@ -11,7 +11,10 @@ def is_balanced(root):
     for node in reversed(order):
         left = heights[id(node.left)] if node.left is not None else 0
         right = heights[id(node.right)] if node.right is not None else 0
-        if abs(left - right) > 1:
+        gap = abs(left - right)
+        if gap > 1:
             return False
-        heights[id(node)] = 1 + max(left, right)
+        taller = max(left, right)
+        height = 1 + taller
+        heights[id(node)] = height
     return True
