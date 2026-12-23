@@ -1,7 +1,10 @@
-A ferry company makes a headcount at regular points on its crossings and keeps one row for each one in `ferry_headcounts`. `head_id` numbers the headcounts. A missing number means no headcount was recorded for that slot. `passengers` is the number of people counted, and it is never NULL. Several rows can share the same `passengers` value.
+A ferry company counts the people on board at regular points. Each row of `ferry_headcounts` is one headcount:
 
-Return each passenger count that appears in at least three rows in a row. Three rows are in a row when their `head_id` values go up by exactly 1 from one row to the next, and all three have the same `passengers` value. A count with a missing number between two of its rows does not count as in a row there. A count can qualify more than once, and it is still returned only once.
+- `head_id` numbers the headcounts, and every row has its own. If a number is missing, no headcount was recorded there.
+- `passengers` is the number of people counted. It is never NULL, and many rows can hold the same number.
+
+Find every number of passengers that was counted in at least three headcounts in a row. Headcounts are in a row when each `head_id` is exactly 1 more than the one before. So a missing `head_id` breaks a stretch, and so does a headcount with a different number of passengers.
 
 ## Output
 
-One column, `passengers`, with one row for each qualifying count. Each count appears once. The rows can come in any order.
+One column, `passengers`. Return each number once, even if it has more than one such stretch. The rows can come in any order. If no number qualifies, return no rows.

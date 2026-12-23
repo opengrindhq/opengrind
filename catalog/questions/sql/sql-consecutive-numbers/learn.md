@@ -1,31 +1,34 @@
 ## Pattern
 
-Finding runs of equal values in a sequence, where the run must have no missing steps.
+Stretches of consecutive numbers: give each stretch a label of its own, then keep the ones that are long enough. Here a stretch must also hold one value all the way through.
 
 ## Key insight
 
-A run is consecutive only when the numbers go up by exactly one. Any missing number, or any other value between, breaks the run. So a count of rows with the same value is not enough. You must check that the numbers themselves are unbroken.
+Number the rows of each number of passengers in `head_id` order, and subtract that place from `head_id`. Inside a stretch both go up by one, so the difference stays the same. At a missing `head_id`, or a headcount with another number of passengers, `head_id` goes up by more and the difference changes. So the number of passengers and the difference together name one stretch.
 
 ## Questions that lead there
 
-1. In the example, which headcounts hold the same passenger count in a row? List their head_ids.
-2. Look at head_id 4 in the example. What is its passenger count, and does it break any run?
-3. Suppose a count of 6 shows up at head_ids 1, 2 and 4. Is that three in a row? Why or why not?
-4. If the same count appears in two separate stretches, how many answer rows does it earn?
-5. How would you tell, for each row, which unbroken stretch of that count it belongs to?
-6. Once rows share a stretch, how many rows must a stretch have to qualify?
-7. What do you return for each qualifying stretch, and how do you keep the same count from appearing twice?
+1. Look at the headcounts. Which `head_id` has no row? What are the two things that break the 55s? (picture: headcounts)
+2. Write down each stretch and its length. Which number of passengers has three or more in a row? (picture: headcounts)
+3. Suppose you group by `passengers` and count the rows. What does 55 get, and why is that wrong? (picture: rows-only)
+4. Give each row its place among the rows with the same passengers. From `head_id` 5 to 8, how far does the place go up, and how far does `head_id`? (picture: stretch-number)
+5. Subtract the place from `head_id`. When does the result stay the same, and what is it counting? (picture: stretch-number)
+6. What if you number the whole table once instead? Which break do you miss? (picture: one-line)
+7. How do you get one row for each stretch, with its length? Why is the stretch number alone not enough to group by? (picture: groups)
+8. Which stretches do you keep, and how many times does 40 come out? How do you return it once? (picture: answer)
+9. Could you find three in a row without a stretch number? What would you put beside each row, and what does a missing `head_id` leave there? (picture: blocks)
 
 ## Traps
 
-- **Counting rows per count.** They count how many rows carry each value and stop there. Ask: "Does a count that appears three times really make three in a row?" Run `three-with-id-gap`.
-- **Forgetting the missing numbers.** They read the rows in order and never check head_id. Ask: "What happens to the stretch when a number is missing in the middle?" Run `three-with-id-gap`.
-- **Returning overlapping triples.** They match every starting row, so a longer run comes back more than once. Ask: "How many triples does a run of four contain?" Run `four-in-a-row`.
-- **Returning a count once per run.** A count with two runs comes back twice. Ask: "In `two-runs-of-one-value`, the count 4 has two separate runs. How many answer rows should it earn, and why?" Run `two-runs-of-one-value`.
+- **Counting rows for each number of passengers.** They count how many rows carry each number and stop there. Ask: "Does a number that appears three times really make three in a row?" Run `three-with-id-gap`.
+- **Looking at the last three rows of the same number.** A window finds three rows but never looks at `head_id`. Ask: "Which `head_id` values are in those three rows?" Run `three-with-id-gap`.
+- **Numbering the whole table once.** The rows in between take places too, so the difference doesn't change across them. Ask: "Across the 72s, how far does your place go up, and how far does `head_id`?" Run `two-breaks`.
+- **Grouping by the stretch number alone.** Two numbers of passengers can share a stretch number. Ask: "Which rows have stretch number 5, and do they all hold the same passengers?" Run `two-breaks`.
+- **Leaving out DISTINCT.** A join on blocks of three matches a longer stretch more than once. Ask: "How many blocks of three does a stretch of four hold?" Run `four-in-a-row`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a comparison.
-- Joining a table to itself on a shifted number.
-- Grouping rows and counting them.
-- Removing repeated results with DISTINCT.
+- Grouping rows with GROUP BY and filtering groups with HAVING.
+- Window functions, and what PARTITION BY and ORDER BY do inside OVER.
+- Naming a step of a query with WITH.
+- Removing repeated rows with DISTINCT.
