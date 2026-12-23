@@ -1,23 +1,41 @@
-## Read the list once, keeping each parent
+## Record parents, then walk up
 
-The list gives every child, but a node doesn't point back up. So read it once from the front. Keep the root in a queue. For each node you take off the queue, the next unread pair of entries in the list (a pointer moves forward by two each time) holds its left and right children. Skip the -1 entries. Every real child gets a record of its parent: the node whose pair it came from.
+We know both ends of the path, the root and `x`. The hard part is the middle: at each node on the way down, is `x` on the left or on the right? Nothing tells us, because the values have no order.
 
-Each node's record is written once, so after the pass the parent of every value is known.
+So the first idea is to search. Go down from the root, left child first, and add every node we enter to the path. The picture below tries it on the first example.
 
-## Walk up from x, then reverse
+<figure data-figure="dead-ends"></figure>
 
-Start at x and follow the parent records, adding each value to a list, until you pass the root. The root has no parent, so the walk stops there. The list now runs from x up to the root. Reverse it, and you have the path from the root down to x.
+It finds 7, but the path also holds 1 and 4, which lead nowhere. We could repair it by removing a node when the search backs out of it. That search is correct and also takes O(n) time. But written with recursion, it goes as deep as the tree, and a chain of 100,000 nodes can overflow the call stack.
 
-## Walk-through
+The wrong turns come from going down, where a node can have two children. Going up there is no choice, because every node except the root has exactly one parent. So start at `x` and climb.
 
-On `levels = [8, 3, 10, 1, 6, -1, 14, -1, -1, 4, 7, -1, -1, -1, -1, -1, -1]` and x = 7:
+### Write down the parents
 
-- Take off 8. Its pair is 3 and 10, so the parent of 3 is 8 and the parent of 10 is 8.
-- Take off 3. Its pair is 1 and 6, so the parent of 1 is 3 and the parent of 6 is 3.
-- Take off 10. Its pair is -1 and 14, so the parent of 14 is 10.
-- Take off 1 and see two -1 entries. Take off 6. Its pair is 4 and 7, so the parent of 4 is 6 and the parent of 7 is 6.
-- Nodes 14, 4 and 7 have only -1 children, so the pass ends.
+The list names children, never parents. We need to know which node each pair belongs to.
 
-Walk up from 7: 7, 6, 3, 8. Reverse it: 8, 3, 6, 7.
+The pairs follow the nodes in level order. So keep the nodes in a line, a queue, with the root first. Take the next node from the line, and the next unread pair is its own. Each real child in the pair joins the end of the line, which keeps the line in level order too.
 
-Complexity: one pass over the list and one walk up. Time is O(n) and space is O(n) for the parent records, where n is the number of nodes.
+As we read a pair, we write its node down as the parent of each child, in a hash map called `parent`. In the picture below, watch the bracket and the line move on together.
+
+<figure data-figure="parents"></figure>
+
+### Climb
+
+Now start at `x`, add it to the path, and go to its parent. Repeat until a record says -1, which only the root's does.
+
+<figure data-figure="climb"></figure>
+
+The climb meets `x` first and the root last, so the last step is to reverse the path.
+
+### Why it's correct
+
+Each child gets the parent whose pair it came from, so every step up follows a real link of the tree. There is only one way up from any node, and it ends at the root. So the nodes we collect are the whole path and nothing else.
+
+Two slips are common. Without the reverse, the test `left-chain` returns 11, 6, 2, 9 in place of 9, 2, 6, 11. Stopping at the root before adding it returns an empty list on `single-node`, where the root is `x`.
+
+### Cost
+
+The pass reads each entry of the list once, and the climb visits each node at most once. With `n` nodes that is O(n) time. The line and the parent records hold every node, so the space is O(n).
+
+Without the records, we would have to scan the list for the parent at every step up. On a chain of 100,000 nodes that is billions of reads, or O(n²) time.
