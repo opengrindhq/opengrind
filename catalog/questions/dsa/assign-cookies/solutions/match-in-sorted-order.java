@@ -6,8 +6,11 @@ class Solution {
         Arrays.sort(sizes);
         int child = 0;
         for (int size : sizes) {
-            if (child < needs.length && size >= needs[child]) {
-                child++;
+            if (child < needs.length) {
+                int need = needs[child];
+                if (size >= need) {
+                    child++;
+                }
             }
         }
         return child;

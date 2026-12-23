@@ -1,8 +1,10 @@
-A parent has several children and several cookies. Child `i` needs a cookie of at least `g[i]` in size before they feel satisfied. Cookie `j` has size `s[j]`.
+A parent is giving cookies to their children. Child `i` is satisfied by a cookie of size `g[i]` or bigger. Cookie `j` has size `s[j]`.
 
-A cookie can go to a child when its size is at least that child's need. Every child takes at most one cookie, and each cookie goes to at most one child. A cookie that nobody takes is left over.
+Each child gets at most one cookie, and each cookie goes to at most one child. Cookies can't be split, and some may be left over.
 
-Return the largest number of children who can be satisfied.
+<figure data-figure="question"></figure>
+
+Return the largest number of children who can be satisfied. If there are no cookies, return `0`.
 
 ## Constraints
 
