@@ -10,25 +10,26 @@ function findArticulationPoints(n, edges) {
         adj[b].push([a, i]);
     });
     const tin = new Array(n).fill(-1);
-    const low = new Array(n).fill(0);
+    const low = new Array(n).fill(-1);
     const isCut = new Array(n).fill(false);
     let timer = 0;
 
     function visit(v, parentEdge, isRoot) {
-        tin[v] = low[v] = timer++;
+        let reach = timer++; // the smallest number this part can get back to
+        tin[v] = low[v] = reach;
         let children = 0;
         for (const [to, idx] of adj[v]) {
             if (idx === parentEdge) continue;
             if (tin[to] !== -1) {
-                low[v] = Math.min(low[v], tin[to]);
+                low[v] = reach = Math.min(reach, tin[to]);
             } else {
                 children++;
                 visit(to, idx, false);
-                low[v] = Math.min(low[v], low[to]);
                 if (!isRoot && low[to] >= tin[v]) isCut[v] = true;
+                low[v] = reach = Math.min(reach, low[to]);
             }
         }
-        if (isRoot && children >= 2) isCut[v] = true;
+        if (isRoot) isCut[v] = children >= 2;
     }
 
     for (let v = 0; v < n; v++) {

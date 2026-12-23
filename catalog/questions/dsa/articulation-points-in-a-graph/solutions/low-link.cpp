@@ -12,7 +12,7 @@ public:
             adj[edges[i][1]].push_back({edges[i][0], i});
         }
         tin.assign(n, -1);
-        low.assign(n, 0);
+        low.assign(n, -1);
         isCut.assign(n, false);
         timer = 0;
         for (int v = 0; v < n; v++) {
@@ -33,20 +33,21 @@ private:
     int timer;
 
     void visit(int v, int parentEdge, bool isRoot) {
-        tin[v] = low[v] = timer++;
+        int reach = timer++;  // the smallest number this part can get back to
+        tin[v] = low[v] = reach;
         int children = 0;
         for (auto step : adj[v]) {
             int to = step.first, idx = step.second;
             if (idx == parentEdge) continue;
             if (tin[to] != -1) {
-                low[v] = min(low[v], tin[to]);
+                low[v] = reach = min(reach, tin[to]);
             } else {
                 children++;
                 visit(to, idx, false);
-                low[v] = min(low[v], low[to]);
                 if (!isRoot && low[to] >= tin[v]) isCut[v] = true;
+                low[v] = reach = min(reach, low[to]);
             }
         }
-        if (isRoot && children >= 2) isCut[v] = true;
+        if (isRoot) isCut[v] = children >= 2;
     }
 };

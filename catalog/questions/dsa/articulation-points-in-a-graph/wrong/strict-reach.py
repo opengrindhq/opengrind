@@ -2,7 +2,7 @@ import sys
 
 
 def find_articulation_points(n: int, edges: list[list[int]]) -> list[int]:
-    # Wrong on purpose: a child counts only when its reach is strictly above the vertex.
+    # Wrong on purpose: a child counts only when its reach is strictly greater than the vertex's number.
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 2 * n + 1000))
     adj = [[] for _ in range(n)]
     for idx, (a, b) in enumerate(edges):
