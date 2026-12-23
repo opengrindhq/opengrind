@@ -23,8 +23,8 @@ Each prefix is one node, and a word passes through it exactly when it starts wit
 
 - **Counting a repeated word once.** Ask: "The same word is in the list twice. How many entries start with its first letter?" Let them run `twins-trap`.
 - **Missing earlier words.** Ask: "Can a word that comes earlier in the list raise this prefix's score?" Let them run `earlier-words-trap`.
-- **Adding up while still inserting.** Ask what the first word's total misses if it is read before the second word goes in.
-- **Adding only the last count.** Ask what that one node stands for, and where the shorter prefixes are.
+- **Adding up while still inserting.** Ask what the first word's total misses if it is read before the second word goes in. Let them run `earlier-words-trap`.
+- **Adding only the last count.** Ask what that one node stands for, and where the shorter prefixes are. Let them run `twins-trap`.
 
 ## Prerequisites
 

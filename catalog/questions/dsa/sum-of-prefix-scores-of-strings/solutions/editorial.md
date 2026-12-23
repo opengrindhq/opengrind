@@ -4,7 +4,7 @@ One word can have a thousand prefixes, and each prefix's score depends on the wh
 
 The simplest way takes each prefix of each word and checks every word in the list against it. The number that start with it is the prefix's score. Add the scores up for each word.
 
-The picture below does this for `to`, `tea`, `ten` and `to`. The second tint in the grid marks a prefix that was scored before.
+The picture below does this for `to`, `tea`, `ten` and `to`. The tint marked “scanned again” shows a prefix that was scored before.
 
 <figure data-figure="scan"></figure>
 
@@ -45,7 +45,7 @@ Each node stands for one prefix. A word passes through a node exactly when it st
 Two mistakes break this:
 
 - **Counting a repeated word once.** Each copy is an entry of its own. On `["ab", "ab"]` this returns 2 for each word, and the answer is 4.
-- **Scoring a word against only part of the list.** On `["xyz", "xy", "q"]`, scoring each word against itself and later words gives 2 for `xy`. The answer is 4, because the earlier `xyz` counts too. Adding up while still inserting fails in the same way: it misses the words still to come.
+- **Scoring a word against only part of the list.** On `["xyz", "xy", "q"]`, scoring each word against itself and later words gives 2 for `xy`. The answer is 4, because the earlier `xyz` counts too. Adding up while still inserting misses the words still to come: `xyz` gets 3, not 5.
 
 ### Cost
 
