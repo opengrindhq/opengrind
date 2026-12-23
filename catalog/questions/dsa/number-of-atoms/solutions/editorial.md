@@ -46,7 +46,7 @@ So keep reading while the next character is a small letter. Do the same for digi
 
 ### Cost
 
-Let `n` be the length of the formula and `k` the number of different names. Names are short, so we count work on one name as constant.
+Let `n` be the length of the formula and `k` the number of different names. Real element names are short, so we count work on one name as constant.
 
 Each character is read once. Each `)` adds at most `k` counts to the table below, so all of them together cost O(n × k). Sorting the names adds O(k log k). The C++ code uses maps that keep their names sorted. That saves the final sort, but each update costs O(log k).
 
