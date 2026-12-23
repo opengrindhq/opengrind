@@ -24,7 +24,7 @@ Count what each course still waits on. Taking a course lowers the count of only 
 - **Returning the partial order.** Ask: "What comes back when some courses never get taken?" Let them run `free-course-then-loop`.
 - **Reading a pair backwards.** Ask: "In `[a, b]`, which course is finished first?" Let them run `chain-with-gap`.
 - **Forgetting courses in no pair.** Ask: "Where do courses that no pair mentions come from?" Let them run `no-prerequisites`.
-- **Adding a course at its first drop.** Ask: "Course 3 needs both 4 and 5. Is one of them enough?" Let them run `example-4`.
+- **Queuing a course every time its count drops, not only at zero.** Ask: "Course 3 needs both 4 and 5. Is one of them enough?" Let them run `example-4`.
 
 ## Prerequisites
 
