@@ -10,4 +10,3 @@ The letters of `s` can always be arranged to read the same both ways, so an answ
 
 - `1 <= s.length <= 2000`
 - `s` consists only of lowercase English letters.
-- Some arrangement of the letters of `s` is a palindrome.
