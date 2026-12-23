@@ -1,8 +1,10 @@
-There are some heaps of fruit. Entry `i` of `piles` says how many fruits heap `i` holds.
+Koko has some heaps of bananas. Entry `i` of `piles` says how many bananas heap `i` holds.
 
-A worker eats at a steady rate of `s` fruits per hour. Each hour the worker chooses one heap and eats up to `s` fruits from it. If that heap has fewer than `s` fruits left, the worker finishes it and cannot start another heap in the same hour.
+She picks one eating speed `s`, a whole number of bananas per hour, and keeps it. Each hour she picks one heap and eats `s` bananas from it. If the heap has fewer than `s` left, she finishes it and eats nothing more that hour.
 
-The worker must clear every heap within `h` hours. Return the smallest whole-number rate `s` that makes this possible.
+<figure data-figure="question"></figure>
+
+Return the smallest `s` that lets her finish every heap within `h` hours.
 
 ## Constraints
 

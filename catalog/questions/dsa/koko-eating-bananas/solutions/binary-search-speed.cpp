@@ -13,9 +13,9 @@ public:
                 hours += (pile + mid - 1) / mid;
             }
             if (hours <= h) {
-                high = mid;
+                high = mid;  // mid fits, so every faster speed does too; mid may still be the smallest
             } else {
-                low = mid + 1;
+                low = mid + 1;  // mid is too slow, so every slower speed is too
             }
         }
         return (int)low;
