@@ -20,17 +20,19 @@ The start and the end of a process sit in different rows of the same table. To p
 
 <figure data-figure="pairing"></figure>
 
-In the query, `WHERE s.phase = 'start'` keeps the starts. The join condition asks for `e.phase = 'end'`, the same `process_ref` and the same `machine_id`. Every process has exactly one start and one end, so every start finds exactly one end.
+In the query, `WHERE s.phase = 'start'` keeps the starts. The join condition asks for `e.phase = 'end'`, the same `process_ref` and the same `machine_id`. No two processes share a `process_ref`, so it would be enough here. Adding the machine costs nothing, and it keeps the pairs right if two machines ever use the same name.
+
+Every process has exactly one start and one end, so every start finds exactly one end.
 
 P63's end was logged before its start. The join doesn't notice, because it looks at the values and not at the order of the rows.
 
 ### Don't trust the next entry
 
-We could also sort a machine's entries by time and take the one after each start. `LEAD`, a window function that reads the next row, does that. It works while a machine runs one process at a time.
+We could also sort a machine's entries by time and take the one after each start. `LEAD`, a window function that reads the next row, does that. It works while a machine runs one process at a time, with a pause before the next.
 
 <figure data-figure="neighbour"></figure>
 
-Two processes that overlap break it. The `process_ref` is what says which rows belong together, so we match on it.
+Two processes that overlap break it. So can two that run back to back: when one starts at the moment another ends, the two entries tie, and either may come first. The `process_ref` is what says which rows belong together, so we match on it.
 
 ### Turn the gap into minutes
 
@@ -42,7 +44,7 @@ The stamps may carry fractions of a second, and P63's do. `strftime('%s', ...)` 
 
 <figure data-figure="fractions"></figure>
 
-On a process of an hour nobody would see the difference. On one of a few seconds it changes the answer.
+The answer keeps three decimals of a minute, and the last one is less than a tenth of a second. So a lost fraction can show in the answer, even on a long process.
 
 ### Average, then round
 
