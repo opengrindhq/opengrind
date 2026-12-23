@@ -9,9 +9,13 @@ def change(amount: int, coins: List[int]) -> int:
             return 1
         if i == len(coins):
             return 0
-        ways = count(i + 1, rest)
-        if coins[i] <= rest:
-            ways += count(i, rest - coins[i])
+        coin = coins[i]
+        skip = count(i + 1, rest)
+        use = 0
+        left = rest - coin
+        if left >= 0:
+            use = count(i, left)
+        ways = skip + use
         return ways
 
     return count(0, amount)
