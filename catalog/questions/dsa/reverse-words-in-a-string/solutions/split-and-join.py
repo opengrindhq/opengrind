@@ -1,2 +1,5 @@
 def reverse_words(s):
-    return " ".join(reversed(s.split()))
+    words = s.split()  # with no argument, a run of spaces is one gap
+    words.reverse()
+    out = " ".join(words)
+    return out
