@@ -1,0 +1,321 @@
+format: 1
+tables:
+  dataset: run-gap-and-taken
+  queries:
+    seats: SELECT seat_no, is_free FROM ferry_seats ORDER BY seat_no
+    deck_heads: |
+      WITH RECURSIVE spots(n) AS (SELECT MIN(seat_no) FROM ferry_seats UNION ALL SELECT n + 1 FROM spots WHERE n < (SELECT MAX(seat_no) FROM ferry_seats))
+      SELECT MAX(CASE WHEN i = 0 THEN n END), MAX(CASE WHEN i = 1 THEN n END), MAX(CASE WHEN i = 2 THEN n END), MAX(CASE WHEN i = 3 THEN n END), MAX(CASE WHEN i = 4 THEN n END), MAX(CASE WHEN i = 5 THEN n END), MAX(CASE WHEN i = 6 THEN n END)
+      FROM (SELECT n, n - (SELECT MIN(seat_no) FROM ferry_seats) AS i FROM spots)
+    deck_states: |
+      WITH RECURSIVE spots(n) AS (SELECT MIN(seat_no) FROM ferry_seats UNION ALL SELECT n + 1 FROM spots WHERE n < (SELECT MAX(seat_no) FROM ferry_seats)),
+      found AS (SELECT n - (SELECT MIN(seat_no) FROM ferry_seats) AS i, CASE (SELECT is_free FROM ferry_seats f WHERE f.seat_no = n) WHEN 1 THEN 'free' WHEN 0 THEN 'taken' ELSE 'none' END AS st FROM spots)
+      SELECT MAX(CASE WHEN i = 0 THEN st END), MAX(CASE WHEN i = 1 THEN st END), MAX(CASE WHEN i = 2 THEN st END), MAX(CASE WHEN i = 3 THEN st END), MAX(CASE WHEN i = 4 THEN st END), MAX(CASE WHEN i = 5 THEN st END), MAX(CASE WHEN i = 6 THEN st END)
+      FROM found
+    placed: |
+      SELECT ROW_NUMBER() OVER (ORDER BY seat_no), seat_no, is_free FROM ferry_seats ORDER BY seat_no
+    place_test: |
+      WITH r AS (SELECT seat_no, is_free, ROW_NUMBER() OVER (ORDER BY seat_no) AS pos FROM ferry_seats)
+      SELECT CASE WHEN a.is_free = 1 AND EXISTS (SELECT 1 FROM r b WHERE ABS(b.pos - a.pos) = 1 AND b.is_free = 1) THEN 'yes' ELSE 'no' END
+      FROM r a ORDER BY a.seat_no
+    distances: |
+      SELECT seat_no - LAG(seat_no) OVER (ORDER BY seat_no)
+      FROM ferry_seats ORDER BY seat_no
+    lower: |
+      SELECT s.seat_no, s.seat_no - 1,
+             CASE (SELECT is_free FROM ferry_seats p WHERE p.seat_no = s.seat_no - 1) WHEN 1 THEN 'free' WHEN 0 THEN 'taken' ELSE 'no row' END
+      FROM ferry_seats s WHERE s.is_free = 1 ORDER BY s.seat_no
+    higher: |
+      SELECT s.seat_no, s.seat_no + 1,
+             CASE (SELECT is_free FROM ferry_seats n WHERE n.seat_no = s.seat_no + 1) WHEN 1 THEN 'free' WHEN 0 THEN 'taken' ELSE 'no row' END
+      FROM ferry_seats s WHERE s.is_free = 1 ORDER BY s.seat_no
+    sides: |
+      SELECT s.seat_no,
+             CASE (SELECT is_free FROM ferry_seats p WHERE p.seat_no = s.seat_no - 1) WHEN 1 THEN 'free' WHEN 0 THEN 'taken' ELSE 'no row' END,
+             CASE (SELECT is_free FROM ferry_seats n WHERE n.seat_no = s.seat_no + 1) WHEN 1 THEN 'free' WHEN 0 THEN 'taken' ELSE 'no row' END,
+             CASE WHEN EXISTS (SELECT 1 FROM ferry_seats n WHERE n.seat_no = s.seat_no + 1 AND n.is_free = 1) THEN 'yes' ELSE 'no' END,
+             CASE WHEN EXISTS (SELECT 1 FROM ferry_seats n WHERE n.seat_no = s.seat_no + 1 AND n.is_free = 1)
+                    OR EXISTS (SELECT 1 FROM ferry_seats p WHERE p.seat_no = s.seat_no - 1 AND p.is_free = 1) THEN 'yes' ELSE 'no' END
+      FROM ferry_seats s WHERE s.is_free = 1 ORDER BY s.seat_no
+    how_many: |
+      SELECT s.seat_no, (SELECT COUNT(*) FROM ferry_seats b WHERE b.is_free = 1 AND ABS(b.seat_no - s.seat_no) = 1)
+      FROM ferry_seats s WHERE s.is_free = 1 ORDER BY s.seat_no
+    matched: |
+      SELECT a.seat_no, b.seat_no
+      FROM ferry_seats a JOIN ferry_seats b ON b.is_free = 1 AND (b.seat_no = a.seat_no + 1 OR b.seat_no = a.seat_no - 1)
+      WHERE a.is_free = 1 ORDER BY a.seat_no, b.seat_no
+    nearest: |
+      SELECT seat_no, LAG(seat_no) OVER (ORDER BY seat_no), LEAD(seat_no) OVER (ORDER BY seat_no)
+      FROM ferry_seats WHERE is_free = 1 ORDER BY seat_no
+    jumps: |
+      WITH linked AS (
+        SELECT seat_no, LAG(seat_no) OVER (ORDER BY seat_no) AS prev_free, LEAD(seat_no) OVER (ORDER BY seat_no) AS next_free
+        FROM ferry_seats WHERE is_free = 1
+      )
+      SELECT seat_no, seat_no - prev_free, next_free - seat_no,
+             CASE WHEN seat_no - prev_free = 1 OR next_free - seat_no = 1 THEN 'yes' ELSE 'no' END
+      FROM linked ORDER BY seat_no
+    kept: |
+      SELECT s.seat_no
+      FROM ferry_seats s
+      WHERE s.is_free = 1
+        AND (EXISTS (SELECT 1 FROM ferry_seats n WHERE n.seat_no = s.seat_no + 1 AND n.is_free = 1)
+          OR EXISTS (SELECT 1 FROM ferry_seats p WHERE p.seat_no = s.seat_no - 1 AND p.is_free = 1))
+      ORDER BY s.seat_no
+    one: {value: true, sql: "SELECT 1"}
+    first: {value: true, sql: "SELECT MIN(seat_no) FROM ferry_seats"}
+    middle: {value: true, sql: "SELECT a.seat_no FROM ferry_seats a JOIN ferry_seats b ON ABS(a.seat_no - b.seat_no) = 1 AND b.is_free = 1 WHERE a.is_free = 1 GROUP BY a.seat_no HAVING COUNT(*) = 2"}
+    middle_n: {value: true, sql: "SELECT COUNT(*) FROM ferry_seats a JOIN ferry_seats b ON ABS(a.seat_no - b.seat_no) = 1 AND b.is_free = 1 WHERE a.is_free = 1 GROUP BY a.seat_no ORDER BY COUNT(*) DESC LIMIT 1"}
+    gap: {value: true, sql: "SELECT seat_no + 1 FROM ferry_seats a WHERE NOT EXISTS (SELECT 1 FROM ferry_seats b WHERE b.seat_no = a.seat_no + 1) ORDER BY seat_no LIMIT 1"}
+    last: {value: true, sql: "SELECT seat_no FROM ferry_seats a WHERE NOT EXISTS (SELECT 1 FROM ferry_seats b WHERE b.seat_no = a.seat_no + 1) ORDER BY seat_no LIMIT 1"}
+    across: {value: true, sql: "SELECT seat_no FROM ferry_seats a WHERE NOT EXISTS (SELECT 1 FROM ferry_seats b WHERE b.seat_no = a.seat_no - 1) ORDER BY seat_no DESC LIMIT 1"}
+    across_step: {value: true, sql: "SELECT MAX(d) FROM (SELECT seat_no - LAG(seat_no) OVER (ORDER BY seat_no) AS d FROM ferry_seats)"}
+    full: {value: true, sql: "SELECT seat_no FROM ferry_seats WHERE is_free = 0"}
+    end_seat: {value: true, sql: "SELECT MAX(seat_no) FROM ferry_seats"}
+    last_place: {value: true, sql: "SELECT COUNT(*) FROM ferry_seats WHERE seat_no <= (SELECT seat_no FROM ferry_seats a WHERE NOT EXISTS (SELECT 1 FROM ferry_seats b WHERE b.seat_no = a.seat_no + 1) ORDER BY seat_no LIMIT 1)"}
+    across_place: {value: true, sql: "SELECT COUNT(*) FROM ferry_seats WHERE seat_no <= (SELECT seat_no FROM ferry_seats a WHERE NOT EXISTS (SELECT 1 FROM ferry_seats b WHERE b.seat_no = a.seat_no - 1) ORDER BY seat_no DESC LIMIT 1)"}
+  answer: kept
+figures:
+  - id: deck
+    title: The seats in the table and on the deck
+    look: sketch
+    say:
+      stages:
+        listed: "Each row is one seat. is_free is {{given.one}} for a free seat, and {{given.full}} is the only taken one."
+        standing: "The same seats, side by side. The table has no row for {{given.gap}}, so no seat stands there: {{given.last}} and {{given.across}} are not next to each other."
+        wanted: "We want each free seat with a free seat right beside it: the green ones. {{given.across}} and {{given.end_seat}} are free too, but neither has a free seat beside it."
+    figures:
+      - id: listed
+        form: grid
+        title: ferry_seats
+        reveal: [{id: listed, role: setup, label: the seats in the table}]
+        grid:
+          style: table
+          columns: [seat_no, is_free]
+          from: {each: "{{given.seats}}", pick: ["[0]", "[1]"]}
+      - id: standing
+        form: grid
+        title: the row of seats
+        reveal: [{id: standing, role: setup, label: the same seats side by side}]
+        grid:
+          style: table
+          columns: ["{{given.deck_heads[0]}}"]
+          tones: [{is: free, tone: c2}, {is: taken, tone: muted}, {is: none, tone: muted}]
+          from: {each: "{{given.deck_states}}"}
+      - id: wanted
+        form: grid
+        title: the seats we want
+        reveal: [{id: wanted, role: answer, label: the seats we want}]
+        grid:
+          style: table
+          columns: [seat_no]
+          from: {each: "{{given.kept}}", pick: ["[0]"]}
+    rows: [[listed, wanted], [standing]]
+    marks:
+      - {id: good-rows, kind: highlight, at: ["standing:0/0", "standing:0/1", "standing:0/2"], tone: good, reveal: wanted}
+
+  - id: places
+    title: Beside by place in the table, or by number
+    look: sketch
+    say:
+      stages:
+        placed: "A first try: count the rows, and keep a free seat when the row one place before or after it is free too. {{given.last}} and {{given.across}} take places {{given.last_place}} and {{given.across_place}}."
+        by-place: "By place, {{given.across}} has the free seat {{given.last}} beside it, so it is kept. That is wrong: seat {{given.gap}} does not exist, and the two do not touch."
+        by-number: "Take each number minus the one in the row before ({{given.first}} has none, so NULL). {{given.across}} is {{given.across_step}} away from {{given.last}}, and seats touch only when they are exactly {{given.one}} apart."
+    figures:
+      - id: placed
+        form: grid
+        title: ferry_seats, counted
+        reveal: [{id: placed, role: setup, label: the seats with their places}]
+        grid:
+          style: table
+          columns: [place, seat_no, is_free]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-place
+        form: grid
+        title: by place
+        reveal: [{id: by-place, role: answer, label: the seats kept by place}]
+        grid:
+          style: table
+          columns: [kept]
+          tones: [{is: "no", tone: muted}]
+          from: {each: "{{given.place_test}}", pick: ["[0]"]}
+      - id: by-number
+        form: grid
+        title: by number
+        reveal: [{id: by-number, role: answer, label: how far apart the numbers are}]
+        grid:
+          style: table
+          columns: [apart]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.distances}}", pick: ["[0]"]}
+    rows: [[placed, by-place, by-number]]
+    marks:
+      - {id: let-in, kind: highlight, at: ["placed:3/*", "by-place:3/*"], tone: bad, reveal: by-place}
+      - {id: too-far, kind: highlight, at: ["by-number:3/*"], tone: bad, reveal: by-number}
+
+  - id: lookups
+    title: Each free seat looks up two numbers
+    look: sketch
+    say:
+      stages:
+        itself: "WHERE is_free = {{given.one}} drops {{given.full}}. The seats on both sides of it are free, but it is taken itself, so it can never be in the answer."
+        down: "Take {{given.one}} from each number and look for that seat in the same table. {{given.across}} looks for {{given.gap}} and finds no row: nothing stands on that side."
+        up: "Now add {{given.one}} and look on the other side. {{given.across}} finds {{given.full}}, but it is taken, so {{given.across}} has no free seat on either side."
+    figures:
+      - id: itself
+        form: grid
+        title: ferry_seats
+        reveal: [{id: itself, role: setup, label: "the seats, with the taken one dropped"}]
+        grid:
+          style: table
+          columns: [seat_no, is_free]
+          from: {each: "{{given.seats}}", pick: ["[0]", "[1]"]}
+      - id: down
+        form: grid
+        title: "seat_no - {{given.one}}"
+        reveal: [{id: down, role: answer, label: the seat one lower}]
+        grid:
+          style: table
+          columns: [seat_no, look for, found]
+          tones: [{is: free, tone: good}, {is: taken, tone: muted}, {is: no row, tone: muted}]
+          from: {each: "{{given.lower}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: up
+        form: grid
+        title: "seat_no + {{given.one}}"
+        reveal: [{id: up, role: answer, label: the seat one higher}]
+        grid:
+          style: table
+          columns: [seat_no, look for, found]
+          tones: [{is: free, tone: good}, {is: taken, tone: muted}, {is: no row, tone: muted}]
+          from: {each: "{{given.higher}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[itself, down], [up]]
+    marks:
+      - {id: taken-seat, kind: highlight, at: ["itself:4/*"], tone: bad, reveal: itself}
+
+  - id: either-side
+    title: One side, then either side
+    look: sketch
+    say:
+      stages:
+        findings: "The free seats, with what each found one lower and one higher. A seat needs one free neighbour, on whichever side."
+        one-way: "EXISTS answers yes or no: is there a free seat one higher? Asking only that loses {{given.last}}, though {{given.middle}}, one lower, is free."
+        two-ways: "OR adds the test one lower, and {{given.last}} is back. The lower test alone would lose {{given.first}} instead, so the query needs both."
+        listing: "The seats with a yes, in seat order. {{given.middle}} passes both tests and is still one row."
+    figures:
+      - id: findings
+        form: grid
+        title: free seats
+        reveal: [{id: findings, role: setup, label: what each free seat found}]
+        grid:
+          style: table
+          columns: [seat_no, one lower, one higher]
+          tones: [{is: free, tone: good}, {is: taken, tone: muted}, {is: no row, tone: muted}]
+          from: {each: "{{given.sides}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: one-way
+        form: grid
+        title: higher only
+        reveal: [{id: one-way, role: answer, label: a test of the higher side alone}]
+        grid:
+          style: table
+          columns: [seat_no, kept]
+          from: {each: "{{given.sides}}", pick: ["[0]", "[3]"]}
+      - id: two-ways
+        form: grid
+        title: lower OR higher
+        reveal: [{id: two-ways, role: answer, label: a test of either side}]
+        grid:
+          style: table
+          columns: [seat_no, kept]
+          from: {each: "{{given.sides}}", pick: ["[0]", "[4]"]}
+      - id: listing
+        form: grid
+        title: the answer
+        reveal: [{id: listing, role: answer, label: the seats returned}]
+        grid:
+          style: table
+          columns: [seat_no]
+          from: {each: "{{given.kept}}", pick: ["[0]"]}
+    rows: [[findings], [one-way, two-ways, listing]]
+    marks:
+      - {id: lost-end, kind: highlight, at: ["one-way:2/*"], tone: bad, reveal: one-way}
+      - {id: back-in, kind: highlight, at: ["two-ways:2/*"], tone: good, reveal: two-ways}
+
+  - id: once
+    title: A row for each neighbour, or for each seat
+    look: sketch
+    say:
+      stages:
+        tally: "How many free neighbours each free seat has. {{given.middle}} is in the middle of the run, so it has {{given.middle_n}}."
+        matched: "Another try joins each free seat a to its free neighbours b. A join makes a row for each match, so {{given.middle}} wrongly comes out {{given.middle_n}} times."
+        yes-no: "EXISTS only asks whether a match is there, yes or no. It adds no rows, so {{given.middle}} stays one row."
+    figures:
+      - id: tally
+        form: grid
+        title: free seats
+        reveal: [{id: tally, role: setup, label: how many free neighbours each has}]
+        grid:
+          style: table
+          columns: [seat_no, neighbours]
+          from: {each: "{{given.how_many}}", pick: ["[0]", "[1]"]}
+      - id: matched
+        form: grid
+        title: with a JOIN
+        reveal: [{id: matched, role: answer, label: a row for each match}]
+        grid:
+          style: table
+          columns: [a seat, b seat]
+          from: {each: "{{given.matched}}", pick: ["[0]", "[1]"]}
+      - id: yes-no
+        form: grid
+        title: with EXISTS
+        reveal: [{id: yes-no, role: answer, label: a row for each seat}]
+        grid:
+          style: table
+          columns: [seat_no]
+          from: {each: "{{given.kept}}", pick: ["[0]"]}
+    rows: [[tally, matched, yes-no]]
+    marks:
+      - {id: two-of-them, kind: highlight, at: ["tally:1/*"], tone: accent, reveal: tally}
+      - {id: repeated, kind: highlight, at: ["matched:1/*", "matched:2/*"], tone: bad, reveal: matched}
+      - {id: single, kind: highlight, at: ["yes-no:1/*"], tone: good, reveal: yes-no}
+
+  - id: free-list
+    title: Another way, with only the free seats in line
+    look: sketch
+    say:
+      stages:
+        thinned: "This is a second way to the same answer. First keep only the free seats, so {{given.full}} goes."
+        nearest: "LAG reads the free seat in the row before, and LEAD the one in the row after. {{given.first}} has none before it, so it gets NULL."
+        jumps: "Now subtract: a jump of {{given.one}} on either side keeps the seat, and NULL never counts. {{given.across}} jumps {{given.across_step}} both ways, over the missing {{given.gap}} and the taken {{given.full}}."
+    figures:
+      - id: thinned
+        form: grid
+        title: ferry_seats
+        reveal: [{id: thinned, role: setup, label: "the seats, with the taken one dropped"}]
+        grid:
+          style: table
+          columns: [seat_no, is_free]
+          from: {each: "{{given.seats}}", pick: ["[0]", "[1]"]}
+      - id: nearest
+        form: grid
+        title: the free seats in line
+        reveal: [{id: nearest, role: answer, label: the free seats before and after}]
+        grid:
+          style: table
+          columns: [seat_no, LAG, LEAD]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.nearest}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: jumps
+        form: grid
+        title: the jumps between their numbers
+        reveal: [{id: jumps, role: answer, label: how far the nearest free seats are}]
+        grid:
+          style: table
+          columns: [seat_no, from LAG, to LEAD, kept]
+          tones: [{is: "NULL", tone: muted}, {is: "no", tone: muted}]
+          from: {each: "{{given.jumps}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[thinned, nearest], [jumps]]
+    marks:
+      - {id: taken-out, kind: highlight, at: ["thinned:4/*"], tone: bad, reveal: thinned}
+      - {id: stays, kind: highlight, at: ["jumps:0/*", "jumps:1/*", "jumps:2/*"], tone: good, reveal: jumps}
