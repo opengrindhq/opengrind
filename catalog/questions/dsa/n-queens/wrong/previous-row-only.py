@@ -5,7 +5,8 @@ def solve_n_queens(n: int) -> list[list[str]]:
 
     def place(row: int) -> None:
         if row == n:
-            boards.append(["." * c + "Q" + "." * (n - c - 1) for c in columns])
+            board = ["." * c + "Q" + "." * (n - c - 1) for c in columns]
+            boards.append(board)
             return
         for col in range(n):
             if columns and (col == columns[-1] or abs(col - columns[-1]) == 1):

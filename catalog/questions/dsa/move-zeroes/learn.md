@@ -1,25 +1,32 @@
 ## Pattern
 
-One pass that keeps a boundary between the part that is finished and the part still to read.
+Two pointers that move the same way through one list: one reads every place, the other marks where the next value to keep is written.
 
 ## Key insight
 
-Non-zero values only ever need to move forward, and their order must stay the same. So you can copy them forward in one pass, and the spaces left at the end are zeros.
+The write position is never past the place being read. So copying a non-zero value to it only writes over a place that has already been read, and no value is lost.
 
 ## Questions that lead there
 
-1. Which values have to keep their order, and which values need to change position?
-2. If you copy a non-zero value forward, which place is it written to?
-3. After the last non-zero value is copied, what do you know about the places after it?
-4. How many times is each place written?
+1. Show `question`. Which values have to keep their order?
+2. You may only swap two neighbors. Which swaps are safe for that order? Show `walks`, then step through it.
+3. How many looks is that for 10,000 values?
+4. Take one non-zero value. How many values end up in front of it? Show `collect`, then step through it.
+5. What did the second list cost, and what was it protecting us from?
+6. Suppose we copy straight into `nums`. Which place do we write to, and has it been read yet? Show `write-position`, then step through the reading.
+7. Can the write position ever get ahead of the read position? Why not?
+8. After the last value is read, what can the places at the back still hold? Step through the fill.
+9. How many times is each place written?
+10. Why not send each zero straight to the end with one swap? Show `swap-last`, then step through it.
 
 ## Traps
 
+- **Swapping a zero with the back.** Ask what happens to the order of the value that comes forward. Let them run `order-trap`.
 - **Stopping the zero fill early.** Ask: "Which places did you set, and which did you leave alone?" Let them run `one-short-trap`.
-- **Swapping across the list.** Ask what happens to the order of the values that get swapped. Let them run `order-trap`.
-- **Forgetting the list must change.** Ask whether returning a new list changes the one you were given. Let them run `typical-mix`.
+- **Leaving out the fill.** Ask what a copy leaves behind at the place it came from. Let them run `example-1`.
+- **Building a new list and stopping there.** Ask whether that changes the list they were given. Let them run `typical-mix`.
 
 ## Prerequisites
 
 - Walking a list with an index.
-- Why swapping and copying change the order of values differently.
+- Copying a value leaves the old one where it was; swapping doesn't.

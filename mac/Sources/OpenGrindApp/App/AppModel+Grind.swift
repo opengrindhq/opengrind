@@ -173,12 +173,11 @@ extension AppModel {
         }
     }
 
-    /// One question into a list of yours, on the rules Bring in another list follows, so either way of adding gives the list the same
-    /// shape.
+    /// One question into a list of yours, under the section Bring in another list would give it, and first there.
     func addToMyList(_ listID: String, question: String) {
         guard let index = progress.myLists.firstIndex(where: { $0.id == listID }) else { return }
         guard !progress.myLists[index].allItems.contains(where: { $0.id == question }) else { return }
-        progress.myLists[index] = ListMaking.adding([ListMaking.question(question)], to: progress.myLists[index], categoryOf: questionCategoryName())
+        progress.myLists[index] = ListMaking.adding(question: question, to: progress.myLists[index], categoryOf: questionCategoryName())
     }
 
     func removeFromMyList(_ listID: String, question: String) {
