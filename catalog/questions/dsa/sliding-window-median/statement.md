@@ -1,8 +1,13 @@
-You are given a list of integers `nums` and a window size `k`. Picture a frame that covers exactly `k` neighbouring numbers. It begins with its left edge on the first number and slides one place right per step, until its right edge rests on the final number.
+You are given a list of integers `nums` and a window size `k`. The window covers `k` numbers in a row. It starts at the left end and slides one place right at a time, until it reaches the right end.
 
-For every placement of the frame, compute the median of the numbers it covers. Sort those numbers: an odd count has one middle value, which is the median. An even count has two middle values, and the median is their average.
+<figure data-figure="question"></figure>
 
-Return all the medians, ordered from the first placement to the last. Answers within 10^-5 of the true value are accepted.
+Return the median of each window, from the leftmost window to the rightmost.
+
+- The median is the middle number once the window's numbers are put in order.
+- When `k` is even there are two middle numbers, and the median is their average.
+- Numbers may repeat, and may be negative.
+- An answer within `10^-5` of the true median is accepted.
 
 ## Constraints
 
