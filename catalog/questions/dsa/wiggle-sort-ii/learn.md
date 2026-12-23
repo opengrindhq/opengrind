@@ -1,27 +1,32 @@
 ## Pattern
 
-Sort a copy of the values, then deal them back into alternating positions, reading each half from its largest value down.
+Sort a copy, split it in the middle, and deal the two halves into alternating places, each from its largest value down.
 
 ## Key insight
 
-Sorting puts the smallest values first. The smaller half goes to the even positions and the larger half to the odd positions. Reading each half from its largest value down sends copies of the middle value to opposite ends of the array, so they stay apart. An ascending layout can put them side by side, which breaks the zigzag.
+Largest first, any two neighbours in the answer come from places about half the list apart in the sorted copy. For them to be equal, one value would have to fill more than half the list, and then no zigzag exists. The one exception is an odd length with the smallest value in every valley, and that value is never a peak.
 
 ## Questions that lead there
 
-1. What must be true of each pair of neighbours in the answer?
-2. If you sorted the values first, which ones would make good valleys (even positions) and which good peaks (odd positions)?
-3. How many values are needed for the valleys, and how many for the peaks?
-4. What happens to two equal values near the middle if you lay each half out from smallest to largest?
-5. If each half is laid out from largest to smallest, where do the copies of the middle value end up?
-6. Does a fixed layout like this need to look at the whole array more than once?
+1. Show `question`. Which places have to be smaller than their neighbours, and which larger?
+2. Which half of the values would you put in the even places? How would you find that half?
+3. Show `sort-copy`, then step through it. What does each pass settle?
+4. What does the grid say about a list of 50,000 values? What would you use in place of this sort?
+5. The copy is sorted and split. In what order would you deal each half? Show `ascending-trap`, then step through it.
+6. When the two 3s meet, how far apart were they in the copy?
+7. How far apart must two places in the copy be, so that one repeated value can't fill both?
+8. What changes if you deal each half from its largest value down? Show `deal-out`, then step through it.
+9. If two neighbours were still equal, how many copies of that value would the list hold? Could such a list zigzag at all?
+10. Could one pass of swaps do it without sorting? Show `swap-trap`, then step through it.
 
 ## Traps
 
-- **Laying each half out in ascending order.** Ask what sits next to a value equal to its neighbour. Let them run `median-pair`.
-- **Fixing one pass of neighbouring swaps.** Ask whether equal values can ever be swapped into place. Let them run `equal-middle`.
-- **Splitting an odd length the wrong way.** Ask how many valleys an array of five has. Let them run `odd-five`.
+- **Dealing each half smallest first.** Ask how close a peak and the valley after it were in the sorted copy. Let them run `median-pair`.
+- **One pass of swaps.** Ask what a swap changes when the two neighbours are equal. Let them run `equal-middle`.
+- **Splitting an odd length the wrong way.** Ask how many valleys a list of five has. Let them run `odd-five`.
+- **Writing into the list while still reading from it.** Ask where the value that was at place 0 is now. Let them run `descending-run`.
 
 ## Prerequisites
 
-- Sorting, and what a sorted copy of an array gives you.
-- Writing to alternating indices of an array.
+- Sorting, and what a sorted copy tells you about small and large values.
+- Even and odd indices.
