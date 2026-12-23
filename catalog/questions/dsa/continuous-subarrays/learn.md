@@ -1,28 +1,35 @@
 ## Pattern
 
-One left edge and one right edge that both move right, with the largest and smallest values of the window kept at hand.
+A sliding window that counts every run ending at its right edge, with two monotonic deques that keep its largest and smallest values ready.
 
 ## Key insight
 
-If a window is valid, every run inside it is valid too. So for each right edge, the valid starts form a block that ends there, and the left edge never needs to move back. When a new value makes the window too wide, only the left edge moves, until the window is valid again.
+Leaving values out never widens a run. So when the window fits, every run that starts inside it and ends at its right edge counts too, and the window's length is how many. Adding values never narrows a run, so the left edge only moves right.
 
 ## Questions that lead there
 
-1. How many runs does the brute force check for 100,000 values?
-2. If a run is valid, what can you say about the runs inside it?
-3. For one right edge, which starts are valid? Do they form a block?
-4. When a new value breaks the span, which value has to leave: the largest, the smallest, or both?
-5. How can you know the largest and smallest of a moving window without scanning it each time?
+1. Show `question`. Which two values in a run decide whether it counts?
+2. How would you count the runs with no cleverness? Show `every-start`, then step through it.
+3. A run just became too wide. Why is there no point stretching it further?
+4. Now read the grid by column: fix where the run ends. If one start fits, what about the later starts?
+5. So how many runs end at this value, without checking each one?
+6. Take in one more value. Could a start that was already too wide fit again? Show `window`, then step through it.
+7. The largest value just dropped out at the left. How do you find the new largest without searching the window?
+8. A bigger value arrives after a smaller one. Can the smaller one ever be the largest again?
+9. What does that leave waiting, and in what order? Show `fronts`, then step through it.
+10. When the 5 arrives, why does dropping the 7 not help?
+11. One arrival can cause several removals. Why is the total still linear?
 
 ## Traps
 
-- **Checking only the first value.** Ask: "Does a new value only need to be close to the first value?" Let them run `middle-gap-trap`.
+- **Checking only the first value.** Ask whether a new value only needs to be close to the first one in the window. Let them run `middle-gap-trap`.
 - **Restarting at the new value.** Ask what happened to the shorter runs that still end here. Let them run `restart-trap`.
-- **Forgetting single values.** Ask how many runs a one-value list has. Let them run `single-huge`.
-- **A gap of exactly 2.** Ask whether "at most 2 apart" includes 2. Let them run `two-edge-gap`.
+- **Moving the left edge only once.** Ask what is still in the window after one move, and step to the arrival of the 5 in the last picture. Let them run `example-4`.
+- **A gap of exactly 2.** Ask whether "no more than 2" includes 2. Let them run `two-edge-gap`.
+- **A total that overflows.** Ask how many runs 100,000 equal values have, and whether that fits in 32 bits.
 
 ## Prerequisites
 
-- Arrays, and two indexes that move through them.
-- Keeping a running minimum and maximum.
-- Deques: queues you can add to and remove from both ends.
+- Arrays and positions.
+- Keeping a running largest and smallest.
+- A deque: adding and removing at both ends.
