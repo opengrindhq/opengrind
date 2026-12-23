@@ -5,15 +5,18 @@
  * @return {number}
  */
 function fractionalKnapsack(values, weights, capacity) {
-    const order = values.map((_, i) => i);
     // Highest value per unit of weight first: each unit of room goes to the best item still left.
-    order.sort((a, b) => values[b] / weights[b] - values[a] / weights[a]);
-    let total = 0, left = capacity;
+    const rates = values.map((v, i) => v / weights[i]);
+    const order = values.map((_, i) => i);
+    order.sort((a, b) => rates[b] - rates[a]);
+    let total = 0, filled = 0;
     for (const i of order) {
-        if (left === 0) break;
-        const take = Math.min(weights[i], left);
-        total += values[i] * take / weights[i];
-        left -= take;
+        const room = capacity - filled;
+        if (room === 0) break;
+        const take = Math.min(weights[i], room);
+        const gain = values[i] * take / weights[i];
+        total += gain;
+        filled += take;
     }
     return Math.round(total * 1e6) / 1e6;
 }
