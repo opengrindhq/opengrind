@@ -423,8 +423,11 @@ extension AppModel {
     /// `there` carries). `here` is for a move that has already changed what `place` would say.
     func navigate(to there: LibraryPlace, from here: LibraryPlace? = nil) {
         let there = withoutHome(there)
-        let here = here ?? place
+        var here = here ?? place
         guard !here.isSame(as: there) else { return }
+        // A link that opens the app with a goal set comes before Home has given way to the goal's page: Back goes there, and says so.
+        let left = withoutHome(here)
+        if !left.isSame(as: there) { here = left }
         // A move of the person's own: a room started from now on was started from where they are.
         roomStartedFrom = nil
         trail.move(from: here, to: there)

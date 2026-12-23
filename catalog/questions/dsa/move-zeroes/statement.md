@@ -1,6 +1,10 @@
-You receive a list of integers called `nums`. Shift every zero to the back of the list, and leave the other values in the same order they started in.
+You get a list of integers `nums`. Move every zero to the back of the list. The other values must keep the order they had.
 
-Edit the list where it sits. Do not build a second list. Nothing is returned.
+The list may hold no zeros, or nothing but zeros. Values can be negative and can repeat.
+
+<figure data-figure="question"></figure>
+
+Change `nums` in place, without building a second list. Return nothing.
 
 ## Constraints
 
