@@ -1,6 +1,8 @@
-Given a list of integers `nums` and a target number `k`, find the longest run of values that sit next to each other in the list and add up to exactly `k`. Return how many values that run has.
+You get a list of integers `nums` and an integer `k`. A run is one or more values that sit next to each other in the list. Find the longest run whose values add up to exactly `k`, and return how many values it has.
 
 If no run adds up to `k`, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
