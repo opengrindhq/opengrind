@@ -1,0 +1,598 @@
+format: 1
+tables:
+  dataset: ten-days
+  queries:
+    bills: |
+      SELECT bill_id, served_on, amount_paid FROM bistro_bills ORDER BY bill_id
+    one_run: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      )
+      SELECT day, COALESCE((SELECT group_concat(p, ' + ') FROM (SELECT rtrim(rtrim(printf('%.2f', amount_paid), '0'), '.') AS p FROM bistro_bills b WHERE b.served_on = days.day ORDER BY bill_id)), 'no bills'), CASE WHEN day IN (SELECT served_on FROM bistro_bills) THEN 'busy' ELSE 'quiet' END
+      FROM days WHERE day BETWEEN date((SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills)), '-6 day') AND (SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills)) ORDER BY day
+    one_answer: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      ),
+      takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      ),
+      run AS (
+        SELECT days.day, takings.total AS own, COALESCE(takings.total, 0) AS total,
+               SUM(COALESCE(takings.total, 0)) OVER w AS seven_total, COUNT(*) OVER w AS seven_count
+        FROM days LEFT JOIN takings ON takings.day = days.day
+        WINDOW w AS (ORDER BY days.day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+      )
+      SELECT day, seven_total, ROUND(seven_total / 7.0, 2) FROM run WHERE day = (SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills))
+    daily: |
+      SELECT served_on, SUM(amount_paid) FROM bistro_bills GROUP BY served_on ORDER BY served_on
+    busy_runs: |
+      WITH takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      ),
+      run AS (
+        SELECT day, total, SUM(total) OVER w AS s, COUNT(*) OVER w AS c, MIN(day) OVER w AS f
+        FROM takings WINDOW w AS (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+      )
+      SELECT day, CASE WHEN c = 7 THEN f ELSE 'only ' || c || ' rows' END,
+        CASE WHEN c = 7 THEN CAST(julianday(day) - julianday(f) + 1 AS INTEGER) ELSE 'none' END,
+        CASE WHEN c = 7 THEN s ELSE 'none' END,
+        (SELECT SUM(amount_paid) FROM bistro_bills b WHERE b.served_on BETWEEN date(run.day, '-6 day') AND run.day), c
+      FROM run WHERE day >= date((SELECT MIN(served_on) FROM bistro_bills), '+6 day') ORDER BY day
+    busy_reach: |
+      WITH takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      ),
+      run AS (
+        SELECT day, total, SUM(total) OVER w AS s, COUNT(*) OVER w AS c, MIN(day) OVER w AS f
+        FROM takings WINDOW w AS (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+      )
+      SELECT day, f, CAST(julianday(day) - julianday(f) + 1 AS INTEGER), s FROM run WHERE c = 7 ORDER BY day
+    ends: |
+      SELECT MIN(served_on), MAX(served_on) FROM bistro_bills
+    added: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      )
+      SELECT day, 'yes', date(day, '+1 day') FROM days WHERE day < (SELECT MAX(served_on) FROM bistro_bills) ORDER BY day
+    stopped: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      )
+      SELECT day, 'no', 'nothing' FROM days WHERE NOT day < (SELECT MAX(served_on) FROM bistro_bills)
+    filled: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      ),
+      takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      )
+      SELECT days.day, takings.total, COALESCE(takings.total, 0), CASE WHEN takings.total IS NULL THEN 'quiet' ELSE 'busy' END
+      FROM days LEFT JOIN takings ON takings.day = days.day ORDER BY days.day
+    runs: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      ),
+      takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      ),
+      run AS (
+        SELECT days.day, takings.total AS own, COALESCE(takings.total, 0) AS total,
+               SUM(COALESCE(takings.total, 0)) OVER w AS seven_total, COUNT(*) OVER w AS seven_count
+        FROM days LEFT JOIN takings ON takings.day = days.day
+        WINDOW w AS (ORDER BY days.day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+      )
+      SELECT day, total,
+        (SELECT group_concat(p, '+') FROM (SELECT rtrim(rtrim(printf('%.2f', r.total), '0'), '.') AS p FROM run r WHERE r.day BETWEEN date(run.day, '-6 day') AND run.day ORDER BY r.day)),
+        seven_total, seven_count,
+        CASE WHEN own IS NULL THEN 'none' ELSE own END,
+        CASE WHEN seven_count = 7 THEN 'yes' ELSE 'no' END, COALESCE((SELECT DISTINCT served_on FROM bistro_bills b WHERE b.served_on = run.day), 'not there')
+      FROM run ORDER BY day
+    result: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day')
+        FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      ),
+      takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total
+        FROM bistro_bills
+        GROUP BY served_on
+      ),
+      run AS (
+        SELECT days.day,
+               SUM(COALESCE(takings.total, 0)) OVER (
+                 ORDER BY days.day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS seven_total,
+               COUNT(*) OVER (
+                 ORDER BY days.day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS seven_count
+        FROM days
+        LEFT JOIN takings ON takings.day = days.day
+      )
+      SELECT day AS served_day,
+             ROUND(seven_total, 2) AS seven_day_total,
+             ROUND(seven_total / 7.0, 2) AS seven_day_average
+      FROM run
+      WHERE seven_count = 7
+        AND day IN (SELECT served_on FROM bistro_bills)
+      ORDER BY day
+    averages: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      ),
+      takings AS (
+        SELECT served_on AS day, SUM(amount_paid) AS total FROM bistro_bills GROUP BY served_on
+      ),
+      run AS (
+        SELECT days.day, takings.total AS own, COALESCE(takings.total, 0) AS total,
+               SUM(COALESCE(takings.total, 0)) OVER w AS seven_total, COUNT(*) OVER w AS seven_count
+        FROM days LEFT JOIN takings ON takings.day = days.day
+        WINDOW w AS (ORDER BY days.day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+      )
+      SELECT day, seven_total, (SELECT COUNT(*) FROM takings t WHERE t.day BETWEEN date(run.day, '-6 day') AND run.day) AS n,
+        ROUND(seven_total / (SELECT COUNT(*) FROM takings t WHERE t.day BETWEEN date(run.day, '-6 day') AND run.day), 2),
+        ROUND(seven_total / 7.0, 2)
+      FROM run WHERE seven_count = 7 AND own IS NOT NULL ORDER BY day
+    all_days: |
+      SELECT DISTINCT served_on, CASE WHEN served_on >= date((SELECT MIN(served_on) FROM bistro_bills), '+6 day') THEN 'yes' ELSE 'too early' END FROM bistro_bills ORDER BY served_on
+    ranges: |
+      SELECT d.day, date(d.day, '-6 day'), (SELECT group_concat(p, ' + ') FROM (SELECT rtrim(rtrim(printf('%.2f', b.amount_paid), '0'), '.') AS p FROM bistro_bills b WHERE b.served_on BETWEEN date(d.day, '-6 day') AND d.day ORDER BY b.bill_id)), (SELECT SUM(b.amount_paid) FROM bistro_bills b WHERE b.served_on BETWEEN date(d.day, '-6 day') AND d.day)
+      FROM (SELECT DISTINCT served_on AS day FROM bistro_bills) d WHERE d.day >= date((SELECT MIN(served_on) FROM bistro_bills), '+6 day') ORDER BY d.day
+    eight: |
+      SELECT d.day, date(d.day, '-7 day'), (SELECT SUM(b.amount_paid) FROM bistro_bills b WHERE b.served_on BETWEEN date(d.day, '-7 day') AND d.day), (SELECT SUM(b.amount_paid) FROM bistro_bills b WHERE b.served_on BETWEEN date(d.day, '-6 day') AND d.day)
+      FROM (SELECT DISTINCT served_on AS day FROM bistro_bills) d WHERE d.day >= date((SELECT MIN(served_on) FROM bistro_bills), '+6 day') ORDER BY d.day
+    per_bill: |
+      SELECT d.day, d.amount_paid, (SELECT SUM(b.amount_paid) FROM bistro_bills b WHERE b.served_on BETWEEN date(d.day, '-6 day') AND d.day)
+      FROM (SELECT bill_id, served_on AS day, amount_paid FROM bistro_bills) d WHERE d.day >= date((SELECT MIN(served_on) FROM bistro_bills), '+6 day') ORDER BY d.bill_id
+    words: |
+      WITH RECURSIVE days(day) AS (
+        SELECT MIN(served_on) FROM bistro_bills
+        UNION ALL
+        SELECT date(day, '+1 day') FROM days
+        WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+      )
+      SELECT CAST(strftime('%d', day) AS INTEGER) || CASE strftime('%m', day) WHEN '12' THEN ' December' WHEN '11' THEN ' November' END FROM days ORDER BY day
+    two_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM bistro_bills WHERE served_on = (SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills))
+    eight_n:
+      value: true
+      sql: |
+        SELECT CAST(julianday((SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills))) - julianday(date((SELECT MAX(served_on) FROM bistro_bills WHERE served_on < (SELECT MAX(served_on) FROM bistro_bills)), '-7 day')) + 1 AS INTEGER)
+    seven:
+      value: true
+      sql: |
+        SELECT 7
+    six:
+      value: true
+      sql: |
+        SELECT 6
+    n_bills:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM bistro_bills
+    n_added:
+      value: true
+      sql: |
+        WITH RECURSIVE days(day) AS (
+          SELECT MIN(served_on) FROM bistro_bills
+          UNION ALL
+          SELECT date(day, '+1 day') FROM days
+          WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+        )
+        SELECT COUNT(*) - 1 FROM days
+    n_days:
+      value: true
+      sql: |
+        WITH RECURSIVE days(day) AS (
+          SELECT MIN(served_on) FROM bistro_bills
+          UNION ALL
+          SELECT date(day, '+1 day') FROM days
+          WHERE day < (SELECT MAX(served_on) FROM bistro_bills)
+        )
+        SELECT COUNT(*) FROM days
+    early_from:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', date((SELECT MIN(served_on) FROM bistro_bills), '-1 day')) AS INTEGER) || CASE strftime('%m', date((SELECT MIN(served_on) FROM bistro_bills), '-1 day')) WHEN '12' THEN ' December' WHEN '11' THEN ' November' END
+  answer: result
+figures:
+  - id: one-run
+    title: The bills, and seven days of them
+    look: sketch
+    say:
+      stages:
+        bills: "Each row is one bill. {{given.words[8][0]}} has {{given.two_n}} bills. {{given.words[3][0]}} and {{given.words[7][0]}} have none, so no row names them. We call them quiet days."
+        span: "For {{given.words[8][0]}} we want the {{given.seven}} days that end on it, from {{given.words[2][0]}}. The quiet days, in grey, add nothing but still take a place."
+        asked: "The bills of those days add up to {{given.one_answer[0][1]}}, and the average is {{given.one_answer[0][1]}} / {{given.seven}} = {{given.one_answer[0][2]}} a day. We report only a day that had a bill, and whose {{given.seven}} days don't start before the first bill, on {{given.words[0][0]}}."
+    figures:
+      - id: bills
+        form: grid
+        title: bistro_bills
+        reveal: [{id: bills, role: setup, label: the bills}]
+        grid:
+          style: table
+          columns: [served_on, amount_paid]
+          from: {each: "{{given.bills}}", pick: ["[1]", "[2]"]}
+      - id: span
+        form: grid
+        title: the days up to one day
+        reveal: [{id: span, role: setup, label: the days that count for one day}]
+        grid:
+          style: table
+          columns: [day, paid]
+          from: {each: "{{given.one_run}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: &quiet [{is: quiet, tone: muted}]}
+      - id: asked
+        form: grid
+        title: its row in the answer
+        reveal: [{id: asked, role: setup, label: the total and the average}]
+        grid:
+          style: table
+          columns: [served_day, total, average]
+          from: {each: "{{given.one_answer}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[bills, span], [asked]]
+    marks:
+      - {id: in-span, kind: highlight, at: ["bills:2/*", "bills:3/*", "bills:4/*", "bills:5/*", "bills:6/*", "bills:7/*"], tone: accent, reveal: span}
+
+  - id: daily
+    title: One row for each day that had a bill
+    look: sketch
+    say:
+      stages:
+        rows: "The table has {{given.n_bills}} bills, but we need amounts by day. The shaded bills share a day."
+        totals: "GROUP BY served_on makes one row a day, and SUM adds its bills: {{given.one_run[6][1]}} = {{given.daily[6][1]}} for {{given.words[8][0]}}. That day now counts once, not {{given.two_n}} times."
+    figures:
+      - id: rows
+        form: grid
+        title: bistro_bills
+        reveal: [{id: rows, role: setup, label: the bills}]
+        grid:
+          style: table
+          columns: [served_on, amount_paid]
+          from: {each: "{{given.bills}}", pick: ["[1]", "[2]"]}
+      - id: totals
+        form: grid
+        title: takings
+        reveal: [{id: totals, role: answer, label: one total a day}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.daily}}", pick: ["[0]", "[1]"]}
+    rows: [[rows, totals]]
+    marks:
+      - {id: shared, kind: highlight, at: ["rows:6/*", "rows:7/*"], tone: accent, reveal: rows}
+      - {id: merged, kind: highlight, at: ["totals:6/*"], tone: accent, reveal: totals}
+
+  - id: seven-rows
+    title: Adding up the last rows of takings
+    look: sketch
+    say:
+      stages:
+        frame: "A tempting next step: for {{given.words[8][0]}}, add its row and the {{given.six}} rows above it. The shaded rows are those {{given.seven}}."
+        reach: "But {{given.words[3][0]}} and {{given.words[7][0]}} have no row, so {{given.seven}} rows reach back to {{given.words[0][0]}}. That is {{given.busy_runs[1][2]}} days, and the total is {{given.busy_runs[1][3]}}."
+        truth: "For {{given.words[8][0]}}, the real {{given.seven}} days add up to {{given.one_answer[0][1]}}. {{given.words[6][0]}} has only {{given.busy_runs[0][5]}} rows up to it, so it gets no total, though its {{given.seven}} days made {{given.busy_runs[0][4]}}."
+    figures:
+      - id: frame
+        form: grid
+        title: takings
+        reveal: [{id: frame, role: setup, label: "one day's row and the rows above it"}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.daily}}", pick: ["[0]", "[1]"]}
+      - id: reach
+        form: grid
+        title: "the last {{given.seven}} rows"
+        reveal: [{id: reach, role: answer, label: how far back the rows reach}]
+        grid:
+          style: table
+          columns: [day, reaches back to, days covered, sum]
+          from: {each: "{{given.busy_reach}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: truth
+        form: grid
+        title: rows against days
+        reveal: [{id: truth, role: answer, label: the totals we want}]
+        grid:
+          style: table
+          columns: [day, "sum of {{given.seven}} rows", "sum of {{given.seven}} days"]
+          from: {each: "{{given.busy_runs}}", pick: ["[0]", "[3]", "[4]"]}
+    rows: [[frame], [reach], [truth]]
+    marks:
+      - {id: seven-back, kind: highlight, at: ["frame:0/*", "frame:1/*", "frame:2/*", "frame:3/*", "frame:4/*", "frame:5/*", "frame:6/*"], tone: accent, reveal: frame}
+      - {id: too-big, kind: highlight, at: ["reach:0/*", "reach:1/*"], tone: bad, reveal: reach}
+      - {id: no-total, kind: highlight, at: ["truth:0/1", "truth:1/1", "truth:2/1"], tone: bad, reveal: truth}
+      - {id: right-sums, kind: highlight, at: ["truth:0/2", "truth:1/2", "truth:2/2"], tone: good, reveal: truth}
+
+  - id: make-days
+    title: Making a row for every day
+    look: sketch
+    say:
+      stages:
+        ends: "The bills can't name a quiet day, so we make the days ourselves. From the bills we take only the first day and the last."
+        base: "A recursive query builds a list a round at a time. It starts with one row, {{given.words[0][0]}}."
+        grown: "Each round takes the newest day and adds the day after it. {{given.words[3][0]}} comes from the day before, not from a bill, so it gets a row too."
+        stopped: "{{given.words[9][0]}} is not before the last day, so it adds nothing and the list ends. The first day and the {{given.n_added}} added days make all {{given.n_days}}."
+    figures:
+      - id: ends
+        form: grid
+        title: the two ends
+        reveal: [{id: ends, role: setup, label: the first and the last day}]
+        grid:
+          style: table
+          columns: [MIN, MAX]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]"]}
+      - id: base
+        form: grid
+        title: the list starts
+        reveal: [{id: base, role: answer, label: the first row of the list}]
+        grid:
+          style: table
+          columns: [day]
+          from: {each: "{{given.ends}}", pick: ["[0]"]}
+      - id: grown
+        form: grid
+        title: each round adds a day
+        reveal: [{id: grown, role: answer, label: each day adds the next one}]
+        grid:
+          style: table
+          columns: [newest day, before MAX, day added]
+          from: {each: "{{given.added}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: stopped
+        form: grid
+        title: the last round
+        reveal: [{id: stopped, role: answer, label: the last day adds nothing}]
+        grid:
+          style: table
+          columns: [newest day, before MAX, day added]
+          from: {each: "{{given.stopped}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[ends, base], [grown], [stopped]]
+    marks:
+      - {id: from-min, kind: highlight, at: ["ends:0/0", "base:0/0"], tone: accent, reveal: base}
+      - {id: quiet-made, kind: highlight, at: ["grown:2/2", "grown:6/2"], tone: good, reveal: grown}
+
+  - id: attach
+    title: Giving every day its total
+    look: sketch
+    say:
+      stages:
+        pair: "An arrow joins each day to its total. The grey days, {{given.words[3][0]}} and {{given.words[7][0]}}, have no arrow, and a plain JOIN would drop them."
+        joined: "LEFT JOIN keeps every row of days. A day with no total gets NULL, which means no value."
+        zero: "COALESCE takes the first value that is not NULL, so the grey days fall back to {{given.filled[3][2]}}. Each of the {{given.n_days}} days now has one row and one number."
+    figures:
+      - id: list
+        form: grid
+        title: days
+        reveal: [{id: pair, role: setup, label: "the days, and the totals they match"}]
+        grid:
+          style: table
+          columns: [day]
+          from: {each: "{{given.filled}}", pick: ["[0]"], tone: "{{.[3]}}", tones: *quiet}
+      - id: sums
+        form: grid
+        title: takings
+        reveal: [{id: pair, role: setup, label: "the days, and the totals they match"}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.daily}}", pick: ["[0]", "[1]"]}
+      - id: joined
+        form: grid
+        title: LEFT JOIN
+        reveal: [{id: joined, role: answer, label: every day stays}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.filled}}", pick: ["[0]", "[1]"], tone: "{{.[3]}}", tones: *quiet}
+      - id: zero
+        form: grid
+        title: COALESCE
+        reveal: [{id: zero, role: answer, label: zero for a quiet day}]
+        grid:
+          style: table
+          columns: [total or zero]
+          from: {each: "{{given.filled}}", pick: ["[2]"]}
+    joins: [{from: list, to: sums, "on": {from: day, to: day}}]
+    rows: [[list, sums], [joined, zero]]
+    marks:
+      - {id: now-zero, kind: highlight, at: ["zero:3/*", "zero:7/*"], tone: good, reveal: zero}
+
+  - id: window
+    title: Each day with the six before it
+    look: sketch
+    say:
+      stages:
+        frame: "Now one row is one day. ROWS BETWEEN {{given.six}} PRECEDING AND CURRENT ROW, in day order, picks the shaded rows for {{given.words[8][0]}}: its own and the {{given.six}} above it, back to {{given.words[2][0]}}."
+        added: "SUM adds the shaded rows to {{given.one_answer[0][1]}}, the total we wanted. Each quiet day adds {{given.filled[3][2]}} but takes a place, so no older day slips in."
+        slide: "For {{given.words[9][0]}} the window moves down one row. It drops {{given.words[2][0]}}'s {{given.daily[2][1]}}, in red, and takes in {{given.words[9][0]}}'s own {{given.daily[7][1]}}, in green, which gives {{given.busy_runs[2][4]}}."
+    figures:
+      - id: frame
+        form: grid
+        title: every day
+        reveal: [{id: frame, role: setup, label: a window of rows}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.runs}}", pick: ["[0]", "[1]"]}
+      - id: added
+        form: grid
+        title: "the window of {{given.words[8][0]}}"
+        reveal: [{id: added, role: answer, label: what one window adds up}]
+        grid:
+          style: table
+          columns: [day, added up, sum]
+          cells: [["{{given.runs[8][0]}}", "{{given.runs[8][2]}}", "{{given.runs[8][3]}}"]]
+      - id: slide
+        form: grid
+        title: "the window of {{given.words[9][0]}}"
+        reveal: [{id: slide, role: answer, label: the window one day later}]
+        grid:
+          style: table
+          columns: [day, added up, sum]
+          cells: [["{{given.runs[9][0]}}", "{{given.runs[9][2]}}", "{{given.runs[9][3]}}"]]
+    rows: [[frame], [added], [slide]]
+    marks:
+      - {id: seven-back, kind: highlight, at: ["frame:2/*", "frame:3/*", "frame:4/*", "frame:5/*", "frame:6/*", "frame:7/*", "frame:8/*"], tone: accent, reveal: frame}
+      - {id: leaves, kind: highlight, at: ["frame:2/*"], tone: bad, reveal: slide}
+      - {id: enters, kind: highlight, at: ["frame:9/*"], tone: good, reveal: slide}
+
+  - id: keep
+    title: Which days are reported
+    look: sketch
+    say:
+      stages:
+        counted: "SUM(...) OVER gives every row the sum of its own window. COUNT(*) over the same window says how many rows it holds: the first days have fewer than {{given.six}} rows above them."
+        complete: "A day needs a count of {{given.seven}}. {{given.words[5][0]}} has only {{given.six}}: its window would have to start on {{given.early_from}}, before the first bill. {{given.words[6][0]}} is the first day that passes."
+        busy: "The second test looks for the day in the served_on column of bistro_bills. {{given.words[7][0]}} has a full window but is not there, so it goes: its {{given.filled[3][2]}} was only needed in the windows of later days."
+        kept: "{{given.words[6][0]}}, {{given.words[8][0]}} and {{given.words[9][0]}} pass both tests, so they are reported, in date order."
+    figures:
+      - id: counted
+        form: grid
+        title: after the window
+        reveal: [{id: counted, role: setup, label: how many days each window holds}]
+        grid:
+          style: table
+          columns: [day, sum, count]
+          from: {each: "{{given.runs}}", pick: ["[0]", "[3]", "[4]"]}
+      - id: complete
+        form: grid
+        title: full
+        reveal: [{id: complete, role: answer, label: the days with a full window}]
+        grid:
+          style: table
+          columns: ["= {{given.seven}}"]
+          from: {each: "{{given.runs}}", pick: ["[6]"], tones: &no [{is: "no", tone: bad}]}
+      - id: busy
+        form: grid
+        title: in bistro_bills
+        reveal: [{id: busy, role: answer, label: the days that had a bill}]
+        grid:
+          style: table
+          columns: [served_on]
+          from: {each: "{{given.runs}}", pick: ["[7]"], tones: [{is: not there, tone: bad}]}
+      - id: kept
+        form: grid
+        title: days that stay
+        reveal: [{id: kept, role: answer, label: the days we report}]
+        grid:
+          style: table
+          columns: [served_day, seven_day_total]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[counted, complete, busy], [kept]]
+    marks:
+      - {id: both, kind: highlight, at: ["counted:6/*", "counted:8/*", "counted:9/*"], tone: good, reveal: kept}
+
+  - id: average
+    title: What to divide by
+    look: sketch
+    say:
+      stages:
+        divided: "The {{given.seven}} days of {{given.words[8][0]}} hold {{given.averages[1][2]}} days with bills. Dividing by those gives {{given.averages[1][3]}}, as if the quiet days never happened."
+        final: "A quiet day is still a day, so we always divide by {{given.seven}}: {{given.one_answer[0][1]}} / {{given.seven}} = {{given.one_answer[0][2]}}. Rounded to two decimals, this is the answer."
+    figures:
+      - id: divided
+        form: grid
+        title: divided by the days with bills
+        reveal: [{id: divided, role: setup, label: an average over the days with bills}]
+        grid:
+          style: table
+          columns: [day, sum, days with bills, wrong average]
+          from: {each: "{{given.averages}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: final
+        form: grid
+        title: "divided by {{given.seven}}: the answer"
+        reveal: [{id: final, role: answer, label: an average over all the days}]
+        grid:
+          style: table
+          columns: [served_day, seven_day_total, seven_day_average]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[divided], [final]]
+    marks:
+      - {id: wrong-avg, kind: highlight, at: ["divided:0/3", "divided:1/3", "divided:2/3"], tone: bad, reveal: divided}
+      - {id: right-avg, kind: highlight, at: ["final:0/2", "final:1/2", "final:2/2"], tone: good, reveal: final}
+
+  - id: ranges
+    title: "Another way: look up each day's bills by date"
+    look: sketch
+    say:
+      stages:
+        listed: "This way makes no list of days. DISTINCT takes each day with a bill once. A day must be at least {{given.six}} days after the first bill, so {{given.words[6][0]}} is the first that stays."
+        found: "For each day that stays, a small query finds the bills from {{given.six}} days before up to the day itself. With both ends counted, that is {{given.seven}} days."
+        summed: "SUM adds what it found. A quiet day has no bills to find, so it needs no row. The totals are the same as before, and each is divided by {{given.seven}} for the average."
+    figures:
+      - id: listed
+        form: grid
+        title: days with bills
+        reveal: [{id: listed, role: setup, label: the days that can be reported}]
+        grid:
+          style: table
+          columns: [day, late enough]
+          from: {each: "{{given.all_days}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: too early, tone: muted}]}
+      - id: found
+        form: grid
+        title: the bills between two dates
+        reveal: [{id: found, role: answer, label: the bills found for each day}]
+        grid:
+          style: table
+          columns: [from, up to, bills found]
+          from: {each: "{{given.ranges}}", pick: ["[1]", "[0]", "[2]"]}
+      - id: summed
+        form: grid
+        title: SUM
+        reveal: [{id: summed, role: answer, label: their total}]
+        grid:
+          style: table
+          columns: [day, total]
+          from: {each: "{{given.ranges}}", pick: ["[0]", "[3]"]}
+    rows: [[listed], [found], [summed]]
+
+  - id: slips
+    title: Two slips with the date range
+    look: sketch
+    say:
+      stages:
+        eight: "First slip: start {{given.seven}} days before. Both ends count, so {{given.words[8][0]}} gets {{given.eight_n}} days, and {{given.words[1][0]}}'s {{given.daily[1][1]}} makes the sum {{given.eight[1][2]}}, not {{given.one_answer[0][1]}}. {{given.words[6][0]}} is right only because {{given.early_from}} has no bill."
+        repeated: "Second slip: leave out DISTINCT and start from the bills. {{given.words[8][0]}} has {{given.two_n}} bills, so it is reported {{given.two_n}} times. Each day must appear once."
+    figures:
+      - id: eight
+        form: grid
+        title: "from {{given.seven}} days before"
+        reveal: [{id: eight, role: setup, label: a range one day too long}]
+        grid:
+          style: table
+          columns: [from, up to, sum, right sum]
+          from: {each: "{{given.eight}}", pick: ["[1]", "[0]", "[2]", "[3]"]}
+      - id: repeated
+        form: grid
+        title: one row for each bill
+        reveal: [{id: repeated, role: answer, label: a day reported more than once}]
+        grid:
+          style: table
+          columns: [day, bill paid, sum]
+          from: {each: "{{given.per_bill}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[eight], [repeated]]
+    marks:
+      - {id: too-long, kind: highlight, at: ["eight:1/*", "eight:2/*"], tone: bad, reveal: eight}
+      - {id: twice, kind: highlight, at: ["repeated:1/*", "repeated:2/*"], tone: bad, reveal: repeated}
