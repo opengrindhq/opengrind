@@ -1,15 +1,15 @@
+def walk(node, order):
+    if node is None:
+        return
+    walk(node.left, order)
+    order.append(node)
+    walk(node.right, order)
+
+
 def inorder_successor(root, p):
-    order = []
-
-    def walk(node):
-        if node is None:
-            return
-        walk(node.left)
-        order.append(node)
-        walk(node.right)
-
-    walk(root)
-    for i, node in enumerate(order):
+    nodes = []
+    walk(root, nodes)
+    for i, node in enumerate(nodes):
         if node.val == p.val:
-            return order[i + 1] if i + 1 < len(order) else None
+            return nodes[i + 1] if i + 1 < len(nodes) else None
     return None
