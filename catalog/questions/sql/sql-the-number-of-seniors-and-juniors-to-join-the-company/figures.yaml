@@ -1,0 +1,439 @@
+format: 1
+tables:
+  dataset: tie-at-the-cut
+  queries:
+    applicants: |
+      SELECT applicant_id, grade, salary, CASE grade WHEN 'senior' THEN 'c1' ELSE 'c2' END
+      FROM applicants ORDER BY applicant_id
+    ordered: |
+      SELECT grade, applicant_id, salary, CASE grade WHEN 'senior' THEN 'c1' ELSE 'c2' END,
+             SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id)
+      FROM applicants ORDER BY grade DESC, salary, applicant_id
+    seniors: |
+      WITH r AS (
+        SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+      )
+      SELECT applicant_id, salary, running, CASE WHEN running <= 100000 THEN 'hired' ELSE 'not hired' END
+      FROM r WHERE grade = 'senior' ORDER BY running
+    money: |
+      WITH r AS (
+        SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+      )
+      SELECT 100000, SUM(salary), 100000 - SUM(salary)
+      FROM r WHERE grade = 'senior' AND running <= 100000
+    juniors: |
+      WITH r AS (
+        SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+      )
+      SELECT applicant_id, salary, running,
+             CASE WHEN running <= 100000 THEN 'hired' ELSE 'not hired' END,
+             CASE WHEN running <= 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000) THEN 'hired' ELSE 'not hired' END
+      FROM r WHERE grade = 'junior' ORDER BY running
+    shared: |
+      SELECT applicant_id, salary,
+             SUM(salary) OVER (ORDER BY salary),
+             SUM(salary) OVER (ORDER BY salary, applicant_id)
+      FROM applicants WHERE grade = 'junior' ORDER BY salary, applicant_id
+    touching:
+      dataset: exact-budget-hit
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        )
+        SELECT applicant_id, salary, running,
+               CASE WHEN running < 100000 THEN 'hired' ELSE 'not hired' END,
+               CASE WHEN running <= 100000 THEN 'hired' ELSE 'not hired' END
+        FROM r WHERE grade = 'senior' ORDER BY running
+    dear:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        )
+        SELECT grade, salary, running, CASE WHEN running <= 100000 THEN 'hired' ELSE 'not hired' END,
+               CASE grade WHEN 'senior' THEN 'c1' ELSE 'c2' END
+        FROM r ORDER BY grade DESC, running
+    grouped:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        )
+        SELECT grade, COUNT(*) FROM r WHERE running <= 100000 GROUP BY grade ORDER BY grade DESC
+    separate:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        )
+        SELECT 'senior', (SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000)
+        UNION ALL
+        SELECT 'junior', (SELECT COUNT(*) FROM r WHERE grade = 'junior' AND running <= 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000))
+    juniors_alone:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        ), m AS (
+          SELECT SUM(salary) AS spent FROM r WHERE grade = 'senior' AND running <= 100000
+        )
+        SELECT 100000, spent, 100000 - spent, running,
+               CASE WHEN running <= 100000 - spent THEN 'hired' ELSE 'not hired' END
+        FROM r CROSS JOIN m WHERE grade = 'junior' ORDER BY running
+    juniors_safe:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        ), m AS (
+          SELECT COALESCE(SUM(salary), 0) AS spent FROM r WHERE grade = 'senior' AND running <= 100000
+        )
+        SELECT 100000, spent, 100000 - spent, running,
+               CASE WHEN running <= 100000 - spent THEN 'hired' ELSE 'not hired' END
+        FROM r CROSS JOIN m WHERE grade = 'junior' ORDER BY running
+    everyone: |
+      WITH r AS (
+        SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+      )
+      SELECT grade, applicant_id, running,
+             CASE grade WHEN 'senior' THEN 100000 ELSE 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000) END,
+             CASE WHEN running <= CASE grade WHEN 'senior' THEN 100000 ELSE 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000) END THEN 'hired' ELSE 'not hired' END
+      FROM r ORDER BY grade DESC, running
+    result: |
+      WITH ordered AS (
+        SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+      ),
+      senior_hires AS (
+        SELECT salary FROM ordered WHERE grade = 'senior' AND running <= 100000
+      ),
+      leftover AS (
+        SELECT 100000 - COALESCE((SELECT SUM(salary) FROM senior_hires), 0) AS amount
+      ),
+      junior_hires AS (
+        SELECT salary FROM ordered WHERE grade = 'junior' AND running <= (SELECT amount FROM leftover)
+      )
+      SELECT 'senior' AS grade, (SELECT COUNT(*) FROM senior_hires) AS hired
+      UNION ALL
+      SELECT 'junior' AS grade, (SELECT COUNT(*) FROM junior_hires) AS hired
+    budget: {value: true, sql: "SELECT 100000"}
+    first_listed: {value: true, sql: "SELECT applicant_id FROM applicants ORDER BY applicant_id LIMIT 1"}
+    sen_1: {value: true, sql: "SELECT MIN(salary) FROM applicants WHERE grade = 'senior'"}
+    sen_2: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT salary FROM r WHERE grade = 'senior' ORDER BY running LIMIT 1 OFFSET 1"}
+    spent: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MAX(running) FROM r WHERE grade = 'senior' AND running <= 100000"}
+    sen_over: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MIN(running) FROM r WHERE grade = 'senior' AND running > 100000"}
+    sen_out: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT applicant_id FROM r WHERE grade = 'senior' AND running > 100000"}
+    left: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT 100000 - MAX(running) FROM r WHERE grade = 'senior' AND running <= 100000"}
+    jun_all: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MAX(running) FROM r WHERE grade = 'junior'"}
+    jun_fit: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT running FROM r WHERE grade = 'junior' ORDER BY running LIMIT 1 OFFSET 1"}
+    jun_first: {value: true, sql: "SELECT applicant_id FROM applicants WHERE grade = 'junior' ORDER BY salary, applicant_id LIMIT 1"}
+    jun_out: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT applicant_id FROM r WHERE grade = 'junior' ORDER BY running DESC LIMIT 1"}
+    tie_pay: {value: true, sql: "SELECT salary FROM applicants WHERE grade = 'junior' GROUP BY salary HAVING COUNT(*) > 1"}
+    tie_a: {value: true, sql: "SELECT applicant_id FROM applicants WHERE grade = 'junior' ORDER BY salary DESC, applicant_id LIMIT 1"}
+    dear_low: {dataset: senior-too-expensive, value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MIN(running) FROM r WHERE grade = 'senior'"}
+    none: {dataset: senior-too-expensive, value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000"}
+    sen_hired: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000"}
+    jun_hired: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT COUNT(*) FROM r WHERE grade = 'junior' AND running <= 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000)"}
+  answer: result
+figures:
+  - id: candidates
+    title: The candidates and one budget
+    look: sketch
+    say:
+      stages:
+        listed: "Each row is one candidate and what they cost. The list is in no useful order: applicant {{given.first_listed}} is the most expensive senior."
+        purse: "One budget pays for both grades. Seniors are hired first, so juniors get only what the seniors leave."
+    figures:
+      - id: people
+        form: grid
+        title: applicants
+        reveal: [{id: listed, role: setup, label: the candidates as the table holds them}]
+        grid:
+          style: table
+          columns: [applicant_id, grade, salary]
+          from: {each: "{{given.applicants}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &grade [{is: c1, tone: c1}, {is: c2, tone: c2}]}
+      - id: purse
+        form: card
+        title: the budget
+        reveal: [{id: purse, role: setup, label: the budget both grades share}]
+        card:
+          lines:
+            - {text: "{{given.budget}}"}
+    rows: [[people, purse]]
+
+  - id: totals
+    title: What it costs to hire everyone up to here
+    look: sketch
+    say:
+      stages:
+        lists: "PARTITION BY grade gives each grade its own list. ORDER BY puts it in hiring order: cheapest first, and the lower applicant_id first on a tie."
+        sums: "Each total is that row's salary plus every salary above it in its list. {{given.sen_1}} plus {{given.sen_2}} is {{given.spent}}, the cost of the first two seniors."
+    figures:
+      - id: lists
+        form: grid
+        title: one list for each grade
+        reveal: [{id: lists, role: setup, label: "each grade's list, cheapest first"}]
+        grid:
+          style: table
+          columns: [grade, applicant_id, salary]
+          from: {each: "{{given.ordered}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *grade}
+      - id: sums
+        form: grid
+        title: SUM so far
+        reveal: [{id: sums, role: answer, label: the total up to each row}]
+        grid:
+          style: table
+          columns: [running]
+          from: {each: "{{given.ordered}}", pick: ["[4]"]}
+    rows: [[lists, sums]]
+    marks:
+      - {id: added, kind: highlight, at: ["lists:0/2", "lists:1/2", "sums:1/0"], tone: accent, reveal: sums}
+
+  - id: senior-round
+    title: The seniors against the budget
+    look: sketch
+    say:
+      stages:
+        senior-list: "The seniors, cheapest first. Each total is the cost of hiring everyone up to that row."
+        senior-cut: "A senior is hired when that total is at most {{given.budget}}. Applicant {{given.sen_out}} brings it to {{given.sen_over}}, and the total only grows, so nobody further down could fit either."
+        money-left: "The hired seniors cost {{given.spent}} together. Take that from {{given.budget}} and {{given.left}} is left for the juniors."
+    figures:
+      - id: seniors
+        form: grid
+        title: seniors
+        reveal: [{id: senior-list, role: setup, label: the seniors and their totals}]
+        grid:
+          style: table
+          columns: [applicant_id, salary, running]
+          from: {each: "{{given.seniors}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: verdict
+        form: grid
+        title: "at most {{given.budget}}?"
+        reveal: [{id: senior-cut, role: answer, label: who fits in the budget}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.seniors}}", pick: ["[3]"], tones: &verdict [{is: hired, tone: good}, {is: not hired, tone: muted}]}
+      - id: money
+        form: grid
+        title: what is left
+        reveal: [{id: money-left, role: answer, label: the money left for juniors}]
+        grid:
+          style: table
+          columns: [budget, spent, amount]
+          from: {each: "{{given.money}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[seniors, verdict], [money]]
+    marks:
+      - {id: over, kind: highlight, at: ["seniors:2/*"], tone: muted, reveal: senior-cut}
+
+  - id: junior-round
+    title: The juniors against what is left
+    look: sketch
+    say:
+      stages:
+        junior-list: "The juniors have totals of their own, which start again from the cheapest junior."
+        full-budget: "Tested against {{given.budget}}, all of them fit. But the seniors have already spent {{given.spent}} of it, so this hires too many."
+        leftover: "Tested against the {{given.left}} that is left, {{given.jun_fit}} fits and {{given.jun_all}} does not. So applicant {{given.jun_out}} is not hired."
+    figures:
+      - id: juniors
+        form: grid
+        title: juniors
+        reveal: [{id: junior-list, role: setup, label: the juniors and their totals}]
+        grid:
+          style: table
+          columns: [applicant_id, running]
+          from: {each: "{{given.juniors}}", pick: ["[0]", "[2]"]}
+      - id: against-all
+        form: grid
+        title: full budget
+        reveal: [{id: full-budget, role: answer, label: the test against the full budget}]
+        grid:
+          style: table
+          columns: [wrong]
+          from: {each: "{{given.juniors}}", pick: ["[3]"]}
+      - id: against-left
+        form: grid
+        title: money left
+        reveal: [{id: leftover, role: answer, label: the test against the money left}]
+        grid:
+          style: table
+          columns: [right]
+          from: {each: "{{given.juniors}}", pick: ["[4]"], tones: *verdict}
+    rows: [[juniors, against-all, against-left]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["against-all:2/*"], tone: bad, reveal: full-budget}
+
+  - id: same-salary
+    title: Two juniors on the same salary
+    look: sketch
+    say:
+      stages:
+        pair: "Applicants {{given.tie_a}} and {{given.jun_out}} both cost {{given.tie_pay}}. The {{given.left}} left pays for applicant {{given.jun_first}} and only one of these two."
+        one-total: "ORDER BY salary alone treats them as one step, so both get {{given.jun_all}}. That is over {{given.left}}, and applicant {{given.tie_a}} is wrongly lost."
+        own-totals: "Adding applicant_id puts {{given.tie_a}} before {{given.jun_out}}. Now applicant {{given.tie_a}} has a total of {{given.jun_fit}}, which fits."
+    figures:
+      - id: pair
+        form: grid
+        title: juniors
+        reveal: [{id: pair, role: setup, label: the juniors in salary order}]
+        grid:
+          style: table
+          columns: [applicant_id, salary]
+          from: {each: "{{given.shared}}", pick: ["[0]", "[1]"]}
+      - id: by-salary
+        form: grid
+        title: by salary
+        reveal: [{id: one-total, role: answer, label: one total for the pair}]
+        grid:
+          style: table
+          columns: [running]
+          from: {each: "{{given.shared}}", pick: ["[2]"]}
+      - id: by-both
+        form: grid
+        title: by both
+        reveal: [{id: own-totals, role: answer, label: a total for each of them}]
+        grid:
+          style: table
+          columns: [running]
+          from: {each: "{{given.shared}}", pick: ["[3]"]}
+    rows: [[pair, by-salary, by-both]]
+    marks:
+      - {id: tied, kind: highlight, at: ["pair:1/*", "pair:2/*"], tone: accent, reveal: pair}
+      - {id: lost, kind: highlight, at: ["by-salary:1/*"], tone: bad, reveal: one-total}
+      - {id: found, kind: highlight, at: ["by-both:1/*"], tone: good, reveal: own-totals}
+
+  - id: exact-fit
+    title: A total that lands on the budget
+    look: sketch
+    say:
+      stages:
+        pair-cost: "In another table, two seniors together cost exactly {{given.budget}}, the whole budget."
+        strict: "With <, the second senior is turned away, because {{given.budget}} is not less than {{given.budget}}. Yet the money is there."
+        at-most: "With <=, a total equal to the budget fits, so both are hired."
+    figures:
+      - id: two
+        form: grid
+        title: seniors
+        reveal: [{id: pair-cost, role: setup, label: two seniors who use the whole budget}]
+        grid:
+          style: table
+          columns: [salary, running]
+          from: {each: "{{given.touching}}", pick: ["[1]", "[2]"]}
+      - id: less
+        form: grid
+        title: "running <"
+        reveal: [{id: strict, role: answer, label: the test with less than}]
+        grid:
+          style: table
+          columns: [wrong]
+          from: {each: "{{given.touching}}", pick: ["[3]"], tones: [{is: not hired, tone: bad}]}
+      - id: most
+        form: grid
+        title: "running <="
+        reveal: [{id: at-most, role: answer, label: the test with at most}]
+        grid:
+          style: table
+          columns: [right]
+          from: {each: "{{given.touching}}", pick: ["[4]"], tones: *verdict}
+    rows: [[two, less, most]]
+
+  - id: empty-sum
+    title: The money left when no senior is hired
+    look: sketch
+    say:
+      stages:
+        nobody: "In another table, even the cheapest senior costs {{given.dear_low}}, over the budget of {{given.budget}}. No senior is hired, so there are no salaries to add up."
+        sum-alone: "SUM over no rows gives NULL, not {{given.none}}, and {{given.budget}} minus NULL is NULL. A test against NULL is never true, so both juniors are wrongly lost."
+        coalesce: "COALESCE swaps that NULL for {{given.none}}, so the whole {{given.budget}} is left. Both juniors' totals are under it, so both are hired."
+    figures:
+      - id: nobody
+        form: grid
+        title: candidates and their totals
+        reveal: [{id: nobody, role: setup, label: a table where no senior fits}]
+        grid:
+          style: table
+          columns: [grade, salary, running]
+          from: {each: "{{given.dear}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[4]}}", tones: *grade}
+      - id: alone
+        form: grid
+        title: the juniors, with SUM on its own
+        reveal: [{id: sum-alone, role: answer, label: the juniors tested against NULL}]
+        grid:
+          style: table
+          columns: [budget, spent, amount, running, result]
+          from: {each: "{{given.juniors_alone}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: [{is: "NULL", tone: bad}, {is: not hired, tone: bad}]}
+      - id: safe
+        form: grid
+        title: the juniors, with COALESCE
+        reveal: [{id: coalesce, role: answer, label: the juniors tested against the full budget}]
+        grid:
+          style: table
+          columns: [budget, spent, amount, running, result]
+          from: {each: "{{given.juniors_safe}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *verdict}
+    rows: [[nobody], [alone], [safe]]
+    marks:
+      - {id: none-hired, kind: highlight, at: ["nobody:0/*", "nobody:1/*"], tone: muted, reveal: sum-alone}
+
+  - id: no-seniors
+    title: A grade that hires nobody
+    look: sketch
+    say:
+      stages:
+        too-dear: "The same table: no senior is hired, and both juniors are. The result still needs a line for each grade."
+        by-group: "GROUP BY makes groups from the hired rows only. No senior row is left, so the result wrongly has no line for seniors."
+        by-grade: "One SELECT for each grade always gives a row, and UNION ALL stacks the two. COUNT over no rows is {{given.none}}, where SUM gave NULL."
+    figures:
+      - id: dear
+        form: grid
+        title: candidates and their totals
+        reveal: [{id: too-dear, role: setup, label: who is hired in that table}]
+        grid:
+          style: table
+          columns: [grade, salary, running, result]
+          from: {each: "{{given.dear}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[4]}}", tones: *grade}
+      - id: grouped
+        form: grid
+        title: GROUP BY grade
+        reveal: [{id: by-group, role: answer, label: counts by group}]
+        grid:
+          style: table
+          columns: [grade, hired]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]"], tones: &names [{is: senior, tone: c1}, {is: junior, tone: c2}]}
+      - id: separate
+        form: grid
+        title: one SELECT for each grade
+        reveal: [{id: by-grade, role: answer, label: a count for each grade}]
+        grid:
+          style: table
+          columns: [grade, hired]
+          from: {each: "{{given.separate}}", pick: ["[0]", "[1]"], tones: *names}
+    rows: [[dear], [grouped, separate]]
+    marks:
+      - {id: gone, kind: highlight, at: ["dear:0/*", "dear:1/*"], tone: muted, reveal: by-group}
+
+  - id: counts
+    title: The two counts
+    look: sketch
+    say:
+      stages:
+        tested: "Every total is tested against its own limit: {{given.budget}} for seniors, the {{given.left}} they left for juniors."
+        counted: "Count the hired rows of each grade: {{given.sen_hired}} seniors and {{given.jun_hired}} juniors."
+    figures:
+      - id: tested
+        form: grid
+        title: every candidate, tested
+        reveal: [{id: tested, role: setup, label: each total and its limit}]
+        grid:
+          style: table
+          columns: [grade, applicant_id, running, limit, result]
+          from: {each: "{{given.everyone}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *names}
+      - id: counted
+        form: grid
+        title: the answer
+        reveal: [{id: counted, role: answer, label: the hires in each grade}]
+        grid:
+          style: table
+          columns: [grade, hired]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"], tones: *names}
+    rows: [[tested], [counted]]
+    marks:
+      - {id: turned-away, kind: highlight, at: ["tested:2/*", "tested:5/*"], tone: muted}

@@ -8,8 +8,10 @@ class Solution {
         for (int round = 0; round <= k; round++) {
             long[] before = cost.clone();
             for (int[] f : flights) {
-                if (before[f[0]] + f[2] < cost[f[1]]) {
-                    cost[f[1]] = before[f[0]] + f[2];
+                int a = f[0], b = f[1], price = f[2];
+                long total = before[a] + price;
+                if (total < cost[b]) {
+                    cost[b] = total;
                 }
             }
         }
