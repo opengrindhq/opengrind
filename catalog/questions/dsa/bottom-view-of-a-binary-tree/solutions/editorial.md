@@ -1,7 +1,40 @@
 ## One level-order pass, the last node per column wins
 
-Give every node its column: a left child is one less, a right child is one more. Walk the tree level by level, depth by depth and left to right within a depth. Each node overwrites its column's entry. At the end, read the columns in order.
+A tree links a parent to its children. It doesn't link a node to the others in its column, and those can hang from a different side of the root.
 
-Level order visits every node of a depth before any node one deeper, so the last node in a column is the furthest from the root. Within one depth, the node further to the right comes later, which is the tie rule. Each node is visited once, so this takes O(n) time to walk the tree, plus the sort of the columns, and O(n) space.
+Finding each node's column is easy. Start at 0, take one away for each step left, and add one for each step right. The hard part is choosing which node of a column to show.
 
-On the example `[1, 2, 3, 4, 5, 6, 7]`, the walk visits 1 (column 0), 2 (column -1), 3 (column 1), 4 (column -2), 5 (column 0), 6 (column 0), and 7 (column 2). Column 0 is overwritten by 5 and then by 6, so it ends as 6. The answer is `[4, 2, 6, 3, 7]`.
+A tempting plan is one slot per column, with every node written over the last. It works only if the node we want is always written last. The picture below tries it with a depth-first walk, which goes all the way down the left side before the right. Watch the slot of column 1.
+
+<figure data-figure="depth-first"></figure>
+
+The walk met 40, three levels down, before 70, which is only one level down. So 70 was written over it.
+
+### Visit the levels in order
+
+The plan is fine. The order is wrong. We want deeper nodes to come later, and on a tie, the node further right to come later.
+
+Visiting the tree one level at a time, each level left to right, does exactly that. This is called level-order traversal, or breadth-first search (BFS).
+
+It needs a queue, a line where the first in is the first out. Take the front node, write its value into its column's slot, and add its children at the back. Each child carries its own column: `col - 1` on the left, `col + 1` on the right. In the code, `seen` is the map from a column to the value in its slot.
+
+The picture below runs this on the same tree. This time 70 is written before 40.
+
+<figure data-figure="level-order"></figure>
+
+At the end, read the slots from the lowest column to the highest.
+
+### Why it's correct
+
+Take any two nodes in one column. If one is deeper, its whole level comes later, so it is written later. If they tie on depth, the one further right is written later. So the last value written in a column is the one the rule asks for.
+
+Two near-misses change only the overwriting:
+
+- Keeping the first node of each column gives the view from above. On `bottom-deep` it returns `[2, 1, 6]`, not `[2, 4, 5]`.
+- Overwriting only when a node is strictly deeper gets ties wrong. On `[1, 2, 3, null, 4, 5]` it shows 4 in column 0, but 5 is further right.
+
+### Cost
+
+Each node joins the queue once and leaves it once, so the walk takes O(n) time for n nodes. The columns then have to be put in order, by a sort or a sorted map. A single chain of nodes has n columns, so the total is O(n log n) at worst.
+
+The queue and the map each hold at most n entries, so the space is O(n).
