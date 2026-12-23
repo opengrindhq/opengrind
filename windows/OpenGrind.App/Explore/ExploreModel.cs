@@ -394,6 +394,19 @@ public sealed partial class ExploreModel : Observable
         });
     }
 
+    /// A round, whole, from Home: its category, on the round's own subject where it has one, with nothing narrowing it, so the list is as long
+    /// as Home said.
+    public void Show(HomeFile.Round round)
+    {
+        Batch(() =>
+        {
+            ClearFilters();
+            Category = round.Category;
+            Track = round.Track;
+            WithAIOnly = false;
+        });
+    }
+
     /// The list is in best-match order: a search, and no column picked.
     public bool SortsByBestMatch => !IsBlank(Search) && !ColumnChosen;
 

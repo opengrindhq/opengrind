@@ -25,6 +25,21 @@ public static class GoalDays
     }
 }
 
+/// How much of a list is done: a thin bar that fills in green, as every ring and tick does.
+public sealed partial class DoneBar : Grid
+{
+    private readonly Border fill = new() { HorizontalAlignment = HorizontalAlignment.Left, Background = Palette.Positive, CornerRadius = new CornerRadius(2) };
+
+    public DoneBar(double value)
+    {
+        Height = 4;
+        Children.Add(new Border { Background = ListRing.Track, CornerRadius = new CornerRadius(2) });
+        Children.Add(fill);
+        SizeChanged += (_, e) => fill.Width = Math.Clamp(value, 0, 1) * e.NewSize.Width;
+        AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+    }
+}
+
 /// The goal at the top of the sidebar's lists: its name, the days left, how far along its list is. It opens the Goal page, or Choose a list while
 /// the goal has no list at all.
 public sealed partial class SidebarGoal : PlainButton
@@ -38,37 +53,34 @@ public sealed partial class SidebarGoal : PlainButton
         this.app = app;
         var tally = app.GoalTally;
         var column = new StackPanel();
-        column.Children.Add(new SectionLabel("Goal", Palette.AccentText));
-        var name = Ui.Text(app.GoalName(goal), 13, Palette.Label, FontWeights.SemiBold);
+        column.Children.Add(Ui.Row(6, Ui.Image("flag.fill", 9.5, Palette.AccentText), Ui.Text("Your goal", 11.5, Palette.AccentText, FontWeights.SemiBold)));
+        var name = Ui.Text(app.GoalName(goal), 14, Palette.Label, FontWeights.SemiBold);
+        name.CharacterSpacing = Font.Tracking(-0.2, 14);
         name.MaxLines = 1;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.Margin = new Thickness(0, 4, 0, 0);
         column.Children.Add(name);
-        // A line only when it says something; the percent goes with the bar it measures, so no line is ever empty.
-        var detail = goal.Date is { } date ? GoalDays.Left(date) : app.GoalNeedsAList ? "Choose a list" : null;
+        // The days left, or what the goal still needs, or with no date how long its list is.
+        var detail = goal.Date is { } date ? GoalDays.Left(date) : app.GoalNeedsAList ? "Choose a list" : tally is null ? null : Format.Count(tally.Total, "question");
         if (detail is not null)
         {
             var line = Ui.Text(detail, 12, Palette.Label2);
             line.MaxLines = 1;
             line.TextTrimming = TextTrimming.CharacterEllipsis;
-            line.Margin = new Thickness(0, 1, 0, 0);
+            line.Margin = new Thickness(0, 2, 0, 0);
             column.Children.Add(line);
         }
         if (tally is not null)
         {
-            var bar = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, 6, 0, 0) };
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var fill = new FillBar(tally.Fraction, 3) { VerticalAlignment = VerticalAlignment.Center };
-            var percent = Ui.Text($"{(int)Math.Round(tally.Fraction * 100)}%", 11, Palette.Label3, mono: true);
-            Grid.SetColumn(percent, 1);
-            bar.Children.Add(fill);
-            bar.Children.Add(percent);
-            column.Children.Add(bar);
+            column.Children.Add(new DoneBar(tally.Fraction) { Margin = new Thickness(0, 9, 0, 0) });
+            var words = Ui.Text($"{tally.Done:N0} of {tally.Total:N0} done", 11.5, Palette.Label3);
+            words.MaxLines = 1;
+            words.Margin = new Thickness(0, 6, 0, 0);
+            column.Children.Add(words);
         }
         face = new Border
         {
-            Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = column,
+            Padding = new Thickness(11, 10, 11, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Child = column,
         };
         Content = face;
         Click += (_, _) => app.GoToGoal();
@@ -87,8 +99,8 @@ public sealed partial class SidebarGoal : PlainButton
 
     private void Paint()
     {
-        face.Background = selected ? Palette.Panel : hovering ? Palette.Raised2 : Palette.Raised;
-        face.BorderBrush = selected ? Palette.AccentRing : Palette.Line;
+        face.Background = selected ? Palette.Panel : Palette.Raised;
+        face.BorderBrush = selected || hovering ? Palette.AccentRing : Palette.Line2;
     }
 
     /// What the goal tile's menu offers. Open goal only when there is a page to open: a goal that needs a list asks for one from Change goal.

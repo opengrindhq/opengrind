@@ -54,7 +54,7 @@ public static partial class SharedTour
         // The tours of our own that take pictures through their steps (`board-tour`) save beside the stops'.
         DemoAutoplay.Snapshots = directory;
         DemoAutoplay.Window = window;
-        HomeArtClock.Still = true;
+        Motion.Still = true;
         for (var i = 0; i < 120 && (app.Repo is null || app.IsCatalogOpening); i++) await Task.Delay(500);
         // The catalog's check, so the sidebar's footer says what the Mac's does after its own.
         for (var i = 0; i < 40 && app.CatalogSync is CatalogSyncState.Idle or CatalogSyncState.Syncing; i++) await Task.Delay(500);
@@ -72,11 +72,21 @@ public static partial class SharedTour
             foreach (var name in stop.Appearance ?? ["light", "dark"])
             {
                 app.Appearance = name == "dark" ? AppAppearance.Dark : AppAppearance.Light;
+                var before = (app.Progress, app.Settings.Preparing);
+                // What a stop did for its picture is put back before the next.
+                void PutBack()
+                {
+                    HomeTourRequest.Shared.Box = null;
+                    HomeTourRequest.Shared.Preparing = null;
+                    app.UpdateSettings(s => s.Preparing = before.Preparing);
+                    if (stop.Open.Split(':') is ["weeks" or "own" or "goal", _, ..]) app.UpdateProgress(_ => before.Progress);
+                }
                 bool opened;
                 try { opened = await Open(stop.Open, app, notes); } catch (Exception e) { Log.Error($"{stop.Id}: {e}"); notes.Add($"{stop.Id}: {e.GetType().Name}: {e.Message}"); opened = false; }
                 if (!opened)
                 {
                     notes.Add($"{stop.Id}: skipped, {stop.Open} isn't on Windows yet");
+                    PutBack();
                     break;
                 }
                 Log.Notice($"Tour: {stop.Id} opened");
@@ -164,6 +174,7 @@ public static partial class SharedTour
                 }
                 app.LoadingHold = null;
                 await LeaveRoom(app);
+                PutBack();
             }
         }
         app.ColorTheme = kept.ColorTheme;
@@ -343,6 +354,13 @@ public static partial class SharedTour
                 notes.Add($"{screen}: after Cancel: sheet {(AccountSheets.Showing is null ? "closed" : "STILL OPEN")}, adding {(app.AddVoice is null ? "none" : "STILL SET")}");
                 return true;
             }
+            case "home" or "lists" when argument.Length > 0:
+                return OpenHome(parts[0], argument, app);
+            case "random":
+                return OpenRandom(argument, app);
+            case "weeks" or "own" or "goal" when argument.Length > 0:
+                AddSampleUse(parts[0], app);
+                return await Open(argument, app, notes);
             case "home":
                 // A fresh page, as the Mac's tour gets by going elsewhere first.
                 app.Go(AppModel.Section.History);
@@ -376,7 +394,9 @@ public static partial class SharedTour
             case "list":
                 app.Go(AppModel.Section.History);
                 app.Go(AppModel.Section.Lists);
-                app.Open(new AppModel.Route.List(argument));
+                // A sample list of your own is found by its name: its id is made with it.
+                var own = sampleLists.TryGetValue(argument, out var named) ? app.Progress.MyLists.FirstOrDefault(l => l.Name == named)?.Id : null;
+                app.Open(new AppModel.Route.List(own ?? argument));
                 return true;
             case "goal":
                 app.Go(AppModel.Section.History);
@@ -413,6 +433,11 @@ public static partial class SharedTour
                 // A stop of our own (not in shared/tour.json): Account with a sample account and plan, held in memory only.
                 return SampleAccount.Show(argument, app);
             case "onboarding":
+                if (argument.Length > 0)
+                {
+                    if (PreparingOf(argument) is not { } who) return false;
+                    HomeTourRequest.Shared.Preparing = who;
+                }
                 app.Go(AppModel.Section.History);
                 app.Go(AppModel.Section.Home);
                 app.IsOnboardingPresented = true;

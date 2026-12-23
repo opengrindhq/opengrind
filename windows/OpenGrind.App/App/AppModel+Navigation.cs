@@ -245,6 +245,44 @@ public sealed partial class AppModel
     /// A question page asked for by id: its category's own page.
     private Route AnsweredPage(Route route) => route is Route.Question q ? PageRoute(q.Id) ?? route : route;
 
+    // A question picked at random
+
+    /// Home's Random question: any of the round's you haven't done. Its page offers another beside Back.
+    public void OpenRandomQuestion(HomeFile.Round round)
+    {
+        if (RandomQuestion(round) is not { } id) return;
+        // A card opens in Explore's panel, which has no row for another.
+        if (PageRoute(id) is not { } route) { OpenCardInExplore(id); return; }
+        // The page reads its memo as it is made, so the round goes with the place.
+        Navigate(new LibraryPlace(CurrentSection, [.. Path, route], memo: new() { [RandomMemoKey] = round.Id }));
+    }
+
+    public const string RandomMemoKey = "random";
+
+    /// The round the question on screen was picked from at random; null for one opened any other way.
+    public HomeFile.Round? RandomRound => Path.LastOrDefault()?.IsAnsweredPage == true && Memo(RandomMemoKey) is { } id ? HomeFile.Shared.RoundOf(id) : null;
+
+    /// Another random question: it takes this one's place, so Back still goes to the tab the first was picked on.
+    public void OpenAnotherRandomQuestion()
+    {
+        if (RandomRound is not { } round || RandomQuestion(round) is not { } id || PageRoute(id) is not { } route || route == Path.LastOrDefault()) return;
+        var there = Place;
+        there.Path[^1] = route;
+        Arrive(there with { Memo = new() { [RandomMemoKey] = round.Id } });
+    }
+
+    private string? RandomQuestion(HomeFile.Round round) =>
+        Repo is { } repo ? HomeFile.Random(repo.RandomPool(round), IsDone, Path.LastOrDefault()?.AnsweredQuestion) : null;
+
+    /// Everything of a round, in Explore: Home's See all and its last line.
+    public void Explore(HomeFile.Round round)
+    {
+        ExploreScreenModel().Show(round);
+        Show(Section.Explore);
+    }
+
+    // Decks
+
     /// The decks kept for pages' memos, by token.
     private readonly List<(string Token, QuestionDeck Deck)> decks = [];
 
@@ -503,6 +541,15 @@ public static class RouteExtensions
     {
         /// A page a question is answered on: what a deck steps between.
         public bool IsAnsweredPage => route is AppModel.Route.Question or AppModel.Route.SystemDesignQuestion or AppModel.Route.Story;
+
+        /// The question an answered page is for.
+        public string? AnsweredQuestion => route switch
+        {
+            AppModel.Route.Question q => q.Id,
+            AppModel.Route.SystemDesignQuestion s => s.Id,
+            AppModel.Route.Story s => s.Id,
+            _ => null,
+        };
 
         /// The section a page belongs to when it opens from one that holds no pages.
         public AppModel.Section Home => route switch

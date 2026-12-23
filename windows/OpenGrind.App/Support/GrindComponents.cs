@@ -226,6 +226,15 @@ public sealed partial class PageHeader : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var lead = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         if (app.CanGoBack) lead.Children.Add(new BackButton(app));
+        if (app.RandomRound is not null)
+        {
+            lead.Children.Add(new Border { Width = 1, Height = 16, Background = Palette.Line2, Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center });
+            var another = new OpenGrindButton(RandomLabel.Make("Another random question"));
+            another.Click += (_, _) => app.OpenAnotherRandomQuestion();
+            AutomationProperties.SetName(another, "Another random question");
+            TopRow.Register(another);
+            lead.Children.Add(another);
+        }
         if (title is not null)
         {
             var words = Ui.Text(title, 13, Palette.Label, FontWeights.SemiBold);

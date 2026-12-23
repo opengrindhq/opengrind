@@ -124,6 +124,8 @@ public static class Palette
     public static SolidColorBrush Hover { get; } = Pair(Rgba(20, 24, 52, 0.035), White(0.035));
     public static SolidColorBrush FillSelected => Raised;
     public static SolidColorBrush FillStrong { get; } = Pair(Rgba(0, 0, 0, 0.085), White(0.11));
+    /// What isn't done yet of a list's ring or bar.
+    public static SolidColorBrush RingTrack { get; } = Pair(0xE4E7EE, 0x22232C);
     public static SolidColorBrush Hairline => Line;
     public static SolidColorBrush ThumbRing => Line2;
 
