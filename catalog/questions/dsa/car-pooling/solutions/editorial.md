@@ -4,7 +4,7 @@ Each trip may fit in the car on its own. The trouble comes when trips overlap, b
 
 So look at one kilometre and ask: who is in the car here? A trip is on board from its pickup up to its drop-off, but not at the drop-off itself. Add up the passengers of those trips and compare the total with the seats. Do that for every kilometre of the road.
 
-The picture below runs this on the fourth example, `trips = [[2, 1, 5], [5, 4, 7], [4, 0, 3], [3, 3, 6]]` with 6 seats. Each step fills one column of the grid. Watch how often the car hasn't changed since the kilometre before.
+The picture below runs this on the fourth example, `trips = [[2, 1, 5], [5, 4, 7], [4, 0, 3], [3, 3, 6]]` with 6 seats. Each step fills one column of the grid. Watch kilometre 2: nothing changed there since kilometre 1, but every trip is asked again.
 
 <figure data-figure="count-each"></figure>
 
@@ -14,21 +14,15 @@ No kilometre is skipped, so it is correct. But it asks every trip again at every
 
 At kilometre 2 in that run, nobody got on or off, so counting again told us nothing. The number of people changes only where a trip starts or ends. If we know every change, we can add them up as we drive and never ask a trip twice.
 
-The picture below pulls the changes out of the same four trips, first the pickups, then the drop-offs.
+So keep an array `change` with one box for each kilometre, up to the farthest drop-off. For each trip, add its passengers at the pickup and take them away at the drop-off. The picture below does this for the same four trips. Watch kilometre 3 on the last step, where one group gets off and another gets on.
 
-<figure data-figure="changes"></figure>
+<figure data-figure="record"></figure>
 
-So keep an array `change` with one box for each kilometre. For each trip, add its passengers at the pickup and take them away at the drop-off. At kilometre 3 one group of 4 gets off and a group of 3 gets on, so that box holds −4 + 3 = −1.
+That box holds −4 + 3 = −1: one person fewer than before.
 
-Now drive along the road with a running total that starts at 0. At each kilometre, add its box to the total, then compare with the 6 seats:
+Now drive along the road with a running total that starts at 0. At each kilometre, add its box to the total, then compare with the 6 seats.
 
-| Kilometre | Change | On board |
-|---|---|---|
-| 0 | 4 | 4 |
-| 1 | 2 | 6 |
-| 2 | 0 | 6 |
-| 3 | −1 | 5 |
-| 4 | 5 | 10 |
+<figure data-figure="total"></figure>
 
 At kilometre 4 there are 10 people for 6 seats, so the answer is `false` and the drive stops. These are the same totals as in the last row of the grid above, but no trip was asked twice.
 
@@ -50,4 +44,4 @@ It returns `false`, but the first group has left before the second gets on, so t
 
 ### Cost
 
-Each trip writes two boxes, and the drive reads each box once. That is O(n + L) time. The array has a box for each kilometre, so it takes O(L) space.
+Finding the farthest drop-off looks at each trip once. Then each trip writes two boxes, and the drive reads each box once. That is O(n + L) time, where `L` is now the farthest drop-off. The array has a box for each kilometre up to there, so it takes O(L) space.
