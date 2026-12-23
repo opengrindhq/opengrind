@@ -1,14 +1,8 @@
 def all_pairs_distances(matrix: list[list[int]]) -> list[list[int]]:
     # Wrong on purpose: the stop town is the innermost loop, so a pair is read before its stops are final.
-    INF = 10**9
+    INF = float("inf")
     n = len(matrix)
-    dist = [[INF] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(n):
-            if i == j:
-                dist[i][j] = 0
-            elif matrix[i][j] != -1:
-                dist[i][j] = matrix[i][j]
+    dist = [[0 if i == j else (INF if matrix[i][j] == -1 else matrix[i][j]) for j in range(n)] for i in range(n)]
     for i in range(n):
         for j in range(n):
             for k in range(n):

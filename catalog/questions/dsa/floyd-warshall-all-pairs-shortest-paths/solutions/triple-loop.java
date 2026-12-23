@@ -9,13 +9,14 @@ class Solution {
                 else dist[i][j] = matrix[i][j] == -1 ? INF : matrix[i][j];
             }
         }
-        // Let each town take a turn as a stop; after its turn, every trip using only the earlier stops is final.
+        // Let each town take a turn as a stop; after its turn, every entry is the best trip using only the towns so far as stops.
         for (int k = 0; k < n; k++) {
             for (int i = 0; i < n; i++) {
                 if (dist[i][k] == INF) continue;
                 for (int j = 0; j < n; j++) {
-                    if (dist[i][k] + dist[k][j] < dist[i][j]) {
-                        dist[i][j] = dist[i][k] + dist[k][j];
+                    int through = dist[i][k] + dist[k][j];
+                    if (through < dist[i][j]) {
+                        dist[i][j] = through;
                     }
                 }
             }
