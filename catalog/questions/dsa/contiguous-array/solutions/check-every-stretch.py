@@ -8,5 +8,6 @@ def find_max_length(nums: list[int]) -> int:
             else:
                 zeros += 1
             if ones == zeros:
-                best = max(best, end - start + 1)
+                length = end - start + 1
+                best = max(best, length)
     return best
