@@ -25,7 +25,7 @@ Ask before you design. These answers shape everything after.
 
 So the gateway sends each request to the one service that handles it. It checks who is calling, and holds each client to a limit. It keeps one failing service from hurting the others. And teams publish and undo their own routes, without a new release of the gateway.
 
-We're not combining answers from several services, signing people in, or carrying calls between services inside the company.
+We're not signing people in, or carrying calls between services inside the company.
 
 ## The numbers that matter {#numbers}
 
@@ -55,7 +55,7 @@ The gateway keeps a list of routes. A route is a method, a path pattern and a se
 3. The path fits GET /v1/orders/{id}, so the gateway sends the request to orders.
 4. The answer comes back the same way.
 
-We could ship the sixty addresses inside the app instead. But old copies of an app stay on phones for months, so no service could ever move.
+We could ship the addresses inside the app instead. But old copies of an app stay on phones for months, so no service could ever move.
 
 For now, the list is a file on the gateway, and the gateway is one machine. Each request makes one more stop. And if this machine is down, everything is.
 
@@ -67,7 +67,9 @@ The search team adds GET /v1/orders/search to the bottom of the list. It never g
 
 {{figure: route-match@top}}
 
-The billing team has added a route too: GET /v1/orders/{id}/invoice. {{fig:route-match}} shows the list with both. Here are three ways to choose.
+The billing team has added a route too: GET /v1/orders/{id}/invoice. {{fig:route-match}} shows the list with both.
+
+The `{id}` in a pattern is a **path parameter**, a part of a path that stands for any value. Here are three ways to choose a route.
 
 | Option | Verdict |
 |---|---|
@@ -75,7 +77,7 @@ The billing team has added a route too: GET /v1/orders/{id}/invoice. {{fig:route
 | The longest fixed beginning wins | Breaks: the orders and invoice routes both begin /v1/orders/, so nothing says which wins |
 | A tree, where fixed words beat parameters | Our pick |
 
-A **path parameter** is a part of a path that stands for any value, such as `{id}`. So decide by the path's shape. Build a tree from the routes, with one level for each part between slashes. At each level, try a fixed word first, and the parameter only if no word fits.
+So decide by the path's shape. Build a tree from the routes, with one level for each part between slashes. At each level, try a fixed word first, and the parameter only if no word fits.
 
 {{figure: route-tree}}
 
@@ -83,7 +85,7 @@ Walk the tree in {{fig:route-tree}}. For /v1/orders/search, "search" is a fixed 
 
 {{figure: route-match@tree}}
 
-Shuffle the four routes, and nothing changes. One clash is left. /v1/orders/{id} and /v1/orders/{order} have the same shape, so neither can win. Building the tree refuses the second one.
+Shuffle the routes, and nothing changes. But /v1/orders/{id} and /v1/orders/{order} have the same shape, so neither can win. Building the tree refuses the second one.
 
 The cost is freedom: a pattern is made of fixed words and parameters, and nothing else. The request now knows where it's going. Nobody has asked who sent it.
 
@@ -143,15 +145,15 @@ A **service registry** is a list of every service's running copies. Each copy ad
 
 {{figure: copies}}
 
-The registry sends each change to the gateway as it happens, and the gateway keeps the whole list in memory. So for Meera's request, it picks a copy without asking anyone. If the registry is down, the gateway goes on with the list it has.
+The registry sends each change to the gateway as it happens, and the gateway keeps the whole list in memory. So it picks a copy without asking anyone. If the registry is down, the gateway goes on with the list it has.
 
 The cost is that the list is a little old. A copy that has just crashed still gets requests until it's taken off, and those fail or are tried again. Go deeper says when trying again is safe.
 
-Orders has forty copies, so one crash hardly shows. The gateway is still one machine.
+Orders has forty copies. The gateway is still one machine.
 
 ## Step 6: Carry the peak with a data center gone {#fleet}
 
-One gateway machine comfortably takes {{node_rps}}, and the peak is {{peak_rps}}. And one machine down would stop everything.
+One gateway machine can't carry the peak. And if it goes down, everything stops.
 
 > Think first: One machine comfortably takes {{node_rps}}, and the peak is {{peak_rps}}. How many do we run, and where?
 
@@ -161,7 +163,7 @@ Load balancers spread the requests over them. A load balancer checks each node e
 
 The peak needs {{nodes_peak}}. They go in three **availability zones**: separate data centers in one region, each with its own power and network.
 
-Now one zone loses power. If it was the fullest, ten nodes are left, each asked for {{node_16_down}}. That's far more than one takes, so they fail too. So any two zones must hold enough for the whole peak. That makes {{nodes}} in all, a third in each zone.
+Now one zone loses power. Those nodes split into six, five and five. Lose the six, and the ten left are each asked for {{node_16_down}}. That's far more than one takes, so they fail too. So any two zones must hold enough for the whole peak. That makes {{nodes}} in all, a third in each zone.
 
 {{figure: zone-loss@evening}}
 
@@ -171,7 +173,7 @@ A lost zone takes its load balancer with it, and Meera's phone was connected to 
 
 All three load balancers share one address. Each zone tells the network it can take traffic for that address. When a zone goes, it stops saying so, and the network sends new connections to the other two within {{move_s}}.
 
-Meera's app sees its connection break. It waits a short random time, connects again, and repeats the read. The random wait matters: without it, a third of all phones would come back in the same instant.
+Meera's app sees its connection break. It waits a short random time, connects again, and repeats the read. Without the random wait, a third of all phones would come back in the same instant.
 
 The cost is half as many nodes again as the peak needs. A second fleet standing by would cost twice the nodes, and nobody would know it works until it's needed.
 
@@ -185,7 +187,7 @@ Kite, a price-comparison company, is a partner. It may send {{kite_limit}}. Its 
 
 {{figure: kite-count}}
 
-A **rate limit** is the most requests a client may send in a set time. A client here is a partner such as Kite, or a signed-in person such as Meera.
+A **rate limit** is the most requests a client may send in a set time. A client here is a partner such as Kite, or a signed-in person such as Meera. A request with no token is counted by the address it comes from, with a looser limit, since many people can share one address.
 
 | Option | Verdict |
 |---|---|
@@ -197,7 +199,7 @@ Each node counts Kite's requests in its own memory. Once every second, it swaps 
 
 {{figure: swap-counts}}
 
-{{fig:swap-counts}} shows one second. Both nodes last heard 5,900. Node one lets 40 more through, and node two lets 30.
+{{fig:swap-counts}} shows one second. Both nodes last heard that Kite had sent 5,900 this minute. The count starts again each minute. Node one lets 40 more through, and node two lets 30.
 
 Node one swaps first and hears 5,940. Node two swaps next and hears 5,970. Node one learns of the other 30 at its next swap.
 
@@ -215,7 +217,7 @@ This is the problem from the start. The catalog hangs at peak. Every call to it 
 
 > Know first: the requests open at once are how many arrive each second, times how long each one stays.
 
-Look at one node. The catalog's share is {{catalog_node}}. A healthy service answers in {{answer_ms}}, so only {{catalog_open}} for the catalog at any moment.
+On one node, the catalog's share is {{catalog_node}}. A healthy service answers in {{answer_ms}} on average, so only {{catalog_open}} for the catalog at any moment.
 
 When it hangs, each stays a hundred times as long. The node would need to hold {{open_hung}}, and it can hold {{node_open}}. It's full in {{fill_s}}. Then it has no place left for any request, and Meera's is turned away.
 
@@ -231,11 +233,9 @@ The catalog's cap is {{catalog_cap}} on each node. When it hangs, its places fil
 
 {{figure: open-requests@capped}}
 
-Where does the cap come from? Take what the service has open at peak with a zone down, and double it. A quiet service gets at least {{cap_floor}}. The cap belongs to the service, not to a route, so a service with ten routes still has one cap.
+Where does the cap come from? Take what the service has open at peak with a zone down, and double it. For the catalog, that's {{catalog_down_open}} on each node left, doubled. A quiet service gets at least {{cap_floor}}. The cap belongs to the service, not to a route, so a service with ten routes still has one cap.
 
-Set every service's cap this way, and they add up to at most {{caps_total}} on a node. So even if every service hangs at once, the node has room.
-
-There were other ways out.
+Set every service's cap this way, and they add up to about {{caps_total}} on a node. So even if every service hangs at once, the node has room.
 
 | Option | Verdict |
 |---|---|
@@ -247,13 +247,13 @@ The cost: a cap set too low refuses honest requests, so it must rise as traffic 
 
 ## Step 9: Stop calling a service that keeps failing {#breaker}
 
-The cap protects everyone else. But the catalog can fail another way: its database goes down, and every copy answers with an error in {{error_ms}}.
+The catalog can fail another way: its database goes down, and every copy answers with an error in {{error_ms}}.
 
 Nothing waits, so the cap never fills. Every node keeps sending {{catalog_node}}, all failing, while the catalog tries to start again.
 
 > Think first: The catalog now fails every call in {{error_ms}}, so its cap never fills. Should we keep calling it?
 
-No. Give it a rest, then try a few calls. This is a **circuit breaker**, named after the switch that cuts the power when something is wrong.
+No. Let it rest, then try a few calls. This is a **circuit breaker**, named after the switch that cuts the power when something is wrong.
 
 {{figure: breaker-states}}
 
@@ -267,15 +267,15 @@ For ten seconds, it refuses at once with a 503. Then it lets five trial calls th
 
 At 20:00:00, every answer turns into an error. By 20:00:05, half of the last ten seconds has failed, so the node stops.
 
-At 20:00:15 it tries five calls, and one fails. At 20:00:25, five more all work. It lets a tenth of the calls through, then more, and is back at the full rate half a minute later.
+At 20:00:15 it tries five calls, and one fails. At 20:00:25, five more all work. It lets a tenth of the calls through, then more, and is back at the full rate 25 seconds later.
 
-The breaker also helps when the catalog hangs. The calls the cap lets in each wait {{catalog_timeout}} for nothing, and the breaker ends that.
+The breaker also helps when the catalog hangs. It ends the calls that each wait {{catalog_timeout}} for nothing.
 
 Only the service's own failures count. If the refusals at the cap counted too, a service that was only busy would be cut off completely.
 
 The cost: while it's stopped, calls that would have worked are refused too. Nodes don't tell each other, so each finds out on its own. Each stretches its ten seconds by a small random amount, so they don't all come back together.
 
-The breaker also needs enough calls to judge by. A service with fewer than twenty calls in ten seconds on a node never trips it, and has only its cap.
+A service with fewer than twenty calls in ten seconds on a node never trips it, and has only its cap.
 
 ## Step 10: Let teams publish routes without a release {#publish}
 
@@ -285,13 +285,15 @@ Teams make {{publishes_day}} a day, and a careful release takes {{release_min}}.
 
 > Think first: Teams make {{publishes_day}} a day, and a gateway release takes {{release_min}}. How does the search team get a route live tonight?
 
-Make routes data, not part of the program. A team sends its change to a route publisher, which checks it:
+Make routes data, not part of the program. All the routes, timeouts and caps together are the route table. A team sends its change to a route publisher, which checks it:
 
 - the team owns that part of the path;
 - no other route has the same shape;
 - the service exists, and the timeout is one we allow.
 
-A service's cap is in the same table, as an entry of its own. Only the team that owns the service can change it.
+The orders team owns everything under /v1/orders. So it first hands /v1/orders/search over to the search team, once.
+
+A service's cap is an entry of its own in the table. Only the team that owns the service can change it.
 
 | Option | Verdict |
 |---|---|
@@ -327,11 +329,13 @@ Say version 41 is live, and 42 has the typo. The publisher compares each changed
 
 {{figure: bad-version}}
 
-{{fig:bad-version}} shows the difference within seconds. The publisher sends the two nodes back to 41, which is still in their memory. Then it builds 43 from 41, with the other teams' changes and without this one.
+In {{fig:bad-version}}, nearly every search on the two nodes fails. A few dozen are enough to tell, so the publisher ends the trial at once. It sends the two nodes back to 41, still in their memory. So only about {{canary_share}} of searches failed, for half a minute.
+
+Then it builds 43 from 41, with the other teams' changes and without this one.
 
 A new route has nothing to compare with. It must pass a fixed bar instead: fewer than one request in a hundred may fail.
 
-How long does a trial take? Each changed route needs {{canary_min}} on those nodes, and a trial lasts {{trial_min}}. A route with less than {{quiet_rps}} across all nodes won't get that many. So its team supplies test requests, and the publisher sends those to make up the rest.
+How long does a trial take when nothing looks wrong? Each changed route needs {{canary_min}} on those nodes, and the trial runs its full {{trial_min}}. A route with less than {{quiet_rps}} across all nodes won't get that many. So its team supplies test requests, and the publisher sends those to make up the rest.
 
 Changes that arrive during a trial wait, and go together into the next one. In working hours that's about {{batch}} at a time. So a change is live everywhere in about ten minutes, or fifteen if another change beside it fails.
 
@@ -340,8 +344,6 @@ That wait is the cost, and a trial can still miss things. With {{canary_min}}, a
 So going back one version is one command, with no trial, and every node does it in seconds. That undoes every change in the version, so the publisher then sends the good ones out again.
 
 ## The final design {#final}
-
-Here's the whole system.
 
 {{figure: map}}
 
@@ -362,14 +364,14 @@ Does all that fit in {{budget_ms}}? {{fig:budget}} takes a request slow enough t
 
 {{figure: budget}}
 
-The biggest part is waiting for a free processor on a busy node. All of it together is {{own_ms}}, because nothing on the way asks another machine. Connections to the services stay open, so setting one up adds nothing.
+The biggest part is waiting for a free processor. All of it together is {{own_ms}}, because nothing on the way asks another machine. Connections to the services stay open, so setting one up adds nothing.
 
 The second flow is a new route.
 
 {{figure: flow-publish}}
 
 1. The search team sends GET /v1/orders/search, with its service and timeout, to the publisher.
-2. The publisher checks who owns the path, that no route has the same shape, and that the service exists.
+2. The publisher checks that the orders team has handed over this path, that no route has the same shape, and that the service exists.
 3. It saves the whole table as version 41.
 4. Two nodes load it, build their tree, and swap it in.
 5. The route is new, so the team's test requests join the real ones. Fewer than one in a hundred may fail.
@@ -387,13 +389,13 @@ The third is the evening from the start: the catalog hangs at peak.
 6. The catalog recovers, and the next five trials work.
 7. Calls come back, a growing share at a time.
 
-Here's what each node holds, and what it does when a source is down.
+Here's what each node holds, and what happens when a source is down.
 
 {{figure: node-memory}}
 
 ## In the interview {#interview}
 
-Spend your time where the interviewer will push: one service hangs, or one team makes a mistake. Listing gateway features is easy, and shows little. Here's one way to use 45 minutes.
+Spend your time where the interviewer will push: one service hangs, or one team makes a mistake. Here's one way to use 45 minutes.
 
 | Minutes | What to cover |
 |---|---|
@@ -403,9 +405,9 @@ Spend your time where the interviewer will push: one service hangs, or one team 
 | 12 | Steps 8 and 9: a service that hangs, and one that fails |
 | 8 | Steps 10 and 11: publishing routes, and catching a bad one |
 
-Do two sums out loud. One is how many nodes, with a zone gone. The other is how many requests are open when a service hangs.
+Do two sums out loud: how many nodes with a zone gone, and how many requests are open when a service hangs.
 
-Expect a push on one of these. Each is answered under Go deeper.
+Expect a push on one of these, all answered under Go deeper.
 
 - A payment times out. Do you send it again?
 - One copy of a service fails every call. What then?
@@ -418,8 +420,6 @@ What each level should show:
 {{levels}}
 
 ## Recap {#recap}
-
-We followed one request, and added a part each time it got stuck.
 
 1. Sixty addresses: one front door, with a list of routes.
 2. Two routes that fit: a tree, where fixed words win.
@@ -438,39 +438,41 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These go past what most interviews reach. Read them once the core makes sense.
+Read these once the core makes sense.
 
 ### When the gateway may try again {#retries}
 
-Meera buys something. Orders makes the order, but its answer is lost, and the call times out. If the gateway sends it again, she buys it twice.
+Meera buys something. Orders makes the order, but its answer is lost. If the gateway sends it again, she buys it twice.
 
 So the gateway tries again only when that's safe. A read, such as a GET, can be repeated. So can any call whose connection was refused, because nothing was sent.
 
-A POST that timed out may have been done, so the gateway doesn't repeat it. It tells the app that no answer came.
+A POST that timed out may have been done, so the gateway only tells the app that no answer came.
 
 The app may still try again. So it sends an **idempotency key** with the order: an id it makes once for each purchase. Orders saves the key and the order in one transaction. When the same key comes again, it returns the order it already made.
 
 {{figure: retry-order}}
 
-Retries can also hurt. If every failed call is sent again, a struggling service gets twice the load. So the gateway tries once more at most, on a different copy, and only while retries are under a tenth of the calls to that service.
+If every failed call is sent again, a struggling service gets twice the load. So the gateway tries once more at most, on a different copy, and only while retries are under a tenth of the calls to that service.
 
 ### One bad copy among forty {#one-bad-copy}
 
-One copy of orders has a full disk, and fails every call in {{error_ms}}. A fair way to share calls is to pick two copies at random, and use the one with fewer calls open. But the failing copy finishes so fast that it always looks free. It draws far more than its share, and all of those fail.
+One copy of orders has a full disk, and fails every call in {{error_ms}}. A fair way to share calls is to pick two copies at random, and use the one with fewer calls open. But the failing copy finishes so fast that it always looks free, and wins nearly every time it's picked.
+
+It's one of the two picked in 2 calls out of 40. So it gets up to 1 call in 20, twice its fair share, and all of those fail.
 
 {{figure: bad-copy}}
 
-So each node sets a copy aside after five failures in a row, for thirty seconds. Then the copy gets calls again. If it fails again, it's set aside for longer.
+So each node sets a copy aside after five failures in a row, for thirty seconds. If it fails again after that, it's set aside for longer.
 
-There's a bound: a node never sets aside more than a third of a service's copies. If more than that are failing, the trouble is in something they share, such as their database. Piling every call onto the few that are left would take those down too. That case is the breaker's job.
+A node never sets aside more than a third of a service's copies. If more than that are failing, the trouble is in something they share, such as their database. Piling every call onto the few left would take those down too. That's the breaker's job.
 
 ### When the shared count is down or slow {#limit-store-down}
 
-Nodes swap counts with a shared store every second. No request waits for it, so for a second or two, nobody notices that it's down.
+No request waits for the shared store, so for a second or two, nobody notices that it's down.
 
 After three missed swaps, a node stops trusting its old total. It allows each client an equal share of the limit: for Kite, {{limit_split}} a minute. Kite's connections aren't even, so it's refused early on some nodes.
 
-We accept that for a short time. The other choices are to let everyone send without a limit, or to turn everyone away.
+Having no limit, or turning everyone away, is worse.
 
 {{figure: store-down}}
 
@@ -478,35 +480,37 @@ A swap may be sent twice, if the answer was lost. So each swap carries the node'
 
 The count is for a minute, and a client could send its full limit at the end of one minute and again at the start of the next. To soften that, take the last minute's count, scaled by how much of it still falls inside the last 60 seconds, and add it to this minute's.
 
-A flood of requests with bad tokens has no client to count. Those are counted by the address they come from, before the token is checked. The load balancers refuse the biggest floods first.
+Requests with bad tokens are counted by address too, before the token is checked. The load balancers refuse the biggest floods first.
 
 ### Cutting off a stolen token, and changing keys {#cut-off}
 
-A signed token is good for {{token_life}}. If one is stolen, that's a long time.
+A stolen token is good for up to {{token_life}}. So the identity service can cancel a token by its id. It sends a short list of cancelled ids to every node, and each node looks there after checking the signature. An id leaves the list when its token would have ended, so the list stays short. A token is cut off within seconds.
 
-So the identity service can cancel a token by its id. It sends a short list of cancelled ids to every node, and each node looks there after checking the signature. An id leaves the list when its token would have ended, so the list stays short. A token is cut off within seconds.
-
-The signing key changes too, every few months, or at once if it leaks. The next key is listed an hour before it signs anything, so every node has it in time. The old key stays on the list until the last token it signed has ended. {{fig:key-change}} shows both.
+The signing key changes too, every few months. {{fig:key-change}} shows a planned change. The next key is listed an hour before it signs anything, so every node has it in time. The old key stays on the list until the last token it signed has ended.
 
 {{figure: key-change}}
 
-A token may name a key the node doesn't have. Then the node fetches the list again, but at most once every ten seconds. Otherwise a flood of made-up tokens would become a flood on the identity service.
+A leaked key can't wait. Whoever has it can make a token for anyone, with an id we never issued, so the cancelled list can't stop them. The identity service signs with the next key now, and tells every node to drop the old one, within seconds.
+
+Every token the old key signed stops working. So every app must get a new one, each after a short random wait, or they would flood the identity service.
+
+A token may name a key the node doesn't have. Then the node fetches the list again, but at most once every ten seconds. Otherwise made-up tokens could flood the identity service.
 
 ### Releasing the gateway itself {#own-release}
 
-Routes change without a release. The program still changes, about once a week. A new build goes to one node, then the rest of its zone, then the other zones, with time to compare errors at each stop.
+The program itself still changes, about once a week. A new build goes to one node, then the rest of its zone, then the other zones, with time to compare errors at each stop.
 
 {{figure: own-release}}
 
 A node that's about to stop tells the load balancers first, and takes no new requests. It finishes the ones it has, which takes seconds, and then stops. Live connections are asked to connect again elsewhere.
 
-Never release while a zone is down. The spare room that lets nodes restart is already in use.
+Never release while a zone is down: the spare room is already in use.
 
-One failure gets past this: an odd request that crashes the program. The client tries again, and takes down the next node, then the next. So the app waits longer after each failed try, and gives up after three. Each node writes down a request's path before working on it, so a restarted node can refuse the path it died on.
+One failure gets past this: an odd request that crashes the program. The client tries again, and takes down the next node, then the next. So the app waits longer after each failed try, and gives up after three. And a node notes the few requests its processors are working on right now, one each. When it restarts after a crash, it refuses those for a while.
 
 ### Everything beside the gateway is down {#side-systems-down}
 
-Suppose the publisher, the identity service and the registry all stop for an hour. Requests keep flowing. Each node goes on with the last table, keys and lists it has.
+Suppose the publisher, the identity service and the registry all stop for an hour. Each node goes on with the last table, keys and lists it has.
 
 The first thing to go wrong is sign-in. New people can't sign in, and tokens end after {{token_life}}. So within that time, everyone who is signed in gets a 401, one after another. Public pages still work.
 
@@ -514,24 +518,24 @@ The next is the list of copies. Services keep deploying, and their new copies ar
 
 A registry can also come back half empty, and say that most copies are gone. So a node ignores an update that removes more than half of a service's copies at once. It keeps its list, and raises an alarm. Losing a zone takes only a third, so a real loss still gets through.
 
-A node that restarts reads its last table and keys from its own disk. A brand-new node reads the table from the route versions, which are files copied to all three zones. It takes no requests until it has a table, the keys and a list of copies.
+A node that restarts reads its last table, keys and list of copies from its own disk. A brand-new node can read the table from the route versions, which are files copied to all three zones. But it has no keys and no list of copies, so it can't join until the identity service and the registry are back.
 
 ### Odd paths, big uploads and long connections {#odd-requests}
 
 A client sends /v1/orders/../admin. The gateway sees an orders path, and a service may read it as /v1/admin. So clean the path first: resolve the dots, decode each letter once, and refuse anything that still looks odd. Then match the cleaned path, and forward that same one.
 
-Now a request for /v1/orders/search/invoice. The tree takes the fixed word "search", and finds nothing below it. So the walk steps back one level and tries `{id}`, which has an invoice route. An order called "search" doesn't exist, and billing says so.
+For /v1/orders/search/invoice, the tree takes the fixed word "search", and finds nothing below it. So the walk steps back one level and tries `{id}`, which has an invoice route.
 
-A photo uploaded on a slow phone could hold one of a service's places for a minute. So the gateway takes in the start of a request before it takes a place, and each route sets a size limit. Very big files go straight to file storage, with a signed link from the service.
+A photo uploaded on a slow phone could hold one of a service's places for a minute. So the gateway takes in the whole request before it takes a place, up to the route's size limit. Anything bigger goes straight to file storage, with a signed link from the service.
 
 Live connections, such as order tracking, stay open for hours. They get a cap of their own, or they would use up the places for normal requests.
 
 ### Other ways, and what comes next {#other-ways}
 
-A service for one screen. The home screen needs orders, offers and search. Rather than teach the gateway to combine them, a team runs a service that does, behind the gateway like any other. This is often called a backend for frontend.
+A service for one screen. The home screen needs orders, offers and search. A team runs a service that combines them, behind the gateway like any other. It's called a backend for frontend.
 
-More than one gateway. Each kind of client, or each large group of teams, can have its own nodes with the same program. A bad version then hurts fewer people. It costs more nodes, since each fleet needs its own spare room.
+More than one gateway. Each kind of client can have its own nodes with the same program. A bad version then hurts fewer people, but each fleet needs its own spare room.
 
-Storing public answers. The gateway could keep catalog pages for a few seconds, and serve them again. That takes load off the catalog, and it could show slightly old pages while the catalog hangs. Never store an answer that depends on who is asking.
+Storing public answers. The gateway could keep catalog pages for a few seconds, and serve them again. That helps while the catalog hangs. Never store an answer that depends on who is asking.
 
-A second region. Everything here survives losing a data center, not losing the region. A second region runs its own gateway with the same route versions. Limits are then counted in each region, and the hard part is the services' data, not the gateway.
+A second region. It runs its own gateway with the same route versions, and counts limits on its own. The hard part is the services' data, not the gateway.
