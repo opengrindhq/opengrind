@@ -312,6 +312,7 @@ public sealed partial class HomeQuestionRow : PlainButton
         stack.Children.Add(rule);
         Content = stack;
         Click += (_, _) => app.OpenQuestion(row.Id);
+        if (QuestionContextMenu.Make(app, row.Id, () => app.OpenQuestion(row.Id), beforeSession: () => app.OpenQuestion(row.Id)) is { } menu) ContextFlyout = menu;
         Hover.Track(this, (hovering, _) =>
         {
             face.Background = hovering ? Palette.Raised : null;

@@ -249,7 +249,7 @@ struct OpenListScreenTests {
         app.setMark(.solved, on: ids[1])
         app.open(.list(list), in: .lists)
         app.setMemo("hideDone", "1")
-        #expect(try shape(app, list).shown == [ids[0]] + ids[2...])
+        #expect(try shape(app, list).shown == ids[2...].reversed() + [ids[0]], "the last one added is first")
         let copy = try #require(app.duplicateList(list, named: "Flat SQL copy"))
         #expect(try shape(app, copy).numbers == shape(app, list).numbers)
     }
@@ -262,8 +262,8 @@ struct OpenListScreenTests {
         let list = app.createList(named: "Flat SQL")
         for id in ids { app.addToMyList(list, question: id) }
         let mine = try #require(app.progress.myLists.first { $0.id == list })
-        #expect(mine.groups == nil && mine.items?.map(\.id) == ids, "questions of one kind make a run")
-        let viaSheet = try olderFlatList(app, named: "Same run", ids)
+        #expect(mine.groups == nil && mine.items?.map(\.id) == ids.reversed(), "questions of one kind make a run, the last one added first")
+        let viaSheet = try olderFlatList(app, named: "Same run", ids.reversed())
         app.addToMyList(list, question: code[0])
         let coding = app.createList(named: "One question")
         app.addToMyList(coding, question: code[0])
@@ -279,8 +279,8 @@ struct OpenListScreenTests {
         _ = temp
         let list = app.createList(named: "January interviews")
         let finder = QuestionFinder()
-        finder.read(app, list: list, count: 5)
-        #expect(finder.isLately && finder.rows.count == 5)
+        finder.read(app, list: list, round: nil, count: 5)
+        #expect(finder.heading == "Asked lately" && finder.rows.count == 5)
         let first = try #require(finder.rows.first).id
         app.addToMyList(list, question: first)
         app.addToMyList(list, question: first)
@@ -288,18 +288,45 @@ struct OpenListScreenTests {
         #expect(finder.rows.first?.id == first, "adding reads nothing again, so its row is there to say Added")
 
         let later = QuestionFinder()
-        later.read(app, list: list, count: 5)
+        later.read(app, list: list, round: nil, count: 5)
         #expect(later.rows.count == 5 && !later.rows.contains { $0.id == first })
         let round = try #require(app.round(of: first))
         #expect(later.rows.allSatisfy { app.round(of: $0.id) == round }, "more of what the list is about")
 
+        // On a tab, the tab's own, whether or not anyone has said when they were asked.
+        for tab in ["low-level-design", "ml-design", "behavioural"] {
+            later.read(app, list: list, round: tab, count: 5)
+            #expect(later.rows.count == 5 && later.rows.allSatisfy { app.round(of: $0.id) == tab }, "\(tab)")
+        }
+        #expect(later.heading == "More in behavioural")
+
         finder.text = "  two sum "
-        finder.read(app, list: list, count: 5)
-        #expect(!finder.isLately && finder.rows.count <= 5)
+        finder.read(app, list: list, round: nil, count: 5)
+        #expect(finder.heading == nil && finder.rows.count <= 5)
         #expect(finder.rows.first?.title.localizedCaseInsensitiveContains("two sum") == true)
         finder.text = "zzzz no such words"
-        finder.read(app, list: list, count: 5)
-        #expect(finder.rows.isEmpty && !finder.isLately)
+        finder.read(app, list: list, round: nil, count: 5)
+        #expect(finder.rows.isEmpty && finder.heading == nil)
+    }
+
+    @Test("A question added to a goal made from a company's role is the first row of its tab, with the count saying so")
+    func addedToACompanyGoalIsSeen() async throws {
+        let (app, temp) = try await app()
+        _ = temp
+        let draft = try #require(app.companyListDraft(company: "google", family: "swe", band: "senior", makeGoal: true))
+        let list = app.createList(from: draft, named: "", makeGoal: true, date: nil)
+        app.open(.list(list), in: .lists)
+        for round in ["coding", "system-design", "low-level-design", "behavioural"] {
+            let finder = QuestionFinder()
+            finder.read(app, list: list, round: round, count: 5)
+            let pick = try #require(finder.rows.first, "\(round)").id
+            app.setMemo(ListDetailView.roundMemo, round)
+            let before = try shape(app, list)
+            app.addToMyList(list, question: pick)
+            let after = try shape(app, list)
+            #expect(after.round == round && after.shown == [pick] + before.shown.filter { $0 != pick }, "\(round)")
+            #expect(after.rounds.first { $0.round == round }?.total == before.shown.count + 1, "\(round)")
+        }
     }
 
     @Test("Each round gives a question in turn, none twice")

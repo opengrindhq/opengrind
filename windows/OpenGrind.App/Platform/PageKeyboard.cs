@@ -17,8 +17,31 @@ internal sealed partial class PageKeyboard : UserControl
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
-        LostFocus += (_, e) => { if (ReferenceEquals(e.OriginalSource, this) && IsElsewhereInTheWindow()) IsTabStop = false; };
+        LostFocus += (_, e) =>
+        {
+            if (!ReferenceEquals(e.OriginalSource, this) || !IsElsewhereInTheWindow()) return;
+            IsTabStop = false;
+            // A page opened later isn't called by this one's name.
+            AutomationProperties.SetName(this, "");
+        };
+        GotFocus += (_, e) => last = e.OriginalSource is DependencyObject on && !ReferenceEquals(on, this) ? new(on) : null;
     }
+
+    /// The control of the page that had the keyboard last, until it moves out of the page.
+    private WeakReference<DependencyObject>? last;
+
+    /// The keyboard moved to `on`, somewhere in the window. True when it went there from a control of the page that is gone, hidden or off: a row taken
+    /// out, a page left with Back. WinUI then hands it to the window's first control, a sidebar button that Space and Enter would press.
+    public bool WasLeft(DependencyObject on)
+    {
+        if (last is null || IsIn(on, this)) return false;
+        var isGone = !last.TryGetTarget(out var before) || !CanHaveIt(before);
+        last = null;
+        return isGone;
+    }
+
+    /// The page took another's place while this has the keyboard.
+    public void Rename(string name) { if (IsTabStop) AutomationProperties.SetName(this, name); }
 
     /// `name` is what is read aloud. A control of the page that has the keyboard keeps it.
     public void Take(string name)
@@ -36,10 +59,18 @@ internal sealed partial class PageKeyboard : UserControl
         XamlRoot?.Content is { } window && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), this) && HasKeyboard(window);
 
     /// Whether the keyboard is on `element` or in it.
-    private bool HasKeyboard(DependencyObject element)
+    private bool HasKeyboard(DependencyObject element) => FocusManager.GetFocusedElement(XamlRoot) is DependencyObject on && IsIn(on, element);
+
+    private bool CanHaveIt(DependencyObject control)
     {
-        for (var at = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
-            if (ReferenceEquals(at, element)) return true;
+        if (control is Control { IsEnabled: false } || !IsIn(control, this)) return false;
+        for (var at = control; at is not null; at = VisualTreeHelper.GetParent(at)) if (at is UIElement { Visibility: Visibility.Collapsed }) return false;
+        return true;
+    }
+
+    private static bool IsIn(DependencyObject? at, DependencyObject element)
+    {
+        for (; at is not null; at = VisualTreeHelper.GetParent(at)) if (ReferenceEquals(at, element)) return true;
         return false;
     }
 }
