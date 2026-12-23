@@ -16,8 +16,7 @@ qualifying AS (
 )
 SELECT q.member_id, q.suggested_member_id
 FROM qualifying q
-WHERE q.member_id < q.suggested_member_id
-  AND NOT EXISTS (
-    SELECT 1 FROM buddy_links l
-    WHERE l.member_a = q.member_id AND l.member_b = q.suggested_member_id
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM buddy_links l
+  WHERE l.member_a = q.member_id AND l.member_b = q.suggested_member_id
+);

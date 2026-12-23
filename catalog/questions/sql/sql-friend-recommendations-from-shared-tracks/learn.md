@@ -1,31 +1,35 @@
 ## Pattern
 
-Pairing rows that refer to two different people, then counting what the two have in common.
+Finding pairs of people with enough in common: join a table to itself on what must match, keep one row for each pair and shared thing, count for each pair, then leave out the pairs that are already linked.
 
 ## Key insight
 
-Two members are a match when they share at least three different tracks, and on each track both played it on the same calendar day. Count each track once per pair, and check the friendship in both orders.
+The table holds plays, but the rule counts tracks. The day decides whether two plays match, and then it has no part in the count. So match on track and day, keep one row for each pair and track, and only then count. A friendship is stored in one order, so look for it in both.
 
 ## Questions that lead there
 
-1. In the example, members 1 and 3 both played track 10 on 1 February. How many tracks do they share on matching days?
-2. Members 1 and 3 both played track 11 too, but on different days. Does that track count for the pair?
-3. A member plays one track three times on one day. How many shared tracks does that give, and how many should it give?
-4. Before you count anything, how would you list every pair of different members who played the same track on the same day?
-5. Once you have those matches, what should you count for each pair: matching rows, or the different tracks behind them? Why?
-6. Where does the friendship check go, and how would you make it work whichever order a row lists the two members?
-7. After you count and check friendships, which pairs remain, and how many rows does each pair give?
+1. What does one row of each table say, and which two members are friends? (picture: plays)
+2. Reading by hand, which tracks do members 1 and 2 share, and on which days? (picture: by-hand)
+3. Members 1 and 3 both played track 11. Why is it not shared? (picture: by-hand)
+4. Both plays of a match are in the same table. How would you put them side by side, and what must be equal? (picture: match)
+5. What would happen if you forgot that the two members must be different? (picture: match)
+6. Members 1 and 3 have three rows after the join. How many tracks is that, and where does the extra row come from? (picture: match)
+7. What should be left of those rows before you count, and what does one group hold? (picture: count)
+8. What happens to members 1 and 2 if the day is part of the group? (picture: per-day)
+9. The friendship is stored as 3 and 2. How do you find it for the pair 2 and 3? (picture: friends)
+10. Read the final rows aloud. Why does the one pair give two rows? (picture: friends)
 
 ## Traps
 
-- **Counting plays.** They count matching rows, so a track played many times looks like many shared tracks. Ask: 'Member 5 plays track 20 three times and member 6 plays it once. How many tracks do they share?' Run `repeat-plays-one-track`.
-- **Requiring one day.** They keep the day in the count, so the three tracks must fall on a single day. Ask: 'Members 11 and 12 share one track on each of three different days. What does your query return for them?' Run `spread-across-days`.
-- **Friendship in one order.** They check only the order the pair is written in. Ask: 'If the friendship row lists the larger id first, does your check still find it?' Run `reverse-friend-stored`.
-- **Repeat pairs and self pairs.** They return a pair once for each qualifying day, or pair a member with themselves. Ask: 'How many rows should members 31 and 32 give when they qualify on two days, and can a member be paired with themselves?' Run `self-and-duplicate`.
+- **Counting plays.** The matching rows are counted, so one track played many times looks like many tracks. Ask: "Member 5 plays track 20 three times and member 6 plays it once. How many tracks do they share?" Let them run `repeat-plays-one-track`.
+- **Forgetting the day.** Plays are matched on the track alone, so a track played on different days counts as shared. Ask: "What must be equal in two plays before they match?" Let them run `three-members`.
+- **Asking for one day.** The day stays in the group, so all three tracks must fall on one day. Ask: "Members 11 and 12 share one track on each of three days. What does your query return for them?" Let them run `spread-across-days`.
+- **Checking one order.** The friendship is looked for only in the order of the pair. Ask: "If the row lists the larger id first, do both of your rows find it?" Let them run `reverse-friend-stored`.
+- **Repeated pairs and self pairs.** A pair comes back once for each day, or a member is paired with themselves. Ask: "Members 31 and 32 share three tracks on two days. How many rows should they give?" Let them run `self-and-duplicate`.
 
 ## Prerequisites
 
-- Joining a table to itself with aliases.
-- Filtering groups of rows with HAVING.
-- Removing duplicate rows from a result.
-- Checking a pair stored in either order with OR.
+- Joining a table to itself under two names.
+- Removing repeated rows from a result.
+- Grouping rows, and testing a group's count.
+- Checking that no matching row exists in another table.
