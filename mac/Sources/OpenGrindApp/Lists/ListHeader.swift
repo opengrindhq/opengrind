@@ -9,13 +9,15 @@ struct ListHeaderActions: View {
     let list: ListView
     @Binding var confirmsDelete: Bool
     @State private var showsMore = false
+    @State private var asksGoal = false
+    @State private var showsGoal = false
 
     var body: some View {
         let isGoal = app.progress.goal?.list == list.id
         HStack(spacing: 8) {
             if !isGoal { pin }
             if isGoal {
-                Button { app.listSheet = .setGoal(list: list.id) } label: {
+                Button { showsGoal.toggle() } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "flag.fill").font(.ui(11))
                         Text("Your goal")
@@ -23,10 +25,14 @@ struct ListHeaderActions: View {
                     }
                 }
                 .buttonStyle(.opengrind(.tinted, .page))
+                .cardPopover(isPresented: $showsGoal, edge: .trailing) {
+                    if let goal = app.progress.goal { YourGoalCard(app: app, goal: goal) { showsGoal = false } }
+                }
             } else if app.canBeGoal(list) {
-                Button("Make this my goal") { app.listSheet = .setGoal(list: list.id) }
-                    .buttonStyle(.opengrind(.secondary, .page))
+                Button("Make this my goal") { asksGoal.toggle() }
+                    .buttonStyle(.opengrind(asksGoal ? .open : .secondary, .page))
                     .disabled(app.progressIsReadOnly)
+                    .cardPopover(isPresented: $asksGoal, edge: .trailing) { MakeGoalCard(app: app, list: list) { asksGoal = false } }
             }
             more
         }
