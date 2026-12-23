@@ -110,4 +110,4 @@ ORDER BY seat_no;
 
 The taken seats must go before the window functions run. If they stayed, `LAG` could read a taken seat, and a jump of one would no longer mean a free neighbour.
 
-It beats the lookups when `seat_no` has no index. It then needs one sort, where each lookup would read the whole table. With the primary key we have here, both are quick, and the first query is easier to read.
+It beats the lookups when `seat_no` has no index. It then needs one sort, where each lookup could read the whole table. With the primary key we have here, both are quick, and the first query is easier to read.
