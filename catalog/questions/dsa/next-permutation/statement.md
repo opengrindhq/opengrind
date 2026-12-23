@@ -1,10 +1,14 @@
-Take a list of integers, `nums`, and rearrange its values into the next arrangement.
+You are given a list of integers, `nums`. Rearrange its values into the next arrangement.
 
-The next arrangement is the smallest arrangement that is larger than the current one. Compare two arrangements from left to right, the way words are ordered in a dictionary: the first place where they differ decides.
+<figure data-figure="question"></figure>
 
-If the list is already the largest arrangement, change it into the smallest one, with the values sorted from smallest to largest (equal values sit side by side).
+The next arrangement is the smallest one that is larger than the list as given. Compare two arrangements from left to right, as words are ordered in a dictionary: the first place where they differ decides.
 
-Change the list in place. Do not return a new list. Use only a fixed amount of extra memory.
+If no arrangement is larger, rearrange the values into the smallest one, which is sorted from smallest to largest.
+
+Values may repeat. Swapping two equal values does not make a new arrangement.
+
+Change `nums` in place and return nothing. Use only a fixed amount of extra memory.
 
 ## Constraints
 

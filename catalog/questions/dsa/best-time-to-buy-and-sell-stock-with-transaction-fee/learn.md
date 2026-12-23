@@ -1,25 +1,31 @@
 ## Pattern
 
-Track the state you are in, not the trades you have made. On each day you either hold a share or you do not, and the best total for each state is all you need to carry forward.
+Dynamic programming over a state machine: follow the state you are in each evening, not the trades you have made.
 
 ## Key insight
 
-For each day there are two best totals: the most cash with no share, and the best value with a share held. Buying moves cash into the held state. Selling moves the held state back to cash, and that is where the fee is paid. Since only the best total for each state matters, two numbers are enough, and the answer is the cash total at the end.
+Two plans that end a day in the same state have the same choices left, so only the richer one matters. There are two states, no share and one share, so two totals are enough. The fee is paid in one place, the sale.
 
 ## Questions that lead there
 
-1. How many trades can be open at once? What does that let you say about each day?
-2. If you hold a share today, what could you have done yesterday?
-3. When you sell, what do you pay, and at which step of your calculation?
-4. If you keep only the best total for each state, what do you lose by throwing away the others?
-5. At the last day, which of the two totals is the answer, and why not the other?
+1. Show `question`. With no fee at all, how would you make the most money?
+2. Does taking every rise still work with a fee? Show `every-rise`, then step through it.
+3. The price dips by 1 and the fee is 2. Is it better to hold, or to sell and buy back?
+4. It is the evening, and two plans both have no share. One has 4 and the other has 2. Can the second ever catch up?
+5. How many different states can a plan be in each evening?
+6. You have no share tonight. What are the two ways that could have happened today? And if you have one share?
+7. In which of those moves is the fee paid? Show `fill`, then step through it.
+8. On day 1 the table sells. How can day 3 still use the first share?
+9. On the last day, which total is the answer, and why not the other?
+10. Which old boxes does a new day read? Show `totals`, then step through it.
 
 ## Traps
 
-- **Paying the fee twice.** Charging the fee on buy and on sell takes too much from every trade. Let them run `single-trade-trap`.
-- **Counting every rise separately.** Two rises in a row can be one trade, and one fee is saved by merging them. Let them run `merged-rises-trap`.
+- **Taking every rise.** Two rises in a row, or with a small dip between, can be one trade with one fee. Let them run `merged-rises-trap`.
+- **Paying the fee twice.** Charging it at the buy and at the sale takes too much from every trade. Let them run `single-trade-trap`.
+- **Starting holding at zero.** That makes the first share free. Let them run `example-1`, where the answer is 0.
 
 ## Prerequisites
 
-- Running totals over a sequence.
-- Choosing the best of two options at each step.
+- Running totals over a list.
+- Choosing the better of two options at each step.

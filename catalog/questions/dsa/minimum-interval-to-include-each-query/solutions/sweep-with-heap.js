@@ -40,18 +40,23 @@ function minInterval(intervals, queries) {
     const byStart = intervals.map((iv) => iv.slice()).sort((a, b) => a[0] - b[0]);
     const order = queries.map((_, i) => i).sort((a, b) => queries[a] - queries[b]);
     // [size, right] of the intervals that have started by the current query, smallest size on top.
-    const open = makeHeap((a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]));
+    const openHeap = makeHeap((a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]));
     const answers = new Array(queries.length).fill(-1);
     let p = 0;
     for (const i of order) {
         const q = queries[i];
         while (p < byStart.length && byStart[p][0] <= q) {
             const [left, right] = byStart[p];
-            open.push([right - left + 1, right]);
+            const size = right - left + 1;
+            openHeap.push([size, right]);
             p++;
         }
-        while (open.size() > 0 && open.top()[1] < q) open.pop();
-        if (open.size() > 0) answers[i] = open.top()[0];
+        // An interval that ended before q cannot contain any later query, so drop it.
+        while (openHeap.size() > 0 && openHeap.top()[1] < q) openHeap.pop();
+        if (openHeap.size() > 0) {
+            const smallest = openHeap.top()[0];
+            answers[i] = smallest;
+        }
     }
     return answers;
 }
