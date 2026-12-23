@@ -1,10 +1,12 @@
-A cook prepares a meal consisting of some selection of dishes chosen from a menu. Each dish has an integer rating `satisfaction[i]`.
+A cook has a menu of dishes. Dish `i` has a rating `satisfaction[i]`, an integer that can be negative.
 
-Preparing each chosen dish takes 1 unit of time. If `k` dishes are prepared, they are served one by one at times `1, 2, ..., k`. The value contributed by a dish served at time `t` equals `t * satisfaction[i]`. The meal's total score is the sum of these contributions across all prepared dishes.
+The cook chooses which dishes to serve and in what order. Any dish can be skipped, even all of them. The chosen dishes are served one at a time, at times `1, 2, 3, ...`
 
-Dishes may be cooked in any order, and any number of dishes may be skipped entirely.
+A dish served at time `t` scores `t * satisfaction[i]`. The total score is the sum over the dishes served, or `0` if none are.
 
-Return the maximum possible total score.
+<figure data-figure="question"></figure>
+
+Return the highest total score possible.
 
 ## Constraints
 
