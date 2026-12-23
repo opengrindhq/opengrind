@@ -1,11 +1,12 @@
-A pizzeria keeps one row for each topping it sells. Each row of `pizza_toppings` has a `topping_name`, which is never repeated, and a `cost`, the price of that topping on one pizza. Neither column is ever NULL. The table may hold fewer than three toppings, or none.
+A pizzeria keeps one row in `pizza_toppings` for each topping it sells. `topping_name` is never repeated. `cost` is the price of that topping on one pizza, with at most two decimal places. No column is ever NULL.
 
-List every set of exactly three different toppings. A set is an unordered choice, so the same three toppings must appear only once, however they could be arranged. No topping may appear twice in one set.
+Return every set of exactly three different toppings, with its total cost. The order of the toppings doesn't make a new set, so each set appears once.
 
-For each set, build `combination`: the three names in alphabetical order (plain text order, so capital letters come before lower-case ones), joined with a comma and a space, such as `Basil, Corn, Olive`. Build `total_cost`: the sum of the three costs, written as text with exactly two decimal places, such as `2.80`.
+- `combination` is the three names joined with a comma and a space, such as `Basil, Corn, Olive`. The names go from A to Z in plain text order, where every capital letter comes before every small one.
+- `total_cost` is the sum of the three costs, as text with exactly two decimal places, such as `2.80`.
 
-If the table holds fewer than three toppings, nothing is returned.
+If the table has fewer than three toppings, return no rows.
 
 ## Output
 
-Two columns: `combination` and `total_cost`. One row for each set. Rows are sorted by the numeric total, highest first. Costs have at most two decimal places. Totals are compared at the cent, so two sets whose totals print the same count as tied. Where two sets have the same total, those rows are sorted by `combination` from A to Z. Each combination appears once.
+Two columns, in this order: `combination` and `total_cost`. Order the rows by the total as a number, highest first. Sets whose totals are equal to the cent are tied, and tied sets are ordered by `combination` from A to Z, in the same plain text order.

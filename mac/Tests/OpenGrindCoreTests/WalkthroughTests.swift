@@ -567,8 +567,8 @@ extension Fixtures {
         h.talker.enqueue("[STEP 2]", "[STEP 2] A read goes to the cache first.")
         await h.engine.candidateTyped("And the reads?")
         try await h.advance(by: 3)
+        try await eventually("asked again") { h.talker.requests.contains { stateText($0).contains("Your last reply was only a step tag") } }
         #expect(await lesson(h)?.waitingForGoOn == false)
-        #expect(h.talker.requests.contains { stateText($0).contains("Your last reply was only a step tag") })
         #expect(try await h.spokenLine(3).contains("A reed goes to the cache"))
     }
 

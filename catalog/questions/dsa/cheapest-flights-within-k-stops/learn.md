@@ -1,30 +1,33 @@
 ## Pattern
 
-Find the cheapest path, where the number of edges is limited, by improving costs one edge at a time.
+Cheapest path with a limit on the number of edges: improve the costs one edge at a time (Bellman-Ford, stopped after `k + 1` rounds).
 
 ## Key insight
 
-The stop limit counts flights. After j flights, each city has a best cost, and adding one more flight only needs the costs from the step before. Copying the costs at the start of each round keeps every round to exactly one more flight.
+At most k stops means at most k plus one flights. The cheapest costs within one more flight can be worked out from the costs before it alone. So each round reads a copy, and adds exactly one flight.
 
 ## Questions that lead there
 
-1. Which trips are allowed? Count the flights in a trip with two stops.
-2. How many routes are there if you try them all, and how fast does that grow?
-3. After one flight, which cities can you reach, and at what cost?
-4. If you add one more flight to every trip you know, what do the costs look like?
-5. If you update a cost in the middle of a round, can a later flight in the same round use it?
-6. How many rounds do you need for k stops?
+1. Show `question`. Which trip is the cheapest of all, and how many stops does it make?
+2. How many flights does a trip with two stops take?
+3. How would you find the answer with no cleverness? Show `every-route`, then step through it.
+4. Two routes reach city 3. Why is the cheaper one no use here?
+5. If two routes reach the same city with the same number of flights, do you need to keep both?
+6. Suppose you know the cheapest cost to every city within one flight. How do you get the costs within two? Show `rounds`, then step until row 2 fills.
+7. In the last row, city 3 drops to 150. Can the flight to city 4 start from that 150? Step once more.
+8. What would happen if each round changed the costs with no copy? Show `no-copy`, then step through it.
+9. How many rounds do you need for k stops?
 
 ## Traps
 
-- **Ignoring the stop limit.** The cheapest trip may take too many stops. Let them run `trap-stop-limit`.
-- **Updating costs in place.** A round then chains several flights. Let them run `trap-same-round-chain`.
-- **Counting stops as flights.** A trip with k stops has k plus one flights. Let them run `trap-one-stop-off`.
-- **Keeping one cheapest cost per city, without the flights used.** The cheap way to a city may have no stops left. Let them run `pricey-short-way`.
-- **Searching every route.** It is correct but far too slow on a dense network. Let them run `large-dense`.
+- **Ignoring the stop limit.** The cheapest trip may make too many stops. Let them run `trap-stop-limit`.
+- **Changing the costs with no copy.** One round then chains several flights. Let them run `trap-same-round-chain`.
+- **Counting stops as flights.** A trip with k stops takes k plus one flights. Let them run `trap-one-stop-off`.
+- **Keeping one cheapest cost for each city, whatever flights it used.** The cheap way to a city may have no flights left. Let them run `pricey-short-way`.
+- **Following every route.** It is correct but far too slow when there are many flights. Let them run `large-dense`.
 
 ## Prerequisites
 
-- Graphs as lists of edges, with a price on each one.
-- Shortest-path ideas: a cost to each city, improved when a cheaper way is found.
-- Why an unreachable city needs a value larger than any real cost.
+- A graph as a list of edges, each with a price.
+- Keeping a cost for each city, and lowering it when a cheaper way is found.
+- Why a city with no known trip needs a value larger than any real cost.
