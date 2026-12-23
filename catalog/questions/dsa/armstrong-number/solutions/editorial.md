@@ -1,11 +1,37 @@
 ## Count the digits, then add each digit's power
 
-The exponent isn't fixed. It's the number of digits in the number. So first turn the number into its digits and count them to get `k`.
+The rule is short, but one part of it moves: the exponent. 370 has three digits, so each is raised to the power 3. 1634 has four, so each is raised to the power 4. The number itself decides.
 
-Then raise each digit to the power `k` and add the results. If the total equals the number, the answer is true. Otherwise it's false.
+So count first. We can't work out the power of even the first digit until we know how many digits there are. Turning the number into text gives us both: its length is the count `k`, and its characters are the digits.
 
-The number has at most 10 digits, so the work is a handful of multiplications. In terms of the digit count `d`, that's O(d^2) time and O(d) space, which is effectively constant for this limit.
+Raising a digit to the power `k` means multiplying `k` copies of it. The picture below does this for 1634. Watch the shape of the grid: a row for each digit, and as many copies in each row as there are rows. Each row's product goes into the total.
 
-Take 370 as the walk-through. It has 3 digits, so `k` is 3. The digits are 3, 7 and 0. Their cubes are 27, 343 and 0. The total is 27 + 343 + 0 = 370, which is the number itself, so the answer is true.
+<figure data-figure="four-digits"></figure>
 
-Two details trip people up. A single digit is raised to the power 1, so every number from 1 to 9 is an Armstrong number. And the total can pass the 32-bit limit for large inputs. For example, 999999999 has nine digits, and nine digits raised to the ninth power add up to more than 3 billion. Keep the total in a 64-bit integer.
+The powers are 1, 1296, 81 and 256, and they add up to 1634. The total equals the number, so the answer is true.
+
+A shorter number gets a smaller exponent. The second example, 58, has two digits, so they are squared. The total is 89, not 58, and the answer is false.
+
+<figure data-figure="two-digits"></figure>
+
+### Why it's correct
+
+The code does what the definition says. Every digit is added once for each place it appears in, with the same exponent. Then one comparison decides. We compare only at the end, when every digit is in.
+
+A single digit is raised to the power 1, which leaves it unchanged. So every number from 1 to 9 is an Armstrong number.
+
+### The mistakes to avoid
+
+**Always cubing.** The best-known examples have three digits, so it is tempting to write 3 as the exponent. The picture below runs that code on 1634. Each digit is one copy short, and the total stops at 308.
+
+<figure data-figure="always-three"></figure>
+
+It fails on `num = 9` too: 9 cubed is 729, but the answer is true.
+
+**Losing the leading digit.** You can also split the number with arithmetic: take the remainder by 10 as the next digit, then divide by 10. That loop must run until nothing is left. If it stops while one digit remains, 1634 gives 1633. This loop also uses up `num`, so keep a copy to compare with.
+
+**Keeping the total in too small a type.** For 999999999, the total is nine times 9 to the power 9, about 3.5 billion. A signed 32-bit integer stops near 2.1 billion. Use a 64-bit total in C++ and Java.
+
+### Cost
+
+Let `d` be the number of digits. Each of the `d` digits takes at most `d` multiplications, one for each cell of the grid's copies. That is O(d²) time. The text holds `d` characters, so it is O(d) space. Here `d` is at most 10, so both are tiny.
