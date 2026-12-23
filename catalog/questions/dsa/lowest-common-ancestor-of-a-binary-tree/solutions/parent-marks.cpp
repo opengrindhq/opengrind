@@ -21,15 +21,15 @@ public:
             }
         }
         unordered_set<TreeNode*> marked;
-        TreeNode* node = p;
-        while (node != nullptr) {
-            marked.insert(node);
-            node = parent.count(node) ? parent[node] : nullptr;
+        TreeNode* ancestor = p;
+        while (ancestor != nullptr) {
+            marked.insert(ancestor);
+            ancestor = parent.count(ancestor) ? parent[ancestor] : nullptr;
         }
-        node = q;
-        while (marked.count(node) == 0) {
-            node = parent[node];
+        TreeNode* candidate = q;
+        while (marked.count(candidate) == 0) {
+            candidate = parent[candidate];
         }
-        return node;
+        return candidate;
     }
 };

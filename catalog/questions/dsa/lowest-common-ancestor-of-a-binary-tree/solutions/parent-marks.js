@@ -13,12 +13,14 @@ function lowestCommonAncestor(root, p, q) {
         }
     }
     const marked = new Set();
-    for (let node = p; node; node = parent.get(node)) {
-        marked.add(node);
+    let ancestor = p;
+    while (ancestor) {
+        marked.add(ancestor);
+        ancestor = parent.get(ancestor);
     }
-    let node = q;
-    while (!marked.has(node)) {
-        node = parent.get(node);
+    let candidate = q;
+    while (!marked.has(candidate)) {
+        candidate = parent.get(candidate);
     }
-    return node;
+    return candidate;
 }

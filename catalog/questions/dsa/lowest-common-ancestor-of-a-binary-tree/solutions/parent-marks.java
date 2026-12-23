@@ -15,13 +15,15 @@ class Solution {
             }
         }
         Set<TreeNode> marked = new HashSet<>();
-        for (TreeNode node = p; node != null; node = parent.get(node)) {
-            marked.add(node);
+        TreeNode ancestor = p;
+        while (ancestor != null) {
+            marked.add(ancestor);
+            ancestor = parent.get(ancestor);
         }
-        TreeNode node = q;
-        while (!marked.contains(node)) {
-            node = parent.get(node);
+        TreeNode candidate = q;
+        while (!marked.contains(candidate)) {
+            candidate = parent.get(candidate);
         }
-        return node;
+        return candidate;
     }
 }

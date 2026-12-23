@@ -1,15 +1,41 @@
-## Mark the ancestors of p, then climb from q
+## Mark p's ancestors, then climb from q
 
-First, record every node's parent. One walk down the tree, with a stack, is enough. Each child is stored with the node above it.
+The answer is somewhere above both nodes. But a node in a binary tree links only down, to its children. From `p` or `q` there is no way up.
 
-Now climb from p to the root, and mark every node you pass, p included. Those marked nodes are exactly the ancestors of p, and p counts as its own ancestor.
+The plain way is to start at the top instead. Try every node as the answer: search beneath it for `p` and for `q`, and keep the lowest node that finds both. That is correct, but each search reads the same nodes again. On a tree that is one long chain, the searches can add up to O(n²) steps.
 
-Last, climb from q. Stop at the first node that is marked. That node is an ancestor of p, and it is the first such node on q's way up, so it is the lowest one that is also an ancestor of q. The root is always marked, so the climb always stops.
+So give every node a way up. Visit each node once, and write down who its children's parent is. The nodes still to visit wait on a stack, a list where the last one added is taken first.
 
-This takes O(n) time to walk the tree and O(n) space for the parent records and the marks. It uses a stack instead of recursion, so a tree that is a single chain of 100,000 nodes does not run out of stack.
+The picture below does this on the fourth example. Watch the blue spread: a node turns blue when its parent is written down. Only the root never does.
 
-## A walk-through
+<figure data-figure="record-parents"></figure>
 
-Take the tree 8, 4, 12, 2, 6, 10, 14, with p = 2 and q = 14. The parent records say 4's parent is 8, 2's parent is 4, 12's parent is 8, and 14's parent is 12.
+Now each node has exactly one path up to the root. The nodes on the path from `p`, with `p` itself, are all of its ancestors. The path from `q` holds all of its ancestors too. **The answer is the first node on the way up from `q` that is also on the way up from `p`.**
 
-Climbing from p marks 2, 4 and 8. Climbing from q visits 14, which is not marked, then 12, which is not marked, then 8, which is marked. The answer is 8, the root.
+To find it, climb from `p` to the root and mark every node. Then climb from `q`, starting with `q` itself, and stop at the first marked node. The picture below shows both climbs. Watch for the moment the second one meets a blue node.
+
+<figure data-figure="two-climbs"></figure>
+
+### Why it stops at the right node
+
+A marked node is `p` or above `p`. The climb from `q` only passes `q` and nodes above it. So the node where it stops has both beneath it. Every node the climb passed on the way was unmarked, so none of them is above `p`. Nothing lower can be the answer.
+
+The climb always stops, because the root is above every node and so is always marked.
+
+The case that breaks near-misses is one node above the other. The picture below runs `ancestor-trap`, where `p` is 2 and `q` is 1, just under it. It works because `p` is marked before the climb moves up.
+
+<figure data-figure="one-above"></figure>
+
+If `q` is the upper one, as in the second example, `q` is already marked. The second climb stops before it moves at all.
+
+### Cost
+
+The walk visits each of the n nodes once. Each climb goes up at most n nodes. That is O(n) time. The parent records, the stack and the marks each hold at most n nodes, so the space is O(n).
+
+### The recursive version
+
+You will often see this solved with recursion, and it is worth knowing. Each call answers for one subtree. If its root is empty, `p` or `q`, it returns that root at once. Otherwise it asks both children. If both sides return a node, `p` and `q` are on different sides, so this node is the answer. If only one side does, it passes that node up.
+
+It also takes O(n) time, with no parent records. But its calls nest as deep as the tree. A chain of 100,000 nodes, as in `large-chain`, can run out of call stack. The walk above keeps its own stack, so depth is no problem.
+
+Two mistakes are common in it. `forgets-self` checks the children before the node itself, so on `ancestor-trap` it returns 1 instead of 2. `left-first` returns whatever the left side finds without asking the right. On `left-first-trap`, it returns the left child instead of the root.
