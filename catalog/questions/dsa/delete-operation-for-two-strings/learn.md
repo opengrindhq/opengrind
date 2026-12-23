@@ -1,28 +1,33 @@
 ## Pattern
 
-Two words compared from one end, with a table of answers for every pair of positions.
+Dynamic programming over two strings: a table with a cell for every pair of tails, one from each word, filled from the ends back to the start.
 
 ## Key insight
 
-When the next letters match, keeping both costs nothing, so take them. When they differ, one must go, and the answer is one step plus the better of the two options. The answer for a pair of positions depends only on answers for pairs just further along, so it can be filled in from the end.
+When the next letters match, keep both, because that is free and never loses. When they differ, one must go, so the answer is one step plus the smaller of the two answers left. What is left depends only on the two positions, not on how we got there. So solve each pair of positions once, shortest tails first.
 
 ## Questions that lead there
 
-1. Suppose the next letters match. Is there ever a reason to delete one of them?
-2. Suppose they do not match. Which two deletions are open to you?
-3. How many different pairs of positions are there, one in each word?
-4. For one pair of positions, which other pairs does its answer depend on?
-5. In what order must you fill the pairs so each one is ready when you need it?
-6. Which single cell holds the answer at the end?
+1. Show `question`. Which letter would you delete, and why is one step enough?
+2. Read both words from the front. If the next letters match, could deleting one of them ever do better than keeping both?
+3. If they differ, which two deletions are open to you? Can you tell yet which is right?
+4. What if one word has run out and the other has letters left?
+5. Show `both-ways`, then step through it. Before each step, ask which case the box is. At the end, ask what the two orange boxes have in common.
+6. How many different pairs of positions are there for two words of 500 letters?
+7. So what should one cell of a table hold, and which cells does it read when the letters match? When they differ?
+8. In what order must the cells be filled, so each one is ready when it is needed?
+9. Show `table`, then step through it. Before each step, ask which case it is and which cell the value comes from.
+10. Which cell holds the answer, and why that one?
 
 ## Traps
 
-- **Comparing letter counts.** Ask: "Do the letters have to appear in the same order?" Let them run `anagram-trap`.
-- **Skipping ahead on a mismatch.** Ask what happens when the matching letter sits later in the second word. Let them run `greedy-trap`.
-- **Forgetting the leftover tail.** Ask what happens when one word runs out. Let them run `one-letter-longer`.
-- **Filling the table in the wrong order.** Ask which cell must be ready before another one can be computed. Let them run `abab-baba`.
+- **Comparing letter counts.** Ask: "Do the letters have to stay in the same order?" Let them run `anagram-trap`.
+- **Always deleting from the same word.** Ask what happens when the matching letter sits later in the second word. Let them run `greedy-trap`, then show the last step of the table picture.
+- **Forgetting the letters left over.** Ask what happens when one word runs out. Let them run `one-letter-longer`.
+- **Filling the table from the front.** Ask which cells must be ready before this one can be worked out. Let them run `abab-baba`.
 
 ## Prerequisites
 
-- Two-dimensional arrays.
-- Recursion, and turning a recursion into a table filled from the end.
+- Strings, and reading a letter by its position.
+- Two-dimensional arrays and two nested loops.
+- Recursion, and turning a recursion into a table.
