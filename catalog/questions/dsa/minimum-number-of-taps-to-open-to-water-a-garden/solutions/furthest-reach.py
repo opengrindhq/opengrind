@@ -3,7 +3,8 @@ def min_taps(n, ranges):
     best = [0] * (n + 1)
     for j, r in enumerate(ranges):
         start = max(0, j - r)
-        best[start] = max(best[start], min(n, j + r))
+        end = min(n, j + r)
+        best[start] = max(best[start], end)
     taps = 0
     covered = 0
     far = 0
