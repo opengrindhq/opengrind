@@ -24,7 +24,7 @@ Fix two values and only a pair is missing. In sorted order, a sum that misses sa
 - **Repeated values.** Ask how many groups a list of six 1s holds. Let them run `all-ones-trap`.
 - **Stopping at the target.** Ask whether a later negative value can bring a sum back down. Let them run `negative-target-trap`.
 - **Skipping the second value too early.** A group may use two equal values, as -1 and -1 do in `example-2`. Skip the second value only when it isn't the first one tried after the fixed first value.
-- **Overflow.** Ask what the four values in `value-limits-target` add up to, and whether 32 bits hold it.
+- **Overflow.** Ask what the four values in `value-limits-target` add up to, and whether 32 bits hold it. No test fails without the wider type, so talk it through.
 
 ## Prerequisites
 
