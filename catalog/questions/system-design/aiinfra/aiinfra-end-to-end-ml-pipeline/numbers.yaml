@@ -1,0 +1,290 @@
+# End-to-End ML Pipeline's numbers. Each one shows in the story only where a decision turns on it; the outline
+# names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says
+# how it is worked out. Clock times in the text (3:20, 4:25) follow from the step lengths here, counted from midnight.
+given:
+  - id: pipelines
+    label: Pipelines, one model each
+    value: 30
+    unit: pipelines
+  - id: reruns_per_pipeline
+    label: Reruns people start in each pipeline in a day
+    value: 3
+    unit: reruns a day
+  - id: train_share
+    label: Share of reruns that need a new training
+    value: 50
+    unit: '%'
+  - id: new_gb_day
+    label: New data in one pipeline in a day
+    value: 4
+    unit: GB
+  - id: window_days
+    label: Days a model trains on
+    value: 90
+    unit: days
+  - id: data_tokens
+    label: Tokens in those days, a token being a piece of a word
+    value: 12000000000
+    unit: tokens
+  - id: params
+    label: Parameters of the model
+    value: 200000000
+    unit: parameters
+  - id: accels
+    label: Accelerators in one training machine
+    value: 4
+    unit: accelerators
+  - id: acc_math
+    label: Sums one accelerator does a second, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: math_eff
+    label: Share of that speed a training really reaches
+    value: 40
+    unit: '%'
+  - id: pull_min
+    label: Time to copy the day in and list the files
+    value: 24
+    unit: minutes
+  - id: features_min
+    label: Time to build the features
+    value: 60
+    unit: minutes
+  - id: score_min
+    label: Time to score a model on the test messages, start to end
+    value: 18
+    unit: minutes
+  - id: taken_back_h
+    label: Hours a cheap machine runs, on average, before it is taken back
+    value: 4
+    unit: hours
+  - id: restart_min
+    label: Time to notice a lost machine, get another and load
+    value: 5
+    unit: minutes
+  - id: lost_min
+    label: Minutes after midnight when Monday's machine is lost
+    value: 200
+    unit: minutes
+  - id: due_h
+    label: When the model must be ready
+    value: 6
+    unit: hours after midnight
+  - id: state_bytes
+    label: 'Bytes saved for each parameter, its weight and two averages'
+    value: 12
+    unit: bytes
+  - id: store_write
+    label: How fast a machine writes a save to the store
+    value: 500000000
+    unit: bytes/s
+  - id: cheap_usd
+    label: What a cheap training machine costs an hour
+    value: 10
+    unit: dollars an hour
+  - id: steady_usd
+    label: What a steady training machine costs an hour
+    value: 20
+    unit: dollars an hour
+  - id: keep_days
+    label: How long a run must be repeatable
+    value: 365
+    unit: days
+  - id: cache_days
+    label: How long features and saves stay after their last use
+    value: 14
+    unit: days
+  - id: store_usd
+    label: 'What the store costs for a GB, a month'
+    value: 0.02
+    unit: dollars
+  - id: test_size
+    label: Messages in the held-out set
+    value: 200000
+    unit: test messages
+  - id: split_pct
+    label: Share of the test messages where exactly one model is right
+    value: 8
+    unit: '%'
+  - id: repeat_spread
+    label: 'Standard deviation of the score over 20 trainings of one run'
+    value: 75
+    unit: messages
+  - id: new_customer_tests
+    label: Test messages from new customers
+    value: 4000
+    unit: messages
+  - id: refund_tests
+    label: Test messages about refunds
+    value: 24000
+    unit: messages
+  - id: retrain_pass
+    label: 'Tries for each lucky pass, when a change does nothing but training is run again'
+    value: 16
+    unit: tries
+
+sums:
+  - id: train_h
+    label: Time to train the model once
+    formula: 6 * params * data_tokens / (accels * acc_math * math_eff / 100) / HOUR
+    unit: hours
+    how: 'six sums for each parameter and token, forward and backward, over the sums the machine really does a second'
+  - id: full_run_h
+    label: 'A whole run, start to end, with nothing lost'
+    formula: (pull_min + features_min + score_min) / 60 + train_h
+    unit: hours
+    how: 'copying the data, building features, training and scoring, one after another'
+  - id: runs_hit
+    label: Nightly runs that lose a machine on an average night
+    formula: round(pipelines * (1 - 2.718281828 ** (0 - full_run_h / taken_back_h)))
+    unit: runs
+    how: 'the chance that a machine lost about every four hours is lost within one run, times the pipelines'
+  - id: ckpt_bytes
+    label: Size of one save
+    formula: params * state_bytes
+    unit: bytes
+    how: 'parameters, times twelve bytes each'
+  - id: ckpt_save_s
+    label: Time to write one save
+    formula: ckpt_bytes / store_write
+    unit: seconds
+    how: 'its size, over how fast a machine writes'
+  - id: save_gap_min
+    label: Best time between two saves
+    formula: sqrt(2 * ckpt_save_s * taken_back_h * HOUR) / 60
+    unit: minutes
+    how: 'the square root of twice the time to write a save, times the time between losses'
+  - id: save_share
+    label: Share of training spent saving
+    formula: 100 * ckpt_save_s / (save_gap_min * 60)
+    unit: '%'
+    how: 'the time to write one save, over the time between two'
+  - id: train_saved_h
+    label: 'A training with its saves'
+    formula: train_h * (1 + save_share / 100)
+    unit: hours
+    aside: true
+    how: 'the training, plus the share spent saving'
+  - id: last_start_h
+    label: How long before 6:00 a training must start over
+    formula: (restart_min + score_min) / 60 + train_saved_h
+    unit: hours
+    how: 'getting a machine, a whole training with its saves, and the scoring'
+  - id: steady_train_usd
+    label: 'One training on a steady machine'
+    formula: train_h * steady_usd
+    unit: dollars
+    how: 'its hours, times the steady price'
+  - id: restart_train_usd
+    label: 'One training on cheap machines that starts over when lost, on average'
+    formula: (taken_back_h + restart_min / 60) * (2.718281828 ** (train_h / taken_back_h) - 1) * cheap_usd
+    unit: dollars
+    how: 'the average time until one machine lasts a whole training, counting the lost tries, times the cheap price'
+  - id: cheap_train_usd
+    label: 'One training on cheap machines that goes on from the last save, on average'
+    formula: (train_saved_h + train_h / taken_back_h * (save_gap_min / 2 + restart_min) / 60) * cheap_usd
+    unit: dollars
+    how: 'the training with its saves, plus half a gap and a restart for each loss, times the cheap price'
+  - id: retrain_h
+    label: A rerun that trains and scores
+    formula: train_h + score_min / 60
+    unit: hours
+    how: 'training, then scoring'
+  - id: rerun_all_h
+    label: A rerun of everything after the snapshot
+    formula: features_min / 60 + retrain_h
+    unit: hours
+    how: 'features, training and scoring'
+  - id: splits
+    label: Test messages where exactly one of the two models is right
+    formula: test_size * split_pct / 100
+    unit: messages
+    how: 'the test messages, times the share where the two disagree on being right'
+  - id: swing
+    label: 'Usual swing of the lead, if the models were equally good'
+    formula: sqrt(splits)
+    unit: messages
+    how: 'the square root of the splits, as for that many coin tosses'
+  - id: luck_bar
+    label: The lead a new model needs
+    formula: 2 * swing
+    unit: messages
+    how: 'twice the usual swing'
+  - id: repeat_gap
+    label: 'How far apart two trainings of one run land, 19 times in 20'
+    formula: 2 * sqrt(2) * repeat_spread
+    unit: messages
+    how: 'twice the usual difference of two trainings, which is the spread of one times the square root of two'
+  - id: new_customer_swing
+    label: Usual swing of the lead among new customers
+    formula: sqrt(new_customer_tests * split_pct / 100)
+    unit: messages
+    how: 'the square root of their splits'
+  - id: new_customer_bar
+    label: The bar for new customers, one group of ten
+    formula: 2.58 * new_customer_swing
+    unit: messages
+    how: 'their swing, times 2.58, which keeps false alarms over ten groups near one in twenty'
+  - id: refund_bar
+    label: The bar for messages about refunds, one group of ten
+    formula: 2.58 * sqrt(refund_tests * split_pct / 100)
+    unit: messages
+    how: 'the square root of their splits, times 2.58'
+  - id: tries_pct
+    label: 'Chance that one of twenty changes that do nothing passes'
+    formula: 100 * (1 - (1 - 1 / retrain_pass) ** 20)
+    unit: '%'
+    how: 'one, less the chance that all twenty fail, if each try were a separate draw'
+  - id: trainings_day
+    label: Trainings in a day, with reuse
+    formula: pipelines + pipelines * reruns_per_pipeline * train_share / 100
+    unit: trainings
+    how: 'one a night for each pipeline, plus the share of reruns that need one'
+  - id: month_cheap_usd
+    label: 'A month of training on cheap machines, with reuse'
+    formula: trainings_day * 30 * cheap_train_usd
+    unit: dollars
+    how: 'trainings a day, times thirty days, times the price of one'
+  - id: month_no_reuse_usd
+    label: 'The same, if every rerun trained'
+    formula: pipelines * (1 + reruns_per_pipeline) * 30 * cheap_train_usd
+    unit: dollars
+    how: 'every nightly run and every rerun, times thirty days, times the price of one'
+  - id: month_steady_usd
+    label: 'The same on steady machines, with reuse'
+    formula: trainings_day * 30 * steady_train_usd
+    unit: dollars
+    how: 'trainings a day, times thirty days, times the steady price of one'
+  - id: store_once_usd
+    label: 'A month of keeping a year of data, each day stored once'
+    formula: pipelines * new_gb_day * (keep_days + window_days) * store_usd
+    unit: dollars
+    how: 'a year of days and one window, for every pipeline, times the store''s price'
+  - id: store_copies_usd
+    label: 'The same, with a full copy for every nightly run'
+    formula: pipelines * new_gb_day * window_days * keep_days * store_usd
+    unit: dollars
+    how: 'a whole window for each of a year of nights, for every pipeline, times the store''s price'
+  - id: night_cheap_usd
+    label: 'One night''s trainings on cheap machines'
+    formula: pipelines * cheap_train_usd
+    unit: dollars
+    how: 'the pipelines, times one training on cheap machines'
+  - id: night_steady_usd
+    label: 'The worst night, every training on a steady machine'
+    formula: pipelines * steady_train_usd
+    unit: dollars
+    how: 'the pipelines, times one training on a steady machine'
+
+  # Positions on the night's axis, in hours after midnight.
+  - {id: at_features, label: Features are ready, formula: (pull_min + features_min) / 60, unit: hours after midnight, aside: true, how: copying the data and building features}
+  - {id: at_lost, label: Monday's machine is lost, formula: lost_min / 60, unit: hours after midnight, aside: true, how: 'the minute it is lost, in hours'}
+  - {id: at_again, label: The next machine is working, formula: (lost_min + restart_min) / 60, unit: hours after midnight, aside: true, how: 'the loss, plus the time to restart'}
+  - {id: at_script_end, label: The script's score after starting from the top, formula: at_again + full_run_h, unit: hours after midnight, aside: true, how: 'the restart, plus a whole run'}
+  - {id: at_retrain_end, label: 'Training ends, begun again', formula: at_again + train_h, unit: hours after midnight, aside: true, how: 'the restart, plus a whole training'}
+  - {id: at_retry_score, label: 'The score, with training begun again', formula: at_retrain_end + score_min / 60, unit: hours after midnight, aside: true, how: 'that, plus scoring'}
+  - {id: at_rest_end, label: 'Training ends, from the last save', formula: at_again + train_saved_h - floor((at_lost - at_features) * 60 / save_gap_min) * save_gap_min / 60, unit: hours after midnight, aside: true, how: 'the restart, plus what was left after the last whole gap'}
+  - {id: at_rest_score, label: 'The score, from the last save', formula: at_rest_end + score_min / 60, unit: hours after midnight, aside: true, how: 'that, plus scoring'}
+  - {id: at_move, label: When a waiting training moves to a steady machine, formula: due_h - last_start_h, unit: hours after midnight, aside: true, how: 'the deadline, less the time a fresh start needs'}
+  - {id: at_steady_work, label: The steady machine is working, formula: at_move + restart_min / 60, unit: hours after midnight, aside: true, how: 'the move, plus the time to start'}
+  - {id: at_steady_end, label: Its training ends, formula: at_steady_work + train_saved_h, unit: hours after midnight, aside: true, how: 'that, plus a training with its saves'}
