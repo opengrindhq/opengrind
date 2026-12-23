@@ -38,11 +38,11 @@ The rows are now right. Only their order is left.
 
 ### Step 4: settle the ties
 
-The highest total goes first, so we sort by `total_km DESC`. That says nothing about two people with the same total.
+The highest total goes first, so we sort by `total_km DESC`. That says nothing about two people with the same total. The task asks for the name and the total only, so `holder_id` drops out of the final rows.
 
 <figure data-figure="settle-ties"></figure>
 
-A query with no rule for ties can look right today and come back in another order tomorrow. The second sort column, `holder_name ASC`, is only used where the totals are equal.
+A query with no rule for ties can look right today and come back in another order tomorrow. The second sort column, `holder_name ASC`, is only used where the totals are equal. Two people with the same name and the same total give identical rows, so their order can't be seen.
 
 ### The whole query
 
@@ -66,7 +66,7 @@ Test four small tables by hand:
 - holders with equal totals, stored in an order that isn't by name;
 - no pass holders at all, which must return no rows.
 
-The query reads each holder and each journey once, then sorts one row for each holder. An index on `journeys(holder_id)` lets the database find a holder's journeys without reading the whole table. If the index also holds `km`, the journeys table need not be read at all.
+The query reads each holder and each journey once, then sorts one row for each holder. A total for everyone needs every journey, so no index avoids that work. An index on `journeys(holder_id, km)` still helps. Each holder's journeys sit together in it, and the table itself need not be read.
 
 A mid-level answer gets the left join, the id in the grouping and the zero. A senior answer also says how the query behaves as journeys grow. One way to help is to keep a running total for each holder, updated as journeys arrive.
 

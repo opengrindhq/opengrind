@@ -20,6 +20,7 @@ One row of the answer is one person, so the pass holders table decides who appea
 
 ## Traps
 
+- **A person left out.** A plain join gives rows only where a holder and a journey match, so someone with no journeys vanishes. Ask: "How many pass holders are there, and how many rows came back?" Let them run `no-rides`.
 - **A blank where 0 belongs.** The left join keeps every holder, but the sum has no default, so someone with no journeys shows an empty total. Ask: "What does your total show for a person who never travelled?" Let them run `no-rides`.
 - **Two people in one row.** The query groups by name, so two holders who share a name are added together. Ask: "How many people are called Priya Nair, and how many rows do you have for them?" Let them run `same-name`.
 - **Ties in no fixed order.** The query sorts by total only, so equal totals come back in any order. Ask: "Three people have the same total. What decides who comes first?" Let them run `tied-totals`.
