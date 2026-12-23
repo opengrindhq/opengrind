@@ -10,7 +10,7 @@ The hard part is that we are looking for something that isn't there, and NULL ca
 
 ### A plain join keeps the wrong pupils
 
-Two tables share a `group_id`, so a join is the first idea. A plain `JOIN` keeps a pupil only when some group has the same number.
+The two tables share a `group_id`, so a join is the first idea. A plain `JOIN` keeps a pupil only when some group has the same number.
 
 <figure data-figure="plain-join"></figure>
 
@@ -44,7 +44,7 @@ The draft group does no harm here. Its NULL is never equal to a pupil's number, 
 
 <figure data-figure="list-test"></figure>
 
-One NULL in the list is enough. A pupil in a listed group gets false, everyone else gets NULL, and nobody gets true.
+One NULL in the list is enough to stop every pupil. A pupil in a listed group gets false, everyone else gets NULL, and nobody gets true.
 
 ### Taking the NULL out is only half a fix
 
