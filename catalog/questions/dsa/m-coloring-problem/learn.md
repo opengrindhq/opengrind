@@ -22,7 +22,7 @@ A color that clashes with a painted neighbor can be skipped, along with every co
 
 - **Taking the lowest free color and never looking back.** Ask: "Vertex 4 is stuck. Did vertex 1 have to take color 0?" Let them run `crown-trap`.
 - **Storing only one end of an edge.** Ask what vertex 1 knows when the edge is written 0, then 1. Let them run `one-edge-one-color`.
-- **Assuming the graph is one piece.** Ask what happens to vertices no edge leads to. Let them run `split-two-colors`.
+- **Assuming the graph is one piece.** Ask what happens to vertices no edge leads to. Let them run `odd-ring-apart`, where the piece that fails is not vertex 0's.
 - **Assuming a ring always needs two colors.** Ask why a ring of five needs three. Let them run `odd-cycle-two`.
 
 ## Prerequisites

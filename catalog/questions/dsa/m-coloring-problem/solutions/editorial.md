@@ -20,7 +20,7 @@ The picture below runs both rules on the triangle. The table holds every colorin
 
 <figure data-figure="one-at-a-time"></figure>
 
-Three painted vertices ruled out all eight colorings, so the answer is `false`.
+Painting two vertices and finding the third stuck ruled out all eight colorings, so the answer is `false`.
 
 ### Turn back when a vertex is stuck
 
