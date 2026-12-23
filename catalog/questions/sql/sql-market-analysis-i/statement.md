@@ -1,11 +1,11 @@
-A bakery keeps a loyalty list. Each row of `customers` is one customer and the date they joined. Each row of `orders` is one order: the `customer_id` of the customer who placed it, and the date it was placed. Dates are text in the form `2019-07-09`.
+A bakery keeps a loyalty list. Each row of `customers` is one customer, with a unique `customer_id`, a `first_name`, and `joined_on`, the date they joined.
 
-Every column in both tables is always filled in. No value is missing.
+Each row of `orders` is one order. `customer_id` says who placed it, and `ordered_on` is the date it was placed. A customer can have many orders, several on the same day, or none.
 
-Return one row for every customer, including customers who have never placed an order. For each customer, give the `customer_id` as stored, the `joined_on` date exactly as stored, and `orders_in_2019`: the number of that customer's orders placed in calendar year 2019. Calendar year 2019 runs from `2019-01-01` through `2019-12-31`, and both of those days count. Orders placed in any other year do not count. A customer with no orders in 2019 gets `0`.
+Dates are text such as '2019-07-09'. No column is ever NULL.
 
-Each order counts once. The counts are whole numbers, so nothing needs rounding.
+For every customer, count the orders they placed in 2019, from '2019-01-01' to '2019-12-31', both days included. A customer with no orders in 2019 gets 0. An order whose `customer_id` is not in `customers` is ignored.
 
 ## Output
 
-Three columns, in this order: `customer_id`, `joined_on`, `orders_in_2019`. Sort the rows by `customer_id`, smallest first. No two customers share a `customer_id`, so there is only one possible order.
+Three columns: `customer_id`, `joined_on` exactly as stored, and `orders_in_2019`, the count. One row for each customer, ordered by `customer_id` ascending.
