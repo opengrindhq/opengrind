@@ -32,7 +32,7 @@ The rescan reads the same numbers again and again. A last piece of 3 is the last
 
 So only one number is new. The largest of the longer piece is the old largest or that new number. Carry the largest along, and each longer piece costs one comparison.
 
-Step through the picture. Each row of the grid is one end for the last piece, and it fills from right to left. The pink cell holds the largest so far, and the blue number is the only one looked at. The totals and the boxes come out the same as before.
+Step through the picture. The code carries just one number and never stores the grid. The grid shows what that number was for each piece. Each row is one end for the last piece, and it fills from right to left. The blue number is the only one read. The pink cell is the largest before this step, and the blue cell is the largest after it. The totals and the boxes come out the same as before.
 
 <figure data-figure="carry-largest"></figure>
 
