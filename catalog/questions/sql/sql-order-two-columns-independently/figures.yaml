@@ -1,0 +1,295 @@
+format: 1
+tables:
+  dataset: driest-not-sunniest
+  queries:
+    plots: SELECT plot_id, rain_mm, sun_hours FROM allotment_plots ORDER BY plot_id
+    whole_rows: |
+      WITH wanted AS (
+        SELECT sun_hours, ROW_NUMBER() OVER (ORDER BY sun_hours DESC, plot_id) AS slot FROM allotment_plots
+      ), sorted AS (
+        SELECT plot_id, rain_mm, sun_hours,
+               ROW_NUMBER() OVER (ORDER BY rain_mm, sun_hours DESC, plot_id) AS slot
+        FROM allotment_plots
+      )
+      SELECT s.plot_id, s.rain_mm, s.sun_hours, w.sun_hours
+      FROM sorted s JOIN wanted w ON w.slot = s.slot ORDER BY s.slot
+    rain_list: |
+      SELECT plot_id, rain_mm, RANK() OVER (ORDER BY rain_mm),
+             ROW_NUMBER() OVER (ORDER BY rain_mm, plot_id)
+      FROM allotment_plots ORDER BY rain_mm, plot_id
+    sun_list: |
+      SELECT plot_id, sun_hours, RANK() OVER (ORDER BY sun_hours DESC),
+             ROW_NUMBER() OVER (ORDER BY sun_hours DESC, plot_id)
+      FROM allotment_plots ORDER BY sun_hours DESC, plot_id
+    by_place: |
+      WITH a AS (SELECT plot_id, rain_mm AS v, RANK() OVER (ORDER BY rain_mm) AS slot FROM allotment_plots),
+           b AS (SELECT plot_id, sun_hours AS v, RANK() OVER (ORDER BY sun_hours DESC) AS slot FROM allotment_plots)
+      SELECT a.slot, a.v, b.v FROM a JOIN b ON b.slot = a.slot ORDER BY a.slot, a.plot_id, b.plot_id
+    paired: |
+      WITH rain AS (
+        SELECT rain_mm AS v, ROW_NUMBER() OVER (ORDER BY rain_mm, plot_id) AS slot FROM allotment_plots
+      ), sun AS (
+        SELECT sun_hours AS v, ROW_NUMBER() OVER (ORDER BY sun_hours DESC, plot_id) AS slot FROM allotment_plots
+      )
+      SELECT rain.slot AS slot, rain.v AS smallest_rain_mm, sun.v AS largest_sun_hours
+      FROM rain JOIN sun ON sun.slot = rain.slot ORDER BY rain.slot
+    rain_repeats: |
+      SELECT plot_id, rain_mm,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY rain_mm ORDER BY plot_id) > 1 THEN 'removed' ELSE 'kept' END
+      FROM allotment_plots ORDER BY rain_mm, plot_id
+    sun_repeats: |
+      SELECT plot_id, sun_hours,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY sun_hours ORDER BY plot_id) > 1 THEN 'removed' ELSE 'kept' END
+      FROM allotment_plots ORDER BY sun_hours DESC, plot_id
+    short: |
+      WITH a AS (
+        SELECT v, ROW_NUMBER() OVER (ORDER BY v) AS slot FROM (SELECT DISTINCT rain_mm AS v FROM allotment_plots)
+      ), b AS (
+        SELECT v, ROW_NUMBER() OVER (ORDER BY v DESC) AS slot FROM (SELECT DISTINCT sun_hours AS v FROM allotment_plots)
+      )
+      SELECT a.slot, a.v, b.v FROM a JOIN b ON b.slot = a.slot ORDER BY a.slot
+    n: {value: true, sql: "SELECT COUNT(*) FROM allotment_plots"}
+    first_slot: {value: true, sql: "SELECT MIN(n) FROM (SELECT ROW_NUMBER() OVER (ORDER BY plot_id) AS n FROM allotment_plots)"}
+    low_rain: {value: true, sql: "SELECT MIN(rain_mm) FROM allotment_plots"}
+    dry_plot: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY rain_mm LIMIT 1"}
+    dry_sun: {value: true, sql: "SELECT sun_hours FROM allotment_plots ORDER BY rain_mm LIMIT 1"}
+    top_sun: {value: true, sql: "SELECT MAX(sun_hours) FROM allotment_plots"}
+    sun_plot: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY sun_hours DESC, plot_id LIMIT 1"}
+    sun_plot_b: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY sun_hours DESC, plot_id LIMIT 1 OFFSET 1"}
+    wet: {value: true, sql: "SELECT MAX(rain_mm) FROM allotment_plots"}
+    wet_a: {value: true, sql: "SELECT MIN(plot_id) FROM allotment_plots WHERE rain_mm = (SELECT MAX(rain_mm) FROM allotment_plots)"}
+    wet_b: {value: true, sql: "SELECT MAX(plot_id) FROM allotment_plots WHERE rain_mm = (SELECT MAX(rain_mm) FROM allotment_plots)"}
+    wet_place: {value: true, sql: "SELECT MAX(p) FROM (SELECT RANK() OVER (ORDER BY rain_mm) AS p FROM allotment_plots)"}
+    wet_slot_b: {value: true, sql: "SELECT MAX(p) FROM (SELECT ROW_NUMBER() OVER (ORDER BY rain_mm, plot_id) AS p FROM allotment_plots)"}
+    mid_rain: {value: true, sql: "SELECT DISTINCT rain_mm FROM allotment_plots ORDER BY rain_mm LIMIT 1 OFFSET 1"}
+    mid_place: {value: true, sql: "SELECT p FROM (SELECT RANK() OVER (ORDER BY rain_mm) AS p FROM allotment_plots) ORDER BY p LIMIT 1 OFFSET 1"}
+    low_sun: {value: true, sql: "SELECT MIN(sun_hours) FROM allotment_plots"}
+    low_sun_place: {value: true, sql: "SELECT MAX(p) FROM (SELECT RANK() OVER (ORDER BY sun_hours DESC) AS p FROM allotment_plots)"}
+    short_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT DISTINCT rain_mm FROM allotment_plots)"}
+    p_a: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY plot_id LIMIT 1 OFFSET 0"}
+    p_b: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY plot_id LIMIT 1 OFFSET 1"}
+    p_c: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY plot_id LIMIT 1 OFFSET 2"}
+    p_d: {value: true, sql: "SELECT plot_id FROM allotment_plots ORDER BY plot_id LIMIT 1 OFFSET 3"}
+  answer: paired
+figures:
+  - id: plots
+    title: Each column sorted on its own
+    look: sketch
+    say:
+      stages:
+        rows-in: "Each colour is one plot. Plots {{given.wet_a}} and {{given.wet_b}} share the most rain, and plots {{given.sun_plot}} and {{given.sun_plot_b}} share the most sun."
+        wanted: "Rain must go up and sun must go down, each on its own. Slot {{given.first_slot}} takes rain {{given.low_rain}} from plot {{given.dry_plot}} and sun {{given.top_sun}} from plot {{given.sun_plot}}, and every repeat keeps a slot."
+    figures:
+      - id: table-rows
+        form: grid
+        title: allotment_plots
+        reveal: [{id: rows-in, role: setup, label: the plots}]
+        grid:
+          style: table
+          columns: [plot_id, rain_mm, sun_hours]
+          from: {each: "{{given.plots}}", pick: ["[0]", "[1]", "[2]"], tones: &plot [{is: "{{given.p_a}}", tone: c1}, {is: "{{given.p_b}}", tone: c2}, {is: "{{given.p_c}}", tone: c3}, {is: "{{given.p_d}}", tone: c5}]}
+      - id: goal
+        form: grid
+        title: wanted
+        reveal: [{id: wanted, role: answer, label: the two sorted lists side by side}]
+        grid:
+          style: table
+          columns: [slot, rain, sun]
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[table-rows, goal]]
+
+  - id: one-sort
+    title: One ORDER BY can't order both columns
+    look: sketch
+    say:
+      stages:
+        moved: "ORDER BY rain_mm, sun_hours DESC moves whole rows. Rain now goes up, but each sun value came along with its plot."
+        out-of-order: "The sun key only decides the order of plots {{given.wet_b}} and {{given.wet_a}}, whose rain is equal. So the top row has sun {{given.dry_sun}} where {{given.top_sun}} belongs, and a {{given.top_sun}} comes too late."
+    figures:
+      - id: moved-rows
+        form: grid
+        title: whole rows, sorted once
+        reveal: [{id: moved, role: setup, label: the rows after one sort}]
+        grid:
+          style: table
+          columns: [plot_id, rain_mm, sun_hours]
+          from: {each: "{{given.whole_rows}}", pick: ["[0]", "[1]", "[2]"], tones: *plot}
+      - id: sun-goal
+        form: grid
+        title: sun wanted
+        reveal: [{id: out-of-order, role: answer, label: the sun values that belong there}]
+        grid:
+          style: table
+          columns: [sun]
+          from: {each: "{{given.whole_rows}}", pick: ["[3]"]}
+    rows: [[moved-rows, sun-goal]]
+    marks:
+      - {id: wrong-top, kind: highlight, at: ["moved-rows:0/2"], tone: bad, reveal: out-of-order}
+      - {id: wrong-third, kind: highlight, at: ["moved-rows:2/2"], tone: bad, reveal: out-of-order}
+
+  - id: numbering
+    title: Two lists, and a number for every row
+    look: sketch
+    say:
+      stages:
+        apart: "Now each column is sorted in a list of its own, so both orders are right. To line the lists up, each row needs a number."
+        rain-counts: "Plots {{given.wet_a}} and {{given.wet_b}} both have rain {{given.wet}}. RANK gives both {{given.wet_place}}. ROW_NUMBER gives them {{given.wet_place}} and {{given.wet_slot_b}}: the lower plot_id goes first, and the rain is the same either way."
+        sun-counts: "RANK gives plots {{given.sun_plot}} and {{given.sun_plot_b}} both {{given.first_slot}}, then skips {{given.mid_place}}, a number the rain list does have. ROW_NUMBER again puts the lower plot_id first, and runs from {{given.first_slot}} to {{given.n}} in both lists, so it can line them up."
+    figures:
+      - id: rain-rows
+        form: grid
+        title: "rain, going up"
+        reveal: [{id: apart, role: setup, label: each column in its own list}]
+        grid:
+          style: table
+          columns: [plot_id, rain_mm]
+          from: {each: "{{given.rain_list}}", pick: ["[0]", "[1]"], tones: *plot}
+      - id: sun-rows
+        form: grid
+        title: "sun, going down"
+        reveal: [{id: apart, role: setup, label: each column in its own list}]
+        grid:
+          style: table
+          columns: [plot_id, sun_hours]
+          from: {each: "{{given.sun_list}}", pick: ["[0]", "[1]"], tones: *plot}
+      - id: rain-numbers
+        form: grid
+        title: two ways to number
+        reveal: [{id: rain-counts, role: answer, label: the rain list numbered two ways}]
+        grid:
+          style: table
+          columns: [RANK, ROW_NUMBER]
+          from: {each: "{{given.rain_list}}", pick: ["[2]", "[3]"]}
+      - id: sun-numbers
+        form: grid
+        title: two ways to number
+        reveal: [{id: sun-counts, role: answer, label: the sun list numbered two ways}]
+        grid:
+          style: table
+          columns: [RANK, ROW_NUMBER]
+          from: {each: "{{given.sun_list}}", pick: ["[2]", "[3]"]}
+    rows: [[rain-rows, rain-numbers], [sun-rows, sun-numbers]]
+    marks:
+      - {id: rain-tie, kind: highlight, at: ["rain-numbers:2/0", "rain-numbers:3/0"], tone: bad, reveal: rain-counts}
+      - {id: sun-tie, kind: highlight, at: ["sun-numbers:0/0", "sun-numbers:1/0"], tone: bad, reveal: sun-counts}
+
+  - id: shared-places
+    title: Joined on RANK
+    look: sketch
+    say:
+      stages:
+        rain-places: "First the wrong join, on RANK, whose number we call a place. The rain list holds place {{given.wet_place}} twice, so a sun row at place {{given.wet_place}} will match both."
+        sun-places: "An arrow joins rows on the same place. Rain {{given.mid_rain}}, at place {{given.mid_place}}, and sun {{given.low_sun}}, at place {{given.low_sun_place}}, find no partner."
+        wrong-rows: "Two values are lost and two rows come twice. There are still {{given.n}} rows, so counting them would not show the mistake."
+    figures:
+      - id: rain-ranked
+        form: grid
+        title: rain by RANK
+        reveal: [{id: rain-places, role: setup, label: the rain list with its places}]
+        grid:
+          style: table
+          columns: [plot_id, rain_mm, place]
+          from: {each: "{{given.rain_list}}", pick: ["[0]", "[1]", "[2]"], tones: *plot}
+      - id: sun-ranked
+        form: grid
+        title: sun by RANK
+        reveal: [{id: sun-places, role: setup, label: the sun list and the rows that match}]
+        grid:
+          style: table
+          columns: [place, sun_hours, plot_id]
+          from: {each: "{{given.sun_list}}", pick: ["[2]", "[1]", "[0]"], tones: *plot}
+      - id: doubled
+        form: grid
+        title: the wrong result
+        reveal: [{id: wrong-rows, role: answer, label: the rows this join gives}]
+        grid:
+          style: table
+          columns: [place, smallest_rain_mm, largest_sun_hours]
+          from: {each: "{{given.by_place}}", pick: ["[0]", "[1]", "[2]"]}
+    joins: [{from: rain-ranked, to: sun-ranked, "on": {from: place, to: place}}]
+    rows: [[rain-ranked, sun-ranked], [doubled]]
+    marks:
+      - {id: no-sun, kind: highlight, at: ["rain-ranked:1/1", "rain-ranked:1/2"], tone: bad, reveal: sun-places}
+      - {id: no-rain, kind: highlight, at: ["sun-ranked:3/0", "sun-ranked:3/1"], tone: bad, reveal: sun-places}
+      - {id: twice-first, kind: highlight, at: ["doubled:1/*"], tone: bad, reveal: wrong-rows}
+      - {id: twice-third, kind: highlight, at: ["doubled:3/*"], tone: bad, reveal: wrong-rows}
+
+  - id: pairing
+    title: Joined on ROW_NUMBER
+    look: sketch
+    say:
+      stages:
+        rain-slots: "Now the right join, on ROW_NUMBER, whose number is the slot. Each rain value has one of its own, from {{given.first_slot}} to {{given.n}}."
+        sun-slots: "The sun list has the same {{given.n}} slots, because both lists hold every plot. So each row finds exactly one partner."
+        result: "The join puts each pair in one row, and ORDER BY slot fixes their order. All {{given.n}} rain values and all {{given.n}} sun values are there, repeats included."
+    figures:
+      - id: rain-numbered
+        form: grid
+        title: rain by ROW_NUMBER
+        reveal: [{id: rain-slots, role: setup, label: the rain list with its slots}]
+        grid:
+          style: table
+          columns: [plot_id, rain_mm, slot]
+          from: {each: "{{given.rain_list}}", pick: ["[0]", "[1]", "[3]"], tones: *plot}
+      - id: sun-numbered
+        form: grid
+        title: sun by ROW_NUMBER
+        reveal: [{id: sun-slots, role: setup, label: the sun list and the rows that match}]
+        grid:
+          style: table
+          columns: [slot, sun_hours, plot_id]
+          from: {each: "{{given.sun_list}}", pick: ["[3]", "[1]", "[0]"], tones: *plot}
+      - id: final-rows
+        form: grid
+        title: the result
+        reveal: [{id: result, role: answer, label: one row for each slot}]
+        grid:
+          style: table
+          columns: [slot, smallest_rain_mm, largest_sun_hours]
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]"]}
+    joins: [{from: rain-numbered, to: sun-numbered, "on": {from: slot, to: slot}}]
+    rows: [[rain-numbered, sun-numbered], [final-rows]]
+
+  - id: repeats
+    title: What DISTINCT would do first
+    look: sketch
+    say:
+      stages:
+        removed: "A tempting way to avoid ties is DISTINCT, which keeps one of each value. It removes one rain {{given.wet}} and one sun {{given.top_sun}}."
+        too-short: "Only {{given.short_n}} values are left in each list, so slot {{given.n}} is missing. Without the second {{given.top_sun}}, sun {{given.dry_sun}} and {{given.low_sun}} each move up into a slot that isn't theirs."
+    figures:
+      - id: rain-kept
+        form: grid
+        title: rain
+        reveal: [{id: removed, role: setup, label: the values DISTINCT removes}]
+        grid:
+          style: table
+          columns: [rain_mm, DISTINCT]
+          from: {each: "{{given.rain_repeats}}", pick: ["[1]", "[2]"], tones: [{is: removed, tone: bad}]}
+      - id: sun-kept
+        form: grid
+        title: sun
+        reveal: [{id: removed, role: setup, label: the values DISTINCT removes}]
+        grid:
+          style: table
+          columns: [sun_hours, DISTINCT]
+          from: {each: "{{given.sun_repeats}}", pick: ["[1]", "[2]"], tones: [{is: removed, tone: bad}]}
+      - id: short-rows
+        form: grid
+        title: with DISTINCT
+        reveal: [{id: too-short, role: answer, label: the short result beside the right one}]
+        grid:
+          style: table
+          columns: [slot, rain, sun]
+          from: {each: "{{given.short}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: right-rows
+        form: grid
+        title: the right result
+        reveal: [{id: too-short, role: answer, label: the short result beside the right one}]
+        grid:
+          style: table
+          columns: [slot, rain, sun]
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[rain-kept, sun-kept], [short-rows, right-rows]]
+    marks:
+      - {id: early, kind: highlight, at: ["short-rows:1/2", "short-rows:2/2"], tone: bad, reveal: too-short}
