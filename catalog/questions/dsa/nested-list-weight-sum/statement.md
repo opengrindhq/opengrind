@@ -10,4 +10,4 @@ Multiply each integer by its depth, and return the sum of the results. An empty 
 
 - There are at most `10^4` integers in total.
 - `-100 <= value <= 100` for every integer.
-- Lists are nested at most `50` levels deep, counting the outer list.
+- No integer has a depth above `50`.

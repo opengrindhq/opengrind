@@ -37,4 +37,4 @@ A shared counter has to go back down whenever a list ends. Passing `depth + 1` i
 
 Each item is handled once, whether it is a number or a list. That is O(total items) time, and empty lists count as items too.
 
-The space is for the calls that wait. There is one waiting call for each list around the current one, so it is O(max depth). Here that is at most 50 calls.
+The space is for the calls that wait. There is one waiting call for each list around the current one, so it is O(max depth). Here that is about 50 calls.
