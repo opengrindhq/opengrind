@@ -3,8 +3,11 @@ def largest_rectangle_area(heights):
     best = 0
     n = len(heights)
     for i in range(n):
-        j = i
-        while j < n and heights[j] >= heights[i]:
-            j += 1
-        best = max(best, heights[i] * (j - i))
+        height = heights[i]
+        end = i
+        while end + 1 < n and heights[end + 1] >= height:
+            end += 1
+        width = end - i + 1
+        area = height * width
+        best = max(best, area)
     return best

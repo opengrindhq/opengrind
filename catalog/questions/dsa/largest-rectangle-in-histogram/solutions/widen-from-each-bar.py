@@ -1,9 +1,11 @@
 def largest_rectangle_area(heights):
-    best = 0
     n = len(heights)
-    for i in range(n):
-        low = heights[i]
-        for j in range(i, n):
-            low = min(low, heights[j])
-            best = max(best, low * (j - i + 1))
+    best = 0
+    for start in range(n):
+        shortest = heights[start]
+        for end in range(start, n):
+            shortest = min(shortest, heights[end])
+            width = end - start + 1
+            area = shortest * width
+            best = max(best, area)
     return best

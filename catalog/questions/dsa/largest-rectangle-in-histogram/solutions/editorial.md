@@ -1,22 +1,44 @@
 ## Widen from every start bar
 
-Pick a bar as the start of a rectangle. Walk right, keeping the shortest bar seen so far. After each step, the rectangle from the start to here is as tall as that shortest bar, so measure it and keep the largest area.
+A wide rectangle is capped by its shortest bar. A tall one is usually narrow. We can't tell by looking which run of bars strikes the best balance.
 
-Every rectangle begins at some bar, so trying every start finds the best one. Each start takes up to n steps, so this is O(n²) time and O(1) space. It is correct, but with 100,000 bars it does billions of steps and is too slow.
+So start by measuring every run. Choose a first bar, then take in one more bar to the right at a time. Keep the shortest bar seen so far. The area is that height times the number of bars.
+
+The picture below does this on the fourth example. Its grid has one cell for every run, and each step fills a row.
+
+<figure data-figure="every-run"></figure>
+
+No run is skipped, so the answer is right. But 100,000 bars have about 5 billion runs. That is O(n²) time and O(1) space, which is too slow.
 
 ## Close rectangles with a stack of rising bars
 
-Walk the bars once and keep a stack of bars whose heights rise, each with the position where it could first reach back to. When a bar shorter than the stack's top arrives, the top bar cannot grow any further to the right, so pop it. Its rectangle runs from its start up to the position before the arriving bar, and its height is its own. Then the arriving bar takes over the start of the popped bars.
+Every best rectangle touches the top of its shortest bar. If it didn't, it could be taller. So instead of trying every run, let each bar set the height once, and stretch as far as that height fits.
 
-Add a zero-height bar at the end so every bar is popped. Each bar is pushed and popped once, so this is O(n) time and O(n) space.
+It must stretch both ways. The picture below shows what goes wrong when we only stretch right.
 
-Take the first example, `4 2 3`. Each row shows the stack of (start, height) pairs after that step.
+<figure data-figure="right-only"></figure>
 
-| Bar | Height | Stack after | Rectangle closed |
-|---|---|---|---|
-| 0 | 4 | (0, 4) | none |
-| 1 | 2 | (0, 2) | the bar of height 4: 4 times 1 is 4 |
-| 2 | 3 | (0, 2), (2, 3) | none |
-| end | 0 | (0, 0) | the bar of height 3: 3 times 1; then height 2 over three bars: 2 times 3 is 6 |
+Scanning left and right from every bar would fix that, but it can still cost O(n²). Here is the idea that saves the scan. **A rectangle can keep growing until a shorter bar arrives, so that is the moment to measure it.**
 
-The largest rectangle is 6, from the height 2 bar spanning all three bars.
+Walk the row once and keep the rectangles that are still open, each as its start and its height. When a bar arrives, close every open rectangle at least as tall as it. Each one runs from its start to the bar before the arrival.
+
+Then the new bar opens its own rectangle. The bars it just closed were at least as tall, so its height fits under them too. It takes over the start of the last one closed. In the picture below, watch bar 3 open a rectangle that starts at 1.
+
+<figure data-figure="open-rectangles"></figure>
+
+The tallest open rectangle is always the newest, so we only touch the end of the list. That makes it a stack. Because its heights always rise, it is called a monotonic stack.
+
+### Why nothing is missed
+
+The last picture shows the same run beside the grid of every run. Each closed rectangle settles all the runs that its bar holds down. They are no taller and no wider, so one measurement covers them all.
+
+<figure data-figure="settled"></figure>
+
+Two slips break this:
+
+- **Stopping at the last bar.** On `heights = [1, 2, 3]` nothing shorter ever arrives, so nothing is measured and the code returns 0. The added bar of height 0 closes them all, and the answer is 4.
+- **Starting a new rectangle at its own bar.** After closing taller ones, it must start where the last of them did. On `heights = [2, 1, 2]`, bar 1 would start at 1 and give 2. It really starts at 0 and gives 3.
+
+### Cost
+
+Each bar opens one rectangle and closes at most one. One bar may close many, but over the whole row there are at most n closings. So this is O(n) time. When the bars only rise, all of them wait on the stack, so it is O(n) space.
