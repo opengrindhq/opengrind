@@ -10,12 +10,12 @@ def vertical_traversal(root: TreeNode) -> list[list[int]]:
             stack.append((node.left, col - 1, row + 1))
         if node.right:
             stack.append((node.right, col + 1, row + 1))
-    records.sort()
+    ordered = sorted(records)
     result = []
     current = None
-    for col, _, val in records:
-        if col != current:
+    for column, level, val in ordered:
+        if column != current:
             result.append([])
-            current = col
+            current = column
         result[-1].append(val)
     return result
