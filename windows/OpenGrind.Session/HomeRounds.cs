@@ -63,6 +63,16 @@ public sealed partial record HomeFile
     public (List<string> Families, string? Band) CompanyStart(Preparing preparing) =>
         ([.. ChoicesOf(preparing).Select(c => c.Family).Distinct()], YearsOf(preparing)?.Band);
 
+    private static readonly List<string> Bands = ["intern", "entry", "mid", "senior", "staff", "principal"];
+
+    /// The level a company's page opens at, of those it has (`bands`): the one wanted, else the nearest under it, else the nearest over it. Mid
+    /// level when none is wanted, the level most people ask about.
+    public static string? LevelNear(string? wanted, IReadOnlyList<string> bands)
+    {
+        var place = Bands.IndexOf(wanted ?? "mid");
+        return Bands.Take(place + 1).LastOrDefault(bands.Contains) ?? Bands.Skip(place + 1).FirstOrDefault(bands.Contains) ?? bands.FirstOrDefault();
+    }
+
     /// Home's last line: the rounds with no tab.
     public List<Round> AlsoHereBesides(List<Round> tabs) => [.. AlsoHere.Where(id => tabs.All(t => t.Id != id)).Select(RoundOf).OfType<Round>()];
 

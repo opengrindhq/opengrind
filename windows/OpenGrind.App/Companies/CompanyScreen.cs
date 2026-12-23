@@ -110,9 +110,7 @@ public sealed partial class CompanyScreen : UserControl
             family = start.Families.FirstOrDefault(f => ladder.Any(l => l.Family.Id == f)) ?? ladder.FirstOrDefault().Family?.Id;
             band = null;
         }
-        // Else mid level when the ladder has it: the level most people ask about.
-        if (!Rungs.Any(r => r.Band == band))
-            band = new[] { start.Band, "mid" }.OfType<string>().FirstOrDefault(b => Rungs.Any(r => r.Band == b)) ?? Rungs.FirstOrDefault()?.Band;
+        if (!Rungs.Any(r => r.Band == band)) band = HomeFile.LevelNear(start.Band, [.. Rungs.Select(r => r.Band)]);
         ReadPage();
         ReadQuestions();
         ReadPosts();

@@ -6,7 +6,8 @@ def car_fleet(target, position, speed):
     latest_dist, latest_speed = 0, 1
     for i in order:
         dist, spd = target - position[i], speed[i]
-        # Compare dist / spd with latest_dist / latest_speed without division.
+        hours = dist / spd  # the car's time alone, only for reading along: it may be rounded
+        # Is hours later than the latest so far? Compare the two fractions without dividing.
         if dist * latest_speed > latest_dist * spd:
             fleets += 1
             latest_dist, latest_speed = dist, spd
