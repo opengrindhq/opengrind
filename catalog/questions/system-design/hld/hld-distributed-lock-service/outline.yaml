@@ -206,7 +206,7 @@ steps:
       bigger number. This is a fencing token. A worker sends its number with every
       write. The price store keeps the highest number it has seen for this lock, and refuses a
       smaller one. It checks the number and writes the prices in one step. The
-      store only knows about Birch once it has seen Birch's number, so Birch's first act is to save its number in every store it will write to. Only then does it read the prices.
+      store only knows about Birch once it has seen Birch's number, so Birch's first act is to save its number in every store it will write to. That only ever raises the number. Only then does it read the prices.
     worked: >-
       Ash's grant is number 33. Other locks take the numbers in between, and Birch's is 41. We keep the numbers
       small here. Gaps don't matter, only the order. Birch saves 41 in the
@@ -251,8 +251,8 @@ steps:
       the row before it changes anything. An acquire carries an id that Ash made
       up for it, and the row keeps that id. If the same id comes again, the server
       returns the same grant with the same number. A renewal or a release carries
-      the grant's number, and only touches a row with that number. So any request
-      can be sent twice. Ash still counts its time from the first send.
+      the grant's number, and only touches a row with that number. So a release
+      can be sent twice, and a late copy of the others costs only some waiting. Ash still counts its time from the first send.
     worked: >-
       Ash releases 33 and gets no reply, so it sends the release again. The network
       holds on to that second copy. Meanwhile Birch takes the lock as 41. The late
@@ -261,7 +261,7 @@ steps:
       in beside it.
     moves: [tiny-example, wrong-answer-failing, api-call]
     cost: >-
-      The row holds one more field. An acquire that turns up very late, after its
+      The row holds one more field. A late copy of a renewal starts the lease again. An acquire that turns up very late, after its
       grant has ended, can still win a new grant that nobody uses. That lock sits
       idle for one lease.
     leaves_open: Every fact about every lock is on one machine.
@@ -422,6 +422,9 @@ steps:
       - try: 'Add more copies'
         verdict: breaks
         why: 'every copy saves every change, so more copies add work and no room'
+      - try: 'Share the locks over more leaders, each with its own copies'
+        verdict: 'works at a cost'
+        why: 'saving everything takes {{all_machines}}, most of them for saves we may not need'
       - try: 'A lease four times as long, renewed a quarter as often'
         verdict: 'works at a cost'
         why: 'renewals alone still fill all the room there is, and a crash blocks a lock for a minute'
@@ -432,7 +435,7 @@ steps:
       And the grace period of step 8 is no longer a choice: the lease ends aren't
       written anywhere.
     leaves_open: Grants and releases still have to be saved, and there are too many of those as well.
-    numbers: [renew_rate, renew_s, ordered_writes, check_ms, renewals_per_check]
+    numbers: [renew_rate, renew_s, ordered_writes, check_ms, renewals_per_check, all_machines]
     term: null
     pictures: [write-load, map:renewals, one-check]
     ask: 'Renewals come at up to {{renew_rate}}, and one leader can save {{ordered_writes}}. What would we lose if we didn''t save them?'
@@ -484,6 +487,8 @@ steps:
         breaks: 'two copies can give the same lock to two workers'
       - says: 'Send each request to the least busy group'
         breaks: 'Ash and Birch would ask different groups for "prices", and both would get it'
+      - says: 'Pack many grants into one disk write'
+        breaks: 'the {{ordered_writes}} already counts that, and each grant still needs its own check, number and answer'
     exit: Why does splitting by lock name keep one answer for each lock?
 
   - id: waiting
@@ -569,20 +574,20 @@ recap:
 go_deeper:
   - id: read-then-write
     title: 'Before the store sees the new number'
-    covers: 'Ash''s write lands after Birch''s grant but before 41 is in the store. It is accepted, and Birch reads it, because Birch saves 41 before it reads. What goes wrong if Birch reads first'
+    covers: 'Ash''s write lands after Birch''s grant but before 41 is in the store. It is accepted, and Birch reads it, because Birch saves 41 before it reads. What goes wrong if Birch reads first, and why the store must keep the number when its own machine is lost'
     pictures: [number-first]
   - id: no-check
     title: 'When the protected thing can''t check a number'
     covers: 'putting a service in front that checks the number, what it still can''t promise once a call has left it, sending an id so that an outside service drops repeats, and when a lock is only there to save work'
   - id: stuck-holder
     title: 'A holder that hangs but keeps renewing'
-    covers: 'renew only while the job reports progress, a longest total hold per lock that a worker may raise, and an operator who can end a grant, after which the fence refuses the old holder'
+    covers: 'renew only while the job reports progress, a longest total hold per lock that a worker may raise, and an operator who can end a grant, and the store refuses the old holder once the next one has saved its number'
   - id: clocks
     title: 'What the clocks must get right'
     covers: 'a clock that only counts up against one that shows the date, how small normal drift is beside the margin, a paused or moved virtual machine, and a renewal that arrives just as the lease runs out'
   - id: ends-together
     title: 'When many leases end at once'
-    covers: 'a group without a majority for longer than the stop point: every holder has stopped, the new leader''s fresh leases all end together, and each end must be saved while the waiters ask again. Save many ends as one change, and let waiters retry at spread-out times'
+    covers: 'a group without a majority for longer than the stop point: every holder has stopped, the new leader''s fresh leases all end together, and each end must be saved while the waiters ask again. A quarter of the locks are out for that minute, and abandoned ones for a lease more. Save many ends as one change, since nobody waits for an answer to each, and let waiters retry at spread-out times'
   - id: snapshots
     title: 'Keeping the list of changes short'
     covers: 'saving the table and dropping the changes before it, bringing in a new third copy, and why a group restored from an old backup must move its counter past every number it ever gave out'

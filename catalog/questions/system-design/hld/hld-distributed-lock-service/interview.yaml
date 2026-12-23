@@ -14,13 +14,13 @@ clarifications:
   answer: About {{locks_held}} at peak.
   shows: question
 - ask: How many are handed out?
-  answer: About {{grant_rate}} at peak.
+  answer: About {{grant_rate}} at peak. A grant is one lock given to one worker.
 - ask: One region, or many?
   answer: One region with three zones. Losing one zone must not stop the service.
 - ask: Do we need locks that many readers can share?
   answer: Not now. One holder at a time.
 - ask: How many changes can one machine save in order?
-  answer: Take about {{ordered_writes}}.
+  answer: Take about {{ordered_writes}}. That already counts writing many small ones to the disk together.
 path:
 - phase: Scope, and what must never happen
   minutes: 5
@@ -103,8 +103,9 @@ probes:
   first: We hand out {{grant_rate}}. What still has to be written, and how much is that?
   push:
   - Does it help to put more copies on the machines you have?
+  - Could you pack many of them into one disk write?
   - A worker needs two locks at once. What can go wrong?
-  good: Counts a grant and its end, {{saved_rate}}. Splits the locks by name over groups with their own leaders and their own machines, with room to spare. Takes several locks in one agreed order.
+  good: Counts a grant and its end, {{saved_rate}}. Splits the locks by name over groups with their own leaders and their own machines, with room to spare. Takes several locks in one agreed order. Says that packing disk writes is already in the {{ordered_writes}}, and that each grant still needs its own check, number and answer.
 - step: waiting
   first: A thousand workers wait for one lock, and it comes free. What happens in the next second?
   push:
@@ -112,19 +113,19 @@ probes:
   good: Keeps a line for each lock and tells only the first. That worker sends a fresh request, and after a short wait, such as {{turn_s}}, the next one is told.
 - step: read-then-write
   first: The old holder's write arrives after the new grant, but before the store has heard of the new holder. Is that safe?
-  good: Yes, if the new holder saves its number before it reads. The old write then counts as if it came before the takeover, and the new holder reads it.
+  good: Yes, if the new holder saves its number before it reads. The old write then counts as if it came before the takeover, and the new holder reads it. The store must also keep that number if its own machine is lost.
 - step: no-check
   first: What if the lock guards something that can't check anything, such as an outside email service?
   good: Puts a service in front that checks, and says what that can't promise once a call has left. Sends an id for each piece of work, so that repeats can be dropped.
 - step: stuck-holder
   first: The job is stuck in a loop, but it keeps renewing. Who notices?
-  good: Renews only while the job reports progress, sets a longest hold, and lets an operator end a grant. The store then refuses the old holder if it wakes.
+  good: Renews only while the job reports progress, sets a longest hold, and lets an operator end a grant. Once the next holder has saved its number, the store refuses the old one if it wakes.
 - step: clocks
   first: Which clocks does your design rely on, and what if one of them is wrong?
   good: Only on clocks that count time passing, never on two machines agreeing on the date. The margin covers small drift. A frozen machine is caught by the store.
 - step: ends-together
   first: A group was down for a minute and comes back. What happens in the next half minute?
-  good: Every held lock gets the full time again, and the abandoned ones all end together while waiters come back. Saves many ends as one change, and spreads the retries out.
+  good: For that minute the group's locks couldn't be taken or renewed, so their jobs stopped. Every held lock now gets the full time again, {{lease_s}}, and the abandoned ones all end together while waiters come back. Saves many ends as one change, since all are known at once and nobody waits for an answer to each. Spreads the retries out.
 - step: move-locks
   first: You add a group. How do you make sure two groups never both own one lock?
   good: The old group stops first and saves that it has. Then the new one takes the rows, counts on from the old number, and gives every held lock the full time.
@@ -144,7 +145,7 @@ wrong_roads:
 - says: Add copies to handle more traffic
   exposes: Every copy saves every change, so more copies add work and no room.
 - says: Use a cache entry with a time limit, on one cache or on five
-  exposes: A failover or a restart can forget an entry, and there's no rising number for the store to check. It suits a lock that only saves work.
+  exposes: A standby that takes over, or a restart, can forget an entry, and there's no rising number for the store to check. It suits a lock that only saves work.
 levels:
   mid: Builds one server with a one-step check, and a lock that runs out unless it's renewed. Sees the late write once shown it, and fixes it with a number. Keeps more than one copy, with help on when to answer.
   senior: Brings up the paused holder without a push, and has the store refuse its write. Makes every request safe to repeat. Answers only when two of three copies have saved, and explains why a cut-off leader must refuse. Works out that renewals are most of the load.
