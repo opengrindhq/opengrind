@@ -26,7 +26,13 @@ Both plays of a match sit in the same table. So we join `track_plays` to itself:
 
 <figure data-figure="match"></figure>
 
-Leave out the day, and members 1 and 3 would share track 11 as well. That would make three, and they would be recommended by mistake. Leave out the last test, and every play would match itself.
+Leave out the day, and members 1 and 3 would share track 11 as well. That would make three, and they would be recommended by mistake.
+
+The last test is easy to forget. Both copies hold everyone's plays, so without it each play also matches itself.
+
+<figure data-figure="itself"></figure>
+
+Anyone with three different tracks would then be recommended to themselves.
 
 ### Step 2: count tracks, not plays
 
@@ -99,6 +105,7 @@ At mid level, count tracks and check both orders. At senior level, also remove r
 ### Check yourself
 
 1. In step 1, why does track 11 give no row for members 1 and 3?
-2. In step 2, members 1 and 3 have three rows after the join. Why are they not recommended?
-3. Why are members 1 and 2 lost when we group by the day as well?
-4. In step 3, which row is wrongly kept when only one order is checked, and why?
+2. In step 1, what would the result hold if the two members could be the same?
+3. In step 2, members 1 and 3 have three rows after the join. Why are they not recommended?
+4. Why are members 1 and 2 lost when we group by the day as well?
+5. In step 3, which row is wrongly kept when only one order is checked, and why?

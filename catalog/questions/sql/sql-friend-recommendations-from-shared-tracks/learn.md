@@ -12,8 +12,8 @@ The table holds plays, but the rule counts tracks. The day decides whether two p
 2. Reading by hand, which tracks do members 1 and 2 share, and on which days? (picture: by-hand)
 3. Members 1 and 3 both played track 11. Why is it not shared? (picture: by-hand)
 4. Both plays of a match are in the same table. How would you put them side by side, and what must be equal? (picture: match)
-5. What would happen if you forgot that the two members must be different? (picture: match)
-6. Members 1 and 3 have three rows after the join. How many tracks is that, and where does the extra row come from? (picture: match)
+5. Members 1 and 3 have three rows after the join. How many tracks is that, and where does the extra row come from? (picture: match)
+6. Both copies hold everyone's plays. What does one of member 1's own plays match in the second copy? (picture: itself)
 7. What should be left of those rows before you count, and what does one group hold? (picture: count)
 8. What happens to members 1 and 2 if the day is part of the group? (picture: per-day)
 9. The friendship is stored as 3 and 2. How do you find it for the pair 2 and 3? (picture: friends)
@@ -25,7 +25,7 @@ The table holds plays, but the rule counts tracks. The day decides whether two p
 - **Forgetting the day.** Plays are matched on the track alone, so a track played on different days counts as shared. Ask: "What must be equal in two plays before they match?" Let them run `three-members`.
 - **Asking for one day.** The day stays in the group, so all three tracks must fall on one day. Ask: "Members 11 and 12 share one track on each of three days. What does your query return for them?" Let them run `spread-across-days`.
 - **Checking one order.** The friendship is looked for only in the order of the pair. Ask: "If the row lists the larger id first, do both of your rows find it?" Let them run `reverse-friend-stored`.
-- **Repeated pairs and self pairs.** A pair comes back once for each day, or a member is paired with themselves. Ask: "Members 31 and 32 share three tracks on two days. How many rows should they give?" Let them run `self-and-duplicate`.
+- **Pairing a member with themselves.** The join never says that the two members must be different, so each play matches itself. Ask: "Member 31 played three tracks. Does your query recommend member 31 to member 31?" Let them run `self-and-duplicate`.
 
 ## Prerequisites
 
