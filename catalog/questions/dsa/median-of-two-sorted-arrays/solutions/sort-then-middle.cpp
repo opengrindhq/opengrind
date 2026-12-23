@@ -1,0 +1,16 @@
+#include <algorithm>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    double findMedianSortedArrays(vector<int>& nums1, vector<int>& nums2) {
+        vector<int> merged(nums1);
+        merged.insert(merged.end(), nums2.begin(), nums2.end());
+        sort(merged.begin(), merged.end());
+        int n = (int)merged.size();
+        int mid = n / 2;
+        if (n % 2 == 1) return merged[mid];
+        return (merged[mid - 1] + merged[mid]) / 2.0;
+    }
+};

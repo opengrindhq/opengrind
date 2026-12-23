@@ -1,27 +1,33 @@
 ## Pattern
 
-Binary search for a split point between the two lists, not for a value.
+Binary search on where to cut, not on a value: how many numbers the shorter list gives to the left half.
 
 ## Key insight
 
-Cut each list at some point, so the left parts together hold half of all the numbers and every value on the left is at most every value on the right. The median then sits at the edge of that cut. The cut in one list fixes the cut in the other, so only the shorter list needs searching. That makes the time logarithmic in its length.
+The left half of all the numbers is the front of one list plus the front of the other. Choosing how many come from one list fixes how many come from the other. Two comparisons across the lists prove a choice right, or say which way to move.
 
 ## Questions that lead there
 
-1. Merging both lists first gives the answer. How many steps does that take, and which numbers of the merged list do you actually need?
-2. If you take i numbers from the first list, how many must you take from the second so that the left part holds half of everything?
-3. For a cut to be right, which two values must be compared?
-4. When a comparison fails, which way should the search move the cut in the first list?
-5. Why is it enough to search only the shorter list?
+1. Show `question`. What would you do with no limit on time? Show `sort-all` one part at a time.
+2. Which numbers of the sorted list did we use? Did the order of the others matter?
+3. Show `halves` up to the two lists. If the left half needs 4 numbers, which part of each list can they come from?
+4. We take 1 from `nums1`. How many must `nums2` give? Show the left half.
+5. Which pairs must you compare to be sure no left number is bigger than a right one? Show the two checks, then the median.
+6. Show `search`. The first try takes 2 from each list. Which pair is in the wrong order?
+7. Would taking 3 from `nums1` fix that pair? What does that rule out? Step through the rest.
+8. What do you compare when a list gives nothing to the left half?
+9. How does the last step change for an odd count? Show `odd-count`, then step through it.
+10. Why search the shorter list?
 
 ## Traps
 
-- **Forgetting the average on an even count.** Ask: "With two middle numbers, what should the median be?" Let them run `even-pair-middle`.
-- **Joining the lists without merging.** Ask whether the joined list is in order where the two lists meet. Let them run `interleaved-odd`.
-- **One list empty.** Ask how a cut works when one of the lists has nothing in it. Let them run `one-empty-even`.
+- **Returning one middle number on an even count.** Ask: "With two middle numbers, what is the median?" Let them run `even-pair-middle`.
+- **Joining the lists without sorting.** Ask whether the joined list is in order where the two lists meet. Let them run `interleaved-odd`.
+- **An empty list.** Ask what the checks compare when one list has no numbers. Let them run `one-empty-even`.
+- **A strict comparison across the cut.** Ask whether equal numbers may sit on both sides. Let them run `repeated-values`.
+- **Searching the longer list.** Ask how many the short list must give when the long one gives all its numbers, or none. Let them run `first-longer-all-above`.
 
 ## Prerequisites
 
-- Merging two sorted lists.
-- Binary search on integers, including its loop bounds.
-- The average of two numbers, and the median of an odd and an even count.
+- Binary search, including how its two bounds move.
+- The median of an odd and an even count.
