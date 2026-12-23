@@ -1,26 +1,31 @@
 ## Pattern
 
-Split one list into two in a single pass, then join them back together.
+Split a linked list into two chains in one pass, adding each node at a tail, then join the chains.
 
 ## Key insight
 
-Each node can be decided by its own value, so the two groups can be built as the list is walked. Adding to each group's tail keeps the original order inside it, and two links join the groups at the end.
+A node's group depends only on its own value, so each node can be placed for good the moment it is met. Adding at the tail keeps the original order. Two links at the end finish the list: one ends the large chain, one joins the chains.
 
 ## Questions that lead there
 
-1. If you could look at one node at a time, what would you need to know to decide where it goes?
-2. While you walk, how many chains do you need to keep track of, and what must each one remember?
-3. When a node joins a group, what has to change so that it lands at the end of that group?
-4. After both groups are built, which links connect them into one list?
-5. What can still point at a node in the wrong place once the groups are joined?
+1. Show `question`. What decides whether a node goes in front? Do you need to see any other node to know?
+2. With all the extra memory you like, how would you do it? What would you store?
+3. The nodes already exist. What could you change instead of copying them?
+4. Show `split` at its start. Where should the first node go? And the next one?
+5. A chain already has nodes. Where must a new one go, so the old order is kept? What do you remember to get there in one step?
+6. Step through `split`. What happens to the 6, when `x` is 6?
+7. The walk is over. Which links are still missing or wrong?
+8. Show `links`, then step to the end of the walk. Where does the last large node point? What happens if you join the chains now?
+9. What if every node belongs in the same chain?
 
 ## Traps
 
-- **Treating a node equal to x as small.** Ask which group a value of exactly x belongs to. Let them run `equal-to-x-trap`.
-- **Reversing a group by adding each node to its front.** Ask what happens to the nodes already in the group. Let them run `order-trap`.
-- **Leaving the end of the large chain open.** Ask what the last node in the large chain points at. Let them run `two-nodes-swap`.
+- **Treating a value equal to x as small.** Ask which group a value of exactly x belongs to. Let them run `equal-to-x-trap`.
+- **Adding each node at the front of its group.** Ask what happens to the nodes already there. Let them run `order-trap`.
+- **Not ending the large chain.** Ask where the last large node points after the walk. Let them run `two-nodes-swap`, then show the picture of the links, at the step that removes the last grey arrow.
+- **Joining from an empty small chain.** Ask what the small tail is when no value is below x. Let them run `all-equal`.
 
 ## Prerequisites
 
 - Walking a singly linked list and changing its next pointers.
-- Keeping a tail pointer so a node can be added at the end in constant time.
+- Keeping a tail pointer, so a node can be added at the end without a walk.
