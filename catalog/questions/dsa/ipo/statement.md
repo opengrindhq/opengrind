@@ -1,8 +1,12 @@
-A studio can finish at most `k` projects, and each project can be finished only once. Project `i` pays `profits[i]` when it is finished. It can only be started once the studio holds at least `capital[i]` cash.
+A studio starts with `w` cash and a list of projects. Project `i` can only be started when the studio holds at least `capital[i]` cash. That cash is not spent. Finishing the project adds `profits[i]` to the studio's cash.
 
-The studio starts with `w` cash. Finishing a project adds its profit to the cash. Choose at most `k` different projects, one after another, so that the final cash is as large as possible, and return that amount. The studio may finish fewer than `k` projects.
+The studio works on one project at a time. It can finish at most `k` projects, each of them at most once.
 
-The answer fits in a 32-bit signed integer.
+Choose the projects and their order so that the final cash is as large as possible. Return that amount. If no project can be started, the answer is `w`.
+
+<figure data-figure="question"></figure>
+
+Two projects may have the same profit or need the same cash. The projects come in no particular order. The answer fits in a 32-bit signed integer.
 
 ## Constraints
 

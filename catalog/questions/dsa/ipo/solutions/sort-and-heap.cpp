@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <queue>
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -7,20 +8,22 @@ class Solution {
 public:
     int findMaximizedCapital(int k, int w, vector<int>& profits, vector<int>& capital) {
         int n = (int)profits.size();
-        vector<int> order(n);
-        for (int i = 0; i < n; i++) order[i] = i;
-        sort(order.begin(), order.end(), [&](int a, int b) { return capital[a] < capital[b]; });
-        priority_queue<int> affordable;
+        vector<pair<int, int>> projects(n);
+        for (int i = 0; i < n; i++) projects[i] = {capital[i], profits[i]};
+        sort(projects.begin(), projects.end());  // least cash needed first
+        priority_queue<int> affordable;  // largest profit on top
+        int joined = 0;  // how many projects have joined the heap so far
         long long cash = w;
-        int next = 0;
         for (int round = 0; round < k; round++) {
-            while (next < n && capital[order[next]] <= cash) {
-                affordable.push(profits[order[next]]);
-                next++;
+            while (joined < n && projects[joined].first <= cash) {
+                int profit = projects[joined].second;
+                affordable.push(profit);
+                joined++;
             }
             if (affordable.empty()) break;
-            cash += affordable.top();
+            int best = affordable.top();
             affordable.pop();
+            cash += best;
         }
         return (int)cash;
     }
