@@ -1,32 +1,31 @@
 ## Pattern
 
-Keeping the rows whose link points at a row that has left the table, with a pay limit on the side.
+Finding rows that point at a row of the same table which is no longer there. The running example is a bakery with four bakers. Gil's lead is Hana, who is still here and well paid. Hana's and Jun's lead has left. Kit has no lead at all.
 
 ## Key insight
 
-A lead who has left leaves an id behind that matches no row. A baker with no lead at all is a different case, because NULL means there was never a lead to lose. Test for the missing row on its own, and treat the NULL case separately.
+To show that a lead has left, look for their row in the whole table and check that nothing was found. A baker with no lead also finds nothing, because NULL equals no id. So that baker needs a test of their own.
 
 ## Questions that lead there
 
-1. In the example, which bakers are paid under 30000? Write their names down.
-2. What is in lead_baker_id for Nia? Is that the same as a lead who has left?
-3. Pia's lead is 1. Is there a baker 1 in the table, and how would you check that by looking?
-4. Quinn's lead is 9. Is there a baker 9? Which of your checks should keep her?
-5. What would you need to ask of the table, for one baker's lead, to know whether that lead still has a row?
-6. Put the pay limit and the lead check together. Which bakers survive, and in what order should they come back?
-7. A baker has no lead and is paid 20000. Should that baker appear? Why or why not?
+1. Look at the four bakers (picture: by-hand). Which of them should come back, and what keeps each of the others out?
+2. Start with the pay (picture: pay-line). Who goes, and what should happen to a baker paid exactly 30000?
+3. Take one baker at a time and look for their lead's row (picture: find-lead). Which table do you search? What do Jun and Kit each find?
+4. Jun and Kit both find nothing (picture: all-tests). What is different about them, and which test tells them apart?
+5. Keep every low-paid baker and put their lead's row beside them (picture: left-rows). What are the two reasons for a blank there?
+6. Suppose you search only the low-paid rows for the lead (picture: short-search). What happens to Gil, and why?
+7. Now put all the `baker_id` values in one list and ask whether the lead is missing from it (picture: two-lists). What changes if the list is made of `lead_baker_id` instead?
 
 ## Traps
 
-- **Keeping the head baker.** They treat an empty lead as a lead who left. Ask: Does Nia have a lead who left, or no lead at all? Run `head-baker-no-lead`.
-- **Letting the pay limit include 30000.** They write at most 30000. Ask: Is 30000 under 30000? Run `exactly-30000`.
-- **Keeping bakers whose lead is still there.** They skip the check that the lead's row is gone. Ask: Is Rosa's lead still a row of the table? Run `all-leads-present`.
-- **Missing a lone baker.** They filter so hard that one baker is lost. Ask: If the table holds one baker whose lead is missing, what should come back? Run `single-dangling`.
-- **Testing against a list that holds NULL.** They compare against the values of the lead column. Ask: What does a membership test give when the list holds a NULL? Run `dangling-in-id-order`.
+- **Keeping a baker with no lead.** They keep everyone whose lead was not found. Ask: "This baker's lead is NULL. Did somebody leave, or was there never a lead?" Let them run `head-baker-no-lead`.
+- **Letting in pay on the limit.** They write at most 30000. Ask: "Is 30000 under 30000?" Let them run `exactly-30000`.
+- **Searching only the low-paid rows.** They cut the table down by pay first, then look for the lead in what is left. Ask: "The lead earns 36000. Is their row among the ones you search?" Let them run `well-paid-lead`.
+- **Testing against the list of leads.** They check that the baker's own id is not among the `lead_baker_id` values. Ask: "One item in that list is NULL. Can SQL say that an id differs from it?" Let them run `dangling-in-id-order`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a numeric limit.
-- Matching a column in one row against ids in the same table.
-- A NULL is not a value, so a test on it needs its own check.
-- Sorting the result with ORDER BY.
+- Filtering rows with `WHERE` and a numeric limit.
+- Using one table twice in a query, under two short names.
+- Knowing that a comparison with NULL gives NULL, and that `WHERE` keeps a row only when its test is true.
+- Reading a query that sits inside another query's `WHERE`.
