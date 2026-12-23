@@ -32,7 +32,7 @@ public sealed partial class FirstLaunchView : UserControl
     public FirstLaunchView(AppModel app)
     {
         this.app = app;
-        chosen = app.Settings.Preparing with { };
+        chosen = (HomeTourRequest.Shared.Preparing ?? app.Settings.Preparing) with { };
         start = Button("Start", OpenGrindButton.Kind.Primary, Start);
         look = Button("Just looking around", OpenGrindButton.Kind.Ghost, () => app.CompleteOnboarding());
 
