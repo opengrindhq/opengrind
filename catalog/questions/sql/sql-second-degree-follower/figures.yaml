@@ -51,18 +51,13 @@ tables:
       JOIN watches f ON f.watched_id = g.gardener_id AND f.watcher_id <> g.gardener_id
       JOIN gardeners w ON w.gardener_id = f.watcher_id
       ORDER BY g.gardener_id, f.rowid
-    incoming_all: |
-      SELECT handle, watcher
-      FROM (SELECT g.gardener_id AS gid, f.rowid AS rid, g.handle AS handle, w.handle AS watcher
+    no_watcher: |
+      SELECT g.handle, COUNT(f.watcher_id)
       FROM gardeners g
-      JOIN watches f ON f.watched_id = g.gardener_id AND f.watcher_id <> g.gardener_id
-      JOIN gardeners w ON w.gardener_id = f.watcher_id
-      UNION ALL SELECT g.gardener_id, 0, g.handle, 'no row'
-      FROM gardeners g
-      WHERE NOT EXISTS (SELECT 1
-      FROM watches f
-      WHERE f.watched_id = g.gardener_id AND f.watcher_id <> g.gardener_id))
-      ORDER BY gid, rid
+      LEFT JOIN watches f ON f.watched_id = g.gardener_id AND f.watcher_id <> g.gardener_id
+      GROUP BY g.gardener_id, g.handle
+      HAVING COUNT(f.watcher_id) = 0
+      ORDER BY g.gardener_id
     outgoing: |
       SELECT g.handle, t.handle
       FROM gardeners g
@@ -229,7 +224,7 @@ figures:
     look: sketch
     say:
       stages:
-        people: "We want each gardener who passes two tests: another gardener watches them, and they watch another gardener. We also count how many different gardeners watch them."
+        people: "We want each gardener who passes two tests: another gardener watches them, and they watch another gardener. We count the different gardeners who watch them, and sort by handle."
         log: "Each row says that watcher_id watches watched_id. The first two rows are the same pair, written twice."
         withnames: "The same rows with names. {{given.sol}} and {{given.pia}} each have a self row, which is not a real watch. The repeated pair is still one watcher, {{given.nel}}, for {{given.rio}}."
     figures:
@@ -240,7 +235,7 @@ figures:
         grid:
           style: table
           columns: [handle, gardener_id]
-          tones: &tones [{is: rio, tone: c1}, {is: nel, tone: c2}, {is: sol, tone: c3}, {is: pia, tone: c4}, {is: "yes", tone: good}, {is: "no", tone: bad}, {is: nobody, tone: bad}, {is: no row, tone: bad}, {is: left out, tone: muted}]
+          tones: &tones [{is: rio, tone: c1}, {is: nel, tone: c2}, {is: sol, tone: c3}, {is: pia, tone: c4}, {is: "yes", tone: good}, {is: "no", tone: bad}, {is: nobody, tone: bad}, {is: left out, tone: muted}]
           from: {each: "{{given.people}}", pick: ["[0]", "[1]"]}
       - id: log
         form: grid
@@ -299,8 +294,9 @@ figures:
     say:
       stages:
         people: "Start with one row for each gardener. The first join looks for the rows that point at them."
-        log: "An arrow runs where watched_id equals gardener_id. The red rows match too, but they are self rows. A second condition, watcher_id <> gardener_id, refuses them."
-        incoming: "{{given.rio}} gets {{given.rio_in}} rows, because the repeated pair matches twice. {{given.pia}}'s only arrow was a self row, so {{given.pia}} gets no row and fails the first test."
+        log: "An arrow runs where watched_id, drawn first here, equals gardener_id. The red rows are self rows: a second condition, watcher_id <> gardener_id, refuses them."
+        incoming: "Each arrow to a white row gives one row, shown with the watcher's name in place of the id. {{given.rio}} gets {{given.rio_in}} rows, because the repeated pair matches twice."
+        dropped: "{{given.pia}}'s only arrow goes to a self row, so {{given.pia}} gets no row from this join and fails the first test."
     figures:
       - id: people
         form: grid
@@ -326,16 +322,25 @@ figures:
         reveal: [{id: incoming, role: answer, label: "a row for each real watch that points at a gardener"}]
         grid:
           style: table
-          columns: [handle, watcher]
+          columns: [watcher, handle]
           tones: *tones
-          from: {each: "{{given.incoming_all}}", pick: ["[0]", "[1]"]}
+          from: {each: "{{given.incoming}}", pick: ["[1]", "[0]"]}
+      - id: dropped
+        form: grid
+        title: "no row in the result"
+        reveal: [{id: dropped, role: answer, label: "the gardener who drops out"}]
+        grid:
+          style: table
+          columns: [handle, real watchers]
+          tones: *tones
+          from: {each: "{{given.no_watcher}}", pick: ["[0]", "[1]"]}
     joins:
       - {from: people, to: log, "on": {from: gardener_id, to: watched_id}}
-    rows: [[people, log], [incoming]]
+    rows: [[people, log], [incoming, dropped]]
     marks:
       - {id: log-0, kind: highlight, at: ["log:5/*"], tone: bad, reveal: log}
       - {id: log-1, kind: highlight, at: ["log:6/*"], tone: bad, reveal: log}
-      - {id: incoming-2, kind: highlight, at: ["incoming:5/*"], tone: bad, reveal: incoming}
+      - {id: dropped-2, kind: highlight, at: ["dropped:0/*"], tone: bad, reveal: dropped}
 
   - id: second-join
     title: "Second join: the rows that start at a gardener"
@@ -343,12 +348,12 @@ figures:
     say:
       stages:
         incoming: "These rows passed the first test. {{given.sol}} is still here, though {{given.sol}} watches only {{given.sol}}."
-        outgoing: "The second join reads watches again. Now watcher_id must equal gardener_id, and self rows are refused again. {{given.sol}} has no row here, so {{given.sol}} gets no arrow."
+        outgoing: "The second join reads watches again, on the right with names. Now the watcher must be the gardener, and self rows are refused. {{given.sol}} has no row on the right, so no arrow."
         combined: "Each arrow becomes one row: {{given.rio}}'s {{given.rio_in}} rows meet {{given.rio_out}} rows each and make {{given.rio_rows}}. {{given.sol}} has no row on the right and {{given.pia}} none on the left, so both are gone."
     figures:
       - id: incoming
         form: grid
-        title: "who watches them"
+        title: "after the first join"
         reveal: [{id: incoming, role: setup, label: "the rows after the first join"}]
         grid:
           style: table
@@ -378,7 +383,7 @@ figures:
     rows: [[incoming, outgoing], [combined]]
     marks:
       - {id: outgoing-0, kind: highlight, at: ["incoming:4/*"], tone: bad, reveal: outgoing}
-      - {id: outgoing-1, kind: highlight, at: ["outgoing:4/*"], tone: bad, reveal: outgoing}
+      - {id: combined-1, kind: highlight, at: ["outgoing:4/*"], tone: bad, reveal: combined}
 
   - id: count
     title: "Count the watchers, not the rows"
@@ -428,8 +433,8 @@ figures:
     look: sketch
     say:
       stages:
-        onlysecond: "What if only the second join refuses self rows? Then {{given.pia}}'s own row counts as a watcher, and {{given.pia}} comes back with {{given.pia_wrong}}."
-        onlyfirst: "What if only the first join refuses them? Then {{given.sol}}'s own row counts as watching someone, and {{given.sol}} comes back."
+        onlysecond: "{{given.pia}} watches {{given.rio}}, so {{given.pia}} passes the second test. If the first join lets self rows in, {{given.pia}}'s own row counts as a watcher, and {{given.pia}} comes back with {{given.pia_wrong}}."
+        onlyfirst: "{{given.rio}} watches {{given.sol}}, so {{given.sol}} passes the first test. If the second join lets self rows in, {{given.sol}}'s own row counts as watching someone, and {{given.sol}} comes back."
         bothjoins: "Each join reads watches on its own, so each needs its own condition. With both, {{given.pia}} and {{given.sol}} stay out."
     figures:
       - id: onlysecond

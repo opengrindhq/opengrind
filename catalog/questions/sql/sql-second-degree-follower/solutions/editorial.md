@@ -12,7 +12,7 @@ The hard part is bringing the two sides together without letting the count grow.
 
 ### Find who watches each gardener
 
-Start from `gardeners`, and join the rows of `watches` that point at each one. We call this copy of the table `f`, for followers.
+Start from `gardeners`, and join the rows of `watches` that point at each one. We call this copy of the table `f`, for followers: the people who watch.
 
 The join has two conditions. The first matches the ids. The second refuses a self row, where both ids are the same gardener.
 
@@ -86,7 +86,7 @@ A mid-level answer gets both joins right and counts different watchers. A senior
 - Who comes back if only the first join refuses self rows?
 - Why must the query end with a sort?
 
-## Join the followers, filter with EXISTS, then count distinct watchers
+## Join the watchers, filter with EXISTS, then count distinct watchers
 
 The second test needs only a yes or a no. We don't use the names of the people a gardener watches, so there is no need to join them. `EXISTS` asks whether at least one such row is there, and it can stop at the first one it finds.
 
