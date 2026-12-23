@@ -56,7 +56,7 @@ Say the two rules first, and name the member who breaks the simple filter: one p
 
 Test small tables by hand: one posting flagged 'N', one posting flagged 'Y', several postings where the flagged unit is not last by name, and an empty table. The columns are never NULL here. Ask what should happen if a member with several postings has no flag, because this query would leave that member out.
 
-The query reads the table twice: once to count, once to filter. The list doesn't depend on the outer row, so the database can build it once. An index on `member_id` lets it count each member's rows without sorting them first. The outer query still reads every posting.
+The query reads the table twice: once to count, once to filter. The list doesn't depend on the outer row, so the database can build it once. An index on `member_id`, a sorted list of its values, lets it count each member's rows without sorting them first. The outer query still reads every posting.
 
 At mid level, get both rules into one filter. At senior level, also explain why `OR` can't return a row twice, and what each query does when the data breaks the promise of one flag.
 
@@ -73,7 +73,7 @@ One group for each member gives one row for each member from the start. Then we 
 
 <figure data-figure="last-name"></figure>
 
-Members 14 and 15 come out right only because they have one unit to choose from. We need the flag inside the `MAX`.
+Members 14 and 15 come out right only because they have one unit to choose from. We need the flag inside the `MAX`. A `CASE` does that: it returns one value or another, depending on a test.
 
 <figure data-figure="one-group"></figure>
 
@@ -86,4 +86,6 @@ FROM crew_postings
 GROUP BY member_id;
 ```
 
-This reads the table once, not twice, and it can never return a member twice. A member with several postings and no flag would still get a row, with NULL as the unit. Choose it when the table is large or you want such mistakes to show. The first query is shorter and reads more like the rule itself.
+This reads the table once, not twice. Choose it when the table is large. The first query is shorter and reads more like the rule itself.
+
+The two queries differ when the data breaks the promise of one flag. For a member with several postings and no flag, this one returns NULL as the unit, and the first returns no row. For a member with two flags, this one returns the flagged unit that is last by name, and the first returns both rows.
