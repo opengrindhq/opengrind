@@ -12,7 +12,7 @@ To measure a wait, we need two times on one row. `LAG` does that. It is a window
 
 The part in brackets after `OVER` says what "before" means. `PARTITION BY member` keeps each person's clicks apart, and `ORDER BY clicked_at` sorts them by time.
 
-The times are text, so they can't be subtracted as they are. `strftime('%s', clicked_at)` turns one into a count of seconds since a fixed moment in the past. The count includes the date, so it keeps rising past midnight.
+The times are text, so they can't be subtracted as they are. `strftime('%s', clicked_at)` turns one into a count of seconds since a fixed moment in the past. The count includes the date, so it keeps rising past midnight. It comes back as text, and `CAST` makes it a whole number.
 
 <figure data-figure="gaps"></figure>
 
@@ -24,7 +24,7 @@ Each session has one first click. So if we mark the clicks that start a session,
 
 <figure data-figure="starts"></figure>
 
-The `CASE` checks both cases: `prev_secs IS NULL OR secs - prev_secs > 1800`. We compare in seconds because the seconds are whole numbers. The test at exactly 30 minutes, which is 1800 seconds, is then exact.
+The `CASE` checks both cases: `prev_secs IS NULL OR secs - prev_secs > 1800`. We compare in seconds, so 30 minutes is 1800. Dividing the gap by 60 first would drop the seconds left over, and a gap of 30 minutes and one second would look like 30.
 
 ### Compare with the right click
 
@@ -36,7 +36,7 @@ A person's first click must never look at someone else's click. And an id only n
 
 ### Test the gap the right way
 
-With the right gaps, the test itself can still be wrong. Three wrong tests are easy to write.
+With the right click before, the test can still go wrong. It can include the limit, forget the first click, or leave out the date.
 
 <figure data-figure="wrong-tests"></figure>
 
@@ -66,7 +66,7 @@ GROUP BY member;
 
 Say the rule first: a click starts a session if it is the person's first, or if it comes more than 30 minutes after that person's click before. Ask whether exactly 30 minutes breaks a session, and whether a session can cross midnight.
 
-Test it on small tables. Try one click, a gap of exactly 30 minutes, two clicks at the same moment, a gap across midnight, and an empty table. No time is `NULL` here. If one could be, that click would sort first, and `prev_secs IS NULL` would mark both it and the click after it.
+Test it on small tables. Try one click, a gap of exactly 30 minutes, a gap one second longer, two clicks at the same moment, a gap across midnight, and an empty table. No time is `NULL` here. If one could be, that click would sort first, and `prev_secs IS NULL` would mark both it and the click after it.
 
 The query reads the table once. Its main cost is sorting the clicks by person and time. An index on `member` and `clicked_at` gives the rows already in that order, so most of the sort goes away.
 

@@ -22,6 +22,7 @@ A session has exactly one first click, so counting the clicks that start a sessi
 
 - **Forgetting the first click.** The candidate counts only the long gaps. Ask: "Kai clicked once. How many gaps are there, and how many sessions?" Let them run `single-click-user`.
 - **Counting a gap of exactly thirty minutes.** The candidate tests for at least the limit. Ask: "Is thirty minutes more than thirty minutes?" Let them run `exact-thirty-gap`.
+- **Cutting the gap to whole minutes.** The candidate divides the seconds by 60 before the test. Ask: "A gap is thirty minutes and one second. What is left after your division?" Let them run `one-second-over`.
 - **Ignoring the date.** The candidate subtracts only the times of day. Ask: "Lu clicks at 23:40 and again at 00:20. What does your subtraction give?" Let them run `across-midnight`.
 - **Looking back at someone else's click.** The candidate sorts everyone's clicks together. Ask: "Finn has one click. What does your query compare it with?" Let them run `three-visitors`.
 - **Trusting the order of the ids.** The candidate sorts each person's clicks by click_id. Ask: "Which of Dara's clicks has the lowest id, and when was it?" Let them run `three-visitors`.
