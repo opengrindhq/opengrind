@@ -1,31 +1,32 @@
 ## Pattern
 
-Pairing the rows of one owner to find two time spans that touch, with a condition on a second column.
+Joining a table to itself to find two time spans of one owner that overlap, with a condition on the pair. The running example is one evening with four viewers and two addresses. Viewer 21's two sessions cross. Viewer 22 has the same times, but on one address. Viewer 23 logs out on one address at the second of the login on the other. Viewer 24 leaves an hour between them.
 
 ## Key insight
 
-Two spans share a moment when each one starts no later than the other one ends. Equal times count, so a session ending at 19:00:00 overlaps one starting at 19:00:00. The different-address test applies to the pair, not to one session.
+Two sessions miss each other in only two ways: the first closes before the second opens, or the second closes before the first opens. Rule out both, and they share a moment. So each must open no later than the other closes, and equal times count. The address test compares the two sessions of a pair. It also drops a session paired with itself.
 
 ## Questions that lead there
 
-1. In the example, which viewer should be flagged? Name the two sessions that show it.
-2. Viewer 2 has two sessions on the same address. Do they overlap, and does that flag viewer 2?
-3. Take viewer 3's two sessions. Is there any gap between them, and does a gap share a moment?
-4. Viewer 7 has one session ending at 19:00:00 and another starting at 19:00:00. Is there a second they both cover?
-5. Given two sessions on different addresses, what can you compare among their four times to tell whether they share a moment?
-6. How would you line up each session with every other session of the same viewer, so that each pair is checked?
-7. Once you have the clashing pairs, what do you still need to do so a viewer with several clashing pairs appears once?
+1. Look at the evening (picture: evening). Which viewers would you flag, and which two sessions show it?
+2. The two sessions to compare sit on two rows. How can one row hold both (picture: pair-up)? Which joined rows hold the same session twice?
+3. In how many ways can two sessions share no moment (picture: share-a-moment)? What must be true of the four times to rule out each way?
+4. Run only the first test on viewer 24's sessions, both ways round (picture: share-a-moment). Which row still passes?
+5. Viewer 23 closes one session at the second the other opens (picture: same-second). Should they count as overlapping? Which viewer changes in the last table if equal times fail?
+6. On time alone, viewers 22 and 24 have rows too (picture: two-addresses). Why is each there, and which single test removes both?
+7. How many rows does viewer 21 have now, and how many should the answer have (picture: once)?
+8. For viewer 11, do we need every partner of a session, or only to know whether there is one (picture: any-partner)? How many rows are left for that viewer, and how many should the answer have?
 
 ## Traps
 
-- **Strict boundary.** They use a less-than test, so two sessions that meet at one second are missed. Ask: "Viewer 7 logs out at 19:00:00 and another login starts at 19:00:00. Is there one moment both sessions cover?" Run `touching-boundary`.
-- **Same-address flag.** They flag any two overlapping sessions, even when both came from one address. Ask: "If both sessions came from one address, how many devices were in use?" Run `same-device-overlap`.
-- **Repeated rows.** They return one row for each clashing pair. Ask: "How many clashing pairs does viewer 11 have, and how many rows should show for viewer 11?" Run `repeated-viewer`.
-- **One-way check.** They assume the session that starts first also ends first, so a session inside another gets missed. Ask: "In viewer 15's two sessions, which one lies inside the other, and does the check still see them clash?" Run `contained-session`.
+- **One time test.** They check only that one session opens before the other closes. Ask: "Viewer 12 leaves one address and logs in at another a minute later. Does your test let that pair through one way round?" Let them run `no-match`.
+- **Strict times.** They compare with less-than, so two sessions that meet at one second are missed. Ask: "Viewer 7 closes one session at the second the other opens. Is there a second that both hold?" Let them run `touching-boundary`.
+- **Any overlap.** They keep two overlapping sessions without comparing the addresses. Ask: "Viewer 8 has two overlapping sessions. Which two addresses did they come from?" Let them run `same-device-overlap`.
+- **A row for each pair.** They return the joined rows as they are. Ask: "Viewer 11 has five overlapping pairs. How many rows does your query give, and how many should there be?" Let them run `repeated-viewer`.
 
 ## Prerequisites
 
 - Joining a table to itself under two aliases.
-- Comparing text times written in the same fixed format.
-- Combining several conditions with AND.
+- Putting several conditions after `ON`.
+- Comparing times stored as text in one fixed format.
 - Removing repeated rows from a result.
