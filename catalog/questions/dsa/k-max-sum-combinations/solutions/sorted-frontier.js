@@ -32,12 +32,18 @@ function kMaxSumCombinations(a, b, k) {
         }
         return top;
     };
-    for (let i = 0; i < n; i++) push([a[i] + b[n - 1], i, n - 1]);
+    // Start every row at its largest partner, then walk each row down one step at a time.
+    const heads = a.map((x) => x + b[n - 1]);
+    for (let i = 0; i < n; i++) push([heads[i], i, n - 1]);
     const out = [];
     for (let t = 0; t < k; t++) {
-        const [s, i, j] = pop();
-        out.push(s);
-        if (j > 0) push([a[i] + b[j - 1], i, j - 1]);
+        const [best, i, j] = pop();
+        out.push(best);
+        if (j > 0) {
+            const partner = b[j - 1];
+            const lower = a[i] + partner;
+            push([lower, i, j - 1]);
+        }
     }
     return out;
 }

@@ -1,8 +1,10 @@
 You are given two arrays of integers `a` and `b`, each of length `N`, and an integer `k`.
 
-A combination picks one element from `a` and one from `b`. Each choice of positions is its own combination, so two different combinations can have the same sum, and each one counts.
+A combination is one element of `a` added to one element of `b`. An element can be used in more than one combination.
 
-Return the `k` largest sums over all combinations, in descending order.
+Return the `k` largest sums over all combinations, largest first. Two combinations that use different positions are different, even when their sums are equal, so the answer can hold the same sum more than once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

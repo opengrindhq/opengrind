@@ -1,19 +1,47 @@
 ## Sorted rows, taking the largest first
 
-Sort `a` and `b`. Think of each element of `a` as a row. Within a row, the sums only fall as the partner moves down `b` from the largest. So each row's best remaining sum is its current top.
+The largest sum is easy: add the two largest numbers. The second largest is harder, because it could drop to a smaller number in either array.
 
-Keep one candidate per row: the row's current sum. Take the largest candidate and add it to the answer. Then push that row's next partner down, if there is one. Repeat `k` times.
+The simplest way is to work out every sum, sort them all, and keep the first `k`. That is always correct. But two arrays of 100,000 numbers make 10 billion sums, and we return at most 100,000 of them.
 
-It is correct because any unused combination lies in some row, and in that row it is at or below the row's top candidate. So the largest candidate is never beaten by an unused sum. Each row is visited in order from its top, so no combination is skipped.
+### A shortcut that misses sums
 
-Sorting costs `O(N log N)`. Then each of the `k` picks costs `O(log N)` against the candidates, which hold at most `N` entries. The whole method is `O(N log N + k log N)` time and `O(N)` space.
+It's tempting to sort both arrays and add the numbers of equal rank: largest with largest, second with second. The picture below tries it on `a = [1, 10]` and `b = [2, 3]`, with `k = 2`. The answer is `[13, 12]`.
 
-Walkthrough on Example 1: `a = [2, 9, 4]`, `b = [1, 6, 3]`, `k = 3`. Sorted, `a = [2, 4, 9]` and `b = [1, 3, 6]`. Every row starts at partner 6, so the candidates are `8`, `10` and `15`.
+<figure data-figure="by-rank"></figure>
 
-| Step | Take | Answer so far | Push next in that row |
-|---|---|---|---|
-| 1 | `15` (9 with 6) | `[15]` | 9 + 3 = `12` |
-| 2 | `12` (9 with 3) | `[15, 12]` | 9 + 1 = `10` |
-| 3 | `10` (4 with 6) | `[15, 12, 10]` | 4 + 3 = `7` |
+The 10 belongs in both of the best sums. So a number must stay in play after it's used.
 
-The other `10`, from 9 with 1, is still waiting in its row. The answer is `[15, 12, 10]`.
+### One waiting sum for each row
+
+Put every sum in a grid, with `a` down the side and `b` across the top, both sorted smallest first. Each row is one number of `a` added to every number of `b`.
+
+Going left along a row, `b` gets smaller, so the sums never rise. **The best sum left in a row is therefore the last one not yet taken.** We need to know only that one sum for each row.
+
+So start with the last cell of every row. Take the largest of them, then work out the cell to its left, which becomes that row's best. Do this `k` times.
+
+We need the largest of many waiting sums, again and again. A max-heap does that: it hands back its largest item quickly and lets us add new ones.
+
+The picture below runs this on the fourth example. Watch how much of the grid stays blank, and what happens when two sums tie.
+
+<figure data-figure="rows"></figure>
+
+### Why nothing is missed
+
+Every sum not yet taken is in some row. It is that row's waiting sum, or it is to the left of it and no larger. So the largest waiting sum is the largest of all the sums left.
+
+The last cell of a row enters the heap at the start. Every other cell enters once, when the cell to its right is taken. So equal sums from different pairs each get a place, and no pair counts twice. Pushing the neighbour above as well would add some pairs twice.
+
+Here are the arrays that broke the shortcut. One row gives both sums, and then it has nothing left.
+
+<figure data-figure="row-ends"></figure>
+
+A row that has reached its first cell adds nothing more. Without that check, the code would step past the start of `b`.
+
+### Cost
+
+Call the length of each array `N`. Sorting takes O(N log N). Building the heap from `N` sums takes no more than that. Each of the `k` steps takes one sum out and puts at most one in, which is O(log N).
+
+The total is O(N log N + k log N) time. The heap never holds more than one sum for each row, so the space is O(N).
+
+Only `b` has to be sorted for this to work, since the argument is about one row at a time. Sorting `a` as well keeps the grid easy to read and doesn't change the cost.
