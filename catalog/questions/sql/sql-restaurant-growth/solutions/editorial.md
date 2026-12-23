@@ -42,7 +42,7 @@ The `6` is easy to get wrong. Seven days are the day itself and six before it.
 
 ### Keep the right days
 
-Two kinds of rows must go. Some days are too close to the first bill, so their window is not full. Others are quiet days, which we added only to fill the windows.
+Two kinds of rows must go. Some days are too close to the first bill, so their window is not full. A `COUNT(*)` over the same window finds them, since it is below 7. Others are quiet days, which we added only to fill the windows. `day IN (SELECT served_on FROM bistro_bills)` keeps the days that a bill names.
 
 <figure data-figure="keep"></figure>
 
@@ -95,7 +95,7 @@ Say this first: "Seven days means calendar days, so a day with no bills still ta
 
 Test it on small tables. Try a quiet day inside a window, two bills on a reported day, a table that covers six days, and one that covers exactly seven. An empty table works too: `MIN` gives `NULL`, so the list holds one `NULL` day, and its count of 1 fails the filter. No column holds `NULL` here. If an amount could be `NULL`, `SUM` would skip it.
 
-The query reads the bills once to total them. After that it handles one row a day, so ten years is under 4,000 rows. An index on `served_on` finds the first and last day at once, and can save the sort for the grouping. A mid-level answer sees the quiet days and fills them. A senior answer also explains why the filter comes after the window, and compares this with a date range.
+The query reads the bills a fixed number of times: for the first and last day, for the totals, and for the days with a bill. After that it handles one row a day, so ten years is under 4,000 rows. An index on `served_on` finds the first and last day at once, and can save the sort for the grouping. A mid-level answer sees the quiet days and fills them. A senior answer also explains why the filter comes after the window, and compares this with a date range.
 
 ### Check yourself
 
@@ -103,7 +103,7 @@ The query reads the bills once to total them. After that it handles one row a da
 - What goes wrong when seven rows are taken from `takings`?
 - Where does the row for a quiet day come from?
 - Why is the join from `days` to `takings` a `LEFT JOIN`?
-- Why is the frame `6 PRECEDING` and not `7 PRECEDING`?
+- Why does the window start at `6 PRECEDING` and not `7 PRECEDING`?
 - Which test removes a day near the start, and which removes a quiet day?
 - Why is the average not `AVG` over the days with bills?
 
@@ -132,4 +132,4 @@ FROM (
 ORDER BY visit.served_day;
 ```
 
-It is shorter, and it beats the main approach when an index on `served_on` lets each day find its own bills. It is also better when bills are rare, since it makes no rows for quiet days. Without the index, it reads the whole table again for every day it reports.
+It is shorter, and it beats the main approach when bills are rare, since it makes no rows for quiet days. It needs an index on `served_on`, so that each day goes straight to its own bills. Even then, a bill is read again for each window that holds it, up to seven times. Without the index, the query reads the whole table again for every day it reports.
