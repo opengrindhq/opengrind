@@ -1,27 +1,46 @@
-## One count per prefix of t, updated letter by letter
-
-Keep a list `ways` with one entry for each prefix of t. `ways[j]` is how many ways the first j letters of t can be spelled from the part of s read so far. The empty prefix can always be spelled in one way, so `ways[0]` starts at 1 and the rest start at 0.
-
-Read s one letter at a time. For each letter, go through the prefixes from the longest down to the shortest. If the letter equals t's letter at position j - 1, then every way that spelled the shorter prefix can be extended by this letter. So add `ways[j - 1]` to `ways[j]`.
-
-Going from the longest prefix down is what keeps each letter from being used twice. When `ways[j]` is updated, `ways[j - 1]` still holds the count from before this letter.
-
-Walk through `s = "pipeline"` and `t = "pie"`. The list starts as `[1, 0, 0, 0]`.
-
-- p: only `ways[1]` matches, so `[1, 1, 0, 0]`.
-- i: `ways[2]` takes `ways[1]`, so `[1, 1, 1, 0]`.
-- p: `ways[1]` takes `ways[0]` again, so `[1, 2, 1, 0]`.
-- e: `ways[3]` takes `ways[2]`, so `[1, 2, 1, 1]`.
-- l and n: nothing matches.
-- i: `ways[2]` takes `ways[1]`, which is 2, so `[1, 2, 3, 1]`.
-- e: `ways[3]` takes `ways[2]`, which is 3, so `[1, 2, 3, 4]`.
-
-The answer is the last entry, 4.
-
-Each letter of s touches at most m prefixes, so the time is O(n m), where n and m are the lengths of s and t. The list has m + 1 entries, so the space is O(m).
-
 ## Try every choice, letter by letter
 
-Walk through s and t together. At each letter of s, either skip it, or, if it matches the next letter of t, use it. Add up the ways that the two choices give. This is correct, because every way is one path through these choices.
+Finding one way to spell `t` is easy: take each letter at the first place it appears. But we need every way, and one letter of `s` can be part of many of them.
 
-But a single pair of strings can have a huge number of paths. For all-equal letters, the number of paths grows with the number of ways to choose positions, which quickly becomes far too many for strings of length 1000.
+So walk through `s` and give each letter its two choices. Skip it, or use it if it is the letter `t` needs next. The two choices never share a way, because one uses this position and the other doesn't. So the count is one plus the other.
+
+Step through the picture, which spells `aa` from `baaa`. The box being finished is purple. A green box has picked all of `t`, so it counts as 1 way. A red box has too few letters left, so it counts 0. Watch for the two orange boxes, which are the same box worked out twice.
+
+<figure data-figure="every-choice"></figure>
+
+No way is missed, because every way is one path of choices. But a box depends only on two numbers: how many letters of `s` are passed, and how many of `t` are picked. Different paths reach the same two numbers, and each path does the work again.
+
+In the worst case every letter doubles the paths, so the time is O(2^n) for `n` letters in `s`. The space is O(n), for the depth of the calls.
+
+## One count per prefix of t, updated letter by letter
+
+There are few different boxes, so work out each count once. We can also do it without recursion, by reading `s` from the start.
+
+A prefix is a beginning of a string. For each prefix of `t`, keep the number of ways to spell it from the letters read so far. When the next letter arrives, a prefix can be spelled in two kinds of way:
+
+- **Without the new letter:** the count it already had.
+- **Ending on the new letter,** if the prefix ends in that letter: the count of the prefix one letter shorter.
+
+Add the two. The empty prefix always has 1 way, which is to pick nothing.
+
+The picture below spells `bee` from `beebeep`. Each row is the counts after one more letter. Each arrow brings in the shorter prefix's count from the row above.
+
+<figure data-figure="counts"></figure>
+
+This misses nothing. Every way either uses the new letter as its last one or doesn't use it, never both.
+
+### Why the longest prefix goes first
+
+The code keeps one row, `ways`, and changes it in place. So the order matters. The count for `bee` must read the count for `be` from before this letter. Going from the longest prefix down does that: `bee` changes first, then `be`.
+
+The next picture goes the other way, from the shortest up. Now the arrow into `bee` starts in the same row, at a count that has just changed.
+
+<figure data-figure="wrong-order"></figure>
+
+It counts 13 ways, and the answer is 7. Test `three-in-a-row` catches the same mistake: for `baaa` and `aa` it returns 6, not 3. It stays hidden when `t` never has the same letter twice in a row.
+
+### Cost
+
+Each of the `n` letters of `s` looks at each of the `m` prefixes of `t` once. That is O(n · m) time, at most a million small steps. The one row has `m + 1` counts, so the space is O(m).
+
+This is dynamic programming: each count is built from smaller counts that are already known.
