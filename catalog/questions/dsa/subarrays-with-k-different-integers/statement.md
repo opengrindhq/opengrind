@@ -1,8 +1,10 @@
-Given an array `nums` and an integer `k`, count the subarrays that contain exactly `k` different values. A subarray is a contiguous, non-empty part of the array.
+You are given an array of integers `nums` and an integer `k`. Count the subarrays that hold exactly `k` different values.
 
-For example, `[5,1,5,2]` has three different values, 5, 1 and 2.
+A subarray is one or more numbers that sit next to each other in `nums`. A value that repeats counts as one: `[2,2,3]` has two different values, 2 and 3.
 
-Return the number of subarrays of `nums` that contain exactly `k` different values.
+<figure data-figure="question"></figure>
+
+Two subarrays at different places count separately, even when they hold the same numbers. If no subarray has exactly `k` different values, return 0.
 
 ## Constraints
 
