@@ -26,7 +26,7 @@ tables:
     numbered: |
       SELECT roster_id, email,
              CASE email WHEN 'ada@x.example' THEN 'c1' WHEN 'bea@x.example' THEN 'c2' ELSE 'c3' END,
-             ROW_NUMBER() OVER (PARTITION BY email ORDER BY roster_id)
+             ROW_NUMBER() OVER (PARTITION BY email ORDER BY roster_id), singer_name
       FROM choir_roster ORDER BY email, roster_id
     kept: |
       WITH ranked AS (
@@ -60,6 +60,7 @@ tables:
     luck_small: {value: true, sql: "SELECT roster_id FROM choir_roster ORDER BY rowid LIMIT 1 OFFSET 1"}
     luck_big: {value: true, sql: "SELECT MAX(roster_id) FROM choir_roster WHERE email = (SELECT email FROM choir_roster ORDER BY rowid LIMIT 1 OFFSET 1)"}
     lone_name: {value: true, sql: "SELECT MIN(singer_name) FROM choir_roster GROUP BY email HAVING COUNT(*) = 1"}
+    lone_count: {value: true, sql: "SELECT MIN(n) FROM (SELECT COUNT(*) AS n FROM choir_roster GROUP BY email)"}
     first_place: {value: true, sql: "SELECT MIN(n) FROM (SELECT ROW_NUMBER() OVER (PARTITION BY email ORDER BY roster_id) AS n FROM choir_roster)"}
     next_place: {value: true, sql: "SELECT MAX(n) FROM (SELECT ROW_NUMBER() OVER (PARTITION BY email ORDER BY roster_id) AS n FROM choir_roster)"}
     sharer: {dataset: shared-address, value: true, sql: "SELECT singer_name FROM choir_roster WHERE email = 'home@x.example' ORDER BY roster_id DESC LIMIT 1"}
@@ -89,7 +90,7 @@ figures:
     say:
       stages:
         copy-count: "Beside each row is the number of rows that carry its email."
-        lone-emails: "Keeping only a count of {{given.first_place}} keeps {{given.lone_name}} and nobody else. {{given.late_name}} and {{given.luck_name}} lose both rows, when each should lose only the extra one."
+        lone-emails: "Keeping only a count of {{given.lone_count}} keeps {{given.lone_name}} and nobody else. {{given.late_name}} and {{given.luck_name}} lose both rows, when each should lose only the extra one."
     figures:
       - id: counted
         form: grid
@@ -183,29 +184,22 @@ figures:
     look: sketch
     say:
       stages:
-        all-rows: "Every sign-up is still here, each with its place among the copies of its email."
-        cut: "The filter cuts rows {{given.late_big}} and {{given.luck_big}}. Each is number {{given.next_place}}, so a copy with a smaller id sits above it."
-        result: "One row is left for each email, sorted by roster_id. {{given.lone_name}} had no copy, so that row was first in its own list and stays."
+        all-rows: "The first query numbers every row and drops none. WHERE runs before ROW_NUMBER, so the filter has to wait for a second query."
+        cut: "The second query reads that table and cuts rows {{given.late_big}} and {{given.luck_big}}. Each is number {{given.next_place}}, so a copy with a smaller id sits above it."
+        result: "One whole row is left for each email, and ORDER BY roster_id sorts them. {{given.lone_name}} had no copy, so that row was first in its own list and stays."
     figures:
       - id: ranked
         form: grid
-        title: numbered
+        title: "first query: number every row"
         reveal: [{id: all-rows, role: setup, label: the numbered rows}]
         grid:
           style: table
-          columns: [roster_id, email]
-          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *email}
-      - id: rank
-        form: grid
-        title: ROW_NUMBER
-        reveal: [{id: all-rows, role: setup, label: the numbered rows}]
-        grid:
-          style: table
-          columns: [place]
-          from: {each: "{{given.numbered}}", pick: ["[3]"]}
+          columns: [roster_id, singer_name, email, place]
+          tones: [{is: "ada@x.example", tone: c1}, {is: "bea@x.example", tone: c2}, {is: "cal@x.example", tone: c3}]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[4]", "[1]", "[3]"]}
       - id: filter
         form: card
-        title: the filter
+        title: "second query: filter"
         reveal: [{id: cut, role: answer, label: the rows the filter cuts}]
         card:
           lines:
@@ -218,9 +212,9 @@ figures:
           style: table
           columns: [roster_id, singer_name, email]
           from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"]}
-    rows: [[ranked, rank], [filter], [stayed]]
+    rows: [[ranked], [filter], [stayed]]
     marks:
-      - {id: cut-rows, kind: highlight, at: ["ranked:1/*", "ranked:3/*", "rank:1/*", "rank:3/*"], tone: bad, reveal: cut}
+      - {id: cut-rows, kind: highlight, at: ["ranked:1/*", "ranked:3/*"], tone: bad, reveal: cut}
 
   - id: name-or-email
     title: Numbered by name, then by email
@@ -229,7 +223,7 @@ figures:
       stages:
         people: "Another roster. {{given.sharer}} and {{given.owner}} share an email, and {{given.owner}} has a second one. {{given.capital}}'s email has a capital letter, so it is a different email."
         name-lists: "Numbered by name, {{given.owner}}'s two rows look like copies, so row {{given.owner_id}} gets {{given.name_place}} and goes. Row {{given.sharer_id}} stays, with the larger id for that email."
-        email-numbers: "Numbered by email, row {{given.owner_id}} is first and row {{given.sharer_id}} goes. {{given.owner}} keeps both rows, one for each email."
+        email-numbers: "Numbered by email, row {{given.owner_id}} is first and stays, and row {{given.sharer_id}} goes. {{given.owner}} keeps both rows, one for each email."
     figures:
       - id: household
         form: grid
@@ -260,6 +254,7 @@ figures:
     rows: [[household], [bynames], [bymails]]
     marks:
       - {id: wrong-cut, kind: highlight, at: ["bynames:3/*"], tone: bad, reveal: name-lists}
+      - {id: right-cut, kind: highlight, at: ["bymails:1/*"], tone: bad, reveal: email-numbers}
       - {id: right-first, kind: highlight, at: ["bymails:0/*"], tone: good, reveal: email-numbers}
 
   - id: mixed-row
@@ -267,8 +262,8 @@ figures:
     look: sketch
     say:
       stages:
-        smallest-cells: "MIN looks at one column at a time. In the shared email's group, the smallest id is on {{given.owner}}'s row and the first name in the alphabet is on {{given.sharer}}'s."
-        built-row: "GROUP BY puts the two together: id {{given.owner_id}} with the name {{given.sharer}}. The roster has no such row; row {{given.owner_id}} belongs to {{given.owner}}."
+        smallest-cells: "A shorter try: group by email and take MIN of each column. For the shared email, the smallest id is on {{given.owner}}'s row, but the first name in the alphabet is {{given.sharer}}'s."
+        built-row: "GROUP BY makes one row for each email, and each MIN fills its own cell: id {{given.owner_id}}, name {{given.sharer}}. The roster has no such row; row {{given.owner_id}} is {{given.owner}}'s."
     figures:
       - id: source
         form: grid
