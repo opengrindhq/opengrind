@@ -1323,7 +1323,7 @@ internal sealed partial class ConfirmPanel : UserControl, ISheetView
         body.Margin = new Thickness(0, 6, 0, 0);
         var cancel = Sheet.Button("Cancel", OpenGrindButton.Kind.Secondary, Cancel);
         cancelButton = cancel.Button;
-        var confirm = Sheet.Button(confirmTitle, OpenGrindButton.Kind.Danger, Confirm);
+        var confirm = Sheet.Button(confirmTitle, OpenGrindButton.Kind.Danger, confirmed);
         var buttons = Sheet.ButtonRow(null, cancel.Button, confirm.Button);
         buttons.Margin = new Thickness(0, 18, 0, 0);
         Content = Sheet.Frame(Ui.Column(0, head, body, buttons), 400);
