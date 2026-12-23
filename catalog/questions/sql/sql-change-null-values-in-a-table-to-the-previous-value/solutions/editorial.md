@@ -12,7 +12,7 @@ The first idea is to copy from the row just above. `LAG` can do that. It is a wi
 
 <figure data-figure="row-above"></figure>
 
-`LAG` always looks one row up, however long the gap is. Adding a 0 at the end only hides the rows it missed. In this log 0 has a meaning of its own: an empty tank.
+`LAG` always looks one row up, however long the gap is. Adding a 0 at the end only hides the rows it missed, and it fills the start of the log too. In this log 0 has a meaning of its own: an empty tank.
 
 ### Count the readings so far
 
@@ -32,7 +32,7 @@ Each missing check now has the same number as the reading it needs. So the rows 
 
 ### Why the groups matter
 
-It is tempting to drop the groups and take the highest reading among all the earlier checks. That works only while the level never falls.
+It is tempting to drop the groups. A check with a reading keeps it, and a missing check takes the highest of all the earlier readings. That works only while the level never falls.
 
 <figure data-figure="highest"></figure>
 
@@ -62,7 +62,7 @@ Say the rule first: a missing check takes the latest reading before it, however 
 
 Test it on small tables. Try two missing checks in a row, a log that starts with a missing check, a level that falls, a real reading of 0, a log with no readings at all, and an empty table.
 
-The query reads the table once. The running count needs the rows in `check_no` order, and the primary key already gives that order. The second window needs the rows of each group together, which can cost one sort.
+The query reads the table once. The running count needs the rows in `check_no` order, and the primary key already gives that order. The second window needs the rows of each group together, and the result must come back in `check_no` order. Each of those can cost a sort.
 
 A mid-level answer handles a gap of any length and leaves the start of the log empty. A senior answer also says why `MAX` is safe inside a group, and what each window costs. Some databases let `LAG` or `LAST_VALUE` skip `NULL` with `IGNORE NULLS`, which does this in one step. SQLite doesn't.
 

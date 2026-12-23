@@ -22,7 +22,7 @@ A missing check needs the last reading before it, which can be any number of row
 
 - **Copying from the row above.** The candidate takes the value of the check just before, which can be empty too. Ask: "What does check 3 copy when check 2 is also empty?" Let them run `several-nulls-in-a-row`.
 - **Filling the start with zero.** The candidate writes 0 when there is nothing to copy. Ask: "Did anyone measure an empty tank before the first reading?" Let them run `leading-nulls`.
-- **Keeping the highest reading.** The candidate takes the maximum of all the earlier readings. Ask: "The level fell from 50 to 30. Which one should the next missing check show?" Let them run `falling-levels`.
+- **Keeping the highest reading.** The candidate takes the maximum of all the earlier readings. Ask: "The level has just fallen, and the next check is missing. Which reading should it show?" Let them run `falling-levels`.
 - **Treating a reading of zero as missing.** The candidate tests for 0, or for a level above 0, in place of `IS NULL`. Ask: "The gauge was read and the tank was empty. What should the next missing check show?" Let them run `empty-tank`.
 
 ## Prerequisites

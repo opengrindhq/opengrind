@@ -44,7 +44,8 @@ tables:
       FROM grouped ORDER BY check_no
     highest: |
       SELECT c.check_no,
-             COALESCE((SELECT group_concat(v, ', ') FROM (SELECT printf('%g', p.oil_level) AS v FROM lamp_checks p WHERE p.check_no < c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no)), 'none'),
+             CASE WHEN c.oil_level IS NOT NULL THEN 'own reading' ELSE
+               COALESCE((SELECT group_concat(v, ', ') FROM (SELECT printf('%g', p.oil_level) AS v FROM lamp_checks p WHERE p.check_no < c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no)), 'none') END,
              COALESCE(c.oil_level, (SELECT MAX(p.oil_level) FROM lamp_checks p WHERE p.check_no < c.check_no))
       FROM lamp_checks c ORDER BY c.check_no
     back: |
@@ -101,9 +102,9 @@ figures:
     look: sketch
     say:
       stages:
-        looked: "LAG gives each row the level from the row just above. For check {{given.gap_b}} that row is check {{given.gap_a}}, which is empty too."
-        copied: "Keep a reading where there is one, and use the row above where there is none. Checks {{given.gap_a}} and {{given.last}} are right, but check {{given.gap_b}} stays NULL. It should be {{given.level}}."
-        zeroed: "Writing {{given.zero}} where that still gives NULL makes two wrong rows. Checks {{given.first}} and {{given.gap_b}} now say the tank was empty, and nobody measured that."
+        looked: "LAG gives each row the level from the row just above, and NULL to the first row. For check {{given.gap_b}} that row is check {{given.gap_a}}, which is empty too."
+        copied: "A reading stays, and a missing check takes the row above. Checks {{given.gap_a}} and {{given.last}} are right, but check {{given.gap_b}} is still NULL where it should be {{given.level}}."
+        zeroed: "Writing {{given.zero}} where that still gives NULL only hides the gap. Checks {{given.first}} and {{given.gap_b}} now say the tank was empty, and nobody measured that."
     figures:
       - id: checks
         form: grid
@@ -145,7 +146,7 @@ figures:
     say:
       stages:
         listed: "For each check, list every reading from the top of the log down to that check. Checks {{given.gap_a}} and {{given.gap_b}} have no reading, so the list doesn't grow there."
-        counted: "COUNT(oil_level) counts that list, because COUNT skips NULL. A new reading adds one. Checks {{given.gap_a}} and {{given.gap_b}} keep {{given.group_n}}, the number of check {{given.source}}, whose reading they need."
+        counted: "COUNT(oil_level) counts that list: a reading adds one, and a NULL adds nothing. Checks {{given.gap_a}} and {{given.gap_b}} keep {{given.group_n}}, the number of check {{given.source}}, whose reading they need."
     figures:
       - id: checks
         form: grid
@@ -170,8 +171,6 @@ figures:
           columns: [reading_no]
           from: {each: "{{given.grouped}}", pick: ["[2]"], tones: &groups [{is: "0", tone: muted}, {is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]}
     rows: [[checks, listed, counted]]
-    marks:
-      - {id: same-number, kind: highlight, at: ["checks:2/*", "checks:3/*", "checks:4/*"], tone: accent, reveal: counted}
 
   - id: one-each
     title: One reading in each group
@@ -180,7 +179,7 @@ figures:
       stages:
         coloured: "PARTITION BY reading_no puts the rows with one number in one group, shown by colour. After group {{given.group_none}}, each group is one reading and the missing checks after it."
         biggest: "MAX skips NULL. A group never has more than one reading, so MAX can only return that one. Group {{given.group_none}} has no reading, so its MAX is NULL."
-        filled: "The window writes each group's MAX on all its rows. Checks {{given.gap_a}} and {{given.gap_b}} get {{given.level}}, check {{given.last}} gets {{given.low}}, and check {{given.first}} stays NULL."
+        filled: "OVER keeps every row, so each group's MAX is written on all its rows. Checks {{given.gap_a}} and {{given.gap_b}} get {{given.level}}, check {{given.last}} gets {{given.low}}, and check {{given.first}} stays NULL."
     figures:
       - id: coloured
         form: grid
@@ -223,8 +222,8 @@ figures:
     look: sketch
     say:
       stages:
-        everything: "Without groups, MAX looks at every earlier reading. Check {{given.gap_b}} has two, and the highest is the older one, {{given.top}}."
-        compared: "The level has fallen since then, so checks {{given.gap_a}}, {{given.gap_b}} and {{given.last}} are too high. In a group there is one reading, so the highest is also the latest."
+        everything: "A check with its own reading keeps it. A missing one takes the MAX of every earlier reading: check {{given.gap_b}} has two, and the highest is the older one, {{given.top}}."
+        compared: "The level has fallen since the {{given.top}}, so checks {{given.gap_a}}, {{given.gap_b}} and {{given.last}} are too high. A group holds one reading, so its highest is also the latest."
     figures:
       - id: checks
         form: grid
@@ -237,8 +236,8 @@ figures:
         reveal: [{id: everything, role: setup, label: the highest of all earlier readings}]
         grid:
           style: table
-          columns: [earlier readings, filled]
-          from: {each: "{{given.highest}}", pick: ["[1]", "[2]"], tones: [{is: none, tone: muted}]}
+          columns: [taken from, filled]
+          from: {each: "{{given.highest}}", pick: ["[1]", "[2]"], tones: [{is: none, tone: muted}, {is: own reading, tone: muted}, {is: "{{given.top}}", tone: c1}, {is: "{{given.level}}", tone: c2}, {is: "{{given.low}}", tone: c3}, {is: "NULL", tone: muted}]}
       - id: right
         form: grid
         title: in groups
@@ -260,7 +259,7 @@ figures:
         backwards: "Take the checks before check {{given.gap_b}}, latest first. The nearest one, check {{given.gap_a}}, has nothing to copy."
         tested: "IS NOT NULL drops the checks with no reading, in grey. Without this test the search would stop at check {{given.gap_a}} and copy NULL."
         taken: "LIMIT keeps the first row that is left, check {{given.source}}. It is the nearest because the latest check comes first."
-        repeated: "The search runs again for each missing check. For check {{given.first}} no row is left, and a search that finds no row gives NULL."
+        repeated: "Each missing check runs its own search, and the other checks keep their reading. For check {{given.first}} no row is left, and a search that finds no row gives NULL."
     figures:
       - id: backwards
         form: grid
