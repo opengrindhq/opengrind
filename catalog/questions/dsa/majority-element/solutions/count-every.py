@@ -1,4 +1,9 @@
 def majority_element(nums):
+    half = len(nums) // 2
     for value in nums:
-        if sum(1 for other in nums if other == value) > len(nums) // 2:
+        count = 0
+        for other in nums:
+            if other == value:
+                count += 1
+        if count > half:
             return value
