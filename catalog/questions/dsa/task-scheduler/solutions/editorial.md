@@ -1,15 +1,46 @@
 ## Run one interval at a time
 
-Walk through the intervals in order. In each one, look at the letters whose wait is over, and run the one with the most jobs left. If no letter is ready, the interval is idle. Stop when every job has run. The count of intervals is the answer.
+Equal letters must be kept apart, and other letters can fill the time between them. The hard part is knowing how much of that time stays empty.
 
-Running the letter with the most jobs left as soon as it is ready never wastes an interval, so this gives the right answer. But it works one interval at a time and checks up to 26 letters for each one, so the time is O(26 × T), where T is the answer. At these limits T stays near a million, so this walk is still short and passes every test. The space is O(1).
+The direct way is to run the machine. In each interval, look at the letters that are not waiting. Run the one with the most jobs left, since it still needs the most waits. If every letter with jobs left is waiting, the interval is idle.
+
+The picture below does this for `A, A, A, B, B, B, C` with `n = 2`. Each step fills one column. Watch interval 6: A and B are both waiting and C is finished, so nothing can run.
+
+<figure data-figure="one-slot"></figure>
+
+This is a greedy choice, and it gives the right count. But it walks through every interval, idle ones too, and looks at up to 26 letters in each. That is O(26 × T) time, where T is the answer. With 10,000 equal letters and `n = 100`, T is about a million. The space is O(1), because there are only 26 letters.
 
 ## Count the rows of the most frequent letter
 
-Let the most frequent letter have `most` jobs. Its jobs need `most - 1` full waits, so they split the schedule into `most - 1` rows. Each row is one job followed by `n` waiting intervals, so a row is `n + 1` long. After those rows comes a final partial row: the last job of every letter tied for the most jobs runs there. So the total is `(most - 1) × (n + 1) + tied`.
+We only need the length, not the schedule. The letter with the most jobs decides it, because its waits have to pass whatever else we run.
 
-The other letters fill the gaps in the rows for free. The only time they add length is when there are more jobs than the schedule has slots, so the answer is never less than the number of tasks.
+Say that letter has `most` jobs. Each one but the last starts a full row: the job, then `n` intervals of waiting. So there are `most - 1` full rows of `n + 1` intervals, then a short last row.
 
-On the second example, `Q, Q, Q, R, S` with `n = 2`: `Q` has `most = 3` jobs and only `Q` ties for that, so `tied = 1`. The formula gives `(3 - 1) × 3 + 1 = 7`. The rows are `Q R S`, `Q _ _`, and then `Q`. There are five jobs, which is less than 7, so the answer is 7.
+The picture below lays out the same jobs in rows. Watch where each letter goes. B ties with A, so it needs a place in the last row too. C has fewer jobs, so it only uses up a wait.
 
-The count is one pass over the tasks plus a fixed check of 26 letters: O(m) time, where m is the number of tasks, and O(1) space.
+<figure data-figure="rows"></figure>
+
+The length is `(most - 1) × (n + 1) + tied`, where `tied` is how many letters have `most` jobs. Here that is 2 × 3 + 2 = 8.
+
+### When there are too many jobs
+
+Sometimes the other letters don't all fit in the waits. The picture below runs the fourth example. The rows have room for 7 intervals, but there are 8 jobs. Watch T: it goes on the end of a full row.
+
+<figure data-figure="full"></figure>
+
+A longer row only moves equal letters further apart, so it is always allowed. Every wait is now in use, so nothing is idle, and the answer is the number of jobs. That is why we take the larger of the two numbers.
+
+### Why it's correct
+
+**No schedule is shorter.** Each tied letter needs `(most - 1) × (n + 1) + 1` intervals from its first job to its last. The tied letters can't all finish in the same interval, so each one after the first adds at least one more. And every job needs an interval of its own.
+
+**This length is always enough.** Place the tied letters first, one column each. Then place the others, busiest first, down one column of the full rows and then the next. A letter with fewer than `most` jobs never lands twice in one row, and its jobs stay far enough apart.
+
+Two near misses:
+
+- Adding 1 for the last row, not `tied`. On the jobs in the first picture that gives 7, but the answer is 8.
+- Making a row `n` long, which forgets the job itself. On `A, A, B` with `n = 2` that gives 3, but the answer is 4.
+
+### Cost
+
+Counting the jobs is one pass, and the rest looks at 26 counts at most. That is O(m) time for `m` jobs, however large `n` is. The counts take O(1) space.
