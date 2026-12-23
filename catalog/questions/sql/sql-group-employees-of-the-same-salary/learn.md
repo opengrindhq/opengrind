@@ -1,31 +1,36 @@
 ## Pattern
 
-Grouping rows by a shared value, then keeping only the groups with more than one member and numbering those groups.
+Keep only the groups with more than one row, then number those groups with no gaps, while still listing every row in them.
 
 ## Key insight
 
-Count the workers per pay first and drop the pays held by one worker. Only then number what is left, from the lowest pay up, so the numbers have no gaps.
+A band number belongs to a shared pay, so the pays held by one worker must be gone before anything is numbered. Count the workers on each pay without losing their rows, drop the workers whose count is one, and only then number the different pays that are left.
 
 ## Questions that lead there
 
-1. Take pay 500 in the example. How many workers hold it, and should they be in the result?
-2. Ada is paid 400 alone. Does she appear in the result, and what would she need to share for her to appear?
-3. If you numbered every pay in the table from the lowest up, which number would pay 900 get in the example?
-4. Could a pay held by one worker, sitting between two shared pays, change the numbers of the shared pays? Try it with a small table.
-5. How could a count over each worker's pay tell you which workers to keep before any numbering?
-6. Once only the shared pays remain, how would you give them numbers from the lowest with no gaps?
-7. Once each worker has a band, how do you sort so that worker numbers order the rows inside a band?
+1. Look at the workers table. Which pays are shared, and which band should each one get? (picture: workers)
+2. Can you tell from Ada's row alone that nobody else is on that pay? What would you have to count? (picture: holders)
+3. We want that count next to each worker, with every name still there. What keeps the rows while it counts each group? (picture: holders)
+4. Which counts mean that a pay is shared? Who goes? (picture: holders)
+5. The workers on shared pays are left. If each row gets its own number, what do Bea and Cal get? (picture: three-ways)
+6. Now equal pays share a number, but the next pay's number counts the rows before it. What does Eli get? (picture: three-ways)
+7. What should the numbering count, so that Eli's pay is the second band? (picture: three-ways)
+8. Suppose you number every worker first and drop Ada and Dee after. Which numbers are left? (picture: too-early)
+9. Two workers share a band. What decides who comes first? (picture: inside-a-band)
+10. What if you made one row for each pay first? How would you get the names back? (picture: join-back)
 
 ## Traps
 
-- **Single pays kept.** They keep every worker and number every pay. Ask: Does Ada, paid 400 alone, belong in the result? Run `singleton-between`.
-- **Gaps in the numbers.** They number over all pays, so a single pay takes a number. Ask: In the gap table, what band does pay 200 get if pay 100 is counted? Run `gap-in-bands`.
-- **Ordering by name.** They sort inside a band by worker name. Ask: In the name-order table, which of Xia and Wes should come first in band 1, and why? Run `name-order-differs`.
-- **Nothing to report.** They invent a row when every pay is unique. Ask: If nobody shares a pay, what should the result show? Run `all-unique`.
+- **Keeping workers paid alone.** Every worker is numbered and nobody is dropped. Ask: "Who else is on Ada's pay?" Let them run `singleton-between`.
+- **Numbering before dropping.** The workers paid alone take numbers, and the numbers leave with them. Ask: "When Ada is dropped, what happens to the number Ada had?" Let them run `gap-in-bands`.
+- **A gap after a tie.** The right workers are kept, but the numbering counts rows, so the second band's number is too high. Ask: "How many different pays are lower than Eli's?" Let them run `gap-in-bands`.
+- **Sorting a band by name.** It looks right whenever names and worker numbers run the same way. Ask: "Which of Xia and Wes has the lower worker number?" Let them run `name-order-differs`.
+- **Expecting a row when no pay is shared.** The right result is empty, and that is not an error. Ask: "If every pay is different, who should come back?" Let them run `all-unique`.
 
 ## Prerequisites
 
-- Counting rows per value with GROUP BY and COUNT.
-- Window functions that number rows in order.
-- Filtering rows with WHERE on a value computed in a WITH step.
-- Sorting by two columns with ORDER BY.
+- Counting rows for each value with `GROUP BY` and `COUNT`.
+- What a window function is: a value for each row, computed from a group of rows.
+- Naming a step with `WITH` and reading from it in the next one.
+- Sorting by two columns with `ORDER BY`.
+- For the second approach: `HAVING`, and joining two tables on a column.
