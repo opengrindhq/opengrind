@@ -24,7 +24,7 @@ Look `k` nodes ahead before changing any link, so a short block is never touched
 - **Turning the short tail.** Ask: "What should the last two nodes look like when k is 3 and only two are left?" Let them run `short-tail-trap`.
 - **Being one off about a full block.** With exactly k minus one nodes left, the block is still short. Let them run `k-minus-one-tail`.
 - **Starting prev on nothing.** The turned block then ends the list, and the rest is lost. Let them run `two-pairs-tail-one`.
-- **Not hooking up the node before the block.** The second block turns, but the first one still points at its old first node. Let them run `example-3`.
+- **Not hooking up the node before the block.** The second block turns, but the first block still points at the second block's old first node. Let them run `example-3`.
 - **Returning the old head.** It is now the last node of the first block. Let them run `example-1`.
 
 ## Prerequisites
