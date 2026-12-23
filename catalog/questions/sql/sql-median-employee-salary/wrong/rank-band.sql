@@ -8,5 +8,5 @@ WITH ranked AS (
 )
 SELECT shop, tech_id, monthly_pay
 FROM ranked
-WHERE place IN (headcount / 2, headcount / 2 + 1)
+WHERE place IN ((headcount + 1) / 2, (headcount + 2) / 2)
 ORDER BY shop, monthly_pay, tech_id;
