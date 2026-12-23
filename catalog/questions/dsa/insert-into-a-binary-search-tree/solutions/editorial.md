@@ -26,7 +26,7 @@ The other trap is making the leaf without storing it in its parent. It happens m
 
 <figure data-figure="lost-leaf"></figure>
 
-The smallest test that catches this is `single-node-trap`: add 2 to a tree that holds only 4. The tree comes back with only 4. The loop avoids it by setting the parent's child directly.
+A one-node tree already catches this. In `single-node-trap`, add 2 to a tree that holds only 4. The tree comes back with only 4. The loop avoids it by setting the parent's child directly.
 
 ### Cost
 
