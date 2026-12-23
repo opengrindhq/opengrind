@@ -1,24 +1,47 @@
-## Try every way to move cables
+## Merge pieces with union-find
 
-One move at a time, the network can be searched for a plan: pick a cable, move it, check whether the network is connected, and keep the best plan. The search space grows far too fast to finish on a network of any real size.
+It's hard to see which cables are free to move. The input is only a list of pairs, and a pair doesn't say whether it holds the network together.
 
-## Merge pieces, then count
+The direct way is to try every move, then every second move, and stop when all computers can reach each other. Each move has a choice of cable and a choice of new place, so the number of plans explodes. No real network is small enough.
 
-Think about the computers as pieces: groups that can already reach each other. Start with every computer in its own piece. Read the cables one by one. A cable that joins two different pieces merges them, and the piece count drops by one. A cable that joins two computers in the same piece does nothing to the count, and it is spare: it can be moved without splitting anything.
+### What a move can do
 
-Joining `c` pieces into one takes `c - 1` moves, and each move takes one spare cable. So the answer is `c - 1`, as long as there are enough cables. A connected network needs at least `n - 1` cables in all. If there are fewer, the answer is `-1`.
+Call a group of computers that can reach each other a piece. A move can join at most two pieces into one. So `c` pieces need at least `c - 1` moves.
 
-The pieces are tracked with a disjoint set, where each computer points toward a representative of its piece. Looking up a piece follows those pointers, and path halving keeps them short.
+That many moves is enough if each one uses a spare cable: one we can unplug without splitting its piece. The picture below shows two spare cables in the fourth example. One end of each moves to a new piece. Computers 0 to 3 stay linked, and each move brings in one more piece.
 
-Walk through `n = 5`, `connections = [[0, 1], [1, 2], [2, 0], [3, 4]]`. There are four cables, which is `n - 1`, so the answer is not `-1`:
+<figure data-figure="spare"></figure>
 
-| Cable | Pieces before | Joins two pieces? | Pieces after |
-|---|---|---|---|
-| 0-1 | 5 | yes | 4 |
-| 1-2 | 4 | yes | 3 |
-| 2-0 | 3 | no, already one piece | 3 |
-| 3-4 | 3 | yes | 2 |
+So we need two facts: how many pieces there are, and whether enough cables are spare.
 
-Two pieces remain, so the answer is `2 - 1 = 1`. The spare cable 2-0 is the one to move, to join computer 2 with computer 3.
+### Count the pieces
 
-Reading the cables takes O((n + m) log n) time at worst with path halving alone, and close to linear in practice. Joining the smaller piece into the larger one makes it nearly linear. The structure needs O(n) space.
+Start with no cables. Every computer is a piece of its own, so `pieces` is `n`. Now read the cables one at a time.
+
+- **The ends are in two pieces.** The cable joins them, and `pieces` drops by one.
+- **The ends are already in one piece.** Earlier cables link them, so this cable is spare and `pieces` stays the same.
+
+To tell the two cases apart, let each computer point at a parent in its piece. A computer that is its own parent is a root, and it names the piece. Follow parents from each end to its root. Different roots mean different pieces, and pointing one root at the other joins them. This structure is called union-find, or a disjoint set.
+
+The picture below runs it on the same example. Watch `pieces`: it drops on each blue cable and stays put on each orange one.
+
+<figure data-figure="merge"></figure>
+
+### Are there enough spares?
+
+There is no need to count them. Every join uses one cable and removes one piece, so going from `n` pieces to one takes `n - 1` joining cables. With fewer than `n - 1` cables in all, no plan works, and the answer is `-1`.
+
+With `n - 1` or more, there are always enough. Getting down to `c` pieces used `n - c` cables. That leaves at least `c - 1` spare, one for each move. So the answer is `pieces - 1`.
+
+Two shortcuts look close, and each fails on a test:
+
+- **Skip the cable check.** On `not-enough-cables`, three pieces are left but only one cable is spare. The picture below shows the code promise two moves it can't make.
+- **Count every cable as a join.** On `two-triangles`, `n` minus the cables, minus one, gives `-1`. Two of the six cables close loops, so two pieces are left and the answer is 1.
+
+<figure data-figure="too-few"></figure>
+
+### Cost
+
+Each of the `m` cables costs two walks up to a root. On the way, the code points computers it passes at their grandparent, so later walks are shorter. This is called path halving. In the run above, it left computer 0 pointing straight at 3.
+
+The time is O((n + m) log n) at worst, and close to linear in practice. Hanging the smaller piece under the larger one as well would make it nearly linear always. The parents take O(n) space.

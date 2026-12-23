@@ -1,14 +1,18 @@
-We have `n` computers labelled `0` through `n - 1`. Some pairs of computers are joined by a cable. `connections[i] = [a, b]` means cable `i` joins computer `a` and computer `b`. No cable joins a computer to itself, and no two computers share more than one cable.
+You have `n` computers, numbered `0` to `n - 1`, and a list of cables. `connections[i] = [a, b]` means cable `i` joins computers `a` and `b`. Messages can travel along a cable both ways.
 
-Two computers are connected when messages can travel between them, directly or through other computers. The network is connected when every computer can reach every other one.
+The network is connected when every computer can reach every other one, directly or through other computers.
 
-One move takes a cable that is already in place, unplugs it from the two computers it joins, and plugs it in between two computers that do not share a cable.
+In one move, you unplug one cable and plug it in between any two computers that have no cable between them.
 
-Return the fewest moves needed to make the network connected. If it cannot be done, return `-1`.
+Return the fewest moves that make the network connected. If no number of moves can do it, return `-1`.
+
+The picture below shows the first example: `5` computers in two separate groups.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= n <= 10^5`
+- `2 <= n <= 10^5`
 - `1 <= connections.length <= 10^5`
 - `connections[i].length == 2`
 - `0 <= a, b < n` and `a != b`
