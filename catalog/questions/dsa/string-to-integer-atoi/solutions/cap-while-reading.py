@@ -7,9 +7,13 @@ def my_atoi(s: str) -> int:
         if s[i] == "-":
             sign = -1
         i += 1
+    cap = 2**31
     value = 0
     while i < n and "0" <= s[i] <= "9":
-        # Capping at 2^31 keeps the value small and still gives the right clamp at the end.
-        value = min(value * 10 + (ord(s[i]) - ord("0")), 2**31)
+        digit = ord(s[i]) - ord("0")
+        grown = value * 10 + digit
+        # Past the cap the answer is settled, so the exact number no longer matters.
+        value = min(grown, cap)
         i += 1
-    return max(-2**31, min(sign * value, 2**31 - 1))
+    answer = max(-cap, min(sign * value, cap - 1))
+    return answer
