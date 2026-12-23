@@ -1,6 +1,6 @@
 ## The question {#question}
 
-A company trains large language models on text. Build the pipeline that takes raw text from many sources and turns it into a clean training corpus: trillions of tokens, cut again every few days as sources change and rules improve. Training runs read it fast. The team must know where every document came from, and must be able to build any past snapshot again.
+A company trains large language models on text. Build the pipeline that turns raw text from many sources into a clean training corpus. It holds trillions of tokens, and is cut again every few days as sources change and rules improve. Training runs read it fast. The team must know where every document came from, and must be able to build any past snapshot again.
 
 {{figure: question}}
 
@@ -26,7 +26,9 @@ Ask before you design. These answers shape everything after.
 
 A few words first. A **token** is a piece of a word, the unit a model reads; a tokenizer turns text into token ids, small whole numbers. A **snapshot** is one cut of the corpus, the exact sequence of token ids a run reads. A **batch** is one delivery from one source.
 
-So we build a pipeline that takes each delivery in once and keeps it as it came, with a record of where every document came from. It removes exact copies and near copies, scrubs personal details, and filters for quality and safety. It writes snapshots as files of token ids that any later build makes again, byte for byte, apart from blanks where something was removed since. It catches a bad batch before any run reads it, and removes a document without breaking runs already reading.
+So we build a pipeline that takes each delivery in once and keeps it as it came, with a record of where every document came from.
+
+It removes exact copies and near copies, scrubs personal details, and filters for quality and safety. It writes snapshots as files of token ids that any later build makes again, byte for byte, apart from blanks where something was removed since. It catches a bad batch before any run reads it, and removes a document without breaking runs already reading.
 
 How well? A cut finishes in hours, so Ravi can cut a few times a week. Every document a run read can be traced to its source and to the rule that kept it. A removal reaches every snapshot still read within a week.
 
@@ -54,7 +56,9 @@ Harbourline's fetcher sends Monday's batch, loses the reply, and sends it again.
 
 {{figure: resend@twice}}
 
-Keep everything as it came. The raw store is an object store, a service that keeps files by name, cheaply and for good. We name each object by a hash of its bytes, a short fingerprint that two different files never share in practice. The same object sent twice gets the same name, so it is stored once. This is a **content hash**: a hash of an object's bytes, used as its name.
+Keep everything as it came. The raw store is an object store, a service that keeps files by name, cheaply and for good. We name each object by a hash of its bytes, a short fingerprint that two different files never share in practice.
+
+The same object sent twice gets the same name, so it is stored once. This is a **content hash**: a hash of an object's bytes, used as its name.
 
 The delivery itself is a row in the catalog, a small database. The row is unique on Harbourline's own delivery id, and it keeps the source, its licence, the fetch time, and the hashes of the objects. Here's what happens:
 
@@ -73,7 +77,9 @@ Raw is never changed, and never deleted except by a removal (step 11).
 | A new batch for each arrival | Breaks: the retry becomes a second batch, and every document in it counts twice |
 | Raw objects by hash, one row per delivery id | Our pick |
 
-The cost is the biggest standing bill we have. The raw store is {{raw_store_bytes}}, {{raw_month_cost}} a month. And it grows: {{raw_day_bytes}} a day, about {{raw_growth}} a year.
+The cost is the biggest standing bill we have. The raw store is {{raw_store_bytes}}, {{raw_month_cost}} a month.
+
+And it grows: {{raw_day_bytes}} a day, about {{raw_growth}} a year.
 
 Raw pages are HTML, PDFs and files, not text. Every cut needs the text, and facts about it.
 
@@ -161,7 +167,9 @@ Why bands? A band matches only if all {{rows}} of its values agree, which is lik
 
 {{figure: lsh-curve}}
 
-A pair {{sim_high}} alike is found {{p_high}} of the time. One {{sim_mid}} alike is found only {{p_mid}} of the time. More rows per band make the climb steeper; more bands move it lower.
+A pair {{sim_high}} alike is found {{p_high}} of the time. One {{sim_mid}} alike is found only {{p_mid}} of the time.
+
+More rows per band make the climb steeper; more bands move it lower.
 
 Harbourline's and Wirefold's copies are {{copy_sim}} alike, so they share a key almost surely.
 
@@ -185,7 +193,7 @@ Inside a bucket, the obvious move is to compare every member with every other. F
 
 We don't need every pair. We need to know which texts belong together. So we link each member to one anchor.
 
-First, give documents an order that never changes. When a batch is accepted, its documents get **ingest numbers**, handed out in one transaction in the catalog. They are unique, never reused, and larger than every number before. Harbourline's lighthouse copy gets 20,041,000,118.
+First, give documents an order that never changes. When a batch is accepted, its documents get ingest numbers, handed out in one transaction in the catalog. They are unique, never reused, and larger than every number before. Harbourline's lighthouse copy gets 20,041,000,118.
 
 Inside a bucket, sort members by ingest number. The first is the anchor. Each later member is checked against the anchor on the whole signature. If at least {{confirm_cut}} of the values agree, it is linked to the anchor.
 
@@ -286,7 +294,7 @@ The rule file names everything else a cut uses: the annotator, link, scorer and 
 
 {{figure: versions}}
 
-Every input below the watermark never changes. Raw is kept. Text, facts and links are written once. Scores are stored. So the row, with those stores, decides every document's verdict.
+Nothing below the watermark ever changes: raw is kept, text, facts and links are written once, and scores are stored. So the row, with those stores, decides every document's verdict.
 
 That gives us two things. A rebuild runs the cut again from the row, and proves it by comparing every file's checksum, a hash of its bytes, with the snapshot's record. And asked why the lighthouse article is in Kestrel's snapshot, we apply rules r-41 to its stored facts and read off the answer.
 
@@ -470,7 +478,7 @@ When two people disagree on a quarter of one forum's texts, the labelling guide 
 
 ### Unsafe text and personal details {#safety}
 
-The annotator's scrub replaces emails, phone numbers and similar details with a marker before any text is stored. It is a pattern match, so it misses details written in odd forms. What it misses can be found later by the same scorer and removed like any post.
+The scrub in the annotator replaces emails, phone numbers and similar details with a marker before any text is stored. It is a pattern match, so it misses details written in odd forms. What it misses can be found later by the same scorer and removed like any post.
 
 Unsafe text is the scorer's second score. To know how much it misses, people label the texts the large model found riskiest until a few hundred unsafe ones are found. A clean result on those bounds how much the scorer misses, with a known chance of being wrong.
 
