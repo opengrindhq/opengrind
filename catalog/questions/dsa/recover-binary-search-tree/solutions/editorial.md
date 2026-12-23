@@ -24,7 +24,7 @@ The picture below runs this on the first example. Watch the columns: they fall t
 
 <figure data-figure="two-breaks"></figure>
 
-When the two values are next to each other in order, both falls are the same one. The picture below shows it on the third example.
+When the two values are next to each other in order, there is only one fall, and it names both. The picture below shows it on the third example.
 
 <figure data-figure="one-break"></figure>
 
