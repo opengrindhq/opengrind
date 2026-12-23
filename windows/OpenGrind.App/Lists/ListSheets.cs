@@ -832,7 +832,6 @@ internal static class Sheet
     {
         var words = OpenGrindButton.Words(title, kind);
         var button = new OpenGrindButton(words, kind);
-        AutomationProperties.SetName(button, title);
         button.Click += (_, _) => action();
         return (button, words);
     }

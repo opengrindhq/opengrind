@@ -358,6 +358,33 @@ public partial class PlainButton : Button
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
     }
+
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    /// A button drawn from pieces has no name of its own for a screen reader: with none given, it is called by the words on it, as they are
+    /// now. A glyph is a character with no letter or digit in it.
+    private sealed partial class Peer(PlainButton owner) : Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(owner)
+    {
+        protected override string GetNameCore()
+        {
+            var given = base.GetNameCore();
+            if (!string.IsNullOrEmpty(given)) return given;
+            var words = new List<string>();
+            Collect((Owner as PlainButton)?.Content as DependencyObject, words);
+            return string.Join(", ", words);
+        }
+
+        private static void Collect(DependencyObject? part, List<string> words)
+        {
+            if (part is null or UIElement { Visibility: Visibility.Collapsed }) return;
+            if (part is TextBlock { Text: var text })
+            {
+                if (text.Any(char.IsLetterOrDigit)) words.Add(text);
+                return;
+            }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(part); i++) Collect(VisualTreeHelper.GetChild(part, i), words);
+        }
+    }
 }
 
 /// OpenGrind's buttons. `Primary` is the accent gradient (one per screen: Start, Run, Done); `Secondary` a raised outlined button; `Ghost`
