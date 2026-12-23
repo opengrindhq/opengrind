@@ -1,8 +1,10 @@
-You get the first node of a singly linked list. Each node holds a digit from 0 to 9.
+You get the first node, `head`, of a singly linked list. Each node holds a digit from 0 to 9.
 
-Return `true` if the list reads the same forwards and backwards, and `false` otherwise.
+Return `true` if the values read the same forwards and backwards, and `false` otherwise.
 
-Aim for linear time and constant extra memory, so a solution should not copy the whole list into a new structure.
+<figure data-figure="question"></figure>
+
+Aim for linear time and constant extra memory, without copying the list.
 
 ## Constraints
 
