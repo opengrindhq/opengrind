@@ -1,21 +1,47 @@
 ## Scan each column
 
-Find the leftmost and rightmost columns. For each column in turn, walk the whole tree, collect the nodes that sit in that column with their rows and values, sort them by row and then by value, and keep the values in that order.
+The answer goes column by column, but a tree has no columns. A node only knows its two children. So nodes that belong together in the answer can sit in different branches.
 
-Each column needs a pass over the whole tree, so this is O(n × w) time, where `w` is the number of columns. With at most 1,000 nodes that is at most about a million steps, so this approach is fast enough at the limit. Every column between the leftmost and rightmost has at least one node, so no column is skipped.
+First give every node a place. The root is at column 0, row 0. A left child is one column left of its parent, and a right child is one column right. Both are one row down. One walk over the tree works out all the places.
+
+Then build the answer one column at a time, from the leftmost to the rightmost. For each column, check every node and keep the ones in that column. Sort those by row, and then by value for nodes in the same row.
+
+The picture below does this on the last example. The tinted nodes in the top row are the ones the step keeps.
+
+<figure data-figure="scan"></figure>
+
+It is correct, and no column in the range is empty, because each step down the tree moves only one column. But every column checks all the nodes again.
+
+With `w` columns that is `n × w` checks, plus the sorting: O(n × w + n log n) time. A chain that leans one way has as many columns as nodes, so 1,000 nodes cost a million checks. That still fits the limits here. The space is O(n).
 
 ## Sort one record per node
 
-Walk the tree once. For each node, record a triple of column, row and value. A left child is one column to the left and one row down. A right child is one column to the right and one row down. Sort the triples by column, then row, then value. That puts every node in its final place, so one pass over the sorted list can start a new list each time the column changes.
+A node's place in the answer depends on three facts: its column, its row and its value. Once those are written down, the tree itself is no longer needed.
 
-Walk through `[5, 2, 9, null, 6, null, 1]`. The nodes are:
+So walk the tree once, and write one record for each node: `(column, row, value)`. The picture below shows each record being written. Watch how a child's place comes from its parent's.
 
-- 5 at column 0, row 0
-- 2 at column -1, row 1
-- 9 at column 1, row 1
-- 6 at column 0, row 2
-- 1 at column 2, row 2
+<figure data-figure="give-places"></figure>
 
-Sorted by column, row and value, the records run through columns -1, 0, 1 and 2. Column 0 holds 5, then 6. The answer is `[[2], [5, 6], [9], [1]]`.
+The walk met column 0 as 7, 6, 2, and it met the 3 before the 5 above it. That doesn't matter, because every record holds its place. Now sort the records by column, then row, then value.
 
-This takes O(n log n) time for the sort and O(n) extra space.
+The sorted records are already in the order of the answer. Read through them once, and start a new list each time the column changes. For each record, the picture says why it comes next.
+
+<figure data-figure="cut-columns"></figure>
+
+### Why it is correct
+
+The three sort keys are the three rules of the question, in the same order. Columns go left to right. Inside a column, rows go top to bottom. Inside a cell, the smaller value goes first. Sorting also puts each column's records side by side, so a column that has ended never comes back.
+
+### Why the walk's own order isn't enough
+
+It is tempting to skip the sort and trust a walk that goes level by level. Such a walk does meet higher rows first. But inside one cell it keeps left-to-right order, not value order.
+
+The picture below runs that slip on `[4, 2, 7, null, 9, 5, null]`. Watch the shared cell.
+
+<figure data-figure="walk-order"></figure>
+
+A depth-first walk that drops the rows is worse. It can reach a low node in one branch before a higher one in another. On `[5, 3, 6, null, 8, null, 2, 4, 7]` it puts 7 ahead of 6 in column 1, though 6 is two rows higher.
+
+### Cost
+
+The walk visits each node once, and the last pass reads each record once. The sort costs the most, so this is O(n log n) time. The records and the stack take O(n) space.
