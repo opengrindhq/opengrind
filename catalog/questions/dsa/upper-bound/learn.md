@@ -23,7 +23,7 @@ Ask "is this value greater than `x`?" along the sorted list. The answers go from
 - **Treating equal as greater.** Ask: "Is 2 greater than 2? Which way should that look send you?" Let them run `duplicate-target`.
 - **Starting high at the last index.** Ask which answer the search could then never return. Let them run `none-greater`.
 - **Moving high past the middle.** Ask: "The middle is greater than x. Could it be the very first one?" Let them run `example-4`.
-- **Moving low only to the middle.** Ask what happens when low and high are next to each other and the middle is orange. The range stops shrinking, and the loop never ends.
+- **Moving low only to the middle.** Ask what happens when low and high are next to each other and the middle is orange. The range stops shrinking, and the loop never ends. Let them trace `example-4`.
 
 ## Prerequisites
 
