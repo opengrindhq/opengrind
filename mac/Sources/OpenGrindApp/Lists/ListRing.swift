@@ -46,7 +46,7 @@ struct ListRingRow: View {
         Button { app.open(.list(list.id)) } label: {
             HStack(spacing: 13) {
                 ListRing(done: progress.solved, total: progress.total)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(name).font(.ui(14, .semibold)).tracking(-0.17).foregroundStyle(Palette.label).lineLimit(1)
                         if marks, let symbol { Image(systemName: symbol).font(.ui(10.5)).foregroundStyle(Palette.label3) }

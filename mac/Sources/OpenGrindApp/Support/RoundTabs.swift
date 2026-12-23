@@ -33,7 +33,7 @@ struct RoundTabs<Tools: View>: View {
                 if !rest.isEmpty {
                     let picked = rest.first { $0.id == selected }
                     RoundTabButton(tab: picked ?? RoundTab(id: "more", title: "More"), selected: picked != nil, opensMenu: true, namespace: namespace) { showsMore.toggle() }
-                        .cardPopover(isPresented: $showsMore, gap: -2) {
+                        .cardPopover(isPresented: $showsMore, gap: -2, shift: -15) {
                             CardMenu {
                                 ForEach(rest) { tab in
                                     CardMenuItem(title: tab.title, isChosen: tab.id == selected) { showsMore = false; choose(tab.id) }
@@ -43,7 +43,7 @@ struct RoundTabs<Tools: View>: View {
                         .accessibilityLabel(picked.map { "\($0.title), more rounds" } ?? "More rounds")
                 }
             }
-            .fixedSize()
+            .fixedSize(horizontal: true, vertical: false)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             tools

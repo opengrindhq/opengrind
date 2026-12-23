@@ -6,12 +6,13 @@ import SwiftUI
 
 extension View {
     /// A card under this view while `isPresented`. A click outside it or Escape closes it. `edge` is the side the two share, and with
-    /// `matchesWidth` the card is as wide as the view, for the names a field finds.
-    func cardPopover<Card: View>(isPresented: Binding<Bool>, edge: HorizontalEdge = .leading, gap: CGFloat = 8, matchesWidth: Bool = false,
+    /// `matchesWidth` the card is as wide as the view, for the names a field finds. `shift` moves it sideways, so a menu's words stand under a
+    /// control that has no edge of its own.
+    func cardPopover<Card: View>(isPresented: Binding<Bool>, edge: HorizontalEdge = .leading, gap: CGFloat = 8, shift: CGFloat = 0, matchesWidth: Bool = false,
                                  @ViewBuilder card: @escaping () -> Card) -> some View {
         transformAnchorPreference(key: CardPopoverKey.self, value: .bounds) { cards, bounds in
             guard isPresented.wrappedValue else { return }
-            cards.append(.init(anchor: bounds, edge: edge, gap: gap, matchesWidth: matchesWidth, close: { isPresented.wrappedValue = false }, card: AnyView(card())))
+            cards.append(.init(anchor: bounds, edge: edge, gap: gap, shift: shift, matchesWidth: matchesWidth, close: { isPresented.wrappedValue = false }, card: AnyView(card())))
         }
     }
 
@@ -33,6 +34,7 @@ struct CardPopoverKey: PreferenceKey {
         var anchor: Anchor<CGRect>
         var edge: HorizontalEdge
         var gap: CGFloat
+        var shift: CGFloat
         var matchesWidth: Bool
         var close: () -> Void
         var card: AnyView
@@ -48,7 +50,7 @@ private struct CardPopoverLayer: View {
     var body: some View {
         GeometryReader { proxy in
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            let control = proxy[item.anchor]
+            let control = proxy[item.anchor].offsetBy(dx: item.shift, dy: 0)
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .contentShape(Rectangle())

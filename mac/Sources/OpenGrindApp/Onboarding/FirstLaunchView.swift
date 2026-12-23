@@ -39,16 +39,16 @@ struct FirstLaunchView: View {
             BrandMark(size: 44)
             Text("What are you preparing for?").display(32, .bold).foregroundStyle(Palette.label)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.top, 22)
+                .padding(.top, 19)
             Text("Pick one or more. Home opens on the questions you're likely to get.")
                 .font(.ui(14.5)).foregroundStyle(Palette.label2)
-                .padding(.top, 6)
+                .padding(.top, 7.5)
             LazyVGrid(columns: Self.columns, spacing: 12) {
                 ForEach(HomeFile.shared.choices) { choice in
                     ChoiceCard(choice: choice, isOn: chosen.choices.contains(choice.id)) { chosen.toggle(choice.id) }
                 }
             }
-            .padding(.top, 20)
+            .padding(.top, 21.5)
             Text("How many years have you worked?").font(.ui(19, .semibold)).tracking(-0.47).foregroundStyle(Palette.label)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 38)
@@ -57,7 +57,7 @@ struct FirstLaunchView: View {
                     YearsButton(title: "\(years.name) years", isOn: chosen.years == years.id) { chosen.years = years.id }
                 }
             }
-            .padding(.top, 14)
+            .padding(.top, 16)
             HStack(spacing: 8) {
                 Button("Start") { app.completeOnboarding(chosen) }
                     .buttonStyle(.opengrind(.primary, .large))
@@ -100,16 +100,12 @@ private struct ChoiceCard: View {
     let toggle: () -> Void
     @State private var hovering = false
 
-    private static let symbols = ["swe": "chevron.left.forwardslash.chevron.right", "frontend": "macwindow", "mobile": "iphone",
-                                  "data": "cylinder.split.1x2", "ml": "point.3.connected.trianglepath.dotted", "genai": "sparkles"]
-
     var body: some View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
-                    Image(systemName: Self.symbols[choice.id] ?? "circle.grid.2x2").font(.ui(18))
+                    ChoiceIcon(id: choice.id)
                         .foregroundStyle(isOn ? Palette.accentText : Palette.label2)
-                        .frame(height: 24)
                     Spacer(minLength: 0)
                     ZStack {
                         if isOn {
@@ -123,9 +119,10 @@ private struct ChoiceCard: View {
                 }
                 Spacer(minLength: 0)
                 Text(choice.name).font(.ui(15.5, .semibold)).tracking(-0.28).foregroundStyle(Palette.label).lineLimit(1)
-                Text(choice.line).font(.ui(12.5)).foregroundStyle(Palette.label2).lineLimit(1).padding(.top, 3)
+                Text(choice.line).font(.ui(12.5)).foregroundStyle(Palette.label2).lineLimit(1).padding(.top, 5)
             }
-            .padding(.vertical, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
             .padding(.leading, 16)
             .padding(.trailing, 14)
             .frame(maxWidth: .infinity, alignment: .leading)

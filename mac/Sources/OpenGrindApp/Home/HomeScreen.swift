@@ -17,7 +17,7 @@ struct HomeScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle(title: "Pick a question")
-                PreparingLine(app: app).padding(.top, 4)
+                PreparingLine(app: app).padding(.top, 6)
                 notices
                 RoundTabs(tabs: rounds.map { RoundTab(id: $0.id, title: $0.name) }, selected: round.id, choose: choose) {
                     Button { app.openRandomQuestion(of: round) } label: { RandomLabel(title: "Random question") }
@@ -25,7 +25,7 @@ struct HomeScreen: View {
                         .disabled(data.round != round.id || data.rows.isEmpty)
                         .help("Any question of this round you haven't done")
                 }
-                .padding(.top, 16)
+                .padding(.top, 18)
                 Group {
                     if layout.isStacked {
                         VStack(alignment: .leading, spacing: 34) {
@@ -102,7 +102,7 @@ struct HomeScreen: View {
 
     private func shortLists(_ round: HomeFile.Round) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HomeHeading("Short lists") { HomeLink("All lists") { app.show(.lists) } }
+            HomeHeading("Short lists") { if data.isRead { HomeLink("All lists") { app.show(.lists) } } }
             VStack(spacing: 0) {
                 if data.isRead {
                     ForEach(round.lists.compactMap(app.list)) { ListRingRow(app: app, list: $0) }
@@ -168,7 +168,7 @@ struct HomeQuestionRow: View {
         let status: QuestionStatus = app.status(of: row.id).isSolved || !done ? app.status(of: row.id) : .solved
         Button { app.openQuestion(row.id) } label: {
             HStack(spacing: 14) {
-                StatusGlyph(status: status, size: 18).frame(width: 20)
+                StatusGlyph(status: status, size: 18).frame(width: 20, alignment: .leading)
                 Text(row.title)
                     .font(.ui(14.5, done ? .medium : .semibold)).tracking(-0.17)
                     .foregroundStyle(done ? Palette.label3 : Palette.label)
@@ -205,7 +205,7 @@ private struct HomeRowPlaceholder: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Circle().strokeBorder(Palette.glyph3, lineWidth: 1.5).frame(width: 18, height: 18).frame(width: 20)
+            Circle().strokeBorder(Palette.glyph3, lineWidth: 1.5).frame(width: 18, height: 18).frame(width: 20, alignment: .leading)
             PlaceholderBar(width: Self.names[index % Self.names.count], height: 11).frame(maxWidth: .infinity, alignment: .leading)
             PlaceholderBar(width: min(companyWidth, 150 + CGFloat((index * 23) % 60)), height: 11).frame(width: companyWidth, alignment: .leading)
             PlaceholderBar(width: 56, height: 20).frame(width: 70, alignment: .leading)
@@ -220,7 +220,7 @@ private struct HomeRowPlaceholder: View {
 private struct ListRingPlaceholder: View {
     var body: some View {
         HStack(spacing: 13) {
-            Circle().inset(by: 2).stroke(Palette.fillStrong, lineWidth: 2.6).frame(width: 34, height: 34)
+            Circle().inset(by: 2).stroke(ListRing.track, lineWidth: 2.6).frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 8) {
                 PlaceholderBar(width: 112, height: 11)
                 PlaceholderBar(width: 146, height: 9)
@@ -236,7 +236,7 @@ private struct ListRingPlaceholder: View {
 private struct PlaceholderBar: View {
     let width: CGFloat
     let height: CGFloat
-    var body: some View { Capsule().fill(Palette.fillStrong).frame(width: width, height: height) }
+    var body: some View { Capsule().fill(Palette.raised2).frame(width: width, height: height) }
 }
 
 /// A part's heading, one line beside it, and at the end of the row where it leads.

@@ -257,6 +257,14 @@ struct Chip<Label: View>: View {
     }
 }
 
+extension View {
+    /// A pill's fill and hairline. A rounded rectangle and not `Capsule`, whose stroked border leaves a short upright line at each end.
+    func pillSurface(_ fill: Color, border: Color, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: height / 2, style: .circular)
+        return background(fill, in: shape).overlay(shape.strokeBorder(border, lineWidth: 1)).contentShape(shape)
+    }
+}
+
 /// A chip that picks or jumps to one of several: a name, its count, and the choice tinted. The same pill wherever one does that.
 struct PillChip: View {
     let name: String
@@ -276,9 +284,7 @@ struct PillChip: View {
         .foregroundStyle(isOn ? Palette.accentText : Palette.label2)
         .padding(.horizontal, 11)
         .frame(height: 26)
-        .background(isOn ? Palette.accentTint : .clear, in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn ? .clear : Palette.line2, lineWidth: 1))
-        .contentShape(Capsule())
+        .pillSurface(isOn ? Palette.accentTint : .clear, border: isOn ? .clear : Palette.line2, height: 26)
     }
 }
 
@@ -435,7 +441,7 @@ struct OpenGrindButtonStyle: ButtonStyle {
             case .regular: 12
             case .page: 13
             case .medium: 14
-            case .large: 18
+            case .large: 20
             }
         }
     }

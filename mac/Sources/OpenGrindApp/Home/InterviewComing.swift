@@ -9,6 +9,9 @@ struct InterviewComing: View {
     @State private var isClosed = false
     /// The name Return opens.
     @State private var lit = 0
+    @FocusState private var focused: Bool
+    /// The page has been up for a moment. Until then the system may hand the keyboard to the page's one field, which nobody asked for.
+    @State private var isSettled = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -17,7 +20,7 @@ struct InterviewComing: View {
                 .accessibilityAddTraits(.isHeader)
             Text("See any company's rounds and set a goal.").font(.ui(13)).foregroundStyle(Palette.label2)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 3)
+                .padding(.top, 4.5)
             field.padding(.top, 13)
             ChipFlow(spacing: 6) {
                 ForEach(CompanyShortcuts.of(app), id: \.id) { company in
@@ -37,7 +40,15 @@ struct InterviewComing: View {
         .background(Palette.raised, in: shape)
         .overlay(shape.strokeBorder(Palette.line, lineWidth: 1))
         .onChange(of: HomeTourRequest.shared.box, initial: true) { was, box in
-            if case .company(let text) = box { query = text } else if case .company = was { query = "" }
+            if case .company(let text) = box {
+                query = text
+                focused = true
+            } else if case .company = was { query = "" }
+        }
+        .onChange(of: focused) { if focused, !isSettled, query.isEmpty { focused = false } }
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isSettled = true
         }
     }
 
@@ -49,6 +60,7 @@ struct InterviewComing: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.ui(12)).foregroundStyle(Palette.label3)
                 PromptedField("Find a company", text: $query, prompt: "Find a company", well: false)
+                    .focused($focused)
                     .onSubmit { if found.indices.contains(lit) { open(found[lit]) } }
                     .onKeyPress(.downArrow) { move(1) }
                     .onKeyPress(.upArrow) { move(-1) }
@@ -105,9 +117,7 @@ private struct CompanyChip: View {
             Text(name).font(.ui(12.5, .medium)).foregroundStyle(Palette.label).lineLimit(1).fixedSize()
                 .padding(.horizontal, 11)
                 .frame(height: 28)
-                .background(hovering ? Palette.raised2 : Palette.panel, in: Capsule())
-                .overlay(Capsule().strokeBorder(hovering ? Palette.accentRing : Palette.line2, lineWidth: 1))
-                .contentShape(Capsule())
+                .pillSurface(hovering ? Palette.raised2 : Palette.panel, border: hovering ? Palette.accentRing : Palette.line2, height: 28)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
