@@ -16,5 +16,5 @@ def last_symbol(rng):
 
 
 def upper_half(rng):
-    # A position in the second half of row 30, where the first step is always a flip.
+    # A position from the middle of row 30 on, in the second half or just before it.
     return {"n": N, "k": HALF // 2 + rng.int(0, HALF // 2 - 1)}

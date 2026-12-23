@@ -1,25 +1,31 @@
 ## Pattern
 
-A table built from its previous row, where each item is found by tracing it back to one item in an earlier row.
+Tracing one item back to its source, one row at a time, in place of building every row.
 
 ## Key insight
 
-Every item in a row is a copy of one item above it, or the opposite of that item. So a position can be traced back one row at a time, and each step halves it. Count the opposites along the way.
+Each symbol is a copy or a flip of one symbol in the row above, and its position says which. So climb from position `k` to row 1, and remember only whether the answer is the same as where we stand or its opposite.
 
 ## Questions that lead there
 
-1. Which position in the row above does position 5 come from?
-2. Which half of a pair is the copy, the first or the second?
-3. What does the walk do to the position, and how many steps does it take?
-4. What does a flip do to the answer, and in what row does the walk stop?
-5. Why does the row number matter, when the position alone looks like the whole story?
+1. Show `question`. What does row 3 look like, and what is at position 2?
+2. In each pair, how does the first symbol relate to the one it replaces? And the second?
+3. Show `build-rows`, then step through it. How many circles did we fill to read one?
+4. How long is row 30?
+5. Look at the green circle in the last step. Which circles above it decide its symbol?
+6. Position 6 hangs from which position? And position 5? What is the rule for any `k`?
+7. How can you tell from `k` alone whether a circle is a copy or a flip?
+8. Show `walk-up`. We don't know the symbol in the circle above. What can we still say about the answer? Step through it.
+9. Two flips on the way: what do they do together?
+10. How many steps does the climb take for row 30?
 
 ## Traps
 
-- **Using the position alone.** Ask: "Does the row number change the answer?" Let them run `parity-trap`.
-- **Flipping the wrong half.** Ask which half of a pair is the copy. Let them run `odd-flip-trap`.
+- **Answering from odd or even alone.** Ask: "Position 3 is a copy. A copy of what?" Let them run `parity-trap`.
+- **Flipping the wrong half.** Ask which symbol of a pair is the copy. Let them run `odd-flip-trap`.
+- **Rounding the wrong way.** Ask which position is above position 1. It must be 1, not 0.
 
 ## Prerequisites
 
-- Recursion, or a loop that reduces a problem one step at a time.
-- Integer division and parity.
+- A loop that makes a problem smaller at each step.
+- Integer division, and odd and even numbers.
