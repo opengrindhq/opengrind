@@ -14,10 +14,16 @@ namespace OpenGrind.App;
 /// The Lists page: a card for each list that is yours or that we pick for your rounds, then every curated list by round, one line each.
 public sealed partial class ListsView
 {
-    public static string Line(IReadOnlyList<HomeFile.Card> cards) =>
-        cards.Any(c => c.Kind == HomeFile.CardKind.Goal) ? "Your goal first, then pinned lists, then lists you made"
-        : cards.Any(c => c.Kind != HomeFile.CardKind.Pick) ? "Your lists first, then our picks for your rounds"
-        : "One list for each of your rounds";
+    /// What the cards are, in the order they stand. `cards` is all of them, shown or behind See all.
+    public static string Line(IReadOnlyList<HomeFile.Card> cards)
+    {
+        var picks = cards.Any(c => c.Kind == HomeFile.CardKind.Pick);
+        var yours = cards.Any(c => c.Kind is not (HomeFile.CardKind.Pick or HomeFile.CardKind.Goal));
+        if (cards.Any(c => c.Kind == HomeFile.CardKind.Goal))
+            return !picks ? "Your goal first, then pinned lists, then lists you made" : yours ? "Your goal first, then your lists and our picks" : "Your goal first, then our picks for your rounds";
+        if (!yours) return "One list for each of your rounds";
+        return picks ? "Your lists first, then our picks for your rounds" : "Pinned lists first, then lists you made";
+    }
 
     /// How many cards stand side by side.
     public static int CardColumns(double width) => width < 720 ? 2 : 3;

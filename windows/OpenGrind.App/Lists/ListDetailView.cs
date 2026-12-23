@@ -277,7 +277,7 @@ public sealed partial class ListDetailView : UserControl
         var tally = app.Tally(list);
         totals.Text = $"{tally.Done:N0} of {tally.Total:N0} done" + (Tiers(list) is { } tiers ? $" · {tiers}" : "");
         totals.Visibility = When(layout.ShowsTotals);
-        side.Show(tally.Done, tally.Total, Tiers(list), whole, [.. sections.Select(s => s.Title).OfType<string>()], layout);
+        side.Show(tally.Done, tally.Total, Tiers(list), whole, [.. sections.Select(s => s.Title).OfType<string>()], showsDifficulty, layout);
         if (!isPutting) adding?.Follow();
         LightTopic();
     }
@@ -370,6 +370,13 @@ public sealed partial class ListDetailView : UserControl
             Chose(DifficultyMemo, level?.ToString().ToLowerInvariant());
         }, isChosen: difficulty == level);
         menu = CardPopover.Open(difficultyPill, new CardMenu([Item("Any", null), Item("Easy", Difficulty.Easy), Item("Medium", Difficulty.Medium), Item("Hard", Difficulty.Hard)], 160));
+    }
+
+    private void ClearFilters()
+    {
+        (coreOnly, hideDone, lessonsOnly, difficulty) = (false, false, false, null);
+        foreach (var key in new[] { CoreMemo, HideDoneMemo, LessonsMemo, DifficultyMemo }) app.SetMemo(key, null);
+        Show();
     }
 
     private void Chose(string key, string? value)
@@ -535,9 +542,15 @@ public sealed partial class ListDetailView : UserControl
         }
         if (sections.Count == 0)
         {
-            var words = Ui.Text(hideDone && ids.All(app.IsDone) ? "All done here." : "No questions match these filters.", 13, Palette.Label2);
-            words.Margin = new Thickness(ListItemRow.Inset, 20, 0, 0);
-            Add(60, () => words);
+            var isAllDone = hideDone && ids.All(app.IsDone);
+            Add(60, () =>
+            {
+                var line = Ui.Row(12, Ui.Text(isAllDone ? "All done here." : "No questions match these filters.", 13, Palette.Label2),
+                    isAllDone ? new HomeLink("Show done", () => { hideDone = false; Chose(HideDoneMemo, null); }) : new HomeLink("Clear filters", ClearFilters));
+                line.Margin = new Thickness(ListItemRow.Inset, 20, 0, 0);
+                line.VerticalAlignment = VerticalAlignment.Top;
+                return line;
+            });
         }
         rows.Show(views);
         Reach();
