@@ -1,12 +1,15 @@
-Some text is written in a shorthand. A part written as `k[text]` means the text inside the square brackets is repeated `k` times in a row. The count `k` is always a positive whole number, and brackets can sit inside other brackets. Letters outside any brackets appear once, in order.
+Some text is written in a shorthand: `k[text]` stands for the text inside the square brackets, repeated `k` times in a row. A group like this can sit inside another group. Letters outside any brackets appear once, where they stand.
 
-Decode the whole string and return the plain text it stands for. The input is always well formed: every opening bracket has a closing one, and digits appear only as counts.
+Given such a string `s`, return the plain text it stands for.
+
+<figure data-figure="question"></figure>
+
+The input is always well formed. Every opening bracket has its count right before it and a matching closing bracket, and digits appear only in counts.
 
 ## Constraints
 
 - `1 <= s.length <= 30`
-- `s` holds lowercase letters, digits and square brackets only
-- `s` is always a valid encoding
+- `s` holds only lowercase letters, digits and square brackets
 - every pair of brackets holds at least one character
 - every count is between `1` and `300`
 - the decoded text has at most `10^5` characters
