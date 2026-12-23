@@ -18,7 +18,10 @@ class Solution {
                 long outer = values[left] * values[right];
                 long top = 0;
                 for (int mid = left + 1; mid < right; mid++) {
-                    long coins = best[left][mid] + byRight[right][mid] + outer * values[mid];
+                    long before = best[left][mid];
+                    long after = byRight[right][mid];
+                    long burst = outer * values[mid];
+                    long coins = before + burst + after;
                     top = Math.max(top, coins);
                 }
                 best[left][right] = top;
