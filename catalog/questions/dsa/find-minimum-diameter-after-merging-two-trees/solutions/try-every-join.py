@@ -14,22 +14,22 @@ def _diameter(edges: list[list[int]]) -> int:
                 if dist[v] < 0:
                     dist[v] = dist[u] + 1
                     order.append(v)
-        far = order[-1]
+        far = order[-1]  # nodes join nearest first, so the last one is a farthest
         return far, dist[far]
 
-    a, _ = farthest(0)
-    _, d = farthest(a)
+    end, _ = farthest(0)
+    _, d = farthest(end)
     return d
 
 
 def minimum_diameter_after_merge(edges1: list[list[int]], edges2: list[list[int]]) -> int:
     n = len(edges1) + 1
+    m = len(edges2) + 1
     shifted = [[a + n, b + n] for a, b in edges2]
-    best = None
+    best = n + m  # longer than any path in the joined tree
     for u in range(n):
-        for v in range(len(edges2) + 1):
+        for v in range(m):
             merged = edges1 + shifted + [[u, n + v]]
             d = _diameter(merged)
-            if best is None or d < best:
-                best = d
+            best = min(best, d)
     return best

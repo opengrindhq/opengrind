@@ -1,27 +1,33 @@
 ## Pattern
 
-Reduce each part to a couple of numbers, then combine them with a short formula.
+Tree diameter and centre: reduce each tree to one number, then combine the two.
 
 ## Key insight
 
-Joining two trees creates one new path through the new edge. The longest path through that edge is the farthest node on one side plus the new edge plus the farthest node on the other side. The best place to join in a tree is its centre, where the farthest distance is smallest, and that distance is half the diameter rounded up. So the answer is the largest of the two diameters and the sum of the two rounded halves plus one.
+A path over the new edge is longest when it runs to a farthest node on each side. So join each tree at a centre, a node whose farthest distance is smallest. That distance is half the tree's diameter, rounded up.
 
 ## Questions that lead there
 
-1. If you join at a node, what is the longest path that uses the new edge?
-2. Which node in a tree keeps its farthest node closest?
-3. How far is that node from the farthest node, in terms of the tree's diameter?
-4. Is a longest path that does not cross the new edge still a problem?
-5. Given that, what three numbers do you compare?
+1. Show `question`. What is the longest path in each tree on its own?
+2. Show `two-joins` up to the end to end join. What does the longest path run through now?
+3. Now show the middle to middle join. Why is it shorter?
+4. How would you find the best join with no cleverness, and what would it cost?
+5. After a join, which paths are new, and which were there already?
+6. For a path over the new edge, what do you need to know about the node it enters a tree by?
+7. Show `reaches`, then step through it. Which nodes reach least, and does the choice in one tree change the other?
+8. The table used one walk from every node. If the longest path has `d` edges, how small can a reach be?
+9. How do you find the longest path without trying every start? Show `two-walks`, then step through it.
+10. Which three numbers do you compare at the end, and when does each one win?
 
 ## Traps
 
-- **Rounding half the diameter down.** Ask: "A tree with one edge: how far is its centre from either end?" Let them run `one-edge-each`.
-- **Assuming the join adds one to the larger tree.** Ask: "If you join a single node to the middle of a long path, does the longest path grow?" Let them run `path-plus-single`.
-- **Joining at a leaf.** Ask: "Where does a star's farthest distance become smallest?" Let them run `star-vs-path`.
+- **Rounding half the diameter down.** Ask: "A tree with one edge: how far is each end from the other?" Let them run `one-edge-each`.
+- **Adding one to the larger diameter.** Ask: "Join a single node to the middle of a long path. Does the longest path grow?" Let them run `path-plus-single`.
+- **Forgetting the paths inside each tree.** Ask what happens when one tree is much longer than the other. Let them run `long-path-tiny`.
+- **Stopping after one walk.** Ask: "What if the walk starts in the middle of the longest path?" Let them run `example-2`.
+- **Walking with recursion.** Ask how deep the calls go on a path of 100,000 nodes. Let them run `large-path-star`.
 
 ## Prerequisites
 
-- Trees and breadth-first walks.
-- Diameter of a tree, found with two walks.
-- Reasoning about the longest path through a single new edge.
+- Trees as lists of neighbours.
+- Breadth-first search, which reaches the nearest nodes first.
