@@ -1,26 +1,33 @@
 ## Pattern
 
-Track several best results at once, one for each situation you can be in on a day, and update them as you go.
+State machine dynamic programming: keep one best total for each situation you can be in, and update them all once a day.
 
 ## Key insight
 
-The cooldown is what makes this hard. After a sale you cannot buy the next day, so "free to buy" and "just sold" are different situations. Keep them apart, and each day only needs yesterday's three values.
+After a sale you can't buy the next day, so "sold today" and "free to buy" are different situations. Keep them apart, and each day needs only yesterday's three totals.
 
 ## Questions that lead there
 
-1. If there were no cooldown, how would you handle the rises? Is that still right here?
-2. On a given day, what can you be doing? Can you list the situations?
-3. Which of those situations allows a purchase tomorrow?
-4. From the just-sold situation, what happens to the cooldown day, and where do you end up?
-5. How many numbers do you need to carry from one day to the next?
+1. Show `question`. If there were no cooldown, which rises would you take?
+2. Try that rule here. Show `every-rise`, then step through it. Which purchase breaks the rule?
+3. Say you own nothing this morning. What are all your choices today?
+4. If you buy today and sell on day `j`, what is the first day you can buy again?
+5. Which boxes must be filled before this one? Show `every-sale`, then step through it.
+6. What does that cost for 5,000 prices?
+7. Tonight, what do you need to know to list your choices for tomorrow? Show `situations` up to the three places.
+8. Which moves join them in one day? Show the moves, then the forbidden one.
+9. Two plans both end today at rest, one with more money. Do you need to remember both?
+10. Show `day-by-day`, then step through it. On day 2 the sold total is the largest. Why can't you buy from it?
+11. On the last day, which of the three totals can be the answer?
 
 ## Traps
 
-- **Buying right after a sale.** Let them run `quick-rebuy-trap`. The price drop from 5 to 2 looks like a good buy, but the cooldown forbids it.
-- **Thinking the cooldown is two days.** Let them run `two-day-trap`. Ask which day exactly is blocked.
-- **Starting the holding value at zero.** Let them run `steady-rise`. Ask what owning a share on day zero should be worth.
+- **Buying right after a sale.** Let them run `quick-rebuy-trap`. Ask which situation that purchase started from.
+- **Making the cooldown two days.** Let them run `two-day-trap`. Ask which day exactly is blocked.
+- **Starting holding at zero.** Let them run `steady-rise`. Ask what a share bought on day 0 has cost by that evening.
+- **Overwriting a total too early.** Ask which day's holding a sale uses, and which day's sold goes into rest.
 
 ## Prerequisites
 
-- Single pass over an array with a running best.
-- Dynamic programming over days, at least as a table of best results.
+- One pass over a list with a running best.
+- Filling a row of answers where each one uses earlier answers.

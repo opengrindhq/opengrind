@@ -5,6 +5,7 @@ def max_profit(prices: list[int]) -> int:
     for price in prices[1:]:
         previous_sold = sold
         sold = holding + price
-        holding = max(holding, rest - price)
+        buy = rest - price
+        holding = max(holding, buy)
         rest = max(rest, previous_sold)
     return max(sold, rest)
