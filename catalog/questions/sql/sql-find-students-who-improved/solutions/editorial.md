@@ -18,7 +18,7 @@ So "first" and "last" always mean by `sat_on`. The dates are text, but year, mon
 
 Now we need to find the first and last exam of every pair. A window function helps: it computes a value for each row from a group of related rows, and keeps every row. `PARTITION BY pupil, subject` says which rows belong together, and `ORDER BY sat_on` puts them in date order.
 
-`ROW_NUMBER` then counts along each list. We count twice, once from each end.
+`ROW_NUMBER` then counts along each list. We count twice, once from each end. A pair never has two exams on one day, so no two rows tie.
 
 <figure data-figure="both-ends"></figure>
 
@@ -38,7 +38,7 @@ The question gives two rules: at least two exams, and a strictly higher last sco
 
 <figure data-figure="two-tests"></figure>
 
-With a strict `>`, a single exam already fails, since a score is never higher than itself. We still write the count, because the question asks for it, and the next pictures show what happens without it.
+With a strict `>`, a single exam already fails, since a score is never higher than itself. We still write the count, because the question asks for it. It starts to matter as soon as the test is loosened to `>=`, as the next picture shows.
 
 ### Watch the looser tests
 
@@ -76,19 +76,19 @@ Say the rule first: the latest exam against the earliest, by date, and strictly 
 
 Test it on small tables. Try a pair with one exam, a pair that ends level, a dip that only partly recovers, and rows typed out of date order. An empty table gives no rows. No column holds `NULL`, but if scores could be missing, ask whether a missing one counts as an exam.
 
-The query reads the table once and sorts each pair's exams by date. An index on pupil, subject and date hands the rows over already in that order, so the engine can skip most of the sorting. A mid-level answer finds both ends by date and compares them strictly. A senior answer also explains why the count is there, and what the index saves.
+The query reads the table once, with no join. It sorts each pair's exams by date twice, once in each direction. An index on pupil, subject and date already holds the forward order, so the engine can skip that sort. The backward count often still needs its own. A mid-level answer finds both ends by date and compares them strictly. A senior answer also explains why the count is there, and what the index saves.
 
 ### Check yourself
 
 - Why is the lowest `result_id` not always the first exam?
 - What goes wrong if the list is split by pupil alone?
 - What does `MAX` do to a column with one score and several `NULL`s?
-- Which pair does the count protect us from, and when would the strict test be enough?
+- Which pair does the count rule out, and why does the strict test drop it anyway?
 - Which wrong pair does a comparison with the lowest score let in?
 
 ## Whole-pair frame, then keep distinct pairs
 
-We can skip the `GROUP BY`. `FIRST_VALUE` and `LAST_VALUE` read a score from the first or last row of a window and write it on every row. The catch is the frame, the part of the list each row may look at.
+We can skip the `GROUP BY`. `FIRST_VALUE` and `LAST_VALUE` read a score from the first or last row of a window and write it on every row. The catch is the frame, the part of the list each row may look at. With an `ORDER BY` and no frame written, it stops at the current row.
 
 <figure data-figure="frame-end"></figure>
 
@@ -107,4 +107,4 @@ WHERE exams >= 2 AND last_score > first_score
 ORDER BY pupil, subject;
 ```
 
-It is shorter, and it wins when you also want each exam shown beside its pair's first and last score. The cost is a frame you must remember to write, and a `DISTINCT` to clear the repeats.
+It is shorter, and it sorts by date in one direction only. It wins when you also want each exam shown beside its pair's first and last score. The cost is a frame you must remember to write, and a `DISTINCT` to clear the repeats.
