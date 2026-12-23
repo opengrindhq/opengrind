@@ -23,7 +23,6 @@ A queue takes words in order of ladder length, so the first time a word is reach
 - **Ending on an unlisted word.** Ask whether the last word has to come from the list. Let them run `end-not-listed`.
 - **Taking the first chain found.** Ask whether the first route to the end is the shortest one. Let them run `detour-trap`.
 - **Counting moves.** Ask how many words a ladder of one move has. Let them run `one-step-single-word`.
-- **Coming back to the start word.** It may be on the list too. Let them run `begin-on-list`.
 
 ## Prerequisites
 
