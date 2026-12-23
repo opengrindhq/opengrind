@@ -163,14 +163,14 @@ public sealed record ExploreLayout(double Width, ExploreLayout.KindType Kind = E
         return names[0];
     }
 
-    /// How far a row's content sits inside its lit background and its rule, as on a list's page.
-    public const double ContentInset = 10;
-    /// The row's lit background: the same span as its rule, so it never reaches past it (as a list's row).
-    public Span Highlight => new(Inset, Width - Trailing);
-    public Span Status => new(Inset + ContentInset, Inset + ContentInset + 16);
+    /// How far a row's lit background reaches past its content and its rule, which start and end on the page's margins. It stops at the
+    /// scroll bar's lane.
+    public const double HighlightReach = 10;
+    public Span Highlight => new(Inset - HighlightReach, Width - Trailing + HighlightReach);
+    public Span Status => new(Inset, Inset + ExploreDrawing.StatusSize);
     /// Where a row's content stops.
-    private double End => Width - Trailing - ContentInset;
-    private double RowWidth => Width - Inset - Trailing - 2 * ContentInset;
+    private double End => Width - Trailing;
+    private double RowWidth => Width - Inset - Trailing;
     public Span LastAsked => ShowsLastAsked ? new(End - 104, End) : new(End, End);
 
     public Span Companies
@@ -255,7 +255,7 @@ public sealed record ExploreLayout(double Width, ExploreLayout.KindType Kind = E
         get
         {
             var end = Kind == KindType.Stories ? (ShowsTopic ? Topic.Lower : Progress.Lower) : Lead.Lower;
-            return new(Status.Upper + 14, Math.Max(Status.Upper + 60, end - ColumnGap));
+            return new(Status.Upper + 20, Math.Max(Status.Upper + 66, end - ColumnGap));
         }
     }
 }
@@ -707,7 +707,7 @@ public sealed partial class ExploreRowView : Canvas
 
     private readonly Border lit = new() { CornerRadius = new CornerRadius(7), IsHitTestVisible = false };
     private readonly Rectangle rule = new() { Height = 1, Fill = Palette.Line, IsHitTestVisible = false };
-    private readonly Canvas status = new() { Width = 16, Height = 16, IsHitTestVisible = false };
+    private readonly Canvas status = new() { Width = ExploreDrawing.StatusSize, Height = ExploreDrawing.StatusSize, IsHitTestVisible = false };
     private readonly TextBlock title = ExploreDrawing.Text(ExploreDrawing.TitleFont, Palette.Label);
     private readonly TextBlock companies = ExploreDrawing.Text(ExploreDrawing.BodyFont, Palette.Label2);
     private readonly TextBlock lastAsked = ExploreDrawing.Text(ExploreDrawing.BodyFont, Palette.Label2);
@@ -716,7 +716,7 @@ public sealed partial class ExploreRowView : Canvas
     private readonly TextBlock topic = ExploreDrawing.Text(ExploreDrawing.BodyFont, Palette.Label2);
     private readonly TextBlock subject = ExploreDrawing.Text(ExploreDrawing.BodyFont, Palette.Label2);
     private readonly TextBlock progress = ExploreDrawing.Text(ExploreDrawing.BodyFont, Palette.Label2);
-    private readonly Border pill = new() { Height = 20, CornerRadius = new CornerRadius(10), IsHitTestVisible = false };
+    private readonly Border pill = new() { Height = 21, CornerRadius = new CornerRadius(10.5), IsHitTestVisible = false };
     private readonly TextBlock pillText = ExploreDrawing.Text(ExploreDrawing.PillFont, Palette.Label);
     private readonly Canvas trend = new() { IsHitTestVisible = false };
     private string drawnStatus = "";
@@ -727,7 +727,7 @@ public sealed partial class ExploreRowView : Canvas
         Height = ExploreLayout.RowHeight;
         pillText.VerticalAlignment = VerticalAlignment.Center;
         pill.Child = pillText;
-        pill.Padding = new Thickness(8, 0, 8, 0);
+        pill.Padding = new Thickness(9, 0, 9, 0);
         foreach (var child in new UIElement[] { lit, rule, status, title, pill, companies, lastAsked, lead, askedText, topic, subject, progress, trend }) Children.Add(child);
     }
 
@@ -777,9 +777,8 @@ public sealed partial class ExploreRowView : Canvas
             return;
         }
         var mid = ExploreLayout.RowHeight / 2;
-        var statusCenterX = layout.Status.Lower + 8;
-        Canvas.SetLeft(status, statusCenterX - 8);
-        Canvas.SetTop(status, mid - 8);
+        Canvas.SetLeft(status, layout.Status.Lower);
+        Canvas.SetTop(status, mid - ExploreDrawing.StatusSize / 2);
 
         var asked = ExploreText.Month(r.LastOn);
         var askedWords = ExploreText.Asked(r.Asked12, r.Companies12);
@@ -858,7 +857,7 @@ public sealed partial class ExploreRowView : Canvas
         pillText.Foreground = ink;
         pill.Background = fill;
         Canvas.SetLeft(pill, x);
-        Canvas.SetTop(pill, mid - 10);
+        Canvas.SetTop(pill, mid - 10.5);
         pill.Visibility = Visibility.Visible;
     }
 }
@@ -868,9 +867,11 @@ public static class ExploreDrawing
 {
     public sealed record RowFont(double Size, Windows.UI.Text.FontWeight Weight);
 
-    public static readonly RowFont TitleFont = new(13.5, FontWeights.Medium);
+    public static readonly RowFont TitleFont = new(13.5, FontWeights.SemiBold);
     public static readonly RowFont BodyFont = new(13, FontWeights.Normal);
-    public static readonly RowFont PillFont = new(12, FontWeights.SemiBold);
+    public static readonly RowFont PillFont = new(11.5, FontWeights.SemiBold);
+    /// The square a row's status is drawn in, as on Home's rows.
+    public const double StatusSize = 18;
 
     private static TextBlock? measurer;
 
@@ -945,9 +946,9 @@ public static class ExploreDrawing
             case CardMark.Knew: return Status(QuestionStatus.Solved);
             case CardMark.Partly: return Status(QuestionStatus.Attempted);
             case CardMark.Not:
-                var grid = new Canvas { Width = 16, Height = 16 };
-                grid.Children.Add(new Ellipse { Width = 14.5, Height = 14.5, Stroke = Palette.Negative, StrokeThickness = 1.5, Margin = new Thickness(0.75) });
-                grid.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Palette.Negative, Margin = new Thickness(5) });
+                var grid = new Canvas { Width = StatusSize, Height = StatusSize };
+                grid.Children.Add(Ring(Palette.Negative));
+                grid.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Palette.Negative, Margin = new Thickness(StatusSize / 2 - 3) });
                 return grid;
             default: return Status(QuestionStatus.None);
         }
@@ -962,28 +963,30 @@ public static class ExploreDrawing
         _ => Palette.Negative,
     };
 
-    /// Not started: a ring. Tried: half filled. Solved: a filled disc with a tick. The square is `StatusGlyph`'s size, so a ring is the same
-    /// here as on a list or a company's page.
+    private static Ellipse Ring(Brush color) => new() { Width = StatusSize, Height = StatusSize, Stroke = color, StrokeThickness = 1.7 };
+
+    /// Not started: a ring. Tried: half filled. Solved: a filled disc with a tick.
     public static FrameworkElement Status(QuestionStatus status)
     {
-        var grid = new Canvas { Width = 16, Height = 16 };
+        const double r = StatusSize / 2;
+        var grid = new Canvas { Width = StatusSize, Height = StatusSize };
         switch (status)
         {
             case QuestionStatus.None:
-                grid.Children.Add(new Ellipse { Width = 14.5, Height = 14.5, Stroke = Palette.Glyph3, StrokeThickness = 1.5, Margin = new Thickness(0.75) });
+                grid.Children.Add(Ring(Palette.Glyph3));
                 break;
             case QuestionStatus.Attempted:
-                grid.Children.Add(new Ellipse { Width = 14.5, Height = 14.5, Stroke = Palette.Warning, StrokeThickness = 1.5, Margin = new Thickness(0.75) });
+                grid.Children.Add(Ring(Palette.Warning));
                 // Filled on the left, as the Mac's table draws it.
-                var half = new PathFigure { StartPoint = new Point(8, 0), IsClosed = true };
-                half.Segments.Add(new ArcSegment { Point = new Point(8, 16), Size = new Size(8, 8), SweepDirection = SweepDirection.Counterclockwise });
+                var half = new PathFigure { StartPoint = new Point(r, 0), IsClosed = true };
+                half.Segments.Add(new ArcSegment { Point = new Point(r, StatusSize), Size = new Size(r, r), SweepDirection = SweepDirection.Counterclockwise });
                 grid.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Fill = Palette.Warning, Data = new PathGeometry { Figures = { half } } });
                 break;
             default:
-                grid.Children.Add(new Ellipse { Width = 16, Height = 16, Fill = Palette.Positive, Opacity = status == QuestionStatus.Solved ? 1 : 0.7 });
+                grid.Children.Add(new Ellipse { Width = StatusSize, Height = StatusSize, Fill = Palette.Positive, Opacity = status == QuestionStatus.Solved ? 1 : 0.7 });
                 grid.Children.Add(new Polyline
                 {
-                    Points = [new Point(4.4, 8.2), new Point(7.1, 11), new Point(11.9, 5.3)], Stroke = Palette.Panel, StrokeThickness = 1.7,
+                    Points = [new Point(5, 9.2), new Point(8, 12.4), new Point(13.4, 6)], Stroke = Palette.Panel, StrokeThickness = 1.9,
                     StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
                 });
                 break;
@@ -997,14 +1000,6 @@ public static class ExploreText
 {
     /// The Includes filter's one choice (Explore and a list): questions that open Learn and Interview.
     public const string WithLessons = "Learn & Interview";
-
-    /// Random's one choice where a list has no rooms to choose between.
-    public static string OpenOneAtRandom(ExploreLayout.KindType kind) => kind switch
-    {
-        ExploreLayout.KindType.Questions => "Open a question",
-        ExploreLayout.KindType.Stories => "Open a story",
-        _ => "Open a card",
-    };
 
     /// The status filter's choices for a kind of question, Any first.
     public static List<CatalogRepository.ExploreQuery.StatusType> StatusFilters(ExploreLayout.KindType kind) => kind switch

@@ -656,6 +656,21 @@ public sealed partial class ExploreModel : Observable
         return listed;
     }
 
+    /// What Random opened last, so that pressing it again after Back never brings the same one.
+    private string? lastRandom;
+
+    /// Random: opens one you haven't done from what the filters show, never the one just shown while there is another.
+    public string? OpenRandom()
+    {
+        if (app is null) return null;
+        var ids = ListedIDs();
+        if (HomeFile.Random(ids, app.IsDone, app.OpenCardID ?? lastRandom) is not { } id) return null;
+        lastRandom = id;
+        if (Kind == ExploreLayout.KindType.Questions) app.OpenQuestion(id);
+        else app.OpenRow(id, ids, CategoryName, toggles: false);
+        return id;
+    }
+
     /// The questions listed now, as a random pick wants them: read in one go with each row's rooms, not one read per question.
     public List<CatalogEntry> ListedEntries()
     {
