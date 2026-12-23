@@ -1,31 +1,37 @@
 ## Pattern
 
-A total per group, where every member of the group must stay in the answer even with no rows, and then a filter on that total.
+A total for each member of a list, where a member with nothing to add must still be counted as 0, and then a test on that total: round each row, group and add, attach the totals to the full list, compare.
 
 ## Key insight
 
-Round each shift on its own before adding, total the shifts for each baker, and count a baker with no shifts as 0. Keep every baker, then keep only totals strictly below the required hours times 60.
+The bakers table decides who can appear, because the shift table never mentions a baker with no shifts. Round each shift up before adding, since rounding once at the end loses part minutes. Give a missing total the value 0 before the test, then keep only totals strictly below the required minutes.
 
 ## Questions that lead there
 
-1. For one baker in the example, how many minutes did they work? Work it out shift by shift.
-2. Take a baker with two shifts, one of 30 seconds and one of 61 seconds. If you add the seconds first and round once, do you get the same answer as rounding each shift?
-3. Sam has no shift rows at all. Does Sam show up when you read the shifts table? Should Sam be in the answer?
-4. If you start from the shifts table and then look up the bakers, which bakers can you miss?
-5. A baker has 2 required hours. How many minutes is that, and should a baker who worked exactly that many minutes be returned?
-6. Where does the rounding happen, and where does the adding per baker happen?
-7. Once every baker has a total, which ones are returned, and what exact comparison decides it?
+1. Amy and Kim have two shifts each. What do the tables hold for Joe, and does Joe belong on the list? (picture: meet)
+2. How do you get the length of one shift from two pieces of text? (picture: ceiling)
+3. A shift of 1770 seconds is 29 minutes and 30 seconds. What does dividing by 60 give here, and what should it give? (picture: ceiling)
+4. What could you add before dividing, so that any leftover reaches the next minute but an exact shift stays the same? (picture: ceiling)
+5. How do Amy's two rows become one number? (picture: totals)
+6. If you add Amy's seconds first and round once, what do you get, and would Amy be on the list? (picture: totals)
+7. You have a total for Amy and a total for Kim. When you match them to the bakers, who has no match, and what should happen to that baker? (picture: keep)
+8. Kim has 66 minutes and must work 2 hours. What has to change before you compare those two numbers? (picture: zero)
+9. Joe's total is NULL. What does a comparison with NULL give, and does the row stay? How do you fix that? (picture: zero)
+10. Amy worked 60 minutes and owes 60. Which comparison leaves Amy out? (picture: strict)
+11. Two bakers are called Pia. What goes wrong if you group by name? (picture: same-name)
 
 ## Traps
 
-- **Dropping bakers with no shifts.** They start from the shifts and never see a baker with none. Ask: Ivy has no shift rows, so what would your result show for Ivy? Run `nobody-clocked-in`.
-- **Rounding the total once.** They add the raw seconds and round at the end. Ask: what does a 30 second shift count as on its own, and does adding it to another one still give the same total? Run `partial-minute`.
-- **Keeping the exact match.** They return a baker who worked exactly the required time. Ask: Ada worked exactly the required hours, so should she be on the list? Run `exact-required`.
-- **Grouping by name.** They total by name, so two bakers with the same name merge. Ask: what tells two bakers apart in the shifts table? Run `same-name-bakers`.
+- **Dropping bakers with no shifts.** They match the bakers to the totals the plain way, so a baker with no total is lost. Ask: "Ivy has no shifts. What does your result show for Ivy?" Let them run `nobody-clocked-in`.
+- **A 0 that comes too late.** They keep every baker and show 0 in the output, but the test still reads the missing total. Ask: "What value does your comparison see for Lou?" Let them run `nobody-clocked-in`.
+- **Rounding once at the end.** They add the raw seconds and round the total. Ask: "What does a 30 second shift count as on its own, and what do two of them count as?" Let them run `partial-minute`.
+- **Keeping the exact match.** They return a baker who worked exactly the required time. Ask: "Ada worked every minute Ada owed. Is Ada short?" Let them run `exact-required`.
+- **Grouping by name.** Two bakers with one name share a total. Ask: "What tells the two Pias apart in the shift table?" Let them run `same-name-bakers`.
 
 ## Prerequisites
 
-- Joining one table to another so every row of the first table is kept.
-- Summing a column within groups.
-- Turning timestamp text into seconds with strftime and doing arithmetic on it.
-- Filtering rows on a computed total with a comparison.
+- Grouping rows and adding up a column within each group.
+- Matching rows from one table to another by a shared id, and what a join does with a row that has no match.
+- NULL: a comparison with it is never true.
+- Dividing whole numbers, which drops the remainder.
+- Turning a time stored as text into a number of seconds.

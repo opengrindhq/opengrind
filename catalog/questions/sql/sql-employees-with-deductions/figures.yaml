@@ -1,0 +1,346 @@
+format: 1
+tables:
+  dataset: short-by-seconds
+  queries:
+    bakers: SELECT baker_id, name, required_hours FROM bakers ORDER BY baker_id
+    punches: SELECT baker_id, clocked_in, clocked_out FROM shift_punches ORDER BY punch_id
+    lengths: |
+      SELECT baker_id, strftime('%H:%M:%S', clocked_in), strftime('%H:%M:%S', clocked_out), secs,
+             secs / 60, secs + 59, (secs + 59) / 60
+      FROM (SELECT punch_id, baker_id, clocked_in, clocked_out,
+                   CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) AS secs
+            FROM shift_punches)
+      ORDER BY baker_id, punch_id
+    summed: |
+      SELECT baker_id, SUM((secs + 59) / 60), SUM(secs), (SUM(secs) + 59) / 60
+      FROM (SELECT baker_id,
+                   CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) AS secs
+            FROM shift_punches)
+      GROUP BY baker_id ORDER BY baker_id
+    joined: |
+      SELECT b.baker_id, b.name, t.total, COALESCE(CAST(t.total AS TEXT), 'no row'), b.required_hours, b.required_hours * 60,
+             CASE WHEN t.total < b.required_hours * 60 THEN 'true' WHEN t.total >= b.required_hours * 60 THEN 'false' END,
+             COALESCE(t.total, 0),
+             CASE WHEN COALESCE(t.total, 0) < b.required_hours * 60 THEN 'true' ELSE 'false' END,
+             CASE WHEN COALESCE(t.total, 0) <= b.required_hours * 60 THEN 'true' ELSE 'false' END
+      FROM bakers b
+      LEFT JOIN (
+        SELECT baker_id, SUM((CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60) AS total
+        FROM shift_punches GROUP BY baker_id
+      ) t ON t.baker_id = b.baker_id
+      ORDER BY b.baker_id
+    result: |
+      WITH per_shift AS (
+        SELECT baker_id,
+               (CAST(strftime('%s', clocked_out) AS INTEGER)
+                - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60 AS minutes
+        FROM shift_punches
+      ),
+      totals AS (
+        SELECT baker_id, SUM(minutes) AS total_minutes
+        FROM per_shift
+        GROUP BY baker_id
+      )
+      SELECT b.name AS baker_name,
+             COALESCE(t.total_minutes, 0) AS worked_minutes
+      FROM bakers b
+      LEFT JOIN totals t ON t.baker_id = b.baker_id
+      WHERE COALESCE(t.total_minutes, 0) < b.required_hours * 60
+      ORDER BY b.baker_id
+    twins:
+      dataset: same-name-bakers
+      sql: |
+        SELECT b.baker_id, b.name, b.required_hours * 60,
+               COALESCE(SUM((CAST(strftime('%s', p.clocked_out) AS INTEGER) - CAST(strftime('%s', p.clocked_in) AS INTEGER) + 59) / 60), 0),
+               CASE WHEN COALESCE(SUM((CAST(strftime('%s', p.clocked_out) AS INTEGER) - CAST(strftime('%s', p.clocked_in) AS INTEGER) + 59) / 60), 0) < b.required_hours * 60 THEN 'yes' ELSE 'no' END
+        FROM bakers b LEFT JOIN shift_punches p ON p.baker_id = b.baker_id
+        GROUP BY b.baker_id ORDER BY b.baker_id
+    merged:
+      dataset: same-name-bakers
+      sql: |
+        SELECT b.name,
+               COALESCE(SUM((CAST(strftime('%s', p.clocked_out) AS INTEGER) - CAST(strftime('%s', p.clocked_in) AS INTEGER) + 59) / 60), 0),
+               CASE WHEN COALESCE(SUM((CAST(strftime('%s', p.clocked_out) AS INTEGER) - CAST(strftime('%s', p.clocked_in) AS INTEGER) + 59) / 60), 0) < MAX(b.required_hours) * 60 THEN 'yes' ELSE 'no' END
+        FROM bakers b LEFT JOIN shift_punches p ON p.baker_id = b.baker_id
+        GROUP BY b.name ORDER BY b.name
+    amy: {value: true, sql: "SELECT name FROM bakers WHERE baker_id = 4"}
+    joe: {value: true, sql: "SELECT name FROM bakers WHERE baker_id = 5"}
+    kim: {value: true, sql: "SELECT name FROM bakers WHERE baker_id = 6"}
+    joe_id: {value: true, sql: "SELECT baker_id FROM bakers WHERE baker_id = 5"}
+    minute: {value: true, sql: "SELECT 60"}
+    pad: {value: true, sql: "SELECT 60 - 1"}
+    odd_secs: {value: true, sql: "SELECT CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) FROM shift_punches WHERE punch_id = 1"}
+    odd_whole: {value: true, sql: "SELECT (CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER)) / 60 FROM shift_punches WHERE punch_id = 1"}
+    odd_left: {value: true, sql: "SELECT (CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER)) % 60 FROM shift_punches WHERE punch_id = 1"}
+    odd_up: {value: true, sql: "SELECT (CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60 FROM shift_punches WHERE punch_id = 1"}
+    even_secs: {value: true, sql: "SELECT CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) FROM shift_punches WHERE punch_id = 2"}
+    even_up: {value: true, sql: "SELECT (CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60 FROM shift_punches WHERE punch_id = 2"}
+    amy_total: {value: true, sql: "SELECT SUM((CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60) FROM shift_punches WHERE baker_id = 4"}
+    amy_secs: {value: true, sql: "SELECT SUM(CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER)) FROM shift_punches WHERE baker_id = 4"}
+    amy_once: {value: true, sql: "SELECT (SUM(CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER)) + 59) / 60 FROM shift_punches WHERE baker_id = 4"}
+    amy_need: {value: true, sql: "SELECT required_hours * 60 FROM bakers WHERE baker_id = 4"}
+    joe_need: {value: true, sql: "SELECT required_hours * 60 FROM bakers WHERE baker_id = 5"}
+    joe_zero: {value: true, sql: "SELECT COALESCE(SUM(punch_id), 0) FROM shift_punches WHERE baker_id = 5"}
+    kim_total: {value: true, sql: "SELECT SUM((CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60) FROM shift_punches WHERE baker_id = 6"}
+    kim_hours: {value: true, sql: "SELECT required_hours FROM bakers WHERE baker_id = 6"}
+    kim_need: {value: true, sql: "SELECT required_hours * 60 FROM bakers WHERE baker_id = 6"}
+    twin: {value: true, dataset: same-name-bakers, sql: "SELECT name FROM bakers GROUP BY name HAVING COUNT(*) > 1"}
+    twin_none: {value: true, dataset: same-name-bakers, sql: "SELECT baker_id FROM bakers WHERE baker_id NOT IN (SELECT baker_id FROM shift_punches)"}
+    twin_total: {value: true, dataset: same-name-bakers, sql: "SELECT (CAST(strftime('%s', clocked_out) AS INTEGER) - CAST(strftime('%s', clocked_in) AS INTEGER) + 59) / 60 FROM shift_punches WHERE baker_id = 1"}
+  answer: result
+figures:
+  - id: meet
+    title: The bakers and their shifts
+    look: sketch
+    say:
+      stages:
+        people: "Each baker owes a number of hours. We want the bakers who worked less than they owe, and the minutes each of them worked."
+        clock: "The colours match a baker to their shifts by baker_id. {{given.amy}} and {{given.kim}} have two each. {{given.joe}}, baker {{given.joe_id}}, has none, and that still counts as working less."
+    figures:
+      - id: staff
+        form: grid
+        title: bakers
+        reveal: [{id: people, role: setup, label: the bakers}]
+        grid:
+          style: table
+          columns: [baker_id, name, required_hours]
+          from: {each: "{{given.bakers}}", pick: ["[0]", "[1]", "[2]"], tones: &who [{is: "4", tone: c1}, {is: "5", tone: c2}, {is: "6", tone: c3}, {is: Amy, tone: c1}, {is: Joe, tone: c2}, {is: Kim, tone: c3}]}
+      - id: shifts
+        form: grid
+        title: shift_punches
+        reveal: [{id: clock, role: setup, label: "the shifts, coloured by baker"}]
+        grid:
+          style: table
+          columns: [baker_id, clocked_in, clocked_out]
+          from: {each: "{{given.punches}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+    rows: [[staff], [shifts]]
+
+  - id: ceiling
+    title: From two times to whole minutes
+    look: sketch
+    say:
+      stages:
+        length: "Turn both times into seconds and subtract: that is the shift's length. The shifts are drawn baker by baker."
+        chopped: "The bakery's rule rounds each shift up to whole minutes. Dividing whole numbers rounds down instead: {{given.odd_secs}} seconds is {{given.odd_whole}} minutes and {{given.odd_left}} seconds, and the {{given.odd_left}} is lost."
+        raised: "So add {{given.pad}} seconds before dividing. Any leftover now reaches the next minute, so {{given.odd_secs}} gives {{given.odd_up}}. A shift with no leftover stays: {{given.even_secs}} is still {{given.even_up}}."
+    figures:
+      - id: spans
+        form: grid
+        title: each shift
+        reveal: [{id: length, role: setup, label: the length of each shift in seconds}]
+        grid:
+          style: table
+          columns: [baker_id, in, out, seconds]
+          from: {each: "{{given.lengths}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
+      - id: cut
+        form: grid
+        title: "divide by a minute"
+        reveal: [{id: chopped, role: answer, label: the division with no rounding up}]
+        grid:
+          style: table
+          columns: [seconds, minutes]
+          from: {each: "{{given.lengths}}", pick: ["[3]", "[4]"]}
+      - id: up
+        form: grid
+        title: "add extra, then divide"
+        reveal: [{id: raised, role: answer, label: the division after the extra seconds}]
+        grid:
+          style: table
+          columns: [with extra, minutes]
+          from: {each: "{{given.lengths}}", pick: ["[5]", "[6]"]}
+    rows: [[spans], [cut, up]]
+    marks:
+      - {id: too-low, kind: highlight, at: ["cut:0/1", "cut:1/1", "cut:3/1"], tone: bad, reveal: chopped}
+      - {id: right-up, kind: highlight, at: ["up:0/1", "up:1/1", "up:3/1"], tone: good, reveal: raised}
+
+  - id: totals
+    title: One total for each baker
+    look: sketch
+    say:
+      stages:
+        rounded: "The rule rounds every shift on its own, and that is done. Now we need one number for each baker."
+        added: "GROUP BY puts rows with the same baker_id together, and SUM adds their minutes: {{given.odd_up}} + {{given.odd_up}} = {{given.amy_total}} for {{given.amy}}."
+        late: "The tempting way adds the seconds first and rounds once. {{given.amy}}'s {{given.amy_secs}} seconds make only {{given.amy_once}} minutes. {{given.amy}} owes {{given.amy_need}}, so {{given.amy}} would wrongly look short."
+    figures:
+      - id: by-shift
+        form: grid
+        title: each shift
+        reveal: [{id: rounded, role: setup, label: the rounded minutes of each shift}]
+        grid:
+          style: table
+          columns: [baker_id, seconds, minutes]
+          from: {each: "{{given.lengths}}", pick: ["[0]", "[3]", "[6]"], tones: *who}
+      - id: by-baker
+        form: grid
+        title: "round, then add"
+        reveal: [{id: added, role: answer, label: one total for each baker}]
+        grid:
+          style: table
+          columns: [baker_id, total]
+          from: {each: "{{given.summed}}", pick: ["[0]", "[1]"], tones: *who}
+      - id: once
+        form: grid
+        title: "add, then round once"
+        reveal: [{id: late, role: answer, label: the total rounded only once}]
+        grid:
+          style: table
+          columns: [baker_id, seconds, minutes]
+          from: {each: "{{given.summed}}", pick: ["[0]", "[2]", "[3]"], tones: *who}
+    rows: [[by-shift, by-baker], [once]]
+    marks:
+      - {id: lost-minute, kind: highlight, at: ["once:0/2"], tone: bad, reveal: late}
+      - {id: full-hour, kind: highlight, at: ["by-baker:0/1"], tone: good, reveal: added}
+
+  - id: keep
+    title: A baker with no total
+    look: sketch
+    say:
+      stages:
+        staff-side: "The answer is about bakers, so go back to the full list of them."
+        total-side: "An arrow joins each baker to the total with the same baker_id. {{given.joe}} has no shifts, so there is no total and no arrow."
+        inner: "A plain JOIN keeps only bakers with an arrow. {{given.joe}} drops out: the red row shows what is lost and isn't in the result. No later step can bring it back."
+        outer: "A LEFT JOIN keeps every baker from the left table. {{given.joe}} stays, with NULL, which means no value, where the total would be."
+    figures:
+      - id: people
+        form: grid
+        title: bakers
+        reveal: [{id: staff-side, role: setup, label: the bakers}]
+        grid:
+          style: table
+          columns: [baker_id, name]
+          from: {each: "{{given.bakers}}", pick: ["[0]", "[1]"], tones: *who}
+      - id: sums
+        form: grid
+        title: totals
+        reveal: [{id: total-side, role: setup, label: "the totals, with an arrow where baker_id matches"}]
+        grid:
+          style: table
+          columns: [baker_id, total]
+          from: {each: "{{given.summed}}", pick: ["[0]", "[1]"], tones: *who}
+      - id: plain
+        form: grid
+        title: plain JOIN
+        reveal: [{id: inner, role: answer, label: "a plain join, with the baker it loses in red"}]
+        grid:
+          style: table
+          columns: [name, total]
+          from: {each: "{{given.joined}}", pick: ["[1]", "[3]"], tones: [{is: Amy, tone: c1}, {is: Joe, tone: c2}, {is: Kim, tone: c3}, {is: "no row", tone: muted}]}
+      - id: left
+        form: grid
+        title: LEFT JOIN
+        reveal: [{id: outer, role: answer, label: "a left join, with every baker kept"}]
+        grid:
+          style: table
+          columns: [name, total]
+          from: {each: "{{given.joined}}", pick: ["[1]", "[2]"], tones: [{is: Amy, tone: c1}, {is: Joe, tone: c2}, {is: Kim, tone: c3}, {is: "NULL", tone: muted}]}
+    joins:
+      - {from: people, to: sums, "on": {from: baker_id, to: baker_id}}
+    rows: [[people, sums], [plain, left]]
+    marks:
+      - {id: gone, kind: highlight, at: ["plain:1/*"], tone: bad, reveal: inner}
+      - {id: stays, kind: highlight, at: ["left:1/*"], tone: good, reveal: outer}
+
+  - id: zero
+    title: Testing a missing total
+    look: sketch
+    say:
+      stages:
+        units: "Totals are in minutes and required_hours is in hours. Multiply the hours by {{given.minute}} so both sides use one unit: {{given.kim}}'s {{given.kim_hours}} hours are {{given.kim_need}} minutes."
+        unknown: "WHERE keeps a row only if its test is true. NULL < {{given.joe_need}} is not true, only NULL, so {{given.joe}} is lost again."
+        known: "COALESCE(total, 0) puts {{given.joe_zero}} wherever the total is NULL, since no shifts means no minutes. Now {{given.joe_zero}} < {{given.joe_need}} is true, so {{given.joe}} is kept."
+    figures:
+      - id: sides
+        form: grid
+        title: after the LEFT JOIN
+        reveal: [{id: units, role: setup, label: each total beside the minutes needed}]
+        grid:
+          style: table
+          columns: [name, total, hours, needed]
+          from: {each: "{{given.joined}}", pick: ["[1]", "[2]", "[4]", "[5]"], tones: [{is: Amy, tone: c1}, {is: Joe, tone: c2}, {is: Kim, tone: c3}, {is: "NULL", tone: muted}]}
+      - id: raw
+        form: grid
+        title: NULL left in
+        reveal: [{id: unknown, role: answer, label: the test on the missing total}]
+        grid:
+          style: table
+          columns: [total < needed]
+          from: {each: "{{given.joined}}", pick: ["[6]"]}
+      - id: filled
+        form: grid
+        title: NULL turned into zero
+        reveal: [{id: known, role: answer, label: the test after a missing total becomes zero}]
+        grid:
+          style: table
+          columns: [name, worked, needed, worked < needed]
+          from: {each: "{{given.joined}}", pick: ["[1]", "[7]", "[5]", "[8]"], tones: *who}
+    rows: [[sides, raw], [filled]]
+    marks:
+      - {id: not-true, kind: highlight, at: ["raw:1/*"], tone: bad, reveal: unknown}
+      - {id: now-true, kind: highlight, at: ["filled:1/1", "filled:1/3"], tone: good, reveal: known}
+
+  - id: strict
+    title: Who is short
+    look: sketch
+    say:
+      stages:
+        ready: "Every baker now has two numbers in minutes: worked and needed. {{given.amy}} is on the line, with {{given.amy_total}} of {{given.amy_need}}."
+        at-most: "Testing with <= lets {{given.amy}} in. But {{given.amy}} worked every minute owed, so {{given.amy}} is not short."
+        below: "Testing with < asks for fewer minutes than needed. {{given.amy}} goes; {{given.joe}} with {{given.joe_zero}} and {{given.kim}} with {{given.kim_total}} stay. This is the answer."
+    figures:
+      - id: both
+        form: grid
+        title: every baker
+        reveal: [{id: ready, role: setup, label: worked and needed minutes for every baker}]
+        grid:
+          style: table
+          columns: [name, worked, needed]
+          from: {each: "{{given.joined}}", pick: ["[1]", "[7]", "[5]"], tones: *who}
+      - id: loose
+        form: grid
+        title: the looser test
+        reveal: [{id: at-most, role: answer, label: the test that also lets equal in}]
+        grid:
+          style: table
+          columns: [worked <= needed]
+          from: {each: "{{given.joined}}", pick: ["[9]"]}
+      - id: final
+        form: grid
+        title: the answer
+        reveal: [{id: below, role: answer, label: the bakers who worked less than needed}]
+        grid:
+          style: table
+          columns: [baker_name, worked_minutes]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"], tones: *who}
+    rows: [[both, loose], [final]]
+    marks:
+      - {id: let-in, kind: highlight, at: ["loose:0/*"], tone: bad, reveal: at-most}
+      - {id: met, kind: highlight, at: ["both:0/*"], tone: muted, reveal: below}
+
+  - id: same-name
+    title: Two bakers, one name
+    look: sketch
+    say:
+      stages:
+        by-id: "Other bakers, totalled by baker_id. Two are called {{given.twin}}. Baker {{given.twin_none}} never came in, so that {{given.twin}} is short: worked is less than needed."
+        by-name: "Grouped by name, the two become one {{given.twin}} with {{given.twin_total}} minutes. One baker's shift hides the other's zero, and no {{given.twin}} is returned. So group by baker_id."
+    figures:
+      - id: apart
+        form: grid
+        title: grouped by baker_id
+        reveal: [{id: by-id, role: setup, label: one row for each baker}]
+        grid:
+          style: table
+          columns: [baker_id, name, needed, worked, short]
+          from: {each: "{{given.twins}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: &names [{is: Pia, tone: c4}, {is: Ray, tone: c5}]}
+      - id: blended
+        form: grid
+        title: grouped by name
+        reveal: [{id: by-name, role: answer, label: one row for each name}]
+        grid:
+          style: table
+          columns: [name, worked, short]
+          from: {each: "{{given.merged}}", pick: ["[0]", "[1]", "[2]"], tones: *names}
+    rows: [[apart], [blended]]
+    marks:
+      - {id: truly-short, kind: highlight, at: ["apart:1/4"], tone: good, reveal: by-id}
+      - {id: hidden, kind: highlight, at: ["blended:0/2"], tone: bad, reveal: by-name}
