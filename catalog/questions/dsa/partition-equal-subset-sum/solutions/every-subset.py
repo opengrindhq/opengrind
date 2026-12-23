@@ -9,6 +9,10 @@ def can_partition(nums: list[int]) -> bool:
             return True
         if so_far > half or i == len(nums):
             return False
-        return pick(i + 1, so_far + nums[i]) or pick(i + 1, so_far)
+        # Put this number in the group, then try leaving it out (adding 0).
+        for added in (nums[i], 0):
+            if pick(i + 1, so_far + added):
+                return True
+        return False
 
     return pick(0, 0)
