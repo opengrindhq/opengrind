@@ -37,9 +37,12 @@ public:
     bool query(char letter) {
         stream.push_back(letter);
         int node = 0;
-        for (int i = (int)stream.size() - 1; i >= 0; i--) {
-            node = next[node][stream[i] - 'a'];
-            if (node == -1) return false;
+        for (int length = 1; length <= (int)stream.size(); length++) {
+            int start = (int)stream.size() - length;
+            char ch = stream[start];  // the newest letter first, then older ones
+            int child = next[node][ch - 'a'];
+            if (child == -1) return false;  // no word ends with these letters, so no longer ending can match
+            node = child;
             if (ends[node]) return true;
         }
         return false;

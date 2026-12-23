@@ -29,9 +29,11 @@ class StreamChecker {
     query(letter) {
         this.stream.push(letter);
         let node = 0;
-        for (let i = this.stream.length - 1; i >= 0; i--) {
-            const child = this.children[node].get(this.stream[i]);
-            if (child === undefined) return false;
+        for (let length = 1; length <= this.stream.length; length++) {
+            const start = this.stream.length - length;
+            const ch = this.stream[start]; // the newest letter first, then older ones
+            const child = this.children[node].get(ch);
+            if (child === undefined) return false; // no word ends with these letters, so no longer ending can match
             node = child;
             if (this.ends[node]) return true;
         }

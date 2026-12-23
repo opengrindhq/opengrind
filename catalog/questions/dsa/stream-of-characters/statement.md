@@ -1,11 +1,13 @@
-Letters arrive one at a time. After each one you must say whether the letters received so far end with one of a fixed list of words.
+Letters arrive one at a time. After each one, say whether the letters so far end with a word from a fixed list.
 
 Implement the class `StreamChecker`:
 
-- `StreamChecker(words)` sets up the checker with a list of words.
-- `query(letter)` records one more lowercase letter from the stream. It returns `true` when some non-empty ending of all the letters received so far is one of the words, and `false` otherwise.
+- `StreamChecker(words)` takes the list of words. The same word may appear more than once.
+- `query(letter)` adds one letter to the stream. It returns `true` when the letters received so far end with at least one of the words, and `false` otherwise.
 
-For example, if the word `tea` is in the list, then after the letters `t`, `e` and `a` arrive, the query for `a` returns `true`, because the stream ends with `tea`. Later letters can still produce matches, so the check is made again after every letter.
+The word must end at the newest letter, but it may start anywhere before it. Letters stay in the stream after a match, so they can be part of a later match too.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

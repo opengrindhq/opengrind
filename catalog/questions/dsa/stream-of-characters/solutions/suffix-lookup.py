@@ -8,6 +8,8 @@ class StreamChecker:
         # Keep only the letters that could still be part of a word.
         self.recent = (self.recent + letter)[-self.longest :]
         for length in range(1, len(self.recent) + 1):
-            if self.recent[-length:] in self.words:
+            start = len(self.recent) - length
+            ending = self.recent[start:]
+            if ending in self.words:
                 return True
         return False

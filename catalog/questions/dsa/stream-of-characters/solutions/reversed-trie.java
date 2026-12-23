@@ -25,9 +25,12 @@ class StreamChecker {
     public boolean query(char letter) {
         stream.append(letter);
         int node = 0;
-        for (int i = stream.length() - 1; i >= 0; i--) {
-            node = next[node][stream.charAt(i) - 'a'];
-            if (node == -1) return false;
+        for (int length = 1; length <= stream.length(); length++) {
+            int start = stream.length() - length;
+            char ch = stream.charAt(start);  // the newest letter first, then older ones
+            int child = next[node][ch - 'a'];
+            if (child == -1) return false;  // no word ends with these letters, so no longer ending can match
+            node = child;
             if (ends[node]) return true;
         }
         return false;
