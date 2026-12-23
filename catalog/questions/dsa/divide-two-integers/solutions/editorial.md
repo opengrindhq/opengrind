@@ -24,7 +24,7 @@ Now cut with the largest chunk first and work down. If a chunk fits in what is l
 
 <figure data-figure="cut-chunks"></figure>
 
-Two cuts found what took five before: 4 + 1 copies. For 2,147,483,647 over 1, 31 cuts replace two billion. This is long division in base two. In code, a left shift by one (`<<= 1`) does the doubling.
+Two cuts found what took five before: 4 + 1 copies. For 2,147,483,647 over 1, 31 cuts replace two billion. This is long division in base two. In code, a left shift by one (`<<= 1`) does the doubling. JavaScript's shift works on 32 bits and would overflow, so its code adds the chunk to itself.
 
 ### Why one try per chunk is enough
 
