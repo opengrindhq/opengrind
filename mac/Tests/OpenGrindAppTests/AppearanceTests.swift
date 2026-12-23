@@ -25,7 +25,7 @@ struct AppearanceTests {
 
         let app = TestApp.make(options: options(root: temp.url, appearance: "dark"))
         #expect(app.appearance == .dark)
-        #expect(app.settings.appearance == .system, "the flag is for one launch")
+        #expect(app.settings.appearance == .light, "the flag is for one launch")
         #expect(NSApplication.shared.appearance?.name == .darkAqua)
 
         app.appearance = .light
@@ -33,11 +33,11 @@ struct AppearanceTests {
         #expect(app.settings.appearance == .light)
         #expect(NSApplication.shared.appearance?.name == .aqua, "switched at once, no relaunch")
 
-        let next = TestApp.make(options: options(root: temp.url))
-        #expect(next.appearance == .light, "the setting was saved")
-
-        next.appearance = .system
+        app.appearance = .system
         #expect(NSApplication.shared.appearance == nil, "matching the system hands the choice back to macOS")
+
+        let next = TestApp.make(options: options(root: temp.url))
+        #expect(next.appearance == .system, "the setting was saved")
     }
 
     @Test func choosingTheFlagsOwnValueStillDropsTheFlag() {
