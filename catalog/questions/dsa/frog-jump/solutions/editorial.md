@@ -36,7 +36,7 @@ The last stone's set is empty, so the answer is `false`. In the first example, a
 
 Every jump goes forward. So when we get to a stone, every stone that could jump to it is done, and its set is complete. Each length in the set is then tried with all three next jumps, so every legal route is covered.
 
-A length of 0 must never be added. The frog would land where it stands, and the same stone's set would change while we read it.
+A length of 0 must never be added. The frog would land where it stands, and the same stone's set would change while we read it. Worse, it could then take a jump of 1 from any stone.
 
 The next jump can also be shorter. On stones 0, 1, 3, 5, 8 and 10, the frog must follow a jump of 3 with a jump of 2. Code that tries only the same length or one more returns `false` there.
 

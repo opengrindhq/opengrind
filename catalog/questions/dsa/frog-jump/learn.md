@@ -24,7 +24,7 @@ How the frog got to a stone doesn't matter, only its last jump does. So keep, fo
 - **Always taking the longest jump.** Ask what a shorter jump from the same stone would keep possible. Let them run `greedy-longest-trap`.
 - **Never shortening a jump.** Ask which lengths may follow a jump of 3. Let them run `never-shorter-trap`.
 - **A first jump longer than 1.** Ask what the last jump counts as before the frog has moved. Let them run `two-stones-far`.
-- **Keeping only one length for each stone.** Stone 3 in `example-4` has two. Ask whether both allow the same next jumps.
+- **Keeping only one length for each stone.** Stone 3 in `example-4` has two. Ask whether both allow the same next jumps, then let them run `greedy-longest-trap`.
 - **Allowing a jump of 0.** Ask where the frog lands, and which set that would change.
 
 ## Prerequisites
