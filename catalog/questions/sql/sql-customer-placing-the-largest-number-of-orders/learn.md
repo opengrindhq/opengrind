@@ -1,31 +1,32 @@
 ## Pattern
 
-Finding the group with the largest count, where every tied group must come back.
+The groups with the largest count, where every group that ties for it must come back: count each group, find the largest count as one number, and keep every group equal to it.
 
 ## Key insight
 
-Count each buyer first. Then keep every buyer whose count equals the largest count. Taking just one row would drop the other tied buyers.
+The largest count is a number, not a row. Count each buyer's pickups first, take the largest of those counts, then compare every buyer with it. Taking the first line of a sorted list keeps one buyer and drops the others who tie.
 
 ## Questions that lead there
 
-1. In the example, how many pickups does each buyer have? Who is on top?
-2. Change the example so that Ben has one more pickup. Who should the answer list now, and how many buyers are there?
-3. Suppose you sort the buyers by their count and keep only the first line. What happens when two buyers share the top count?
-4. How could you write the largest count as one number, and compare each buyer's count with it?
-5. In a table with one pickup, what should come back? Does your method still return that buyer?
-6. Does a buyer with fewer pickups than the top ever belong in the answer?
-7. If you counted distinct days instead of pickups, could the top buyer change? Try it on the same-day-pickups table.
+1. Five pickups, three buyers: who picked up most often, and how many names belong in the answer? (picture: meet)
+2. Each row is a pickup, but we want a row for each buyer. What do you do with Ana's rows, and what do you keep from them? (picture: count-each)
+3. Suppose you sort the counts and keep only the first line. Who is lost, and did they have fewer pickups? (picture: first-line)
+4. Could you fix that by keeping two lines? What if three buyers tie? (picture: first-line)
+5. What single number would tell you whether a buyer belongs in the answer, and where does it come from? (picture: compare)
+6. Test each buyer against that number. Who stays, and who goes? (picture: compare)
+7. Eli came three times on one day, and Fay came on two days. Who should win, and what must the count count? (picture: rows-or-days)
+8. The table holds one pickup. What is the largest count, and who has it? (picture: one-pickup)
+9. Another way is to give each count a place. Which numbering lets two equal counts share first place? (picture: places)
 
 ## Traps
 
-- **Keeping only one row.** They sort by count and take the first line. Ask: what if two buyers share the top count? Let them run `tie-for-first`.
-- **Dropping a third tie.** They handle a pair but not three buyers at the top. Ask: how many buyers should come back when three share the top? Let them run `three-way-tie`.
-- **Dropping a single pickup.** They keep only buyers with more than one pickup. Ask: what should come back when there is only one pickup? Let them run `single-pickup`.
-- **Counting days, not pickups.** They count distinct dates. Ask: does Eli's three pickups on one day count as one or three? Let them run `same-day-pickups`.
+- **Keeping only the first line.** They sort the counts and keep one row. Ask: "What if two buyers share the largest count?" Let them run `tie-for-first`. If they then keep two lines, ask how many buyers can tie, and let them run `three-way-tie`.
+- **Asking for more than one pickup.** They add a rule the question never gave. Ask: "Who is on top when there is only one pickup?" Let them run `single-pickup`.
+- **Counting days, not pickups.** They count distinct dates. Ask: "Do three pickups on one day count as one or three?" Let them run `same-day-pickups`.
 
 ## Prerequisites
 
-- Counting rows per group with GROUP BY.
-- Comparing a value with a single summary number.
+- Grouping rows and counting the rows in each group.
+- Taking the largest value of a column as one number.
+- Using the result of one query inside another.
 - The difference between counting rows and counting distinct values.
-- Reading a result that may hold several rows.
