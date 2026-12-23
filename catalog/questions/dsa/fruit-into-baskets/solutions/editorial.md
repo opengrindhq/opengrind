@@ -44,7 +44,7 @@ This is a sliding window, with a map of counts to say when it fits.
 
 **Keeping only the tree just before it.** On `[3, 0, 1, 1, 1, 2, 2]`, all three 1s can stay when the first 2 arrives. Keeping one of them gives 4. The answer is 5.
 
-**Leaving a kind in the map at zero.** The map still has three keys, so the loop keeps dropping trees that should stay.
+**Leaving a kind in the map at zero.** The map still has three keys, so the loop never stops dropping trees, and runs off the end of the row.
 
 ### Cost
 
