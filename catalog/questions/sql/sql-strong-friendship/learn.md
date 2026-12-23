@@ -1,31 +1,35 @@
 ## Pattern
 
-Finding pairs of linked rows that share enough common neighbours, and keeping only the pairs that reach a threshold.
+Finding linked pairs that have enough neighbours in common, when each link may be stored in either order: a list with both orders, one row for each pair, a self-join on the shared neighbour, and a test on the count.
 
 ## Key insight
 
-Each friendship can be stored once, or twice in either order. Put every friendship in both orders first. Then a pair of friends has one clean list of shared friends to count, and a shared friend counts once however many rows mention them.
+A pupil's friends can sit in either column, so first build one list that holds every friendship in both orders, without repeats. Take the pairs from that list, smaller id first, so each pair is there once and is always a pair of friends. Then a shared friend is simply an id on both pupils' lists.
 
 ## Questions that lead there
 
-1. In the example, list every friend of pupil 1 by hand. Then do the same for pupil 2.
-2. Which pupils are on both of those lists? How many are there?
-3. Is the friendship between pupil 1 and pupil 2 stored once, or more than once? Which rows show it?
-4. If the row (2, 1) were added as well, would your count of shared friends for this pair change? Would your list of pairs change?
-5. Take pupil 3 and pupil 4. Which friends do they share? Are they friends with each other, and does the statement care?
-6. A pair shares exactly three friends. Does the statement keep it or drop it?
-7. Once your friend list is built, how many rows should one friendship contribute to the count?
+1. Which rows of the table say the same thing twice, and how many friendships are there? (picture: ties)
+2. Reading by hand, who are the friends of pupil 1 and of pupil 2, and how many do they share? (picture: ties)
+3. You look for pupil 1 in `pupil_a` only. Which friend do you miss, and where is that friend? (picture: friend-list)
+4. How would you get every friend of every pupil in one list, with no repeats? (picture: friend-list)
+5. The list has two rows for each friendship. How do you keep one row for each pair, with the smaller id first? (picture: pairs)
+6. You have the friends of pupil 1 and the friends of pupil 2. What must be equal for a friend to be shared? (picture: shared)
+7. Why do pupils 1 and 2 not count each other? (picture: shared)
+8. Now do it for every pair. What does one group hold, and what do you test? (picture: count)
+9. What if each stored row were used as a pair? (picture: twice)
+10. Two pupils share three friends but are not friends. Which part of your query leaves them out? (picture: strangers)
 
 ## Traps
 
-- **Counting a friendship twice.** They count the rows as stored, so a friendship listed both ways shows up twice. Ask: What happens to the pair of pupils 1 and 2 if the row (2, 1) also exists? Let them run `both-directions`.
-- **Stopping one short.** They keep only pairs with more than three shared friends. Ask: What does the statement do with a pair that shares exactly three? Let them run `exactly-three`.
-- **Lowering the bar.** They keep pairs that share two friends. Ask: What is the smallest number of shared friends that qualifies? Let them run `two-in-common`.
-- **Forgetting the friendship.** They pair any two pupils who share enough friends. Ask: Must the two pupils in a pair be friends with each other? Let them run `not-friends`.
+- **Looking in one column.** Friends are read from `pupil_b` only, so a friend stored first in the row is missed and the count is too small. Ask: "Where can a pupil's own id sit in a row?" Let them run `both-directions`.
+- **The same pair twice.** The pairs come straight from the stored rows, so a friendship stored in both orders is returned twice. Ask: "How many rows does one friendship give in your result?" Let them run `both-directions`.
+- **Stopping one short.** Only pairs with more than three shared friends are kept. Ask: "What happens to a pair who share exactly three?" Let them run `exactly-three`.
+- **Lowering the bar.** Pairs who share two friends are kept. Ask: "What is the smallest count that qualifies?" Let them run `two-in-common`.
+- **Forgetting the friendship.** Any two pupils who share enough friends are returned. Ask: "Must the two pupils be friends with each other?" Let them run `not-friends`.
 
 ## Prerequisites
 
-- Reading a table of linked pairs, one row per link.
-- Joining a table to itself on a shared column.
-- Grouping rows and counting the groups.
-- Using a threshold in a test on a count.
+- Reading a table of links, one row for each link.
+- Stacking the rows of two queries, with or without repeats.
+- Joining a table to itself under two names.
+- Grouping rows, and testing a group's count.
