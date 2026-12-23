@@ -31,7 +31,7 @@ In the code, every time before `lo` is at or before the query, and every time fr
 
 The trap is stopping at the wrong side. Many people search for the first time at or after the query. On `trap-next-not-prev`, `a` is `x` from time 1 and `y` from time 5. A get at time 3 then finds time 5 and returns `y`. But `y` was not stored yet, so the answer is `x`.
 
-Python's `bisect_right` and C++'s `upper_bound` do this same search. They return the count that `lo` ends on, so you still step back one place.
+Python's `bisect_right` and C++'s `upper_bound` do this same search. They stop at the same place `lo` ends on, so you still step back one place.
 
 ### Cost
 
