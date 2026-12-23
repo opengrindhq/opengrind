@@ -1,6 +1,11 @@
 class Solution {
 public:
     bool isPowerOfTwo(int n) {
-        return n > 0 && (n & (n - 1)) == 0;
+        if (n <= 0) {
+            return false;
+        }
+        int below = n - 1;      // the lowest 1 becomes 0, and the 0s after it become 1s
+        int shared = n & below; // n without its lowest 1
+        return shared == 0;
     }
 };

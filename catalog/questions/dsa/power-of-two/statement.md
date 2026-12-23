@@ -1,8 +1,8 @@
-Decide whether a given integer is a power of two.
+You are given an integer `n`. Return `true` if it is a power of two, and `false` otherwise.
 
-A number counts as a power of two when it equals 2 raised to a whole number of zero or more. Negative numbers never count.
+A power of two is 2 raised to an exponent of 0 or more: 1, 2, 4, 8 and so on. Zero and negative numbers are never powers of two.
 
-Return `true` if the number is a power of two, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
