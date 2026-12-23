@@ -1,6 +1,10 @@
-Given an integer array `nums`, return a new array with the same values in ascending order. Equal values all stay in the answer.
+Given an integer array `nums`, return a new array with the same values in ascending order. A value that repeats appears as many times in the answer as in `nums`. An empty array gives an empty array.
 
-The exercise is quick sort. Each pass takes the rightmost value of the piece being sorted as the pivot and puts it in its final place. Then the pieces on either side of the pivot are sorted the same way. The tests compare only the returned array, so they cannot tell which pivot you used; the answer is the same either way.
+<figure data-figure="question"></figure>
+
+Sort it with quick sort, not a library call. Use the rightmost value of the piece being sorted as the pivot: one pass puts it in its final place, then the values on each side of it are sorted the same way.
+
+The tests compare only the returned array.
 
 ## Constraints
 

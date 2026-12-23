@@ -7,8 +7,10 @@ def _sort_piece(a, lo, hi):
                 a[i], a[j] = a[j], a[i]
                 i += 1
         a[i], a[hi] = a[hi], a[i]
+        before = i - lo
+        after = hi - i
         # Recurse into the smaller side so the depth stays near log n; loop over the larger side.
-        if i - lo < hi - i:
+        if before < after:
             _sort_piece(a, lo, i - 1)
             lo = i + 1
         else:
