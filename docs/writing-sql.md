@@ -175,6 +175,7 @@ They teach the same steps with the same pictures.
 - **`learn.md`** keeps its headings. "Questions that lead there" follows the editorial's steps in order, and names the picture the teacher puts up for each, by id. Every trap is a wrong idea with its hidden dataset.
 - **`interview.yaml`:** clarifications for the cases the running example holds, with `volunteer: false` for any that would give the method away; follow-ups for what the interview section raises; the rubric's `testing` is NULLs, ties and empty groups on small tables, and `complexity` is scans, joins and indexes.
 - **Practice:** the three hints in `question.yaml` follow the steps, from a nudge to the clause. Each wrong idea's `say` and `probe` describe its dataset in words.
+- **Give nothing away early:** a `neverReveal` phrase also matches its everyday forms, so write `HAVING COUNT` or `running total`, not `HAVING` (it matches "have") or `running`. The interviewer's notes never count minutes: the plan scales with the interview.
 
 ## The checks
 

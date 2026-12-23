@@ -72,6 +72,8 @@ Short sentences, about 14 words on average and none over 30. One idea per paragr
 
 `learn.md` follows the same story: the questions that lead there are the steps of the editorial, and each trap names its test. Name the pictures Sam should put up by id in the lesson's questions ("show lookup, then step through it"). `interview.yaml` keeps its shape; its follow-ups are the pushes an interviewer makes after the expected answer.
 
+**Give nothing away early.** A follow-up, a probe, an example's `explain` and the question picture's alt text never say a `neverReveal` phrase or name a technique, even an everyday word for what is drawn: say grid or rows, marker and pile, not table, pointer and stack.
+
 ## Make every step teach
 
 A run picture is the explanation, not a trace of it. A reader who steps through it, without the text, should be able to say what the approach does and why it is right. Design each one for its own question; these rules hold for all of them:

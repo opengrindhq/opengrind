@@ -269,6 +269,7 @@ Questions were once stored as one dossier file, schema 1. The app still reads a 
 5. Hidden tests include every `requiredCovers` label.
 6. The statement contains no `neverReveal` phrase and has its constraints, and does not say "whole number" of values its constraints let go below zero; `learn.md`, when there is one, has its headings and its traps name real tests. The title has no stray spaces, and no text file uses math markup (`$x$`, `\le`, `\text{}`): write numbers and variables in backticks, because the app shows the text as written.
 7. Figures point at example tests or SVG files that exist.
+8. Nothing said or shown before a hint gives the answer away, and no hint trigger or interviewer note counts minutes (`jobs/verify/early_leaks.py`, for SQL questions too).
 
 ## System design questions
 
