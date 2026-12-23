@@ -1,18 +1,41 @@
 ## Min-heap over a window of k + 1
 
-Keep a pool of the next `k + 1` values that have not been output yet. Each step outputs the smallest value in the pool, then reads the next value from the array into the pool. When the array runs out, output what is left in the pool, smallest first.
+Every value is close to its sorted spot, but you don't know which way it has to move, or how far.
 
-Why it works: every value sits at most `k` places from its sorted spot. So the smallest value not yet output must be among the first `k + 1` unread positions. The pool always contains that value, and the smallest value in the pool is the correct next output.
+You could sort the whole array. That takes O(n log n) time and never uses the promise about `k`. The promise should let us look at only a few values at a time.
 
-Time is `O(n log k)`, since each value enters and leaves a pool of at most `k + 1` values, and each of those operations costs a log of the pool size. Space is `O(k)` for the pool.
+### Fill one slot at a time
 
-Walkthrough of Example 1, with `arr = [12, 10, 11, 15, 13, 14]` and `k = 2`. The pool starts with the first three values, 12, 10 and 11.
+Think of the sorted output as a row of empty slots. Slot 0 takes the smallest value of all. Where could that value be now?
 
-| Step | Read in | Output | Pool after the step |
-|---|---|---|---|
-| 1 | 15 | 10 | 11, 12, 15 |
-| 2 | 13 | 11 | 12, 13, 15 |
-| 3 | 14 | 12 | 13, 14, 15 |
-| 4 | nothing left | 13, 14, 15 | empty |
+It is at most `k` places from slot 0. So it is somewhere in positions 0 to `k`, which is `k + 1` values. The picture below keeps those and crosses out the rest.
 
-The output is 10, 11, 12, 13, 14, 15, which is the sorted order.
+<figure data-figure="first-slot"></figure>
+
+The same question works for the next slot. Its value can be one position further along, at `k + 1`. So we read one more value, and again take the smallest one we haven't written.
+
+This gives a simple loop. Keep the values that have been read but not written. Write the smallest, read one more, and repeat.
+
+Finding the smallest by checking all `k + 1` waiting values would cost O(n × k) in total. With `n = 5000` and a large `k`, that is slower than sorting. A min-heap is a structure that keeps its smallest value in front. Taking that value out, or putting a new one in, takes O(log k) steps.
+
+The picture below runs this on the fourth example. Watch the 20 and the 40. Each is read just before the slot it belongs in is filled.
+
+<figure data-figure="waiting-values"></figure>
+
+Once the array runs out, there is nothing left to read. The values still in the heap fill the last slots, smallest first.
+
+### Why it's correct
+
+Take any slot. Its value is at most `k` places further along, so it has already been read. It wasn't written to an earlier slot, so it is still in the heap. It is also the smallest value not written yet, so it is the one in front.
+
+The heap must start with `k + 1` values, not `k`. Positions 0 to `k` include both ends. The picture below runs the same example with one value fewer.
+
+<figure data-figure="one-short"></figure>
+
+Slot 1 takes 30 while the 20 is still unread. The smallest test that catches this is `arr = [2, 1]` with `k = 1`. A heap of one value writes the 2 first.
+
+### Cost
+
+Each value goes into the heap once and comes out once. The heap never holds more than `k + 1` values, so each move costs O(log k). That is O(n log k) time. The heap takes O(k) space, not counting the output.
+
+When `k` is close to `n`, the heap holds nearly everything. The cost is then the same as a full sort, never worse.
