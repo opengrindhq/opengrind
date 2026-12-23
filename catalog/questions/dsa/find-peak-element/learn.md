@@ -1,27 +1,31 @@
 ## Pattern
 
-A search over indices where one comparison with a neighbour throws away half of the range.
+Binary search on a list that isn't sorted: compare the middle with the value after it, and keep the half that must hold a peak.
 
 ## Key insight
 
-Look at the slope at the middle. If the array climbs there, a peak must lie to the right, because the array has to come back down at the far end. If it falls there, the middle or something on its left is a peak. Either way, half the range can go.
+If the list climbs from the middle to the next value, a peak lies after the middle. The climb turns down somewhere, or it reaches the end, where past the end counts as smaller. If the list falls there, a peak lies at the middle or before it.
 
 ## Questions that lead there
 
-1. If the array is climbing at index 3, what do you know about index 4?
-2. Can the array keep climbing all the way to the end? What happens at the last index?
-3. If it falls at index 3, could index 3 itself be the peak?
-4. So after one comparison at the middle, which half can you drop?
-5. How many comparisons does it take to shrink a range of a thousand indices to one?
-6. What must be true of the range at the moment the loop stops?
+1. Show `question`. Which values are peaks? Why is the first value one of them?
+2. How would you find a peak with no cleverness at all? Show `scan`, then step through it.
+3. When the scan stops, why don't we have to check the value before it?
+4. Which list makes the scan look at every pair? What does the question ask for instead?
+5. Show `one-look` up to the two orange values. The list climbs there. What can happen as you keep walking right?
+6. What if it never turns down? Now show the side with a peak.
+7. If the list falls after the middle instead, where must a peak be? Could it be the middle itself?
+8. Show `halve`, then step through it. The first look crosses out a peak. Why is that fine?
+9. What do you know about the cells just outside `lo` and `hi` after every look?
 
 ## Traps
 
-- **Dropping the middle on a fall.** Ask: "Could the middle be the peak itself?" Let them run `sharp-middle`.
-- **Stopping at the first climb.** Ask: "Does a climb mean its top?" Let them run `rising-run`.
-- **Ignoring the ends.** Ask: "Can the first or the last index be a peak?" Let them run `falling-run`.
+- **Dropping the middle on a fall.** Ask whether the middle could be the peak. Let them run `sharp-middle`, then show skip-trap and step through it.
+- **Stopping at the first climb.** Beating the value before is only half of being a peak. Let them run `rising-run`.
+- **Forgetting the ends.** Ask whether the first or the last value can be a peak. Let them run `falling-run` and `rising-run`.
+- **Looking for the biggest value.** Any peak will do. Ask whether 7 in the fourth example would be accepted.
 
 ## Prerequisites
 
-- Binary search over a sorted range, and how to halve it.
-- Reading a neighbour comparison as a slope.
+- Binary search on a sorted list, keeping the two ends right as the range shrinks.
+- Reading two neighbouring values as a climb or a fall.

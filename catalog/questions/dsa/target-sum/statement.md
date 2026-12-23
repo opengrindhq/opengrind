@@ -1,6 +1,10 @@
-You have a list of integers and a target number. Put either a plus or a minus sign in front of every number in the list, then add up the signed numbers. Count the sign choices whose total equals the target.
+You are given a list of integers `nums` and an integer `target`. Put a plus or a minus sign in front of every number, then add up the signed numbers.
 
-Each position gets its own sign, so two equal numbers can still be signed differently, and each zero can take either sign. Every different set of signs counts once.
+Return how many sign choices give a total equal to `target`. If none does, return `0`.
+
+<figure data-figure="question"></figure>
+
+Each position gets its own sign, so equal numbers in different positions are signed separately. A zero can take either sign, and the two signs count as two different choices.
 
 ## Constraints
 
