@@ -14,7 +14,7 @@ So we can't stop at the first match. On this example that would return `abxc`, b
 
 Starts are tried from left to right. We replace the best piece only when a new one is strictly shorter, so a tie keeps the leftmost.
 
-Each start may read to the end of `s1`. For `n` letters in `s1`, that is O(n²) time and O(1) extra space. Take 20,000 letters `a`, and an `s2` that ends in a `b` that never comes. That is about 200 million reads, which is too slow.
+Each start may read to the end of `s1`. For `n` letters in `s1`, that is O(n²) time and O(1) extra space. Take 20,000 letters `a`, and an `s2` that ends in a `b` that never comes. That is about 200 million reads, which is slow.
 
 ## Table of latest starts
 
