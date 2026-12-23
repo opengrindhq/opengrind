@@ -56,6 +56,7 @@ tables:
           UNION ALL
           SELECT 2, 'Marlow', entry_id, student_id, score FROM marlow_scores
         ) ORDER BY side, entry_id
+    # one grouped query over both tables: a university with no passing exam has no row
     low_grouped:
       dataset: one-side-empty
       sql: |
@@ -63,29 +64,10 @@ tables:
           SELECT 'Ferncliff' AS uni, student_id FROM ferncliff_scores WHERE score >= 90
           UNION ALL
           SELECT 'Marlow', student_id FROM marlow_scores WHERE score >= 90
-        ), counts AS (SELECT uni, COUNT(DISTINCT student_id) AS n FROM hits GROUP BY uni)
-        SELECT names.uni, COALESCE(counts.n, 'no row'), CASE WHEN counts.n IS NULL THEN 'bad' ELSE 'plain' END
-        FROM (SELECT 'Ferncliff' AS uni UNION ALL SELECT 'Marlow') names
-        LEFT JOIN counts ON counts.uni = names.uni
-        ORDER BY names.uni
-    low_alone:
-      dataset: one-side-empty
-      sql: |
-        SELECT uni, n, CASE WHEN n = 0 THEN 'good' ELSE 'plain' END FROM (
-          SELECT 'Ferncliff' AS uni, COUNT(DISTINCT student_id) AS n FROM ferncliff_scores WHERE score >= 90
-          UNION ALL
-          SELECT 'Marlow', COUNT(DISTINCT student_id) FROM marlow_scores WHERE score >= 90
-        ) ORDER BY uni
-    low_joined_rows:
-      dataset: one-side-empty
-      value: true
-      sql: |
-        WITH hits AS (
-          SELECT 'Ferncliff' AS uni, student_id FROM ferncliff_scores WHERE score >= 90
-          UNION ALL
-          SELECT 'Marlow', student_id FROM marlow_scores WHERE score >= 90
-        ), counts AS (SELECT uni, COUNT(DISTINCT student_id) AS n FROM hits GROUP BY uni)
-        SELECT COUNT(*) FROM counts f JOIN counts m ON f.uni = 'Ferncliff' AND m.uni = 'Marlow'
+        )
+        SELECT uni, COUNT(DISTINCT student_id) FROM hits GROUP BY uni ORDER BY uni
+    low_fern_row: {dataset: one-side-empty, sql: SELECT COUNT(DISTINCT student_id) FROM ferncliff_scores WHERE score >= 90}
+    low_marl_row: {dataset: one-side-empty, sql: SELECT COUNT(DISTINCT student_id) FROM marlow_scores WHERE score >= 90}
     low_fern: {dataset: one-side-empty, value: true, sql: SELECT COUNT(DISTINCT student_id) FROM ferncliff_scores WHERE score >= 90}
     low_marl: {dataset: one-side-empty, value: true, sql: SELECT COUNT(DISTINCT student_id) FROM marlow_scores WHERE score >= 90}
     # the two counts on one row, and what CASE reads
@@ -98,9 +80,9 @@ tables:
            marlow AS (SELECT COUNT(DISTINCT student_id) AS n FROM marlow_scores WHERE score >= 90),
            c AS (SELECT ferncliff.n AS f, marlow.n AS m FROM ferncliff, marlow)
       SELECT line, holds, answer, CASE holds WHEN 'yes' THEN 'good' WHEN 'reached' THEN 'good' WHEN 'no' THEN 'plain' ELSE 'muted' END FROM (
-        SELECT 1 AS k, 'Ferncliff > Marlow' AS line, CASE WHEN f > m THEN 'yes' ELSE 'no' END AS holds, 'Ferncliff' AS answer FROM c
+        SELECT 1 AS k, 'ferncliff.n > marlow.n' AS line, CASE WHEN f > m THEN 'yes' ELSE 'no' END AS holds, 'Ferncliff' AS answer FROM c
         UNION ALL
-        SELECT 2, 'Marlow > Ferncliff', CASE WHEN f > m THEN 'not read' WHEN m > f THEN 'yes' ELSE 'no' END, 'Marlow' FROM c
+        SELECT 2, 'marlow.n > ferncliff.n', CASE WHEN f > m THEN 'not read' WHEN m > f THEN 'yes' ELSE 'no' END, 'Marlow' FROM c
         UNION ALL
         SELECT 3, 'ELSE', CASE WHEN f = m THEN 'reached' ELSE 'not read' END, 'No Winner' FROM c
       ) ORDER BY k
@@ -118,7 +100,7 @@ tables:
              marlow AS (SELECT COUNT(DISTINCT student_id) AS n FROM marlow_scores WHERE score >= 90),
              c AS (SELECT ferncliff.n AS f, marlow.n AS m FROM ferncliff, marlow)
         SELECT line, holds, answer, CASE holds WHEN 'yes' THEN 'bad' ELSE 'muted' END FROM (
-          SELECT 1 AS k, 'Ferncliff >= Marlow' AS line, CASE WHEN f >= m THEN 'yes' ELSE 'no' END AS holds, 'Ferncliff' AS answer FROM c
+          SELECT 1 AS k, 'ferncliff.n >= marlow.n' AS line, CASE WHEN f >= m THEN 'yes' ELSE 'no' END AS holds, 'Ferncliff' AS answer FROM c
           UNION ALL
           SELECT 2, 'ELSE', CASE WHEN f >= m THEN 'not read' ELSE 'reached' END, 'Marlow' FROM c
         ) ORDER BY k
@@ -143,7 +125,7 @@ figures:
     look: sketch
     say:
       stages:
-        ferncliff-exams: "Each row is one exam. The university with more students at {{given.edge}} or above wins."
+        ferncliff-exams: "Each row is one exam. The university with more students at {{given.edge}} or above wins, and equal counts give No Winner."
         marlow-exams: "Marlow has more rows, but student {{given.busy}} sat {{given.busy_n}} of those exams. Each table has its own ids, so Marlow's student {{given.busy}} is not Ferncliff's student {{given.busy}}."
     figures:
       - id: ferncliff
@@ -169,12 +151,12 @@ figures:
     look: sketch
     say:
       stages:
-        at-least: "WHERE score >= {{given.edge}} drops the exams with a grey score. A score of {{given.edge}} is kept, and {{given.near}} is not."
+        at-least: "Both tables are drawn as one list here, but the query filters each on its own. WHERE score >= {{given.edge}} drops the grey scores: {{given.edge}} is kept, {{given.near}} is not."
         above: "Wrong: score > {{given.edge}} also drops Ferncliff's student {{given.edge_id}}. Ferncliff is left with {{given.strict_fern}} student and Marlow with {{given.strict_marl}}, which looks like a tie."
     figures:
       - id: all-exams
         form: grid
-        title: every exam
+        title: both tables, one list
         reveal: [{id: at-least, role: setup, label: every exam}]
         grid:
           style: table
@@ -238,13 +220,13 @@ figures:
     look: sketch
     say:
       stages:
-        low-exams: "Another contest. Every Marlow score is under {{given.edge}}, so WHERE drops all of Marlow's rows."
-        grouped-counts: "Wrong: GROUP BY makes a row only for a university with exams left. Marlow has none, so joining the two counts gives {{given.low_joined_rows}} rows and no winner."
-        lone-counts: "A count with no GROUP BY always gives one row. Over no exams it is {{given.low_marl}}, so {{given.low_fern}} can be compared with {{given.low_marl}} and Ferncliff wins."
+        low-exams: "Another contest, again drawn as one list. Every Marlow score is under {{given.edge}}, so WHERE drops all of Marlow's rows."
+        grouped-counts: "Wrong: one query stacks the passing exams of both tables and uses GROUP BY university. Marlow has no exam left, so it gets no row, and there is nothing to compare {{given.low_fern}} with."
+        lone-counts: "Right: count each table on its own, with no GROUP BY. Such a count always gives one row, so Marlow gets {{given.low_marl}}, and {{given.low_fern}} is more than {{given.low_marl}}."
     figures:
       - id: exams-again
         form: grid
-        title: every exam
+        title: both tables, one list
         reveal: [{id: low-exams, role: setup, label: a contest where Marlow has no passing exam}]
         grid:
           style: table
@@ -252,28 +234,36 @@ figures:
           from: {each: "{{given.low_exams}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *tones}
       - id: grouped
         form: grid
-        title: one query, GROUP BY
-        reveal: [{id: grouped-counts, role: answer, label: counts from one grouped query}]
+        title: with GROUP BY
+        reveal: [{id: grouped-counts, role: answer, label: "one grouped query, with no row for Marlow"}]
         grid:
           style: table
           columns: [university, students]
-          from: {each: "{{given.low_grouped}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *tones}
-      - id: alone
+          from: {each: "{{given.low_grouped}}", pick: ["[0]", "[1]"]}
+      - id: fern-alone
         form: grid
-        title: a count for each table
+        title: Ferncliff
         reveal: [{id: lone-counts, role: answer, label: a count of its own for each table}]
         grid:
           style: table
-          columns: [university, students]
-          from: {each: "{{given.low_alone}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *tones}
-    rows: [[exams-again], [grouped, alone]]
+          columns: [students]
+          from: {each: "{{given.low_fern_row}}", pick: ["[0]"]}
+      - id: marl-alone
+        form: grid
+        title: Marlow
+        reveal: [{id: lone-counts, role: answer, label: a count of its own for each table}]
+        grid:
+          style: table
+          columns: [students]
+          from: {each: "{{given.low_marl_row}}", pick: ["[0]"], tones: [{is: "{{given.low_marl}}", tone: good}]}
+    rows: [[exams-again], [grouped, fern-alone, marl-alone]]
 
   - id: compare
     title: Compare the two counts
     look: sketch
     say:
       stages:
-        pair-row: "Back to the first contest. Each count is a table of one row, so FROM ferncliff, marlow puts both on one row."
+        pair-row: "Back to the first contest. Each university's student count is now named n. Each is a table of one row, so FROM ferncliff, marlow puts both on one row."
         case-lines: "CASE reads its tests from the top and stops at the first true one. {{given.fern_n}} is more than {{given.marl_n}}, so it gives Ferncliff and reads no further."
         winner-row: "One pair of counts goes in, so the result is always one row: the name CASE gave."
     figures:

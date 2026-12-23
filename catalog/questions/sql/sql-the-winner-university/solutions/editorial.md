@@ -26,15 +26,17 @@ One Marlow student passed several exams. If we count the rows that are left, tha
 
 ### Step 3: always get a number
 
-We need a count for each university, even when nobody passed. It is tempting to stack the passing rows of both tables and use `GROUP BY`, which makes one output row for each university. That fails on a contest like this one.
+We need a count for each university, even when nobody passed. It is tempting to stack the passing rows of both tables and use `GROUP BY`, which makes one output row for each university. That fails on a contest like this one, where nobody at Marlow passes.
 
 <figure data-figure="always-a-number"></figure>
+
+The grouped result has a row for Ferncliff only. A query that looks for both rows to compare them finds no pair, so it returns no winner at all.
 
 So we write one count for each table and leave out `GROUP BY`. Each query then returns exactly one row. This also covers a table with no rows at all: its count is 0.
 
 ### Step 4: compare on one row
 
-We name the two counts with `WITH`, which gives a query a name we can use later. Each is a table with one row. Listing both in `FROM` pairs every row of one with every row of the other, and one times one is one row.
+We name the two counts with `WITH`, which gives a query a name we can use later. In each one, the student count is the column `n`. Each is a table with one row. Listing both in `FROM` pairs every row of one with every row of the other, and one times one is one row.
 
 A `CASE` then picks the name.
 
@@ -73,7 +75,7 @@ FROM ferncliff, marlow;
 
 Say first that a row is an exam, so you will count different students. Then say that each university needs a number even when nobody passes.
 
-Test five small contests by hand: a score of exactly 90, a student with several passing exams, a university where nobody passes, two empty tables, and a tie above zero. Neither column can be NULL here. If `score` could be NULL, the filter would drop that row, because a comparison with NULL is never true.
+Test five small contests by hand: a score of exactly 90, a student with several passing exams, a university where nobody passes, two empty tables, and a tie above zero. Neither column can be NULL here. If `score` could be NULL, the filter would drop that row, because a comparison with NULL is never true. A NULL `student_id` would not be counted either.
 
 The query reads each table once. An index on `(score, student_id)` lets the database go straight to the scores of 90 and above, and it finds the student ids in the index too. That helps most when few exams pass. The comparison itself touches one row.
 
