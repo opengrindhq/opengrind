@@ -1,8 +1,10 @@
-A square grid has `n` rows and `n` columns. Each square holds `0` or `1`. A `0` is an open square you may stand on, and a `1` is a blocked square.
+You are given a square grid of `n` rows and `n` columns. A `0` is an open square and a `1` is a blocked one.
 
-Find a route from the top-left square to the bottom-right square. Each move steps to one of the eight neighbouring squares: up, down, left, right, or diagonally. Every square on the route must be open, including both corner squares.
+Find a route from the top-left square to the bottom-right square. Each move goes to one of the eight neighbouring squares: up, down, left, right or diagonal. Every square on the route must be open, including the first and the last.
 
-Return the number of squares on the shortest such route, counting both corners. If no such route exists, return `-1`. In a grid of one square, the start and the end are the same square.
+<figure data-figure="question"></figure>
+
+Return the number of squares on the shortest route, counting both corners. If there is no route, return `-1`. In a grid of one open square, that square is the whole route, so the answer is `1`.
 
 ## Constraints
 
