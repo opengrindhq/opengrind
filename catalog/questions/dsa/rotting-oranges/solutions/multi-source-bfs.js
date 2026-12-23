@@ -4,14 +4,14 @@
  */
 function orangesRotting(grid) {
     const rows = grid.length, cols = grid[0].length;
-    const g = grid.map(row => row.slice());
+    const tray = grid.map(row => row.slice());
     const queue = [];
     let head = 0;
     let fresh = 0;
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-            if (g[r][c] === 2) queue.push([r, c, 0]);
-            else if (g[r][c] === 1) fresh++;
+            if (tray[r][c] === 2) queue.push([r, c, 0]);
+            else if (tray[r][c] === 1) fresh++;
         }
     }
     let minutes = 0;
@@ -19,12 +19,13 @@ function orangesRotting(grid) {
     while (head < queue.length) {
         const [r, c, t] = queue[head++];
         minutes = Math.max(minutes, t);
+        const nt = t + 1;
         for (let d = 0; d < 4; d++) {
             const nr = r + dr[d], nc = c + dc[d];
-            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && g[nr][nc] === 1) {
-                g[nr][nc] = 2;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && tray[nr][nc] === 1) {
+                tray[nr][nc] = 2;
                 fresh--;
-                queue.push([nr, nc, t + 1]);
+                queue.push([nr, nc, nt]);
             }
         }
     }
