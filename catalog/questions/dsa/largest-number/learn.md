@@ -24,7 +24,7 @@ For two pieces, write them side by side both ways. The joins have the same lengt
 - **Sorting by value.** Ask which of 9 and 34 should come first once they are joined. Let them run `nine-thirty-four`.
 - **Sorting as text.** Ask whether 12 or 121 should come first, and why. Let them run `prefix-pair`.
 - **A string of zeros.** Ask what their code returns when every number is zero. Let them run `all-zeros`.
-- **A comparator that never says "equal".** Ask what it returns for two equal numbers. Let them run `same-digits`.
+- **A comparator that never says "equal".** Ask what it returns for (a, b) and for (b, a) when the two pieces are equal.
 
 ## Prerequisites
 
