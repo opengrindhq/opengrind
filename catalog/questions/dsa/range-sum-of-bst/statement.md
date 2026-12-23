@@ -1,10 +1,11 @@
-You are given the root of a binary search tree and two whole numbers, `low` and `high`. Add up the values of every node whose value lies between `low` and `high`, counting both ends. Return the total.
+In a binary search tree, every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger.
 
-In this tree, every left subtree holds only smaller values than its node, and every right subtree holds only larger ones.
+You get the root of such a tree and two integers, `low` and `high`. Add up every node value from `low` to `high`, both ends included, and return the total. If no value is in that range, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The tree has between 1 and `2 * 10^4` nodes.
-- `1 <= Node.val <= 10^5`
+- `1 <= Node.val <= 10^5`, and no two nodes share a value.
 - `1 <= low <= high <= 10^5`
-- All values in the tree are different.
