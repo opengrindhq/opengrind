@@ -19,8 +19,10 @@ function sortPiece(a, lo, hi) {
             }
         }
         [a[i], a[hi]] = [a[hi], a[i]];
+        const before = i - lo;
+        const after = hi - i;
         // Recurse into the smaller side so the depth stays near log n; loop over the larger side.
-        if (i - lo < hi - i) {
+        if (before < after) {
             sortPiece(a, lo, i - 1);
             lo = i + 1;
         } else {

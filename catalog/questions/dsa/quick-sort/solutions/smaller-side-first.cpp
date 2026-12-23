@@ -22,8 +22,10 @@ private:
                 }
             }
             swap(a[i], a[hi]);
+            int before = i - lo;
+            int after = hi - i;
             // Recurse into the smaller side so the depth stays near log n; loop over the larger side.
-            if (i - lo < hi - i) {
+            if (before < after) {
                 sortPiece(a, lo, i - 1);
                 lo = i + 1;
             } else {
