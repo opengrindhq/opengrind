@@ -1,22 +1,22 @@
 class Solution {
     public int amountOfTime(TreeNode root, int start) {
         // Link every node to its parent and its children, in both directions.
-        HashMap<Integer, List<Integer>> adj = new HashMap<>();
+        HashMap<Integer, List<Integer>> neighbours = new HashMap<>();
         ArrayDeque<TreeNode> stack = new ArrayDeque<>();
         stack.push(root);
         while (!stack.isEmpty()) {
             TreeNode node = stack.pop();
-            adj.putIfAbsent(node.val, new ArrayList<>());
+            neighbours.putIfAbsent(node.val, new ArrayList<>());
             for (TreeNode child : new TreeNode[] {node.left, node.right}) {
                 if (child != null) {
-                    adj.get(node.val).add(child.val);
-                    adj.computeIfAbsent(child.val, k -> new ArrayList<>()).add(node.val);
+                    neighbours.get(node.val).add(child.val);
+                    neighbours.computeIfAbsent(child.val, k -> new ArrayList<>()).add(node.val);
                     stack.push(child);
                 }
             }
         }
 
-        // Spread from the start one ring at a time. The last ring reached is the answer.
+        // Spread from the start, in the order nodes fall ill. The latest minute is the answer.
         HashMap<Integer, Integer> dist = new HashMap<>();
         ArrayDeque<Integer> queue = new ArrayDeque<>();
         dist.put(start, 0);
@@ -24,10 +24,13 @@ class Solution {
         int best = 0;
         while (!queue.isEmpty()) {
             int v = queue.poll();
-            for (int w : adj.getOrDefault(v, new ArrayList<>())) {
+            int minute = dist.get(v);
+            int later = minute + 1;  // when the healthy neighbours of v fall ill
+            List<Integer> near = neighbours.getOrDefault(v, new ArrayList<>());
+            for (int w : near) {
                 if (!dist.containsKey(w)) {
-                    dist.put(w, dist.get(v) + 1);
-                    best = Math.max(best, dist.get(w));
+                    dist.put(w, later);
+                    best = Math.max(best, later);
                     queue.add(w);
                 }
             }
