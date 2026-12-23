@@ -12,7 +12,10 @@ def max_coins(nums: list[int]) -> int:
             outer = values[left] * values[right]
             top = 0
             for mid in range(left + 1, right):
-                coins = best[left][mid] + by_right[right][mid] + outer * values[mid]
+                before = best[left][mid]
+                after = by_right[right][mid]
+                burst = outer * values[mid]
+                coins = before + burst + after
                 if coins > top:
                     top = coins
             best[left][right] = top

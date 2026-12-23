@@ -1,6 +1,10 @@
-Tickets are one-way flights. Each ticket is a pair `[from, to]` of three-letter airport codes, written in uppercase letters. The same ticket may appear more than once, and each copy is a separate flight. A traveller starts at `JFK` and must use every ticket exactly once. Each flight must start where the previous one ended.
+You have a set of one-way flight tickets. Each ticket is a pair `[from, to]` of airport codes. The same pair may appear more than once, and each copy is a separate ticket.
 
-Return the airports visited, in order, beginning with `JFK`. If more than one route uses every ticket, return the one that comes first alphabetically when the airports are compared one by one from the start. You may assume at least one such route exists.
+Plan a trip that starts at `JFK` and uses every ticket exactly once. Each flight must leave from the airport where the previous one landed.
+
+<figure data-figure="question"></figure>
+
+Return the airports in the order they are visited, beginning with `JFK`. If more than one trip works, return the one that comes first alphabetically: compare the trips airport by airport, and the first difference decides. At least one such trip always exists.
 
 ## Constraints
 
