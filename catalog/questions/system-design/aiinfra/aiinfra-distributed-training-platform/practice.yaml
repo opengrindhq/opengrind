@@ -1,0 +1,179 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the platform that trains one model of {{params}} on {{machines}} for about five weeks. Start it, keep its
+  machines in step, save its progress, and bring it back after a failure with nobody awake. Never offer a save that can't be
+  loaded, and never let machines train on different or repeated text. Aim for nine tenths of the run's time in training that counts.
+plan:
+- part: 'Scope: the model, how often machines break, what must never happen'
+  minutes: 5
+- part: Getting the run going
+  minutes: 10
+- part: Saving, and carrying on from a save
+  minutes: 12
+- part: Noticing and replacing a machine
+  minutes: 10
+- part: Trusting the run, and the recovery
+  minutes: 8
+checkpoints:
+- id: two-gradients
+  case: Copy A's text says raise a weight by 0.5, and copy B's says lower it by 0.1. What is the weight in each copy after the step?
+  passes: Up 0.2 in both. They average the two changes and both apply the average, so the copies stay equal.
+  steps:
+  - copies
+  hints:
+  - What must be true of the two copies before the next step?
+  - They can tell each other their changes before either applies one.
+  - Average the gradients every step, and let every copy apply the same average.
+- id: memory-adds-up
+  case: A copy is cut across {{copy_machines}}, and each copy keeps all its optimizer state. Does it fit in {{hbm_bytes}} an accelerator?
+  passes: No, it needs {{whole_mem}}. One optimizer state shared out over the whole run brings that to {{part_mem}}.
+  steps:
+  - fit
+  hints:
+  - Add up weights, gradients, optimizer state and the backward pass's middle results.
+  - Which of these is the same in every copy, and read only when the weights change?
+  - Keep one optimizer state for the run, each accelerator holding and updating its own small part.
+- id: two-jobs
+  case: Hana's run holds 1,700 machines, another job holds 1,300 of 1,400, and none are left. Does either start?
+  passes: Not from here, since each waits for machines the other holds. All-or-none never gets here. One request is filled whole, so one job starts and the other holds nothing.
+  steps:
+  - gang
+  hints:
+  - What are the two jobs waiting for?
+  - A job that can't run yet shouldn't hold anything.
+  - Reserve the whole set for one request, commit it when complete, and let go at a deadline.
+- id: save-often
+  case: A save takes {{write_s}} to write, and the run stops every {{fail_gap_h}}. How long does training stand still for one save?
+  passes: About a hundredth of a second, for a copy to main memory. The write goes on beside training, so saves can come every few minutes.
+  steps:
+  - save
+  hints:
+  - Which part of a save is slow?
+  - Main memory is much faster to reach than the store.
+  - Copy the state to main memory, carry on, and write it out in the background.
+- id: half-written
+  case: Machine 1204 dies while writing its part of save 1,240. Every other part is there. What does the restart load?
+  passes: Save 1,200. The list of files is written last, only when every part is reported, so save 1,240 never counted.
+  steps:
+  - commit
+  hints:
+  - Can a folder tell you that a file was cut off?
+  - Something must be written after everything else.
+  - Write a list of files and checksums last, then move the registry's pointer to it.
+- id: flipped-byte
+  case: One file of save 1,200 changed by a byte in the store. The run restarts from it. What happens?
+  passes: The accelerator that loads it finds that the checksum doesn't match, and the save is refused. The run goes back to the save before it.
+  steps:
+  - commit
+  hints:
+  - When is each file looked at again after it was written?
+  - The list holds more than names.
+  - Check every file against its checksum while loading, and fall back to an older whole save.
+- id: next-text
+  case: The weights are back at step 1,200, and copy 76 has a new machine in it. What does the copy read next?
+  passes: Places 4,917,600 to 4,917,631, the same as the first time, worked out from the seed, step 1,201 and its copy number.
+  steps:
+  - data
+  hints:
+  - Where does the new machine's reader think it is?
+  - What if no reader had to remember its place?
+  - Fix the order with a seed, and work each copy's places out from the step number.
+- id: green-lights
+  case: Every machine reports that it's alive, and step 1,242 finished a minute ago. Who notices, and who gets named?
+  passes: A timer that each step resets fires after {{notice_s}}. Every machine says what it waits for, and the messages that never arrived share Machine 1204.
+  steps:
+  - detect
+  hints:
+  - What does a finished step prove?
+  - Time the steps, not the signs of life.
+  - When the timer fires, ask each machine what it waits for, and follow the waits to their end.
+- id: slow-start
+  case: After a restart, the first step takes five minutes to come, because every process is loading. Does your timer restart the run again?
+  passes: No. Until the first step after a start, the timer allows longer, ten minutes in our design.
+  steps:
+  - detect
+  hints:
+  - When does your timer start counting?
+  - The time before the first step isn't like the time between steps.
+  - Give the first step after a start a longer limit of its own.
+- id: repair-days
+  case: Repairs take {{repair_h}}, and the run loses a machine every {{fail_gap_h}}. How many machines do you keep ready?
+  passes: '{{spares}}: about {{away_bad}} away in a bad week, sixteen for a broken switch, and some over.'
+  steps:
+  - spare
+  hints:
+  - How many machines are away at once on a usual day?
+  - Then allow for a bad week, and for something that takes many at once.
+  - Divide the repair time by the time between stops, add a margin for chance, and add a switch's worth.
+- id: back-from-the-dead
+  case: At 3:09 Machine 1204 comes back and reports its old part of save 1,240, while its replacement still writes the real one. Does the save count?
+  passes: Not yet. The report carries attempt 1 and the run is on attempt 2, so it's refused. The save counts when the replacement reports.
+  steps:
+  - attempt
+  hints:
+  - Can you be sure that a silent machine is dead?
+  - Make its old work easy to recognise.
+  - Raise a number at every restart, put it on every message and file name, and refuse older ones.
+- id: smooth-and-wrong
+  case: The loss is smooth, and Machine 877's sums are slightly wrong. When do you find out?
+  passes: If it's wrong every time, within {{sweep_h}}, when a spare does its step again and the checksums differ. A second spare confirms it.
+  steps:
+  - recheck
+  hints:
+  - Would the copies disagree with each other?
+  - Two healthy machines give the same answer to the same sums.
+  - Let a few spares go round the run, repeat each machine's step, and compare to the last bit.
+- id: how-far
+  case: Machine 877 was right at 8:10 and wrong at 12:26. There are saves at 8:00, 9:00, 10:00, 11:00 and 12:00. Which one do you load?
+  passes: The one from 8:00. The machine may have turned wrong at any moment after 8:10, so every later save may have learned from it.
+  steps:
+  - recheck
+  hints:
+  - When did it turn wrong?
+  - Which saves could hold something learned from it?
+  - Take the newest save that is older than its last good check.
+- id: forgotten-line
+  case: A new version of the platform forgets to save the seeds. Every checksum passes. How do you find out before Hana's run needs them?
+  passes: A small run is killed on purpose and restarts, and the text it reads doesn't match a run that was never stopped. The change is refused.
+  steps:
+  - rehearse
+  hints:
+  - What does a checksum prove?
+  - Try the recovery before you need it.
+  - Break a small run at each risky moment, and compare what it reads afterwards.
+- id: slow-chip
+  case: One machine's steps take a fifth longer, and it has a hot chip. Do you swap it?
+  passes: Yes, if it would stay slow for more than {{slow_even_min}}. A hot chip likely will. Swap right after a save counts.
+  steps:
+  - detect
+  - slow-machine
+  hints:
+  - Who waits for the slow machine?
+  - Compare a restart with what the slowness costs until it ends.
+  - A swap costs {{restart_min}}, and the slowness costs a sixth of every minute.
+self_check:
+  mid:
+  - I trained copies in step on one averaged gradient.
+  - I cut a copy across machines, and added up one accelerator's memory.
+  - I saved to a store and restarted from the last save.
+  - I replaced a dead machine.
+  senior:
+  - I worked out how often the run stops, and chose the save interval from it.
+  - I wrote saves in the background, and made one count only when it was whole.
+  - I worked the next text out from the step number.
+  - I watched the step, and followed the waits to one machine.
+  - I sized the spares from repairs, a bad week and a switch.
+  staff:
+  - I made a replaced machine harmless without reaching it.
+  - I found a machine that was quietly wrong, and said how far back to go.
+  - I turned every loss into a share of the run's time and of the bill.
+  - I rehearsed the paths that real stops never test.
+variants:
+- id: twice-the-machines
+  title: Twice the machines
+  change: The same model now trains on twice as many machines. What happens to the time between stops, the save interval and the share of time that counts?
+- id: taken-away
+  title: Machines that can be taken back
+  change: The machines are cheaper, but any of them may be taken away with two minutes' warning. What changes in the saves and the spares?
+- id: many-small-runs
+  title: Many small runs
+  change: In place of one large run, a hundred teams each train a small model on a few machines. Which parts of the design are still worth having?

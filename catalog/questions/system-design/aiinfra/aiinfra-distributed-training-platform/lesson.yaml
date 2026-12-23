@@ -1,0 +1,334 @@
+# Sam's lesson for Distributed Training Platform: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: copies
+  frame: Hana's team trains one large model on {{machines}}, for about five weeks. Training is a long row of
+    steps, and each step nudges the model's weights, its learned numbers. The simplest run is one machine. For
+    this model and this much text, even if it fitted, that would take {{one_machine_years}}.
+  ask: One machine would need lifetimes. How do thousands of machines share one training run and still end with one model?
+  answers:
+    right:
+    - Give each group of machines a copy of the model and its own share of the text. After every step's backward pass, average what they learned, and all apply the same average.
+    - Many copies train in step. They average their gradients every step, so they stay equal.
+    wrong:
+    - says: Give each machine part of the text, and average the finished models at the end
+      breaks: They start equal and drift apart for weeks. The average of models that went different ways is usually worse than any one of them.
+    - says: Let each copy apply its own gradient and go on
+      breaks: After one step the copies differ, and the next average mixes gradients worked out from different weights.
+    - says: One copy, with its layers handed out along all the machines
+      breaks: There aren't enough layers. The model has {{layers}}, and there are {{machines}}.
+  hint: What could the copies tell each other after each step, so that they all make the same change?
+  beats:
+  - say: Here's the run. Hana's team on one side, thousands of machines on the other, and one model at the end.
+    board: question
+  - say: Put a copy of the model on many groups of machines. For now, one copy is one box. Each copy reads its own share of the step's text and guesses each next token, the forward pass. Then it works back from its errors to a gradient, the change each weight should get.
+    board: one-step@share
+  - say: Follow one weight. Copy A's text says raise it by 0.5. Copy B's says lower it by 0.1. The average is up 0.2, and both apply that. So they're still equal.
+    board: one-step
+  - say: That's synchronous data parallelism. Different text in each copy, one averaged gradient, every step.
+    note: 'synchronous data parallelism: average every step'
+    board: map@copies
+  - say: A step takes {{step_s}}, and the run takes {{ideal_days}} if nothing ever stops.
+  - say: Now the cost. Nobody can average until everybody has a gradient. So each step waits for the slowest copy, and one stopped machine stops them all.
+  term: data-parallelism
+- step: fit
+  frame: We drew a copy as one box, but it doesn't fit in one machine. The weights are {{weight_bytes}} at 16 bits,
+    and a whole machine's accelerators hold {{machine_mem}}. And training keeps more than weights.
+  ask: A copy is bigger than a machine, and training keeps several times more than the weights. What does each accelerator hold?
+  answers:
+    right:
+    - Its slice of one copy's weights and gradients, room for the backward pass, and only a small share of the optimizer state, since the run needs just one of those.
+    - Cut a copy across a group of machines, and share the optimizer state out over the whole run in place of repeating it in every copy.
+    wrong:
+    - says: Count the weights, and use enough machines to hold them
+      breaks: Gradients, optimizer state and the backward pass's middle results need several times the room of the weights.
+    - says: Keep the optimizer state in the machine's main memory
+      breaks: It adds a trip over a slower link in every step, there and back, for the whole state. It does fit, so it's a fair fallback, but there's a way that needs no trip.
+    - says: Use twice as many machines for each copy
+      breaks: It leaves about half the free room, since the backward pass's middle results stay as big. And the run still keeps the same optimizer state 64 times over. It does fit, so it's a trade, not a mistake.
+  hint: Which of these things differs from copy to copy, and which is the same in all of them?
+  beats:
+  - say: First the cut. We spread one copy over {{copy_machines}}. Each takes a sixteenth of the layers, and cuts each layer across its {{per_machine}}. That gives {{copies}}.
+  - say: The optimizer is the rule that decides each nudge. It keeps notes on every weight, a precise master copy and two running averages. With all of that in every copy, an accelerator needs {{whole_mem}}. It has {{hbm_bytes}}.
+    board: memory@whole
+  - say: But those notes are read only when the weights are updated, and they're the same in every copy. The run needs one set, not {{copies}} of them.
+  - say: So share one set out over the whole run. Each accelerator gets the averaged gradient for its own part, updates that, and sends the new weights to the other copies. Its share is {{state_part}}, so it needs {{part_mem}}.
+    board: memory
+    note: 'optimizer state sharding: one state, shared out'
+  - say: What does it send for that? Gradients out and weights back take {{sync_s}} on the network. With the traffic inside a copy, it's {{send_s}} in a {{step_s}} step, already counted in the speed we planned on.
+    board: map@fit
+  - say: The cost. The run's only full optimizer state is now spread over every machine. Lose any one, and a piece of it is gone.
+  term: optimizer-state-sharding
+- step: gang
+  frame: The run needs every one of its machines before the first step, and it isn't alone. The cluster has 3,000.
+    Hana's run takes them as they come free and holds 1,700. Another job needs 1,400 and holds 1,300, and none are left.
+  ask: Two big jobs want machines from the same cluster. How does either one ever get to start?
+  answers:
+    right:
+    - Treat each request as a whole. Gather machines for one job at a time, hand them over only when all are there, and let go of them if they don't come in time.
+    - All or nothing. A job gets every machine at once, or holds none.
+    wrong:
+    - says: Start with the machines we have, and add the rest later
+      breaks: The model is cut to fit an exact set. With places empty, a piece of it is missing and no step can finish.
+    - says: Take machines as they come free, and hold them
+      breaks: That's what these two are doing. Each holds part of what it needs, and neither ever starts.
+    - says: Give machines to the more important job
+      breaks: Who is more important is decided elsewhere. Even then, a job that holds part of its set and waits has the same trouble.
+  hint: What if a job never held machines it couldn't use yet?
+  beats:
+  - say: Here they are. Two jobs, each part full, each waiting for the other. Every machine is paid for and idle.
+    board: two-jobs@as-they-come
+  - say: So the scheduler, the cluster's program that hands out machines, treats a run as one request. It gathers machines for one big request at a time, and hands them over only when it has them all.
+    board: two-jobs
+  - say: That's gang scheduling. If the set isn't complete by a deadline, it lets go of every machine and the request goes back in line.
+    note: 'gang scheduling: every machine at once, or none'
+  - say: Now the run gets its own program, the controller. It runs apart from the training machines. It writes the run in a registry, a small database, with the text, code and settings, which never change after that.
+    board: map@gang
+  - say: Then it tells each accelerator its place, such as copy 76, fourth machine, second slice, and starts them all. It's 12:48 at night, and step 1 begins.
+  - say: The cost. Machines already gathered sit idle until the last one comes free. Short jobs that end in time may use them.
+  term: gang-scheduling
+- step: save
+  frame: One machine runs for months between two stops. But with {{machines}}, one of them stops every
+    {{fail_gap_h}}, and the whole run stops with it. It needs {{ideal_days}}. Without saves it would never finish.
+  ask: Something in the run stops several times a day. How do you save this much state that often, without losing the day to saving?
+  answers:
+    right:
+    - Copy the state to main memory, which takes a moment, and let the machine write it to the store while training goes on.
+    - Don't make the run wait for the store. Then saves are cheap, and we can make one every few minutes.
+    wrong:
+    - says: Save once an hour, to be safe
+      breaks: Each stop would throw away half an hour on average, about eight times a day.
+    - says: Save after every step
+      breaks: One save takes {{write_s}} to write and a step takes {{step_s}}. The store would need nearly eight times its speed.
+    - says: Stop the run and write, a few times an hour
+      breaks: The best you can do that way is {{stop_useful}} of the time in training that counts. It works, but the run waits for a slow store when it doesn't need to.
+    - says: Keep spare copies of the state in other machines and never write it
+      breaks: Two machines lost together, or a switch that takes sixteen, and the state is gone. It's a good extra later, not a replacement for saves.
+  hint: Which part of saving is slow, and does training have to stand still for it?
+  beats:
+  - say: What's in a save, or checkpoint? The optimizer state. It holds the precise master of every weight, so the rest can be made from it. That's {{save_bytes}}.
+  - say: Writing that to the store takes {{write_s}}. If the run stops for it, this is what a save looks like.
+    board: saves@stop
+  - say: So after an update, each accelerator copies its part into its machine's main memory. That's about a hundredth of a second. The next step begins, and the machine writes the copy out beside it.
+    board: saves
+  - say: That's an asynchronous checkpoint. Training runs {{write_drag}} slower during the write, so a save costs {{save_cost_s}} in place of {{write_s}}.
+    note: 'asynchronous checkpoint: copy, then write'
+  - say: Cheaper saves can come more often. We save after every {{save_every}}, about four minutes apart.
+    board: map@save
+  - say: For now, a person finds another machine and starts the training programs again from the last save. We'll take that job away from them soon.
+  - say: The cost is a gap. For {{write_s}} after each save, the newest state is only in the machines' own memory. If one stops then, that save is lost.
+  term: asynchronous-checkpoint
+- step: commit
+  frame: At 2:58, in step 1,243, Machine 1204's network card dies, 14 seconds into writing its part of save 1,240. Its
+    eight files are cut off. Every other machine finishes. The folder looks full.
+  ask: Machine 1204 dies while its part of a save is half written. How does the restart know not to use it?
+  answers:
+    right:
+    - Write one more file last, a list of every file with its checksum, only when every part has been reported. No list, no save.
+    - A save counts only when a final marker is written after all parts are safe, and the restart looks for that and nothing else.
+    wrong:
+    - says: Load the newest folder, and check that it has every file
+      breaks: A file cut off part way is still there by name. The folder can't say which files are whole.
+    - says: Write each save over the last one, to save room
+      breaks: When a machine stops in the middle, both the old save and the new one are broken.
+    - says: Just try to load it, and go back one if it fails
+      breaks: Some broken saves load without any complaint, with wrong numbers in them. We need to know before we load.
+  hint: What could be written last, and only if everything before it went well?
+  beats:
+  - say: Here are the two folders. Save 1,200 is whole. In save 1,240, the part from 1204 is cut off, but its name is there.
+    board: half-save@cut-off
+  - say: So each machine writes its files under names that carry the step, and reports each name with a checksum. That's a short number worked out from the file's bytes, so one changed byte shows.
+  - say: Only when every accelerator has reported does the controller write the manifest, the list of all files with their checksums. Then it points the registry's newest save at it.
+    board: half-save
+    note: 'manifest: the list written last makes it a save'
+  - say: A restart follows that pointer and nothing else, and checks each file as it loads. A folder with no manifest isn't a save.
+  - say: At 2:58 the controller has 16,376 reports, and the last eight never come. So the run goes back to 1,200, and does 42 steps again. A cleaner deletes the leftovers.
+    board: map@commit
+  - say: The cost. A stop during a write goes back one save further, about four minutes more.
+  term: manifest
+- step: data
+  frame: Every accelerator has the state after step 1,200. But the programs that read the text ahead are separate. On the
+    machines that didn't fail they kept running, and go on from step 1,243. The new machine's reader has no place to go on from, so it starts at the very beginning.
+  ask: The weights went back 42 steps. What should each copy read next, and how does it know?
+  answers:
+    right:
+    - The text of step 1,201, the same as the first time. Each copy works it out from the seed, the step number and its own number.
+    - Don't let readers remember a place. Make the reading a sum over the step and the copy, and put the step in the manifest.
+    wrong:
+    - says: Carry on reading from where each reader stopped
+      breaks: The weights never learned from steps 1,201 to 1,242, so those examples would be skipped.
+    - says: Shuffle again and start afresh
+      breaks: A new order repeats some examples and leaves others out, and nobody can say which.
+    - says: Save each reader's place in the save
+      breaks: It brings the old readers back, but the place belongs to a machine. It has to be moved to whoever takes over, and one wrong place shows no error. Working it out leaves nothing to move.
+  hint: Could any machine work out what copy 76 reads in step 1,201, without asking anyone?
+  beats:
+  - say: Here's the trouble. The weights have learned up to step 1,200. The old readers go on from 1,243, so they skip 42 steps. The new one is at the very start, so it repeats text already learned.
+    board: reading@carry-on
+  - say: Take the memory out of the reader. Before the run, the text is put in one shuffled order, decided by a single number, the seed. After that, the step number and the copy's number say what to read.
+    board: reading
+  - say: Try copy 76. The 1,200 steps before 1,201 took {{batch_seqs}} each, so it starts at place 4,915,200 of the order. Each copy takes 32 sequences, and 75 copies come first. So copy 76 reads from 4,917,600, just as it did the first time.
+  - say: That's a deterministic sampler. The manifest gets two more lines, the step and the seeds.
+    note: 'deterministic sampler: seed, step, copy number'
+    board: map@data
+  - say: Those 42 steps are read twice, but the weights that learned them the first time are gone. In the model that's left, each example is learned once.
+  - say: Two small checks. The average goes ahead only if every copy is on the same step. And each copy notes the places it read, so anyone can check later.
+  - say: The cost. The order can't change while the run goes. New text or a new batch size needs a recorded change at a known step.
+  term: deterministic-sampler
+- step: detect
+  frame: All of this began when someone restarted the run. It's three in the morning. On every machine a small helper,
+    the agent, says "alive" every few seconds over a separate control network. 1204's says it too, and so do all the others, which are waiting for it.
+  ask: Every machine says it is alive, and the run has not moved for a minute. How do you find the one that stopped it?
+  answers:
+    right:
+    - Watch the step number. If it stops, ask every machine what it's waiting for, and follow the waits to the one they end at.
+    - A timer that each finished step resets. When it fires, trace who waits for whom.
+    wrong:
+    - says: Restart when a machine's heartbeat goes missing
+      breaks: Here no heartbeat is missing. And when one is lost on a busy network while steps go on, a restart stops a healthy run.
+    - says: Replace the machine whose step takes longest
+      breaks: They all wait for each other, so every machine reports the same long step.
+    - says: Restart everything on the same machines and hope
+      breaks: 1204's card is still dead, so the run stops again a moment later. We need its name.
+  hint: What does a finished step prove about every machine in the run?
+  beats:
+  - say: Every light is green, and nothing trains.
+    board: green-lights@heartbeats
+  - say: Judge the run by the step number. A step finishes only when every machine did its part. So while steps finish, nobody is dead.
+  - say: The controller keeps a watchdog, a timer that each finished step sets back to zero. After {{notice_s}} with no step, it fires. Before the first step after a start it allows ten minutes.
+    note: 'watchdog: a timer each step resets'
+  - say: Then it asks every agent what its machine waits for. The other copies wait for copy 76. Inside it, two messages were sent and never arrived, 1203's to 1204, and 1204's to 1205. They share one machine. That's the one.
+    board: green-lights
+  - say: A machine that doesn't answer at all is named at once. If only one message is stuck, either end may be at fault, so both are taken out.
+  - say: The agents also report how long each machine worked and how long it waited. So a slow machine stands out while steps still finish.
+    board: map@detect
+  - say: The cost is a minute of the whole run at each stop. A shorter timer would now and then restart a healthy run over one slow step.
+  term: watchdog
+- step: spare
+  frame: It's 2:59, and 1204 is named. A repair takes {{repair_h}}, and the run loses a machine every {{fail_gap_h}}. If it
+    waited for each repair, it would hardly ever run.
+  ask: Machine 1204 will be back in two days. What does the run do now, and how many machines does it take to be ready for that?
+  answers:
+    right:
+    - Keep spare machines ready beside the run. One takes 1204's place, and everyone loads the newest whole save. Size the pool from how many are in repair in a bad week.
+    - A pool of ready machines, big enough for usual repairs, a bad week and a broken switch.
+    wrong:
+    - says: Load the save on the new machine only
+      breaks: The other machines hold the state after step 1,242, and the new one the state after 1,200. That's not one model.
+    - says: Ask the scheduler for a new machine at each stop
+      breaks: On a busy cluster there may be none, or one far away, and the whole run waits in line for it.
+    - says: Go on without copy 76
+      breaks: The batch shrinks, fifteen good machines sit idle, and each stop must share out the optimizer state and the reading again. It works at a cost, for a run with no spares left.
+    - says: Keep a second copy of each machine's optimizer share, and lose no steps
+      breaks: The restart stays, and that's over two thirds of a stop. It saves the steps done again, so it's a good second improvement, not the first.
+  hint: How many machines are away at once, if one leaves every three hours and stays away two days?
+  beats:
+  - say: Reserve {{spares}} with the run, close by on the network, with the software loaded. Each is a hot spare. The controller gives 1204's place to Spare 7.
+    note: 'hot spare: ready to take a lost place'
+  - say: Then every process on every machine starts again and loads save 1,200. All of them, because the others are 42 steps past it.
+    board: night@lost
+  - say: A minute to notice, five to swap and start, under half a minute to load. That's {{restart_min}}. With the steps to do again, an average stop costs {{fail_cost_min}}.
+  - say: How many spares? Usually {{away}} are in repair, and in a bad week {{away_bad}}. Sixteen machines share a switch, the box that joins them to the network, so leave room for that too. The spares left over get a job later.
+    board: pool
+  - say: After saves and stops, {{useful}} of the run's time is training that counts.
+    board: map@spare
+  - say: The costs. The spares add about three parts in a hundred to the bill. And the restart is now the largest loss at each stop.
+  term: hot-spare
+- step: attempt
+  frame: At 3:04 the run is training again, with Spare 7. Right after it was named, 1204 dropped off the control network, so
+    it never heard it was replaced. At 3:09 its card resets, and both its networks are back. It finishes its old files and reports, "save 1,240, my part is written".
+  ask: The machine you replaced wakes up and carries on with its old work. What stops it from spoiling the run?
+  answers:
+    right:
+    - Give the run a number that goes up at every restart. Every message and file name carries it, and an older number is refused.
+    - Make old work harmless. The registry knows the current attempt, and nothing from an earlier one counts.
+    wrong:
+    - says: Send it a stop order before restarting
+      breaks: 1204 was off the network, so the order never arrived. Waiting for its answer would hold up the whole run.
+    - says: Trust the clock, and ignore reports older than a few minutes
+      breaks: The report is new, sent at 3:09. It's the work behind it that is old.
+    - says: Cut its power
+      breaks: It helps when it works, but the power switch can fail or be out of reach too. The run can't wait to be sure.
+  hint: What could every message carry, so the receiver can tell old work from new?
+  beats:
+  - say: Here's the night again, with 1204 at the bottom. It comes back while the run is making save 1,240 a second time.
+    board: night
+  - say: Spare 7 is still writing the real files. If the controller believes 1204, it writes a manifest for a save that isn't whole.
+    board: late-report@believed
+  - say: We can never be sure a silent machine is dead. So the registry holds an attempt number. The controller raises it before anything else at a restart, and every file name, report and message carries it.
+  - say: A number used like this is a fencing token. The attempt went from 1 to 2 at 2:59. The report from 1204 says 1, so it's refused, and 1204 stops itself.
+    board: late-report
+    note: 'fencing token: an older number is refused'
+  - say: The registry checks too. It moves the newest save only if the attempt is still current, and it checks and writes in one step.
+    board: map@attempt
+  - say: The cost. The number has to be checked everywhere. One shared folder with fixed names lets the old machine back in.
+  term: fencing-token
+- step: recheck
+  frame: We can lose any machine and go on right. But on day nineteen, Machine 877 is up, on time, and wrong.
+    For one machine that happens about every {{machine_wrong_h}}. Across the run, it's every {{wrong_gap_days}}.
+  ask: The loss is smooth and every machine is up. How would you find out that one of them computes wrong?
+  answers:
+    right:
+    - Do its work again on another machine and compare. Go round all the machines that way, and when one is wrong, go back to a save from before its last good check.
+    - Have a few spares repeat one machine's step after another, bit for bit.
+    wrong:
+    - says: The loss would show it
+      breaks: One gradient among {{copies}}, slightly wrong, usually changes the loss by less than it jumps about by itself.
+    - says: Take the machine out and carry on
+      breaks: The weights already learned from its wrong gradients, perhaps for hours. Taking it out doesn't undo that.
+    - says: Compare the weights of all the copies
+      breaks: A wrong gradient goes into the average, so every copy takes it in equally and they still agree. It's cheap and catches a copy whose memory went bad, so we keep it beside the real check.
+    - says: Do every step twice, on two sets of machines
+      breaks: It would find it at once, for twice the bill. A few spares find it within hours for almost nothing.
+  hint: If two machines do exactly the same sums, what should be true of their answers?
+  beats:
+  - say: Here's why nothing shows. 877's gradient goes into the average, and every copy takes in the same small mistake. This is silent data corruption.
+    board: wrong-number@average
+    note: 'silent data corruption: wrong, with no error'
+  - say: So {{checkers}} go round the run. The checked machine hands over its weights and what its neighbours sent it in one step, with a checksum of the gradient it got. The spare does the same sums and compares.
+    board: wrong-number
+  - say: The sums run in a fixed order, so two healthy machines agree to the last bit. If they differ, a second spare decides.
+  - say: One check takes {{check_s}}, so a round takes {{sweep_h}}. 877 was right at 8:10 and is wrong at 12:26. It turned wrong somewhere in between.
+    board: how-far-back@checks
+  - say: So the run goes back to the 8:00 save, older than the last good check, under a new attempt. That's why we keep one save an hour for a day.
+    board: how-far-back
+  - say: Going back costs {{rollback_h}} on average, and leaves {{useful_all}} of the run's time as training that counts.
+    board: map@recheck
+  - say: The cost. Fixed-order sums run a little slower. And a chip that's wrong only now and then can pass a check. So it's a good bet, not a proof.
+  term: silent-data-corruption
+- step: rehearse
+  frame: The run just leaned on a save hours old. Real stops test one path about eight times a day, the newest save and one
+    spare. An old save, or a stop in the middle of a restart, is hardly ever tried.
+  ask: You have never needed the save from five hours ago. How do you know it will load, and train on the right text?
+  answers:
+    right:
+    - Try it before you need it. Kill a small run at each risky moment and check it recovers, and read every hourly save back.
+    - Rehearse. Break a small run on purpose, compare what it reads with a run that never stopped, and test old saves by loading them.
+    wrong:
+    - says: The checksums pass, so the save is good
+      breaks: A checksum shows the bytes are the ones written. It can't show that a line was left out, or that the weights were already wrong when they were written.
+    - says: Real stops test recovery every day
+      breaks: They only test the newest save and one lost machine. Going back hours, or stopping during a restart, is hardly ever tried.
+    - says: Kill machines in Hana's run now and then
+      breaks: Each kill costs the big run about ten minutes, and a bug found that way does its harm there. A small run finds most of them first.
+  hint: Which parts of the recovery does an ordinary stop never touch?
+  beats:
+  - say: Before a change to the platform is used, a small model trains with it. A script kills a process at each moment that matters. The picture shows where, and what must load after.
+    board: kill-points
+    note: 'fault injection: break a small run on purpose'
+  - say: That's fault injection. The run must come back alone, and the places it reads must match a run that never stopped.
+  - say: Say a new version forgets to put the seeds in the manifest. Every checksum passes. But the small run is killed after step 60, and what it reads in step 61 doesn't match. The change is refused.
+  - say: Then the saves. A spare that isn't busy reads each hourly save back, checks every checksum, builds one part's weights, and compares them with what the training machines noted. Only tested saves are kept to go back to.
+    board: map@rehearse
+  - say: The cost. Every change waits for the drill. And a small run can't show what only happens at full size, like a store that slows down under every machine at once.
+  term: fault-injection
+recap:
+- say: Here's the whole system. We built a run that works on a good day, and then broke it.
+  board: map
+- say: Copies in step, one optimizer state shared out, and every machine handed over at once.
+- say: Saves are copied in a moment and written beside the training. A manifest makes one count, and the step number says what to read next.
+  board: flow-step
+- say: A timer notices, the waits name the machine, a spare takes its place, and the attempt number keeps the old one out.
+  board: flow-stop
+- say: A second machine finds the one that's quietly wrong. And we've broken all of it on purpose before it breaks by itself.
+- say: If you remember one thing, make it this. Work out how often the run stops, and the rest of the design follows.
