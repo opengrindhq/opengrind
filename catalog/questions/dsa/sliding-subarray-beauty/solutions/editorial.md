@@ -8,7 +8,7 @@ The picture below walks a list with `k = 3` and `x = 2`. Watch place 2 of the so
 
 <figure data-figure="sort-runs"></figure>
 
-It is correct, because the sorted negatives are the ranking the question asks about. But look at the orange cells. They were read and sorted for the run before, and are now read and sorted again.
+It is correct, because the sorted negatives are the ranking the question asks about. But look at the orange cells. They were read for the run before, and are now read again, with every negative among them sorted again.
 
 Each run costs up to O(k log k), and there are `n - k + 1` runs. That is O(n · k log k) time and O(k) space, too slow for 100,000 values and a long run.
 
@@ -24,7 +24,7 @@ The picture below runs this on the same list. The pointers `in` and `out` mark t
 
 <figure data-figure="slide-tally"></figure>
 
-In the grid, each value is read once and then carried over in grey. Sorting read the same values up to three times.
+In the grid, each value is read once as it comes in and then carried over in grey. Sorting read the same values up to three times.
 
 Keeping a count while a fixed-length stretch moves along is called a sliding window. The stretch is the window. The tallies are a counting array.
 
