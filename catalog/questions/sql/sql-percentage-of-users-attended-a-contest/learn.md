@@ -1,30 +1,34 @@
 ## Pattern
 
-A share of a whole for each group, where each member counts once and the whole comes from a separate table.
+A percentage for each group, where a member counts once however many rows they have, and the whole comes from another table: a distinct count for each key, over a single total, divided as a decimal.
 
 ## Key insight
 
-Each contest's percentage is the number of different bakers who entered it, divided by the number of bakers in the bakers table, not the number of entry rows. The division must keep its decimal part before the rounding.
+Pick the two counts before writing the query. The top is the number of different bakers in the contest, not its entry rows. The bottom is every row of the bakers table, since a baker who never entered has no row in contest_entries. Then divide with a decimal, so the fraction is still there when it is rounded.
 
 ## Questions that lead there
 
-1. In the example, contest 20 has three entry rows. How many different bakers do those rows come from?
-2. Which table tells you the total number of bakers, and does that table include a baker who never entered anything?
-3. Di entered contest 20 twice. Does that make Di two entrants, or one?
-4. In the example the percentages are whole. If one baker of three entered a contest, what would you expect to see, and what would your query return?
-5. Where in the calculation should the multiplication by a hundred and the rounding happen, and why?
-6. When two contests have the same percentage, which contest should the statement put first?
+1. Three bakers and five entries: which entries are Ada's, and which baker has none? (picture: meet)
+2. We want one row for each contest. How do you bring the entries of one contest together? (picture: entrants)
+3. Contest 20 has three entries. How many different bakers entered it, and which of the two numbers does the task ask for? (picture: entrants)
+4. The bottom of the division is all the bakers. If you count the bakers you can see in contest_entries, who is missing? (picture: whole)
+5. What does that do to contest 20's percentage, and where would you count the bakers instead? (picture: whole)
+6. Contest 20 has two of the three bakers. What does SQLite give for two hundred divided by three, when both are whole numbers? (picture: fraction)
+7. Rounding comes after the division. Can it bring the fraction back, and what would you change so the fraction survives? (picture: fraction)
+8. Contests 10 and 30 have the same percentage. What does the order need besides the percentage, and in which direction? (picture: order)
+9. Read the finished rows aloud. Which contest leads, and why does contest 10 come before contest 30? (picture: order)
 
 ## Traps
 
-- **Counting entry rows.** They count rows, so a baker who entered twice counts twice. Ask: Contest 20 has three rows, so how many people entered it? Run `duplicate-registration`.
-- **Total from the entrants.** They take the total from the bakers who appear in contest_entries. Ask: Cy never entered anything. Is Cy one of the bakers the statement divides by? Run `never-registered`.
-- **Whole-number division.** They divide two counts and lose the fraction. Ask: What type does the result have when both sides are whole numbers? Run `rounding-third`.
-- **Tie order.** They sort tied contests by contest id from highest to lowest. Ask: Two contests both reach 50. Which id does the statement put first? Run `tied-percentage`.
+- **Counting entry rows.** The query counts rows, so a baker with several entries in a contest counts several times. Ask: "Ada has three rows for contest 8. How many entrants is that?" Let them run `duplicate-registration`.
+- **Taking the total from the entries.** The query divides by the bakers who appear in contest_entries, so a baker with no entries is left out. Ask: "Cy never entered anything. Is Cy one of all the bakers?" Let them run `never-registered`.
+- **Whole-number division.** The query divides two whole numbers, and the fraction is gone before the rounding. Ask: "What should one baker out of three show, to two decimals?" Let them run `rounding-third`.
+- **Ties the wrong way round.** The query sorts both columns from high to low. Ask: "Contests 3 and 7 both reach half the bakers. Which one does the task put first?" Let them run `tied-percentage`.
 
 ## Prerequisites
 
-- Grouping rows with GROUP BY and one aggregate per group.
-- Counting different values inside a group, and why repeats matter.
-- Scalar subqueries that return one number for the whole query.
-- Decimal versus whole-number division, and ROUND to two decimals.
+- Grouping rows and counting within each group.
+- Counting the different values in a group, and how that differs from counting its rows.
+- A scalar subquery: a query in brackets that gives one value.
+- Whole-number and decimal division, and rounding to two places.
+- Sorting by two columns, each with its own direction.
