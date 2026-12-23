@@ -1,18 +1,20 @@
 class Solution {
     public int evalRPN(String[] tokens) {
-        Deque<Integer> values = new ArrayDeque<>();
-        for (String t : tokens) {
-            if (t.equals("+") || t.equals("-") || t.equals("*") || t.equals("/")) {
-                int b = values.pop();
-                int a = values.pop();
-                switch (t) {
-                    case "+": values.push(a + b); break;
-                    case "-": values.push(a - b); break;
-                    case "*": values.push(a * b); break;
-                    default: values.push(a / b); // Java division truncates toward zero
+        Deque<Integer> values = new ArrayDeque<>(); // finished values still waiting for an operator
+        for (String token : tokens) {
+            if (token.equals("+") || token.equals("-") || token.equals("*") || token.equals("/")) {
+                int right = values.pop(); // finished last, so it is on top
+                int left = values.pop();
+                int result;
+                switch (token) {
+                    case "+": result = left + right; break;
+                    case "-": result = left - right; break;
+                    case "*": result = left * right; break;
+                    default: result = left / right; // Java division truncates toward zero
                 }
+                values.push(result);
             } else {
-                values.push(Integer.parseInt(t));
+                values.push(Integer.parseInt(token));
             }
         }
         return values.peek();
