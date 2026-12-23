@@ -55,6 +55,26 @@ tables:
       SELECT y.item_name, y.sales_year, COALESCE(ROUND((y.yearly_total - p.yearly_total) * 100.0 / p.yearly_total, 1), 0), ROUND(ABS((y.yearly_total - p.yearly_total) * 100.0 / p.yearly_total), 1)
       FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
       ORDER BY y.item_name, y.sales_year
+    tiny:
+      dataset: unrounded-totals
+      sql: |
+        WITH yearly AS (
+          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, SUM(pounds_spent) AS yearly_total
+          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
+        )
+        SELECT y.sales_year, y.yearly_total, ROUND((y.yearly_total - p.yearly_total) * 100.0 / p.yearly_total, 1), ROUND(y.yearly_total - p.yearly_total, 3), y.item_name
+        FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
+        ORDER BY y.item_name, y.sales_year
+    early_rows:
+      dataset: unrounded-totals
+      sql: |
+        WITH yearly AS (
+          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, ROUND(SUM(pounds_spent), 2) AS yearly_total
+          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
+        )
+        SELECT y.sales_year, y.yearly_total, ROUND((y.yearly_total - p.yearly_total) * 100.0 / p.yearly_total, 1)
+        FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
+        ORDER BY y.item_name, y.sales_year
     gap_item:
       value: true
       sql: |
@@ -135,42 +155,6 @@ tables:
           FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
         )
         SELECT p.sales_year FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
-        WHERE y.yearly_total < p.yearly_total
-    fall_total:
-      value: true
-      sql: |
-        WITH yearly AS (
-          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, SUM(pounds_spent) AS yearly_total
-          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
-        )
-        SELECT y.yearly_total FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
-        WHERE y.yearly_total < p.yearly_total
-    fall_old:
-      value: true
-      sql: |
-        WITH yearly AS (
-          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, SUM(pounds_spent) AS yearly_total
-          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
-        )
-        SELECT p.yearly_total FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
-        WHERE y.yearly_total < p.yearly_total
-    fall_change:
-      value: true
-      sql: |
-        WITH yearly AS (
-          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, SUM(pounds_spent) AS yearly_total
-          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
-        )
-        SELECT y.yearly_total - p.yearly_total FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
-        WHERE y.yearly_total < p.yearly_total
-    fall_growth:
-      value: true
-      sql: |
-        WITH yearly AS (
-          SELECT item_name, CAST(strftime('%Y', bought_on) AS INTEGER) AS sales_year, SUM(pounds_spent) AS yearly_total
-          FROM canteen_purchases GROUP BY item_name, CAST(strftime('%Y', bought_on) AS INTEGER)
-        )
-        SELECT ROUND((y.yearly_total - p.yearly_total) * 100.0 / p.yearly_total, 1) FROM yearly y LEFT JOIN yearly p ON p.item_name = y.item_name AND p.sales_year = y.sales_year - 1
         WHERE y.yearly_total < p.yearly_total
     fall_size:
       value: true
@@ -307,7 +291,7 @@ figures:
     say:
       stages:
         upper: "Tempting: compare each year with the item's row above. But {{given.gap_item}} {{given.gap_year}} then gets {{given.gap_old}}, which is {{given.gap_span}} years back."
-        calendar: "The question asks for the year minus one. For {{given.gap_item}} {{given.gap_year}} that is {{given.gap_hole}}, when none was bought, so its total is NULL: unknown."
+        calendar: "The question asks for the year minus one. For {{given.gap_item}} {{given.gap_year}} that is {{given.gap_hole}}, which has no row to read a total from, so we get NULL."
     figures:
       - id: upper
         form: grid
@@ -371,7 +355,7 @@ figures:
     figures:
       - id: plain
         form: grid
-        title: plain JOIN
+        title: "plain JOIN: what it drops"
         reveal: [{id: plain, role: setup, label: "a plain join, with the rows it loses marked"}]
         grid:
           style: table
@@ -396,8 +380,8 @@ figures:
     look: sketch
     say:
       stages:
-        pair: "Now each row holds both totals. Growth is the change divided by the earlier total, times a hundred."
-        percent: "For {{given.fall_item}} {{given.fall_year}}, {{given.fall_total}} - {{given.fall_old}} = {{given.fall_change}}, and {{given.fall_change}} / {{given.fall_old}} x 100 = {{given.fall_growth}}. With no earlier total, the growth is NULL."
+        pair: "Now each row has its total and the earlier one, if there is one. Growth is the change divided by the earlier total, times a hundred."
+        percent: "For {{given.fall_item}} {{given.fall_year}}, {{given.compared[4][2]}} - {{given.compared[4][4]}} = {{given.compared[4][5]}}, and {{given.compared[4][5]}} / {{given.compared[4][4]}} x 100 = {{given.compared[4][6]}}. With no earlier total, the growth is NULL."
     figures:
       - id: pair
         form: grid
@@ -421,12 +405,43 @@ figures:
     marks:
       - {id: worked, kind: highlight, at: ["pair:4/*", "percent:4/*"], tone: accent, reveal: percent}
 
+  - id: round-early
+    title: Why we round last
+    look: sketch
+    say:
+      stages:
+        exact: "Another table, where each {{given.tiny[1][4]}} purchase costs well under a pound. The change is {{given.tiny[1][3]}}, and {{given.tiny[1][3]}} / {{given.tiny[0][1]}} x 100 = {{given.tiny[1][2]}}."
+        early: "Rounded to two decimals first, the totals become {{given.early_rows[0][1]}} and {{given.early_rows[1][1]}}. The same sum then gives {{given.early_rows[1][2]}}, which is wrong."
+    figures:
+      - id: exact
+        form: grid
+        title: from the exact totals
+        reveal: [{id: exact, role: setup, label: the growth from the exact totals}]
+        grid:
+          style: table
+          columns: [year, total, growth %]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.tiny}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: early
+        form: grid
+        title: "wrong: rounded first"
+        reveal: [{id: early, role: answer, label: the growth from totals rounded first}]
+        grid:
+          style: table
+          columns: [year, total, growth %]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.early_rows}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[exact, early]]
+    marks:
+      - {id: true-growth, kind: highlight, at: ["exact:1/2"], tone: good, reveal: exact}
+      - {id: moved-growth, kind: highlight, at: ["early:1/2"], tone: bad, reveal: early}
+
   - id: answer
     title: The answer, and two ways to spoil it
     look: sketch
     say:
       stages:
-        right: "Every item and year with a purchase has one row. NULL means the item has no total for the year before."
+        right: "Every item_name and sales_year with a purchase has one row. NULL means the item has no total for the year before."
         zeroed: "Writing zero for NULL is wrong: zero says spend stayed the same. For {{given.gap_item}} {{given.gap_year}} we have no {{given.gap_hole}} total, so we can't say that."
         unsigned: "Dropping the minus is wrong too. In {{given.fall_year}}, {{given.fall_item}} fell, and {{given.fall_size}} would read as a rise."
     figures:

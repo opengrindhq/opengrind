@@ -46,7 +46,13 @@ The growth is the change divided by the earlier total, times 100. We divide by t
 
 <figure data-figure="growth"></figure>
 
-Arithmetic with NULL gives NULL, so a row with no earlier total needs no special case. We round last, from the unrounded totals, so a rounded total never shifts the growth.
+Arithmetic with NULL gives NULL, so a row with no earlier total needs no special case.
+
+The output shows each total with two decimals, so it is tempting to round inside `yearly`. The growth would then start from rounded totals. Here is what that does to an item whose purchases each cost well under a pound.
+
+<figure data-figure="round-early"></figure>
+
+So `yearly` keeps the exact sums, and each `ROUND` comes last.
 
 ### Step 6: leave NULL and the sign alone
 
@@ -78,11 +84,11 @@ ORDER BY y.item_name, y.sales_year;
 
 Say first what "the previous year" means: the calendar year before, even when the item was not bought in it. Then say what a row with no such year shows. Only then write the totals.
 
-Test small tables by hand: an item with a missing year, an item with one purchase, a year with several purchases, a fall, and an empty table. No amount is NULL or 0, so the division is always safe. If a year's total could be 0, SQLite would give NULL for the growth, and some databases would raise an error.
+Test small tables by hand: an item with a missing year, an item with one purchase, a year with several purchases, a fall, amounts with three decimals, and an empty table. No amount is NULL or 0, so the division is always safe. If a year's total could be 0, SQLite would give NULL for the growth, and some databases would raise an error.
 
-The query scans the purchases once to total them. The join then works on the totals, one row for each item and year, which is far fewer rows. An index on `item_name` and `bought_on` helps when we ask for one item. For the whole table every purchase is still read.
+The query scans the purchases once to total them. The join then works on the totals, one row for each item and year, often far fewer rows. An index on `item_name` and `bought_on` helps when we ask for one item. For the whole table every purchase is still read.
 
-At mid level, total first, match on the year and keep the rows with no match. At senior level, also explain when `LAG` is safe. It is safe if every item has every year, or if the query also reads the year above and checks that it is one less.
+At mid level, total first, match on the year and keep the rows with no match. At senior level, also explain when `LAG` is safe. It is safe if no item skips a year between its first and last, or if the query also reads the year above and checks that it is one less.
 
 ### Check yourself
 
@@ -90,7 +96,7 @@ At mid level, total first, match on the year and keep the rows with no match. At
 2. In step 2, on which rows do the row above and the year before give different totals?
 3. In step 3, what goes wrong if the join matches the year but not the item?
 4. In step 4, which rows does a plain join lose?
-5. In step 5, why does the growth need no `CASE` for a first year?
+5. In step 5, why does the growth need no `CASE` for a first year? Why don't we round inside `yearly`?
 6. In step 6, what would a growth of 0 tell the reader?
 
 ## Look up the year before with a scalar subquery

@@ -1,4 +1,4 @@
-A school canteen records the stock it buys. Each row of `canteen_purchases` is one purchase: `item_name` is what was bought, `bought_on` is the date as text, such as '2024-05-14', and `pounds_spent` is what it cost. No column is ever NULL, and `pounds_spent` is always above 0. An item can be bought many times in one year, and not at all in another. Rows with the same `item_name` are the same item.
+A school canteen records the stock it buys. Each row of `canteen_purchases` is one purchase: `item_name` is what was bought, `bought_on` is the date as text, such as '2024-05-14', and `pounds_spent` is what it cost, which can have more than two decimals. No column is ever NULL, and `pounds_spent` is always above 0. An item can be bought many times in one year, and not at all in another. Rows with the same `item_name` are the same item.
 
 For each item, and each calendar year in which it was bought, find two numbers:
 
