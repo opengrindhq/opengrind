@@ -1,6 +1,12 @@
-A string of round brackets is valid when every closing bracket `)` has an opening bracket `(` before it to match, and no opening bracket is left without a closing partner after it.
+You are given a string `s` made only of round brackets, `(` and `)`.
 
-You are given a string `s` made only of `(` and `)`. In one move you may insert one bracket, either `(` or `)`, at any position in the string, including the start and the end. Return the fewest moves needed to make `s` valid.
+The string is valid when every bracket has a partner of its own: each `(` pairs with one `)` somewhere after it, and each `)` with one `(` somewhere before it.
+
+In one move you insert one bracket, `(` or `)`, at any position, including the start and the end. You can't remove or move the brackets already there.
+
+<figure data-figure="question"></figure>
+
+Return the fewest moves that make `s` valid. If it is valid already, return `0`.
 
 ## Constraints
 

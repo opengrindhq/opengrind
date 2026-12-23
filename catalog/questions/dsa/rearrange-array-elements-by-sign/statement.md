@@ -1,10 +1,11 @@
-You are given a list `nums` of even length. It holds the same number of positive values and negative values. Values are never zero.
+You are given a list of integers `nums`. Half of its values are positive and half are negative. There are no zeros, and values can repeat.
 
-Rearrange the values so that all of these hold:
+Rearrange the values so that:
 
-- Every two neighbouring values have opposite signs.
-- Values with the same sign appear in the same order as they did in `nums`.
-- The rearranged list starts with a positive value.
+- The first value is positive, and from there the signs take turns: positive, negative, positive, negative.
+- The positive values keep the order they had in `nums`, and so do the negative values.
+
+<figure data-figure="question"></figure>
 
 Return the rearranged list. You may build a new list instead of changing `nums`.
 
