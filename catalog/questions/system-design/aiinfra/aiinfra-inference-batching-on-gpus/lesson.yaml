@@ -68,7 +68,7 @@ steps:
   - say: But messages don't arrive in groups. Something has to decide when a group is ready to go.
   term: batching
 - step: free
-  frame: The usual rule is a batch size and a timer. Go at four messages, or after ten milliseconds. Late at night one
+  frame: The usual rule is a batch size and a timer. Go at four messages, or ten milliseconds after the first of them arrived. Late at night one
     message arrives alone, and the accelerator is idle.
   ask: Should that message go now, or wait a little for company?
   answers:
@@ -89,8 +89,8 @@ steps:
   - say: Try the rules on five messages. Four come close together, and the fifth a little later. One at a time, they need
       five passes.
     board: send-when@alone
-  - say: With four messages or ten milliseconds, the first four share a pass. The fifth waits its full ten milliseconds
-      beside an idle accelerator.
+  - say: With four messages or ten milliseconds, the first four share a pass. The fifth starts a new batch and a new timer, and waits the full
+      ten beside an idle accelerator.
     board: send-when@timer
   - say: Now send whatever is waiting as soon as the accelerator is free. The first goes alone, the next three
       together, and the fifth goes at once.
@@ -156,8 +156,8 @@ steps:
     - says: Hold the contract until a few more arrive
       breaks: Only about one text in a hundred is that long. Company may not come before its time is up.
     - says: Always take the queue with the oldest text
-      breaks: Nobody is passed over for good, and in our tests it was about as quick. But newcomers keep joining the
-        passes ahead of the contract, so we can't promise a limit on its wait.
+      breaks: Nobody is passed over for good, and in our tests it was about as quick. But newcomers make the
+        passes ahead of the contract longer, so we can't say when it arrives how long it will wait.
   hint: Every time a pass ends, which queue has the most in it?
   beats:
   - say: With the fullest queue first, any queue with two texts goes ahead of the contract, and the short ones refill while
@@ -175,7 +175,7 @@ steps:
       goes in its own. Nothing yet says how long a round may be.
   term: starvation
 - step: door
-  frame: Files sends {{doc_burst}} at once, and they all land on our server. The next round now holds {{burst_ms}} of
+  frame: Files sends {{doc_burst}} at once, and they all land on our server in the middle of a round. The next round now holds {{burst_ms}} of
     work, and the ceiling is {{ceiling_ms}}.
   ask: A text may spend {{ceiling_ms}} in the server, and it may have to wait out one round first. How long may a round be?
   answers:
@@ -226,7 +226,7 @@ steps:
     - says: Refuse the contracts that don't fit in the pass
       breaks: The round still has time for them. Only this one pass is full.
     - says: Cap the number of tokens in a pass
-      breaks: A cap big enough for a round of messages would let in {{token_docs}}, over three times what fits. The pairs
+      breaks: A cap big enough for a round of messages would let in {{token_docs}}, over three times what the memory holds. The pairs
         grow with the square of the length, and tokens don't show it.
     - says: Send it, and split it if it fails
       breaks: Each failure throws away a pass's time, and it happens in bursts, when time is shortest. We'll keep it as a backstop.
@@ -236,7 +236,8 @@ steps:
       tokens that says how much one matters to the other. That's {{pair_bytes}} for each pair.
     board: row-memory@message
     note: 'attention scores: one per pair of tokens'
-  - say: Ines's row needs {{msg_memory}}. Victor's is 64 times as long and needs {{doc_memory}}, about 2,500 times as much.
+  - say: Ines's row needs {{msg_memory}}. Victor's is 64 times as long, so it has 4,096 times the pairs.
+      It needs {{doc_memory}}, about 2,500 times as much in all.
     board: row-memory
   - say: So one pass with every contract runs out of room.
     board: fits@one-pass
@@ -312,7 +313,7 @@ steps:
       sees only its own real tokens, and none of its padding.
     note: 'attention mask: a row sees only itself'
   - say: To show that it holds, each server scores a few test texts among the real ones, and compares each with the score it got
-      alone. That catches a mix-up only when it touches a test. The check on every row is what prevents one.
+      alone. That catches a mix-up only when it touches a test. The router's check on every row is what prevents one.
   term: attention-mask
 - step: failures
   frame: One odd text from Mail makes a pass of {{waiting}} stop with an error. A simple server fails the whole pass.
@@ -332,17 +333,19 @@ steps:
   beats:
   - say: Here's the pass that failed.
     board: halves@whole
-  - say: Split it in half and run both. One half works. Split the other again, until the bad row is alone. That's at most ten
-      small passes, about 18 milliseconds. Everyone else gets a score.
+  - say: Split it in half and run both. One half works. Split the other again, until the bad row is alone. That's at most five splits, two
+      small passes each, about 18 milliseconds in all. Everyone else gets a score.
     board: halves
   - say: Two smaller cases. If one row just comes back as something that isn't a number, only its caller gets an error. And a pass that runs out
       of memory is halved the same way, and the cost table learns from it.
-  - say: Then the worst case, a pass that never returns. A watchdog, a timer on every pass, gives up at twice the predicted time.
-      Everyone still waiting hears "busy", or sooner if their own time runs out.
+  - say: Then the worst case, a pass that never returns. Nothing else can run, so each caller hears "busy" when its own {{ceiling_ms}} runs
+      out. A watchdog, a timer on every pass, gives up after {{stuck_after}}.
     board: no-return
-    note: 'watchdog: gives up at twice the time'
-  - say: The server takes no traffic until it has restarted and its trial passes work. Its queue is gone, but nobody was still
-      waiting in it.
+    note: 'watchdog: gives up on a stuck pass'
+  - say: Why so long? No pass is predicted to take over {{round_max}}, so by then it's stuck, not slow. At twice the predicted time, one
+      message would get about 3 milliseconds, and any small pause would restart a healthy server.
+  - say: The server takes no traffic until it has restarted, loaded the model and run its trial passes. That can take a minute or more, and
+      the other servers cover its share. Its queue is gone, but nobody was still waiting in it.
     board: map@failures
   - say: The cost is time. The extra passes come out of the round, so a text late in it may hear "busy" after all.
   term: watchdog
@@ -358,7 +361,7 @@ steps:
     - says: The most requests a second it can be pushed to
       breaks: That top speed comes with long lines, and a score after the ceiling is worth nothing.
     - says: How busy the accelerator is
-      breaks: We send whenever it's free, so it looks busy long before it's full. More traffic just fills the passes.
+      breaks: We send whenever it's free, so it looks busy even when its passes are nearly empty. More traffic just fills them.
     - says: Many clients that each send, wait for the score, and send again
       breaks: When the server slows, they slow with it. The line that real callers would form never shows.
   hint: What is a score worth if it comes a second late?
