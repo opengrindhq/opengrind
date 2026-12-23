@@ -8,15 +8,15 @@ def eventual_safe_nodes(graph):
     incoming = [[] for _ in range(n)]
     pending = [len(graph[u]) for u in range(n)]
     for u in range(n):
-        for v in graph[u]:
-            incoming[v].append(u)
-    queue = deque(u for u in range(n) if pending[u] == 0)
+        for target in graph[u]:
+            incoming[target].append(u)
+    ready = deque(u for u in range(n) if pending[u] == 0)
     safe = [False] * n
-    while queue:
-        v = queue.popleft()
+    while ready:
+        v = ready.popleft()
         safe[v] = True
         for u in incoming[v]:
             pending[u] -= 1
             if pending[u] == 0:
-                queue.append(u)
+                ready.append(u)
     return [u for u in range(n) if safe[u]]

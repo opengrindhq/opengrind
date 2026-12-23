@@ -12,7 +12,7 @@ public:
         vector<int> pending(n);
         for (int u = 0; u < n; u++) {
             pending[u] = graph[u].size();
-            for (int v : graph[u]) incoming[v].push_back(u);
+            for (int target : graph[u]) incoming[target].push_back(u);
         }
         queue<int> ready;
         for (int u = 0; u < n; u++) {
