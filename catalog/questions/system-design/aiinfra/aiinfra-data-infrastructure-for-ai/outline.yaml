@@ -273,11 +273,11 @@ steps:
     title: Work out the place from the step number
     reason:
       kind: example
-      says: 'At step 400,100 one of Maren''s machines dies. The model goes back to its last save, step 400,000. Until tomorrow the cluster has only 32 machines to give, half of what she had. Which sample comes next, and who reads it?'
+      says: 'At step 400,100 one of Maren''s machines dies. The model goes back to its last save, step 400,000. There is no spare until tomorrow, and a step''s samples don''t split evenly over the machines that are left, so she goes on with 32, half of what she had. Which sample comes next, and who reads it?'
     idea: >-
       Stop dealing shards to accelerators, which come and go. Deal them to {{partitions}}, fixed for the run, and
-      give every partition its own order, its own open shards and its own window. An accelerator serves {{parts_per_acc}},
-      or twice as many when there are half as many accelerators. Each partition gives the same number of samples to every step.
+      give every partition its own order, its own open shards, one of each kind, and its own window. An accelerator serves {{parts_per_acc}},
+      or twice as many, with twice the shards open, when there are half as many accelerators. Each partition gives the same number of samples to every step.
       So its place follows from the seed and the step number, and there is nothing else to save. A new loader counts forward through
       the partition's shards, by the number of samples in each, without reading them. Then it fills that window again.
     moves: [wrong-answer-failing, tiny-example]
@@ -285,7 +285,7 @@ steps:
       A window lasts {{window_steps}}, and the model is saved every 1,600 steps, always at the start of a window. Step
       400,000 is the start of window 12,500, in every partition. The 32 machines take 128 partitions each, fill window
       12,500, and go on. Each step holds the same samples as it would have on 64 machines.
-    cost: 'The number of accelerators has to divide {{partitions}}. A partition that moves leaves its pinned shards behind, and with half the machines each step takes about twice as long.'
+    cost: 'The number of accelerators has to divide {{partitions}}. A partition that moves leaves its pinned shards and its lead behind, so a slowdown just after a restart can stall the run. An accelerator''s photos in one step come from one shard for each partition it serves. And with half the machines each step takes about twice as long.'
     leaves_open: The place is worked out from a seed, a step and a list of shards. So far that list is whatever lies in a folder.
     numbers: [partitions, parts_per_acc, window_steps]
     term: partition
@@ -352,7 +352,7 @@ steps:
     worked: >-
       Batch 731 has 1,000,000 photos. Usually 1 in 1,000 of Harrowgate's don't open. This time it is 200,000. The batch is held, the
       feed sends it again, and the second copy passes with 900 dropped.
-    cost: 'Every photo is opened once more on its way in. The first {{raw_bytes}} in {{load_days}} keeps about {{ingest_cores}} busy, a handful of machines. And a real change in a feed is held too, until someone looks.'
+    cost: 'Every photo is opened once more on its way in. The first {{raw_bytes}} in {{load_days}} keeps about {{ingest_cores}} busy, a handful of machines with 64 cores each. And a real change in a feed is held too, until someone looks.'
     leaves_open: 'The checks find what is broken. A photo that opens beside a caption that is text passes, whatever they say. And the web crawls keep bringing photos we already have.'
     numbers: [raw_bytes, load_days, ingest_cores]
     term: quarantine
@@ -388,7 +388,7 @@ steps:
       and drop them for good. Ours answers "batch 732", which is this batch, so they are
       kept. Packed in the same order, they give the same shards with the same names, and the batch is listed once.
     cost: 'The index is about {{index_bytes}} and grows with every record kept, so it lives on disk, split over several machines by hash. And it finds exact copies only: the same photo at another size gets past.'
-    leaves_open: The data is clean by every rule we have. On day ten Teo opens a few of Harrowgate's photos.
+    leaves_open: The data now passes every rule we have. On day ten Teo opens a few of Harrowgate's photos.
     numbers: [passes, version_bytes, index_bytes]
     term: content-hash-dedup
     pictures: [claim, 'retry:seen', 'retry:whose', map:copies]
@@ -442,7 +442,7 @@ steps:
     title: Let a run read only what its team may
     reason:
       kind: requirement
-      says: 'The service logs from Support hold customers'' words. Maren''s team may read them, and the team starting the next run may not. Both use the same store, the same index of hashes and, one after the other, the same machines.'
+      says: 'The service logs from Support hold customers'' words. The three teams so far may read them. A fourth, next in line for Maren''s machines, may not, and trains on a version without Support. Yet it uses the same store, the same index of hashes and, after her, the same machines.'
     idea: >-
       Check the rights at every place where the logs could cross, not only at the start. Each feed says which teams may read it, and a
       version may be read only by teams that may read all of its feeds. The catalog checks this when a run starts. Then each
@@ -509,7 +509,7 @@ go_deeper:
     covers: 'measure each step''s wait for data on every machine; opening photos takes {{decode_cores}} a machine at this pace; a loader short of cores looks just like a slow store; decode and shrink once at ingest, or give the loader more cores. What the waits of step 4 would have cost without the lead: {{stall_cost}} of accelerator time over the run'
   - id: bad-range
     title: A stretch of a shard that can't be read
-    covers: 'a checksum for each range; a mismatch is fetched once more, since the local copy may be at fault; if the store''s copy is bad too, the skip is written into the run''s record before that window is handed out, so a rerun skips the same samples'
+    covers: 'a checksum for each range; a mismatch is fetched once more, since the local copy may be at fault; if the store''s copy is bad too, the run leaves those samples out, the next ones in the partition''s order take their place, and this is written into the run''s record before that window is handed out, so a restart or a rerun leaves out the same ones; the shard is packed again for later runs'
   - id: near-copies
     title: Copies that aren't quite the same
     covers: 'the same photo at another size, the same page with another date; short signatures such as MinHash for text and a perceptual hash for photos, grouped so only likely pairs are compared; done in bulk when a version is built, since the threshold is a choice that changes'
@@ -519,7 +519,7 @@ go_deeper:
     covers: 'a small model scores how well a caption fits its photo; score a sample of each batch, and compare it with the feed''s own past and with shuffled captions; why a feed wrong from its first batch needs that second comparison; what it still misses'
   - id: remove
     title: Deleting data for good
-    covers: 'a sweep deletes shards that no kept version, run or unlisted batch names, after a waiting time; never a rule by age, which breaks old runs. When the law asks: delete shards and raw files, mark the versions unreadable so a rerun fails loudly, and pack again any later batch that lost a record to the deleted one'
+    covers: 'a sweep deletes shards that no kept version, run or unlisted batch names, after a waiting time; never a rule by age, which breaks old runs. When the law asks: write raw files and shards again without the records, mark old versions unreadable, leave the shards out of a run now reading them, wipe the disks, and keep the hashes marked deleted so no later crawl brings the records back'
   - id: prove
     title: Proving that a rerun read the same samples
     covers: 'both runs log a hash of each step''s sample ids; a small tool works out any step''s samples from the run''s record, without accelerators; lists are checked against their hash, shards against their name; old loader code is kept, since new code may deal differently'

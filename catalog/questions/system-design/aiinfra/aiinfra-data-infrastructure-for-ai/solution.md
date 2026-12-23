@@ -12,6 +12,8 @@ On day ten Teo, Maren's colleague, opens a few of them. Under a red tram he read
 
 ## What we're building {#scope}
 
+Two words first. A **sample** is one thing the model learns from: a photo with its caption, one text, or one log record. A **feed** is one source that sends us batches.
+
 Ask before you design. These answers shape everything after.
 
 | You ask | They say |
@@ -24,9 +26,7 @@ Ask before you design. These answers shape everything after.
 | What does "reproducible" have to mean? | Given a run's record, the same samples can be read again in the same order, months later. A restart may not repeat or skip any. |
 | May every team read everything? | No. Some feeds hold customers' words, and only some teams may read them. |
 
-A **sample** is one thing the model learns from: a photo with its caption, one text, or one log record. A **feed** is one source that sends us batches.
-
-So the system does four things. It takes in raw batches, cleans them and drops exact copies. It names dataset versions that a run can be tied to and repeated from. It feeds every accelerator, in a shuffled order, for the whole run. And it can take a bad feed out, for later runs and for the one that is reading it.
+So the system does four things. It takes in raw batches, cleans them and drops exact copies. It names dataset versions that a run can be repeated from. It feeds every accelerator, in a shuffled order, for the whole run. And it can take a bad feed out, for later runs and for the one that is reading it.
 
 How well? The accelerators wait for data less than {{wait_goal_pct}} of the run, slow store included. A restart, on as many machines or fewer, repeats no sample and skips none. And for any run, we can say which samples it read.
 
@@ -70,13 +70,13 @@ The cost is that training now depends on the network and on a shared store, at e
 
 ## Step 2: Pack samples into large files {#pack}
 
-Say each sample is a file of its own. Then the job asks the store for {{job_samples}}, one read each. The store allows it {{read_limit}}. The bytes fit, and the reads don't.
+Say each sample is a file of its own. Then the job asks the store for {{job_samples}}, one read, or request, for each. The store allows it {{read_limit}}. The bytes fit, and the reads don't.
 
 > Think first: The store can send the bytes but can't answer that many reads. How should samples be laid out?
 
 {{figure: reads@one-each}}
 
-Join them. A packing job writes the cleaned samples into large files, each called a **shard**: one large file that holds thousands of samples. Ours hold {{shard_samples}}, all from one batch and all of one kind. An index at the end of the file says where each sample starts.
+Join the samples. A packing job writes the cleaned samples into large files, each called a **shard**: one large file that holds thousands of samples. Ours hold {{shard_samples}}, all from one batch and all of one kind. An index at the end of the file says where each sample starts.
 
 A shard of photos is about {{shard_bytes}}. The loader doesn't take it in one go. It reads in ranges, a stretch of {{range_bytes}} at a time, which gives it over a hundred photos for one read.
 
@@ -84,7 +84,7 @@ A shard of photos is about {{shard_bytes}}. The loader doesn't take it in one go
 
 The bytes are the same as before. The reads fall to about {{range_reads}}, far below the limit.
 
-Why not one huge file? One bad batch would mean writing it all again, and the work couldn't be dealt out among machines.
+Why not one huge file? One bad batch would mean writing it all again, and it couldn't be dealt out among machines.
 
 The cost comes from reading in long stretches. Each stretch hands over samples with their neighbours, and those came from the same batch.
 
@@ -98,11 +98,11 @@ One of Harrowgate's shards holds {{shard_samples}} photos of the same harbour. R
 
 Shuffle twice. The first shuffle is of whole shards. A **seed**, one number chosen at the start, deals the shards out among the accelerators for the whole run. It also puts each accelerator's shards in a new order on every **pass**, one reading of all the data.
 
-The second shuffle is of samples. Each accelerator keeps {{open_shards}} open at once and draws from all of them. The samples fill a **shuffle window**, a stretch of samples held in memory. The loader shuffles the window and hands it out. When it's used up, the next one is filled.
+The second shuffle is of samples. Each accelerator keeps {{open_shards}} open at once, each read part of the way, and draws from all of them. The samples fill a **shuffle window**, a stretch of samples held in memory. The loader shuffles the window and hands it out. When it's used up, the next one is filled.
 
 {{figure: mix}}
 
-One window lasts {{window_steps}}. Across the job, a step can now draw on {{step_shards}}, and every read from the store is still a long one.
+One window lasts {{window_steps}}. Across the job, a step can now draw on {{step_shards}}, and every read is still long.
 
 | Option | Verdict |
 |---|---|
@@ -113,7 +113,7 @@ One window lasts {{window_steps}}. Across the job, a step can now draw on {{step
 
 The cost is a mix that isn't perfect. Two samples of one shard still meet more often than by pure chance. And each accelerator sees the same shards on every pass, in another order and other company.
 
-Notice one thing for later. The seed fixes the whole order before anything is read. Any loader can work it out alone, from the seed and the list of shards.
+The seed fixes the whole order before anything is read. Any loader can work it out alone, from the seed and the list of shards.
 
 ## Step 4: Read an hour ahead onto local disk {#ahead}
 
@@ -125,7 +125,7 @@ A slow half hour costs {{stall_min}} of training. Over the run that is {{stall_p
 
 {{figure: slowdown@memory}}
 
-Fetch far ahead. The order is known in advance, so the loader knows which shards it needs next. It reads an hour ahead of training and keeps those bytes on the machine's own disk. This is **prefetching**, fetching data before it is needed.
+Fetch far ahead. The order is known in advance, so the loader knows which shards it needs next. It reads an hour ahead of training and keeps those bytes on the machine's own disk. This is **prefetching**, fetching data before it is needed. We'll call that hour the lead.
 
 {{figure: slowdown}}
 
@@ -141,7 +141,7 @@ Why an hour? It takes {{lead_bytes}}, about {{lead_pct}} of the disk. It lasts {
 
 The cost is the start of a run, which has no lead yet. A slowdown in the first hour can still stall it. The order also has to be fixed in advance, so nothing may pick the next file on the spot.
 
-A lead rides out a store that is slow for a while. It does nothing about a store that is asked for too much all day.
+A lead rides out a slow half hour. It does nothing about a store that is asked for too much all day.
 
 ## Step 5: Keep a fixed part of the data on disk {#pin}
 
@@ -155,7 +155,7 @@ A **cache** is a copy kept close by. The usual rule for a full cache is to drop 
 
 {{figure: five-shards@oldest}}
 
-The first pass reads A to E in order, which leaves C, D and E on disk. The next pass has a new order. B isn't there, and fetching it pushes C out. By the time C's turn comes, it's gone. Only E is found.
+The first pass reads A to E in order, which leaves C, D and E on disk. The next pass has a new order: B, E, A, C, D. B isn't there, and fetching it pushes C out. By the time C's turn comes, it's gone. Only E is found.
 
 Now choose A, B and C once and never drop them. Three of the five are found on every pass, whatever the order.
 
@@ -177,15 +177,17 @@ Every machine now holds its own shards, its own order, and its own place in that
 
 ## Step 6: Work out the place from the step number {#resume}
 
-At step 400,100, on day four, one of Maren's machines dies. The model goes back to its last save, step 400,000. Until tomorrow the cluster has only {{half_machines}} to give her, half of what she had. Which sample comes next, and who reads it?
+At training step 400,100, on day four, one of Maren's machines dies. The model goes back to its last save, step 400,000.
+
+There's no spare until tomorrow, and a step's samples don't split evenly over the ones that are left. So she goes on with {{half_machines}}, half of what she had. Which sample comes next, and who reads it?
 
 > Think first: The run comes back on half as many machines. How does each loader know its next sample?
 
-Saving every loader's window with the model would work on the same machines. But the windows of {{machines}} don't say what half as many should read next. Starting the pass again would repeat samples, and nobody could say which.
+Saving every loader's window would work on the same machines. But the windows of {{machines}} don't say what half as many should read next. Starting the pass again would repeat samples.
 
 The trouble is that we dealt shards to accelerators, and accelerators come and go. So deal them to something that doesn't. We cut the work into {{partitions}}, fixed for the whole run. A **partition** is a fixed share of the shards, with an order, open shards and a window of its own.
 
-An accelerator serves {{parts_per_acc}}, with the same {{open_shards}} open among them. It serves twice as many when there are half as many accelerators.
+Each partition keeps three shards open: one of photos, one of text, one of logs. An accelerator serves {{parts_per_acc}}, so it still has {{open_shards}} open. With half as many accelerators, each serves twice the partitions and has twice the shards open.
 
 {{figure: restart}}
 
@@ -197,7 +199,11 @@ The model is saved every {{save_steps}}, always where a window starts. A window 
 
 Each step holds exactly the samples it would have held on {{machines}}. The hundred steps after the save are read a second time, but the model that learned from them is gone. So for the model, nothing repeats.
 
-The number of accelerators has to divide {{partitions}} evenly, which is one cost. A partition that moves to another machine leaves its pinned shards behind, so they come from the store again. And with half the machines, each step takes about twice as long.
+The number of accelerators has to divide {{partitions}} evenly. With half the machines, each step takes about twice as long.
+
+A partition that moves to another machine leaves its pinned shards and its lead behind. Both come from the store again, so a slowdown just after a restart can stall the run.
+
+The mix is coarser too: an accelerator's photos in one step come from one shard for each partition it serves.
 
 The place is worked out from a seed, a step and a list of shards. So far, that list is whatever lies in a folder.
 
@@ -227,7 +233,7 @@ So the record holds the seed, the loader's code version, the number of partition
 |---|---|
 | A folder with a date in its name | Breaks: nothing stops a later job from adding to it |
 | A full copy for each version | Works at a cost: truly fixed, for another {{version_bytes}} every week |
-| A table that keeps snapshots | Works at a cost: its snapshots are lists of files too, but we'd still have to add the shards' order and counts |
+| A table that keeps snapshots | Works at a cost: its snapshots are lists of files too, but we'd still have to add the shards' order and counts, which every place is worked out from |
 | A list of shards, named by its hash | Our pick |
 
 The cost is that changes come in whole shards. And a shard can't be deleted while any version or run we keep still names it.
@@ -256,7 +262,7 @@ Batch 731 has 1,000,000 photos. Usually about 1 in 1,000 of Harrowgate's don't o
 
 Dropping those and packing the rest would be a mistake. When one in five fails, something happened to the batch, and the photos that still open can't be trusted either. So it's held. The feed sends it again, and the second copy passes with 900 dropped.
 
-Is checking every photo too slow? Opening one takes a processor core {{decode_ms}}. Taking in the first {{raw_bytes}} within {{load_days}} keeps about {{ingest_cores}} busy, a handful of machines. More machines make it faster.
+Is checking every photo too slow? Opening one takes a processor core {{decode_ms}}. Taking in the first {{raw_bytes}} within {{load_days}} keeps about {{ingest_cores}} busy, a handful of machines with 64 cores each.
 
 The cost is that work, and a person's time. A real change in a feed is held too, until someone looks.
 
@@ -268,7 +274,7 @@ A popular photo comes back in every web crawl, with the same caption. A run read
 
 > Think first: The same photo and caption arrive in two crawls. How is one copy kept, and what if the worker dies halfway?
 
-Give each cleaned record a hash of all of it, photo and caption together. Hashing the photo alone would let the first caption to arrive win, even a wrong one. Then keep an index of every hash we have packed.
+Give each cleaned record a hash of all of it, photo and caption together. Hashing the photo alone would let the first caption to arrive win, even a wrong one. Then keep an index of every hash we have packed. For now, one index serves every feed.
 
 A batch first drops the repeats inside itself, keeping the first in its own order. Then it claims each hash that is left. In one step, the index either writes "this hash belongs to batch 88", or answers with the batch that already has it. The record is packed only if the answer is its own batch.
 
@@ -292,7 +298,7 @@ An index that only says "seen" would call all of them copies, and they'd be lost
 
 The cost is an index of about {{index_bytes}}, and it grows with every record kept. So it lives on disk, split over several machines by hash. And it finds exact copies only. The same photo at another size gets past.
 
-The data is now clean by every rule we have. On day ten, Teo opens a few of Harrowgate's photos.
+The data now passes every rule we have. On day ten, Teo opens a few of Harrowgate's photos.
 
 ## Step 10: Leave a bad feed out from an agreed step {#exclude}
 
@@ -318,7 +324,7 @@ So the run keeps its version and its seed, and leaves those shards out from one 
 
 {{figure: pulled}}
 
-Why the save after? The windows that start at this save are filled already. Nobody has filled the next save's, so every machine can still change at the same step.
+Why the save after? The windows that start at this save are filled already, Harrowgate's photos among them. No machine has filled a window for the next save yet. So that is the first step where all of them can still change together.
 
 If a machine dies later and the run goes back to a save, the loaders find the line and leave out the same shards from the same step. If the catalog doesn't answer at a save, nothing changes until the next one. So the place still follows from the seed, the step, the version, and this one line.
 
@@ -331,13 +337,13 @@ If a machine dies later and the run goes back to a save, the loaders find the li
 
 Maren's run reads {{bad_now}} more of the wrong samples before the agreed step. That can reach {{bad_more}} when a report comes just after a save.
 
-What the model has already learned stays, and that is the real cost. When Harrowgate sends the right captions, they are new shards in a later version. This run ends without them. Whether to keep the model at all is Maren's call, and now she can see exactly what it read.
+What the model has already learned stays, and that is the real cost. When Harrowgate sends the right captions, they go into a later version. Whether to keep this model at all is Maren's call, and now she can see what it read.
 
 We can say what any run read. We can't yet say that it was allowed to.
 
 ## Step 11: Let a run read only what its team may {#permission}
 
-The service logs from Support hold customers' words. Maren's team may read them. The team starting the next run may not. Both use the same store, the same index of hashes and, one after the other, the same machines.
+The service logs from Support hold customers' words. The three teams we've met may read them. A fourth team, next in line for Maren's machines, may not, so it will train on a version without Support. Yet it uses the same store, the same index of hashes and, after her, the same machines.
 
 > Think first: Some feeds hold customers' words. Where could another team get at them, and how would you show that it can't?
 
@@ -355,8 +361,6 @@ That isn't enough on its own. The shards still lie in a shared store, where a wr
 
 Then show that it holds. Every day, an audit compares what the store handed out with what each run was allowed. A test run with no permission also tries every private feed, and each try has to be refused.
 
-The audit finds a crossing within a day. It's the checks that prevent one.
-
 | Option | Verdict |
 |---|---|
 | One key that opens the whole store | Breaks: any loader could read any feed, and nobody could show that it didn't |
@@ -365,11 +369,7 @@ The audit finds a crossing within a day. It's the checks that prevent one.
 
 This has costs too. A text that is in two private feeds is kept twice. One private feed makes a whole version private. And tokens are renewed hours before they end, so that a catalog that is down for an hour doesn't stop a run.
 
-This is the final design.
-
 ## The final design {#final}
-
-Here's the whole system.
 
 {{figure: map}}
 
@@ -381,11 +381,11 @@ And Maren's run, which reads what those batches became.
 
 {{figure: flow-step}}
 
-The two halves meet in the list of a version. Batches can arrive, fail or be held at any hour, and no run's list changes.
+The two halves meet in a version's list. Batches can arrive or fail at any hour, and no run's list changes.
 
 ## In the interview {#interview}
 
-Start from the accelerators, not from ingest. The bytes a second they take decide what a file and an order must be. Everything about versions and bad feeds then has something firm to stand on. Here's one way to use 45 minutes.
+Start from the accelerators, not from ingest. How many bytes a second they take decides how the files are laid out, and in what order they are read. Versions and bad feeds build on both. One way to use 45 minutes:
 
 | Minutes | What to cover |
 |---|---|
@@ -395,17 +395,13 @@ Start from the accelerators, not from ingest. The bytes a second they take decid
 | 12 | Steps 7 to 9: versions, broken batches, copies |
 | 8 | Steps 10 and 11: a feed found wrong, and who may read what |
 
-Work out the pace early, on the board. Most of the first half follows from it.
-
-Expect pushes on near copies, on a loader that is slow when the store is fine, and on deleting data for good. You may also be asked to prove that a rerun read the same samples, or to serve a job four times the size. Go deeper answers each.
+Expect pushes on near copies, on a loader that is slow when the store is fine, and on deleting data for good. Others ask for proof that a rerun read the same samples, or for a job four times the size. Go deeper answers each.
 
 What each level should show:
 
 {{levels}}
 
 ## Recap {#recap}
-
-We started with one loader reading from a store, and let each pressure change the design.
 
 1. Data bigger than any disk: stream it while training runs.
 2. More reads than the store answers: pack samples into large shards.
@@ -425,77 +421,79 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These are the pushes that come after the core.
-
 ### Keeping the mix of kinds steady {#mix}
 
-A photo costs an accelerator more work than a short text. If one accelerator draws mostly photos in a step, everyone waits for it. So chance shouldn't decide the mix.
+A photo costs an accelerator more work than a short text. If one accelerator draws mostly photos in a step, everyone waits for it.
 
-Each partition keeps one shard of each kind open, and draws a fixed count from each for every window. A window of {{part_window}} holds 614 photos, 307 texts and 103 logs. The loader then spreads each kind evenly over the window's steps, and shuffles within that.
+So each partition draws a fixed count from its open shard of each kind, for every window. A window of {{part_window}} holds 614 photos, 307 texts and 103 logs. The loader then spreads each kind evenly over the window's steps, and shuffles within that.
 
 {{figure: kinds}}
 
 Fixed counts also keep step 6 simple, since the place in each shard is a multiplication.
 
-What if short video joins as a fourth kind? One clip may weigh as much as a hundred photos. Then its bytes break the pace, not its count. Work the average sample out again first. Then cap video's share, or cut clips into short pieces on the way in.
+What if short video joins as a fourth kind? One clip may weigh as much as a hundred photos, so its bytes break the pace. Cap its share, or cut clips into short pieces on the way in.
 
 ### When the store is fine and accelerators still wait {#decode}
 
 Measure, on every machine, how long each step waits for data.
 
-When it is, the store isn't always to blame. A photo is stored compressed, and opening it takes a core {{decode_ms}}. At this job's pace, one machine needs {{decode_cores}} for that alone. A loader short of cores looks just like a slow store, with one difference: its disk lead is full.
+When that wait is long, the store isn't always to blame. A photo is stored compressed, and opening it takes a core {{decode_ms}}. At this job's pace, one machine needs {{decode_cores}} for that alone. A loader short of cores looks just like a slow store, but its lead is full.
 
-There are two fixes. Give the loader more cores, or shrink photos once at ingest to the size the model uses, so opening them costs less on every pass.
+Give the loader more cores, or shrink photos once at ingest to the size the model uses.
 
-Is this worth anyone's time? The waits of step 4, left alone, would have cost {{stall_cost}} of accelerator time over the run.
+Step 4's waits, left alone, would have cost {{stall_cost}} of accelerator time over the run.
 
 ### A stretch of a shard that can't be read {#bad-range}
 
-Disks and networks flip bits now and then. So the index of each shard also holds a checksum for each block of samples, and the loader checks every block it reads.
+Disks and networks flip bits now and then. So a shard's index also holds a checksum for each block of samples, and the loader checks every block.
 
-On a mismatch, it fetches the block once more from the store, since the copy on local disk may be the bad one. If the store's copy is bad too, those samples are skipped. The skip is written into the run's record before the window is handed out. A rerun then skips the same ones.
+On a mismatch, it fetches the block once more from the store, since the copy on local disk may be the bad one. If the store's copy is bad too, the run leaves those samples out from then on. The next samples of that kind in the partition's order take their place, so every step still gets its full number.
 
-A few skips are normal. More than a few in one shard stop that shard's use, and it's packed again from the raw batch. The new shard has the same bytes, so it has the same name.
+The loss is written into the run's record before the window is handed out. A restart or a rerun counts it when it works out a place, so it leaves out the same samples and no others.
+
+The damaged shard is packed again from its raw batch. The new one has the same bytes, so it has the same name, and later runs read it whole. This run keeps to its record.
 
 ### Copies that aren't quite the same {#near-copies}
 
 The same photo comes at another size. The same page comes with another date. Some bytes differ, so the hashes differ, and step 9 keeps both.
 
-**Near-duplicate detection** finds records that are almost the same, by short signatures. For text, a common one is MinHash. It boils a page's short phrases down to a list of numbers, and two pages with mostly the same phrases agree in most places of the list. For photos there are hashes of how the picture looks, not of its bytes.
+**Near-duplicate detection** finds records that are almost the same, by short signatures. For text, a common one is MinHash. It turns a page's short phrases into a list of numbers, and two pages with mostly the same phrases agree in most places. For photos there are hashes of how the picture looks, not of its bytes.
 
 {{figure: signatures}}
 
-Comparing every pair of {{version_samples}} is out of the question. So records are grouped by pieces of their signature, and only those sharing a piece are compared.
+Nobody can compare every pair of {{version_samples}}. So records are grouped by pieces of their signature, and only those sharing a piece are compared.
 
-This runs in bulk when a version is built, not batch by batch. How alike is too alike is a choice, and it changes. Kept out of ingest, a new threshold means a new list and some newly packed shards, never a second look at the raw data.
+This runs in bulk when a version is built, since how alike is too alike is a choice that changes.
 
 ### Catching wrong captions before day ten {#catch-wrong}
 
-Could we have found Harrowgate's captions sooner? Every rule in step 8 looks at form. None looks at meaning.
+Every rule in step 8 looks at form. None looks at meaning.
 
 A small model can score how well a caption fits its photo. Take a few thousand pairs from each batch and look at the average score. Then compare it with two things. One is the feed's own past, which catches a feed that goes wrong one day.
 
-The other is the same photos with their captions shuffled on purpose. A feed that was wrong from its first batch has no good past to compare with. But its real captions score no better than shuffled ones, and that gives it away. Harrowgate would have been held on its first day.
+The other is the same photos with their captions shuffled on purpose. A feed that was wrong from its first batch has no good past to compare with. But its real captions score no better than shuffled ones, and that gives it away.
 
-It still misses a caption that is wrong in a way that fits, such as the wrong town's name under a harbour.
+Harrowgate would likely have been held on its first day. It's a score, not a proof: when a batch's captions are all alike, shuffled ones fit nearly as well. It also misses a caption that is wrong but fits, such as the wrong town's name under a harbour.
 
 ### Deleting data for good {#remove}
 
-Old shards pile up. A sweep deletes those that no kept version, no run and no waiting batch names, after some days of grace. Never delete by age alone, since an old run may still need an old shard.
+Old shards pile up. A sweep deletes those that no kept version, no run and no waiting batch names, after some days of grace. Never delete by age.
 
-Sometimes the law asks us to delete a person's data, whatever still names it. Then the shards that hold it go, and so do the raw files. The rest of each shard is packed again under a new name. Versions that named the old shards are marked unreadable, so a rerun fails at once with a reason, not halfway with different data.
+Sometimes the law asks us to delete a person's data, whatever still names it. Then the raw files are written again without that person's records, and the shards that held them are packed again under new names. Versions that named the old shards are marked unreadable, so a rerun fails at once with a reason, not halfway with different data.
 
-One trap is left. A later batch may have lost its own copy of a record, because the deleted batch had claimed the hash. Free those hashes, then pack such batches again from their raw files.
+A run may be reading those shards now. It leaves them out from an agreed step, as in step 10. Once the model is saved at that step, the old shards are deleted, and so are the copies on the machines' disks.
+
+The hashes stay in the index, marked deleted. If we freed them, the next web crawl could bring the same photo back, and we'd pack it. The mark stops exact copies only, so a resized photo needs the search for near copies.
 
 ### Proving that a rerun read the same samples {#prove}
 
 Reproducible is a claim, so test it. Every run logs a hash of each step's sample ids. A rerun that logs the same hashes read the same samples in the same order.
 
-You don't need accelerators for this. A small tool takes a run's record and a step number, and works out that step's samples just as a loader would. It can check a run that ended months ago.
+You don't need accelerators for this. A small tool takes a run's record and a step number, and works out that step's samples just as a loader would.
 
-The pieces are checked too. A list must match its hash, and a shard its name. And the old loader's code is kept, because new code may deal differently from the same seed.
+A list must also match its hash, and a shard its name. And the old loader's code is kept, because new code may deal differently from the same seed.
 
-The same samples don't promise the same model to the last digit. Accelerators add numbers in different orders, and small differences grow. We promise the data, and say so.
+The same samples don't promise the same model to the last digit. Accelerators add numbers in different orders, and small differences grow.
 
 ### A job four times the size, or no store for hours {#bigger}
 
