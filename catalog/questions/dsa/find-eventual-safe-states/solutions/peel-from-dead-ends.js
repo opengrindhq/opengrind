@@ -10,7 +10,7 @@ function eventualSafeNodes(graph) {
     const pending = new Array(n).fill(0);
     for (let u = 0; u < n; u++) {
         pending[u] = graph[u].length;
-        for (const v of graph[u]) incoming[v].push(u);
+        for (const target of graph[u]) incoming[target].push(u);
     }
     const ready = [];
     for (let u = 0; u < n; u++) {

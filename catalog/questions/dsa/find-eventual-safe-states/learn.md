@@ -1,28 +1,34 @@
 ## Pattern
 
-A property that depends on what comes next, worked out from the end of the chain back to the start.
+Topological sort on the reversed graph: settle the nodes that wait on nothing, and let each one free the nodes that wait on it.
 
 ## Key insight
 
-A node is safe exactly when all of its arrows lead to safe nodes. Start with the dead ends, which are safe, and let safety spread backwards along the arrows. A loop never settles, so nodes in it stay unsafe.
+A node is safe exactly when all of its arrows lead to safe nodes. So start from the dead ends and work back, counting down the arrows each node still waits on. Nodes in a loop, or leading into one, never reach zero.
 
 ## Questions that lead there
 
-1. Which nodes can you be sure of without looking at anything else?
-2. When can you be sure of a node that points somewhere else?
-3. Once a node is known to be safe, which nodes need to hear about it?
-4. How do you know when a node has heard from all of its targets?
-5. What happens to a loop in this process, and why?
-6. Does a node that points at itself ever settle?
+1. Show `question`. Which node can you be sure of without following a single arrow?
+2. When can a route go on for ever, if there are only seven nodes?
+3. How would you test one node with no cleverness at all? Show `search`, then step through it.
+4. Node 3 is not in the loop. Why is it not safe?
+5. How many times was node 6 visited? What did the later searches learn that was new?
+6. If you already know that 6 is safe, what can you say about 5? And about 4?
+7. So when exactly can you be sure of a node that has arrows out?
+8. When a node turns out to be safe, which nodes need to hear about it? What does each of them have to remember?
+9. Show `settle`, then step through it. Why does 4 not join the queue when 6 is settled?
+10. The queue is empty and four nodes are left. What is each of them waiting on?
 
 ## Traps
 
-- **Looking one step ahead.** Ask what happens to a chain longer than one arrow. Let them run `one-hop-trap`.
-- **Seeing a node twice.** Ask whether two routes that meet at one node make a loop. Let them run `diamond-trap`.
-- **Self-loops.** Ask what a node that points at itself can ever settle to. Let them run `self-loop-then-sink`.
+- **Looking one arrow ahead.** Ask what happens on a chain of three arrows. Let them run `one-hop-trap`.
+- **Taking a second visit for a loop.** Ask whether two routes that meet at one node go round. Let them run `diamond-trap`.
+- **A node that points at itself.** Ask what its count can ever drop to. Let them run `self-loop-then-sink`.
+- **Only the loop's own nodes are unsafe.** Ask about a node that leads into a loop. Let them run `tail-into-loop`.
+- **Returning nodes in the order they settled.** Ask what order the answer needs. Let them run `example-4`.
 
 ## Prerequisites
 
-- Adjacency lists, and building the same graph with the arrows reversed.
-- A queue, and counting down a value until it reaches zero.
-- Depth-first search, for seeing loops.
+- A graph kept as a list of arrows for each node, and building the list of nodes that point at each one.
+- A queue: the first in is the first out.
+- Depth-first search: follow one route to its end, then back up.

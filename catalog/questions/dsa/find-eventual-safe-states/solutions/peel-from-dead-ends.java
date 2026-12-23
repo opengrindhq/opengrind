@@ -8,7 +8,7 @@ class Solution {
         int[] pending = new int[n];
         for (int u = 0; u < n; u++) {
             pending[u] = graph[u].length;
-            for (int v : graph[u]) incoming.get(v).add(u);
+            for (int target : graph[u]) incoming.get(target).add(u);
         }
         ArrayDeque<Integer> ready = new ArrayDeque<>();
         for (int u = 0; u < n; u++) {
