@@ -10,7 +10,7 @@ The hard part is that these records are not all alike. We must decide which of t
 
 ### Step 1: let the posts decide the rows
 
-Every comment carries the id of its post in `parent_id`. So the first idea is to group the comments by `parent_id` and count each group.
+A comment on a post carries that post's id in `parent_id`. So the first idea is to group the comments by `parent_id` and count each group.
 
 <figure data-figure="by-parent"></figure>
 
