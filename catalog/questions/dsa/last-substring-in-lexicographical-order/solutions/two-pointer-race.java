@@ -4,15 +4,17 @@ class Solution {
         // i is the best start so far, j is the challenger, and k is how many letters from them have matched.
         int i = 0, j = 1, k = 0;
         while (j + k < n) {
-            char a = s.charAt(i + k), b = s.charAt(j + k);
-            if (a == b) {
+            int p = i + k, q = j + k;
+            if (s.charAt(p) == s.charAt(q)) {
                 k++;
                 continue;
             }
-            if (a < b) {
-                i = Math.max(i + k + 1, j);
+            if (s.charAt(p) < s.charAt(q)) {
+                // Starts i to p are beaten. Land past them, and never on a start before j: those are out already.
+                i = Math.max(p + 1, j);
             } else {
-                j = j + k + 1;
+                // Starts j to q are beaten.
+                j = q + 1;
             }
             if (i == j) j++;
             k = 0;

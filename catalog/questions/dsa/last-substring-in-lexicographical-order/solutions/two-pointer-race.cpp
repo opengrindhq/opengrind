@@ -9,15 +9,17 @@ public:
         // i is the best start so far, j is the challenger, and k is how many letters from them have matched.
         int i = 0, j = 1, k = 0;
         while (j + k < n) {
-            char a = s[i + k], b = s[j + k];
-            if (a == b) {
+            int p = i + k, q = j + k;
+            if (s[p] == s[q]) {
                 k++;
                 continue;
             }
-            if (a < b) {
-                i = max(i + k + 1, j);
+            if (s[p] < s[q]) {
+                // Starts i to p are beaten. Land past them, and never on a start before j: those are out already.
+                i = max(p + 1, j);
             } else {
-                j = j + k + 1;
+                // Starts j to q are beaten.
+                j = q + 1;
             }
             if (i == j) j++;
             k = 0;
