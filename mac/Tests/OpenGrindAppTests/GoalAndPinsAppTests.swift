@@ -273,6 +273,22 @@ struct GoalAndPinsAppTests {
         }
     }
 
+    @Test("A tick on Add to list puts the question in that list at once, and takes it out again")
+    func addToListTicks() async throws {
+        let (app, temp) = try await app()
+        _ = temp
+        let one = app.createList(named: "One"), two = app.createList(named: "Two")
+        func holds(_ list: String) -> Bool { app.progress.myLists.first { $0.id == list }?.allItems.contains { $0.id == "two-sum" } ?? false }
+        app.setInMyList(one, question: "two-sum", true)
+        #expect(holds(one) && !holds(two))
+        app.setInMyList(one, question: "two-sum", true)
+        #expect(app.progress.myLists.first { $0.id == one }?.allItems.count == 1, "never twice")
+        #expect(AddToListRow.of(app.progress.myLists, question: "two-sum") == [.init(id: two, name: "Two", has: false), .init(id: one, name: "One", has: true)],
+                "newest first, as on Lists")
+        app.setInMyList(one, question: "two-sum", false)
+        #expect(!holds(one))
+    }
+
     @Test("New list offers every list and track the picker has, each once", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func newListOffersEverything() async throws {
         let (app, temp) = try await app()

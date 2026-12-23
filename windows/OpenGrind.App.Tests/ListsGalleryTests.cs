@@ -116,6 +116,7 @@ public class CombineListsSheetTests
     {
         Assert.Equal(("", "Nothing picked. It starts empty."), CombineListsSheet.TallyWords(0, 0, 0, adding: false));
         Assert.Equal(("95 questions.", "None appear twice."), CombineListsSheet.TallyWords(95, 0, 2, adding: false));
+        Assert.Equal(("75 questions.", ""), CombineListsSheet.TallyWords(75, 0, 1, adding: false));
         Assert.Equal(("80 questions.", "3 appear twice and are kept once."), CombineListsSheet.TallyWords(80, 3, 2, adding: false));
         Assert.Equal(("80 questions.", "1 appears twice and is kept once."), CombineListsSheet.TallyWords(80, 1, 2, adding: false));
         // One question in three lists is two repeats, and there three times.

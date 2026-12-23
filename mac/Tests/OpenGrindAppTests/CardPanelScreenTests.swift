@@ -474,7 +474,7 @@ struct CardPanelScreenTests {
             NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: offered, height: 60)).width
         }
         let flag = width(QuestionFlagButton(app: app, subject: subject).fixedSize(), offered: 2000)
-        let add = width(AddToListMenu(app: app, id: last).fixedSize(), offered: 2000)
+        let add = width(AddToListMenu(app: app, id: last, compact: true).fixedSize(), offered: 2000)
         let row = CardPanelTopRow(app: app, id: last, subject: subject)
         #expect(flag > 40 && add > 40)
         #expect(width(row, offered: 40) >= flag + add, "Flag and Add to list don't give way, however little room there is")

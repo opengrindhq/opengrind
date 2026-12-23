@@ -173,8 +173,8 @@ extension AppModel {
         }
     }
 
-    /// One question into a list of yours, on the rules Add more lists follows, so either way of adding gives the list the same shape
-    ///.
+    /// One question into a list of yours, on the rules Bring in another list follows, so either way of adding gives the list the same
+    /// shape.
     func addToMyList(_ listID: String, question: String) {
         guard let index = progress.myLists.firstIndex(where: { $0.id == listID }) else { return }
         guard !progress.myLists[index].allItems.contains(where: { $0.id == question }) else { return }

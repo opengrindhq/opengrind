@@ -11,7 +11,7 @@ struct MakeGoalCard: View {
 
     var body: some View {
         GoalCard(title: "Make \(app.shortName(of: list)) your goal?", line: app.makeGoalWords(list)) {
-            OptionalDateField(date: $date)
+            OptionalDateField(date: $date, onPage: true)
         } buttons: {
             Button("Cancel", action: close).buttonStyle(.opengrind(.ghost, .page))
             Button("Make it my goal") {
@@ -34,7 +34,7 @@ struct YourGoalCard: View {
     var body: some View {
         GoalCard(title: "\(app.goalName(goal)) is your goal", line: "To change it, open another list and make that your goal.") {
             // Written only when the person sets or removes it: showing the card saves nothing.
-            OptionalDateField(date: Binding(get: { app.progress.goal?.date }, set: { app.setGoalDate($0) }))
+            OptionalDateField(date: Binding(get: { app.progress.goal?.date }, set: { app.setGoalDate($0) }), onPage: true)
                 .disabled(app.progressIsReadOnly)
         } buttons: {
             Button("Clear goal") {

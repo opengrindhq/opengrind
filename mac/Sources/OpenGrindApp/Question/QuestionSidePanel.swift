@@ -1,3 +1,4 @@
+import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
@@ -186,9 +187,7 @@ struct QuestionListsSection: View {
         let short = QuestionListOrder.shortList(lists)
         let shown = showsAllLists ? lists : short
         VStack(alignment: .leading, spacing: 8) {
-            RailHeading(title: "In lists") {
-                AddToListMenu(app: app, id: entry.id)
-            }
+            SectionLabel("In lists")
             if lists.isEmpty {
                 Text("Not in a list yet.")
                     .font(.ui(12.5))
@@ -218,35 +217,120 @@ struct QuestionListsSection: View {
                     .padding(.top, 5)
                 }
             }
+            AddToListMenu(app: app, id: entry.id).padding(.top, 6)
         }
     }
 }
 
-/// "Add to list ⌄": puts a question on one of your lists, or on a new one.
+/// "Add to list ⌄": a card of your lists, ticked where the question is. A tick puts it in or takes it out at once and the card stays, so a
+/// question goes on several lists in one visit.
 struct AddToListMenu: View {
     @Bindable var app: AppModel
     let id: String
+    /// The quiet face, for a row of small controls.
+    var compact = false
+    /// Says when the card comes and goes, for a page with keys of its own.
+    var opened: (Bool) -> Void = { _ in }
+    @State private var isOpen = false
 
     var body: some View {
-        var items = app.progress.myLists.map { list in
-            let has = list.allItems.contains { $0.id == id }
-            return DropdownItem(id: list.id, title: list.name, detail: has ? "Added" : nil, isEnabled: !has)
-        }
-        items.append(DropdownItem(id: "new", kind: .action, title: "New list…", systemImage: "plus", group: "new"))
-        return Dropdown(
-            title: "Add to list", items: items, selection: nil, listWidth: 200, filterable: false, chrome: false,
-            onChoose: { choice in
-                if choice == "new" {
-                    app.listSheet = .newList(adding: id)
-                } else {
-                    app.addToMyList(choice, question: id)
+        face
+            // A list can't be saved while progress is read-only.
+            .disabled(app.progressIsReadOnly)
+            .cardPopover(isPresented: $isOpen, edge: compact ? .trailing : .leading) { AddToListCard(app: app, id: id) { isOpen = false } }
+            .onChange(of: isOpen) { opened(isOpen) }
+            .onDisappear { if isOpen { opened(false) } }
+    }
+
+    @ViewBuilder private var face: some View {
+        if compact {
+            Button { isOpen.toggle() } label: { MenuFace(text: "Add to list") }.buttonStyle(.plain)
+        } else {
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 7) {
+                    Text("Add to list")
+                    Image(systemName: "chevron.down").font(.ui(9, .bold)).foregroundStyle(Palette.accentText)
                 }
             }
-        ) {
-            MenuFace(text: "Add to list")
+            .buttonStyle(.opengrind(isOpen ? .open : .secondary, .regular))
         }
-        // A list can't be saved while progress is read-only.
-        .disabled(app.progressIsReadOnly)
+    }
+}
+
+/// One of your lists in Add to list, and whether it has the question.
+struct AddToListRow: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var has: Bool
+
+    /// Your lists newest first, as the Lists page has them.
+    static func of(_ mine: [CatalogLists.List], question: String) -> [AddToListRow] {
+        mine.reversed().map { list in AddToListRow(id: list.id, name: list.name, has: list.allItems.contains { $0.id == question }) }
+    }
+}
+
+struct AddToListCard: View {
+    @Bindable var app: AppModel
+    let id: String
+    let close: () -> Void
+    private static let rowHeight: CGFloat = 34
+    /// Eight lists and half of the next, which says there are more.
+    private static let longest = rowHeight * 8.5
+
+    var body: some View {
+        let rows = AddToListRow.of(app.progress.myLists, question: id)
+        VStack(alignment: .leading, spacing: 0) {
+            if !rows.isEmpty {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            CheckLine(title: row.name, isOn: row.has) { app.setInMyList(row.id, question: id, !row.has) }.help(row.name)
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(CGFloat(rows.count) * Self.rowHeight, Self.longest))
+                CardMenuRule()
+            }
+            NewListLine {
+                close()
+                app.listSheet = .newList(adding: id)
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .frame(width: 232)
+    }
+
+    private struct NewListLine: View {
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus").font(.ui(11.5, .bold)).frame(width: 17)
+                    Text("New list…").font(.ui(13.5, .medium))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 8)
+                .frame(height: AddToListCard.rowHeight)
+                .background(hovering ? Palette.fill : .clear, in: shape)
+                .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+        }
+    }
+}
+
+extension AppModel {
+    /// A tick on Add to list: the question goes into the list or comes out of it.
+    func setInMyList(_ list: String, question: String, _ isIn: Bool) {
+        guard !progressIsReadOnly else { return }
+        if isIn { addToMyList(list, question: question) } else { removeFromMyList(list, question: question) }
     }
 }
 
