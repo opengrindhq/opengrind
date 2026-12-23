@@ -1,19 +1,17 @@
 class Solution {
+    // A node with entering true on the way in, and false on the way out.
+    private record Step(TreeNode node, boolean entering) {}
+
     public List<List<Integer>> pathSum(TreeNode root, int targetSum) {
         List<List<Integer>> answers = new ArrayList<>();
         List<Integer> path = new ArrayList<>();
         int total = 0;
-        // Each step is a node with a flag: true on the way in, false on the way out.
-        Deque<TreeNode> nodes = new ArrayDeque<>();
-        Deque<Boolean> entering = new ArrayDeque<>();
-        if (root != null) {
-            nodes.push(root);
-            entering.push(true);
-        }
-        while (!nodes.isEmpty()) {
-            TreeNode node = nodes.pop();
-            boolean enter = entering.pop();
-            if (!enter) {
+        Deque<Step> pending = new ArrayDeque<>();
+        if (root != null) pending.push(new Step(root, true));
+        while (!pending.isEmpty()) {
+            Step step = pending.pop();
+            TreeNode node = step.node();
+            if (!step.entering()) {
                 total -= node.val;
                 path.remove(path.size() - 1);
                 continue;
@@ -23,16 +21,9 @@ class Solution {
             if (node.left == null && node.right == null && total == targetSum) {
                 answers.add(new ArrayList<>(path));
             }
-            nodes.push(node);
-            entering.push(false);
-            if (node.right != null) {
-                nodes.push(node.right);
-                entering.push(true);
-            }
-            if (node.left != null) {
-                nodes.push(node.left);
-                entering.push(true);
-            }
+            pending.push(new Step(node, false));
+            if (node.right != null) pending.push(new Step(node.right, true));
+            if (node.left != null) pending.push(new Step(node.left, true));
         }
         return answers;
     }

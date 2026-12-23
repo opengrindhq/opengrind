@@ -13,13 +13,14 @@ def path_sum(root, target_sum):
     answers = []
     for leaf in leaves:
         path = find_path(root, leaf)
-        if sum(path) == target_sum:
+        total = sum(path)
+        if total == target_sum:
             answers.append(path)
     return answers
 
 
 def find_path(root, target):
-    # Search the whole tree from the root until the target node is reached, and return the values on the way.
+    # Search from the root until the target node is reached, and return the values on the way.
     pending = [(root, [root.val])]
     while pending:
         node, path = pending.pop()
