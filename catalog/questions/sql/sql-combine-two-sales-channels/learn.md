@@ -1,6 +1,6 @@
 ## Pattern
 
-Putting the rows of two tables into one list, one under the other, with nothing removed. The running example is a flower shop with three website sales (Rose, the same Rose again, Daisy) and two counter sales (the same Rose once more, Fern).
+Putting the rows of two tables into one list, one under the other, with nothing removed. The running example is a flower shop with website sales of Rose, the same Rose again and Daisy, and counter sales of the same Rose once more and Fern.
 
 ## Key insight
 

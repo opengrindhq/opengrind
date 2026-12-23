@@ -4,7 +4,7 @@ These are the rows we follow to the end. Website sales are in one colour and cou
 
 <figure data-figure="shop-sales"></figure>
 
-The hard part is what to do with rows that look the same. Nothing in the tables tells the three Rose sales apart, and the list still needs all three.
+The hard part is what to do with rows that look the same. Nothing in the tables tells the Rose sales apart, and the list still needs every one.
 
 ## Stack both lists with the columns named
 
@@ -32,7 +32,7 @@ This is the answer. Each half gives as many rows as its table holds. If one tabl
 
 <figure data-figure="merged-repeats"></figure>
 
-It makes no difference which table a repeat comes from. Two of the Rose sales are both from the website, and `UNION` merges those too. Use it only when equal rows really are one thing written twice.
+It makes no difference which table a repeat comes from. Rose repeats inside the website table alone, and `UNION` merges those rows too. Use it only when equal rows really are one thing written twice.
 
 ### Step 4: stack, don't join
 
