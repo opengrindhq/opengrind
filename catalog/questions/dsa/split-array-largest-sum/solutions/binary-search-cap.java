@@ -1,10 +1,11 @@
 class Solution {
     public int splitArray(int[] nums, int k) {
-        long lo = 0, hi = 0;
+        long lo = 0, total = 0;
         for (int x : nums) {
             lo = Math.max(lo, x);
-            hi += x;
+            total += x;
         }
+        long hi = total;
         while (lo < hi) {
             long mid = (lo + hi) / 2;
             // Count the parts needed when no part may go above mid.
@@ -19,9 +20,9 @@ class Solution {
                 }
             }
             if (parts <= k) {
-                hi = mid;
+                hi = mid;  // mid works, so every larger cap does too; mid may still be the smallest
             } else {
-                lo = mid + 1;
+                lo = mid + 1;  // mid fails, so every smaller cap does too
             }
         }
         return (int) lo;
