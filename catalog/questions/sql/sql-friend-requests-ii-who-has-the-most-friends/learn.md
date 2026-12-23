@@ -1,30 +1,33 @@
 ## Pattern
 
-Counting how often each name shows up across two columns, then keeping the names with the largest count.
+Counting how often a name appears when it can sit in either of two columns, then keeping every name with the largest count: stack the columns into one list, group and count it, and compare each count with the largest.
 
 ## Key insight
 
-Every swap names two members, and each of them counts. A name can sit in either column, so you must look at both columns before you count. Then keep every name that ties for the top, not just the first one.
+A swap counts for both of its members, so neither column alone holds a member's whole count. Put the names from both columns into one list and keep every repeat, because each repeat is another swap. Then keep every member whose count equals the largest, so nobody in a tie is lost.
 
 ## Questions that lead there
 
-1. In the example, how many swaps is Ana in? List the row numbers where her name appears, in either column.
-2. Does Eve ever send seeds? If you looked only at the sender column, would Eve be counted at all?
-3. In row 3, which column holds Ana's name, and which column holds Dev's?
-4. If you counted only the sender column, what would Ana's total be? Is that the number the statement asks for?
-5. Ben and Cal share row 4. How many swaps is each of them in?
-6. Suppose two members tie for the most swaps. What should the answer contain?
-7. Think about a table with one swap. How many rows should come back, and why?
+1. Here are four swaps between Ida, Jon and Lea. How many is each of them in, and who should the answer hold? (picture: meet)
+2. If you group by the sender column and count, what does Ida get? And what does Jon get? (picture: one-side)
+3. Which member does that query return who should not be there, and why? (picture: one-side)
+4. We want to count names, but they sit in two columns. What shape would make them easy to count, and how many rows would it have? (picture: stack)
+5. How can you read the table twice and get one list, with nothing removed? (picture: stack)
+6. In that list, what does one row stand for? How do you get from the list to one count for each member? (picture: count-names)
+7. Ida and Jon swapped twice. If the list kept each different name only once, what would every count be? (picture: drop-repeats)
+8. You sort the counts and take the first row. Who is lost, and why? (picture: one-row)
+9. What one number could you compare every member's count with, and where does it come from? (picture: largest)
+10. Suppose you gave each count a place instead. What place should two equal counts get? (picture: places)
 
 ## Traps
 
-- **Counting one column only.** They count only the sender side and miss members who only ever received seeds. Ask: Where does Yui's name sit in each row of this table, and does your count see it? Let them run `receiver-only-top`.
-- **Combining names so repeats vanish.** They merge the two columns in a way that drops repeated names, so every count is one. Ask: How many swaps does Pim take part in, and does your list count all of them? Let them run `repeated-pair`.
-- **Keeping only the first top row.** They sort the counts and take one row, so members who tie are lost. Ask: What if two members have the same count? Does your query return both? Let them run `tie`.
+- **Counting one column only.** The query groups by the sender, so a member who only receives has no row, and others have too few swaps. Ask: "Where does Yui's name sit in each row, and does your count see it?" Let them run `receiver-only-top`.
+- **Stacking the names so that repeats vanish.** The two columns are joined into one list that keeps each different name once, so every count is one. Ask: "How many swaps is Pim in, and does your list hold the name that many times?" Let them run `repeated-pair`.
+- **Keeping only the top row.** The counts are sorted and one row is taken, so the other members in a tie are lost. Ask: "What if two members have the same count? Does your query return both?" Let them run `tie`.
 
 ## Prerequisites
 
-- Counting rows with GROUP BY and COUNT.
-- Combining rows from two selects into one list.
-- Finding the largest value in a set of counts.
-- Comparing a count with a maximum in WHERE.
+- Grouping rows and counting each group with `GROUP BY` and `COUNT(*)`.
+- Putting the rows of one `SELECT` under the rows of another.
+- Naming a result with `WITH`, so that a later step can read it.
+- Finding the largest value in a column, and comparing each row with it.
