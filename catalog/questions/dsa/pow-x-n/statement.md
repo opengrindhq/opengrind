@@ -1,6 +1,11 @@
-Given a real number `x` and an integer `n`, compute `x` raised to the power `n`.
+Given a real number `x` and an integer `n`, return `x` raised to the power `n`: `n` copies of `x` multiplied together.
 
-A negative `n` means one over `x` raised to the power `-n`. Return the answer as a real number, without rounding it to an integer. An answer within `0.00001` of the true value is accepted.
+<figure data-figure="question"></figure>
+
+- If `n` is 0, the answer is 1.
+- If `n` is negative, the answer is one over `x` raised to the power `-n`.
+
+The answer is a real number. It is accepted if it is within `0.00001` of the true value.
 
 ## Constraints
 
