@@ -1,26 +1,31 @@
 ## Pattern
 
-Sorted data lets one comparison rule out a whole block of positions at once.
+Binary search on a sorted list: look at the middle, then rule out a whole side.
 
 ## Key insight
 
-Comparing the middle value with the target tells you which half can hold the target. The other half can go, so every look halves the work.
+If the middle value is too small, everything before it is smaller still. If it is too big, everything after it is bigger still. So one look rules out the middle and a whole side, at least half of what is left.
 
 ## Questions that lead there
 
-1. If you check one position and it is too small, where else can the target be?
-2. How many looks does a front-to-back scan take for 10,000 values in the worst case?
-3. If you could pick the position to check, which one removes the most candidates?
-4. After one look, what shape is the range that still needs checking?
-5. When does the search have to stop?
+1. Show `question`. How would you find the target with no cleverness at all?
+2. How many looks can that take for 10,000 values?
+3. Show `one-look` up to the middle. The middle is too small. What do you know about the values before it?
+4. So what can you cross out after that one look? Now show the last part of `one-look`.
+5. What if the middle had been too big?
+6. Why look at the middle, and not at a position near one end?
+7. What is left to search, and how would you search it? Show `halve`, then step through it.
+8. How do you know when the target isn't in the list? Show `missing`, then step through it.
+9. What if the loop stops as soon as low and high meet? Show `stops-early`, then step through it.
+10. How many looks can 10,000 values take now?
 
 ## Traps
 
 - **Checking only the middle.** Ask: "What if the target is the first value?" Let them run `first-element`.
-- **Stopping one position early.** Ask: "What happens when one position is left?" Let them run `single-hit`.
-- **Missing a target at the very end.** Ask what the loop does with the last position. Let them run `last-element`.
+- **Stopping one position early.** Ask: "Low and high have met. Has anyone looked at that position?" Let them run `single-hit`.
+- **Keeping the middle in the range.** Ask: "Two positions are left and the middle is the first one. If low moves to mid, what changes?" Let them run `two-values-second`.
 
 ## Prerequisites
 
 - Arrays and index arithmetic.
-- Reading a loop invariant: what is still true at the top of each loop.
+- Saying what is still true each time a loop starts again.

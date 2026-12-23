@@ -4,15 +4,16 @@ using namespace std;
 class Solution {
 public:
     Node* copyRandomList(Node* head) {
-        unordered_map<Node*, Node*> copies;
-        copies[nullptr] = nullptr;
-        for (Node* n = head; n; n = n->next) {
-            copies[n] = new Node(n->val);
+        unordered_map<Node*, Node*> copies;  // each original node -> its copy
+        for (Node* node = head; node; node = node->next) {
+            Node* copy = new Node(node->val);
+            copies[node] = copy;
         }
-        for (Node* n = head; n; n = n->next) {
-            Node* copy = copies[n];
-            copy->next = copies[n->next];
-            copy->random = copies[n->random];
+        copies[nullptr] = nullptr;  // an empty link is copied as an empty link
+        for (Node* node = head; node; node = node->next) {
+            Node* copy = copies[node];
+            copy->next = copies[node->next];
+            copy->random = copies[node->random];
         }
         return copies[head];
     }
