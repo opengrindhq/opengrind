@@ -108,13 +108,15 @@ struct CompanyScreen: View {
         guard let repo = app.repo else { return }
         ladder = repo.ladder(company: id)
         categories = repo.categories()
+        // The role and level someone said they are preparing for, where this company has them.
+        let start = HomeFile.shared.companyStart(for: app.settings.preparing)
         if family == nil || !ladder.contains(where: { $0.family.id == family }) {
-            family = ladder.first?.family.id
+            family = start.families.first { id in ladder.contains { $0.family.id == id } } ?? ladder.first?.family.id
             band = nil
         }
-        // Mid level when the ladder has it: the level most people ask about.
+        // Else mid level when the ladder has it: the level most people ask about.
         if !rungs.contains(where: { $0.band == band }) {
-            band = rungs.first { $0.band == "mid" }?.band ?? rungs.first?.band
+            band = [start.band, "mid"].compactMap(\.self).first { band in rungs.contains { $0.band == band } } ?? rungs.first?.band
         }
         readPage()
         readQuestions()
@@ -433,7 +435,7 @@ private struct CompanyExpectTab: View {
     private func widerText(_ page: CatalogRepository.LoopPage) -> String {
         let family = familyName.isEmpty ? "engineers" : familyName.lowercased()
         let shows = page.scope == .company || page.family == nil ? "everyone who interviewed at \(company)" : "every level of \(family) at \(company)"
-        return "Not enough interviews at \(levelName) yet. This page shows \(shows)."
+        return "Not enough interviews at this level yet. This page shows \(shows)."
     }
 
     // MARK: Main column

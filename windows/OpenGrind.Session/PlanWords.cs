@@ -255,8 +255,6 @@ public sealed record PlanOffer
 
     public static PlanOffer Offer(PlanCheckoutKind kind) => kind == PlanCheckoutKind.Monthly ? Monthly : Pack;
 
-    /// The welcome sheet's line on the plan side.
-    public const string WelcomeLine = "The plan pays for the AI, so you need no key. From $10.";
     /// Under the buy sheet's two tiles.
     public const string IncludedLine = "Both include the teacher and the mock interviewer, with models chosen for you. Works on every computer you sign in on. Prices are before tax.";
     /// Under Account's tiles, signed in.

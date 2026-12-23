@@ -13,7 +13,7 @@ public static class SampleAccount
     public static readonly CommunityClient.Account Account = new(
         "sample-session", "priyash", "2026-01-01", true, logins: [CommunityClient.Login.Github], githubName: "priyash");
 
-    /// Every state, in the order of the screens they picture: the welcome sheet (`welcome`, `welcome-key`), the sign-in sheet (`sign-in`,
+    /// Every state, in the order of the screens they picture: the sign-in sheet (`sign-in`,
     /// `sign-in-code`, `sign-in-done`), Account (`signed-out`, `no-plan`), the buy sheet (`buy`, `buy-paying`, `buy-done`), Account on the plan
     /// (`plan`) and its other states (`checking`, `ending`, `on-hold`, `used-up-pack`, `used-up`, `pack-only`, `daily-limit`, `couldnt-check`), the
     /// sidebar's popover (`popover`, `popover-low`), Models and Keys (`models`, `models-own`, `keys`, `keys-plan`), the start sheet (`start`,
@@ -21,14 +21,14 @@ public static class SampleAccount
     /// belongs to another account (`link-conflict`).
     public static readonly string[] States =
     [
-        "welcome", "welcome-key", "sign-in", "sign-in-code", "sign-in-done", "signed-out", "no-plan", "buy", "buy-paying", "buy-done",
+        "sign-in", "sign-in-code", "sign-in-done", "signed-out", "no-plan", "buy", "buy-paying", "buy-done",
         "plan", "checking", "ending", "on-hold", "used-up-pack", "used-up", "pack-only", "daily-limit", "couldnt-check", "popover",
         "popover-low", "models", "models-own", "keys", "keys-plan", "start", "start-key", "start-signed-out", "start-used-up",
         "run-out", "sign-out", "sign-out-busy", "link-conflict",
     ];
 
     /// Where each state's screen is.
-    private enum Place { Account, Home, Settings, Welcome, Start }
+    private enum Place { Account, Home, Settings, Start }
 
     /// The stage a sheet opens on, taken once by the sheet (`TakeStage`).
     private static string? sheetStage;
@@ -53,12 +53,6 @@ public static class SampleAccount
         var pane = SettingsPane.Account;
         switch (state)
         {
-            case "welcome" or "welcome-key":
-                signedIn = false;
-                plan = null;
-                usePlan = state == "welcome";
-                place = Place.Welcome;
-                break;
             case "sign-in" or "signed-out":
                 signedIn = false;
                 plan = null;
@@ -131,10 +125,6 @@ public static class SampleAccount
             case Place.Home:
                 app.Go(AppModel.Section.Home);
                 app.IsAccountPopoverPresented = true;
-                break;
-            case Place.Welcome:
-                app.Go(AppModel.Section.Home);
-                app.IsOnboardingPresented = true;
                 break;
             case Place.Start:
                 app.Go(AppModel.Section.Explore);

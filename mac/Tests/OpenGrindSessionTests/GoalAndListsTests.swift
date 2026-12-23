@@ -257,7 +257,7 @@ struct GoalAndListsTests {
         #expect(run.groups == nil && run.items?.map(\.id) == ["z", "x", "w"])
     }
 
-    @Test("One question added on its own lands where Add more lists would put it")
+    @Test("One question added on its own lands where Bring in another list would put it")
     func oneQuestion() {
         // A run of System Design, then an SQL question: both under their category's heading, as adding a list of SQL does.
         let copy = ListMaking.adding([ListMaking.Source(name: "HLD Core copy", items: [Self.item("d1"), Self.item("d2")])], to: Self.empty)

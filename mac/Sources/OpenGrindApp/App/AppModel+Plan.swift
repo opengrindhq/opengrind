@@ -258,13 +258,6 @@ extension AppModel {
         if planSheet != nil { keySheetAfterPlanSheet = true } else { isKeySheetPresented = true }
     }
 
-    /// Onboarding's sheet has gone: the plan's sign-in it asked for comes up.
-    func onboardingDismissed() {
-        guard signInAfterOnboarding else { return }
-        signInAfterOnboarding = false
-        if account == nil { requestSignIn("to use your plan") } else { signInAgainForPlan() }
-    }
-
     /// The plan sheet has gone: the key sheet it was waiting for comes up.
     func planSheetDismissed() {
         guard keySheetAfterPlanSheet else { return }

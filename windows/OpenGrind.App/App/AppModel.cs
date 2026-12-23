@@ -118,7 +118,8 @@ public sealed partial class AppModel : Observable
         ReadRooms();
         // A tour decides what the network is.
         if (!Options.IsTour) networkWatch = new NetworkWatch(NetworkChanged);
-        // The welcome opens at a person's first launch, and never over a tour.
+        // The first screen opens at a person's first launch, and never over a tour. The welcome before it kept the same mark, so someone who closed
+        // that one never sees this one.
         isOnboardingPresented = !IsRecovery && (Options.ForceOnboarding || (!Options.IsTour && !Defaults.OnboardingDone));
         account = AccountStore.Load();
         planSession.Set(account?.Session ?? "", account?.AccountID);
@@ -126,7 +127,7 @@ public sealed partial class AppModel : Observable
         if (!IsRecovery) ResumeVoiceDownloadIfAsked();
     }
 
-    /// The speech stack, made on first use: only voice modes, onboarding's model downloads and the voice settings need it, and a text-only
+    /// The speech stack, made on first use: only voice modes, the model downloads and the voice settings need it, and a text-only
     /// session should never create one.
     public SpeechStack Speech() => speechStack ??= Factories.SpeechStack(Paths);
 
@@ -220,7 +221,7 @@ public sealed partial class AppModel : Observable
     }
 
     /// The microphone permission as last seen: read at launch, when the app comes back to the front (the privacy switch may have changed), and
-    /// after the app asks. Listened to, so the start screen and the welcome sheet follow it.
+    /// after the app asks. Listened to, so the start sheet follows it.
     public MicrophoneAuthorization Microphone => microphone ??= SpeechStack.MicrophoneAuthorizationNow;
 
     /// Reads the microphone permission again; changes it only when it differs.
@@ -555,7 +556,7 @@ public sealed partial class AppModel : Observable
         if (before.AsSpan().SequenceEqual(after)) return;
         SaveSettings();
         if ((settings.Recognition.Model != recogniser || settings.Voice.Engine != engine) && speechDownloadsTracker is { } downloads) ForgetUnneededVoiceModels(downloads);
-        if (settings.Appearance != appearance && Options.Appearance is null) Appearance = settings.Appearance;
+        if (settings.Appearance != appearance && Options.Appearance is null && !Options.IsTour) Appearance = settings.Appearance;
         if (Options.Accent is null && settings.Accent != colorTheme.Id && ColorTheme.All.Any(t => t.Id == settings.Accent)) ColorTheme = ColorTheme.Named(settings.Accent);
         Motion.SetReduced(ReducesAnimations);
         BoardMotion.Reduced = ReducesAnimations;
@@ -577,7 +578,7 @@ public sealed partial class AppModel : Observable
         Changed(nameof(SettingsProblem));
     }
 
-    /// One key field per account (Settings → Keys); onboarding shares the Claude one.
+    /// One key field per account (Settings → Keys); the start sheet shares them.
     public APIKeyController KeyController(APIKeyAccount account) => keyControllers[account];
     public APIKeyController ClaudeKey => KeyController(APIKeyAccount.Anthropic);
 

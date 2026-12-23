@@ -811,7 +811,8 @@ public sealed partial class CardPanelTopRow : UserControl
             TopRow.Register(flag);
             actions.Children.Add(flag);
         }
-        var add = new AddToListMenu(app, id);
+        // The card's bare keys are off while the lists are up, as they are under Flag's sheet: Space ticks a list there and Esc closes them.
+        var add = new AddToListMenu(app, id, compact: true, opened: flagSheet);
         TopRow.Register(add);
         actions.Children.Add(add);
         var close = IconStep("xmark", "Close", "Close (Esc)", app.CloseCard);
@@ -1020,44 +1021,3 @@ public sealed class CardTourRequest : Observable
         set => Set(ref reveals, value);
     }
 }
-
-#if !OG_PURE
-/// What sits above a list's rows in a `CardPanelSplit`. It stays as tall as it is with the panel shut, so opening a card moves no row under the
-/// pointer. In the narrower column its text gives up lines instead.
-public sealed partial class KeepsHeightBesidePanel : Panel
-{
-    /// The whole page's width while a panel has taken part of it; 0 with no panel open.
-    public double Page { get; set; }
-
-    public UIElement? Child
-    {
-        get => Children.Count > 0 ? Children[0] : null;
-        set
-        {
-            Children.Clear();
-            if (value is not null) Children.Add(value);
-        }
-    }
-
-    protected override Size MeasureOverride(Size availableSize)
-    {
-        if (Child is not { } view) return new Size(0, 0);
-        view.Measure(availableSize);
-        var size = view.DesiredSize;
-        if (Page > 0 && Page > availableSize.Width)
-        {
-            view.Measure(new Size(Page, availableSize.Height));
-            var height = view.DesiredSize.Height;
-            view.Measure(availableSize);
-            return new Size(size.Width, height);
-        }
-        return size;
-    }
-
-    protected override Size ArrangeOverride(Size finalSize)
-    {
-        Child?.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
-        return finalSize;
-    }
-}
-#endif

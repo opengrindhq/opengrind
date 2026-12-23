@@ -14,6 +14,22 @@ enum GoalDays {
     }
 }
 
+/// How much of a list is done: a thin bar that fills in green, as every ring and tick does.
+struct DoneBar: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(ListRing.track)
+                Capsule().fill(Palette.positive).frame(width: max(0, min(1, value)) * proxy.size.width)
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The goal at the top of the sidebar's lists: its name, the days left, how far along its list is. It opens the Goal page, or
 /// Choose a list while the goal has no list at all.
 struct SidebarGoal: View {
@@ -22,29 +38,30 @@ struct SidebarGoal: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         let tally = app.goalTally
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                SectionLabel("Goal", color: Palette.accentText)
-                Text(app.goalName(goal)).font(.ui(13, .semibold)).foregroundStyle(Palette.label).lineLimit(1).padding(.top, 4)
-                // A line only when it says something; the percent goes with the bar it measures, so no line is ever empty.
+                HStack(spacing: 6) {
+                    Image(systemName: "flag.fill").font(.ui(9.5))
+                    Text("Your goal").font(.ui(11.5, .semibold))
+                }
+                .foregroundStyle(Palette.accentText)
+                Text(app.goalName(goal)).font(.ui(14, .semibold)).tracking(-0.2).foregroundStyle(Palette.label).lineLimit(1).padding(.top, 4)
                 if let detail {
-                    Text(detail).font(.ui(12)).foregroundStyle(Palette.label2).lineLimit(1).padding(.top, 1)
+                    Text(detail).font(.ui(12)).monospacedDigit().foregroundStyle(Palette.label2).lineLimit(1).padding(.top, 1)
                 }
                 if let tally {
-                    HStack(spacing: 8) {
-                        FillBar(value: tally.fraction, height: 3)
-                        Text("\(Int((tally.fraction * 100).rounded()))%").font(.mono(11)).foregroundStyle(Palette.label3).fixedSize()
-                    }
-                    .padding(.top, 6)
+                    DoneBar(value: tally.fraction).padding(.top, 9)
+                    Text("\(tally.done.formatted()) of \(tally.total.formatted()) done").font(.ui(11.5)).monospacedDigit()
+                        .foregroundStyle(Palette.label3).lineLimit(1).padding(.top, 6)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Palette.panel : hovering ? Palette.raised2 : Palette.raised, in: shape)
-            .overlay(shape.strokeBorder(selected ? Palette.accentRing : Palette.line, lineWidth: 1))
+            .background(selected ? Palette.panel : Palette.raised, in: shape)
+            .overlay(shape.strokeBorder(selected || hovering ? Palette.accentRing : Palette.line2, lineWidth: 1))
             .shadow(color: selected ? Palette.panelShadow : .clear, radius: 2, y: 1)
             .contentShape(shape)
         }
@@ -59,10 +76,10 @@ struct SidebarGoal: View {
 
     private var selected: Bool { app.sidebarLit == .goal }
 
-    /// The days left, or what the goal still needs. A goal with a list and no date needs nothing, so it says nothing.
+    /// The days left, or what the goal still needs, or with no date how long its list is.
     private var detail: String? {
         if let date = goal.date { return GoalDays.left(until: date) }
-        return app.goalNeedsAList ? "Choose a list" : nil
+        return app.goalNeedsAList ? "Choose a list" : app.goalTally.map { Format.count($0.total, "question") }
     }
 
     private func open() {
