@@ -6,7 +6,9 @@ def path_sum(root, target_sum: int) -> int:
     while stack:
         node, above = stack.pop()
         total = above + node.val
-        found += counts.get(total - target_sum, 0)
+        need = total - target_sum
+        hits = counts.get(need, 0)
+        found += hits
         counts[total] = counts.get(total, 0) + 1
         for child in (node.right, node.left):
             if child is not None:
