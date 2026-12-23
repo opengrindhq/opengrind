@@ -1,28 +1,33 @@
 ## Pattern
 
-A game that keeps removing one item from a circle, where the next start depends on the last removal. Look for a way to carry the answer from a smaller circle to a bigger one.
+A circle that loses one friend each round. Play it with a queue first. Then carry the winner's seat from a small circle up to a bigger one.
 
 ## Key insight
 
-The game after the first removal is the same game on a circle one friend smaller, starting from a known place. So the winner's seat in the small circle moves forward by k, wrapping around the bigger circle, to give the seat in the big one.
+After one friend leaves, the rest play the same game on a circle one smaller, starting `k` seats further on. So the winner's seat in the bigger circle is their seat in the smaller one plus `k`, wrapped by the bigger size.
 
 ## Questions that lead there
 
-1. Play 4 friends counting 3 by hand. Who leaves first? Where does the next round start?
-2. After that first removal, what does the rest of the game look like?
-3. If the circle had one friend, where would the winner sit?
-4. Going from a circle of size 3 to size 4, how far does the winner's seat move?
-5. What does the seat look like when it passes the end of a circle, and how does modulo help?
-6. After you've built the seat up to size n, what do you still need to do to get a friend's number?
+1. Show `question`. Who leaves first, and where does the next count start?
+2. If friends who left stay in the list, what does each count have to step over?
+3. In a queue with the starting friend in front, what happens to a friend who is counted but stays? Show `rounds`, then step through it.
+4. In the last round only two friends are left and the count is three. Who gets counted twice?
+5. The queue tracks every friend. How many of them does the answer need?
+6. Once one friend has left, what game are the others playing?
+7. Call the friend who starts the round seat 0. Show `seats`, then step through it. How far does a friend's seat move after each round?
+8. Now read the green cells upward. How do you get from one row to the row above?
+9. In which circle do you know the winner's seat without playing? Show `grow`, then step through it.
+10. What do you do when the move lands past the end of the row?
+11. The seat in the full circle is 3. Which friend is that?
 
 ## Traps
 
-- **Counting empty seats.** Ask: "When the count passes a friend who already left, does that friend count?" Let them run `six-count-four`.
-- **The same trap with a longer count.** Let them run `ten-count-four` and `twelve-count-five`.
-- **Rotating k places instead of k - 1.** The start friend is already the first one counted. Let them run `nine-friends-count-one`.
-- **Forgetting the final plus one.** Seats start at 0 but friends start at 1. Let them run `two-friends-count-one`.
+- **Moving k friends to the back instead of k - 1.** Ask: "Is the starting friend counted?" Let them run `example-1`.
+- **Counting empty seats.** Ask: "When the count passes someone who has left, does it go up?" Let them run `six-count-four`.
+- **Wrapping by n instead of the current size.** Ask: "How many seats does this circle have?" Let them run `example-1`.
+- **Forgetting the final plus one.** Seats start at 0 and friends at 1. Let them run `two-friends-count-one`.
 
 ## Prerequisites
 
-- Lists, queues, and modulo arithmetic.
-- Simulating a process step by step before looking for a shortcut.
+- Queues: take from the front, add to the back.
+- The remainder of a division (`mod`), used to wrap around.

@@ -1,13 +1,16 @@
-Friends sit around a closed ring. They are labelled 1 through n going clockwise, and after friend n comes friend 1.
+There are `n` friends in a circle, numbered 1 to `n` clockwise. After friend `n` comes friend 1.
 
-The game is played in rounds:
+They play in rounds. The first round starts at friend 1.
 
-- A round starts at a friend who is still in the circle. The first round starts at friend 1.
-- Count k friends clockwise. The friend the round starts at is the first one counted. The count can wrap around the circle, so a friend can be counted more than once.
+- Count `k` friends clockwise. The friend the round starts at is the first one counted. Friends who have left are not counted. The count can go round more than once, so the same friend may be counted again.
 - The last friend counted leaves the circle.
-- If more than one friend is still in the circle, the next round starts at the closest friend clockwise from the one who just left. Otherwise the game is over.
+- The next round starts at the next friend clockwise who is still in the circle.
 
-Given n and k, return the number of the friend who is left in the circle at the end.
+The game ends when one friend is left. With `n = 1`, that is friend 1, and no round is played.
+
+<figure data-figure="question"></figure>
+
+Return the number of the friend who is left.
 
 ## Constraints
 
