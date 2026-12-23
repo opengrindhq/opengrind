@@ -4,6 +4,8 @@ A company trains large language models on text. Build the pipeline that turns ra
 
 {{figure: question}}
 
+A few words first. A **token** is a piece of a word, the unit a model reads; a tokenizer turns text into token ids, small whole numbers. The **corpus** is all the text a model trains on. A **snapshot** is one cut of it, the exact sequence of token ids a run reads. A **training run** is one model learning from a snapshot, on accelerators, chips built for a model's arithmetic. A **batch** is one delivery from one source.
+
 We'll follow one news article. Harbourline is a news group with a large archive, and one of the sources that deliver a batch of documents every day. Batch sizes vary; a million documents is a typical one. On Monday, Harbourline's batch holds an article: the old lighthouse at Penhallow opens again.
 
 The same article reaches us twice more. Wirefold, a feed that resells news, sends it with its own header, menu and footer. A mirror site sends it with a third frame. The extractor that pulls text out of a page often misses parts of a frame, so the three texts are not quite the same.
@@ -23,8 +25,6 @@ Ask before you design. These answers shape everything after.
 | Who reads the output, and how? | Training runs on thousands of accelerators. They want token ids in a fixed shape, and must stop and resume at an exact place. |
 | How much of the text is copied? | About a quarter of documents are exact copies of another. Many more are the same page in a different frame, and some page templates repeat millions of times. |
 | What do compute and storage cost? | A core-hour is {{core_price}}, and the batch pool has {{pool_cores}}. An accelerator-hour is {{accel_price}}. A terabyte kept a month is {{tb_month_price}}. All round figures. |
-
-A few words first. A **token** is a piece of a word, the unit a model reads; a tokenizer turns text into token ids, small whole numbers. A **snapshot** is one cut of the corpus, the exact sequence of token ids a run reads. A **batch** is one delivery from one source.
 
 So we build a pipeline that takes each delivery in once and keeps it as it came, with a record of where every document came from.
 
@@ -129,9 +129,9 @@ Take two sentences: "the old lighthouse at Penhallow opens again on Saturday", a
 
 The real copies are {{article_words}} of article with about {{frame_words}} of frame left on each. Two copies are {{copy_sim}} alike. But a text has hundreds of runs, and comparing run lists is slow.
 
-So we keep a short **MinHash** signature of each text instead. Take {{sig_hashes}} hash functions, each with its own seed. For each one, hash every run of the text and keep the smallest. The signature is those {{sig_hashes}} smallest values.
+So we keep a short **MinHash** signature of each text instead. A hash function turns a run into a number that looks random. A seed is a starting value; each seed gives a different hash function. Take {{sig_hashes}} seeds. For each, hash every run of the text and keep the smallest number. The signature is those {{sig_hashes}} smallest values.
 
-Why does it work? For one function, the smallest hash over both texts' runs together falls on one run at random. The two texts get the same smallest value exactly when that run is one they share. So each value agrees with a chance equal to how alike they are, and the share that agree estimates it.
+Why does it work? Go back to the two sentences and their 6 different runs. Under one hash function, each of the 6 is equally likely to get the smallest number of all. In 4 cases of 6 it is a shared run, and then both sentences keep that same value. So each value agrees with a chance equal to how alike the texts are, and the share that agree estimates it.
 
 {{figure: signature}}
 
@@ -193,19 +193,19 @@ Inside a bucket, the obvious move is to compare every member with every other. F
 
 We don't need every pair. We need to know which texts belong together. So we link each member to one anchor.
 
-First, give documents an order that never changes. When a batch is accepted, its documents get ingest numbers, handed out in one transaction in the catalog. They are unique, never reused, and larger than every number before. Harbourline's lighthouse copy gets 20,041,000,118.
+First, give documents an order that never changes. When a batch is accepted, its documents get ingest numbers, handed out in the catalog in one transaction, a step that can't half happen. They are unique, never reused, and larger than every number before. Harbourline's lighthouse copy gets 20,041,000,118.
 
 Inside a bucket, sort members by ingest number. The first is the anchor. Each later member is checked against the anchor on the whole signature. If at least {{confirm_cut}} of the values agree, it is linked to the anchor.
 
 {{figure: template}}
 
-Why {{confirm_cut}}? The share that agrees is an estimate from {{sig_hashes}} values. A cut-off right at the aim would turn away half the pairs sitting there. So we set it two standard errors below.
+Why {{confirm_cut}}? The share that agrees is an estimate from {{sig_hashes}} values. A cut-off right at the aim would turn away half the pairs sitting there. The estimate is rarely off by more than about twice its typical error, two standard errors. So we set the cut-off that far below.
 
-A member that doesn't confirm, because it shared a key with the anchor by chance, becomes a second anchor, up to four. A bucket of n members makes at most n links, never n squared.
+A member that doesn't confirm, because it shared a key with the anchor by chance, becomes a second anchor. Later members are tried against each anchor in turn, and a bucket has at most four. A bucket of n members makes at most n links, never n squared.
 
 The groups are then the **connected components** of the links: texts joined by links, directly or through others. We find them in rounds, each pointing every text at the smallest ingest number it can reach, until nothing changes.
 
-Linking runs one batch at a time, in ingest order. So every link points back, to an older text. The groups as of any past moment are just the links below it, and they never change.
+Linking runs one batch at a time, in ingest order. A new batch doesn't sort everything again: a table maps each band key to its bucket's anchors, a few terabytes, about one entry per key. Each new text looks up its {{bands}} keys there. So every link points back, to an older text. The groups as of any past moment are just the links below it, and they never change.
 
 Wirefold's copy and the mirror's come after Harbourline's, confirm against it, and link to it. The three are one group, named by its smallest number.
 
@@ -255,9 +255,9 @@ Two moves bring it down. The first is order. Run the filters cheapest first, so 
 
 {{figure: cascade}}
 
-The second is a cheaper model. Have the large model label {{judge_sample}}, and train a small scorer of {{clf_params}} on its labels. This is **distillation**: training a small model on a large model's labels.
+The second is a cheaper model. Have the large model label {{judge_sample}}, and train a small scorer of {{clf_params}} on its labels; parameters are the numbers a model learns. This is **distillation**: training a small model on a large model's labels.
 
-The small scorer reads up to three windows of a text, not all of it. It gives two scores: quality, and unsafe text. Over all {{keepers}} it costs {{clf_cost}}.
+The small scorer reads up to three windows of a text, stretches of {{clf_tokens}}, not all of it. It gives two scores: quality, and unsafe text. Over all {{keepers}} it costs {{clf_cost}}.
 
 {{figure: scorer-cost}}
 
@@ -296,17 +296,17 @@ The rule file names everything else a cut uses: the annotator, link, scorer and 
 
 Nothing below the watermark ever changes: raw is kept, text, facts and links are written once, and scores are stored. So the row, with those stores, decides every document's verdict.
 
-That gives us two things. A rebuild runs the cut again from the row, and proves it by comparing every file's checksum, a hash of its bytes, with the snapshot's record. And asked why the lighthouse article is in Kestrel's snapshot, we apply rules r-41 to its stored facts and read off the answer.
+The row is written before the cut. The snapshot's **record** is written after it: every shard with its checksum, a hash of its bytes, and its index of which document starts where (step 9). That gives us two things. A rebuild runs the cut again from the row, and proves it by matching every checksum in the record. And asked why the lighthouse article is in Kestrel's snapshot, we apply rules r-41 to its stored facts and read off the answer.
 
 Why a watermark and not a date? "Everything up to last Friday" fails on a batch accepted late with an older fetch time. It lands on one side in the first build and the other in a rebuild.
 
-A cut spends most of its time turning text into token ids, {{cut_hours}} on the pool. So a rebuild costs about {{rebuild_cost}}, against {{snap_month_cost}} a month to keep one snapshot's files.
+A cut spends most of its time turning text into token ids, {{cut_hours}} on the pool. So a rebuild costs about {{rebuild_cost}}, against {{snap_month_cost}} a month to keep one snapshot's files. A new cut costs that plus scoring the texts that came in since the last, {{cut_score_cost}}.
 
 {{figure: keep-or-rebuild}}
 
-So we keep the records, and drop a snapshot's files once no run has read them for a while.
+So we keep the records, indexes and all, and drop a snapshot's files once no run has read them for a while.
 
-The cost: everything below the watermark must be kept. Text is kept only for extractor versions a living snapshot uses. A rebuild of an older version must pull its kept documents' text out of raw again, {{reextract_cost}} more.
+The cost: everything below the watermark must be kept. Text is kept only for extractor versions that a snapshot whose files we still keep uses. A rebuild of an older version must pull its kept documents' text out of raw again, {{reextract_cost}} more.
 
 The definition fixes which documents are in. Parallel writers still put them in a different order on every build.
 
@@ -316,17 +316,17 @@ Kestrel reads for weeks, and stops and resumes many times. It must resume at the
 
 > Think first: Kestrel stops on day nine. What does it save, and how does it find its place again?
 
-Order the kept documents by a hash of the seed and the document id. The order is fixed by the row alone; no writer needs to finish first.
+Order the kept documents by a hash of the seed and each document's ingest number. The order is fixed by the row alone; no writer needs to finish first.
 
 Turn each document into token ids, and lay them end to end with an end marker after each. Cut the stream every {{shard_tokens}}. Each piece is a **fixed-size shard**: one file of token ids, every one the same length.
 
 {{figure: pack@order}}
 
-Writers run in parallel, so each must know where its tokens start. First, every writer counts the tokens in its range of the hash. A running total over the ranges then tells each one its first token's place. Then they write.
+Writers run in parallel, so each must know where its tokens start. The hash values are split into ranges, one per writer, and a writer takes the documents whose hash falls in its range. It turns them into ids and counts them, keeping the ids on local disk so nothing is tokenized twice. A running total over the ranges tells each writer its first token's place. Then they write.
 
-1. Writers count tokens in their ranges.
+1. Writers turn their ranges into ids and count them.
 2. A running total gives each range its start.
-3. Each writer turns its documents into ids and writes its part of the shards.
+3. Each writer writes its ids into its part of the shards.
 4. Each shard gets an index of where its documents start.
 5. The record of the snapshot, every shard with its checksum, is written last.
 
@@ -334,7 +334,7 @@ Writers run in parallel, so each must know where its tokens start. First, every 
 
 Kestrel's snapshot is {{shards}}. A run's place is one number, the tokens read so far, and its shard and offset come by division. Kestrel saves that number and resumes from it after a restart. The lighthouse article sits at the same token number in every build.
 
-A snapshot with no record was never finished, and a loader refuses it.
+A snapshot with no record was never finished, and a loader, the code a run reads shards with, refuses it. A writer lost mid-cut is just run again: its part is fixed by the row, so the new try writes the same bytes.
 
 | Option | Verdict |
 |---|---|
@@ -348,17 +348,17 @@ Tinkerboard's next delivery arrives with its text encoding broken. Nothing yet s
 
 ## Step 10: Hold a batch that doesn't look like its source {#hold}
 
-Tinkerboard's delivery has its encoding broken, so every accent turned into strange symbols. Each text is still long, and in no known language, so some rules pass it. Kestrel's next snapshot would train on it for days.
+Tinkerboard's delivery has its encoding broken, so every accent turned into strange symbols. Each text is still long, and broken accents barely change its length or repeated lines, so most rules pass it. Kestrel's next snapshot would train on it for days.
 
 > Think first: Tinkerboard's delivery passes most rules. How do we know it is broken before a run reads it?
 
 Check each annotated batch before it gets ingest numbers. A checker compares the batch's averages with its own source's last thirty accepted batches: pass rates, language mix, bytes a token, length.
 
-Over {{batch_docs}}, chance moves a pass rate by only {{batch_se}}. That is far smaller than how much a source really varies from day to day. So we hold a batch that sits more than five times the source's own spread from its usual.
+Over {{batch_docs}}, chance moves a pass rate by only {{batch_se}}. That is far smaller than how much a source really varies from day to day. So we hold a batch that sits more than five times the source's own spread from its usual; the spread is how far its batches normally sit from their average.
 
 {{figure: batch-check@history}}
 
-Tinkerboard's batches usually run about 4.1 bytes a token. This one runs 1.9, far outside its spread.
+Tinkerboard's batches usually run about 4.1 bytes a token. This one runs 1.9, far outside its spread. A broken accent becomes odd symbols the tokenizer barely knows, so it cuts them into tiny tokens of a byte or two each.
 
 {{figure: batch-check}}
 
@@ -369,7 +369,7 @@ A held batch stays in the raw store, but gets no ingest numbers, so no watermark
 | Option | Verdict |
 |---|---|
 | Compare each batch with the one before | Breaks: a slow drift makes each batch look like the last |
-| Watch the training loss | Breaks: finds it after a day of accelerators trained on it |
+| Watch the training loss, the run's error score | Breaks: finds it after a day of accelerators trained on it |
 | Each source against its own last thirty batches | Our pick |
 
 The cost: a good batch is sometimes held, and waits for a person. A new source has no history, so its first batches wait for a person too. And a slow drift can still pass, so we also keep a fixed reference batch per source and compare against it.
@@ -382,9 +382,9 @@ The post must leave within a week. Kestrel has saved its place a third of the wa
 
 > Think first: A post must go from a snapshot Kestrel has read past. What happens to Kestrel's saved place?
 
-Put the document on the removal list. What else goes depends on why. A person's request takes the post's text hash and its whole group of near copies. A licence end takes only that source's copies, and the next cut keeps another copy of the group.
+Put the document on the removal list. What else goes depends on why. A person's request takes the post's text hash and every copy that confirms directly against the post. Not its whole group: links chain, so a group can hold unlike texts, and a template's group holds millions. A licence end takes only that source's copies, and the next cut keeps another copy of the group.
 
-Future cuts never select anything on the list. For each snapshot still being read, the shard indexes say which shards hold it.
+The list keeps each removed document's ingest number and its length in tokens. Future cuts never select anything on it. For each snapshot still being read, the shard indexes say which shards hold it.
 
 {{figure: pad@before}}
 
@@ -392,11 +392,11 @@ Write a new version of only those shards. The post's tokens are replaced by **pa
 
 {{figure: pad}}
 
-The new version is checked against its own new checksum and becomes current. Runs switch to it at their next shard. The post sits in one shard, and the rest of the {{shards}} keep their versions.
+The new version is checked against its own new checksum and becomes current. Runs switch to it at their next shard. The post sits in one shard, or two if it straddles a boundary, and the rest of the {{shards}} keep their versions.
 
 The raw object and its stored text are deleted. The old shard version is deleted once no run reads it, within hours.
 
-What about a rebuild? It applies the removal list as it stands now. So it matches the snapshot's newest record, padding and all, not the first one.
+What about a rebuild? It applies the removal list as it stands now. Where a removed document stood, as the record's indexes show, it writes padding of the length the list keeps. So it matches the snapshot's newest record, padding and all, not the first one.
 
 | Option | Verdict |
 |---|---|
@@ -429,10 +429,10 @@ Follow one article through the pipeline, and let each number push you. The two b
 | Minutes | What to cover |
 |---|---|
 | 5 | Scope: the sources, how often cuts run, same bytes, removals |
-| 10 | Steps 1 and 2: raw by hash, a batch row, read once and keep facts |
-| 15 | Steps 3 to 6: signatures, bands, anchors, the keeper |
+| 8 | Steps 1 and 2: raw by hash, a batch row, read once and keep facts |
+| 14 | Steps 3 to 6: signatures, bands, anchors, the keeper |
 | 5 | Step 7: filters by cost, a small scorer last |
-| 10 | Steps 8 to 11: the snapshot row, shards, holding a batch, removing a post |
+| 13 | Steps 8 to 11: the snapshot row, shards, holding a batch, removing a post |
 
 Work out the pairs early, on the board. {{all_pairs}} is what rules out the obvious answer, and the rest of the copy steps follow from it.
 
@@ -486,7 +486,7 @@ Unsafe text is the scorer's second score. To know how much it misses, people lab
 
 An annotator takes a batch, then stalls for ten minutes. A second worker takes the batch over. Then the first wakes up and finishes too.
 
-Each worker holds a lease on its batch in the catalog and renews it every minute. A sweeper hands a lapsed batch on with the next try number. Files are named by batch and try, so two tries never write the same file. The finished mark counts only from the current try, and a late worker's files are ignored and cleaned up.
+Each worker holds a lease on its batch in the catalog, a claim that lapses unless renewed, and renews it every minute. A sweeper hands a lapsed batch on with the next try number. Files are named by batch and try, so two tries never write the same file. The finished mark counts only from the current try, and a late worker's files are ignored and cleaned up.
 
 ### A better copy arrives months later {#late-better-copy}
 
@@ -504,6 +504,6 @@ The same band keys do one more job. Texts that share a key with an evaluation se
 
 An auditor asks for a snapshot from fourteen months ago. The extractor has had three releases since, and that version's text was dropped.
 
-The snapshot's rule file names its annotator version, which names the old extractor's sealed image. Its shard indexes list exactly which documents it held, so only those are read from raw again, for {{reextract_cost}}, checked against their stored text hashes.
+The snapshot's rule file names its annotator version, which names the old extractor's sealed image, a frozen copy of its code. Its record's shard indexes list exactly which documents it held, so only those are read from raw again, for {{reextract_cost}}, checked against their stored text hashes.
 
-The rebuilt shards match the snapshot's newest record. They differ from the first record only in shards padded since, which the removal list names. The auditor gets the record, the matching checksums, and each document's source on request.
+The rebuilt shards match the snapshot's newest record. Removed documents become padding of the lengths the removal list keeps. So the shards differ from the first record only where padded since. The auditor gets the record, the matching checksums, and each document's source on request.
