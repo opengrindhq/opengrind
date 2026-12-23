@@ -1,12 +1,14 @@
 function compress(chars) {
   const out = [];
-  let i = 0;
-  while (i < chars.length) {
-    let j = i;
-    while (j < chars.length && chars[j] === chars[i]) j++;
-    out.push(chars[i]);
-    if (j - i > 1) out.push(...String(j - i));
-    i = j;
+  let start = 0;
+  while (start < chars.length) {
+    const ch = chars[start];
+    let end = start;
+    while (end < chars.length && chars[end] === ch) end++;
+    const length = end - start;
+    out.push(ch);
+    if (length > 1) out.push(...String(length));
+    start = end;
   }
   return out;
 }

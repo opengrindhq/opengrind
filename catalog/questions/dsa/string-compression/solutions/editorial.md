@@ -1,9 +1,37 @@
 ## Scan one run at a time
 
-Start at the first character and find where its run ends: the first later position that holds a different character, or the end of the list. Write the run's character. If the run is longer than one, write its length in decimal, one output character for each digit. Then start again at the character just after the run.
+You can't write a run's length until you know where the run ends. And the characters don't tell you in advance.
 
-Take `x, x, y, z, z, z, z`. The first run is the two x's, so write `x` and then `2`. The y is a run of one, so write only `y`. The four z's become `z` and `4`. The output is `x, 2, y, z, 4`, five characters.
+Counting how often each character appears doesn't help. In `[a, b, a]` the two a's are separate runs, and the answer is `[a, b, a]`. Only neighbours count.
 
-A count of ten or more needs one output character per digit. A run of ten writes `1` and `0`, never a single symbol.
+So measure one run at a time. Keep `start` on the run's first character. Move `end` right while the characters are equal to that one. It stops at the first different character, or just past the end of the list.
 
-Every input character is passed once while its run is measured, and every output character is written once. The work is O(n) time. The output list is the only storage that grows, so the extra space is O(n) for that output and O(1) beyond it.
+Now `end` is the position just after the run, so the run's length is `end - start`. Write the character. If the length is more than one, write its digits too. Then move `start` to `end` and repeat.
+
+The picture below runs this on the first example, one character per step. Watch the new list: it grows only when a run ends. Watch the single `y` too, which gets no count.
+
+<figure data-figure="scan"></figure>
+
+Using two positions like this, one at each end of a stretch, is called two pointers. Writing a list as characters and lengths is called run-length encoding.
+
+### Why nothing is missed
+
+Each run starts exactly where the one before it stopped. So no character is skipped, and none is counted twice.
+
+The last run has no different character after it. That is why the inner loop also checks `end < len(chars)`. The run is written after that loop, so the last one is written like all the others.
+
+### Two mistakes
+
+**A count after a lone character.** On `[a, b, b]` the answer is `[a, b, 2]`, not `[a, 1, b, 2]`.
+
+**A count of ten or more as one character.** A tempting shortcut takes the character `0` and counts up by the length. It works up to nine. The picture below runs it on ten a's and two b's.
+
+<figure data-figure="symbol-count"></figure>
+
+Turn the length into text instead, and add each character of that text. Ten becomes `1` and `0`.
+
+### Cost
+
+`end` only moves right, and it passes each of the `n` characters once. A run never writes more characters than it has: two equal characters write two, and ten write three. So the whole method takes O(n) time.
+
+The new list holds at most `n` characters, so it is O(n) space.

@@ -1,12 +1,14 @@
 def compress(chars: list[str]) -> list[str]:
     out = []
-    i = 0
-    while i < len(chars):
-        j = i
-        while j < len(chars) and chars[j] == chars[i]:
-            j += 1
-        out.append(chars[i])
-        if j - i > 1:
-            out.extend(str(j - i))
-        i = j
+    start = 0
+    while start < len(chars):
+        ch = chars[start]
+        end = start
+        while end < len(chars) and chars[end] == ch:
+            end += 1
+        length = end - start
+        out.append(ch)
+        if length > 1:
+            out.extend(str(length))
+        start = end
     return out
