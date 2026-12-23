@@ -8,7 +8,7 @@ The two halves look alike, but they use different scores. Every score counts for
 
 ### Count each member's scores
 
-Start with the member. We join each score to its member to get the name. Then `GROUP BY` puts each member's scores in one group, and `COUNT(*)` counts them.
+Start with the member. We join `scores` to `members` on `member_id`, so each score gets its member's name. Then `GROUP BY` puts each member's scores in one group, and `COUNT(*)` counts them.
 
 Two members can have the same count, so sorting by the count is not enough. We add the name as a second sort key. It only decides between members whose counts are equal. Then `LIMIT 1` keeps the first row.
 
@@ -26,7 +26,7 @@ The year is not checked, because the question says February of any year. This fi
 
 ### Average each film
 
-The rest has the same shape as the member's half: group, sort with a second key, keep one row. This time the group is a film, and `AVG(stars)` takes the place of the count.
+The rest has the same shape as the member's half: group, sort with a second key, keep one row. This time the group is a film, and `AVG(stars)` takes the place of the count. The query groups by `film_id` and joins `films` for the titles afterwards. The pictures show the titles from the start, so the rows are easier to read.
 
 <figure data-figure="best-average"></figure>
 
