@@ -3,9 +3,10 @@ class Solution {
         if (num < 2) return false;
         long total = 1;
         for (long d = 2; d * d <= num; d++) {
-            if (num % d == 0) {
+            long remainder = num % d;
+            long other = num / d;
+            if (remainder == 0) {
                 total += d;
-                long other = num / d;
                 if (other != d) total += other;
             }
         }

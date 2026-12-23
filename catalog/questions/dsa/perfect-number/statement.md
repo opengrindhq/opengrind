@@ -1,8 +1,8 @@
-A whole number is called perfect when the divisors that are smaller than it add up to exactly that number. A divisor of a number is a whole number that divides it with no remainder.
+A divisor of a number divides it with nothing left over. A whole number is **perfect** when its divisors, leaving out the number itself, add up to exactly that number.
 
-Given a whole number `num`, decide whether it is perfect.
+Given a whole number `num`, return `true` if it is perfect, and `false` otherwise.
 
-Return `true` if `num` is perfect, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

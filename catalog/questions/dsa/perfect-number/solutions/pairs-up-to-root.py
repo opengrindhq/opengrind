@@ -4,9 +4,10 @@ def check_perfect_number(num: int) -> bool:
     total = 1
     d = 2
     while d * d <= num:
-        if num % d == 0:
+        remainder = num % d
+        other = num // d
+        if remainder == 0:
             total += d
-            other = num // d
             if other != d:
                 total += other
         d += 1
