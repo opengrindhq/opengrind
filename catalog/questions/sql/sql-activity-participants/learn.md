@@ -12,7 +12,7 @@ The two ends are counts, and they come only from circles that have readers. So f
 2. The joins table has a row for each reader. How do you get one row for each circle, with its count? (picture: count-each)
 3. Nobody has joined Cedar. What happens to it when the two tables are joined? (picture: count-each)
 4. Which counts should the lowest and the highest be taken from? (picture: two-ends)
-5. If Cedar gets a count of zero, which circle wrongly comes back? (picture: two-ends)
+5. If Cedar gets a count of zero, which circle wrongly comes back? (picture: empty-circle)
 6. Acorn's count is level with the lowest. Which sign keeps it out? (picture: strict-tests)
 7. Dune and Ember share the highest count. What happens if you sort the circles and drop one from each end? (picture: tied-end)
 8. If every circle has the same count, which circles lie between the ends? (picture: nothing-between)

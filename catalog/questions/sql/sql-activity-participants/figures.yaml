@@ -32,6 +32,10 @@ tables:
           SELECT circle_name FROM counts
           WHERE n > (SELECT MIN(n) FROM counts) AND n < (SELECT MAX(n) FROM counts) ORDER BY circle_name))
       FROM counts
+    left_rows: |
+      SELECT c.circle_name, j.join_id
+      FROM reading_circles c LEFT JOIN circle_joins j ON j.circle_name = c.circle_name
+      ORDER BY c.circle_name, j.join_id
     zero_counts: |
       SELECT c.circle_name, COUNT(j.join_id)
       FROM reading_circles c LEFT JOIN circle_joins j ON j.circle_name = c.circle_name
@@ -77,7 +81,7 @@ tables:
       WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
       e AS (SELECT MIN(n) AS lo, MAX(n) AS hi FROM counts)
       SELECT circle_name, n,
-             CASE WHEN n = lo THEN 'out, n = ' || lo WHEN n = hi THEN 'out, n = ' || hi ELSE 'kept' END
+             CASE WHEN n = lo THEN 'out, lowest' WHEN n = hi THEN 'out, highest' ELSE 'kept' END
       FROM counts CROSS JOIN e ORDER BY n, circle_name
     alike:
       dataset: all-equal
@@ -138,7 +142,9 @@ figures:
             - {is: out, tone: muted}
             - {is: "out, first row", tone: muted}
             - {is: "out, last row", tone: muted}
-            - {is: "out, n = 1", tone: muted}
+            - {is: "out, lowest", tone: muted}
+            - {is: "out, highest", tone: muted}
+            - {is: "NULL", tone: bad}
           from: {each: "{{given.circles}}", pick: ["[0]"]}
       - id: joins
         form: grid
@@ -201,8 +207,6 @@ figures:
       stages:
         real: "The two ends are the lowest and the highest count. They must come from circles that have readers, so from this n column and nothing else."
         ends: "MIN takes the smallest n, {{given.ends[0][0]}}, and MAX takes the largest, {{given.ends[0][1]}}. Only {{given.ends[0][2]}} lies between them."
-        padded: "The wrong turn is a LEFT JOIN, which keeps every circle, matched or not. {{given.empty[0][0]}} now gets a row, and with no reader to count its n is {{given.zero_counts[2][1]}}."
-        shifted: "MIN now finds {{given.zero_ends[0][0]}}. {{given.counts[0][0]}}'s {{given.counts[0][1]}} is no longer the lowest, so {{given.counts[0][0]}} comes back when it should not."
     figures:
       - id: real
         form: grid
@@ -221,9 +225,32 @@ figures:
           style: table
           columns: [lowest, highest, between]
           from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[2]"]}
-      - id: padded
+    rows: [[real, ends]]
+    marks:
+      - {id: right-low, kind: highlight, at: ["real:0/1", "ends:0/0"], tone: accent, reveal: ends}
+      - {id: right-high, kind: highlight, at: ["real:2/1", "real:3/1", "ends:0/1"], tone: good, reveal: ends}
+
+  - id: empty-circle
+    title: What if an empty circle is counted too?
+    look: sketch
+    say:
+      stages:
+        unmatched: "A wrong turn: LEFT JOIN keeps every circle, matched or not. {{given.empty[0][0]}} has no reader, so it gets one row with NULL as its join_id."
+        padded: "COUNT(join_id) counts only the rows whose join_id is not NULL. {{given.empty[0][0]}} has no such row, so its n is {{given.zero_counts[2][1]}}."
+        shifted: "MIN now finds {{given.zero_ends[0][0]}}, not {{given.ends[0][0]}}. {{given.counts[0][0]}}'s {{given.counts[0][1]}} is above that, so {{given.counts[0][0]}} comes back when it should not."
+    figures:
+      - id: unmatched
         form: grid
         title: After LEFT JOIN
+        reveal: [{id: unmatched, role: setup, label: "every circle kept, with NULL where nobody joined"}]
+        grid:
+          style: table
+          columns: [circle_name, join_id]
+          tones: *tones
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
+      - id: padded
+        form: grid
+        title: n = COUNT(join_id)
         reveal: [{id: padded, role: answer, label: the counts with the empty circle in}]
         grid:
           style: table
@@ -238,10 +265,8 @@ figures:
           style: table
           columns: [lowest, highest, between]
           from: {each: "{{given.zero_ends}}", pick: ["[0]", "[1]", "[2]"]}
-    rows: [[real, ends], [padded, shifted]]
+    rows: [[unmatched, padded], [shifted]]
     marks:
-      - {id: right-low, kind: highlight, at: ["real:0/1", "ends:0/0"], tone: accent, reveal: ends}
-      - {id: right-high, kind: highlight, at: ["real:2/1", "real:3/1", "ends:0/1"], tone: good, reveal: ends}
       - {id: zero-row, kind: highlight, at: ["padded:2/1"], tone: bad, reveal: padded}
       - {id: wrong-low, kind: highlight, at: ["shifted:0/0", "shifted:0/2"], tone: bad, reveal: shifted}
 
@@ -250,7 +275,7 @@ figures:
     look: sketch
     say:
       stages:
-        tested: "WHERE compares each n with the same two numbers and keeps a row only when both answers are yes. {{given.counts[0][0]}} is level with the lowest, {{given.counts[2][0]}} and {{given.counts[3][0]}} with the highest, so all three go."
+        tested: "WHERE compares each n with the two ends, MIN(n) and MAX(n), and keeps a row only when both answers are yes. {{given.counts[0][0]}} is level with the lowest, {{given.counts[2][0]}} and {{given.counts[3][0]}} with the highest, so all three go."
         loose: "With >= and <= a circle level with an end passes too. No count can be below the lowest or above the highest, so nothing is ever dropped."
     figures:
       - id: tested
@@ -281,7 +306,7 @@ figures:
     look: sketch
     say:
       stages:
-        trimmed: "A tempting shortcut sorts the circles by n and drops the first row and the last. {{given.trimmed[3][0]}} goes, but {{given.trimmed[2][0]}} has the same highest count, {{given.trimmed[2][1]}}, and stays, which is wrong."
+        trimmed: "A tempting shortcut sorts the circles by n and drops the first row and the last. {{given.trimmed[2][0]}} and {{given.trimmed[3][0]}} tie on {{given.trimmed[2][1]}}, so either could be last: here {{given.trimmed[3][0]}} goes and {{given.trimmed[2][0]}} wrongly stays."
         numbers: "Comparing n with the highest count itself drops every circle that has it, so {{given.by_number[2][0]}} and {{given.by_number[3][0]}} go together."
     figures:
       - id: trimmed
@@ -305,15 +330,14 @@ figures:
     rows: [[trimmed, numbers]]
     marks:
       - {id: survivor, kind: highlight, at: ["trimmed:2/2"], tone: bad, reveal: trimmed}
-      - {id: both-go, kind: highlight, at: ["numbers:2/2", "numbers:3/2"], tone: accent, reveal: numbers}
 
   - id: nothing-between
     title: When every count is the same
     look: sketch
     say:
       stages:
-        alike: "In another table every circle has {{given.alike[0][1]}} readers, so the lowest and the highest are the same number. No n lies between them, and no rows come back, which is right."
-        numbered: "A wrong turn: number the rows from each end and drop those that come first. Rows with equal counts still get different numbers, so {{given.numbered[1][0]}} is first in neither column and is wrongly kept."
+        alike: "In other data every circle has {{given.alike[0][1]}} readers, so the lowest and the highest are the same number. No n lies between them, and no rows come back, which is right."
+        numbered: "A wrong turn: number the rows from each end and drop those that come first. Equal counts still get different numbers, in any order. In this one {{given.numbered[1][0]}} is first in neither column, so it is wrongly kept."
     figures:
       - id: alike
         form: grid

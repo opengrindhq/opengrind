@@ -18,11 +18,15 @@ Cedar has no joins, so it is gone before the counting starts. That is what the q
 
 ### Step 2: find the two ends
 
-The ends are the lowest and the highest of these counts. We name step 1's rows `counts` with `WITH`, so that `MIN(n)` and `MAX(n)` can read them. The picture then swaps the `JOIN` for a `LEFT JOIN`, which keeps circles that match nothing, and counts their joins with `COUNT(j.join_id)`.
+The ends are the lowest and the highest of these counts. We name step 1's rows `counts` with `WITH`, so that `MIN(n)` and `MAX(n)` can read them.
 
 <figure data-figure="two-ends"></figure>
 
-One empty circle is enough to move the lowest count to zero. The circle that really has the fewest readers then slips into the answer. So we take both ends from circles with readers only.
+Cedar is not in `counts`, so it can't set an end. Now see what happens if we let it in, with a `LEFT JOIN` and `COUNT(j.join_id)`.
+
+<figure data-figure="empty-circle"></figure>
+
+One empty circle is enough to move the lowest count to zero. The circle that really has the fewest readers then slips into the answer. `COUNT(*)` is no cure after a `LEFT JOIN`: it counts Cedar's one row, so Cedar would seem to have a reader. We take both ends from circles with readers only.
 
 ### Step 3: keep the counts strictly between
 
@@ -42,7 +46,7 @@ The same happens at the low end. Comparing with the count handles both, however 
 
 ### Step 5: allow for an empty answer
 
-Sometimes no circle lies between the ends. The next picture uses another table, with three circles of equal size.
+Sometimes no circle lies between the ends. The next picture uses other rows, where every circle has the same number of readers.
 
 <figure data-figure="nothing-between"></figure>
 
@@ -85,7 +89,7 @@ A mid-level answer takes both ends from the counted circles and uses strict test
 ### Check yourself
 
 1. In step 1, why does Cedar get no row at all?
-2. In step 2, why does a `LEFT JOIN` let Acorn into the answer?
+2. In step 2, why does counting Cedar as zero let Acorn into the answer?
 3. In step 3, how many circles would `>=` and `<=` drop, and why?
 4. In step 4, why does dropping one row at each end keep Dune?
 5. In step 5, why can two circles with readers never give a row?
