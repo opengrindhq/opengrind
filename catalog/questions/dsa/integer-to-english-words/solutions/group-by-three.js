@@ -2,36 +2,45 @@ const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"
 const TEENS = ["Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
   "Seventeen", "Eighteen", "Nineteen"];
 const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+const VALUES = [1000000000, 1000000, 1000];
+const SCALES = ["Billion", "Million", "Thousand"];
 
-function addBelowThousand(n, words) {
-  if (n >= 100) {
-    words.push(ONES[Math.floor(n / 100)], "Hundred");
+function belowThousand(n) {
+  const hundreds = Math.floor(n / 100);
+  const tail = n % 100;
+  const tens = Math.floor(tail / 10);
+  const ones = tail % 10;
+  const words = [];
+  if (hundreds > 0) words.push(ONES[hundreds], "Hundred");
+  if (tail >= 20) {
+    words.push(TENS[tens]);
+    if (ones > 0) words.push(ONES[ones]);
+  } else if (tail >= 10) {
+    words.push(TEENS[ones]);
+  } else if (tail > 0) {
+    words.push(ONES[ones]);
   }
-  const rest = n % 100;
-  if (rest >= 20) {
-    words.push(TENS[Math.floor(rest / 10)]);
-    if (rest % 10) words.push(ONES[rest % 10]);
-  } else if (rest >= 10) {
-    words.push(TEENS[rest - 10]);
-  } else if (rest > 0) {
-    words.push(ONES[rest]);
-  }
+  const text = words.join(" ");
+  return text;
 }
 
 function numberToWords(num) {
   if (num === 0) return "Zero";
-  const values = [1000000000, 1000000, 1000];
-  const scales = ["Billion", "Million", "Thousand"];
-  const words = [];
+  const parts = [];
   let rest = num;
-  for (let i = 0; i < 3; i++) {
-    const group = Math.floor(rest / values[i]);
-    if (group > 0) {
-      addBelowThousand(group, words);
-      words.push(scales[i]);
+  for (let i = 0; i < SCALES.length; i++) {
+    const block = Math.floor(rest / VALUES[i]);
+    rest %= VALUES[i];
+    if (block > 0) {
+      const spelled = belowThousand(block);
+      const said = spelled + " " + SCALES[i];
+      parts.push(said);
     }
-    rest %= values[i];
   }
-  if (rest > 0) addBelowThousand(rest, words);
-  return words.join(" ");
+  const block = rest;
+  if (block > 0) {
+    const last = belowThousand(block); // no scale word
+    parts.push(last);
+  }
+  return parts.join(" ");
 }
