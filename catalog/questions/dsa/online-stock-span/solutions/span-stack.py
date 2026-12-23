@@ -7,6 +7,7 @@ class StockSpanner:
         span = 1
         # Runs that today covers are absorbed into today's run, so they are never needed again.
         while self.stack and self.stack[-1][0] <= price:
-            span += self.stack.pop()[1]
+            days = self.stack.pop()[1]
+            span += days
         self.stack.append((price, span))
         return span

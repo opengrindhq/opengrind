@@ -13,8 +13,9 @@ public:
         int span = 1;
         // Runs that today covers are absorbed into today's run, so they are never needed again.
         while (!stack.empty() && stack.back().first <= price) {
-            span += stack.back().second;
+            int days = stack.back().second;
             stack.pop_back();
+            span += days;
         }
         stack.push_back({price, span});
         return span;
