@@ -1,30 +1,48 @@
-## Sort and filter by prefix
+## Check each folder against the whole list
 
-A folder path `A` is a subfolder of `B` if and only if `A` begins with `B` followed immediately by `'/'`. If we sort the folders lexicographically:
-- In ASCII, `'/'` (value 47) precedes all lowercase English letters (values 97 to 122).
-- Consequently, any subfolder of `B` (which begins with `B + "/"`) will sort after `B` and before any path that shares `B` as a name prefix (such as `B + "x"`).
-- All direct and indirect subfolders of `B` form a contiguous block immediately following `B` in the sorted list.
+A folder goes if the list holds some folder around it. But that folder can be anywhere: earlier, later, or not there at all.
 
-This property enables a simple linear scan after sorting:
-1. Sort `folder` alphabetically.
-2. Initialize an empty result list `res`.
-3. For each path `f` in sorted order:
-   - If `res` is empty, or `f` does not start with `res[-1] + "/"`, then `f` is an independent root folder. Append `f` to `res`.
-   - If `f` does start with `res[-1] + "/"`, then `f` is a subfolder of the most recently accepted folder, so skip it.
+The simplest plan is to look. For each folder, go through the whole list. If the folder begins with another path plus a slash, it lies inside that one, so drop it and stop looking. If nothing in the list contains it, keep it.
 
-### Walkthrough
+The slash matters. `/apple` begins with the text `/app`, but it is a different folder. It doesn't begin with `/app/`.
 
-Consider `folder = ["/docs", "/docs/work", "/photos", "/photos/2026/summer"]`:
+The picture below runs this on `["/app/log", "/apple", "/app", "/apple/pie", "/app/bin"]`. Watch the rows of the folders that stay.
 
-1. Sorted list: `["/docs", "/docs/work", "/photos", "/photos/2026/summer"]`.
-2. First path `"/docs"`: `res` is empty, so add `"/docs"`. `res = ["/docs"]`.
-3. Second path `"/docs/work"`: Starts with `"/docs/"`, which matches `res[-1] + "/"`. Skip it.
-4. Third path `"/photos"`: Does not start with `"/docs/"`. Add `"/photos"`. `res = ["/docs", "/photos"]`.
-5. Fourth path `"/photos/2026/summer"`: Starts with `"/photos/"`. Skip it.
+<figure data-figure="every-pair"></figure>
 
-The final result is `["/docs", "/photos"]`.
+It is correct, because every folder that could contain another is tried. But a folder that stays is checked against the whole list. With 40,000 folders that is up to 1.6 billion checks.
 
-### Complexity
+That is O(n² × L) time, where L is the longest path, since one check may read a whole path. The answer takes O(n × L) space. We need to know where a folder's parent would be, without searching.
 
-- **Time:** `O(n * L log n)`, where `n` is the number of folders and `L` is the maximum path length. Sorting `n` strings of length up to `L` takes `O(n * L log n)` time. The subsequent scan checks string prefixes in `O(n * L)` time.
-- **Space:** `O(n * L)` to store the sorted array and the result list.
+## Sort, then check against the last folder kept
+
+Sort the paths as text. A path is the start of every path inside it, so a parent always comes before its subfolders.
+
+They also come straight after it. `/app/bin` and `/apple` both begin with `/app`. The next character is a slash in one and a letter in the other. A slash sorts before every letter and digit, so everything inside `/app` comes before `/apple`.
+
+So go through the sorted list once and remember the last folder kept:
+
+- **The path begins with that folder plus a slash.** It lies inside, so drop it.
+- **It doesn't.** The folders inside the last one kept are over. Keep this path, and compare the next ones with it.
+
+The picture below runs this on the same five folders. Watch the character after `/app` in the rows that follow it: a slash is green, and a letter ends the group.
+
+<figure data-figure="walk"></figure>
+
+Each folder after the first takes one check, so there are four here. The first approach needed 18.
+
+### Why one check is enough
+
+Could a folder kept earlier contain this path? No. Its subfolders sit together right after it, and we only moved on when they ended. So the last folder kept is the only one that could contain the next path.
+
+### The easy slip
+
+Compare with the last folder kept, not with the row above. The row above may be a folder we dropped. The picture below makes that mistake on the same list.
+
+<figure data-figure="neighbour"></figure>
+
+`/app/bin` and `/app/log` sit side by side, and neither contains the other. So `/app/bin` is dropped, rightly, but `/app/log` is compared with `/app/bin` and stays by mistake, though it lies inside `/app`.
+
+### Cost
+
+Sorting makes O(n log n) comparisons, and each may read L characters. That is O(n × L × log n) time. The single pass adds O(n × L). The sorted paths and the answer take O(n × L) space.

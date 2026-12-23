@@ -1,9 +1,9 @@
 def remove_subfolders(folder: list[str]) -> list[str]:
-  folder.sort()
-  res = []
-  prev = None
-  for f in folder:
-    if prev is None or not f.startswith(prev + "/"):
-      res.append(f)
-    prev = f
-  return res
+    folder.sort()
+    kept = []
+    previous = None
+    for path in folder:
+        if previous is None or not path.startswith(previous + "/"):
+            kept.append(path)
+        previous = path
+    return kept
