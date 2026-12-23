@@ -1,11 +1,11 @@
 def single_number(nums: list[int]) -> list[int]:
     total = 0
-    for x in nums:
-        total ^= x
-    # total is the two singles combined, so it has a set bit where they differ.
-    low = total & -total
+    for value in nums:
+        total ^= value  # a pair cancels itself out
+    low = total & -total  # the lowest place where the two singles differ
     first = 0
-    for x in nums:
-        if x & low:
-            first ^= x
-    return [first, total ^ first]
+    for value in nums:
+        if value & low:
+            first ^= value  # only the group that has the bit
+    second = total ^ first
+    return [first, second]

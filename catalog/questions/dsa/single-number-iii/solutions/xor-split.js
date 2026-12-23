@@ -1,10 +1,19 @@
+/**
+ * @param {number[]} nums
+ * @return {number[]}
+ */
 function singleNumber(nums) {
     let total = 0;
-    for (const x of nums) total ^= x;
-    const low = total & -total;
-    let first = 0;
-    for (const x of nums) {
-        if ((x & low) !== 0) first ^= x;
+    for (const value of nums) {
+        total ^= value; // a pair cancels itself out
     }
-    return [first, total ^ first];
+    const low = total & -total; // the lowest place where the two singles differ
+    let first = 0;
+    for (const value of nums) {
+        if ((value & low) !== 0) {
+            first ^= value; // only the group that has the bit
+        }
+    }
+    const second = total ^ first;
+    return [first, second];
 }
