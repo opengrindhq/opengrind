@@ -23,7 +23,7 @@ The number of missing values below an entry is its value minus its place in the 
 
 - **Ignoring the numbers below the first entry.** Ask: "What is missing before the first entry?" Let them run `gap-before-start`.
 - **Adding the list's length to k.** Ask: "Does every entry lie below the answer?" Let them run `shift-trap`.
-- **Counting with value minus index.** With indexes from 0, that is one too many. Ask: "Is the entry itself missing?" Let them run `ends-before-entry`.
+- **Counting with value minus index.** With indexes from 0, that is one too many. Ask: "Is the entry itself missing?" Let them run `typical-mid`.
 - **Starting hi on the last entry.** Ask: "What if no entry has k missing below it?" Let them run `example-3`.
 
 ## Prerequisites
