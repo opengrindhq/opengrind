@@ -17,8 +17,10 @@ function findMedianSortedArrays(nums1, nums2) {
         const left2 = j > 0 ? nums2[j - 1] : -Infinity;
         const right2 = j < n ? nums2[j] : Infinity;
         if (left1 <= right2 && left2 <= right1) {
-            if ((m + n) % 2 === 1) return Math.max(left1, left2);
-            return (Math.max(left1, left2) + Math.min(right1, right2)) / 2;
+            const leftMax = Math.max(left1, left2);
+            if ((m + n) % 2 === 1) return leftMax;
+            const rightMin = Math.min(right1, right2);
+            return (leftMax + rightMin) / 2;
         }
         if (left1 > right2) hi = i - 1;
         else lo = i + 1;
