@@ -1,28 +1,31 @@
 ## Pattern
 
-Count the ways to reach each cell from the cells before it. Each cell's answer is built from its neighbours, so the grid fills in one direction.
+Count the routes into each cell by adding the counts of the cells one move before it. This is dynamic programming on a grid, with blocked cells held at zero.
 
 ## Key insight
 
-Every route reaches a cell from above or from the left. So a cell's count is the sum of those two, and a blocked cell's count is zero. Once the rule is clear, one row of counts is enough to hold everything you need.
+Every route into a free cell ends with a move down from the cell above or a move right from the cell to its left, never both. So its count is the sum of those two. A blocked cell counts zero, and that zero stops routes from passing through it.
 
 ## Questions that lead there
 
-1. How many routes reach the cell right of the start in a single row? How many reach the cell below it?
-2. Where can a route come from to reach any cell other than the top row or left column?
-3. If you knew the counts for the two cells before a cell, could you find its count?
-4. What should a blocked cell hold, and why?
-5. What happens to every cell past a wall in the top row?
-6. Which parts of the table do you still need once you have finished a row?
+1. Show `question`. Which moves can the robot make, and which cells must it avoid?
+2. Ask how many routes run from a cell to the finish. What can the first move be? What should a blocked cell answer, and a step off the grid?
+3. Show `every-route`, then step through it. Which cell is asked twice, and what happens under it each time?
+4. How would the calls grow on a large open grid? What would save the work?
+5. Turn it around: what can the last move into a cell be? So how does a cell's count follow from two others?
+6. The top row has a block in it. How many routes reach the free cell past the block?
+7. Show `table`, then step through it. Which two cells does each new cell read, and what does a blocked cell pass on?
+8. Which counts does the table still need once a row is done? Why must one row be filled left to right?
+9. In one row, what does a blocked cell's place hold just before you reach it? Show `one-row` and step to the block in the bottom row.
 
 ## Traps
 
-- **Carrying counts past a wall in the top row.** Ask: "A wall in the top row blocks the way. Can the robot reach the cells past it from the left?" Let them run `first-row-wall`.
-- **Skipping a blocked cell without zeroing it.** Ask: "After you pass a wall, what count does the blocked cell still hold?" Let them run `wall-across`.
-- **Letting the start be free by default.** Ask: "What if the robot cannot stand on its first cell?" Let them run `blocked-start`.
+- **Filling the top row with ones.** Ask: "The top row has a block. How does the robot reach the cells past it?" Let them run `first-row-wall`.
+- **Skipping a blocked cell without writing zero.** Ask: "In one row, what does that place still hold after you skip it?" Let them run `top-and-bottom-blocks`.
+- **Giving the start one route before checking it.** Ask: "What if the robot's first cell is blocked?" Let them run `blocked-start`.
 
 ## Prerequisites
 
-- Nested loops over a grid.
-- Adding counts and reasoning about what a count means.
-- Recognising that a sum over the cells before a point can be stored and reused.
+- Two-dimensional arrays and nested loops.
+- A function that calls itself, and where it stops.
+- Counting the routes in a grid with no blocked cells helps, but isn't needed.
