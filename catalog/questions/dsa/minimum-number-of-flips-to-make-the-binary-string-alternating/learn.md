@@ -1,28 +1,33 @@
 ## Pattern
 
-A fixed-length window over the string written twice in a row. Each window is one possible rotation, and its cost is measured against both alternating targets.
+A sliding window of fixed size over the string written twice. Each window is one rotation.
 
 ## Key insight
 
-Two alternating strings of the same length differ at every position. So a rotation's mismatch count against one target tells you its count against the other: the length minus that count. Keep one running count as the window moves, and at each full window take the smaller of the count and its complement.
+The two alternating strings are opposite in every place. So a rotation that differs from one in `c` places differs from the other in `n - c`. Lay one fixed pattern under the doubled string, and moving the window changes the count only at the character that enters and the one that leaves.
 
 ## Questions that lead there
 
-1. If you could only flip characters and could not rotate, how would you find the fewest flips for this string?
-2. Which alternating strings of this length could the result be? How do the two of them relate to each other?
-3. Rotation is free. How many different rotations does the string have, and which of them could ever matter?
-4. If you compare one rotation with the alternating string that starts with 0, what does that one count tell you about the other target?
-5. When the window moves one step, which character enters and which one leaves? How does the count change?
-6. So how could one pass over the doubled string give every rotation's cost, and what would you keep at each step?
+1. Show `question`. Without rotating, how many different strings could the result be?
+2. How many flips does it take to reach one of them?
+3. Rotating is free. How would you find the best start with no cleverness at all? Show `every-rotation`, then step through it.
+4. Look at the two rows of targets. How many red cells are in each column, and why?
+5. So if you know one count, what is the other?
+6. How many comparisons is this for 100,000 characters?
+7. Look at the grid. What changes from one rotation to the next?
+8. If you write the string twice, where does each rotation sit in it?
+9. The pattern stays still and the window moves. Which characters can change the count? Show `slide`, then step through it.
+10. Which window gives the answer, and from which of the two counts?
 
 ## Traps
 
-- **Checking one target only.** The candidate compares each rotation with the alternating string that starts with 0 and never with the other one. Ask: what does an already alternating string that starts with 1 cost against the 0 pattern? Let them run `ten-trap`.
-- **Skipping the rotation.** The candidate compares only the string as given, without using the free move. Ask: which operation costs nothing, and has this string used it? Let them run `short-zero-run`.
-
+- **Checking one target only.** Ask what a high count says about the opposite pattern. Let them run `ten-trap`.
+- **Skipping the rotation.** Ask which operation is free, and whether they have used it. Let them run `short-zero-run`.
+- **Forgetting the character that leaves.** Ask how many characters the count covers after the window has moved. Let them run `ends-touch`.
+- **Worrying about windows that start at an odd position.** There the pattern begins with 1. Ask which target each of the two counts is for, and whether both are still checked.
 
 ## Prerequisites
 
-- Binary strings, and what it means for neighbouring characters to be equal.
-- Counting mismatches between two strings of the same length.
-- Moving a fixed-size window one step at a time and updating a count in constant work.
+- Counting the places where two strings of the same length differ.
+- Updating a count when one item enters and one leaves.
+- The remainder operator, to read a string as if it were written twice.
