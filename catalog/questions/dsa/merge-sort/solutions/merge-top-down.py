@@ -7,12 +7,14 @@ def merge_sort(nums: list[int]) -> list[int]:
     merged = []
     i = j = 0
     while i < len(left) and j < len(right):
+        front_left = left[i]
+        front_right = right[j]
         # On ties the left value goes first.
-        if left[i] <= right[j]:
-            merged.append(left[i])
+        if front_left <= front_right:
+            merged.append(front_left)
             i += 1
         else:
-            merged.append(right[j])
+            merged.append(front_right)
             j += 1
     merged.extend(left[i:])
     merged.extend(right[j:])

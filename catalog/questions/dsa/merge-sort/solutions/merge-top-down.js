@@ -13,7 +13,16 @@ function sortRange(a, buffer, lo, hi) {
     sortRange(a, buffer, mid, hi);
     let i = lo, j = mid, k = lo;
     while (i < mid && j < hi) {
-        buffer[k++] = a[i] <= a[j] ? a[i++] : a[j++];
+        const frontLeft = a[i];
+        const frontRight = a[j];
+        // On ties the left value goes first.
+        if (frontLeft <= frontRight) {
+            buffer[k++] = frontLeft;
+            i++;
+        } else {
+            buffer[k++] = frontRight;
+            j++;
+        }
     }
     while (i < mid) {
         buffer[k++] = a[i++];
