@@ -5,15 +5,16 @@
  */
 function rotate(nums, k) {
     const n = nums.length;
-    k %= n;
-    reverseRange(nums, 0, n - 1);
+    k %= n; // full turns change nothing
+    reverseRange(nums, 0, n - 1); // the last k values come to the front, backwards
     reverseRange(nums, 0, k - 1);
     reverseRange(nums, k, n - 1);
 }
 
-function reverseRange(a, i, j) {
+function reverseRange(nums, start, end) {
+    let i = start, j = end;
     while (i < j) {
-        [a[i], a[j]] = [a[j], a[i]];
+        [nums[i], nums[j]] = [nums[j], nums[i]];
         i++;
         j--;
     }

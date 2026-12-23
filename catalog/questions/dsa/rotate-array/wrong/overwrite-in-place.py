@@ -3,4 +3,6 @@ def rotate(nums: list[int], k: int) -> None:
     n = len(nums)
     k %= n
     for i in range(n):
-        nums[(i + k) % n] = nums[i]
+        value = nums[i]
+        place = (i + k) % n
+        nums[place] = value
