@@ -1,0 +1,354 @@
+format: 1
+tables:
+  dataset: mixed-machines
+  queries:
+    entries: SELECT machine_id, process_ref, phase, stamp FROM press_log ORDER BY entry_id
+    spans: |
+      SELECT (julianday(s.stamp) - z.t0) * 1440.0, (julianday(e.stamp) - z.t0) * 1440.0, s.process_ref
+      FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' JOIN (SELECT julianday(MIN(stamp)) AS t0 FROM press_log WHERE machine_id = 12) z
+      WHERE s.phase = 'start' AND s.machine_id = 12 ORDER BY s.stamp
+    whole_span: |
+      SELECT 0, (julianday(MAX(stamp)) - julianday(MIN(stamp))) * 1440.0 FROM press_log WHERE machine_id = 12
+    two_answers: |
+      SELECT 'first start to last end', (SELECT CASE WHEN ABS(v - ROUND(v, 3)) > 0.00001 THEN SUBSTR(v, 1, 6) || '…' WHEN ABS(v - ROUND(v)) < 0.00001 THEN CAST(ROUND(v) AS INTEGER) ELSE ROUND(v, 3) END FROM (SELECT (julianday(MAX(stamp)) - julianday(MIN(stamp))) * 1440.0 AS v FROM press_log WHERE machine_id = 12))
+      UNION ALL
+      SELECT 'average length', (SELECT ROUND(AVG((julianday(e.stamp) - julianday(s.stamp)) * 1440.0), 3) FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.machine_id = 12)
+    starts: SELECT process_ref, SUBSTR(stamp, 12) FROM press_log WHERE phase = 'start' ORDER BY process_ref
+    ends: SELECT process_ref, SUBSTR(stamp, 12) FROM press_log WHERE phase = 'end' ORDER BY stamp
+    paired: |
+      SELECT s.machine_id, s.process_ref, SUBSTR(s.stamp, 12), SUBSTR(e.stamp, 12)
+      FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end'
+      WHERE s.phase = 'start' ORDER BY s.process_ref
+    in_time: |
+      SELECT process_ref, phase, SUBSTR(stamp, 12) FROM press_log WHERE machine_id = 12 ORDER BY stamp
+    next_rows: |
+      SELECT process_ref, next_entry, CASE WHEN ABS(gap - ROUND(gap, 3)) > 0.00001 THEN SUBSTR(gap, 1, 6) || '…' WHEN ABS(gap - ROUND(gap)) < 0.00001 THEN CAST(ROUND(gap) AS INTEGER) ELSE ROUND(gap, 3) END, real_length
+      FROM (SELECT p.process_ref, p.phase, p.stamp,
+                   LEAD(p.process_ref || ' ' || p.phase) OVER (ORDER BY p.stamp) AS next_entry,
+                   (julianday(LEAD(p.stamp) OVER (ORDER BY p.stamp)) - julianday(p.stamp)) * 1440.0 AS gap,
+                   (SELECT CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.process_ref = p.process_ref) AS real_length
+            FROM press_log p WHERE p.machine_id = 12)
+      WHERE phase = 'start' ORDER BY stamp
+    day_gaps: |
+      SELECT process_ref, SUBSTR(printf('%.12f', d), 1, 10) || '…', CASE WHEN ABS((d * 1440.0) - ROUND((d * 1440.0), 3)) > 0.00001 THEN SUBSTR((d * 1440.0), 1, 6) || '…' WHEN ABS((d * 1440.0) - ROUND((d * 1440.0))) < 0.00001 THEN CAST(ROUND((d * 1440.0)) AS INTEGER) ELSE ROUND((d * 1440.0), 3) END
+      FROM (SELECT s.process_ref, julianday(e.stamp) - julianday(s.stamp) AS d FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start')
+      ORDER BY process_ref
+    cut_stamps: |
+      SELECT process_ref, start_time, end_time, seconds, CASE WHEN ABS(m - ROUND(m, 3)) > 0.00001 THEN SUBSTR(m, 1, 6) || '…' WHEN ABS(m - ROUND(m)) < 0.00001 THEN CAST(ROUND(m) AS INTEGER) ELSE ROUND(m, 3) END FROM (
+        SELECT s.process_ref, SUBSTR(s.stamp, 12, 8) AS start_time, SUBSTR(e.stamp, 12, 8) AS end_time,
+               strftime('%s', e.stamp) - strftime('%s', s.stamp) AS seconds,
+               (strftime('%s', e.stamp) - strftime('%s', s.stamp)) / 60.0 AS m
+        FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.machine_id = 14)
+    full_stamps: |
+      SELECT process_ref, start_time, end_time, seconds, CASE WHEN ABS(m - ROUND(m, 3)) > 0.00001 THEN SUBSTR(m, 1, 6) || '…' WHEN ABS(m - ROUND(m)) < 0.00001 THEN CAST(ROUND(m) AS INTEGER) ELSE ROUND(m, 3) END FROM (
+        SELECT s.process_ref, SUBSTR(s.stamp, 12) AS start_time, SUBSTR(e.stamp, 12) AS end_time,
+               ROUND((julianday(e.stamp) - julianday(s.stamp)) * 86400.0, 3) AS seconds,
+               (julianday(e.stamp) - julianday(s.stamp)) * 1440.0 AS m
+        FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.machine_id = 14)
+    lengths: |
+      SELECT s.machine_id, s.process_ref, CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END
+      FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end'
+      WHERE s.phase = 'start' ORDER BY s.machine_id, s.process_ref
+    grouped: |
+      SELECT machine_id,
+             CASE WHEN COUNT(*) = 1 THEN MAX(shown) ELSE GROUP_CONCAT(shown, ' + ') || ' = ' || ROUND(SUM(m), 3) END,
+             COUNT(*), CASE WHEN ABS(AVG(m) - ROUND(AVG(m), 3)) > 0.00001 THEN SUBSTR(AVG(m), 1, 6) || '…' WHEN ABS(AVG(m) - ROUND(AVG(m))) < 0.00001 THEN CAST(ROUND(AVG(m)) AS INTEGER) ELSE ROUND(AVG(m), 3) END
+      FROM (SELECT s.machine_id, (julianday(e.stamp) - julianday(s.stamp)) * 1440.0 AS m, CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END AS shown FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' ORDER BY s.machine_id, s.process_ref)
+      GROUP BY machine_id ORDER BY machine_id
+    result: |
+      SELECT s.machine_id AS machine_id, ROUND(AVG((julianday(e.stamp) - julianday(s.stamp)) * 1440.0), 3) AS avg_minutes
+      FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end'
+      WHERE s.phase = 'start'
+      GROUP BY s.machine_id
+      ORDER BY s.machine_id
+    two_columns: |
+      SELECT machine_id, process_ref, phase,
+             CASE WHEN phase = 'start' THEN SUBSTR(stamp, 12) END,
+             CASE WHEN phase = 'end' THEN SUBSTR(stamp, 12) END
+      FROM press_log ORDER BY process_ref, phase DESC
+    folded: |
+      SELECT machine_id, process_ref,
+             MAX(CASE WHEN phase = 'start' THEN SUBSTR(stamp, 12) END),
+             MAX(CASE WHEN phase = 'end' THEN SUBSTR(stamp, 12) END)
+      FROM press_log GROUP BY machine_id, process_ref ORDER BY machine_id, process_ref
+    too_few: |
+      SELECT machine_id,
+             MAX(CASE WHEN phase = 'start' THEN SUBSTR(stamp, 12) END),
+             MAX(CASE WHEN phase = 'end' THEN SUBSTR(stamp, 12) END)
+      FROM press_log GROUP BY machine_id ORDER BY machine_id
+    busy_n: {value: true, sql: "SELECT COUNT(DISTINCT process_ref) FROM press_log WHERE machine_id = 12"}
+    busy_rows: {value: true, sql: "SELECT COUNT(*) FROM press_log WHERE machine_id = 12"}
+    day_minutes: {value: true, sql: "SELECT 24 * 60"}
+    len_a: {value: true, sql: "SELECT CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.process_ref = 'P60'"}
+    len_b: {value: true, sql: "SELECT CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.process_ref = 'P61'"}
+    len_c: {value: true, sql: "SELECT CASE WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3)) > 0.00001 THEN SUBSTR((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 1, 6) || '…' WHEN ABS((julianday(e.stamp) - julianday(s.stamp)) * 1440.0 - ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0)) < 0.00001 THEN CAST(ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0) AS INTEGER) ELSE ROUND((julianday(e.stamp) - julianday(s.stamp)) * 1440.0, 3) END FROM press_log s JOIN press_log e ON e.process_ref = s.process_ref AND e.machine_id = s.machine_id AND e.phase = 'end' WHERE s.phase = 'start' AND s.process_ref = 'P62'"}
+  answer: result
+figures:
+  - id: log
+    title: The log, and what we want from it
+    look: sketch
+    say:
+      stages:
+        entries: "Each row is one entry: a process starting or ending on a machine. {{given.entries[0][1]}} has two rows, its start and its end, and so has every process. The two needn't be next to each other or in time order."
+        wanted: "We want one row for each machine: the average length of its processes, in minutes. Machine {{given.result[0][0]}} ran {{given.busy_n}} processes, and machine {{given.result[1][0]}} ran only {{given.entries[3][1]}}."
+    figures:
+      - id: entries
+        form: grid
+        title: press_log
+        reveal: [{id: entries, role: setup, label: "the log, coloured by process"}]
+        grid:
+          style: table
+          columns: [machine_id, process_ref, phase, stamp]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.entries}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: wanted
+        form: grid
+        title: the result we want
+        reveal: [{id: wanted, role: answer, label: one average for each machine}]
+        grid:
+          style: table
+          columns: [machine_id, avg_minutes]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[entries], [wanted]]
+
+  - id: clock
+    title: One machine on the clock
+    look: sketch
+    say:
+      stages:
+        ran: "Machine {{given.result[0][0]}}'s processes, drawn from start to end. {{given.spans[0][2]}} and {{given.spans[1][2]}} overlap. Then the machine stands idle until {{given.spans[2][2]}} starts."
+        stretch: "Tempting: take the last end minus the first start. That is {{given.two_answers[0][1]}} minutes, one stretch for the whole machine. It includes the idle time, and it is not the length of any process."
+        compared: "The question asks for the average length of the bars: {{given.len_a}}, {{given.len_b}} and {{given.len_c}} minutes, which gives {{given.two_answers[1][1]}}. So first we need one length for each process."
+    figures:
+      - id: line
+        form: chart
+        title: one machine's processes
+        reveal:
+          - {id: ran, role: setup, label: the processes from start to end}
+          - {id: stretch, role: answer, label: the first start to the last end}
+        chart:
+          x: {label: minutes after the machine's first entry, kind: number}
+          bands:
+            - {id: bars, label: processes, ends: half, reveal: ran, from: {each: "{{given.spans}}", pick: ["[0]", "[1]"], label: "{{.[2]}}", tone: "{{.[2]}}", tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]}}
+            - {id: stretched, label: whole stretch, ends: half, tone: bad, reveal: stretch, from: {each: "{{given.whole_span}}", pick: ["[0]", "[1]"], label: "first start to last end"}}
+      - id: compared
+        form: grid
+        title: the two numbers
+        reveal: [{id: compared, role: answer, label: the stretch against the average length}]
+        grid:
+          style: table
+          columns: [measured, minutes]
+          from: {each: "{{given.two_answers}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: [{is: first start to last end, tone: bad}, {is: average length, tone: good}]}
+    rows: [[line], [compared]]
+
+  - id: pairing
+    title: Which end belongs to which start
+    look: sketch
+    say:
+      stages:
+        begins: "Read the log once and keep only the start rows. There is one for each process. All stamps are on one day, so only the time is drawn."
+        finishes: "Read the same log again and keep only the end rows. An arrow joins each start to the end with the same process_ref on the same machine, wherever that row stands."
+        couples: "Each arrow becomes one row that holds both times. The log's {{given.entries.$len}} rows are now {{given.paired.$len}}, one for each process, so we can subtract."
+    figures:
+      - id: begins
+        form: grid
+        title: start rows
+        reveal: [{id: begins, role: setup, label: the start rows}]
+        grid:
+          style: table
+          columns: [process_ref, time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.starts}}", pick: ["[0]", "[1]"]}
+      - id: finishes
+        form: grid
+        title: end rows
+        reveal: [{id: finishes, role: answer, label: "the end rows, with an arrow to each from its start"}]
+        grid:
+          style: table
+          columns: [process_ref, time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]"]}
+      - id: couples
+        form: grid
+        title: one row for each process
+        reveal: [{id: couples, role: answer, label: each start beside its own end}]
+        grid:
+          style: table
+          columns: [machine_id, process_ref, start time, end time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    joins:
+      - {from: begins, to: finishes, "on": {from: process_ref, to: process_ref}}
+    rows: [[begins, finishes], [couples]]
+
+  - id: neighbour
+    title: Taking the next entry as the end
+    look: sketch
+    say:
+      stages:
+        sorted: "Another idea: put machine {{given.result[0][0]}}'s entries in time order and take the entry after each start as its end. No matching on process_ref."
+        borrowed: "{{given.next_rows[0][0]}}'s next entry is '{{given.next_rows[0][1]}}', which belongs to another process. So {{given.next_rows[0][0]}} gets {{given.next_rows[0][2]}} minutes instead of {{given.next_rows[0][3]}}, and {{given.next_rows[1][0]}} is wrong the same way. Only {{given.next_rows[2][0]}}, which overlaps nothing, is right."
+    figures:
+      - id: sorted
+        form: grid
+        title: entries in time order
+        reveal: [{id: sorted, role: setup, label: one machine's entries in time order}]
+        grid:
+          style: table
+          columns: [process_ref, phase, time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.in_time}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: borrowed
+        form: grid
+        title: each start and the entry after it
+        reveal: [{id: borrowed, role: answer, label: the gap to the next entry against the real length}]
+        grid:
+          style: table
+          columns: [process_ref, next entry, minutes to it, real length]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.next_rows}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+        marks:
+          - {id: strangers, kind: highlight, at: ["0/1", "0/2", "1/1", "1/2"], tone: bad}
+    rows: [[sorted], [borrowed]]
+
+  - id: minutes
+    title: From two times to a length in minutes
+    look: sketch
+    say:
+      stages:
+        times: "One row for each process, with both its times. The stamps are text, and text can't be subtracted as a time."
+        days: "julianday turns a stamp into a number of days. End minus start is then the length as a part of a day."
+        scaled: "A day has {{given.day_minutes}} minutes, so multiply by {{given.day_minutes}}. {{given.day_gaps[0][0]}} is {{given.day_gaps[0][2]}} minutes long, as its times show."
+    figures:
+      - id: times
+        form: grid
+        title: the pairs
+        reveal: [{id: times, role: setup, label: the start and end of each process}]
+        grid:
+          style: table
+          columns: [process_ref, start time, end time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.paired}}", pick: ["[1]", "[2]", "[3]"]}
+      - id: days
+        form: grid
+        title: end minus start
+        reveal: [{id: days, role: answer, label: the gap in days}]
+        grid:
+          style: table
+          columns: [process_ref, days]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.day_gaps}}", pick: ["[0]", "[1]"]}
+      - id: scaled
+        form: grid
+        title: in minutes
+        reveal: [{id: scaled, role: answer, label: the gap in minutes}]
+        grid:
+          style: table
+          columns: [process_ref, minutes]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.day_gaps}}", pick: ["[0]", "[2]"]}
+    rows: [[times], [days, scaled]]
+
+  - id: fractions
+    title: A stamp with a fraction of a second
+    look: sketch
+    say:
+      stages:
+        clipped: "A tempting way to subtract: turn each stamp into whole seconds first. {{given.full_stamps[0][1]}} becomes {{given.cut_stamps[0][1]}} and {{given.full_stamps[0][2]}} becomes {{given.cut_stamps[0][2]}}, so {{given.cut_stamps[0][0]}} seems to last {{given.cut_stamps[0][3]}} seconds."
+        exact: "julianday reads the fraction too. {{given.full_stamps[0][0]}} lasts {{given.full_stamps[0][3]}} seconds, and that changes the minutes in the second decimal place."
+    figures:
+      - id: clipped
+        form: grid
+        title: cut to whole seconds
+        reveal: [{id: clipped, role: setup, label: the length from whole seconds}]
+        grid:
+          style: table
+          columns: [process_ref, start time, end time, seconds, minutes]
+          from: {each: "{{given.cut_stamps}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+        marks:
+          - {id: short, kind: highlight, at: ["0/3", "0/4"], tone: bad}
+      - id: exact
+        form: grid
+        title: with the fraction
+        reveal: [{id: exact, role: answer, label: the length from the full stamps}]
+        grid:
+          style: table
+          columns: [process_ref, start time, end time, seconds, minutes]
+          from: {each: "{{given.full_stamps}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+        marks:
+          - {id: right, kind: highlight, at: ["0/3", "0/4"], tone: good}
+    rows: [[clipped], [exact]]
+
+  - id: averages
+    title: From lengths to one row for each machine
+    look: sketch
+    say:
+      stages:
+        each-length: "One length for each process, now coloured by machine. Rows of the same machine belong together."
+        totals: "GROUP BY machine_id makes one row for each machine, and AVG divides its total by its processes. Machine {{given.result[0][0]}} divides by {{given.grouped[0][2]}}, not by its {{given.busy_rows}} log rows."
+        rounded: "ROUND comes last and keeps three decimals. Machine {{given.result[1][0]}} has one process, so its average is that process's length. It still gets its row."
+    figures:
+      - id: each-length
+        form: grid
+        title: the lengths
+        reveal: [{id: each-length, role: setup, label: "the length of each process, coloured by machine"}]
+        grid:
+          style: table
+          columns: [machine_id, process_ref, minutes]
+          from: {each: "{{given.lengths}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.result[0][0]}}", tone: c5}, {is: "{{given.result[1][0]}}", tone: c6}]}
+      - id: totals
+        form: grid
+        title: one row for each machine
+        reveal: [{id: totals, role: answer, label: "each machine's total, process count and average"}]
+        grid:
+          style: table
+          columns: [machine_id, total minutes, processes, average]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: [{is: "{{given.result[0][0]}}", tone: c5}, {is: "{{given.result[1][0]}}", tone: c6}]}
+      - id: rounded
+        form: grid
+        title: the result
+        reveal: [{id: rounded, role: answer, label: the rounded averages}]
+        grid:
+          style: table
+          columns: [machine_id, avg_minutes]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"], tones: [{is: "{{given.result[0][0]}}", tone: c5}, {is: "{{given.result[1][0]}}", tone: c6}]}
+    rows: [[each-length], [totals], [rounded]]
+
+  - id: folded
+    title: Two rows into one without a join
+    look: sketch
+    say:
+      stages:
+        apart: "Another way, with no join. Give each log row a start column and an end column. A start row fills the first, an end row fills the second, and the other stays NULL."
+        merged: "GROUP BY machine_id, process_ref puts a process's two rows together. MAX skips NULL, so each column keeps the one time it holds. These are the pairs the join gave, so subtract and average as before."
+        blurred: "Grouping by machine_id alone mixes the processes. Machine {{given.result[0][0]}} keeps only its latest start and latest end, so {{given.lengths[0][1]}} and {{given.lengths[1][1]}} are lost."
+    figures:
+      - id: apart
+        form: grid
+        title: the log with two time columns
+        reveal: [{id: apart, role: setup, label: "each log row, its time in the start or the end column"}]
+        grid:
+          style: table
+          columns: [machine_id, process_ref, phase, start time, end time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.two_columns}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: merged
+        form: grid
+        title: grouped by machine and process
+        reveal: [{id: merged, role: answer, label: one row for each process}]
+        grid:
+          style: table
+          columns: [machine_id, process_ref, start time, end time]
+          tones: [{is: P60, tone: c1}, {is: P61, tone: c2}, {is: P62, tone: c3}, {is: P63, tone: c4}]
+          from: {each: "{{given.folded}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: blurred
+        form: grid
+        title: grouped by machine only
+        reveal: [{id: blurred, role: answer, label: what is left when the process is not in the group}]
+        grid:
+          style: table
+          columns: [machine_id, start time, end time]
+          from: {each: "{{given.too_few}}", pick: ["[0]", "[1]", "[2]"]}
+        marks:
+          - {id: mixed, kind: highlight, at: ["0/1", "0/2"], tone: bad}
+    rows: [[apart], [merged], [blurred]]
