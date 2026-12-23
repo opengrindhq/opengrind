@@ -1,8 +1,14 @@
-Picture a tree where each node stores a number and may have up to two children, a left one and a right one. A child can be missing.
+You are given the root of a binary tree. Each node holds an integer, and has up to two children: a left one and a right one. Either can be missing. Values can repeat.
 
-Visit the whole tree in this order. For every node, first visit everything in its left subtree, then everything in its right subtree, and last the node itself.
+Return the values of all the nodes in postorder. For every node, that means:
 
-Given the root of a tree, return the values in the order they are visited. An empty tree gives an empty list.
+1. first, everything in its left subtree;
+2. then, everything in its right subtree;
+3. last, the node itself.
+
+The same order holds inside each subtree. An empty tree gives an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

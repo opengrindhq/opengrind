@@ -6,7 +6,8 @@ def postorder_traversal(root):
             return
         visit(node.left)
         visit(node.right)
-        result.append(node.val)
+        value = node.val
+        result.append(value)
 
     visit(root)
     return result
