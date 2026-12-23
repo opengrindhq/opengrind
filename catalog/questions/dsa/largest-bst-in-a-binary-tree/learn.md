@@ -1,25 +1,31 @@
 ## Pattern
 
-Pass facts up from the children: whether each subtree is valid, its size, and its range of values.
+Post-order on a tree: decide the children first, and let each one report just enough for its parent to decide without looking further down.
 
 ## Key insight
 
-A subtree is a search tree only if every value on its left is below its node and every value on its right is above. Checking the immediate children is not enough. Each subtree can instead report its smallest and largest value. The parent then needs only its two children's reports to decide, and the same reports give the size of every valid subtree in one pass.
+A node only has to beat the largest value on its left and stay below the smallest value on its right. If each search tree reports its size, its smallest value and its largest value, two reports settle the parent.
 
 ## Questions that lead there
 
-1. For one node to be valid, which values does it need to compare with, and how far down?
-2. What do you need to know about a left subtree to check its values against a node?
-3. If a child is valid, what two numbers from it would help the parent decide?
-4. What is the size of a valid subtree in terms of its children?
-5. In what order must the nodes be processed so each one's children are already known?
+1. Show `question`. Which subtrees here are search trees, and which is the largest?
+2. How would you check one subtree on its own? What do its values do when you read them in order?
+3. Show `each-subtree`, then step through it. How many times is node 7 read, and why?
+4. What did node 5's walk already find out that node 10 could have used?
+5. Suppose a child reports only "I passed" and its size. Show `children-only`, then step through it. Which value was never compared with the root?
+6. A side can hold thousands of values. Which single value on the left could break the rule first? Which one on the right?
+7. So what should each subtree report? Show `reports`, then step through it up to node 5.
+8. Predict node 15 and node 10 before each step. Why does node 10 fail without comparing a value?
+9. Show `deep-value`. What does node 5 report this time, and what does the root do with it?
+10. What should an empty side report so that it never blocks its parent?
 
 ## Traps
 
-- **Checking only the children.** Ask whether a deep value on the left can be bigger than the node. Let them run `local-trap`.
-- **Equal values.** Ask whether a value equal to the node may sit on either side. Let them run `equal-values`.
+- **Comparing with the children only.** Ask whether a value two levels down on the left can be larger than the node. Let them run `local-trap`.
+- **Letting equal values pass.** Ask whether a value equal to the node may sit on either side. Let them run `equal-values`.
+- **Returning only the root's result.** The root can fail while a subtree below it is the answer. Let them run `example-1`.
 
 ## Prerequisites
 
-- Binary trees, and traversal in an order where children come before parents.
-- Search trees and the in-order walk.
+- Binary trees, and visiting children before their parent.
+- Search trees, and reading one in order.

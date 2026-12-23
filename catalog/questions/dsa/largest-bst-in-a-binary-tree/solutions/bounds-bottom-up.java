@@ -19,13 +19,15 @@ class Solution {
             TreeNode node = order.get(k);
             int[] left = node.left != null ? info.get(node.left) : empty;
             int[] right = node.right != null ? info.get(node.right) : empty;
-            if (left[0] == 1 && right[0] == 1 && left[3] < node.val && node.val < right[2]) {
-                int size = left[1] + right[1] + 1;
+            boolean ok = left[0] == 1 && right[0] == 1 && left[3] < node.val && node.val < right[2];
+            int size = 0, lo = 0, hi = 0;
+            if (ok) {
+                size = left[1] + right[1] + 1;
+                lo = Math.min(left[2], node.val);
+                hi = Math.max(right[3], node.val);
                 best = Math.max(best, size);
-                info.put(node, new int[] {1, size, Math.min(left[2], node.val), Math.max(right[3], node.val)});
-            } else {
-                info.put(node, new int[] {0, 0, 0, 0});
             }
+            info.put(node, new int[] {ok ? 1 : 0, size, lo, hi});
         }
         return best;
     }
