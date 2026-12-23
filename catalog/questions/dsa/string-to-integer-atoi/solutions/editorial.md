@@ -1,13 +1,43 @@
 ## Collect the digits, then convert
 
-Skip the leading spaces, then read one optional sign. Gather the digit characters that follow into a list. If the list is empty, the answer is 0. Otherwise join the digits into one number, apply the sign, and clamp the result to the 32-bit range.
+The number may have spaces and a sign before it and other characters after it, and it may be too big for the answer to hold. Take the reading first.
 
-Python holds integers of any size, so this is correct here. A fixed-width language would overflow while the digits are still being read, which is why the next approach caps as it goes. Time is O(n) and space is O(n) for the digit list.
+A number here comes in a fixed order: spaces, then at most one sign, then digits. So the code is three stages in a row, sharing one position `i`. Each stage takes the characters it knows and leaves `i` on the first one it doesn't. The reader never goes back.
+
+The picture below runs this on `"  +17 apples"`. The digits go into a list, one at a time. Watch the pointer `i`: every stage picks up where the one before stopped.
+
+<figure data-figure="collect"></figure>
+
+If the list is empty, no digit was read, and the answer is 0. Otherwise join the digits into a number, apply the sign, and clamp it. To clamp is to replace a number outside the range with the nearest bound.
+
+### The trap
+
+A sign must be followed by a digit straight away. Skipping spaces again after the sign looks harmless, but on `"- 4"` it returns -4. The answer is 0, because the space ends the reading before any digit.
+
+### Cost
+
+Each character is looked at once or twice, so the time is O(n). The list holds every digit, which is O(n) space. The conversion is a worse problem: the string can hold 200 digits, and a 64-bit integer holds only about 19. This version needs a number type that can take them all.
 
 ## Cap the value while reading
 
-Do the same skipping and sign reading. Then read digits one at a time into a running value. After each digit, cap the value at 2^31. Once the value passes the limit, the answer is settled, and the capped value gives the same clamped result as the exact number would. Apply the sign and clamp at the end. Time is O(n) and space is O(1).
+We don't need the list. When a new digit arrives, the digits already read move one place left, so the number becomes `value × 10 + digit`. One running value is enough.
 
-Walk through `"  -2300 items"` with this approach. Two spaces are skipped. The `-` sets the sign to negative. The digits 2, 3, 0 and 0 give the running values 2, 23, 230 and 2300. The space after them stops the read. The sign times the value is -2300, which is inside the range, so the answer is -2300.
+That value still outgrows any fixed-size integer. Here is the way out: **once it passes the range, the exact number no longer matters.** More digits only make it bigger, so the answer is already the bound. We can put a smaller number in its place, as long as that number also gives the bound.
 
-A longer input shows the cap. For `"99999999999"` the running value reaches 2147483648 after ten digits and stays there. The clamp then returns 2147483647.
+So after each digit, cap the value at 2^31. The picture below runs this on `"  -91283472332 kg"`. Watch the last two rows, where the sum passes the cap.
+
+<figure data-figure="capped"></figure>
+
+### Why the cap loses nothing
+
+A value that never passed 2^31 is exact. A value that did pass it stays at the cap, because the cap times ten is past the cap again. At the end the sign and the clamp turn the cap into the right bound: -2^31 with a minus, 2^31 - 1 without.
+
+The cap is 2^31 and not 2^31 - 1, because the range reaches one further on the negative side. With the smaller cap, `"-2147483648"` would come out one too high.
+
+### The trap
+
+Keep the sum in a 64-bit integer. In a 32-bit one, `"2147483648"` goes wrong on its last digit: 214748364 × 10 + 8 is one past the top of the range. It can wrap around to -2147483648, and the answer comes out negative. This is called overflow. With the cap, the sum never passes 2^31 × 10 + 9, which fits easily in 64 bits.
+
+### Cost
+
+One pass over the string is O(n) time. The position, the sign and the value are all we store, so it is O(1) space.

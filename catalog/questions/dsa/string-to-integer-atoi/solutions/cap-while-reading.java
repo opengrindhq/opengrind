@@ -7,12 +7,16 @@ class Solution {
             if (s.charAt(i) == '-') sign = -1;
             i++;
         }
+        final long cap = 2147483648L;
         long value = 0;
         while (i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
-            // Capping at 2^31 keeps the value small and still gives the right clamp at the end.
-            value = Math.min(value * 10 + (s.charAt(i) - '0'), 2147483648L);
+            long digit = s.charAt(i) - '0';
+            long grown = value * 10 + digit;
+            // Past the cap the answer is settled, so the exact number no longer matters.
+            value = Math.min(grown, cap);
             i++;
         }
-        return (int) Math.max(-2147483648L, Math.min(sign * value, 2147483647L));
+        long answer = Math.max(-cap, Math.min(sign * value, cap - 1));
+        return (int) answer;
     }
 }
