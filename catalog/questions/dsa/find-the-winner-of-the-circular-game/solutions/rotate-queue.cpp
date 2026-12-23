@@ -13,6 +13,7 @@ public:
                 friends.pop();
             }
             // The k-th friend counted is now in front, and leaves.
+            int leaver = friends.front();
             friends.pop();
         }
         return friends.front();

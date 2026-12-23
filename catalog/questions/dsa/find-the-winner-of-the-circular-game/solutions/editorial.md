@@ -26,7 +26,7 @@ So stop using names, and number the seats. Seat 0 is the friend the round starts
 
 <figure data-figure="seats"></figure>
 
-Each round uses up the first `k` seats: `k - 1` friends who stay and one who leaves. The next round starts right after them. So every friend who stays is `k` seats closer to the start, going round the circle.
+Each round counts `k` places from seat 0, and the last friend counted leaves. The next round starts right after them. So every friend who stays is `k` seats closer to the start, going round the circle.
 
 Going up a row undoes that. The same friend sits `k` seats further on, wrapping at the end of the bigger circle:
 

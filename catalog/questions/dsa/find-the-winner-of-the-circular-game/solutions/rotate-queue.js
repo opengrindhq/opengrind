@@ -10,7 +10,7 @@ function findTheWinner(n, k) {
             friends.push(friends.shift());
         }
         // The k-th friend counted is now in front, and leaves.
-        friends.shift();
+        const leaver = friends.shift();
     }
     return friends[0];
 }

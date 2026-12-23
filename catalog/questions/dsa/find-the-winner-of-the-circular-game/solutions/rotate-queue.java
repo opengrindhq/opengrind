@@ -11,7 +11,7 @@ class Solution {
                 friends.addLast(friends.removeFirst());
             }
             // The k-th friend counted is now in front, and leaves.
-            friends.removeFirst();
+            int leaver = friends.removeFirst();
         }
         return friends.getFirst();
     }
