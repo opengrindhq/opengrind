@@ -14,6 +14,8 @@ class NumArray {
      * @return {number}
      */
     sumRange(left, right) {
-        return this.totals[right + 1] - this.totals[left];
+        const upToRight = this.totals[right + 1];
+        const before = this.totals[left];
+        return upToRight - before;
     }
 }

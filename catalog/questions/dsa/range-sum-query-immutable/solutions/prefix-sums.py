@@ -6,4 +6,6 @@ class NumArray:
             self.totals.append(self.totals[-1] + x)
 
     def sum_range(self, left: int, right: int) -> int:
-        return self.totals[right + 1] - self.totals[left]
+        up_to_right = self.totals[right + 1]
+        before = self.totals[left]
+        return up_to_right - before

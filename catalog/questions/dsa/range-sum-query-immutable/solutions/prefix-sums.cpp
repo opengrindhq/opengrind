@@ -11,6 +11,8 @@ public:
     }
 
     int sumRange(int left, int right) {
-        return totals[right + 1] - totals[left];
+        int upToRight = totals[right + 1];
+        int before = totals[left];
+        return upToRight - before;
     }
 };
