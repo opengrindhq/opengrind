@@ -4,6 +4,7 @@ function carFleet(target, position, speed) {
   for (const i of order) {
     const dist = target - position[i];
     const spd = speed[i];
+    // Does it arrive later than the latest so far? Compare the two fractions without dividing.
     if (dist * latestSpeed > latestDist * spd) {
       fleets++;
       latestDist = dist;
