@@ -1,9 +1,35 @@
 ## Running count
 
-Read the expression once, left to right, with a counter that starts at zero. Each opening parenthesis adds one, because a new pair now encloses everything after it. Each closing parenthesis takes one away, because that pair no longer encloses what comes next. Digits and operators change nothing.
+The string holds many pairs, but only the ones open at the same moment count. In `(1)+(2)+(3)` there are three pairs, and never more than one is open.
 
-At every point the counter equals the number of pairs that are open there. Keep the largest value the counter reaches. That is the answer, because the deepest position is always just after an opening parenthesis.
+Take any point in the string. The pairs open there are the opening parentheses before it, minus the closing ones before it. The slow way is to count both again from the start at every point. That is O(n²) time, and it repeats almost all of its work.
 
-On the first example, `((4+5)*(6-(7/2)))`, the counter goes 1, 2, then back to 1 after the `)` that closes `4+5`. It rises to 2 at the `(` before `6`, then to 3 at the `(` before `7/2`. That is the largest value, so the answer is 3. The closing parentheses then bring it back down to 0.
+Moving on by one character changes that number by at most one. So we can carry it along instead of counting again:
 
-Time is O(n), one step per character, and space is O(1), just one counter and the best value so far. At 100 characters even a slower scan of each position would be fast enough, but this one is just as short to write.
+- `(` opens a pair around what comes next, so add one.
+- `)` closes the pair opened last, so take one away.
+- A digit or an operator changes nothing.
+
+This running count is the depth. The answer is the highest value it reaches, so keep the best one seen.
+
+The picture below reads `((1)((2)))`. Each column is the depth after one character. Watch the first `)`: depth falls by one, not to zero, because the outer pair is still open.
+
+<figure data-figure="count"></figure>
+
+### Why it's correct
+
+The count starts at 0, when nothing is open. Each character then changes it exactly as it changes the number of open pairs, so the two always match. The depth rises only at a `(`, so checking the best there is enough. With no parentheses the count never moves, and the answer is 0.
+
+### Two ways to get it wrong
+
+**Counting every opening parenthesis.** That adds up pairs that were never open together. On `(1)+(2)+(3)` it returns 3, but the answer is 1.
+
+**Setting the count to zero at a closing parenthesis.** This works on side-by-side pairs, so it can look right. But a `)` steps out of one pair, not all of them. The picture below runs this slip on the same string. The first `(` turns red when the count forgets it.
+
+<figure data-figure="reset"></figure>
+
+It returns 2, but the answer is 3.
+
+### Cost
+
+Each character is read once and takes constant work, so this is O(n) time. We store two numbers, the depth and the best, so it is O(1) space. No stack is needed: with one kind of parenthesis, a stack would hold identical items, and only its size would matter.
