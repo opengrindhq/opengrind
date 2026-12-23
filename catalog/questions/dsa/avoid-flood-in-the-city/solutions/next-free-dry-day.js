@@ -23,7 +23,8 @@ function avoidFlood(rains) {
                 const mid = (lo + hi) >> 1;
                 if (dryDays[mid] > last) hi = mid; else lo = mid + 1;
             }
-            let k = lo;
+            const first = lo;
+            let k = first;
             while (nextFree[k] !== k) {
                 nextFree[k] = nextFree[nextFree[k]];
                 k = nextFree[k];
@@ -36,8 +37,8 @@ function avoidFlood(rains) {
     }
     let spare = 1;
     for (const r of rains) spare = Math.max(spare, r + 1);
-    for (const d of dryDays) {
-        if (ans[d] === -1) ans[d] = spare;
+    for (const spareDay of dryDays) {
+        if (ans[spareDay] === -1) ans[spareDay] = spare;
     }
     return ans;
 }

@@ -28,7 +28,10 @@ public:
             if (lake == 0) continue;
             auto it = lastRain.find(lake);
             if (it != lastRain.end()) {
-                int k = find(upper_bound(dryDays.begin(), dryDays.end(), it->second) - dryDays.begin());
+                // The lake is full, so a dry day must fall after its last rain and before this one.
+                int last = it->second;
+                int first = upper_bound(dryDays.begin(), dryDays.end(), last) - dryDays.begin();
+                int k = find(first);
                 if (k == m || dryDays[k] > day) return {};
                 nextFree[k] = k + 1;
                 ans[dryDays[k]] = lake;
@@ -37,8 +40,8 @@ public:
         }
         int spare = 1;
         for (int r : rains) spare = max(spare, r + 1);
-        for (int d : dryDays) {
-            if (ans[d] == -1) ans[d] = spare;
+        for (int spareDay : dryDays) {
+            if (ans[spareDay] == -1) ans[spareDay] = spare;
         }
         return ans;
     }

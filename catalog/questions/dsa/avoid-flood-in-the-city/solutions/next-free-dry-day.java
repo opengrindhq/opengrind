@@ -22,7 +22,8 @@ class Solution {
                     int mid = (lo + hi) >>> 1;
                     if (dryDays[mid] > last) hi = mid; else lo = mid + 1;
                 }
-                int k = lo;
+                int first = lo;
+                int k = first;
                 while (nextFree[k] != k) {
                     nextFree[k] = nextFree[nextFree[k]];
                     k = nextFree[k];
