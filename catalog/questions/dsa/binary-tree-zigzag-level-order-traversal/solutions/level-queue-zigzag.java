@@ -15,16 +15,16 @@ class Solution {
                 Collections.reverse(values);
             }
             result.add(values);
-            List<TreeNode> next = new ArrayList<>();
+            List<TreeNode> nextLevel = new ArrayList<>();
             for (TreeNode node : level) {
                 if (node.left != null) {
-                    next.add(node.left);
+                    nextLevel.add(node.left);
                 }
                 if (node.right != null) {
-                    next.add(node.right);
+                    nextLevel.add(node.right);
                 }
             }
-            level = next;
+            level = nextLevel;
             leftToRight = !leftToRight;
         }
         return result;
