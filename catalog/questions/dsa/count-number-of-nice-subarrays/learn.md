@@ -24,7 +24,7 @@ The number of odd numbers in a piece is the running count at its end minus the r
 - **Counting pieces with too many odd numbers.** Ask: "Is a piece with two odd numbers nice when k is 1?" Let them run `one-odd-trap`.
 - **Leaving out the empty start.** Ask: "What was the count before the first number, and where is it recorded?" Let them run `prefix-trap`.
 - **Finding only one start for each end.** Ask what happens to the odd count when an even number at the front of a piece is dropped. Then show the running count picture at the 5, and let them run `example-4`.
-- **Looking up a count below 0.** Ask what the table should answer when fewer than k odd numbers have been read. Let them run `one-even`.
+- **Looking up a count below 0.** Ask what the table should answer when fewer than k odd numbers have been read. Let them run `one-even`: Java and JavaScript fail there, while Python or C++ may pass by luck.
 
 ## Prerequisites
 
