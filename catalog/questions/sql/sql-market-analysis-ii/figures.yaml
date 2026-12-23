@@ -6,7 +6,7 @@ tables:
       SELECT seller_id, handle, favorite_brand FROM sellers ORDER BY seller_id
     sales: |
       SELECT sale_id, seller_id, item_id, sold_on FROM sales ORDER BY sale_id
-    by_item: SELECT sale_id, seller_id, item_id FROM sales ORDER BY item_id, sale_id
+    by_item: SELECT sale_id, seller_id, item_id FROM sales WHERE seller_id <= 2 ORDER BY item_id, sale_id
     items: SELECT item_id, brand FROM items ORDER BY item_id
     listed: |
       SELECT s.seller_id, s.sale_id, s.sold_on, i.brand,
@@ -61,13 +61,13 @@ tables:
       ORDER BY v.seller_id
     walk: |
       WITH ranked AS (
-        SELECT s.seller_id, s.sale_id, i.brand,
+        SELECT s.seller_id, s.sale_id, s.sold_on, i.brand,
                ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id) AS rn
         FROM sales s JOIN items i ON i.item_id = s.item_id
       )
-      SELECT v.handle, r.sale_id, r.brand,
-             CASE WHEN r.rn IS NULL THEN 'none' WHEN r.rn = 1 THEN 'skipped' WHEN r.rn = 2 THEN 'taken' ELSE 'not needed' END
-      FROM sellers v LEFT JOIN ranked r ON r.seller_id = v.seller_id
+      SELECT v.handle, r.sale_id, r.sold_on, r.brand,
+             CASE WHEN r.rn = 1 THEN 'skipped' WHEN r.rn = 2 THEN 'taken' ELSE 'unused' END
+      FROM sellers v JOIN ranked r ON r.seller_id = v.seller_id
       ORDER BY v.seller_id, r.rn
     looked_up: |
       SELECT v.handle,
@@ -90,7 +90,6 @@ tables:
     low_id: {value: true, sql: "SELECT MIN(sale_id) FROM sales GROUP BY seller_id, sold_on HAVING COUNT(*) > 1"}
     high_id: {value: true, sql: "SELECT MAX(sale_id) FROM sales GROUP BY seller_id, sold_on HAVING COUNT(*) > 1"}
     low_brand: {value: true, sql: "SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id WHERE s.sale_id = 13"}
-    high_brand: {value: true, sql: "SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id WHERE s.sale_id = 14"}
     day_second: {value: true, sql: "SELECT sale_id FROM (SELECT sale_id, seller_id, ROW_NUMBER() OVER (PARTITION BY seller_id ORDER BY sold_on) AS rn FROM sales) WHERE seller_id = 1 AND rn = 2"}
     n_sellers: {value: true, sql: "SELECT COUNT(*) FROM sellers"}
     n_second: {value: true, sql: "SELECT COUNT(*) FROM (SELECT seller_id FROM sales GROUP BY seller_id HAVING COUNT(*) >= 2)"}
@@ -137,8 +136,8 @@ figures:
     look: sketch
     say:
       stages:
-        item-of-sale: "The same sales, sorted here by the item each one sold. The question is about brands, and sales has no brand column."
-        brand-rows: "JOIN items ON item_id: each arrow goes from a sale to its item. Every sale finds exactly one brand; sale {{given.low_id}} sold an {{given.low_brand}}."
+        item-of-sale: "The sales of {{given.tied}} and {{given.early}}, sorted here by item. The question is about brands, and sales has no brand column."
+        brand-rows: "JOIN items ON item_id: each arrow goes from a sale to its one item, and so to one brand. Sale {{given.low_id}} sold an {{given.low_brand}}. The other sales join the same way."
     figures:
       - id: sales
         form: grid
@@ -190,8 +189,8 @@ figures:
     look: sketch
     say:
       stages:
-        one-seller: "{{given.tied}}'s list. The coloured two share a day, so the sale with the smaller id, {{given.low_id}}, must be second. It is an {{given.low_brand}}, {{given.tied}}'s favorite."
-        day-only: "ROW_NUMBER, named rn here, counts by sold_on alone. Either of the two may get {{given.two}}; in this run it is sale {{given.day_second}}, a {{given.high_brand}}: wrong."
+        one-seller: "{{given.tied}}'s list. The question sets a rule for a shared day: the smaller sale_id comes first. So sale {{given.low_id}} is second, not {{given.high_id}}."
+        day-only: "ROW_NUMBER, named rn here, counts by sold_on alone. Either of the two may get {{given.two}}; in this run it is sale {{given.day_second}}, which is wrong."
         id-only: "Counted by sale_id alone, sale {{given.first_id}} comes last, though it was sold first. So sale {{given.high_id}} is wrongly second again."
         day-then-id: "Counted by sold_on, then sale_id: the day decides, and the id settles only a shared day. Sale {{given.low_id}} is second, every time."
     figures:
@@ -279,7 +278,7 @@ figures:
     look: sketch
     say:
       stages:
-        both-sides: "Each second sale finds its seller by seller_id. No arrow reaches {{given.single}} or {{given.empty}}."
+        both-sides: "Each seller looks for their second sale by seller_id. No arrow leaves {{given.single}} or {{given.empty}}: they have none to find."
         plain-join: "A plain JOIN keeps only matched rows. {{given.single}} and {{given.empty}} would vanish, but every seller needs an answer."
         left-join: "LEFT JOIN from sellers keeps all {{given.n_sellers}}. Where there is no second sale, brand is NULL."
     figures:
@@ -359,8 +358,8 @@ figures:
     say:
       stages:
         same-rows: "The same joined rows. Two other tests look just as good, but only {{given.tied}} should get yes."
-        flipped: "Turned round: no when the brands differ, else yes. NULL <> anything is NULL, not true, so {{given.n_wrong}} sellers fall through to a wrong yes."
-        null-safe: "IS calls two NULLs the same. {{given.empty}} has no second sale and no favorite, so {{given.empty}} gets a wrong yes."
+        flipped: "No when brand <> favorite_brand, else yes. NULL <> anything is NULL, not true, so {{given.n_wrong}} sellers fall through to a wrong yes."
+        null-safe: "Yes when brand IS favorite_brand, else no. IS calls two NULLs the same, so {{given.empty}}, with no second sale and no favorite, gets a wrong yes."
     figures:
       - id: brands
         form: grid
@@ -396,9 +395,9 @@ figures:
     look: sketch
     say:
       stages:
-        each-list: "Another way, with no numbering. For each seller, a small query sorts that seller's sales by day, then id. {{given.empty}} has none."
-        step-over: "OFFSET {{given.one}} skips the first sale and LIMIT {{given.one}} takes the next. {{given.single}} has nothing after the first, and {{given.empty}} has nothing at all."
-        looked-up: "A small query that finds no row gives NULL. Then NULL = favorite is not true, so {{given.single}} and {{given.empty}} get no, and no seller is lost."
+        each-list: "Another way, with no numbering. For each seller, a small query sorts that seller's sales by day, then id. {{given.empty}} has no sales, so no rows here."
+        step-over: "OFFSET {{given.one}} skips the first sale and LIMIT {{given.one}} takes the next. {{given.single}} has no sale after the first, and {{given.empty}} has none to skip."
+        looked-up: "No row found gives NULL, as for {{given.single}} and {{given.empty}}, and {{given.nofav}}'s favorite is NULL. With a NULL on either side, = is never true, so the answer is no."
     figures:
       - id: queue
         form: grid
@@ -406,16 +405,16 @@ figures:
         reveal: [{id: each-list, role: setup, label: "each seller's sales, in order"}]
         grid:
           style: table
-          columns: [handle, sale_id, brand]
-          from: {each: "{{given.walk}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+          columns: [handle, sale_id, sold_on, brand]
+          from: {each: "{{given.walk}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
       - id: fate
         form: grid
-        title: "OFFSET, LIMIT"
+        title: the pick
         reveal: [{id: step-over, role: answer, label: what is skipped and what is taken}]
         grid:
           style: table
           columns: [sale]
-          from: {each: "{{given.walk}}", pick: ["[3]"], tones: [{is: skipped, tone: muted}, {is: not needed, tone: muted}, {is: none, tone: muted}, {is: taken, tone: good}]}
+          from: {each: "{{given.walk}}", pick: ["[4]"], tones: [{is: skipped, tone: muted}, {is: unused, tone: muted}, {is: taken, tone: good}]}
       - id: found
         form: grid
         title: one lookup for each seller

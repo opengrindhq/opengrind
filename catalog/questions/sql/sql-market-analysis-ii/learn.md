@@ -4,7 +4,7 @@ Pick one row of each group by its place in an order, then compare it with a valu
 
 ## Key insight
 
-"Second" is a place in one seller's own sales. Give each sale a number in its seller's list, by date and then by sale_id, so the second sale is always the same one. Then start from the sellers and join the number twos to them. A seller with no second sale, or no favorite, has a NULL in the comparison. A comparison with NULL is never true, so the answer is no.
+"Second" is a place in one seller's own sales. Give each sale a number in its seller's list, by date and then by sale_id, so the second sale is always the same one. Then start from the sellers and join the number twos to them. A seller with no second sale, or no favorite, has a NULL in the comparison. Testing with = then gives NULL, which is not true, so the answer is no.
 
 ## Questions that lead there
 
@@ -13,7 +13,7 @@ Pick one row of each group by its place in an order, then compare it with a valu
 3. What would give each seller a list of their own, earliest sale first, without losing a row? (picture: lists)
 4. Nora's sales 13 and 14 share a day. Can the date alone say which one is second? (picture: lists)
 5. What if you count by sale_id alone? Where does sale 18 land? (picture: same-day)
-6. What can you sort by so that sale 13 is second every time? (picture: same-day)
+6. The question says the smaller sale_id comes first on a shared day. What can you sort by so that sale 13 is second every time? (picture: same-day)
 7. Why can the filter on the number not sit in the query that computes it? Which sellers have no row after the filter? (picture: second)
 8. Every seller needs an answer. What does a plain join do to Pia and Sam, and what keeps them? (picture: keep)
 9. Raj has a second sale but no favorite. What does comparing a brand with NULL give, and which answer should that become? (picture: compare)

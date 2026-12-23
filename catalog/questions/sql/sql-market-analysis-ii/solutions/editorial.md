@@ -1,4 +1,4 @@
-A market wants to know which sellers' second sale was their favorite brand. Here are five sellers, their sales, and the items they sold.
+A market wants to know which sellers' second sale was of their favorite brand. Here are five sellers, their sales, and the items they sold.
 
 <figure data-figure="tables"></figure>
 
@@ -30,6 +30,8 @@ So the sort inside `OVER` is `sold_on, sale_id`. Without the second column, the 
 
 `WHERE` can't see the number in the query that makes it. The database applies `WHERE` before it computes window functions. So we number the sales in a `WITH`, a named query that comes first, and filter in the query that reads it.
 
+The query calls the numbered sales `ranked`. It needs only `seller_id`, `brand` and the number, `rn`. The picture also shows the sale and its day, so you can check the order.
+
 <figure data-figure="second"></figure>
 
 ### Bring every seller back
@@ -40,13 +42,13 @@ Two sellers are missing from `second_sale`, and the result needs a row for each 
 
 ### Compare the brands
 
-Now each seller has one row with two brands in it, and either one can be `NULL`. A comparison with `NULL` is never true, and that is what we want here.
+Now each seller has one row with two brands in it, and either one can be `NULL`. Comparing with `=` gives `NULL` when either side is `NULL`. `NULL` is not true, so `CASE` goes to `ELSE` and answers no, which is what we want.
 
 <figure data-figure="compare"></figure>
 
 We compare brands, not items. A different item of the favorite brand still counts.
 
-The test must be written this way round. Two others look the same and break on `NULL`.
+The test must be written this way round. Two others look just as good and break on `NULL`.
 
 <figure data-figure="other-tests"></figure>
 
@@ -99,7 +101,7 @@ A mid-level answer settles the shared day and keeps every seller. A senior answe
 
 ## Take the second sale with an offset
 
-Instead of numbering every sale, ask for one sale per seller. The query in brackets runs for each seller. It sorts that seller's sales, skips one, and returns the brand of the next.
+Instead of numbering every sale, ask for one sale per seller. The query in brackets, a correlated subquery, runs once for each seller. It sorts that seller's sales, skips one, and returns the brand of the next.
 
 <figure data-figure="skip"></figure>
 
@@ -119,4 +121,4 @@ FROM sellers v
 ORDER BY v.seller_id;
 ```
 
-With an index on `sales (seller_id, sold_on, sale_id)`, each seller costs two index entries, however many sales they have. So it beats the numbering when sellers have long histories. Without the index, it may read the whole `sales` table again for each seller, and the numbering wins.
+With an index on `sales (seller_id, sold_on, sale_id)`, each seller costs at most two index entries and a few lookups by key, however many sales they have. So it beats the numbering when sellers have long histories. Without the index, it may read the whole `sales` table again for each seller, and the numbering wins.
