@@ -1,6 +1,6 @@
 ## Check every rectangle
 
-A single 0 spoils every rectangle that covers it. So the best one could have any shape and sit anywhere.
+A single 0 spoils every rectangle that covers it. The best one could have any shape and sit anywhere.
 
 The simplest way is to try them all. Pick a top-left corner and a bottom-right corner, then check that every cell between them is a 1. The picture below does this on the first example, one top-left corner at a time.
 
@@ -39,7 +39,7 @@ The heights on the stack always rise from bottom to top, so this is called a mon
 
 ### Why nothing is missed
 
-Look at the columns between the closed one and the new top of the stack. They were closed earlier because they were at least as tall. So the rectangle fits under all of them.
+Look at the columns between the new top of the stack and the arriving one, apart from the closed one. They were closed earlier because they were at least as tall. So the rectangle fits under all of them.
 
 An equal column closes the one before it too early, and that rectangle comes out narrow. But the later one reaches back over both, so the full width is still measured.
 
