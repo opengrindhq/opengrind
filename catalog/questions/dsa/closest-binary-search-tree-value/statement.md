@@ -1,6 +1,10 @@
-A tree is given through its top node, `root`, and an integer `target` is given with it. Every node holds one integer. The tree is ordered: the values in a node's left branch are smaller than the node, and the values in its right branch are larger.
+You are given the `root` of a binary search tree and an integer `target`. Each node holds one integer. Every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger, so no value repeats.
 
-Find the stored value that is nearest to `target`, where distance is the absolute difference. If two stored values are equally near, return the smaller one.
+Return the value in the tree that is closest to `target`. The distance between two numbers is their absolute difference. If two values are equally close, return the smaller one.
+
+The target may or may not be in the tree. The picture shows the tree of the fourth example, where the target is 17.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

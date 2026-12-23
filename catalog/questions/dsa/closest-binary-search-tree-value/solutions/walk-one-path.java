@@ -1,15 +1,16 @@
 class Solution {
     public int closestValue(TreeNode root, int target) {
-        int best = root.val;
+        TreeNode best = root;
         TreeNode node = root;
         while (node != null) {
-            long newGap = Math.abs((long) node.val - target);
-            long bestGap = Math.abs((long) best - target);
-            if (newGap < bestGap || (newGap == bestGap && node.val < best)) {
-                best = node.val;
+            long gap = Math.abs((long) node.val - target);
+            long bestGap = Math.abs((long) best.val - target);
+            if (gap < bestGap || (gap == bestGap && node.val < best.val)) {
+                best = node;
             }
+            // The side not taken holds only values farther from the target than this node.
             node = target < node.val ? node.left : node.right;
         }
-        return best;
+        return best.val;
     }
 }

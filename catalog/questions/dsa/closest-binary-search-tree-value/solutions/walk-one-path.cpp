@@ -3,16 +3,17 @@
 class Solution {
 public:
     int closestValue(TreeNode* root, int target) {
-        long long best = root->val;
+        TreeNode* best = root;
         TreeNode* node = root;
         while (node) {
-            long long newGap = llabs((long long)node->val - target);
-            long long bestGap = llabs(best - target);
-            if (newGap < bestGap || (newGap == bestGap && node->val < best)) {
-                best = node->val;
+            long long gap = llabs((long long)node->val - target);
+            long long bestGap = llabs((long long)best->val - target);
+            if (gap < bestGap || (gap == bestGap && node->val < best->val)) {
+                best = node;
             }
+            // The side not taken holds only values farther from the target than this node.
             node = target < node->val ? node->left : node->right;
         }
-        return (int)best;
+        return best->val;
     }
 };
