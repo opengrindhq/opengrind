@@ -40,7 +40,7 @@ Order never matters, because a count doesn't depend on it. The code never needs 
 
 ### Two mistakes
 
-Keeping a set runs into the same trouble as exclusive-or. Suppose you add a value when it is new and remove it when it is seen again. The third copy goes back in. On `[2, 2, 2, 3]` the set ends with both 2 and 3. The test `set-trap` catches it.
+Keeping a set runs into the same trouble as exclusive-or. Suppose you add a value when it is new and remove it when it is seen again. The third copy goes back in. On `[2, 2, 2, 3]` the set ends with both 2 and 3, so returning its first item can give 2. The test `set-trap` shows it.
 
 The other mistake is the sign. A negative number is stored in 32 bits with a 1 in the top one, bit 31. That bit counts as -2^31, not 2^31. C++, Java and JavaScript read the finished bits as a signed number for you. Python's integers have no top bit, so its code subtracts 2^32 when bit 31 is set. Without that, `[-1, -1, -1, -2]` returns 4294967294 instead of -2. The test `negative-triple` catches it.
 

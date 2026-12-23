@@ -10,4 +10,3 @@ Your solution must run in linear time and use only a fixed amount of extra memor
 
 - `1 <= nums.length <= 3 * 10^4`
 - `-2^31 <= nums[i] <= 2^31 - 1`
-- Every value appears three times, except one value that appears once.
