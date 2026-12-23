@@ -31,17 +31,17 @@ tables:
     plain_rows: |
       WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
            received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
-      SELECT w.holder_name, r.total, s.total
+      SELECT w.wallet_id, w.holder_name, r.total, s.total
       FROM wallets w JOIN sent s ON s.wallet_id = w.wallet_id JOIN received r ON r.wallet_id = w.wallet_id
       ORDER BY w.wallet_id
     lost: |
-      SELECT w.wallet_id, w.holder_name FROM wallets w
+      SELECT w.holder_name FROM wallets w
       WHERE w.wallet_id NOT IN (SELECT from_wallet FROM transfers) OR w.wallet_id NOT IN (SELECT to_wallet FROM transfers)
       ORDER BY w.wallet_id
     left_rows: |
       WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
            received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
-      SELECT w.holder_name, r.total, s.total
+      SELECT w.wallet_id, w.holder_name, r.total, s.total
       FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id
       ORDER BY w.wallet_id
     blank: |
@@ -87,6 +87,16 @@ tables:
         UNION ALL
         SELECT from_wallet, -amount FROM transfers)
       GROUP BY wallet_id ORDER BY wallet_id
+    net_closing: |
+      WITH net AS (
+        SELECT wallet_id, SUM(delta) AS net_total FROM (
+          SELECT to_wallet AS wallet_id, amount AS delta FROM transfers
+          UNION ALL
+          SELECT from_wallet, -amount FROM transfers)
+        GROUP BY wallet_id)
+      SELECT w.holder_name, w.opening_credit, COALESCE(n.net_total, 0), ROUND(w.opening_credit + COALESCE(n.net_total, 0), 2)
+      FROM wallets w LEFT JOIN net n ON n.wallet_id = w.wallet_id
+      ORDER BY w.wallet_id
     n_wallets: {value: true, sql: "SELECT COUNT(*) FROM wallets"}
   answer: result
 figures:
@@ -219,9 +229,9 @@ figures:
     look: sketch
     say:
       stages:
-        plain: "A plain join keeps a wallet only if it has both totals. Only {{given.plain_rows[0][0]}} has both."
-        lost: "{{given.lost[0][1]}} has no sent total, {{given.lost[1][1]}} has no received total and {{given.lost[2][1]}} has neither. So the plain join drops all of them."
-        left: "A left join from wallets keeps every wallet. {{given.left_rows[1][0]}} sent nothing, so the sent total there is NULL, a missing value."
+        plain: "Each total goes beside the wallet with the same id. A plain join keeps a wallet only if it has both totals, and only {{given.plain_rows[0][1]}} does."
+        lost: "{{given.lost[0][0]}} has no sent total, {{given.lost[1][0]}} has no received total and {{given.lost[2][0]}} has neither. So the plain join drops all of them."
+        left: "A left join from wallets keeps every wallet. {{given.left_rows[1][1]}} sent nothing, so the sent total there is NULL, a missing value."
     figures:
       - id: plain
         form: grid
@@ -229,27 +239,27 @@ figures:
         reveal: [{id: plain, role: setup, label: "a plain join: only the wallet with both totals"}]
         grid:
           style: table
-          columns: [holder_name, received, sent]
-          tones: [{is: Amir, tone: c1}]
-          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [wallet_id, holder_name, received, sent]
+          tones: [{is: "1", tone: c1}, {is: Amir, tone: c1}]
+          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
       - id: lost
         form: grid
-        title: Wallets it drops
+        title: Dropped
         reveal: [{id: lost, role: setup, label: the wallets the plain join drops}]
         grid:
           style: table
-          columns: [wallet_id, holder_name]
+          columns: [holder_name]
           tones: [{is: Bea, tone: bad}, {is: Cleo, tone: bad}, {is: Drew, tone: bad}]
-          from: {each: "{{given.lost}}", pick: ["[0]", "[1]"]}
+          from: {each: "{{given.lost}}", pick: ["[0]"]}
       - id: left
         form: grid
         title: Left join from wallets
         reveal: [{id: left, role: answer, label: "a left join: every wallet stays"}]
         grid:
           style: table
-          columns: [holder_name, received, sent]
-          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}, {is: "NULL", tone: muted}]
-          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [wallet_id, holder_name, received, sent]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
     rows: [[plain, lost], [left]]
 
   - id: missing-side
@@ -257,7 +267,7 @@ figures:
     look: sketch
     say:
       stages:
-        blank: "Any sum with a NULL in it is NULL. One missing total wipes out the whole balance, even for {{given.blank[1][0]}}, who received {{given.blank[1][2]}}."
+        blank: "The balance is opening + received - sent. Adding or subtracting a NULL gives NULL, so {{given.blank[1][0]}} has no balance, though {{given.blank[1][2]}} came in."
         filled: "COALESCE puts {{given.filled[1][3]}} where a total is missing. {{given.filled[1][0]}} gets {{given.filled[1][1]}} + {{given.filled[1][2]}} - {{given.filled[1][3]}} = {{given.filled[1][4]}}, and {{given.filled[3][0]}} keeps the opening {{given.filled[3][4]}}."
     figures:
       - id: blank
@@ -323,7 +333,8 @@ figures:
       stages:
         moves: "Another way to add up. Each transfer takes from one wallet and adds to another."
         signed: "Write each transfer twice: plus for its receiver, minus for its sender. {{given.wallets[0][1]}}, wallet {{given.signed[0][0]}}, now has every movement in one list."
-        net: "One total for each wallet covers both sides: {{given.net[0][1]}} for {{given.wallets[0][1]}}. {{given.wallets[3][1]}} still has no row, so the left join and the zero stay."
+        net: "One total for each wallet covers both sides: {{given.net[0][1]}} for {{given.wallets[0][1]}}. {{given.wallets[3][1]}}, wallet {{given.wallets[3][0]}}, still has no row."
+        closing: "A left join from wallets keeps {{given.net_closing[3][0]}}, with {{given.net_closing[3][2]}} for the missing total. Opening + net_total gives the same balances as before."
     figures:
       - id: moves
         form: grid
@@ -352,4 +363,15 @@ figures:
           columns: [wallet_id, net_total]
           tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
           from: {each: "{{given.net}}", pick: ["[0]", "[1]"]}
-    rows: [[moves], [signed, net]]
+      - id: closing
+        form: grid
+        title: Added to the opening credit
+        reveal: [{id: closing, role: answer, label: "the balances, every wallet kept"}]
+        grid:
+          style: table
+          columns: [holder_name, opening, net_total, balance]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}]
+          from: {each: "{{given.net_closing}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[moves], [signed, net], [closing]]
+    marks:
+      - {id: no-moves, kind: highlight, at: ["closing:3/2"], tone: accent, reveal: closing}

@@ -14,7 +14,7 @@ One transfer belongs to two wallets. Total what each wallet sent and what it rec
 4. Why is Drew in neither total? (picture: two-totals)
 5. Put both totals beside the wallets with a plain join. Who is left, and why is Bea gone although Bea received money? (picture: which-join)
 6. Which table should decide who appears, and what stands where a wallet has no total? (picture: which-join)
-7. What is 5 plus 70 minus NULL? What should Bea's missing total count as? (picture: missing-side)
+7. What do you get when you take NULL away from Bea's money? What should Bea's missing total count as? (picture: missing-side)
 8. Amir ends at exactly zero. Is that below zero? (picture: below-zero)
 9. Why should the balance be rounded before it is compared with zero? (picture: below-zero)
 
@@ -30,6 +30,6 @@ One transfer belongs to two wallets. Total what each wallet sent and what it rec
 
 - Adding up amounts for each group with `GROUP BY`.
 - Joining tables on a shared id, and what each kind of join does with a row that has no match.
-- NULL: a sum or a difference with a NULL in it is NULL.
+- NULL: adding or subtracting a NULL gives NULL, while `SUM` skips the NULLs in its column.
 - Naming a query's result with `WITH`, so a later part can use it.
 - Rounding a number to two decimal places.

@@ -14,7 +14,7 @@ The first idea is to join `transfers` to each wallet twice: once for the rows it
 
 <figure data-figure="counted-twice"></figure>
 
-With those totals, Amir would close at 20 instead of 0. The query raises no error. The balances are right for most wallets, so the mistake is easy to miss.
+With those totals, Amir would seem to have money left, when the wallet is empty. The query raises no error. It is still right for a wallet that only sends or only receives, so the mistake is easy to miss.
 
 ### Step 2: total each side by itself
 
@@ -108,7 +108,7 @@ A mid-level answer keeps every wallet and turns missing totals into zero. A seni
 
 ## One signed list of movements
 
-Instead of two totals, write one list. Each transfer goes in twice: as a plus for its receiver and as a minus for its sender. Then a single `SUM` for each wallet covers both sides.
+Instead of two totals, write one list. Each transfer goes in twice: as a plus for its receiver and as a minus for its sender. Then a single `SUM` for each wallet covers both sides, and we add it to the opening credit.
 
 <figure data-figure="signed-list"></figure>
 
