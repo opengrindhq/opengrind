@@ -98,6 +98,8 @@ internal sealed class SheetDialog
         resources["ContentDialogBorderWidth"] = new Thickness(1);
         resources["OverlayCornerRadius"] = new CornerRadius(12);
         Dialog.PreviewKeyDown += OnKey;
+        SecondClick.Watch(Dialog);
+        Dialog.Closing += (_, _) => SecondClick.Swallow();
         Dialog.Opened += (_, _) =>
         {
             isOpen = true;
@@ -1222,6 +1224,10 @@ public sealed partial class OptionalDateField : UserControl
         earliest = Earliest(null, DateTimeOffset.Now);
         picker = new CalendarDatePicker { FontSize = 13, FontFamily = Typefaces.Ui(13), Height = height, MinWidth = 0, Padding = new Thickness(onPage ? 11 : 9, 0, onPage ? 11 : 9, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(picker, "Interview date");
+        // Today is drawn filled and the chosen day only ringed, so today would look chosen.
+        picker.IsTodayHighlighted = false;
+        // WinUI's own box inside is never lower than 32, and a lower field would cut its bottom edge off.
+        picker.Loaded += (_, _) => { if (SheetDialog.Find(picker, "Background") is { } box) box.MinHeight = 0; };
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
         {
             picker.Resources[$"CalendarDatePickerBackground{state}"] = onPage ? Palette.Panel : Palette.Sunken;
@@ -1240,9 +1246,15 @@ public sealed partial class OptionalDateField : UserControl
         var round = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 14, Height = 14, Fill = Palette.Label3 };
         var cross = Ui.Image("xmark", 6.5, Palette.Raised);
         cross.FontWeight = FontWeights.Bold;
+        PlainButton? button = null;
         var clear = new PlainButton { Content = new Grid { Width = 22, Height = 22, Background = Sheet.Clear, Children = { round, cross } }, AllowFocusOnInteraction = false, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(clear, "No interview date");
-        clear.Click += (_, _) => Set(null, raise: true);
+        clear.Click += (_, _) =>
+        {
+            var hadKeyboard = clear.FocusState != FocusState.Unfocused;
+            Set(null, raise: true);
+            if (hadKeyboard) button?.Focus(FocusState.Programmatic);
+        };
         var withDate = new Grid { MinHeight = height, ColumnSpacing = 6 };
         withDate.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         withDate.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1253,9 +1265,15 @@ public sealed partial class OptionalDateField : UserControl
 
         var words = Ui.Text("Optional", 13, Palette.Label3);
         words.VerticalAlignment = VerticalAlignment.Center;
-        var button = new PlainButton { Content = new FieldChrome(words, height, onPage), MinWidth = 110, AllowFocusOnInteraction = false };
+        button = new PlainButton { Content = new FieldChrome(words, height, onPage), MinWidth = 110, AllowFocusOnInteraction = false };
         AutomationProperties.SetName(button, "Interview date, optional");
-        button.Click += (_, _) => Set(DateTimeOffset.Now.AddDays(21), raise: true);
+        button.Click += (_, _) =>
+        {
+            // The picker takes this button's place, and the keyboard with it.
+            var had = button.FocusState;
+            Set(DateTimeOffset.Now.AddDays(21), raise: true);
+            if (had != FocusState.Unfocused) DispatcherQueue.TryEnqueue(() => picker.Focus(had));
+        };
         optional = button;
 
         held.Children.Add(optional);

@@ -6,7 +6,7 @@ class Solution {
 public:
     vector<vector<string>> partition(string s) {
         vector<vector<string>> result;
-        vector<string> current;
+        vector<string> current;  // the pieces taken so far, shared by every call
         walk(s, 0, current, result);
         return result;
     }
@@ -14,22 +14,18 @@ public:
 private:
     void walk(const string& s, int start, vector<string>& current, vector<vector<string>>& result) {
         if (start == (int)s.size()) {
-            result.push_back(current);
+            vector<string> cut = current;  // a copy: current keeps changing
+            result.push_back(cut);
             return;
         }
         for (int end = start + 1; end <= (int)s.size(); end++) {
-            if (isPalindrome(s, start, end - 1)) {
-                current.push_back(s.substr(start, end - start));
+            string piece = s.substr(start, end - start);
+            string mirrored(piece.rbegin(), piece.rend());
+            if (piece == mirrored) {
+                current.push_back(piece);
                 walk(s, end, current, result);
                 current.pop_back();
             }
         }
-    }
-
-    bool isPalindrome(const string& s, int lo, int hi) {
-        while (lo < hi) {
-            if (s[lo++] != s[hi--]) return false;
-        }
-        return true;
     }
 };

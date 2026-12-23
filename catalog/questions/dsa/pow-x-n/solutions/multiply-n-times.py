@@ -1,8 +1,9 @@
 def my_pow(x: float, n: int) -> float:
-    if n < 0:
+    exp = n
+    if exp < 0:
         x = 1 / x
-        n = -n
+        exp = -exp
     result = 1.0
-    for _ in range(n):
+    for used in range(exp):
         result *= x
     return result
