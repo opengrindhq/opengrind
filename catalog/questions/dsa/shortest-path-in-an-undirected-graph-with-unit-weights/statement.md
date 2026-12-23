@@ -11,6 +11,6 @@ The picture shows the fourth example.
 ## Constraints
 
 - `1 <= n <= 10^4`
-- `0 <= edges.length <= 10^4`
+- `0 <= edges.length <= 1.5 * 10^4`
 - `edges[i]` holds two integers, `u` and `v`
 - `0 <= u, v < n`
