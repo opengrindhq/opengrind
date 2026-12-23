@@ -26,6 +26,7 @@ class RandomizedSet {
     }
 
     public int getRandom() {
-        return vals.get(rng.nextInt(vals.size()));
+        int pick = rng.nextInt(vals.size());
+        return vals.get(pick);
     }
 }

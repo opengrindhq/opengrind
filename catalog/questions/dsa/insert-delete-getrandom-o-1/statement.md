@@ -1,15 +1,18 @@
-Build a set of 32-bit signed integers. It supports three operations, each in average O(1) time:
+Build a set of integers that can add a value, remove a value and return a random member. Implement the class `RandomizedSet`. Its constructor takes no arguments and makes an empty set. It has three methods:
 
-- `insert(val)` adds `val` to the set. It returns `true` if the value was added, and `false` if it was already in the set.
-- `remove(val)` takes `val` out of the set. It returns `true` if the value was there, and `false` if it was not.
-- `get_random()` returns one value that is in the set. Every value in the set must be equally likely to come back. Tests check that each answer is in the set and, over long runs of draws, that no value is left out.
+- `insert(val)` adds `val`. It returns `true` if the value was added, and `false` if it was already in the set.
+- `remove(val)` takes `val` out. It returns `true` if the value was there, and `false` if it was not.
+- `get_random()` returns one value from the set. Every value in the set must be equally likely.
 
-Implement the class `RandomizedSet`. Its constructor takes no arguments, and it has the three methods above.
+The picture shows one test's calls, with the value each is given.
 
-`get_random()` is only called when the set holds at least one value.
+<figure data-figure="question"></figure>
+
+Any value in the set is accepted from `get_random()`. Over a long run of picks from a small set, every value must come up.
 
 ## Constraints
 
 - `-2^31 <= val <= 2^31 - 1`
 - At most `2 * 10^5` calls are made to `insert`, `remove` and `get_random` in total.
-- Each operation takes average O(1) time.
+- `get_random()` is only called when the set holds at least one value.
+- Each call must take O(1) time on average.

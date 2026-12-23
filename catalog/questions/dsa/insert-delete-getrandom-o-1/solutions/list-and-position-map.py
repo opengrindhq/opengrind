@@ -25,4 +25,5 @@ class RandomizedSet:
         return True
 
     def get_random(self):
-        return random.choice(self.vals)
+        pick = random.randrange(len(self.vals))
+        return self.vals[pick]
