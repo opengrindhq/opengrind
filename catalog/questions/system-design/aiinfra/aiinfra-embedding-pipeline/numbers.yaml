@@ -1,0 +1,335 @@
+# Embedding Pipeline's numbers. Each one shows in the story only where a decision turns on it; the outline
+# names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says
+# how it is worked out. Units are written as words, so prose reads them aloud well.
+# The share of an accelerator's listed speed is an assumption to measure: at 25% every encoding sum grows by 1.4, and
+# no decision changes, though every count of accelerators does: an import wants a third to finish within the hour.
+given:
+  - id: items
+    label: Products, documents and tickets
+    value: 40000000
+    unit: items
+  - id: avg_item_tokens
+    label: Tokens in an average item
+    value: 600
+    unit: tokens
+  - id: chunk_tokens
+    label: Tokens in an average chunk
+    value: 300
+    unit: tokens
+  - id: max_chunk_tokens
+    label: The most tokens the encoder reads at once
+    value: 512
+    unit: tokens
+  - id: enc_params
+    label: Parameters of today's encoder
+    value: 400000000
+    unit: parameters
+  - id: new_params
+    label: Parameters of the new encoder
+    value: 1500000000
+    unit: parameters
+  - id: peak_flops
+    label: Sums one accelerator is listed to do a second, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: mfu
+    label: Share of that speed we assume an encoder reaches
+    value: 35
+    unit: '%'
+  - id: busy
+    label: Share of the time an encoder in the pipeline is encoding
+    value: 80
+    unit: '%'
+  - id: price
+    label: What one accelerator costs an hour
+    value: 2.5
+    unit: dollars an hour
+  - id: task_tokens
+    label: Tokens in one task
+    value: 4000000
+    unit: tokens
+  - id: lease_s
+    label: Silence before a task is lent to someone else
+    value: 30
+    unit: seconds
+  - id: reload_s
+    label: Time to start the encoder's program again after a crash
+    value: 10
+    unit: seconds
+  - id: burst_items
+    label: Tickets Support brings in at once
+    value: 3000000
+    unit: tickets
+  - id: pool_accels
+    label: Accelerators we keep for daily work
+    value: 2
+    unit: accelerators
+  - id: freshness_min
+    label: Longest a change may take to show in search
+    value: 5
+    unit: minutes
+  - id: poll_s
+    label: Longest a change waits before the feed is read
+    value: 30
+    unit: seconds
+  - id: changes_per_day
+    label: Changes a day, from the three sources
+    value: 4000000
+    unit: changes a day
+  - id: text_share
+    label: Share of the changes that touch the text
+    value: 30
+    unit: '%'
+  - id: index_write_rate
+    label: Vectors the index takes a second
+    value: 20000
+    unit: vectors a second
+  - id: rec_bytes
+    label: Memory of one record in the index, vector included
+    value: 2250
+    unit: bytes
+  - id: index_mem
+    label: Memory for records in one index machine
+    value: 128000000000
+    unit: bytes
+  - id: index_copies
+    label: Copies of the index, to share the searches and survive a loss
+    value: 3
+    unit: copies
+  - id: index_price
+    label: What one index machine costs an hour
+    value: 3
+    unit: dollars an hour
+  - id: buckets
+    label: Buckets the items are spread over to be counted
+    value: 4096
+    unit: buckets
+  - id: gap_share
+    label: Share of items missing or old at which we raise an alarm
+    value: 0.01
+    unit: '%'
+  - id: keep_days
+    label: How long the old index is kept after a switch
+    value: 3
+    unit: days
+  - id: ledger_row_bytes
+    label: What we note down about one chunk
+    value: 100
+    unit: bytes
+  - id: eval_queries
+    label: Searches people have judged
+    value: 2000
+    unit: searches
+  - id: eval_spread
+    label: How far one search's result differs between two models, typically
+    value: 40
+    unit: points
+
+sums:
+  - id: vectors
+    label: Vectors for everything
+    formula: items * avg_item_tokens / chunk_tokens
+    unit: vectors
+    how: 'items, times the tokens in one, divided by the tokens in a chunk'
+  - id: acc_tokens_s
+    label: Tokens one accelerator encodes a second
+    formula: peak_flops * mfu / 100 / (2 * enc_params)
+    unit: tokens a second
+    how: 'the sums a second it really reaches, divided by two sums a parameter for each token'
+  - id: fill_accel_h
+    label: Hours for one accelerator to encode everything
+    formula: items * avg_item_tokens / (acc_tokens_s * busy / 100) / HOUR
+    unit: hours
+    how: 'all the tokens, divided by what one accelerator encodes in the time it is busy'
+  - id: fill_cost
+    label: Accelerator cost of encoding everything once
+    formula: round(fill_accel_h * price)
+    unit: dollars
+    how: 'the hours, times what an accelerator costs an hour'
+  - id: build_h
+    label: Hours the index needs to take every vector
+    formula: vectors / index_write_rate / HOUR
+    unit: hours
+    how: 'all the vectors, divided by what the index takes a second'
+  - id: fill_accels
+    label: Accelerators that keep pace with the index
+    formula: ceil(index_write_rate * chunk_tokens / (acc_tokens_s * busy / 100))
+    unit: accelerators
+    how: 'the tokens behind the vectors the index takes a second, divided by what one accelerator encodes'
+  - id: task_items
+    label: Items in one task
+    formula: task_tokens / avg_item_tokens
+    unit: items
+    how: 'the tokens in a task, divided by the tokens in an item'
+  - id: task_s
+    label: Time one accelerator needs for one task
+    formula: task_tokens / acc_tokens_s
+    unit: seconds
+    how: 'the tokens in a task, divided by what one accelerator encodes a second'
+  - id: halve_rounds
+    label: Cuts to find one bad item in a full task
+    formula: ceil(log2(task_items))
+    unit: cuts
+    how: 'how often the items in a task can be halved before one is left'
+  - id: halve_min
+    label: Accelerator time to find one bad item in a full task
+    formula: round((4 * task_s + (halve_rounds + 2) * reload_s) / 60)
+    unit: minutes
+    how: 'two whole tries, all the halves (two more tries at most), and a restart after every crash'
+  - id: burst_wait_min
+    label: Time our own accelerators need for the import
+    formula: round(burst_items * avg_item_tokens / (pool_accels * acc_tokens_s * busy / 100) / 60)
+    unit: minutes
+    how: 'the import''s tokens, divided by what our accelerators encode together'
+  - id: burst_index_min
+    label: Time the index needs to take the import
+    formula: burst_items * avg_item_tokens / chunk_tokens / index_write_rate / 60
+    unit: minutes
+    how: 'the import''s vectors, divided by what the index takes a second'
+  - id: rush_accels
+    label: Accelerators to encode the import within the target
+    formula: ceil(burst_items * avg_item_tokens / (acc_tokens_s * busy / 100 * (freshness_min * 60 - poll_s)))
+    unit: accelerators
+    how: 'the import''s tokens, divided by what one accelerator encodes in the target less the wait for the feed'
+  - id: rush_day_cost
+    label: A day of that many accelerators standing by
+    formula: rush_accels * price * 24
+    unit: dollars a day
+    how: 'those accelerators, times the price of an hour, for a day'
+  - id: pool_day_cost
+    label: A day of the accelerators we keep
+    formula: pool_accels * price * 24
+    unit: dollars a day
+    how: 'our accelerators, times the price of an hour, for a day'
+  - id: edit_busy_pct
+    label: Share of a day one accelerator needs for the day's new text
+    formula: 100 * changes_per_day * text_share / 100 * avg_item_tokens / (acc_tokens_s * DAY)
+    unit: '%'
+    how: 'the changes that touch the text, times the tokens in an item, against what one accelerator encodes in a day'
+  - id: same_text_day
+    label: Changes that leave the text alone
+    formula: changes_per_day * (100 - text_share) / 100
+    unit: changes a day
+    how: 'the changes a day, less the share that touches the text'
+  - id: ledger_bytes
+    label: What we note down about every chunk
+    formula: vectors * ledger_row_bytes
+    unit: bytes
+    how: 'a row for each vector, times the size of a row'
+  - id: hour_changes
+    label: Changes that arrive in an hour
+    formula: changes_per_day / 24
+    unit: changes
+    how: 'the changes a day, divided by the hours in it'
+  - id: bucket_items
+    label: Items in one bucket
+    formula: items / buckets
+    unit: items
+    how: 'all the items, divided by the buckets'
+  - id: gap_items
+    label: Items missing or old at which we raise an alarm
+    formula: items * gap_share / 100
+    unit: items
+    how: 'all the items, times the share that raises an alarm'
+  - id: new_tokens_s
+    label: Tokens one accelerator encodes a second with the new model
+    formula: peak_flops * mfu / 100 / (2 * new_params)
+    unit: tokens a second
+    aside: true
+    how: 'the same sums a second, divided by two sums for each of the new model''s parameters'
+  - id: new_fill_accels
+    label: Accelerators that keep pace with the index on the new model
+    formula: ceil(index_write_rate * chunk_tokens / (new_tokens_s * busy / 100))
+    unit: accelerators
+    how: 'the tokens behind the vectors the index takes a second, divided by what one encodes with the new model'
+  - id: new_fill_cost
+    label: Accelerator cost of encoding everything with the new model
+    formula: round(items * avg_item_tokens / (new_tokens_s * busy / 100) / HOUR * price)
+    unit: dollars
+    how: 'all the tokens, at the new model''s speed, times what an accelerator costs an hour'
+  - id: new_pool_accels
+    label: Accelerators we keep for daily work on the new model
+    formula: ceil(pool_accels * acc_tokens_s / new_tokens_s)
+    unit: accelerators
+    aside: true
+    how: 'the accelerators we keep today, times how much slower the new model is, rounded up'
+  - id: new_pool_day_cost
+    label: A day of the accelerators we keep on the new model
+    formula: new_pool_accels * price * 24
+    unit: dollars a day
+    aside: true
+    how: 'those accelerators, times the price of an hour, for a day'
+  - id: new_import_min
+    label: Time those accelerators need for the import
+    formula: round(burst_items * avg_item_tokens / (new_pool_accels * new_tokens_s * busy / 100) / 60)
+    unit: minutes
+    aside: true
+    how: 'the import''s tokens, divided by what those accelerators encode together with the new model'
+  - id: build_changes
+    label: Changes that arrive while a new index is filled
+    formula: changes_per_day * build_h / 24
+    unit: changes
+    how: 'the changes in an hour, times the hours of a fill'
+  - id: index_machines
+    label: Machines one index stands on
+    formula: ceil(vectors * rec_bytes / index_mem) * index_copies
+    unit: machines
+    how: 'the memory of all the records, over what one machine holds, rounded up, times the copies'
+  - id: index_day_cost
+    label: What one index costs a day
+    formula: index_machines * index_price * 24
+    unit: dollars a day
+    how: 'its machines, times the price of an hour, for a day'
+  - id: two_index_cost
+    label: The second index, from the fill until the old one goes
+    formula: round(index_machines * index_price * (build_h + keep_days * 24))
+    unit: dollars
+    how: 'an index''s machines and their hourly price, for the fill and the days both are kept'
+  - id: day_text_cost
+    label: Accelerator cost of a day's new text
+    formula: changes_per_day * text_share / 100 * avg_item_tokens / (acc_tokens_s * busy / 100) / HOUR * price
+    unit: dollars a day
+    aside: true
+    how: 'the changes that touch the text, times their tokens, at one accelerator''s speed and price'
+  - id: cost_per_m
+    label: Accelerator cost of encoding a million items
+    formula: 1000000 * avg_item_tokens / (acc_tokens_s * busy / 100) / HOUR * price
+    unit: dollars
+    aside: true
+    how: 'a million items'' tokens, at one accelerator''s speed and price'
+  - id: spare_items
+    label: Items the index has room for beyond today's
+    formula: (index_machines / index_copies * index_mem / rec_bytes - vectors) * chunk_tokens / avg_item_tokens
+    unit: items
+    aside: true
+    how: 'the records that fit in one copy, less today''s, over the chunks in an item'
+  - id: padded_share
+    label: Share of a pass that is real text, if every chunk is padded to the most
+    formula: 100 * chunk_tokens / max_chunk_tokens
+    unit: '%'
+    aside: true
+    how: 'an average chunk, against the longest one allowed'
+  - id: late_s
+    label: A change whose first encoder dies, from the source to the index
+    formula: round(poll_s + task_s + lease_s + task_s)
+    unit: seconds
+    aside: true
+    how: 'the wait for the feed, a task ahead of it, a silent encoder, and the work done again'
+  - id: new_late_s
+    label: The same unlucky change with the new model
+    formula: round(poll_s + task_tokens / new_tokens_s + lease_s + task_tokens / new_tokens_s)
+    unit: seconds
+    aside: true
+    how: 'the same waits, with both tasks at the new model''s speed'
+  - id: eval_noise
+    label: How far the gap between two models moves by chance, over all searches
+    formula: 1.645 * eval_spread / sqrt(eval_queries)
+    unit: points
+    aside: true
+    how: 'the spread of one search, over the square root of how many there are, for nine times in ten'
+  - id: eval_noise_source
+    label: How far that gap moves by chance for one source
+    formula: 1.645 * eval_spread / sqrt(eval_queries / 3)
+    unit: points
+    aside: true
+    how: 'the same, with a third of the searches'

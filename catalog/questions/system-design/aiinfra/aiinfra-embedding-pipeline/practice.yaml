@@ -1,0 +1,182 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the pipeline that turns {{items}}, from products, documents and support tickets, into vectors for search by meaning. A single edit or deletion must show within
+  {{freshness_min}}, even while millions of items are being brought in, and an import should be done within about an hour. Nobody may find an item they may not open. A new model must not break search, and you must
+  be able to show that nothing is missing.
+plan:
+- part: 'Scope: what there is, how changes are heard, how soon'
+  minutes: 6
+- part: "Numbers: a full fill, and the index's pace"
+  minutes: 4
+- part: 'The first design: chunks, tasks, a bad item, an import'
+  minutes: 10
+- part: 'An update: late, shorter, crashed halfway, or with no new text'
+  minutes: 12
+- part: Knowing it is complete
+  minutes: 6
+- part: A new model
+  minutes: 7
+checkpoints:
+- id: long-ticket
+  case: Ticket 812 is longer than the {{max_chunk_tokens}} the model reads at once. Maud searches for something on its last page. Does she find it?
+  passes: Yes. The ticket is cut into chunks, each with its own vector and a record named by ticket and place.
+  steps:
+  - chunks
+  hints:
+  - Does a ticket have to be one vector?
+  - Cut it into pieces the model can read whole.
+  - Encode each piece, and store a record for each, named by the ticket and its place.
+- id: dead-worker
+  case: A worker dies in the middle of the first fill, which is {{fill_accel_h}} of work for one accelerator. What is done again?
+  passes: Only its task, about {{task_s}} of work. Its loan ends after {{lease_s}} of silence, and another worker takes it. A task is ticked off only when the index has confirmed it.
+  steps:
+  - lend
+  hints:
+  - How big is the piece of work one worker holds?
+  - Lend small tasks out, and expect to hear from the borrower.
+  - Give each task a loan that ends unless it's renewed, and tick it off only when the index confirms.
+- id: broken-file
+  case: Ticket 640 crashes every worker that reads it. Its task holds {{task_items}}. How many are missing from search tomorrow?
+  passes: One. The task is cut in half until ticket 640 stands alone, in {{halve_rounds}}. The rest are written, and 640 waits on a list for people.
+  steps:
+  - halve
+  hints:
+  - The other items in the task are fine. How do you save them?
+  - Half of the task holds the bad one, and half doesn't.
+  - Keep cutting the half that fails, write the rest, and set the last one aside with its error.
+- id: edit-in-import
+  case: Support brings in {{burst_items}} at 10:00. Ishaan edits a ticket at 10:02. How long does his edit wait?
+  passes: At most one task, {{task_s}}. Edits have a line of their own, and a free worker looks there first.
+  steps:
+  - lanes
+  hints:
+  - Must all work stand in one line?
+  - Which line should a free worker look at first?
+  - Put imports in a slow line and edits in a fast one, sorted as the events arrive.
+- id: old-lands-last
+  case: Version 2 of ticket 812 is in the index. The import's version 1 is written half an hour later. What does place 1 hold?
+  passes: Version 2. The index takes a write only if its version is higher, and checks that in the same step as the write.
+  steps:
+  - newer
+  hints:
+  - What could each record carry, so that the two can be compared?
+  - Who should compare them, and when?
+  - Keep the source's version on each record, and let the index refuse a write that isn't higher.
+- id: slow-worker
+  case: A worker freezes with a task, another one does it, and then the first wakes and writes the same records. What changes?
+  passes: Nothing. Its versions aren't higher than the ones there, so every write is refused, and the task counts as done.
+  steps:
+  - newer
+  - lend
+  hints:
+  - Can you be sure that a silent worker is dead?
+  - Make a second write harmless rather than impossible.
+  - An equal version is refused, just like a lower one.
+- id: shorter-ticket
+  case: Version 1 had five chunks, version 2 has three. Then a late version 1 arrives. What do places 4 and 5 hold?
+  passes: A marker at version 2 with no vector, so the late version 1 is refused there as well. Search never returns the marker.
+  steps:
+  - marker
+  hints:
+  - What is left at places 4 and 5 when nothing is done?
+  - If they're deleted, what does the late write compare with?
+  - Write a record there with the version and no vector.
+- id: never-landed
+  case: Version 2 is planned while version 1 is still waiting to be encoded, so the index has never heard of the ticket. Which places get a marker?
+  passes: Places 4 and 5. Our own rows list every place ever planned, whether or not it has landed.
+  steps:
+  - ledger
+  hints:
+  - Who knew about places 4 and 5 first?
+  - Write down what you plan, not only what has landed.
+  - Keep a row for each place planned, and compare a new version with those rows in one transaction.
+- id: half-written
+  case: An encoder writes three of a ticket's five records and dies. Who writes the other two?
+  passes: The next encoder that borrows the task. Two rows aren't confirmed yet, so the task was never ticked off.
+  steps:
+  - ledger
+  hints:
+  - How would anyone know that two are missing?
+  - Mark each place when the index says yes.
+  - A task stays open while any of its rows is open, and doing it again does no harm.
+- id: dead-reader
+  case: The program that reads a feed takes an event for ticket 812 and dies before planning anything. Is the edit lost?
+  passes: No. One transaction saved the event in its lane and moved the position in the feed. Whatever wasn't saved is read again, and an event read twice plans nothing.
+  steps:
+  - ledger
+  hints:
+  - How does the next program know where to go on reading?
+  - The position in the feed must not move before the event is safe.
+  - Save the event and the new position together, in one transaction.
+- id: closed-queue
+  case: At 11:00 ticket 812 moves to the Safety queue. Its text is the same. What does Maud, in Sales, find a few minutes later?
+  passes: Not this ticket. The groups on its records were rewritten, with no encoding, and the index returns only what her groups may open.
+  steps:
+  - access
+  hints:
+  - Which part of a record is wrong now?
+  - Keep who may open an item beside its vector.
+  - Treat a change of groups as a new version that rewrites labels, and filter inside the index.
+- id: silent-clearing
+  case: The ticket system clears ticket 97 and tells nobody. When is it gone from search?
+  passes: Within a day or so. The daily comparison with the source finds one bucket that differs, the source says 97 is gone, and a repair marks its places.
+  steps:
+  - count
+  hints:
+  - No event and no error. Who still knows the truth?
+  - Compare the source's list with yours, without comparing every item.
+  - Keep a count and a sum for each bucket, open the ones that differ, and ask the source.
+- id: equal-version
+  case: Ticket 97 is in the index at version 5, and the source has no newer version. Your repair is refused as "not higher". What now?
+  passes: A repair adds its own number behind the source's version. Version 5, repair 1, beats version 5, and a real version 6 beats both.
+  steps:
+  - count
+  hints:
+  - The index is right to refuse an equal version.
+  - You can't make up a version 6, since the source may use it.
+  - Add a second number that only repairs raise, and compare both.
+- id: deleted-in-fill
+  case: The new model's index is being filled. A ticket is deleted halfway, before the fill has reached it. Is it in the new index at the end?
+  passes: No. Every change goes to both indexes from before the fill starts, and the deletion is noted in the new index's own rows, so the older copy is refused.
+  steps:
+  - beside
+  hints:
+  - When does the new index start to hear of changes?
+  - If the fill starts first, which changes does it miss?
+  - Send changes to both, then fill, and let the higher version win.
+- id: way-back
+  case: Two days after the switch, ticket searches look worse. You go back. Do tickets deleted yesterday return?
+  passes: No. The old index kept getting every change, and one write points search back at the old index and the old model together.
+  steps:
+  - switch
+  hints:
+  - What has the old index been doing for two days?
+  - How many settings must change to go back?
+  - Keep changes going to the old index for {{keep_days}}, and name the index and the model in one record.
+self_check:
+  mid:
+  - I cut items into chunks, with a vector and a record for each.
+  - I split the work into small tasks, and a dead worker costs only one.
+  - I removed all of an item's records when it was deleted.
+  - I built a second index for the new model.
+  senior:
+  - I let edits pass an import.
+  - I made an older write harmless, whichever order they land in.
+  - I handled an item that got shorter, with a late write after it.
+  - I kept my own record of what was planned and what the index confirmed.
+  - I sent changes to both indexes before filling the new one.
+  staff:
+  - I handled a change of who may open an item, with no new text.
+  - I showed completeness with a number, and said what it can't see.
+  - I repaired an item whose version hadn't changed.
+  - I kept a way back that brings no deleted item with it.
+  - I knew the second index costs more than the encoding.
+variants:
+- id: images
+  title: Pictures as well as text
+  change: Products now have photos, and people search them with words. The model reads both, and is ten times slower. What changes in the tasks, the lanes and the cost?
+- id: no-check
+  title: An index that can't check a version
+  change: The index takes every write as it comes. How do you keep an old version from landing last, and what does it cost?
+- id: many-companies
+  title: Many companies in one index
+  change: The pipeline now serves a thousand companies, each with its own items. What changes in the lanes, the filter and the count?
