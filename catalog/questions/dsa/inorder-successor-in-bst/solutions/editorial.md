@@ -29,7 +29,7 @@ The candidate only gets better. After keeping 50 the walk goes left, so every la
 
 ### When p has no right side
 
-In that tree the answer was below `p`. If `p` has no right side, the answer must be above it. The code doesn't need a second case. In the first example `p` is 12, and the picture below shows the walk keeping 15 on its way down.
+In that tree the answer was below `p`. If `p` has no right side, any answer must be above it. The code doesn't need a second case. In the first example `p` is 12, and the picture below shows the walk keeping 15 on its way down.
 
 <figure data-figure="turned-left-above"></figure>
 
