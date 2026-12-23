@@ -102,6 +102,8 @@ public sealed partial class RootView : UserControl
             App.RoomCouldNotBeDrawn(error);
             return;
         }
+        // The page the room was over has the keyboard once it has gone, or the one a waiting link opens then.
+        if (room is null && Room.Content is not null) DispatcherQueue.TryEnqueue(Screen.GiveKeyboardToPage);
         Room.Content = room;
         var inRoom = App.Interview is not null || App.Practice is not null || App.SystemDesignPractice is not null;
         if (inRoom) App.FullSolution = null;
