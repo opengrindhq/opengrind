@@ -1,7 +1,39 @@
-Think of the bag as shrinking. The best value for a bag of size `c` is either nothing, or one copy of an item that fits plus the best value for the room that copy leaves.
+## Try every first pick
 
-**Try every first pick.** Pick an item type that fits, add its value, and solve the smaller bag the same way. Try every pick and keep the best. This is correct, because every packing starts with some item. But the same smaller bags get solved again and again, so the time explodes as the capacity grows.
+The hard part is that no item is a safe first pick. The item worth the most for its weight can leave a gap that nothing fills.
 
-**Best value for each capacity.** Keep a table `best`, where `best[c]` is the most value for a bag of size `c`. Fill it from size 0 up to the capacity. Start each entry at the entry one size smaller, since anything that fits in a smaller bag still fits in a bigger one. Then, for each item that fits, compare with its value plus `best[c - weight]`. Copies are unlimited, so `best[c - weight]` may already include that same item. The time is O(n * capacity), and the space is O(capacity).
+The picture below runs that tempting plan. The items weigh 2 and 3, and are worth 10 and 16. The bag holds 7 units.
 
-**Walkthrough.** Take values `[3, 8, 9]`, weights `[1, 4, 5]`, and capacity 7. The table for sizes 0 to 7 reads 0, 3, 6, 9, 12, 15, 18, 21. At size 7, the weight-4 item gives 8 + 9 = 17, and the weight-5 item gives 9 + 6 = 15. The weight-1 item wins with 21, which is seven copies.
+<figure data-figure="gap"></figure>
+
+So we try every item that fits as the first pick. After one pick, the same question remains for a smaller bag. The total is this item's value plus the most the room left can hold. We keep the largest total, and a bag that fits nothing is worth 0.
+
+Step through the picture. Each step puts one item in a room, and adds its value to what the room left can hold. Watch for the two orange boxes. Both ask what 2 units can hold, and the second is worked out from scratch.
+
+<figure data-figure="tries"></figure>
+
+This is correct, because every packing starts with some item, and we try them all. But the same rooms are solved again and again. With `n` item types and lightest weight `w`, that is up to O(n^(capacity / w)) time. The call stack takes O(capacity / w) space.
+
+## Best value for each capacity
+
+The most that 2 units can hold doesn't depend on how we came to have 2 units left. So work it out once and keep it. There are only `capacity + 1` sizes of bag, and each needs only smaller ones.
+
+Keep a row of boxes, where `best[room]` is the most value a bag of that size can hold. Fill it from 0 upward. For each size, ask which item went in last. Look back by its weight, and add its value to that box.
+
+Step through the picture. Each step fills one purple box, with an arrow from one item's weight back, for each item that fits. Watch box 4. It reads box 2, which already holds a weight-2 item, and puts in another.
+
+<figure data-figure="order"></figure>
+
+Filling a table from smaller answers like this is called dynamic programming. This one is the unbounded knapsack: "unbounded" because copies never run out.
+
+### Why nothing is missed
+
+Take the best packing for some size, and lift out any one item. What remains must be a best packing for the room left. If a better one existed, swapping it in would beat the packing we started with. We try every item as the one lifted out, so the best packing is always among them.
+
+Each box starts from the box before it, because a bigger bag can hold anything a smaller one can. That is why a bag with a gap still counts.
+
+The usual slip is to use each item once, by walking the rooms from high to low for each item. Box 4 then reads box 2 before the item has gone into it. With values 4 and 9, weights 3 and 7, and capacity 9, that returns 9. Three copies of the first item give 12.
+
+### Cost
+
+Each of the `capacity` sizes tries all `n` items once. That is O(n · capacity) time. The boxes take O(capacity) space. At the limits, that is 500,000 looks back.
