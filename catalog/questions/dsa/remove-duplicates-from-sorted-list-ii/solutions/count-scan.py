@@ -8,7 +8,8 @@ def delete_duplicates(head):
     dummy = ListNode(0, head)
     prev, node = dummy, head
     while node is not None:
-        if values.count(node.val) > 1:
+        count = values.count(node.val)  # reads the whole list again
+        if count > 1:
             prev.next = node.next
         else:
             prev = node

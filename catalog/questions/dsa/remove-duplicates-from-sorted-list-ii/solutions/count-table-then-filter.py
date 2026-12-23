@@ -11,7 +11,8 @@ def delete_duplicates(head):
     dummy = ListNode(0, head)
     prev, node = dummy, head
     while node is not None:
-        if counts[node.val] > 1:
+        count = counts[node.val]
+        if count > 1:
             prev.next = node.next
         else:
             prev = node

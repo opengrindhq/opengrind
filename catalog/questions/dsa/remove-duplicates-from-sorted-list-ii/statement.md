@@ -1,11 +1,15 @@
-You are given the head of a list of integers, sorted in ascending order. Some values appear exactly once in the list, and others appear two or more times.
+You are given `head`, the first node of a singly linked list. Its values are integers sorted from smallest to largest, and a value may appear more than once.
 
-Remove every node whose value appears more than once, including every copy of that value. Only values that appear exactly once should remain, still in ascending order.
+Remove every node whose value appears more than once. No copy of such a value stays, not even the first. Keep the other nodes, still in sorted order.
 
-The first node of the list can be removed too, so the head of the new list may be different. Return the head of the new list. If nothing is left, return an empty list.
+Return the first node of the list that is left. If no node is left, or the list was empty, return an empty list.
+
+The picture shows the first example, with the list to return under it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The list has between 0 and 300 nodes.
-- Each value is between -100 and 100.
+- The number of nodes is in the range `[0, 300]`.
+- Each value is an integer in the range `[-100, 100]`.
 - The list is sorted in ascending order.
