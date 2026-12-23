@@ -1,25 +1,63 @@
 ## Try every pair of nodes
 
-Collect every node. For each pair, swap their values and read the tree in order. If the values now rise, keep the swap. If not, swap back and try the next pair.
+Two values are in the wrong places, but nothing in the tree marks them.
 
-Only one pair of values fixes the tree, so the first pair that works is the answer. The check reads all n nodes, and there are about n²/2 pairs. The time is O(n³) and the space is O(n). This is correct, but too slow for 1,000 nodes.
+The simplest way is to try every pair. Swap the values of two nodes, then check the whole tree.
+
+One reading does the check. At each node, read its left side first, then the node, then its right side. This is called reading in order. In a search tree the values then only rise.
+
+The picture below tries pairs on the third example. Watch the row: a red value is smaller than the one before it, so that pair is wrong and is swapped back.
+
+<figure data-figure="every-pair"></figure>
+
+Only one swap makes all the values rise, so the first pair that works is the answer. But there are about n²/2 pairs, and each check reads all n nodes. That is O(n³) time, too slow for 1,000 nodes. The lists take O(n) space.
 
 ## Collect the nodes in order, then fix the breaks
 
-Walk the tree in order and write the nodes down. A search tree gives values that rise. With two values traded, there are one or two places where a value is bigger than the one after it. Call each place a break.
+Read the damaged tree in order once, and look at where the values fall. Call each fall a break: a value larger than the one right after it.
 
-Take the second example, `[2, 5, 7, 1, 4, 6, 9]`. In order the values are 1, 5, 4, 2, 6, 7, 9. The first break is 5 then 4, and the last break is 4 then 2. Swap the first value of the first break (5) with the second value of the last break (2). The values become 1, 2, 4, 5, 6, 7, 9, which rise.
+The swap put a large value too early and a small value too late. The large one is taller than what follows it: the first break. The small one is lower than what comes before it: the last break.
 
-If the traded values were neighbours in order, there is only one break, so it is both the first and the last. The same rule swaps its two values.
+`first` is the earlier node of the first break. `second` is the later node of the last break. Swap their values.
 
-The time is O(n) and the list costs O(n) memory.
+The picture below runs this on the first example. Watch the columns: they fall twice, and each fall names one wrong node.
+
+<figure data-figure="two-breaks"></figure>
+
+When the two values are next to each other in order, there is only one fall, and it names both. The picture below shows it on the third example.
+
+<figure data-figure="one-break"></figure>
+
+This is why `second` is set at the first break too, and only moved if another break comes. Code that waits for two breaks swaps nothing on `adjacent-swap`.
+
+### Why the two breaks are enough
+
+Every other value is in its right place, so any two neighbours among them rise. Only a pair that holds a wrong value can fall. The large value is bigger than everything between the two places, and the small value is smaller. So the falls are exactly the two we described, or one when nothing is between them.
+
+The near-miss swaps the two neighbours at the first break. On `far-leaves` that trades 7 with 2, but the values to trade are 7 and 1.
+
+### Cost
+
+Each node is read once and compared once, so the time is O(n). The list of nodes takes O(n) space.
 
 ## Walk in order with temporary links
 
-The list can be avoided with the Morris walk. When a node has a left subtree, link the last node of that subtree back to this node, so the walk can climb back up without a stack. The link is removed when the walk returns through it, so the tree keeps its shape.
+The list is not really needed. Each comparison uses only the node visited just before, so one variable, `previous`, can replace it.
 
-While walking, compare each node with the one visited just before it. At the first break, remember the earlier node as the first wrong one. At every break, remember the later node as the second wrong one. At the end, swap the two values.
+What still takes memory is the walk. After a left side is done, we must climb back to the node above it. A stack remembers the way, and on a chain of left children it holds all n nodes.
 
-On the second example the walk visits 1, 5, 4, 2, 6, 7, 9. At 5 the node before it is 1, which is smaller, so nothing happens. At 4 the node before it is 5, which is bigger, so 5 is the first wrong node and 4 the second. At 2 the node before it is 4, so 2 becomes the second wrong node. The swap is 5 and 2.
+The tree has room for that. The last node of a left side has no right child, so its right pointer is free. Before going left, point it back at the node we are leaving. When the walk comes back by that link, the left side is done: remove the link, visit the node, and go right. Walking this way is called a Morris walk.
 
-Each node is visited a constant number of times, so the time is O(n), and the extra space is a few pointers, O(1).
+The picture below runs it on the first example. Watch the links in orange: each is laid before a left side is walked, and is gone after it.
+
+<figure data-figure="links"></figure>
+
+The nodes come in the same order as in the list, so the same rule finds `first` and `second`.
+
+### Why the tree keeps its shape
+
+A link is laid only when the walk goes into a left side, and the walk leaves that side only by the link. So every link is met again and removed. Stopping early at the second break would leave links behind, with a cycle in the tree. That is why the swap waits until the walk ends.
+
+### Cost
+
+A node with a left side is worked on twice, any other node once. Finding the last node of each left side follows each right pointer at most twice in total. So the time is O(n). The walk keeps a few pointers, so the extra space is O(1).
