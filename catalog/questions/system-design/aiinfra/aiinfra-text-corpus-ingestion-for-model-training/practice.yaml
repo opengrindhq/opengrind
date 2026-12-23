@@ -1,0 +1,181 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the pipeline that turns raw deliveries from {{sources}} into a clean training corpus for a language
+  model. The raw store holds {{raw_docs}}, and a snapshot is cut a few times a week. Remove copies, filter for quality,
+  write files training runs can resume in, catch broken batches, remove documents on request, and build any past
+  snapshot again, byte for byte.
+plan:
+- part: 'Scope: sources, cuts, what "the same snapshot" means, removals'
+  minutes: 5
+- part: Taking deliveries in, and reading them once
+  minutes: 8
+- part: Finding copies without comparing pairs
+  minutes: 14
+- part: Filtering for quality
+  minutes: 5
+- part: Snapshots, shards, bad batches and removals
+  minutes: 13
+checkpoints:
+- id: resend
+  case: Harbourline's delivery 2291 arrives at 06:00 and again at 06:04. How many batches, and how many stored objects?
+  passes: One batch row, unique on the delivery id, and one object per page, named by a hash of its bytes.
+  steps:
+  - raw
+  hints:
+  - What does the retry have in common with the first arrival?
+  - A file named by its own bytes can't be stored twice.
+  - Objects by content hash, and a batch row unique on the source's delivery id.
+- id: new-rule
+  case: Ravi changes the repeated-lines rule from a third to a quarter. What does his next cut read?
+  passes: Only stored facts. Each text was measured once, and the rule is applied to the stored share of repeated lines.
+  steps:
+  - measure
+  hints:
+  - Reading all of raw takes {{pass_hours}} on the pool.
+  - What about a document doesn't change when the rule does?
+  - Store measures, not verdicts, and let each cut apply its rules to them.
+- id: framed-copy
+  case: Wirefold's copy of the lighthouse article has its own header. Does your design see it as a copy?
+  passes: Yes. Its runs of five words mostly match Harbourline's, so most values of their signatures agree, about
+    {{copy_sim}}.
+  steps:
+  - signature
+  hints:
+  - A hash of the whole text changes with one word.
+  - What small pieces do the two texts share?
+  - Runs of words, and a signature of the smallest hashes of them under many seeded functions.
+- id: all-pairs
+  case: Your design compares every signature with every other. How long does that take?
+  passes: There are {{all_pairs}}, about {{pairs_years}} on the pool. Bands of the signature, hashed into keys and
+    sorted, find the candidates instead.
+  steps:
+  - bands
+  hints:
+  - Count the pairs among the unique texts.
+  - Could texts that are alike share some exact key?
+  - Hash bands of {{rows}} values into keys; a matching key makes a candidate.
+- id: weak-pair
+  case: Two texts are {{sim_mid}} alike. How often does your design compare them?
+  passes: About {{p_mid}} of the time, since a band of {{rows}} values rarely matches at that similarity. Pairs at
+    {{sim_high}} are found {{p_high}} of the time.
+  steps:
+  - bands
+  hints:
+  - What is the chance one band matches?
+  - The similarity, to the power of the rows.
+  - Then the chance any of {{bands}} bands matches.
+- id: template
+  case: One shop's template appears {{big_cluster}} times, all in one bucket. How many comparisons and links?
+  passes: At most one link per member, to the earliest anchor it confirms against, not {{naive_pairs}}.
+  steps:
+  - anchors
+  hints:
+  - Does each member need to meet every other?
+  - One member can stand for the whole bucket.
+  - Sort by ingest number, and link each later member to the first one it confirms against.
+- id: old-groups
+  case: A new copy of the lighthouse article arrives next month. Does the grouping of last week's snapshot change?
+  passes: No. Links are made in ingest order and only point back, so the groups below last week's reach are unchanged.
+  steps:
+  - anchors
+  - snapshot
+  hints:
+  - Which way does the new copy's link point?
+  - What does a snapshot read, by ingest number?
+  - Links below a snapshot's reach never change.
+- id: two-builds
+  case: Ravi builds the same cut on two hundred machines and on two thousand. Do both keep the same copy?
+  passes: Yes. The keeper is the best-ranked source among copies that pass, then the lowest ingest number, from stored
+    facts only.
+  steps:
+  - keeper
+  hints:
+  - What could make a build depend on how many machines ran?
+  - Nothing random, and nothing about which worker finished first.
+  - Rank first, then ingest number.
+- id: scoring-bill
+  case: The data team wants a large model to judge every text. What does that cost, and what would you do?
+  passes: About {{judge_cost}} a pass. A small scorer trained on the large model's labels, run last on one copy per
+    group, costs {{clf_cost}}, and scores are stored.
+  steps:
+  - scorer
+  hints:
+  - Which texts does the model really need to see?
+  - Put the cheapest filters first.
+  - Train a small model on the large one's labels.
+- id: year-later
+  case: An auditor wants Kestrel's snapshot back a year later. What do you need, and how do you prove it matches?
+  passes: The snapshot row, the stores below its reach, and the rule file it names. Run the cut again and compare every
+    shard's checksum with the record.
+  steps:
+  - snapshot
+  hints:
+  - Keeping a copy of every snapshot costs {{copies_month_cost}} a month after a year.
+  - What do you need to write down to repeat a cut?
+  - A row of reach, rules, seed and removal list, over stores that never change.
+- id: resume
+  case: Kestrel restarts on day nine. What did it save, and where does it resume?
+  passes: One number, the tokens read so far. Shards of {{shard_tokens}} in a seeded order, so the shard and offset come
+    by division.
+  steps:
+  - shards
+  hints:
+  - What must stay the same between builds for a place to mean the same text?
+  - The order can't depend on which writer finished first.
+  - Order by a hash of the seed and the id, and cut every fixed number of tokens.
+- id: broken-batch
+  case: Tinkerboard's batch runs 1.9 bytes a token where it usually runs 4.1. Does it reach a snapshot?
+  passes: No. It is held before it gets ingest numbers, so no snapshot reaches it, and if accepted later it gets new
+    numbers above all others.
+  steps:
+  - hold
+  hints:
+  - What does a normal Tinkerboard batch look like?
+  - Over {{batch_docs}}, chance moves an average very little.
+  - Compare it with its own source's last thirty batches, and hold it outside the spread.
+- id: removal
+  case: A post must come out of a snapshot Kestrel has read past. What changes?
+  passes: A new version of the one shard that holds it, with the post's tokens replaced by ids a run skips. No token
+    moves, and Kestrel's place stays right.
+  steps:
+  - remove
+  hints:
+  - Kestrel's place is a count of tokens.
+  - What if the post's length stayed the same?
+  - Replace its tokens with ids a run skips, in a new version of that shard.
+- id: licence-end
+  case: Wirefold's licence ends. The lighthouse group's kept copy is Harbourline's. What leaves?
+  passes: Only Wirefold's copies, in every group. Harbourline's copy stays. A person's request would take the whole group.
+  steps:
+  - remove
+  hints:
+  - What does the licence cover?
+  - Is the group the thing the licence is about?
+  - A licence end takes that source's copies; the next cut keeps another copy.
+self_check:
+  mid:
+  - I kept raw deliveries as they came, once.
+  - I removed exact copies by hashing the text.
+  - I showed comparing every pair is too much.
+  - I wrote token files a run can read.
+  senior:
+  - I read each document once and stored measures, not verdicts.
+  - I found near copies with signatures and bands of them.
+  - I kept one copy by a fixed order.
+  - I ran a small scorer last, on stored scores.
+  - I wrote fixed-size shards in a seeded order.
+  staff:
+  - I defined a snapshot as a row over stores that never change.
+  - I linked copies to anchors in ingest order, so past groups stay fixed.
+  - I held a batch so that no past cut changes.
+  - I removed a document without moving any token, and said what a rebuild matches.
+variants:
+- id: code
+  title: A corpus of code
+  change: The sources are now code repositories. What changes in what counts as a copy, in the facts, and in what must
+    be removed?
+- id: daily-cuts
+  title: A cut every hour
+  change: The training team wants a new snapshot every hour, with only new data. What changes in the cut and the shards?
+- id: many-languages
+  title: Two hundred languages
+  change: Half the corpus is now in languages with little data. What changes in the rules, the scorer and its thresholds?
