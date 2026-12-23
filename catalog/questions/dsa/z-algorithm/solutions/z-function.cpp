@@ -9,9 +9,15 @@ public:
         string s = pattern + "#" + text;
         int n = s.size(), m = pattern.size();
         vector<int> z(n, 0);
-        int left = 0, right = 0;
+        int left = 0, right = 0;  // the box: the match found so far that reaches furthest right
         for (int i = 1; i < n; i++) {
-            if (i < right) z[i] = min(right - i, z[i - left]);
+            int known = 0;
+            if (i < right) {
+                int twin = i - left;  // the same place in the front of s
+                int room = right - i;   // letters left in the box
+                known = min(room, z[twin]);
+            }
+            z[i] = known;
             while (i + z[i] < n && s[z[i]] == s[i + z[i]]) z[i]++;
             if (i + z[i] > right) { left = i; right = i + z[i]; }
         }
