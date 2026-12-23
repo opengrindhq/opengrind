@@ -19,8 +19,10 @@ function recoverFromPreorder(traversal) {
             i++;
         }
         const node = new TreeNode(value);
-        // Cut the path back to this node's depth: its parent is then on top.
-        path.length = depth;
+        // Cut the path back to this node's depth: its parent is then last.
+        while (path.length > depth) {
+            path.pop();
+        }
         if (path.length === 0) {
             root = node;
         } else {

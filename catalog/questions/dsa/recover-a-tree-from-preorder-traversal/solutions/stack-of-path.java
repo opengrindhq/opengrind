@@ -16,7 +16,7 @@ class Solution {
                 i++;
             }
             TreeNode node = new TreeNode(value);
-            // Cut the path back to this node's depth: its parent is then on top.
+            // Cut the path back to this node's depth: its parent is then last.
             while (path.size() > depth) {
                 path.remove(path.size() - 1);
             }
