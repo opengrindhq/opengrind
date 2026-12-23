@@ -3,7 +3,7 @@ function minDays(bloomDay, m, k) {
         return -1;
     }
 
-    function canMake(day) {
+    function countBouquets(day) {
         let bouquets = 0;
         let run = 0;
         for (const bloom of bloomDay) {
@@ -12,11 +12,11 @@ function minDays(bloomDay, m, k) {
                 bouquets++;
                 run = 0;
                 if (bouquets === m) {
-                    return true;
+                    break;  // enough: no need to read the rest of the row
                 }
             }
         }
-        return false;
+        return bouquets;
     }
 
     let low = bloomDay[0];
@@ -27,10 +27,11 @@ function minDays(bloomDay, m, k) {
     }
     while (low < high) {
         const mid = Math.floor((low + high) / 2);
-        if (canMake(mid)) {
-            high = mid;
+        const bouquets = countBouquets(mid);
+        if (bouquets === m) {
+            high = mid;  // every later day has enough too; mid may still be the earliest
         } else {
-            low = mid + 1;
+            low = mid + 1;  // mid is too early, so every earlier day is too
         }
     }
     return low;
