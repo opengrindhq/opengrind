@@ -1,4 +1,10 @@
-Given two strings `s` and `t`, count the ways to pick letters from `s`, in order, that spell out `t`. You may skip letters of `s`. Two ways are different when they use different positions in `s`, even if the picked letters look the same.
+You are given two strings, `s` and `t`. Pick letters from `s`, from left to right, so that they spell `t`. You may skip any letters of `s`.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
+
+Return how many different ways there are to do it. Two ways are different when they use different positions in `s`, even if the letters look the same. If `t` can't be spelled, return `0`.
 
 The answer fits in a 32-bit signed integer.
 
