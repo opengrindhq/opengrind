@@ -4,15 +4,19 @@ using namespace std;
 class Solution {
 public:
     int countOccurrences(vector<int>& arr, int target) {
-        auto firstAtLeast = [&](int v) {
+        // The first position whose value is at least x, or arr.size() if there is none.
+        auto firstAtLeast = [&](int x) {
             int lo = 0, hi = arr.size();
             while (lo < hi) {
                 int mid = lo + (hi - lo) / 2;
-                if (arr[mid] < v) lo = mid + 1;
+                int value = arr[mid];
+                if (value < x) lo = mid + 1;
                 else hi = mid;
             }
             return lo;
         };
-        return firstAtLeast(target + 1) - firstAtLeast(target);
+        int start = firstAtLeast(target);    // how many values are below target
+        int end = firstAtLeast(target + 1);  // how many values are target or less
+        return end - start;
     }
 };
