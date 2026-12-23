@@ -5,8 +5,8 @@ def shortest_distances(vertex_count: int, edges: list[list[int]], source: int) -
     # Wrong on purpose: a city is finished the first time it is taken off the queue, so a later negative route is missed.
     INF = 10**9
     graph = [[] for _ in range(vertex_count)]
-    for u, v, w in edges:
-        graph[u].append((v, w))
+    for a, b, c in edges:
+        graph[a].append((b, c))
     dist = [INF] * vertex_count
     dist[source] = 0
     done = [False] * vertex_count

@@ -6,18 +6,18 @@
  */
 function shortestDistances(vertexCount, edges, source) {
     const INF = 1000000000;
-    const onePass = (dist) => {
+    const onePass = (cost) => {
         let changed = false;
         for (const [u, v, w] of edges) {
-            if (dist[u] !== INF && dist[u] + w < dist[v]) {
-                dist[v] = dist[u] + w;
+            if (cost[u] !== INF && cost[u] + w < cost[v]) {
+                cost[v] = cost[u] + w;
                 changed = true;
             }
         }
         return changed;
     };
-    // Starting every city at 0 is like a free route into each one. If costs still fall after
-    // vertexCount passes, some loop of routes is negative.
+    // Starting every city at 0 is like a free route into each one. If costs still fall in
+    // pass number vertexCount, some loop of routes is negative.
     const probe = new Array(vertexCount).fill(0);
     let negativeLoop = true;
     for (let i = 0; i < vertexCount; i++) {
