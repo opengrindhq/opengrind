@@ -1,15 +1,60 @@
+## Count the bouquets on every day in turn
+
+The answer is a day, but nothing in the row points to it. A bush that blooms early is no use if its neighbours bloom late.
+
+One case is settled first. `m` bouquets use `m × k` bushes, so a shorter row can never give them: return -1.
+
+Any other row has an answer. By the last bloom day every bush is in bloom, and the row is long enough.
+
+So pick one day and ask how many bouquets it gives. Counting the bushes in bloom isn't enough, because a bouquet needs neighbours. Read the row from the left and keep the length of the run: the bushes in bloom side by side.
+
+- A bush in bloom makes the run one longer.
+- A bush not in bloom ends the run, so it goes back to 0.
+- When the run reaches `k`, that is a bouquet. Start again from 0, so no bush is used twice.
+
+The picture below counts the bouquets for the fourth example, on day 3 and then on day 4. Watch what one bush not yet in bloom does to its neighbours.
+
+<figure data-figure="one-day"></figure>
+
+Now try the days in order from the first bloom, and stop at the first with enough bouquets. The picture below does this on the first example.
+
+<figure data-figure="try-each"></figure>
+
+This is correct, because every earlier day was tried first. But bloom days go up to a billion, and each try reads the whole row. That is O(n × D) time, where D is the largest bloom day, and O(1) space.
+
 ## Search over the day, testing each guess with one scan
 
-Suppose we ask whether `m` bouquets can be made by some day `d`. Bushes that have bloomed by `d` count as in bloom, the rest do not. Scan the row once, counting how many runs of neighbouring bushes in bloom there are. A run of length `L` makes `L // k` bouquets, and the bushes in a run can be used only in that run. Add up the bouquets and compare the total with `m`. That is one test for one day, and it takes one pass over the row.
+Bushes stay in bloom. So a bouquet you can make on one day can still be made on every later day.
 
-Making bouquets only gets easier as days pass, since bushes stay in bloom. So the tests split the days into two parts: days too early, where the test fails, and days late enough, where it passes. The first late-enough day is the answer. Search for it by halving the range between the earliest and the latest bloom day, which takes about 30 tests for days up to 10^9.
+The picture below shows the same row on three days. Watch the green only grow.
 
-If `m * k` is more than the number of bushes, no set of bouquets can fit, so return -1 at once. Otherwise the latest bloom day always passes the test, so the search always finds an answer.
+<figure data-figure="only-more"></figure>
 
-Take `bloom_day = [4, 9, 2, 6, 11, 3]` with `m = 2` and `k = 2`. The range is from day 2 to day 11.
+So the days split once, into too early and late enough, and we want the first late enough day. One try in the middle settles a whole side.
 
-- Test day 6: bushes in bloom are at positions 0, 2, 3 and 5. Only the run at positions 2 and 3 has two bushes, so one bouquet. Too early, so the range becomes days 7 to 11.
-- Test day 9: positions 0 to 3 are in bloom, a run of four, which makes two bouquets. Enough, so the range becomes days 7 to 9.
-- Test day 8: only one bouquet again. Too early, so the answer is day 9.
+Keep two days, `low` and `high`, with the answer always between them. Start `low` at the first bloom day and `high` at the last. Then count the bouquets on the middle day, `mid`.
 
-Cost: about 30 scans of the row, so O(n log D) time for `n` bushes and largest bloom day `D`. Only a few numbers are kept, so the space is O(1).
+- If there are enough, every later day has enough too, so none of them is the earliest. Move `high` onto `mid`, which may be the answer.
+- If there are too few, every earlier day has too few as well. Move `low` to `mid + 1`.
+
+Stop when `low` and `high` meet. The picture below runs this on the first example. The crossed-out days never need another look.
+
+<figure data-figure="halve-days"></figure>
+
+Three tries find the day that took eight in order. Halving a range of possible answers like this is called binary search on the answer.
+
+### Why nothing is missed
+
+A day is crossed out for one of two reasons. It is too early, or an earlier day also has enough. The answer is neither, so it is never crossed out. `mid` is always below `high`, so each try shrinks the range until one day is left.
+
+### Two traps
+
+Taking the `m × k` earliest bushes ignores where they stand. In `scattered-trap`, three bushes bloom on day 1, but no two are neighbours. That version returns 1, and the answer is 50.
+
+Counting one bouquet for each run wastes long runs. In `long-run-trap`, six bushes in a row make two bouquets of three on day 1. Counted once, the answer comes out as 9.
+
+### Cost
+
+Each try reads the row once, and each try halves the range. A range of a billion days needs about 30 tries. That is O(n log D) time. Only a few numbers are kept, so space is O(1).
+
+In C++ and Java, multiply `m × k` in 64 bits. It can pass what 32 bits hold, and then the -1 check goes wrong.
