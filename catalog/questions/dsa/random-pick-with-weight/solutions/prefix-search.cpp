@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <random>
 #include <vector>
 using namespace std;
@@ -15,8 +14,18 @@ public:
     }
 
     int pickIndex() {
+        // Every index owns as many numbers from 1 to the total as its weight, so a random number lands in its stretch.
         long long r = dist(gen);
-        return (int)(lower_bound(prefix.begin(), prefix.end(), r) - prefix.begin());
+        int low = 0, high = (int)prefix.size() - 1;
+        while (low < high) {
+            int mid = (low + high) / 2;
+            if (prefix[mid] >= r) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        return low;
     }
 
 private:
