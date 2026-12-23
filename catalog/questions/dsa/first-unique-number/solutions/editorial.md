@@ -1,6 +1,6 @@
 ## Count the whole line again on each show
 
-A new value can only join the back, but it can change the answer at the front. Add a second copy of the first unique number, and the answer moves to some other number further back.
+A new value can only join the back, but it can change the answer at the front. Add a second copy of the first unique number, and the answer moves to a number further back, or there is none.
 
 The simplest way is to work the answer out from nothing each time. `showFirstUnique` counts every value in the line. Then it reads from the front and returns the first value whose count is 1. `add` only appends.
 
@@ -10,7 +10,7 @@ The picture below runs the third example, one call per step. Watch how many numb
 
 Every answer is right, but the three shows count 4, 5 and 6 numbers. Most of those counts were known already.
 
-One show takes O(n) time, where `n` is the length of the line. With 100,000 values and thousands of shows, that is billions of steps. The space is O(n), for the line and the counts.
+One show takes O(n) time, where `n` is the length of the line. With 100,000 values and tens of thousands of shows, that is billions of steps. The space is O(n), for the line and the counts.
 
 ## Keep counts, and drop repeated values from the front
 
