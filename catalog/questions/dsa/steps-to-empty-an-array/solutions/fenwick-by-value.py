@@ -1,15 +1,21 @@
-def count_operations_to_empty_array(nums: list[int]) -> int:
-    n = len(nums)
-    # tree[i] (1-based) holds how many elements still present fall in its block of positions.
+def build_tree(n: int) -> list[int]:
+    # tree[i] (1-based) counts the numbers left in block i: the last `size` of the first i spots.
     tree = [0] * (n + 1)
     for i in range(1, n + 1):
         tree[i] += 1
-        parent = i + (i & -i)
+        size = i & -i
+        parent = i + size
         if parent <= n:
             tree[parent] += tree[i]
+    return tree
+
+
+def count_operations_to_empty_array(nums: list[int]) -> int:
+    n = len(nums)
+    tree = build_tree(n)
 
     def remaining_before(i: int) -> int:
-        # Elements still present among the first i positions.
+        # Numbers still present among the first i spots.
         total = 0
         while i > 0:
             total += tree[i]
@@ -23,13 +29,16 @@ def count_operations_to_empty_array(nums: list[int]) -> int:
             i += i & -i
 
     order = sorted(range(n), key=lambda pos: nums[pos])
-    front = 0  # position of the element at the front, counted from the original array
+    front = 0  # the spot the front has reached, counted in the original array
     operations = 0
     for pos in order:
+        before_front = remaining_before(front)
+        before_pos = remaining_before(pos)
         if pos >= front:
-            rotations = remaining_before(pos) - remaining_before(front)
+            rotations = before_pos - before_front
         else:
-            rotations = remaining_before(n) - remaining_before(front) + remaining_before(pos)
+            remaining = remaining_before(n)
+            rotations = remaining - before_front + before_pos
         operations += rotations + 1
         remove_at(pos)
         front = pos + 1
