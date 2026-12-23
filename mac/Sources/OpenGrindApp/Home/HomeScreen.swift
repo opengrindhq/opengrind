@@ -10,9 +10,11 @@ struct HomeScreen: View {
     @State private var data = HomeData()
     @State private var width: CGFloat = 1000
 
+    nonisolated static let roundMemo = "round"
+
     var body: some View {
         let rounds = HomeFile.shared.tabs(for: app.settings.preparing)
-        let round = rounds.first { $0.id == app.homeRound } ?? rounds[0]
+        let round = rounds.first { $0.id == app.drawnMemo[Self.roundMemo] } ?? rounds[0]
         let layout = HomeLayout(width: width)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -67,7 +69,7 @@ struct HomeScreen: View {
 
     private func read(_ round: HomeFile.Round) { data = HomeData.read(app, round: round) }
 
-    private func choose(_ id: String) { app.setMemo(AppModel.homeRoundMemo, id) }
+    private func choose(_ id: String) { app.setMemo(Self.roundMemo, id) }
 
     // MARK: Ten questions
 

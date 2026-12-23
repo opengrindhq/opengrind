@@ -386,12 +386,14 @@ final class AppModel {
             if card != openCard { openCard = card }
             let companies = CompanyBrowse.Choices(memo: pageMemo)
             if companies != companiesChoices { companiesChoices = companies }
-            if pageMemo[Self.homeRoundMemo] != homeRound { homeRound = pageMemo[Self.homeRoundMemo] }
+            let drawn = pageMemo.filter { Self.drawnMemos.contains($0.key) }
+            if drawn != drawnMemo { drawnMemo = drawn }
         }
     }
-    static let homeRoundMemo = "round"
-    /// The tab Home is on, out of `pageMemo` where its page sees it change; nil is its first.
-    private(set) var homeRound: String?
+    /// The choices Home and Lists draw straight from, out of `pageMemo` where their pages see them change: a page that reads one with `memo`
+    /// as it draws would keep the click and show nothing. The other pages hold their choices in a state of their own.
+    private(set) var drawnMemo: [String: String] = [:]
+    static let drawnMemos: Set = [HomeScreen.roundMemo, ListsView.allCardsMemo, ListsView.foldedMemo]
     /// What Companies shows, out of `pageMemo` where its page sees it change. The page draws only from this, and its
     /// controls write only the memo (`chooseCompanies`), so what Back brings back is what was on screen.
     private(set) var companiesChoices = CompanyBrowse.Choices()

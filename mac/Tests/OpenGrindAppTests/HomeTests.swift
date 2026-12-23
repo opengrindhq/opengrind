@@ -110,20 +110,22 @@ struct HomeDataAppTests {
         #expect(app.randomRound == nil, "one you picked yourself offers no other")
     }
 
-    @Test("Choosing a tab redraws Home: it is on the page's memo, which no view observes")
+    @Test("A choice Home or Lists draws from is seen when it changes, though no view observes the page's memo")
     func aChosenTabIsSeen() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
         app.go(.home)
         final class Seen { var changed = false }
         let seen = Seen()
-        withObservationTracking { #expect(app.homeRound == nil) } onChange: { seen.changed = true }
-        app.setMemo(AppModel.homeRoundMemo, "system-design")
-        #expect(seen.changed && app.homeRound == "system-design")
+        withObservationTracking { #expect(app.drawnMemo.isEmpty) } onChange: { seen.changed = true }
+        app.setMemo("scrollY.home", "10")
+        #expect(!seen.changed, "where the page is scrolled to redraws nothing")
+        app.setMemo(HomeScreen.roundMemo, "system-design")
+        #expect(seen.changed && app.drawnMemo[HomeScreen.roundMemo] == "system-design")
         app.show(.explore)
-        #expect(app.homeRound == nil, "another page's memo has none")
+        #expect(app.drawnMemo.isEmpty, "another page's memo has none")
         app.back()
-        #expect(app.homeRound == "system-design")
+        #expect(app.drawnMemo[HomeScreen.roundMemo] == "system-design")
     }
 
     @Test("The first screen keeps what was chosen, and Just looking around changes nothing")
