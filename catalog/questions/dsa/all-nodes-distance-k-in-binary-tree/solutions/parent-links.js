@@ -2,10 +2,10 @@ function distanceK(root, target, k) {
     const parent = new Map([[root, null]]);
     const stack = [root];
     while (stack.length) {
-        const node = stack.pop();
-        for (const child of [node.left, node.right]) {
+        const current = stack.pop();
+        for (const child of [current.left, current.right]) {
             if (child) {
-                parent.set(child, node);
+                parent.set(child, current);
                 stack.push(child);
             }
         }
@@ -13,10 +13,11 @@ function distanceK(root, target, k) {
 
     const seen = new Set([target]);
     let layer = [target];
-    for (let step = 0; step < k; step++) {
+    for (let steps = 1; steps <= k; steps++) {
         const next = [];
         for (const node of layer) {
-            for (const near of [node.left, node.right, parent.get(node)]) {
+            const above = parent.get(node);
+            for (const near of [node.left, node.right, above]) {
                 if (near && !seen.has(near)) {
                     seen.add(near);
                     next.push(near);
