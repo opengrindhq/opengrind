@@ -10,7 +10,7 @@ The picture below runs this on the fourth example, `[2, 4, 8, 1, 5, 6]`. The gri
 
 It is correct, because no block is skipped. But there are about n²/2 blocks, and checking one reads up to n values. That is O(n³) time, far too slow for 100,000 values. Each check also builds what is left, so it takes O(n) space.
 
-Look at the finished grid. In each row, the cuts fail up to some column and work from there on. That column never moves left as we go down. We only need to follow this edge.
+Look at the finished grid. In each row with a cut that works, the cuts fail up to some column and work from there on. That column never moves left as we go down. We only need to follow this edge.
 
 ## Join two runs
 
