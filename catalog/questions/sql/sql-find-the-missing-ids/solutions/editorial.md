@@ -57,6 +57,8 @@ One case is left: an empty table. The recursive step stops at once, because `MAX
 
 <figure data-figure="no-tickets"></figure>
 
+So the base case gets a condition of its own, `WHERE EXISTS`. With no tickets it gives no row, and the recursive step has nothing to add to.
+
 ### The whole query
 
 ```sql
