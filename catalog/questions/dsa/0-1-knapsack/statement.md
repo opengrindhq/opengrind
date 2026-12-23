@@ -1,10 +1,13 @@
-You have `n` items. Item `i` has value `values[i]` and weight `weights[i]`. The two lists have the same length, `n`. You also have a bag that can hold at most `capacity` weight.
+You have `n` items and a bag. Item `i` is worth `values[i]` and weighs `weights[i]`. The bag holds a total weight of at most `capacity`.
 
-Pick a set of items so that their total weight is at most `capacity`. Each item is either taken whole or left out, and an item cannot be taken twice. Return the largest total value you can reach.
+Choose items to put in the bag so that their total value is as large as possible. You take an item whole or leave it out, and you can take each item at most once. Return the largest total value. If no item fits, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 500`
+- `values` and `weights` both have length `n`
 - `1 <= capacity <= 1000`
 - `1 <= weights[i] <= 500`
 - `1 <= values[i] <= 500`
