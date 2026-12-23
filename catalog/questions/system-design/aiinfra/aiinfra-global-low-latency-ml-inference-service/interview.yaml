@@ -1,0 +1,265 @@
+# The interviewer's notes for Global Low-Latency ML Inference Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We run machine learning models for shops all over the world. Take Loge, which sells concert tickets. When Ines in Nantes pays,
+  Loge's server asks us to score the payment, and it can't wait long. We have hundreds of models, new versions every week, and evenings
+  when everyone buys at once. Design the service that answers those requests, everywhere, even on the day a region is lost.
+clarifications:
+- ask: How fast must an answer be, and where is that measured?
+  answer: '{{target_ms}} for 99 requests in 100, from the shop''s server sending the request to having the answer. The network counts.'
+  shows: question
+- ask: Where are the regions, and how far apart?
+  answer: You may use {{regions}}, three to a continent. A round trip to the nearest takes up to {{rtt_near_ms}}. Another on the same continent is
+    {{sibling_extra_ms}} further, and one on another continent {{cross_extra_ms}} further.
+- ask: How much traffic, and when?
+  answer: '{{global_rps}} on average, worldwide. The regions of a continent share an evening, when each gets {{evening_peak}} its average. A sale can
+    double one region''s evening for some minutes.'
+- ask: What are the models like?
+  answer: About 400, mostly small trees at {{tree_ms}} of a core a score. A neural network takes a core {{core_ms}}. Four are busy, with
+    {{risk_rps}} each in one region's evening. {{quiet_models}} are quiet, with {{quiet_rps}} each. The rest of a region's traffic is trees.
+- ask: How long do the parts of a request take?
+  answer: Allow {{queue_ms}} in a queue. Looking up inputs takes up to {{feature_ms}}, and the slowest model {{model_ms}}. Half of all requests are
+    through a region within {{typical_ms}}, and 95 in 100 within {{hedge_delay_ms}}.
+- ask: How busy can a server be, and what does an accelerator do?
+  answer: Keep servers to {{max_util}} busy, or queues grow. Call that full. On an accelerator one run has a fixed cost of {{pass_fixed_ms}}, and each
+    payment in it adds {{pass_item_ms}}.
+- ask: What does it mean not to mix versions?
+  answer: Models named in one request must come from one release. So must the requests of one checkout, the card check and the Pay check. Every
+    answer says which release made it.
+- ask: What if we can't answer in time?
+  answer: Each shop has a simple rule of its own, and would rather hear "busy" at once than get a late answer. Shops mark each request critical or
+    best-effort. About {{best_effort_share}} are best-effort.
+- ask: What must we survive?
+  answer: Any one region lost at its evening peak, with its callers still answered in time. Two lost on one continent is out of scope.
+- ask: What does hardware cost, and how much memory is there?
+  answer: A core is {{core_price}} and an accelerator {{acc_price}}. A neural network takes {{net_gb}}, and a small tree a few megabytes. A core server has {{server_gb}}, and keeps
+    {{work_gb}} of that for itself. An accelerator has 16.
+- ask: Do servers ever stop answering for a moment?
+  answer: Yes. {{stall_share}} of requests meet a server that has stopped for about {{stall_ms}}, then carries on.
+- ask: What is left out?
+  answer: Training the models, deciding whether a version is good, copying files to the regions, and the inside of the store that holds the inputs.
+path:
+- phase: Pin the task down
+  minutes: 5
+  steps:
+  - near
+- phase: The budget and the sizes
+  minutes: 8
+  steps:
+  - near
+  - room
+- phase: The whole design
+  minutes: 12
+  steps:
+  - edge
+  - room
+  - spill
+  - place
+- phase: Releases
+  minutes: 9
+  steps:
+  - stamp
+  - switch
+- phase: The slow end
+  minutes: 9
+  steps:
+  - window
+  - second-copy
+  - refuse
+- phase: Losing a region, isolation and cost
+  minutes: 7
+  steps:
+  - room
+  - isolation
+probes:
+- step: near
+  first: Take Ines's payment. Where do its milliseconds go, and what do you have left?
+  push:
+  - The models run near her. What else has to be there?
+  good: Counts the network first. One far data centre takes {{far_rtt_ms}} for the trip alone. From the nearest region it's {{rtt_near_ms}}, {{queue_ms}},
+    {{feature_ms}} and {{model_ms}}, so {{near_ms}}, with {{near_spare_ms}} to spare. Puts the inputs we look up in the region too, not just the models.
+- step: edge
+  first: How does Loge's request find its region?
+  push:
+  - Her nearest region just went dark. When is the last of its callers answered elsewhere, and what decides it?
+  good: Small sites in many cities behind one shared address, each picking the nearest healthy region for every request. Checks once a second, out
+    after three misses, so about {{detect_s}}. Knows a cached DNS answer lives a minute or more. Says what the callers inside the lost region see, nothing
+    in time, so their own rule.
+- step: room
+  first: How big do you build each region?
+  push:
+  - One region is over full, and one on another continent stands idle. Why not use it?
+  - Two regions a continent would be simpler. Why three?
+  good: 'Each region is built for {{room_factor}} its evening, so {{own_load}} full with all up, and half a neighbour fits. All three serve all the time.
+    With no room kept, each neighbour is asked for {{no_room_load}}. Another continent ends at {{cross_total_ms}}, and new servers take minutes. A pair would
+    keep half spare, three keep a third. A moved request ends at {{moved_ms}}.'
+- step: spill
+  first: Loge's sale starts, and the nearest region gets twice its usual evening. What happens?
+  push:
+  - Every edge sees the same full region at the same moment. What stops them all moving at once?
+  - A second later the region looks just full. Do the edges bring the requests back?
+  good: 'The region is asked for {{sale_load}}, so moves {{spill_share}}, half to each neighbour, which go to {{after_spill_load}}. Edges read the same loads each
+    second and do the same sum, changing the share a few points at a time. The loads count what a region''s own callers ask for, moved or not, or it swings
+    back. A moved request ends at {{moved_ms}}, with {{moved_spare_ms}} left.'
+- step: window
+  first: One busy network needs {{risk_cores}} in each region. Would an accelerator be better?
+  push:
+  - How long may a payment wait for others to join it?
+  - It's four in the morning, and few payments come. What does your rule do?
+  good: 'One payment a run needs {{solo_accs}}, at {{solo_cost}}, worse than cores at {{risk_cores_cost}}. Runs several together after a short wait. The wait is
+    set by the moved request, which has {{moved_spare_ms}} left: with {{window_ms}} it ends at {{moved_window_ms}}, and with {{wide_window_ms}} nothing is left. One
+    accelerator then scores {{acc_rate}}, so {{risk_accs}} do. The wait is a clock, not a count, so at night a run may hold one payment.'
+- step: place
+  first: You've put one busy network on accelerators. What about the other models?
+  push:
+  - A model's traffic grows five times. When does it change hardware?
+  - Could several quiet models share an accelerator?
+  good: 'Cores cost in proportion to traffic, and accelerators come whole, two for each model. They break even at {{breakeven_rps}} in one region''s evening, so
+    a quiet network at five times is still under it. The quiet ones cost {{quiet_cores_cost}} on cores, {{quiet_accs_cost}} on two each, and {{packed_cost}} even packed.
+    Tracks load for each group of servers, since one can be full while another is idle.'
+- step: stamp
+  first: Two models that were trained together both get a new version, and they run on different servers. What can go wrong for Ines?
+  push:
+  - A shopper moves to another region halfway through a release. Which versions score each request?
+  - A server doesn't have the version the request needs. What does it do?
+  good: Sees that one new and one old model can refuse a payment that either release would accept. Decides the versions once, at the edge, with one number on the
+    request that names a version of every model. The answer carries it, and the shop sends it back with the next request of the checkout, signed by the edge with the time it was first stamped, so it can't be changed or kept for ever. A server without the
+    version says so and the gateway tries another; it never substitutes.
+- step: switch
+  first: How does a new release go live in nine regions?
+  push:
+  - One region is slow to load. Do you wait for it?
+  - The new version is bad. How do you go back, and how long does it take?
+  - Do the old and the new both fit in memory?
+  good: 'Every region loads the new versions beside the old and reports ready, then one conditional write makes them current. Edges read it within two seconds, and
+    a moment of both is harmless. A deadline drops the release if a region is late. A region that was dark loads both sets, the current and the one before, before it takes callers again. Going back is one more write, since the old ones stay loaded. Two
+    versions take {{two_versions_gb}} of {{server_gb}}; three would need {{three_versions_gb}}, so the oldest goes before the next loads.'
+- step: second-copy
+  first: One request in fifty lands on a server that has stopped for a moment. Is that a problem?
+  push:
+  - Every server is slow at once. What does your rule for slow requests do to the load?
+  - What did it cost to run the same request twice?
+  good: 'Yes. They end at {{stalled_ms}}, and only 1 in 100 may be late. After {{hedge_delay_ms}}, which 95 in 100 beat, sends a copy to another server in the region
+    and takes the first answer: {{rescued_ms}}, or {{rescued_slow_ms}} at the slow end. Caps copies at 5 in 100, so a slow region doesn''t double its own load. Safe since scoring only reads.'
+- step: refuse
+  first: A region is lost, and then the sale starts next door. What do shops hear?
+  push:
+  - One shop marks everything critical. What happens to the others?
+  - And if all the extra traffic really is payments?
+  good: 'The region is asked for {{worst_load}}, and the wait grows {{worst_wait_ms}} in a second. Refuses at the door what won''t fit in the time left, less the trip back, best-effort first,
+    about {{refused_share}}, and at once so the shop''s own rule still helps. Each shop has an agreed amount of critical work, in server time, since a network costs
+    {{cost_ratio}} a tree. All payments would come to {{all_pay_load}}, so some of those are refused too.'
+- step: isolation
+  first: Loge and a perfume shop use the same model at the same moment. Could one get the other's score?
+  push:
+  - All your ids match. Could the score still be the wrong one?
+  - Your test payments have been quiet for a month. What does that tell you?
+  good: 'Names the places: a shared run, a second answer that comes late, inputs looked up. The edge writes the shop''s name from its API key, inputs are read under it, ids
+    travel with each row, and the gateway drops an answer nobody waits for. Test payments with inputs that never change, so with known scores, catch swapped rows. At 1 in 1,000 they catch a fault that
+    repeats, not a single one. Takes out the faulty servers.'
+- step: slow-region
+  first: The health checks pass, but the region is slow. What do the callers see?
+  good: Edges time their own requests and look at the slow end. They move callers a few points at a time, and only when home ends later than {{moved_window_ms}}, what
+    a moved request takes. They bring them back after some calm seconds.
+- step: fresh-inputs
+  first: A card was used in Paris a second ago, and now the payment is scored in Amsterdam. What does the model see?
+  good: Counts are copied between regions in the background, so the newest use may be missing for some seconds. Waiting for every region at each write would spend the
+    budget. The shop can send what it knows about its own checkout in the request.
+- step: few-first
+  first: You changed every region in two seconds. What if the new version is bad?
+  good: Gives it to 1 checkout in 100 first, picked by a hash of the checkout's id so it stays put, in every region. Compares scores and refusals, then widens with the
+    same write. Both versions are loaded, so the share can go to none within seconds.
+- step: two-releases
+  first: You roll one release back while the next is waiting to go live. What happens to that next one?
+  good: It was built on the one just taken back, so its write must fail. The write says "if the one I was built on is still current", and it isn't. It's prepared again on top
+    of the restored one. A new version of the same model waits until the last has proved itself, since loading it drops the way back.
+- step: cost
+  first: A third of your fleet is idle. What does it cost, and can you defend it?
+  good: 'About {{region_cost}} for a region, {{fleet_year}} a year for all, and {{spare_year}} of that spare at the peak. {{cost_per_million}} a million answers. Gives cores back
+    at night, runs best-effort work on spare accelerators, and knows a fourth region on a continent cuts the spare to a quarter.'
+- step: lost-parts
+  first: The store with the current release is down. What stops working?
+  good: Only releases and rollbacks. Edges keep the last number, and serving goes on. Gateways know the bad releases too, so an edge that is cut off can't keep a bad one alive.
+wrong_roads:
+- says: Puts everything in one large region with faster hardware
+  exposes: The trip across the ocean is longer than the whole budget.
+  shows: budget@virginia
+- says: Sends a lost region's callers to idle regions on another continent
+  exposes: The extra trip alone is past the target, so every moved answer is late.
+- says: Moves all new requests next door when a region is full
+  exposes: The neighbour is far over full a second later, and the load swings back.
+  shows: excess@all-swing
+- says: Waits for a full batch before running the model
+  exposes: At night the first payment waits past its time.
+- says: Switches regions to the new version one after another
+  exposes: A checkout moved halfway through meets a region without its version, or gets a mix.
+- says: Lets each server use the newest version it has
+  exposes: Two models from different releases judge one payment, and a good one is refused.
+  shows: mix@ready-first
+- says: Retries after the request has timed out
+  exposes: A second try that starts so late ends past the target too.
+- says: Queues everything until the sale is over
+  exposes: Within the first second everyone waits longer than the whole budget.
+  shows: door@everyone
+levels:
+  mid: Counts the network in the budget, runs in several regions behind something that picks a healthy one, and runs several requests together on
+    accelerators.
+  senior: Works out what a request has left after a move next door. Sizes regions for a lost neighbour, moves only the excess, and pins a checkout to one release that is
+    loaded everywhere before it goes live.
+  staff: Lets the moved request decide how long others may wait. Limits second copies and refuses by time left. Prices the spare room and each model's hardware, and says how
+    a bad release and a mixed-up answer would be found.
+rubric:
+- dimension: requirements
+  strong: Asks where the time is measured, how far apart regions are, what a mix of versions means, and what a shop does without an answer.
+  weak: Takes the target as the model's own time.
+  level:
+    mid: Asks for the target and the traffic.
+    senior: Asks what a shop wants when we can't be in time.
+    staff: Asks what may span two requests of one checkout, and what must survive a lost region.
+- dimension: estimation
+  strong: Lays out the budget part by part, then sizes regions, moves and hardware from it.
+  weak: Quotes sizes with no sum, or leaves the network out.
+  level:
+    mid: Adds up a request at the nearest region.
+    senior: Knows what is left after a move, and how full regions may run.
+    staff: Finds where cores and accelerators cost the same, and prices the spare room.
+- dimension: architecture
+  strong: Edges that choose for each request, regions that all serve with room, loads shared every second, and one current release that all regions hold.
+  weak: One region with a standby, or a global router everyone must reach.
+  level:
+    mid: Draws edges, regions, gateways and model servers.
+    senior: Adds shared loads and the store of the current release.
+    staff: Says what each part does when another is lost.
+- dimension: deepDive
+  strong: Goes deep on a release, prepared everywhere, switched once and taken back, or on the slow end, with copies, limits and refusals.
+  weak: Says "roll out gradually" or "retry" with no failure in mind.
+  level:
+    mid: Explains why several requests share a run.
+    senior: Shows a checkout surviving a release and a move at once.
+    staff: Shows why second copies need a limit, and what happens when everything is slow.
+- dimension: tradeoffs
+  strong: Says what each choice costs, spare room, a longer trip, a wait for company, the slowest region holding up a release.
+  weak: Presents each choice as free.
+  level:
+    mid: Names the cost of running many regions.
+    senior: Weighs a longer wait against hardware.
+    staff: Knows which refusals and idle machines are worth paying for.
+- dimension: communication
+  strong: Follows Ines's payment against the clock, and says at each step how much time is left.
+  weak: Lists parts with no request and no clock.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses the sale and the lost region to test the design.
+    staff: Leads with the budget and returns to it for each decision.
+notes: 'Let them write the budget before you say any part of it but the target. If they treat {{target_ms}} as the model''s time, ask where Loge''s server is.
+
+
+  Bring in the lost region first and the sale second. Only after both are answered, bring them together.
+
+
+  Sending a region''s callers to another continent and starting new servers on demand both fail, the first on distance and the second on minutes. Don''t let either stand.
+
+
+  A moved request still meeting the target is the thread through half the probes. If they add a wait or a retry, ask what the moved one has left.
+
+
+  Leave time for the release. Ask it with a checkout that is halfway through.'
