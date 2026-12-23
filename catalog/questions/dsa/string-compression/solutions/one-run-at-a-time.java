@@ -1,13 +1,15 @@
 class Solution {
     public char[] compress(char[] chars) {
         StringBuilder out = new StringBuilder();
-        int i = 0;
-        while (i < chars.length) {
-            int j = i;
-            while (j < chars.length && chars[j] == chars[i]) j++;
-            out.append(chars[i]);
-            if (j - i > 1) out.append(j - i);
-            i = j;
+        int start = 0;
+        while (start < chars.length) {
+            char ch = chars[start];
+            int end = start;
+            while (end < chars.length && chars[end] == ch) end++;
+            int length = end - start;
+            out.append(ch);
+            if (length > 1) out.append(length);
+            start = end;
         }
         return out.toString().toCharArray();
     }

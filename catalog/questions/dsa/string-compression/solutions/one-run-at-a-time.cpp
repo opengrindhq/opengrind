@@ -6,15 +6,17 @@ class Solution {
 public:
     vector<char> compress(vector<char>& chars) {
         vector<char> out;
-        size_t i = 0;
-        while (i < chars.size()) {
-            size_t j = i;
-            while (j < chars.size() && chars[j] == chars[i]) j++;
-            out.push_back(chars[i]);
-            if (j - i > 1) {
-                for (char digit : to_string(j - i)) out.push_back(digit);
+        size_t start = 0;
+        while (start < chars.size()) {
+            char ch = chars[start];
+            size_t end = start;
+            while (end < chars.size() && chars[end] == ch) end++;
+            size_t length = end - start;
+            out.push_back(ch);
+            if (length > 1) {
+                for (char digit : to_string(length)) out.push_back(digit);
             }
-            i = j;
+            start = end;
         }
         return out;
     }

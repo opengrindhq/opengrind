@@ -1,25 +1,31 @@
 ## Pattern
 
-Scan the list run by run, and write one group of output for each run.
+Two pointers that mark the start and end of one run at a time, then jump to the next run.
 
 ## Key insight
 
-A run of equal characters is fully described by its character and its length. One pass that measures each run is enough. The detail that needs care is that a length takes as many output characters as it has digits.
+A run ends at the first different character, and the next run starts at that same place. So one pass finds every run, and its length is `end - start`.
 
 ## Questions that lead there
 
-1. Where does the first run end?
-2. Once you know a run's length, what must you write for it?
-3. What do you write for a run of one?
-4. What does a count of ten need that a count of nine does not?
-5. After one run is written, where does the next one start?
+1. Show `question`. Which characters of the list became the `4` in the new list?
+2. If two equal characters have another one between them, are they one run?
+3. Where does the first run end, and how do you know? Show `scan`, then step through it.
+4. The character that ended a run: which run does it belong to?
+5. The last run has no different character after it. What stops `end` there?
+6. `start` and `end` are known. How long is the run?
+7. What do you write for a run of one? Look at the `y` in `scan`.
+8. What does a count of ten need that a count of nine doesn't? Show `symbol-count`, then step through it.
+9. There are two loops, one inside the other. How many times does `end` pass each character?
 
 ## Traps
 
-- **Counting singles.** Ask: "What should a lone character look like in the output?" Let them run `lone-then-run`.
-- **Counts of ten and up.** Ask: "How many output characters does the count ten take?" Let them run `ten-equal`.
+- **Counting a lone character.** Ask: "What should a run of one look like in the new list?" Let them run `lone-then-run`.
+- **A count of ten as one character.** Ask: "How many characters does the number ten take?" Let them run `ten-equal`.
+- **Losing the last run.** Code that writes a run only when it meets a different character never writes the last one. Let them run `run-at-end`.
+- **Counting each character over the whole list.** Equal characters that are apart are separate runs. Let them run `alternating`.
 
 ## Prerequisites
 
 - Reading a list from left to right with an index.
-- Writing a whole number as its decimal digits.
+- Turning a number into text to get its digits.
