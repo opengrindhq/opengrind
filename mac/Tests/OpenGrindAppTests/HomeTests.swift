@@ -89,7 +89,7 @@ struct HomeDataAppTests {
 
         #expect(plain.starters.map(\.id) == HomeData.starterLists.map(\.id), "every short list Home names is in the catalog")
         let codebase = try #require(plain.starters.first { $0.id == "codebase-core" }, "the AI-assisted rounds card")
-        #expect(codebase.name == "AI-assisted rounds" && codebase.art == .debugReview && codebase.meta.hasPrefix("CODEBASE · "))
+        #expect(codebase.name == "AI-assisted rounds" && codebase.art == .debugReview && codebase.meta.hasPrefix("AI-ASSISTED ROUNDS · "))
         #expect(plain.starters.allSatisfy { $0.meta.hasSuffix("questions") }, "each says its real size")
         #expect(!plain.areas.isEmpty && plain.areas.allSatisfy { app.list($0.id) != nil })
     }

@@ -67,6 +67,29 @@ public class UserProgressTests
     }
 
     [Fact]
+    public void AListFromBeforeTheCategoriesGotTheirNamesKeepsItsSectionsUnderTheNamesOfToday()
+    {
+        using var scratch = new Scratch();
+        var store = new UserProgressStore(Store(scratch.Url));
+        var saved = new LocalProgress
+        {
+            MyLists =
+            [
+                new CatalogLists.List("my-mix", "Mix", CatalogLists.Kind.Mine, "",
+                [
+                    new CatalogLists.Group("DSA", null, [new CatalogLists.Group("Arrays", [new CatalogLists.Item("a")])]),
+                    new CatalogLists.Group("Build", [new CatalogLists.Item("l")]), new CatalogLists.Group("Mine", [new CatalogLists.Item("m")]),
+                ]),
+            ],
+        };
+        store.Save(saved, new LocalProgress());
+        var list = Assert.Single(store.Load().MyLists);
+        Assert.Equal(["Coding", "Low-level design", "Mine"], list.Groups!.Select(g => g.Name));
+        Assert.Equal(["a", "l", "m"], list.AllItems.Select(i => i.Id));
+        Assert.Equal("Arrays", list.Groups![0].Groups![0].Name);
+    }
+
+    [Fact]
     public void ASaveWritesOnlyWhatChangedAndDeletesWhatWasRemoved()
     {
         using var scratch = new Scratch();

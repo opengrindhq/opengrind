@@ -255,17 +255,7 @@ public static partial class ShareFlow
     public const string SignInWords = "You can edit or delete your post later. It's anonymous unless you choose to show a name.";
 
     /// A category as a question's tag says it.
-    public static string? CategoryName(string? id) => id switch
-    {
-        "dsa" => "Coding",
-        "system-design" => "System design",
-        "behavioural" => "Behavioural",
-        "build" => "Build",
-        "sql" => "SQL",
-        "fundamentals" => "Fundamentals",
-        "debug-review" => "Codebase",
-        _ => null,
-    };
+    public static string? CategoryName(string? id) => RoundWords.NameOfCategory(id);
 
     /// What the done screen says the post adds: questions asked there that count once it's live, and new ones that go for review.
     public sealed record Adds(int Asked, int New);

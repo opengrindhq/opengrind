@@ -281,7 +281,7 @@ struct AppNavigationTests {
         let card = try #require(repo.questionIDs(rids: repo.exploreIDs(query)).first)
         app.openCardInExplore(card)
         #expect(app.section == .explore && app.path.isEmpty && app.showsFirstPageBack)
-        #expect(app.backTitle == "DSA", "the list Back returns to, not the page already on screen")
+        #expect(app.backTitle == "Coding", "the list Back returns to, not the page already on screen")
         app.back()
         #expect(explore.category == "dsa" && app.backTitle == "Home")
 

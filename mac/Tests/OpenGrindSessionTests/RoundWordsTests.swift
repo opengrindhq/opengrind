@@ -51,17 +51,18 @@ struct RoundWordsTests {
     @Test func aRoundSaysItsStageAndCategory() {
         func round(_ kind: String, _ stage: String?, _ category: String?) -> Experience.Round { .init(position: 1, kind: kind, stage: stage, category: category) }
         #expect(RoundWords.title(of: round("other", "loop", "sql")) == "The loop · SQL", "the word alone would say Other")
-        #expect(RoundWords.title(of: round("other", "take-home", "build")) == "Take-home project · Build")
+        #expect(RoundWords.title(of: round("other", "take-home", "build")) == "Take-home project · Low-level design")
         #expect(RoundWords.title(of: round("other", "team-match", nil)) == "Team match")
-        #expect(RoundWords.title(of: round("coding", nil, nil)) == "The loop · DSA", "an older round reads its one word")
-        #expect(RoundWords.title(of: round("phone", nil, nil)) == "Phone screen · DSA")
+        #expect(RoundWords.title(of: round("coding", nil, nil)) == "The loop · Coding", "an older round reads its one word")
+        #expect(RoundWords.title(of: round("phone", nil, nil)) == "Phone screen · Coding")
         #expect(RoundWords.shape(of: round("other", "loop", "sql")) == "SQL")
         #expect(RoundWords.shape(of: round("other", "loop", nil)) == "Interview")
         #expect(RoundWords.shape(of: round("online-assessment", "oa", "dsa")) == "Online assessment")
     }
 
-    /// `categories` are the taxonomy's, in its order, read from the file itself.
-    @Test func theCategoryNamesAreTheTaxonomys() throws {
+    /// `categories` are the taxonomy's, read from the file itself, under the app's own names. A name the taxonomy has and the app
+    /// doesn't is one of the older ones, so a section of a list of yours that has it is still known.
+    @Test func theCategoriesAreTheTaxonomys() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../catalog/taxonomy.yaml").standardized
         let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
         var found: [(id: String, name: String)] = []
@@ -69,8 +70,8 @@ struct RoundWordsTests {
             let name = lines[index + 1].replacingOccurrences(of: "    name: ", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
             found.append((String(line.dropFirst("  - id: ".count)), name))
         }
-        #expect(found.map(\.id) == RoundWords.categories.map(\.id))
-        #expect(found.map(\.name) == RoundWords.categories.map(\.name))
+        #expect(Set(found.map(\.id)) == Set(RoundWords.categories.map(\.id)) && found.count == RoundWords.categories.count)
+        for (id, name) in found { #expect(HomeFile.shared.presentName(name) == RoundWords.name(ofCategory: id)) }
     }
 
     /// `importWord` is `older_words` in catalog/round-words.yaml, read from the file itself.

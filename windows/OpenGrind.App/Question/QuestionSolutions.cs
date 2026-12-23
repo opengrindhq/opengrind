@@ -20,10 +20,10 @@ public static class QuestionSolutions
     public static SolutionOpener.Source Source(AppModel app, CatalogEntry entry, QuestionPageData page, SolutionPlace place, Func<Task<CodebaseHeldBack>> loadHeldBack)
     {
         if (!entry.ListsSolution) return new SolutionOpener.Source.None();
-        PageSolution Solution(string category, PageSolution.Kind kind) => new(entry.Title, category, kind, place) { Practice = Practice(app, entry) };
+        PageSolution Solution(PageSolution.Kind kind) => new(entry.Title, HomeFile.Shared.NameOfCategory(entry.Category), kind, place) { Practice = Practice(app, entry) };
         if (entry.IsCodebase)
         {
-            return new SolutionOpener.Source.HeldBack(async () => Solution("Codebase", new PageSolution.Kind.Codebase(entry, await loadHeldBack())));
+            return new SolutionOpener.Source.HeldBack(async () => Solution(new PageSolution.Kind.Codebase(entry, await loadHeldBack())));
         }
         if (page.IsLoading) return new SolutionOpener.Source.Reading();
         if (page.FailureValue is { } failure) return new SolutionOpener.Source.Failed(failure.Message);
@@ -31,13 +31,13 @@ public static class QuestionSolutions
         if (entry.IsBuild)
         {
             return page.Question is { Chapter: { Offered.Count: > 0 } chapter } question
-                ? new SolutionOpener.Source.Ready(Solution("Build", new PageSolution.Kind.Build(entry, question, chapter)))
+                ? new SolutionOpener.Source.Ready(Solution(new PageSolution.Kind.Build(entry, question, chapter)))
                 : new SolutionOpener.Source.None();
         }
         var approaches = new ApproachSolution(page.Question, page.Dossier);
         if (approaches.IsEmpty) return new SolutionOpener.Source.None();
         var statement = page.Statement is { } read ? read with { Title = entry.Title } : null;
-        return new SolutionOpener.Source.Ready(Solution(entry.IsSQL ? "SQL" : "DSA", new PageSolution.Kind.Approaches(approaches, statement, Hints(page))));
+        return new SolutionOpener.Source.Ready(Solution(new PageSolution.Kind.Approaches(approaches, statement, Hints(page))));
     }
 
     /// The question's hints, gentlest first.

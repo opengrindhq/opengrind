@@ -105,7 +105,7 @@ struct EvidenceTests {
 
     @Test func roundKindsReadTheirTitles() {
         #expect(RoundKind.title("online-assessment") == "Online assessment")
-        #expect(RoundKind.title("system-design") == "System Design")
+        #expect(RoundKind.title("system-design") == "System design")
         #expect(RoundKind.title("behavioral") == "Behavioural", "the app's spelling; the API's word stays")
         #expect(RoundKind.title("tea") == "tea", "an unknown kind shows as written")
         #expect(!RoundKind.behavioral.takesQuestions && RoundKind.coding.takesQuestions)

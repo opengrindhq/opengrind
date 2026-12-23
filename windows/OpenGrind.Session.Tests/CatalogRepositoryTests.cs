@@ -193,7 +193,10 @@ public class CatalogRepositoryTests
         var card = Assert.IsType<CatalogRepository.QuestionFacts>(repo.Facts("a-card")).Companies;
         Assert.True(card.Select(c => c.Id).SequenceEqual(["asks-test"]) && card[0].Total == 0 && card[0].Tagged);
         Assert.Empty(Assert.IsType<CatalogRepository.QuestionFacts>(repo.Facts("a-quiet-story")).Companies);  // no company has it
-        // The company page's sections (WorkKind, companyQuestions) aren't ported yet.
+
+        var sections = WorkKindWords.Sections(repo.Categories(), repo.CompanyQuestionCounts("asks-test"));
+        Assert.Equal(["Behavioural", "CS basics"], sections.Select(s => s.Name));
+        Assert.Equal([1, 1], sections.Select(s => s.Count));
     }
 
     [Fact]

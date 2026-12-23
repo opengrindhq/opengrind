@@ -54,9 +54,9 @@ public class LoopWordsTests
         Assert.Equal("two or three", LoopWords.Count(2.6));
         // Under three quarters of one the band says it.
         Assert.Null(LoopWords.Count(0.6));
-        List<(string Name, double PerLoop)> kinds = [("DSA", 1.5), ("System Design", 0.91), ("Build", 0.62), ("Behavioural", 0.3), ("Machine learning", 0.4), ("Other", 0.05)];
-        Assert.Equal("Usually one or two DSA rounds, then System Design", LoopWords.Headline(kinds));
-        Assert.Equal("Usually 4 rounds in all. Build comes up in most loops, Behavioural sometimes, machine learning in about half.", LoopWords.Detail(4, kinds));
+        List<(string Name, double PerLoop)> kinds = [("Coding", 1.5), ("System design", 0.91), ("Low-level design", 0.62), ("Behavioural", 0.3), ("Machine learning", 0.4), ("Other", 0.05)];
+        Assert.Equal("Usually one or two coding rounds, then system design", LoopWords.Headline(kinds));
+        Assert.Equal("Usually 4 rounds in all. Low-level design comes up in most loops, behavioural sometimes, machine learning in about half.", LoopWords.Detail(4, kinds));
         // A kind that comes up rarely is in the legend only.
         Assert.Null(LoopWords.Detail(null, [("Other", 0.05)]));
         Assert.Null(LoopWords.Headline([("Behavioural", 0.3)]));
@@ -64,13 +64,13 @@ public class LoopWordsTests
         Assert.Equal("most loops", LoopWords.Legend(0.91));
         Assert.Equal("sometimes", LoopWords.Legend(0.3));
         // No kind counted, so none leads.
-        Assert.Equal("Usually one DSA round and one SQL round", LoopWords.Headline([("DSA", 1), ("SQL", 0.9)]));
+        Assert.Equal("Usually one coding round and one SQL round", LoopWords.Headline([("Coding", 1), ("SQL", 0.9)]));
     }
 
-    /// Amazon SDE II as the catalog describes it: each coding, design and Build round carries behavioural questions (`also`), and a round of only
+    /// Amazon SDE II as the catalog describes it: each coding, design and low-level design round carries behavioural questions (`also`), and a round of only
     /// behavioural questions is in about three loops in ten. Figures are a fixture; `also` is set the way the catalog sets it.
     private static readonly List<(string Name, double PerLoop, List<string> Also)> AmazonRounds =
-        [("DSA", 1.65, ["Behavioural"]), ("System Design", 0.89, ["Behavioural"]), ("Build", 0.58, ["Behavioural"]), ("Behavioural", 0.31, [])];
+        [("Coding", 1.65, ["Behavioural"]), ("System design", 0.89, ["Behavioural"]), ("Low-level design", 0.58, ["Behavioural"]), ("Behavioural", 0.31, [])];
 
     [Fact]
     public void AmazonsBehaviouralQuestionsAreCountedInsideTheOtherRounds()
@@ -78,15 +78,15 @@ public class LoopWordsTests
         var inside = LoopWords.InsideKinds(AmazonRounds);
         Assert.Single(inside);
         Assert.Equal("Behavioural", inside[0].Name);
-        Assert.Equal(["DSA", "System Design", "Build"], inside[0].Hosts);
+        Assert.Equal(["Coding", "System design", "Low-level design"], inside[0].Hosts);
         // Its own rounds plus a fifth of each round that carries it.
         Assert.True(Math.Abs(inside[0].PerLoop - 0.934) < 0.001);
         Assert.Equal(LoopWords.Band.Most, LoopWords.BandOf(inside[0].PerLoop));
         // The own-round figure alone was the old reading.
         Assert.Equal(LoopWords.Band.Sometimes, LoopWords.BandOf(0.31));
         var mix = AmazonRounds.Select(r => (r.Name, r.PerLoop)).ToList();
-        Assert.Equal("Usually one or two DSA rounds, then System Design", LoopWords.Headline(mix));
-        Assert.Equal("Usually 4 rounds in all. Build comes up in about half. Behavioural questions come up in most loops, inside the DSA, System Design and Build rounds.",
+        Assert.Equal("Usually one or two coding rounds, then system design", LoopWords.Headline(mix));
+        Assert.Equal("Usually 4 rounds in all. Low-level design comes up in about half. Behavioural questions come up in most loops, inside the coding, system design and low-level design rounds.",
             LoopWords.Detail(4, mix, inside));
         Assert.Equal("most loops", LoopWords.Legend(0.31, inside[0].PerLoop));
         Assert.Equal("one or two", LoopWords.Legend(1.65, null));
@@ -106,20 +106,20 @@ public class LoopWordsTests
     public void OtherCompaniesReadAsBefore()
     {
         // Google L4, Meta E5 and Microsoft SWE II: rounds with no `also` change nothing.
-        List<(string Name, double PerLoop, List<string> Also)> google = [("DSA", 2.12, []), ("Behavioural", 0.93, []), ("System Design", 0.1, [])];
+        List<(string Name, double PerLoop, List<string> Also)> google = [("Coding", 2.12, []), ("Behavioural", 0.93, []), ("System design", 0.1, [])];
         Assert.Empty(LoopWords.InsideKinds(google));
         var googleMix = google.Select(r => (r.Name, r.PerLoop)).ToList();
-        Assert.Equal("Usually two DSA rounds, then Behavioural", LoopWords.Headline(googleMix));
+        Assert.Equal("Usually two coding rounds, then behavioural", LoopWords.Headline(googleMix));
         Assert.Equal(LoopWords.Detail(4, googleMix), LoopWords.Detail(4, googleMix, []));
-        List<(string Name, double PerLoop)> meta = [("DSA", 1.5), ("System Design", 1.0), ("Behavioural", 1.0)];
-        Assert.Equal("Usually one or two DSA rounds, then System Design and Behavioural", LoopWords.Headline(meta));
-        List<(string Name, double PerLoop)> microsoft = [("DSA", 1.55), ("System Design", 1.28), ("Build", 0.38), ("Behavioural", 0.28)];
-        Assert.Contains("Behavioural sometimes", LoopWords.Detail(4, microsoft));
-        // The same Microsoft figures where System Design carries behavioural questions: said once, inside that round.
-        List<(string Name, double PerLoop, List<string> Also)> carrying = [("DSA", 1.55, []), ("System Design", 1.28, ["Behavioural"]), ("Build", 0.38, []), ("Behavioural", 0.28, [])];
+        List<(string Name, double PerLoop)> meta = [("Coding", 1.5), ("System design", 1.0), ("Behavioural", 1.0)];
+        Assert.Equal("Usually one or two coding rounds, then system design and behavioural", LoopWords.Headline(meta));
+        List<(string Name, double PerLoop)> microsoft = [("Coding", 1.55), ("System design", 1.28), ("Low-level design", 0.38), ("Behavioural", 0.28)];
+        Assert.Contains("behavioural sometimes", LoopWords.Detail(4, microsoft));
+        // The same Microsoft figures where system design carries behavioural questions: said once, inside that round.
+        List<(string Name, double PerLoop, List<string> Also)> carrying = [("Coding", 1.55, []), ("System design", 1.28, ["Behavioural"]), ("Low-level design", 0.38, []), ("Behavioural", 0.28, [])];
         var inside = LoopWords.InsideKinds(carrying);
         var detail = LoopWords.Detail(4, microsoft, inside);
-        Assert.EndsWith("Behavioural questions come up in about half, inside the System Design round.", detail);
-        Assert.DoesNotContain("Behavioural sometimes", detail);
+        Assert.EndsWith("Behavioural questions come up in about half, inside the system design round.", detail);
+        Assert.DoesNotContain("behavioural sometimes", detail);
     }
 }

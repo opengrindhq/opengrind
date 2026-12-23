@@ -93,20 +93,22 @@ extension CatalogRepository {
     }
 
     /// Lists named by the words, as questions are: the exact name, then whole words, then the starts of words; within each, paths, the
-    /// biggest first. A match inside a word is no match. A company has no list of its own.
+    /// biggest first. A match inside a word is no match. A list the app names itself is found by the catalog's name too, after the
+    /// others. A company has no list of its own.
     private func quickLists(_ text: String, limit: Int) -> [QuickSearch.List] {
         let words = Self.searchWords(text)
         guard !words.isEmpty, let db = try? reader().database, db.tableExists("list") else { return [] }
-        let filter = words.map { _ in "name LIKE ?" }.joined(separator: " AND ")
         let sql = """
-            SELECT id, name, n FROM list WHERE n > 0 AND kind NOT IN ('company', 'loop-plan') AND \(filter)
+            SELECT id, name, n FROM list WHERE n > 0 AND kind NOT IN ('company', 'loop-plan')
             ORDER BY CASE kind WHEN 'path' THEN 0 WHEN 'category' THEN 1 ELSE 2 END, n DESC, name COLLATE NOCASE
             """
         var found: [QuickSearch.List] = []
-        try? db.forEachRow(sql, words.map { .text("%\($0)%") }) { row in
-            found.append(.init(id: row.text(0), name: row.text(1), questions: row.int(2)))
+        try? db.forEachRow(sql) { row in
+            let name = HomeFile.shared.name(ofList: row.text(0), catalogName: row.text(1))
+            guard Self.nameMatch(name, words: words) != nil || Self.nameMatch(row.text(1), words: words) != nil else { return }
+            found.append(.init(id: row.text(0), name: name, questions: row.int(2)))
         }
-        return Array(Self.closestNamesFirst(found, words: words, name: \.name).prefix(limit))
+        return Array(Self.closestNamesFirst(found, words: words, keepingOthers: true, name: \.name).prefix(limit))
     }
 
     /// Whether what was typed asks for the AI-assisted rounds: the word "AI" on its own or in "with AI", "AI rounds" and so on.

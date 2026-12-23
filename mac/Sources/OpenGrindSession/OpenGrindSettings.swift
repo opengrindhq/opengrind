@@ -70,6 +70,9 @@ public struct OpenGrindSettings: Codable, Sendable, Hashable {
     public var hearing = HearingSettings()
     /// What the setup screen starts with.
     public var interview = InterviewDefaults()
+    /// What you are preparing for, from the first screen or Home's Change: which tabs Home has, which lists come first, and the role and
+    /// level a company's page opens at.
+    public var preparing = Preparing()
     /// Whether the report is written when an interview ends (Settings → Interview).
     public var reportAfterInterview = ReportPolicy.ask
     /// Light, dark, or the system's, for the whole app (the editor follows unless pinned).

@@ -27,11 +27,18 @@ public sealed partial class CatalogRepository
         try
         {
             db.ForEachRow("SELECT id, name, kind, description, category_id FROM list ORDER BY kind, name COLLATE NOCASE", row =>
-                lists.Add(new CatalogLists.List(row.Text(0), row.Text(1), ListKind(row.Text(2)), row.Text(3), Category: row.OptionalText(4))));
+            {
+                var (name, about) = ShownList(row.Text(0), row.Text(1), row.Text(3));
+                lists.Add(new CatalogLists.List(row.Text(0), name, ListKind(row.Text(2)), about, Category: row.OptionalText(4)));
+            });
         }
         catch { }
         return lists;
     }
+
+    /// A catalog list's name and what its page says, in the app's words (`HomeFile.Lists`).
+    internal static (string Name, string About) ShownList(string id, string name, string description) =>
+        (HomeFile.Shared.NameOfList(id, name), HomeFile.Shared.Lists.GetValueOrDefault(id)?.About ?? description);
 
     /// The company a company list was built for, and how many questions it holds.
     internal CatalogLists.Rule? CompanyRule(string listID)
@@ -89,8 +96,9 @@ public sealed partial class CatalogRepository
                     return new CatalogLists.Group(g.Value.Name, itemsByGroup.GetValueOrDefault(g.Key), children.Count == 0 ? null : children);
                 })];
             var top = Build(null);
+            var (name, about) = ShownList(id, head[2].TextValue ?? id, head[4].TextValue ?? "");
             return new CatalogLists.List(
-                head[1].TextValue ?? id, head[2].TextValue ?? id, ListKind(head[3].TextValue ?? ""), head[4].TextValue ?? "",
+                head[1].TextValue ?? id, name, ListKind(head[3].TextValue ?? ""), about,
                 top.Count == 0 ? null : top, topItems.Count == 0 ? null : topItems, CompanyRule(id), head[5].TextValue);
         }
         catch { return null; }

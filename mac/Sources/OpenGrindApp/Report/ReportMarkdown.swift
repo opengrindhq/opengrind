@@ -14,7 +14,7 @@ enum ReportMarkdown {
         var facts = [
             Format.dateTime(document.startedAt),
             Format.difficulty(document.problem.difficulty),
-            document.isDesign ? "System Design" : document.languageLabel,
+            document.isDesign ? HomeFile.shared.name(ofCategory: "system-design") : document.languageLabel,
             document.isLearn ? "Learn, no time limit" : "\(Int(document.durationMinutes)) min planned",
             Format.mode(document.mode),
             document.isLearn ? "with \(document.interviewerName)" : Format.strictness(document.strictness) + " interviewer",

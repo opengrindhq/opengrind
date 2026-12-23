@@ -468,14 +468,17 @@ public final class CatalogRepository: @unchecked Sendable {
 
     // MARK: Topics and companies
 
-    /// A category of the one library, with its real row count: zero while it has none.
+    /// A category of the one library, named and ordered as `HomeFile.names` has them, with its real row count: zero while it has none.
     public struct Category: Sendable, Equatable, Identifiable { public var id: String; public var name: String; public var answer: String; public var count: Int }
 
     public func categories() -> [Category] {
         guard let db = try? reader().database else { return [] }
-        return ((try? db.query("SELECT id, name, answer, n FROM category ORDER BY sort, name")) ?? []).map {
-            Category(id: $0[0].text ?? "", name: $0[1].text ?? "", answer: $0[2].text ?? "", count: $0[3].int ?? 0)
+        let found = ((try? db.query("SELECT id, name, answer, n FROM category ORDER BY sort, name")) ?? []).map {
+            Category(id: $0[0].text ?? "", name: HomeFile.shared.name(ofCategory: $0[0].text ?? "", catalogName: $0[1].text ?? ""),
+                     answer: $0[2].text ?? "", count: $0[3].int ?? 0)
         }
+        let order = HomeFile.shared.names.map(\.category)
+        return order.compactMap { id in found.first { $0.id == id } } + found.filter { !order.contains($0.id) }
     }
 
     /// Every question's kind of work, read in one go, for counts over a long list.

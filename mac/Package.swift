@@ -77,7 +77,7 @@ let package = Package(
         .target(
             name: "OpenGrindSession",
             dependencies: ["OpenGrindCore", "OpenGrindData", "OpenGrindLLM", "OpenGrindAudio", "OpenGrindRunner", "OpenGrindDossier"],
-            resources: [.copy("Resources/server.json")],  // a copy of formats/server.json; jobs/verify/formats.py keeps them equal
+            resources: [.copy("Resources/server.json"), .copy("Resources/home.json")],  // copies: formats/server.json (jobs/verify/formats.py keeps them equal), shared/home.json (parity.json's copies)
             swiftSettings: relaxed
         ),
         .executableTarget(

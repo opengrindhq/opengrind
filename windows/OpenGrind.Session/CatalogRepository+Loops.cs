@@ -104,18 +104,16 @@ public sealed partial class CatalogRepository
         public sealed record Theme(string Id, string Name, int N);
     }
 
-    /// A round's kind in the category names the app uses. A catalog built before those names has others for the same three kinds.
+    /// A round's kind in the category names the app uses. The catalog names the kinds itself.
     internal static string RoundKindName(string id, string catalogName) => id switch
     {
-        "dsa" => "DSA",
-        "lld" => "Build",
-        "system-design" => "System Design",
+        "dsa" or "system-design" or "fundamentals" => HomeFile.Shared.NameOfCategory(id),
+        "lld" => HomeFile.Shared.NameOfCategory("build"),
         _ => catalogName,
     };
 
-    /// A track in the category name the app uses. Build's only track is still called something else in the taxonomy, and an interviewer's prompt
-    /// keeps that name.
-    public static string ShownTrackName(string id, string catalogName) => id == "lld" ? "Build" : catalogName;
+    /// A track in the category name the app uses: Low-level design's only track is the whole category, written another way in the taxonomy.
+    public static string ShownTrackName(string id, string catalogName) => id == "lld" ? HomeFile.Shared.NameOfCategory("build") : catalogName;
 
     /// The page for a role and level: the level's own, else the family's, else the company's. Computed beats contributed at the
     /// same key; nothing is borrowed from another company.

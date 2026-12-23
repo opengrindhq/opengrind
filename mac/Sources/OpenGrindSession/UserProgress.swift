@@ -256,7 +256,8 @@ public final class UserProgressStore: @unchecked Sendable {
             var groups: [(name: String, items: [CatalogLists.Item], subs: [(name: String, items: [CatalogLists.Item])])] = []
             try db.forEachRow("SELECT question_id, group_name, subgroup_name FROM my_list_item WHERE list_id = ? ORDER BY pos", [.text(lists[index].id)]) { row in
                 let item = CatalogLists.Item(id: row.text(0))
-                guard let group = row.optionalText(1) else { top.append(item); return }
+                // A section named for a category goes by the category's name of today.
+                guard let group = row.optionalText(1).map(HomeFile.shared.presentName) else { top.append(item); return }
                 let g: Int
                 if let found = groups.firstIndex(where: { $0.name == group }) { g = found } else { groups.append((group, [], [])); g = groups.count - 1 }
                 if let sub = row.optionalText(2) {

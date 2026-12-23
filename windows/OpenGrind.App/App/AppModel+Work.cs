@@ -141,7 +141,7 @@ public sealed partial class AppModel
     public string GoalName(LocalProgress.GoalType goal)
     {
         var view = goal.List is { } id ? List(id) : null;
-        if (goal.Title.Length > 0 && goal.Title != view?.Name) return goal.Title;
+        if (goal.Title.Length > 0 && goal.Title != view?.Name && goal.Title != (goal.List is { } was ? HomeFile.Shared.Lists.GetValueOrDefault(was)?.Formerly : null)) return goal.Title;
         if (view is not null) return ShortName(view);
         if (goal.Title.Length > 0) return goal.Title;
         if (goal.Company is { } company) return CompanyName(company);

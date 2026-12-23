@@ -2118,6 +2118,7 @@ def check_formats():
     for path in sorted((ROOT / "catalog/ladders").glob("*.yaml")):
         check_ladder(path, families, companies)
     check_list_rules(taxonomy, companies)
+    check_home(taxonomy)
     check_study_orders(taxonomy)
     loops = sorted((ROOT / "catalog/loops").glob("*.yaml"))
     if loops and not taxonomy:
@@ -2189,6 +2190,52 @@ def list_rule_problems(tree, stem, taxonomy, companies):
         errs += [f"the tree names {t}, which the list's scope doesn't hold" for t in placed if t not in wanted]
         errs += [f"the tree has {t} twice" for t, n in collections.Counter(placed).items() if n > 1]
     return errs
+
+
+def home_problems(home, taxonomy, questions, list_ids):
+    """What shared/home.json says that isn't so: every id in it is a category, track, role family, question, list or round that exists."""
+    errs = []
+    tracks = {(c["id"], t["id"]) for c in taxonomy["categories"] for t in c["tracks"]}
+    categories = [c["id"] for c in taxonomy["categories"]]
+    rounds = {r["id"]: r for r in home["rounds"]}
+    choices = {c["id"] for c in home["choices"]}
+
+    def known(what, used, there):
+        errs.extend(f"no {what} {x}" for x in sorted(set(used) - set(there)))
+
+    if sorted(n["category"] for n in home["names"]) != sorted(categories):
+        errs.append("names has every category once")
+    known("role family", (c["family"] for c in home["choices"]), {f["id"] for f in taxonomy["role_families"]})
+    known("choice", [x for step in home["plan"] for x in step["choices"]] + home["undecided"], choices)
+    known("round", home["everyone"] + home["alsoHere"] + [t for step in home["plan"] for t in step["tabs"]]
+          + [r for y in home["years"] for r in y.get("without", [])] + [r for g in home["groups"] + home["folded"] for r in g["rounds"]], rounds)
+    known("list", [x for r in home["rounds"] for x in r["lists"]] + [x for g in home["groups"] + home["folded"] for x in g["lists"]] + list(home["lists"]), list_ids)
+    for r in home["rounds"]:
+        if r["category"] not in categories or r.get("track") and (r["category"], r["track"]) not in tracks:
+            errs.append(f"round {r['id']} has no such category or track")
+        picks = r.get("picks", [])
+        known("question", picks, questions)
+        if (r["shows"] == "picks") != (len(picks) == 10) or len(set(picks)) != len(picks):
+            errs.append(f"round {r['id']} has ten different picks when it shows picks, and none otherwise")
+    return errs
+
+
+def check_home(taxonomy):
+    path = ROOT / "shared/home.json"
+    no_links(path)
+    home = json.loads(path.read_text())
+    lists = {p.stem for p in (ROOT / "catalog/list-rules").glob("*.yaml")}
+    lists |= {f"{c['id']}-{t['id']}" for c in taxonomy["categories"] for t in c["tracks"]}  # the rules with one list per track
+    questions = question_ids()
+    for problem in home_problems(home, taxonomy, questions, lists):
+        fail(f"shared/home.json: {problem}")
+    for label, change in (("a pick that isn't a question", lambda h: next(r for r in h["rounds"] if r.get("picks"))["picks"].__setitem__(0, "nope")),
+                          ("a list that doesn't exist", lambda h: h["rounds"][0]["lists"].append("nope")),
+                          ("a tab with no round", lambda h: h["plan"][0]["tabs"].append("nope")),
+                          ("a category with no name", lambda h: h["names"].pop())):
+        broken = deepcopy(home)
+        change(broken)
+        must_fail(f"a Home with {label}", lambda: [fail(p) for p in home_problems(broken, taxonomy, questions, lists)])
 
 
 def check_list_rules(taxonomy, companies):

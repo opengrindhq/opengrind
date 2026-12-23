@@ -20,10 +20,16 @@ extension CatalogRepository {
         guard let db = try? reader().database, db.tableExists("list") else { return [] }
         var lists: [CatalogLists.List] = []
         try? db.forEachRow("SELECT id, name, kind, description, category_id FROM list ORDER BY kind, name COLLATE NOCASE") { row in
-            lists.append(.init(id: row.text(0), name: row.text(1), kind: Self.listKind(row.text(2)), description: row.text(3), category: row.optionalText(4)))
+            let shown = Self.shownList(id: row.text(0), name: row.text(1), description: row.text(3))
+            lists.append(.init(id: row.text(0), name: shown.name, kind: Self.listKind(row.text(2)), description: shown.about, category: row.optionalText(4)))
         }
         return lists
 
+    }
+
+    /// A catalog list's name and what its page says, in the app's words (`HomeFile.lists`).
+    static func shownList(id: String, name: String, description: String) -> (name: String, about: String) {
+        (HomeFile.shared.name(ofList: id, catalogName: name), HomeFile.shared.lists[id]?.about ?? description)
     }
 
     /// The company a company list was built for, and how many questions it holds.
@@ -63,8 +69,9 @@ extension CatalogRepository {
             }
         }
         let top = build(parent: nil)
+        let shown = Self.shownList(id: id, name: head[2].text ?? id, description: head[4].text ?? "")
         return CatalogLists.List(
-            id: head[1].text ?? id, name: head[2].text ?? id, kind: Self.listKind(head[3].text ?? ""), description: head[4].text ?? "",
+            id: head[1].text ?? id, name: shown.name, kind: Self.listKind(head[3].text ?? ""), description: shown.about,
             groups: top.isEmpty ? nil : top, items: itemsByGroup[nil], rule: companyRule(listID: id), category: head[5].text)
     }
 

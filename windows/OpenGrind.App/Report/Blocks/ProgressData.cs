@@ -18,8 +18,8 @@ public static class ProgressTrackWords
             ProgressTrack.Sql => "SQL",
             ProgressTrack.SystemDesign => "System design",
             ProgressTrack.MlDesign => "ML design",
-            ProgressTrack.Build => "Build",
-            _ => "Codebase",
+            ProgressTrack.Build => HomeFile.Shared.NameOfCategory("build"),
+            _ => HomeFile.Shared.NameOfCategory("debug-review"),
         };
 
         /// The skills its reports score, in the rubric's order: ids as the radar keys them, and names.

@@ -125,7 +125,7 @@ public sealed class ModelsPane : SettingsPaneBody
         ModelRole.Thinker => "Follows the interview in the background: what you understand, your approach, bugs, when to hint or step in.",
         ModelRole.Report => "Writes the report after the interview, and Learn's summary.",
         ModelRole.Teacher => "Speaks in Learn: every line the mentor says.",
-        _ => "Answers in a Codebase room's With AI formats. Strong on request uses the thinker's model.",
+        _ => "Answers in AI-assisted rounds' With AI formats. Strong on request uses the thinker's model.",
     };
 
     // The model

@@ -19,7 +19,7 @@ public static class ReportMarkdown
         {
             Format.DateTime(document.StartedAt),
             Format.DifficultyWord(document.Problem.Difficulty),
-            document.IsDesign ? "System Design" : document.LanguageLabel,
+            document.IsDesign ? HomeFile.Shared.NameOfCategory("system-design") : document.LanguageLabel,
             document.IsLearn ? "Learn, no time limit" : $"{(int)document.DurationMinutes} min planned",
             Format.Mode(document.Mode),
             document.IsLearn ? $"with {document.InterviewerName}" : Format.Strictness(document.Strictness) + " interviewer",

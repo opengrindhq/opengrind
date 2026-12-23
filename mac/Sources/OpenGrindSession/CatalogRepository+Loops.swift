@@ -112,18 +112,17 @@ extension CatalogRepository {
         }
     }
 
-    /// A round's kind in the category names the app uses. A catalog built before those names has others for the same three kinds.
+    /// A round's kind in the category names the app uses. The catalog names the kinds itself.
     static func roundKindName(id: String, catalogName: String) -> String {
         switch id {
-        case "dsa": "DSA"
-        case "lld": "Build"
-        case "system-design": "System Design"
+        case "dsa", "system-design", "fundamentals": HomeFile.shared.name(ofCategory: id)
+        case "lld": HomeFile.shared.name(ofCategory: "build")
         default: catalogName
         }
     }
 
-    /// A track in the category name the app uses. Build's only track is still called something else in the taxonomy, and an interviewer's prompt keeps that name.
-    public static func shownTrackName(id: String, catalogName: String) -> String { id == "lld" ? "Build" : catalogName }
+    /// A track in the category name the app uses: Low-level design's only track is the whole category, written another way in the taxonomy.
+    public static func shownTrackName(id: String, catalogName: String) -> String { id == "lld" ? HomeFile.shared.name(ofCategory: "build") : catalogName }
 
     /// The page for a role and level: the level's own, else the family's, else the company's. Computed beats
     /// contributed at the same key; nothing is borrowed from another company.

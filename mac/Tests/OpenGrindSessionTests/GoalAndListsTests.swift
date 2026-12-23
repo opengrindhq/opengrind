@@ -99,7 +99,7 @@ struct GoalAndListsTests {
         #expect(tally[.behavioural].done == 1, "a written story counts")
         #expect(tally[.fundamentals].done == 1 && tally[.fundamentals].total == 2, "a card counts only when you knew it")
         #expect(tally[.lowLevelDesign].total == 1)
-        #expect(tally.kinds.map(\.kind.title) == ["DSA", "System Design", "Build", "SQL", "Behavioural", "Fundamentals"], "the categories' order, on every page")
+        #expect(tally.kinds.map(\.kind.title) == ["Coding", "System design", "Low-level design", "SQL", "Behavioural", "CS basics"], "the categories' order, on every page")
         #expect(WorkTally(ids: ["a"], kind: { kinds[$0] }, facts: facts).kinds.count == 1, "kinds it doesn't have are left out")
     }
 
@@ -130,7 +130,7 @@ struct GoalAndListsTests {
         #expect(made.allItems.allSatisfy { $0.tier == nil })
     }
 
-    static let categories = ["x": "DSA", "y": "DSA", "z": "DSA", "w": "DSA", "d1": "System Design", "d2": "System Design", "s": "SQL"]
+    static let categories = ["x": "Coding", "y": "Coding", "z": "Coding", "w": "Coding", "d1": "System design", "d2": "System design", "s": "SQL"]
     static func category(_ id: String) -> String? { categories[id] }
 
     @Test("Category headings go in the categories' order whichever list was picked first, and adding one moves nothing already there")
@@ -139,16 +139,16 @@ struct GoalAndListsTests {
         let design = ListMaking.Source(name: "D", items: [Self.item("d1")])
         let sql = ListMaking.Source(name: "S", items: [Self.item("s")])
         let made = ListMaking.adding([sql, design, dsa], to: Self.empty, categoryOf: Self.category)
-        #expect(made.groups?.map(\.name) == ["DSA", "System Design", "SQL"])
+        #expect(made.groups?.map(\.name) == ["Coding", "System design", "SQL"])
         #expect(made.groups?.map { $0.allItems.map(\.id) } == [["x"], ["d1"], ["s"]], "no heading is left empty or gets another's question")
 
         let two = ListMaking.adding([dsa, sql], to: Self.empty, categoryOf: Self.category)
-        #expect(ListMaking.adding([design], to: two, categoryOf: Self.category).groups?.map(\.name) == ["DSA", "System Design", "SQL"], "a new one takes its place")
+        #expect(ListMaking.adding([design], to: two, categoryOf: Self.category).groups?.map(\.name) == ["Coding", "System design", "SQL"], "a new one takes its place")
 
         var older = Self.empty
-        older.groups = [.init(name: "SQL", items: [Self.item("s")]), .init(name: "DSA", items: [Self.item("x")])]
+        older.groups = [.init(name: "SQL", items: [Self.item("s")]), .init(name: "Coding", items: [Self.item("x")])]
         let kept = ListMaking.adding([ListMaking.Source(name: "More", items: [Self.item("y")])], to: older, categoryOf: Self.category)
-        #expect(kept.groups?.map(\.name) == ["SQL", "DSA"], "a list already combined stays as it is")
+        #expect(kept.groups?.map(\.name) == ["SQL", "Coding"], "a list already combined stays as it is")
     }
 
     @Test("Combining across categories: the category, then each list's sections; a question in two is in once; sub-topics go")
@@ -156,7 +156,7 @@ struct GoalAndListsTests {
         let dsa = ListMaking.Source(name: "DSA 100", groups: [.init(name: "A", items: nil, groups: [.init(name: "A1", items: [Self.item("x"), Self.item("y")]), .init(name: "A2", items: [Self.item("z")])])])
         let design = ListMaking.Source(name: "Design", items: [Self.item("x"), Self.item("d1")], groups: [.init(name: "Caching", items: [Self.item("d2")])])
         let made = ListMaking.adding([dsa, design], to: Self.empty, categoryOf: Self.category)
-        #expect(made.groups?.map(\.name) == ["DSA", "System Design"])
+        #expect(made.groups?.map(\.name) == ["Coding", "System design"])
         #expect(made.groups?[0].groups?.map(\.name) == ["A"], "a sub-topic folds into its section")
         #expect(made.groups?[0].groups?[0].items?.map(\.id) == ["x", "y", "z"])
         #expect(made.groups?[1].items?.map(\.id) == ["d1"], "a question outside any section sits under its category")
@@ -181,7 +181,7 @@ struct GoalAndListsTests {
         let source = ListMaking.Source(name: "Again", placed: combined.groups!.flatMap { top in (top.groups ?? []).flatMap { inner in (inner.items ?? []).map { ($0, [top.name, inner.name]) } } })
         let more = ListMaking.Source(name: "SQL", groups: [.init(name: "Joins", items: [Self.item("s")])])
         let made = ListMaking.adding([source, more], to: Self.empty, categoryOf: Self.category)
-        #expect(made.groups?.map(\.name) == ["DSA", "System Design", "SQL"])
+        #expect(made.groups?.map(\.name) == ["Coding", "System design", "SQL"])
         #expect(made.groups?[0].groups?.map(\.name) == ["A"])
     }
 
@@ -195,11 +195,11 @@ struct GoalAndListsTests {
         #expect(mine.groups?[0].items?.map(\.id) == ["x", "y"])
 
         mine = ListMaking.adding([ListMaking.Source(name: "Design", groups: [.init(name: "Caching", items: [Self.item("d1")])])], to: mine, categoryOf: Self.category)
-        #expect(mine.groups?.map(\.name) == ["A", "System Design"], "another category goes under its heading; A stays where it was")
+        #expect(mine.groups?.map(\.name) == ["A", "System design"], "another category goes under its heading; A stays where it was")
         #expect(mine.groups?[1].groups?.map(\.name) == ["Caching"])
 
         mine = ListMaking.adding([ListMaking.Source(name: "More", groups: [.init(name: "B", items: [Self.item("z")])])], to: mine, categoryOf: Self.category)
-        #expect(mine.groups?.map(\.name) == ["A", "DSA", "System Design"], "a list of several categories has no only one, so everything new is headed, in the categories' order")
+        #expect(mine.groups?.map(\.name) == ["A", "Coding", "System design"], "a list of several categories has no only one, so everything new is headed, in the categories' order")
     }
 
     @Test("Another category added to a list of yours with no sections puts the list's own run under its category's heading too")
@@ -210,7 +210,7 @@ struct GoalAndListsTests {
         #expect(ListMaking.combineNote([sql], to: copy, categoryOf: Self.category) == "Grouped by category.", "true of the questions already there too")
         let made = ListMaking.adding([sql], to: copy, categoryOf: Self.category)
         #expect(made.items == nil, "nothing is left with no heading above the new one")
-        #expect(made.groups?.map(\.name) == ["System Design", "SQL"])
+        #expect(made.groups?.map(\.name) == ["System design", "SQL"])
         #expect(made.groups?.map { $0.allItems.map(\.id) } == [["d2", "d1"], ["s"]], "the run keeps its order")
         #expect(made.groups?.allSatisfy { $0.groups == nil } == true)
 
@@ -263,9 +263,9 @@ struct GoalAndListsTests {
         let copy = ListMaking.adding([ListMaking.Source(name: "HLD Core copy", items: [Self.item("d1"), Self.item("d2")])], to: Self.empty)
         let sql = ListMaking.adding([ListMaking.question("s")], to: copy, categoryOf: Self.category)
         #expect(sql == ListMaking.adding([ListMaking.Source(name: "SQL", items: [Self.item("s")])], to: copy, categoryOf: Self.category))
-        #expect(sql.items == nil && sql.groups?.map(\.name) == ["System Design", "SQL"])
+        #expect(sql.items == nil && sql.groups?.map(\.name) == ["System design", "SQL"])
         // Its own category: the end of the run.
-        let more = ListMaking.adding([ListMaking.question("d3")], to: copy, categoryOf: { $0 == "d3" ? "System Design" : Self.category($0) })
+        let more = ListMaking.adding([ListMaking.question("d3")], to: copy, categoryOf: { $0 == "d3" ? "System design" : Self.category($0) })
         #expect(more.groups == nil && more.items?.map(\.id) == ["d1", "d2", "d3"])
         // A list of its category with sections: a section of its own, never a loose row above them.
         let sectioned = ListMaking.adding([ListMaking.Source(name: "Blind 75", groups: [.init(name: "Arrays", items: [Self.item("x")])])], to: Self.empty)
@@ -274,7 +274,7 @@ struct GoalAndListsTests {
         #expect(ListMaking.adding([ListMaking.question("z")], to: one, categoryOf: Self.category).groups?.last?.items?.map(\.id) == ["y", "z"])
         // A company's list: the section named for its category.
         var company = Self.empty
-        company.groups = [.init(name: "DSA", items: [Self.item("x")])]
+        company.groups = [.init(name: "Coding", items: [Self.item("x")])]
         #expect(ListMaking.adding([ListMaking.question("y")], to: company, categoryOf: Self.category).groups?.map { $0.allItems.map(\.id) } == [["x", "y"]])
         // An empty list starts a run.
         #expect(ListMaking.adding([ListMaking.question("s")], to: Self.empty, categoryOf: Self.category).items?.map(\.id) == ["s"])
@@ -387,7 +387,7 @@ struct CompanySectionsTests {
         let categories = [category("dsa", "code"), category("build", "build"), category("system-design", "design"), category("sql", "query"),
                           category("behavioural", "story"), category("fundamentals", "card"), category("debug-review", "fix")]
         let sections = WorkKind.sections(of: categories, counts: ["dsa": 10, "debug-review": 2, "build": 3, "system-design": 4, "sql": 5, "behavioural": 1, "fundamentals": 0])
-        #expect(sections.map(\.name) == ["DSA", "System Design", "Build", "SQL", "Behavioural"])
+        #expect(sections.map(\.name) == ["Coding", "System design", "Low-level design", "SQL", "Behavioural"])
         #expect(sections.first?.categories == ["dsa", "debug-review"] && sections.first?.count == 12, "two categories that are one kind are one section")
     }
 }

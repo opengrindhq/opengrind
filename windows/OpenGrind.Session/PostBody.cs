@@ -17,16 +17,13 @@ public static class RoundWords
         ("oa", "Online assessment"), ("phone", "Phone screen"), ("take-home", "Take-home project"), ("loop", "The loop"), ("team-match", "Team match"),
     ];
 
-    /// The seven categories as the catalog names them (`categories` in catalog/taxonomy.yaml; `RoundWordsTests` keeps the two equal).
-    public static readonly (string Id, string Name)[] Categories =
-    [
-        ("dsa", "DSA"), ("build", "Build"), ("system-design", "System Design"), ("sql", "SQL"), ("behavioural", "Behavioural"),
-        ("fundamentals", "Fundamentals"), ("debug-review", "Codebase"),
-    ];
+    /// The seven categories (`categories` in catalog/taxonomy.yaml; `RoundWordsTests` keeps the ids equal) as every screen names and
+    /// orders them.
+    public static readonly (string Id, string Name)[] Categories = [.. HomeFile.Shared.Names.Select(n => (n.Category, n.Name))];
 
     public static string? NameOfCategory(string? id) => Categories.Where(c => c.Id == id).Select(c => c.Name).FirstOrDefault();
 
-    /// What a round is, as its card says it: "The loop · SQL", "Online assessment · DSA", or only the stage when it was about none of the seven.
+    /// What a round is, as its card says it: "The loop · SQL", "Online assessment · Coding", or only the stage when it was about none of the seven.
     public static string Title(Experience.Round round) =>
         string.Join(" · ", new[] { TitleOfStage(round.RoundStage), NameOfCategory(round.RoundCategory) }.OfType<string>());
 

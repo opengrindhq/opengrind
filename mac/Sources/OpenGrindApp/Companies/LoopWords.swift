@@ -1,4 +1,5 @@
 import Foundation
+import OpenGrindSession
 
 /// How a company's page says how often things come up, in plain words.
 enum LoopWords {
@@ -100,15 +101,10 @@ enum LoopWords {
     static func alsoAsks(_ names: [String]) -> String? {
         let named = names.filter { $0 != "Other" }
         guard !named.isEmpty else { return nil }
-        return "Also asks " + list(named.map(plain)) + " questions"
+        return "Also asks " + list(named.map(lowered)) + " questions"
     }
 
-    /// A kind's name as a plain word before "questions": "behavioural", "system design"; a name in capitals stays ("SQL").
-    private static func plain(_ name: String) -> String {
-        name.dropFirst().first?.isUppercase == true ? name : name.lowercased()
-    }
-
-    /// "Usually one or two DSA rounds, then System Design and Build": the kinds that come up about every loop, or more.
+    /// "Usually one or two coding rounds, then system design and low-level design": the kinds that come up about every loop, or more.
     /// Nil when none do.
     static func headline(kinds: [(name: String, perLoop: Double)]) -> String? {
         func rounds(_ kind: (name: String, perLoop: Double)) -> String? {
@@ -120,10 +116,10 @@ enum LoopWords {
         return "Usually " + list(many) + (once.isEmpty ? "" : ", then " + list(once.map { lowered($0.name) }))
     }
 
-    /// "Usually 4 rounds in all. Build comes up in most loops, Behavioural sometimes.": the rest of the loop, which the
+    /// "Usually 4 rounds in all. Low-level design comes up in most loops, behavioural sometimes.": the rest of the loop, which the
     /// headline leaves out. Kinds that come up rarely are in the legend only.
     /// A kind asked inside other rounds is said once, as questions ("Behavioural questions come up in most loops, inside the
-    /// DSA and System Design rounds"), not also as a round of its own.
+    /// coding and system design rounds"), not also as a round of its own.
     static func detail(rounds: Double?, kinds: [(name: String, perLoop: Double)], inside: [Inside] = []) -> String? {
         var sentences: [String] = []
         let insideNames = Set(inside.map(\.name))
@@ -153,12 +149,8 @@ enum LoopWords {
         return parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
     }
 
-    /// A kind's name inside a sentence: "Machine learning" is "machine learning"; a category's name keeps its case.
-    static func lowered(_ name: String) -> String {
-        guard !["DSA", "Build", "System Design", "SQL", "Behavioural", "Fundamentals"].contains(name) else { return name }
-        let second = name.dropFirst().first
-        return second.map { $0.isLowercase } ?? true ? name.prefix(1).lowercased() + name.dropFirst() : name
-    }
+    /// A kind's name inside a sentence: "Machine learning" is "machine learning"; "SQL" stays.
+    static func lowered(_ name: String) -> String { HomeFile.inSentence(name) }
 
     private static func cap(_ name: String) -> String { name.prefix(1).uppercased() + name.dropFirst() }
 }

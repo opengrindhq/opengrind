@@ -155,10 +155,10 @@ struct GoalAndPinsAppTests {
     func shortNameEverywhere() async throws {
         let (app, temp) = try await app()
         _ = temp
-        let list = try #require(app.allLists.first { $0.name.hasPrefix("System Design:") })
+        let list = try #require(app.list("system-design-hld-core"))
         let short = app.shortName(of: list)
-        #expect(!short.hasPrefix("System Design"))
-        #expect(app.goalName(LocalProgress.Goal(title: list.name, date: nil, company: nil, family: nil, band: nil, list: list.id)) == short, "an old goal")
+        #expect(short == "HLD Core")
+        #expect(app.goalName(LocalProgress.Goal(title: "System Design: HLD Core", date: nil, company: nil, family: nil, band: nil, list: list.id)) == short, "an old goal")
         #expect(app.goalName(LocalProgress.Goal(title: "", date: nil, company: nil, family: nil, band: nil, list: list.id)) == short)
         #expect(app.goalName(LocalProgress.Goal(title: "Onsite", date: nil, company: nil, family: nil, band: nil, list: list.id)) == "Onsite")
         let question = try #require(app.placements(in: list).first?.item.id)
@@ -545,7 +545,7 @@ struct GoalAndPinsAppTests {
         let track = try #require(app.listSourceTracks.first { $0.categoryID == "build" })
         let combined = try #require(app.combineLists([.list("dsa-essential-150"), .list("blind-75"), .track(track.id)], named: "Everything"))
         let made = try #require(app.list(combined))
-        #expect(made.list.groups?.map(\.name).contains("Build") == true, "two categories: the category is the top level")
+        #expect(made.list.groups?.map(\.name).contains("Low-level design") == true, "two categories: the category is the top level")
         #expect(made.list.groups?.map(\.name).contains("Blind 75") == false, "a source's own name is never a level")
         let essential = try #require(app.list("blind-75"))
         #expect(Set(made.items.map(\.id)).count == made.items.count, "a question in two sources is in once")

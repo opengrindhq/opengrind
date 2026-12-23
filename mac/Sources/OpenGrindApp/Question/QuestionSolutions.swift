@@ -9,13 +9,13 @@ import SwiftUI
 enum QuestionSolutions {
     static func source(app: AppModel, entry: CatalogEntry, page: QuestionPageData, place: SolutionPlace) -> SolutionOpener.Source {
         guard entry.listsSolution else { return .none }
-        func solution(_ category: String, _ kind: PageSolution.Kind) -> PageSolution {
-            PageSolution(title: entry.title, category: category, kind: kind, place: place, practice: practice(app, entry))
+        func solution(_ kind: PageSolution.Kind) -> PageSolution {
+            PageSolution(title: entry.title, category: HomeFile.shared.name(ofCategory: entry.category), kind: kind, place: place, practice: practice(app, entry))
         }
         if entry.isCodebase {
             return .heldBack {
                 let heldBack = try await app.codebaseHeldBackLoader(id: entry.id)()
-                return solution("Codebase", .codebase(entry: entry, heldBack: heldBack))
+                return solution(.codebase(entry: entry, heldBack: heldBack))
             }
         }
         if page.isLoading { return .reading }
@@ -23,12 +23,12 @@ enum QuestionSolutions {
         // A Build question's solution is its chapter; one without a chapter has none yet.
         if entry.isBuild {
             guard let question = page.question, let chapter = question.chapter, !chapter.offered.isEmpty else { return .none }
-            return .ready(solution("Build", .build(entry: entry, question: question, chapter: chapter)))
+            return .ready(solution(.build(entry: entry, question: question, chapter: chapter)))
         }
         let approaches = ApproachSolution(question: page.question, dossier: page.dossier)
         guard !approaches.isEmpty else { return .none }
         let statement = page.statement.map { var question = $0; question.title = entry.title; return question }
-        return .ready(solution(entry.isSQL ? "SQL" : "DSA", .approaches(approaches, question: statement, hints: hints(page))))
+        return .ready(solution(.approaches(approaches, question: statement, hints: hints(page))))
     }
 
     /// The question's hints, gentlest first.

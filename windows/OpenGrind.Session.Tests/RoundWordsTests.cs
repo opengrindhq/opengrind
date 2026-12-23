@@ -60,11 +60,11 @@ public class RoundWordsTests
     {
         // The word alone would say Other.
         Assert.Equal("The loop · SQL", RoundWords.Title(Round("other", "loop", "sql")));
-        Assert.Equal("Take-home project · Build", RoundWords.Title(Round("other", "take-home", "build")));
+        Assert.Equal("Take-home project · Low-level design", RoundWords.Title(Round("other", "take-home", "build")));
         Assert.Equal("Team match", RoundWords.Title(Round("other", "team-match", null)));
         // An older round reads its one word.
-        Assert.Equal("The loop · DSA", RoundWords.Title(Round("coding", null, null)));
-        Assert.Equal("Phone screen · DSA", RoundWords.Title(Round("phone", null, null)));
+        Assert.Equal("The loop · Coding", RoundWords.Title(Round("coding", null, null)));
+        Assert.Equal("Phone screen · Coding", RoundWords.Title(Round("phone", null, null)));
         Assert.Equal("SQL", RoundWords.Shape(Round("other", "loop", "sql")));
         Assert.Equal("Interview", RoundWords.Shape(Round("other", "loop", null)));
         Assert.Equal("Online assessment", RoundWords.Shape(Round("online-assessment", "oa", "dsa")));
@@ -72,9 +72,10 @@ public class RoundWordsTests
 
     private static string Repo([CallerFilePath] string file = "") => System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(file)!, "../.."));
 
-    /// `Categories` are the taxonomy's, in its order, read from the file itself.
+    /// `Categories` are the taxonomy's, read from the file itself, under the app's own names. A name the taxonomy has and the app doesn't
+    /// is one of the older ones, so a section of a list of yours that has it is still known.
     [Fact]
-    public void TheCategoryNamesAreTheTaxonomys()
+    public void TheCategoriesAreTheTaxonomys()
     {
         var lines = File.ReadAllLines(System.IO.Path.Combine(Repo(), "catalog/taxonomy.yaml"));
         var found = new List<(string Id, string Name)>();
@@ -84,8 +85,8 @@ public class RoundWordsTests
             var name = lines[index + 1].Replace("    name: ", "").Trim('"', ' ');
             found.Add((lines[index]["  - id: ".Length..], name));
         }
-        Assert.Equal(RoundWords.Categories.Select(c => c.Id), found.Select(f => f.Id));
-        Assert.Equal(RoundWords.Categories.Select(c => c.Name), found.Select(f => f.Name));
+        Assert.Equal(RoundWords.Categories.Select(c => c.Id).Order(), found.Select(f => f.Id).Order());
+        foreach (var (id, name) in found) Assert.Equal(RoundWords.NameOfCategory(id), HomeFile.Shared.PresentName(name));
     }
 
     /// `ImportWord` is `older_words` in catalog/round-words.yaml, read from the file itself.
