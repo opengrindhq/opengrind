@@ -4,22 +4,24 @@ class Solution {
         return head;
     }
 
+    // Flattens the list that starts at node, and returns the last node of the result.
     private Node walk(Node node) {
         Node last = null;
         while (node != null) {
-            Node nxt = node.next;
+            Node rest = node.next;  // save it: the splice overwrites this link
             if (node.child != null) {
-                Node childLast = walk(node.child);
-                node.next = node.child;
-                node.child.prev = node;
+                Node first = node.child;
+                Node tail = walk(first);  // the child list is flat now, and ends at tail
+                node.next = first;
+                first.prev = node;
                 node.child = null;
-                childLast.next = nxt;
-                if (nxt != null) nxt.prev = childLast;
-                last = childLast;
+                tail.next = rest;
+                if (rest != null) rest.prev = tail;
+                last = tail;
             } else {
                 last = node;
             }
-            node = nxt;
+            node = rest;
         }
         return last;
     }

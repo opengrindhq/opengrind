@@ -1,21 +1,22 @@
 def flatten(head):
     def walk(node):
-        # Flattens the list that starts at node and returns the last node of the result.
+        # Flattens the list that starts at node, and returns the last node of the result.
         last = None
         while node is not None:
-            nxt = node.next
+            rest = node.next  # save it: the splice overwrites this link
             if node.child is not None:
-                child_last = walk(node.child)
-                node.next = node.child
-                node.child.prev = node
+                first = node.child
+                tail = walk(first)  # the child list is flat now, and ends at tail
+                node.next = first
+                first.prev = node
                 node.child = None
-                child_last.next = nxt
-                if nxt is not None:
-                    nxt.prev = child_last
-                last = child_last
+                tail.next = rest
+                if rest is not None:
+                    rest.prev = tail
+                last = tail
             else:
                 last = node
-            node = nxt
+            node = rest
         return last
 
     walk(head)

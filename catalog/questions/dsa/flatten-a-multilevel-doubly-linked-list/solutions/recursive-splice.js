@@ -1,20 +1,22 @@
 function flatten(head) {
+    // Flattens the list that starts at node, and returns the last node of the result.
     const walk = (node) => {
         let last = null;
         while (node) {
-            const nxt = node.next;
+            const rest = node.next;  // save it: the splice overwrites this link
             if (node.child) {
-                const childLast = walk(node.child);
-                node.next = node.child;
-                node.child.prev = node;
+                const first = node.child;
+                const tail = walk(first);  // the child list is flat now, and ends at tail
+                node.next = first;
+                first.prev = node;
                 node.child = null;
-                childLast.next = nxt;
-                if (nxt) nxt.prev = childLast;
-                last = childLast;
+                tail.next = rest;
+                if (rest) rest.prev = tail;
+                last = tail;
             } else {
                 last = node;
             }
-            node = nxt;
+            node = rest;
         }
         return last;
     };

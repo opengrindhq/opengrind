@@ -1,25 +1,30 @@
 ## Pattern
 
-Splice-in: a tree-shaped structure is turned into a single line by hanging each child list in place, one node at a time.
+Depth-first traversal of a nested list: finish everything below a node before moving on along its level.
 
 ## Key insight
 
-A child list is a whole list of the same kind, so it can be flattened on its own first. Then it only has to be spliced between a node and the node after it, which means re-linking four pointers and keeping a reference to the node that followed.
+A child list is a list of the same kind, so the same walk can flatten it first. Then only the links at its two ends change, as long as the node that came next was saved.
 
 ## Questions that lead there
 
-1. In the output, where does a child list sit relative to its parent node?
-2. What is the first thing you must save before changing a node's next pointer?
-3. If a child list is itself nested, does the same step still work for it?
-4. After you splice a child list in, which pointers have changed, and which must be fixed?
-5. What does an empty child list do to the steps above?
+1. Show `question`. Which node comes right after 1 in the answer, and which comes right before 5?
+2. If you point 1's next at its child straight away, how do you get to 5 afterwards? Show `lost-rest`, then step through it.
+3. What if you change no links until you know the whole order? Show `collect`, then step through it. Why does the child go on the stack after the next node?
+4. That keeps every node in a second list. Which nodes really get a different neighbour?
+5. Look at the child list on its own. What kind of thing is it, and what can you already do with it?
+6. Once a child list is flat, which two of its nodes do you need to link it into the gap?
+7. So what should the function return? Show `splice`, then step through it. Ask which nodes turn orange, and why the others don't.
+8. What changes when nothing comes after the node with the child?
 
 ## Traps
 
-- **Losing the rest of the level.** Ask what happened to the nodes that came after the parent. Let them run `trap-middle-child`.
-- **Stale prev pointers.** Ask which node should point back at the node before it after the splice. Let them run `trap-prev-links`.
+- **Losing the rest of the level.** Ask: "You just overwrote this next pointer. Who still knows the node it led to?" Let them run `trap-middle-child`.
+- **Stale prev pointers.** Ask which node should point back at the end of the child list. Let them run `trap-prev-links`.
+- **Assuming there is always a next node.** Let them run `child-at-end`.
+- **Returning the wrong end.** Ask what the last node is when the last node of a list has a child of its own. Let them run `deep-two-levels`.
 
 ## Prerequisites
 
 - Doubly linked lists, and what a prev pointer means.
-- Recursion over a structure, and returning a value from a call.
+- Recursion, and using the value a call returns.
