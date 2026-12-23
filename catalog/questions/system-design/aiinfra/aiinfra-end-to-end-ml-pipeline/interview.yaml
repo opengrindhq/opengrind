@@ -1,0 +1,255 @@
+# The interviewer's notes for End-to-End ML Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Small data science teams in our company take raw data to a live model by hand, a step at a time. Take Maya's team, whose
+  model sends each customer message to the right help desk. Design the system that does it for them. A run pulls data, prepares
+  features, trains, evaluates and publishes, and it can be retried, compared and repeated.
+clarifications:
+- ask: Who uses it, and how often does it run?
+  answer: A dozen small teams with {{pipelines}}, one model each. Each runs every midnight, and people rerun them by day to try
+    changes, about {{reruns_per_pipeline}} each. About {{train_share}} of those reruns need a new training.
+  shows: question
+- ask: How big are the data and the model?
+  answer: Each pipeline gets {{new_gb_day}} of new data a day and trains on the last {{window_days}}, about {{data_tokens}}. The model
+    has {{params}} and trains on one machine of {{accels}}.
+- ask: How long does each part take?
+  answer: Pulling the data takes {{pull_min}}, features {{features_min}}, and scoring {{score_min}}. Training takes {{train_h}}, so a whole
+    run is {{full_run_h}}.
+- ask: What machines do we get?
+  answer: A shared pool of cheap machines at {{cheap_usd}}, each taken back about every {{taken_back_h}} on average, with no warning. Steady
+    ones cost {{steady_usd}}. Getting another machine and loading takes about {{restart_min}}.
+- ask: What does it mean to beat the current model?
+  answer: More messages sent to the right desk, by enough that it isn't luck. If it doesn't, the current one stays. Most nights it stays.
+- ask: Is there a deadline?
+  answer: Yes, 6:00 for the nightly runs. If a run misses it, customers get yesterday's model.
+- ask: Can the source data change after we read it?
+  answer: Yes. Past labels get corrected, sometimes days later.
+- ask: How long must a run be repeatable?
+  answer: '{{keep_days}}. A team must be able to make a model again from the same inputs, or with one thing changed.'
+- ask: May teams see each other's data?
+  answer: No. The Fraud team uses the same system, and its data must stay out of everyone else's steps, and theirs out of its.
+- ask: What is left out?
+  answer: Serving itself. A model server loads whichever version the model registry names. Also rolling out to a few customers at a time,
+    training across machines, and searching for settings.
+path:
+- phase: Scope, the deadline, and what beating the current model means
+  minutes: 5
+  steps: []
+- phase: Steps, done, and lost machines
+  minutes: 14
+  steps:
+  - graph
+  - commit
+  - retry
+  - checkpoint
+- phase: Reruns that read the same data and skip old work
+  minutes: 10
+  steps:
+  - snapshot
+  - reuse
+  - declared
+- phase: Deciding which model goes live
+  minutes: 11
+  steps:
+  - same-test
+  - luck
+  - swap
+- phase: Tracking and repeating a run
+  minutes: 5
+  steps:
+  - record
+  - repeat
+probes:
+- step: graph
+  first: Today one script does everything, and its machine is taken back at 3:20. Walk me through your first design.
+  push:
+  - Where are the finished features when the training machine disappears?
+  - Your own coordinator restarts at 2:00. What happens to the run?
+  good: 'Steps that read and write only files in a shared store, each naming its inputs, outputs, settings and machine. Order comes from the
+    names, with no loops. A runner starts what is ready and keeps each step''s state in a database, so a restart carries on. Knows a
+    second full run of {{full_run_h}} doesn''t fit before 6:00, and that {{runs_hit}} a night lose a machine.'
+- step: commit
+  first: The features machine dies after most of its files are written. What does the training step read?
+  push:
+  - And if it dies after the last file, but before anyone hears about it?
+  good: 'Nothing: with no done mark the files don''t count. Files first in a folder for that try, then a list with sizes and hashes, then one
+    transaction that marks the step done with the list''s name. A death before the mark means the step runs again. Old folders are swept.'
+- step: retry
+  first: A training machine has gone quiet. What does your system do, minute by minute?
+  push:
+  - A machine you gave up on comes back and says it finished. Now what?
+  - Maya's code has a bug, and the step fails every time. How many machines do you pay for?
+  good: 'A claim that runs out after about a minute unless renewed every few seconds, then a new numbered try for that step only, working again
+    in about {{restart_min}}. Results are taken only from the newest number, checked in the transaction that marks done. Lost machines are
+    retried a few times; an error from the team''s code stops the run.'
+- step: checkpoint
+  first: Training is lost ten minutes before its end. What exactly do you start again from?
+  push:
+  - You saved the weights. What goes wrong when training carries on?
+  - Why not save twice as often?
+  good: 'The last recorded save: weights, optimizer averages, step number, place in the data and random state. One save is {{ckpt_bytes}} and
+    takes {{ckpt_save_s}} at {{store_write}}, so the best gap is about {{save_gap_min}}, costing {{save_share}}. A training costs {{cheap_train_usd}} this way,
+    against {{restart_train_usd}} starting over and {{steady_train_usd}} on steady machines.'
+- step: snapshot
+  first: At 10:00 Maya reruns last night's run with one setting changed. What data does it read?
+  push:
+  - Saturday's labels were corrected this morning. Does her rerun see that? Does tonight's?
+  good: 'The exact files last night''s run listed. One step reads the live tables, once a run, waits for the day to be complete, and writes
+    a list of files with hashes. Files never change, so the corrected Saturday is a new file, seen only by runs that start later. Each day is stored once,
+    {{new_gb_day}}, not a full copy a run.'
+- step: reuse
+  first: Omar changes only the scoring code. How long does he wait?
+  push:
+  - Someone fixes a bug in the features code and changes no setting. What runs again?
+  - Which steps would you never skip?
+  good: '{{score_min}}, not {{rerun_all_h}}. Each step''s work is named by a hash of its input lists, code, settings and image, and a done step
+    with the same hash is taken as it is. A changed output has a new name, so the change travels on. Never skips the step that reads the live
+    tables, or publish.'
+- step: declared
+  first: A step quietly reads a file nobody listed. How would you find out?
+  push:
+  - How would you show the Fraud team that nobody else can read their data?
+  good: 'It fails at once. The step runs sealed, and a short-lived pass opens only its listed files and its own folder, so the forgotten
+    file shows on the first run. The same pass keeps teams apart, reuse stays inside a team, and machines are wiped. A nightly test
+    tries another team''s files and must be refused, and the log names the attempt that opened each file.'
+- step: same-test
+  first: v12's record says one score, from weeks ago. Maya's model has a higher one from Monday. Is hers better?
+  push:
+  - Her model needs a new feature that v12 never had. How do both take the same test?
+  - How does the live server get that new feature?
+  good: 'Can''t say from two different days. Scores both on the same messages from customers no model trained on, held out by customer and
+    kept raw. Each model is scored through the features code it was trained with, and that code is published with it, so the server builds the same
+    features. Keeps each answer. About {{test_size}}.'
+- step: luck
+  first: On the same test, Maya's model gets 180 more right, out of 200,000. Do you publish it?
+  push:
+  - Where does your threshold come from?
+  - Would a flat one percent do?
+  good: 'No. Only the {{splits}} where exactly one is right decide. Equal models would swing by about the square root, {{swing}}, so asks for twice
+    that, {{luck_bar}}. 180 is under it; 640 passes. Knows the bar comes from this comparison''s own splits, and that a small real gain needs a larger
+    test.'
+- step: swap
+  first: Maya's and Omar's models both beat v12, and publish a minute apart. What happens?
+  push:
+  - The publish step dies right after sending its request. What does its next try do?
+  - v13 turns out bad on Thursday. How do you go back?
+  good: 'Each request names the model it beat and goes through only if that one is still live, checked and written in one step. The second is
+    refused and compares again, against v13. The run''s id on the request makes a second try get the same answer. Old versions are kept, and going back
+    is the same request the other way.'
+- step: record
+  first: In March someone asks what made v13, and how that run differed from the one before. Show me.
+  push:
+  - How long do you keep all this, and what do you throw away first?
+  good: 'One unedited record a run: snapshot, code, settings, image, seeds, machine type, attempts, scores, verdict, who started it. Outputs name
+    what made them, so he walks back to the raw files. Two records side by side show the lines that differ. Snapshots, images, models and records stay {{keep_days}};
+    features and saves go {{cache_days}} after last use.'
+- step: repeat
+  first: Omar runs v13's run again from the same inputs, and the model gets 110 fewer right. Is the system broken?
+  push:
+  - How did you choose how close is close enough?
+  good: 'Not by that. Features must match hash for hash; training adds in no fixed order, so it can''t. Trains one run 20 times to
+    measure the spread, {{repeat_spread}}, so two trainings land within {{repeat_gap}} about 19 times in 20. A repeat reads the old
+    snapshot, skips nothing and publishes nothing. A seed alone doesn''t fix it.'
+- step: bad-data
+  first: Last night's data arrived empty. What goes live in the morning?
+  good: The current model, a day older. A check after the data step compares row counts, empty values and the mix of desks with the last few days, and
+    stops the run before training is paid for. If the day is never complete, the runner waits, then tells the team.
+- step: groups
+  first: The new model wins overall and is worse for new customers. Do you publish it?
+  good: Compares groups named up front, each against its own bar. New customers are {{new_customer_tests}}, so their bar is about {{new_customer_bar}}, stricter since
+    ten groups are checked. 80 fewer is real, so the current model stays, unless a person signs for it. Small groups hide small drops.
+- step: many-tries
+  first: A team reruns until something passes. Is your check still worth anything?
+  good: Less each time. A change that does nothing passes about once in {{retrain_pass}}, since training moves the score too, so twenty tries give about
+    {{tries_pct}}. Choose on a second test of the team's own, let only runs marked to publish touch the real one, and record the count of tries.
+- step: night-pool
+  first: At midnight there are no cheap machines left. What do you do?
+  good: Nightly runs before reruns, and a share for each team. A training must start {{last_start_h}} before 6:00, so one still waiting at about 3:00 moves
+    to a steady machine. The worst night costs {{night_steady_usd}} instead of {{night_cheap_usd}}.
+- step: month-cost
+  first: Finance asks what this costs a month, and what brings it down.
+  good: Training is nearly all of it, {{trainings_day}} a day with reuse. {{month_cheap_usd}} on cheap machines with reuse, {{month_no_reuse_usd}} without
+    reuse, {{month_steady_usd}} on steady machines. Storing each day once is {{store_once_usd}}, against {{store_copies_usd}} for a full copy a run.
+wrong_roads:
+- says: Wraps the whole script in a retry
+  exposes: A second full run doesn't fit before 6:00.
+  shows: night@script
+- says: Treats a folder in the store as a finished step
+  exposes: The folder is there after the first file, so training can start on part of the features.
+  shows: half@no-list
+- says: Saves only the weights during training
+  exposes: The next updates are the wrong size, and some messages are seen twice while others are missed.
+- says: Reruns read the live tables with the same dates
+  exposes: A corrected label changes the data under the rerun, so two things changed at once.
+  shows: two-lists@live
+- says: Skips a step when its name and settings match
+  exposes: A fixed bug in the code changes no setting, so old, wrong output is used again.
+- says: Publishes whenever the new score is higher
+  exposes: The scores may come from different days, and a small lead on one test is often luck.
+  shows: two-tests@own
+- says: Checks the current version and then writes
+  exposes: Two runs can both check before either writes. Taking turns also works, but a run that dies in its turn holds up the rest.
+  shows: two-winners@last-write
+- says: Promises that a repeat gives the same bytes
+  exposes: Training adds in no fixed order, so an honest repeat would fail the promise.
+levels:
+  mid: Splits the run into steps with files between them, retries only the failed step, and saves the training as it goes. Compares the new
+    model with the current one on test data before publishing, and keeps what each run used.
+  senior: Says exactly when a step is done, and what happens when an old machine comes back. Freezes the data, decides reuse from everything a step
+    reads, tests both models on the same messages, and publishes only over the model that was beaten.
+  staff: Sets the bar from the test itself and knows what many tries do to it. Makes a forgotten input fail at once, and gets team isolation from the same
+    pass. Says how close a repeat must come and measures it, and ties saves and machine choice to the deadline and the price.
+rubric:
+- dimension: requirements
+  strong: Asks what beating the current model means, whether past data changes, the deadline, how machines are lost, and how long a run must be repeatable.
+  weak: Starts drawing five boxes without asking what success or failure means.
+  level:
+    mid: Asks how often runs happen and how big they are.
+    senior: Asks about corrected data and lost machines.
+    staff: Pins down what better and repeatable mean before designing.
+- dimension: estimation
+  strong: Places a lost machine on the night's clock, works out how often to save, and turns the test's size into a bar for the lead.
+  weak: Gives no times, or a threshold with no source.
+  level:
+    mid: Sees that a second full run misses the deadline.
+    senior: Balances the time to save against the work lost.
+    staff: Works out the usual swing of the lead and the cost of a training on each kind of machine.
+- dimension: architecture
+  strong: A runner with its state in a database, a shared file store, machines that keep nothing, a registry that checks before it writes, and a page over the
+    runs' records.
+  weak: A chain of scripts that pass data through local disks.
+  level:
+    mid: Draws steps, a store and a registry.
+    senior: Separates the runner's state from the files, and says what survives a restart.
+    staff: Gets retry, reuse, tracking and isolation from the same written records.
+- dimension: deepDive
+  strong: Walks through the order of files, list and done mark, the late report from an old try, and what goes into the name of a step's work.
+  weak: Says "it retries" or "it caches" without saying when that is safe.
+  level:
+    mid: Explains what is saved during training.
+    senior: Handles a machine that comes back, and a code fix with no setting changed.
+    staff: Finds the input nobody listed, and the two winners a minute apart.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a slow machine replaced, waste from a changed helper file, a small real gain refused, twenty trainings to know the spread.
+  weak: Presents each choice as free.
+  level:
+    mid: Names cheap against steady machines.
+    senior: Weighs storing copies against listing files, and wasted reruns against wrong reuse.
+    staff: Weighs the risk of publishing on luck against missing a small gain.
+- dimension: communication
+  strong: Follows one run through the night and one rerun through the day, with times and names.
+  weak: Lists tools and boxes with no run going through them.
+  level:
+    mid: Explains each step clearly.
+    senior: Uses the lost machine and the corrected Saturday to show each problem.
+    staff: Keeps the four meanings, done, unchanged, better and the same again, at the centre.
+notes: 'Everyone draws the five boxes in two minutes. Move them on by losing the machine at 3:20, and ask for times.
+
+
+  If they name a workflow tool, let them, and ask what it does when an old machine reports late, or a step''s code changes and its settings
+  don''t.
+
+
+  Don''t say that the two scores come from different days. Read them out and wait. If they publish on 180, ask what two equally good models would show.
+
+
+  Features code is the test of depth: a candidate who prepares the test with the new features code can''t score v12 on it. Ask the push if they don''t see it.'

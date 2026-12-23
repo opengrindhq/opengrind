@@ -1,0 +1,388 @@
+# Sam's lesson for End-to-End ML Pipeline: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: graph
+  frame: Maya's team has a model that picks the help desk for each customer message. The live one is v12. Every
+    midnight one long script pulls the data, builds features, trains, scores and publishes. On Monday night its
+    machine is taken back at 3:20. Started again from the top, it has a score at 7:38, and the deadline was 6:00.
+  ask: The script dies at 3:20, most of the way through. What has to change so the first hours aren't lost?
+  answers:
+    right:
+    - Cut it into steps that each write their output to a shared store, so a lost machine loses only its own step.
+    - Separate steps with files between them, and something that starts a step once its inputs are there.
+    wrong:
+    - says: Start the script earlier in the evening
+      breaks: The day's data is complete only at midnight, and a lost machine would still throw everything away.
+    - says: Put a retry around the whole script
+      breaks: A retry repeats all {{full_run_h}}, and one started at 3:20 ends well after 6:00.
+    - says: Save the training as it goes
+      breaks: It doesn't help the steps before it yet. In one script the features still sit on the lost machine. Hold on to the
+        idea, we need it in three steps' time.
+    - says: Run each step from a timer, at a fixed hour
+      breaks: When features run late, training starts on last night's files, and nothing notices.
+  hint: Where are the finished features when the machine goes, and where could they be instead?
+  beats:
+  - say: Here's the task. Raw messages go in every midnight, a live model comes out, and people rerun things by day.
+    board: question
+  - say: And here's Monday with one script. The machine is lost at 3:20, and starting from the top lands long after 6:00.
+      On an average night {{runs_hit}} lose a machine.
+    board: night@script
+  - say: So cut it into steps. Each one says what it reads, what it writes, its settings and its machine. It reads and writes
+      only files in a shared store.
+    board: step-list
+  - say: The names join the steps. Train reads features, so it comes after the step that writes them. No loops, so it's called
+      a directed acyclic graph, a DAG.
+    note: 'DAG: steps joined by what they read and write'
+  - say: A step runner starts a step when everything it reads is ready. It writes each step's state to a small database, the run
+      store, so if the runner restarts it carries on.
+    board: map@graph
+  - say: Two rules for now. Each run scores its model on the last day it pulled, kept out of training. And one customer in a
+      hundred is never trained on. We'll need them later.
+  term: dag
+- step: commit
+  frame: Another night, the features machine is taken back after 60 of its 100 files. They're in the store, under the right name.
+    Training could start on them, and nothing would look wrong.
+  ask: The features step wrote 60 of its 100 files and vanished. How does training know not to start?
+  answers:
+    right:
+    - Write the files first, then one list of them, then a done mark. No done mark, no start.
+    - Make finishing one single write at the end, that says which files belong and that they're all in.
+    wrong:
+    - says: Look for the output folder
+      breaks: The folder is there after the first file. It says a step began, not that it ended.
+    - says: Mark it done when the program exits without an error
+      breaks: The program can exit fine while a file never reached the store. Nobody checked the files.
+    - says: Count the files
+      breaks: Nothing says there should be a hundred, and a file cut short still counts as one. A list with sizes and hashes
+        answers both.
+  hint: What could be written last, and only once?
+  beats:
+  - say: Here are the 60 files, with no word on whether they're all.
+    board: half@no-list
+  - say: So the order is fixed. First the files, in a folder of this try's own. Then a manifest, the list of files, each with its
+      size and a hash. A hash is a short fingerprint of a file's bytes.
+    note: 'manifest: files, sizes, hashes'
+  - say: Last, the runner checks the list and marks the step done, together with the list's name, in one transaction. Files with
+      no done mark don't exist for anyone else.
+    board: half
+  - say: The list is named by its own hash. The same files always have the same name. That will be handy.
+    board: map@commit
+  - say: What if the machine dies between the list and the mark? The step runs again, though its files were fine. That's the cost.
+      Folders with no mark are swept after a week.
+  term: manifest
+- step: retry
+  frame: At 3:20 the training machine goes quiet. No error comes, because nothing is left to send one. The run store still says
+    training, and would say so all night.
+  ask: The training machine went quiet. How does the runner find out, and what if that machine comes back?
+  answers:
+    right:
+    - The machine keeps saying it's alive, and when it stops for a while the runner starts a new try. Tries are numbered, and only the
+      newest counts.
+    - A claim that runs out unless it's renewed, plus an attempt number checked when the step is marked done.
+    wrong:
+    - says: Wait for the machine to report an error
+      breaks: A machine that has been taken back sends nothing at all.
+    - says: Start a second try, and take whichever finishes first
+      breaks: It doesn't say when to start the second try, and both machines are paid to the end. The result is safe, though, if
+        done can be set only once.
+    - says: Retry any failure until it works
+      breaks: A bug in Maya's code fails the same way every time, and pays for a machine every time.
+  hint: How do you tell a lost machine from a busy one, if neither says anything?
+  beats:
+  - say: Here's the quiet machine. It said it was here, and then nothing.
+    board: two-attempts@quiet
+  - say: Each try is an attempt with its own number, and it holds a lease. That's a claim on the step that runs out after a minute
+      unless the machine renews it, which it does every few seconds.
+    note: 'lease: a claim that runs out'
+  - say: When it runs out, the runner starts attempt two on a new machine, for training alone. Noticing, finding a machine and
+      loading take {{restart_min}}. So it's training by 3:25, on the features from 1:24.
+  - say: At 3:40 the old machine reconnects and reports. Its number is old, and the runner checks the number in the same
+      transaction that marks done. So it's refused, and told to stop.
+    board: two-attempts
+  - say: Lost machines are retried up to five times. An error from the team's own code stops the run and tells them.
+    board: map@retry
+  - say: The cost. A machine that was only slow gets replaced, and its work is thrown away.
+  term: lease
+- step: checkpoint
+  frame: Attempt two starts training from the beginning at 3:25, and the score lands at 6:15. Training takes {{train_h}}, and
+    starting over only works until about 3:00.
+  ask: Training was three quarters done when its machine went. What must have been saved for attempt 2 to carry on?
+  answers:
+    right:
+    - The weights, the optimizer's averages, the step number, the place in the data and the random state.
+    - Everything the training needs, saved every few minutes, so the next attempt loads the last one.
+    wrong:
+    - says: Save the weights
+      breaks: Without the optimizer's averages the next updates are the wrong size, and without the place in the data some messages
+        are seen twice and others never.
+    - says: Save after every update
+      breaks: A save takes longer than an update, so training would mostly wait on writing.
+    - says: Use steady machines that are never taken back
+      breaks: One training costs {{steady_train_usd}} there, about twice as much, and a crash still starts it over.
+  hint: If you paused the training and moved it to another machine, what would you have to carry over?
+  beats:
+  - say: Training again from the start still misses 6:00.
+    board: night@step-retry
+  - say: So save it as it goes. A checkpoint is everything a training needs to carry on, five things in all.
+    board: saved-state
+    note: 'checkpoint: all five, every few minutes'
+  - say: It's written like any output, files then the list. It counts once the runner records it for the newest attempt.
+  - say: How often? Saving often spends time writing. Saving rarely loses more each time. The best gap here is about
+      {{save_gap_min}}, and it costs {{save_share}} of the training.
+  - say: Now attempt two loads the last save at 3:25 and trains the last quarter. The score is in at 4:25, with over an hour and a
+      half to spare.
+    board: night
+  - say: One training costs {{cheap_train_usd}} on cheap machines this way, against {{steady_train_usd}} on steady ones.
+    board: map@checkpoint
+  term: checkpoint
+- step: snapshot
+  frame: Monday's model isn't better than v12, so v12 stays. At 10:00 on Tuesday Maya reruns Monday's run with a lower learning rate. But
+    since midnight the support team has corrected Saturday's labels.
+  ask: Maya reruns Monday's run at 10:00 on Tuesday. What data should it read, and how is that data still there?
+  answers:
+    right:
+    - Exactly the files Monday's run read. That run kept a list of them, and the files never change.
+    - Monday's own frozen list. A corrected Saturday is a new file, so the old one is still there.
+    wrong:
+    - says: Filter the live table by Monday's dates
+      breaks: Saturday was corrected this morning, so the same dates give different rows.
+    - says: Keep a full copy of the data for each run
+      breaks: It stores the same days again every night. It's right, though, so it works at a cost. Store each day once and list the
+        files instead.
+    - says: Use the newest data, it's better
+      breaks: Then two things changed, the data and her setting, and she can't tell which one moved the score.
+  hint: What would let two runs share the same Saturday, and a third have the corrected one?
+  beats:
+  - say: Both runs read the same live table, but Maya reads it after the fix.
+    board: two-lists@live
+  - say: So only one step reads the live tables, once a run. It waits for the day to be complete, copies its files into our store, and writes
+      a snapshot, a fixed list of the exact files, each with its hash.
+    note: 'snapshot: a fixed list of files'
+  - say: Maya's rerun has no list of its own. It names Monday's run as its parent and reads Monday's list.
+    board: two-lists
+  - say: Files never change. The corrected Saturday is a new file. The next midnight, Tuesday's own run writes a new list that
+      points at it, and drops the oldest day.
+  - say: Each day is stored once, {{new_gb_day}} a night, instead of all {{window_days}}. The cost is our own copy of the source. A file can go only when no kept
+      list names it.
+    board: map@snapshot
+  term: snapshot
+- step: reuse
+  frame: Maya's rerun reads the right data, but builds the same features again before it trains. Omar has it worse. He changes only
+    the scoring, which takes {{score_min}}, and waits {{rerun_all_h}}.
+  ask: Maya lowers the learning rate. How does the runner know the features can be kept and the training can't?
+  answers:
+    right:
+    - Hash everything a step reads, its inputs, code, settings and image. If a done step has the same hash, take its files.
+    - Compare what goes into each step with earlier runs. The features step has the same inputs, and training has a new setting.
+    wrong:
+    - says: Skip every step before the one she changed
+      breaks: It trusts her to say what changed. A rebuilt image or a fixed helper file changes earlier steps without her noticing.
+    - says: Compare the files' dates, as a build tool does
+      breaks: A new setting or image changes no input file's date, so stale work is kept.
+    - says: Skip a step whose name and settings match
+      breaks: Omar fixes a bug in the features code, no setting changes, and training gets the old, wrong features.
+  hint: List everything that could change what the training step writes.
+  beats:
+  - say: Before a step runs, the runner works out its cache key. That's one hash of everything that can change the output. The input lists'
+      names, the code, the settings and the software image.
+    board: key-parts
+    note: 'cache key: a hash of all it reads'
+  - say: Same key as a done step? Take its files. Anything different? Run it.
+  - say: Three reruns. Maya's learning rate keeps the features and takes {{retrain_h}}. Omar's scoring code takes {{score_min}}. A fix in the
+      features code runs everything after the snapshot.
+    board: three-reruns
+  - say: A changed output has a new name, and that name is in the next step's key. So a change travels exactly as far as it
+      matters.
+    board: map@reuse
+  - say: Two steps are never skipped. The one that reads the live tables, and publish, which does something in the world.
+  - say: The cost is some waste. A changed comment in a shared helper file reruns everything. Wasteful, never wrong.
+  term: cache-key
+- step: declared
+  frame: The key is only as good as the list. Omar's features step also downloads the list of help desks from a shared drive, and nobody
+    listed it. A desk is added, no key changes, and the old features are used again.
+  ask: A step reads a file it never listed. What goes wrong later, and how do we make it go wrong now?
+  answers:
+    right:
+    - Later, old work is reused wrongly. So let a step open only what it listed, and fail at once on anything else.
+    - Seal the step off, and give it a pass for its own list only. A forgotten input then fails on the first run.
+    wrong:
+    - says: Check the code for downloads before it runs
+      breaks: A library can open a file by a name it builds while running. Reading the code misses it.
+    - says: Give every step one shared login
+      breaks: Then any team's step can read any team's files, and the log can't say who did.
+    - says: Give each team its own store and pool
+      breaks: The forgotten input is still missed. It does keep teams apart, but a dozen small pools sit idle by turns.
+  hint: What if the shared drive simply couldn't be reached from inside the step?
+  beats:
+  - say: Here's what Omar's step can reach today. Every door is open, even the Fraud team's messages.
+    board: doors@open
+  - say: So each attempt runs in a sealed container, with a way out only to the store and the runner. It gets a scoped credential, a pass
+      that opens only what its step listed and its own folder.
+    board: doors
+    note: 'scoped credential: opens only its list'
+  - say: Now Omar's step fails on its first run, with desks file, not listed. He makes the desk list one more table the snapshot
+      copies. A new desk then gives a new key.
+  - say: The same pass keeps teams apart. A step can list only its own team's files, keys match only within a team, and the machine is wiped
+      in between.
+    board: map@declared
+  - say: To show it holds, a test step tries another team's files every night and must be refused. And the store's log says which
+      attempt opened what.
+  term: scoped-credential
+- step: same-test
+  frame: Maya's rerun finishes with 91.5% right on Monday's messages. v12's record says 91.2%, scored weeks ago on another day.
+    Monday may simply have been easier.
+  ask: v12's score is weeks old and Maya's is from Monday. How do you compare them fairly?
+  answers:
+    right:
+    - Score both on the same messages, ones neither model has trained on.
+    - Keep some customers out of training for good, and test both models on their messages.
+    wrong:
+    - says: Compare the two recorded scores
+      breaks: They come from different messages, and one day can be harder than another.
+    - says: Pick test messages at random from the training days
+      breaks: One customer writes several times about one problem, so a model would be tested on something close to what it learned.
+    - says: Test both on Monday's messages
+      breaks: One day is a narrow test, and it has only Monday's kind of questions. We want weeks of messages, from people neither
+        model has seen.
+  hint: Remember the customers we kept out of training from the start.
+  beats:
+  - say: Here each model has a test of its own. The scores can't be compared.
+    board: two-tests@own
+  - say: So use the customers we never train on, one in a hundred, picked by a hash of their id. A new step takes {{test_size}} of theirs.
+      That's the held-out set.
+    note: 'held-out set: no model trained on it'
+  - say: It stays raw, the messages as written and the desk that solved each. No features code touches it, so changing the features doesn't
+      change the test.
+  - say: Each model is kept with its own features code, and scoring uses that. The published version carries the code too, so the server
+      builds the same features.
+    board: two-tests
+  - say: On one test, v12 gets 91.41% and Maya's model 91.50%. Most of the gap was the day.
+  - say: We keep every answer, not only the total. And scoring v12 has a key like any step, so the next rerun finds its answers
+      already there.
+    board: map@same-test
+  term: held-out-set
+- step: luck
+  frame: What's left between Maya's model and v12 is 180 messages, out of {{test_size}}. It's more. The question is whether it means
+    anything.
+  ask: Maya's model gets 180 more right out of 200,000. Would you publish it?
+  answers:
+    right:
+    - Not yet. Two equally good models could differ by that much. Ask for a lead bigger than luck usually gives.
+    - Look at the messages where only one is right, and ask for about twice the usual swing.
+    wrong:
+    - says: 'Yes, higher is higher'
+      breaks: Two equally good models often differ by this much, so we'd be swapping models on a coin toss.
+    - says: Ask for one percent better, always
+      breaks: The number has nothing to do with the test. One percent is about eight times the bar here, and would refuse a real gain.
+    - says: Try it on live customers and see
+      breaks: Not as the first check. It would put a model that may be worse in front of customers every night.
+  hint: On most messages both models give the same result. Which ones decide?
+  beats:
+  - say: Most messages tie. Only {{splits}} split them. Maya's model wins 8,090 of those and loses 7,910.
+    board: splits
+  - say: If they were equally good, each split is a coin toss. The lead usually swings by the square root of the count, here {{swing}}.
+      That's the standard error.
+    note: 'standard error: the usual swing of luck'
+  - say: So the bar is twice that, {{luck_bar}}. Maya's 180 is under it, and v12 stays.
+    board: bar@first
+  - say: In the afternoon she adds the customer's earlier messages as a feature. A lead of 640. That passes.
+    board: bar
+  - say: A step called compare does this, and the verdict and its counts are kept with the run. Two fixed models that are equally good still pass
+      about once in 40 tries.
+    board: map@luck
+  - say: The cost. A model that's truly a little better gets refused, until the test is bigger.
+  term: standard-error
+- step: swap
+  frame: Maya's second model beats v12 by 640. Omar's model has a feature of its own, and beats v12 by 410. He publishes a minute after her.
+  ask: Two runs beat v12 within a minute of each other. Which model should be live, and what makes sure of it?
+  answers:
+    right:
+    - Maya's. Each publish names the model it beat, and goes through only if that one is still live.
+    - A write that checks v12 is still current in the same step. Omar's is refused and compares again.
+    wrong:
+    - says: The last one to publish wins
+      breaks: Omar's goes live, and his is the worse of the two.
+    - says: Check that v12 is still current, then write
+      breaks: Both runs can check before either writes. The check and the write have to be one step.
+    - says: Let one run at a time into the comparison
+      breaks: A run that dies holding its turn blocks the others until its time runs out. It does give the right answer, so it works at a
+        cost.
+  hint: What could Omar's request say, so the registry knows it is out of date?
+  beats:
+  - say: Here's the last write winning, and the worse model going live.
+    board: two-winners@last-write
+  - say: So each request says, make mine current if v12 still is. The registry checks and writes in one step. That's a compare-and-swap.
+    note: 'compare-and-swap: only if v12 is still live'
+  - say: Maya's goes through, as v13. Omar's is refused, and his run compares again, against v13. It gets 230 fewer right, so it isn't
+      published.
+    board: two-winners
+  - say: Each request carries its run's id, and the registry keeps the answer. So a publish step that dies and tries again gets the
+      same answer.
+  - say: Old versions are kept. If v13 turns out bad, make v12 current if v13 still is.
+    board: map@swap
+  term: compare-and-swap
+- step: record
+  frame: v13 is live, and all winter nobody thinks about it. In March it starts sending refund questions to the wrong desk. Omar has a model
+    file and a score, and nothing that says what made it.
+  ask: v13 misbehaves in March. What must have been written down last autumn for Omar to say what made it?
+  answers:
+    right:
+    - The data list, the code, the settings, the image, the seeds, the attempts, the scores and the verdict, for every run.
+    - A record of each run, where each output names what made it, so he can walk back to the raw files.
+    wrong:
+    - says: Let each team keep notes about its runs
+      breaks: People write down what they think they changed. A rebuilt image or a corrected day would be missing.
+    - says: Keep each model and its score
+      breaks: That says what was made, and not from what. Nothing can be compared, or made again.
+  hint: Most of it was already written down, to work out the keys.
+  beats:
+  - say: Keep one record for each run, and never edit it. The snapshot's name, and each step's code, settings and image are there already.
+      Add the seeds, the machine type, every attempt, the scores and the verdict.
+  - say: Each output names what made it. So Omar walks back from v13 to its training, its features, its snapshot and the raw files. That's
+      its lineage.
+    board: record
+    note: 'lineage: from a model back to its files'
+  - say: The same records compare runs. Here are Maya's two, side by side, with the lines that differ. The gain didn't come from new data.
+    board: side-by-side
+  - say: Snapshots, images, models and records stay {{keep_days}}. Features and saves can be made again, so they go {{cache_days}} after their
+      last use.
+    board: map@record
+  term: lineage
+- step: repeat
+  frame: The record says what made v13. Every run must also be repeatable for {{keep_days}}. Omar repeats v13's run from the same inputs, and
+    the new model gets 110 fewer test messages right.
+  ask: Same data, same code, same settings, and a slightly different model. Is that a failed repeat?
+  answers:
+    right:
+    - Not by itself. Training adds in no fixed order, so weights differ a little. The files must match, and the score must be close.
+    - No, if the gap is no bigger than repeats of one run usually show.
+    wrong:
+    - says: 'Yes, the same inputs must give the same bytes'
+      breaks: Accelerators add in no fixed order, so even an hour later the weights would differ.
+    - says: Fix the random seed, and it will match
+      breaks: The seed fixes the shuffle and the starting weights, not the order the sums are added in.
+    - says: Force one order of adding, everywhere
+      breaks: Training gets slower, and it's still tied to one machine type and one set of libraries. It works at a cost.
+  hint: If the team trained the very same run twenty times, would all the scores be equal?
+  beats:
+  - say: A repeat reads the old snapshot, never the live tables. It runs every step after that again, and publishes nothing.
+  - say: The features and the held-out set must match hash for hash. The model can't, so its score has to be close. That's
+      reproducibility, the same result again within a stated limit.
+    note: 'reproducibility: the same, within a limit'
+  - say: The team trained one run twenty times. Two scores in three landed within {{repeat_spread}} of the average. So two trainings differ by
+      at most {{repeat_gap}}, about 19 times in 20.
+  - say: Omar's files match, and 110 is inside the gap. So it's repeated. Now he can change one thing and trust what he sees.
+    board: repeat-check
+  - say: The cost is twenty trainings whenever the recipe changes a lot. And one repeat inside the gap can't rule out a small mistake.
+    board: map@repeat
+  term: reproducibility
+recap:
+- say: Here's the whole system. We followed one run from midnight, and fixed whatever stopped it.
+  board: map
+- say: At night. Steps hand files to each other through a store, a done mark comes last, leases find lost machines, and the training is saved as it goes.
+  board: flow-night
+- say: By day. A rerun reads a frozen list, skips what has the same key, and can open only what it listed.
+- say: Going live. Both models take the same test, the lead must be more than luck, and publish names the model it beat.
+  board: flow-change
+- say: Afterwards. A record leads from a model back to its files, and a repeat matches files exactly and scores closely.
+- say: If you remember one thing, make it this. Write down what each step read and what it made, and retry, reuse, compare and repeat all follow.
