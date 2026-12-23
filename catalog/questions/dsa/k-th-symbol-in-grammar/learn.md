@@ -23,7 +23,7 @@ Each symbol is a copy or a flip of one symbol in the row above, and its position
 
 - **Answering from odd or even alone.** Ask: "Position 3 is a copy. A copy of what?" Let them run `parity-trap`.
 - **Flipping the wrong half.** Ask which symbol of a pair is the copy. Let them run `odd-flip-trap`.
-- **Rounding the wrong way.** Ask which position is above position 1. It must be 1, not 0.
+- **Rounding the wrong way.** Ask which position is above position 1. It must be 1, not 0. Let them run `example-2`.
 
 ## Prerequisites
 
