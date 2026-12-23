@@ -22,7 +22,7 @@ Adding characters never fixes a piece that has too many different ones. So once 
 
 - **Zero counts left in the map.** Ask: "After the last copy of a letter leaves, is that letter still in the window?" Let them run `stale-counts`.
 - **Starting over at the character that breaks the window.** Ask: "Could the best run begin inside the old window?" Let them run `restart-trap`.
-- **Case and spaces.** Ask: "Are capital A and small a the same character here? Is a space a character?" Let them run `case-matters` and `spaces`.
+- **Case and spaces.** Ask: "Are capital A and small a the same character here? Is a space a character?" Let them run `example-3` and `spaces`.
 
 ## Prerequisites
 
