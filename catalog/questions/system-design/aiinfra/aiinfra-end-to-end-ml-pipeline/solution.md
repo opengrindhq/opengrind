@@ -1,6 +1,8 @@
 ## The question {#question}
 
-Small data science teams want one automated path from raw data to a model that serves predictions. Today they run each step by hand. Build a system where a run pulls data, prepares features, trains, evaluates and publishes a model. A failed step must be retried without redoing the ones before it. A model goes live only when it beats the current one. And every run can be repeated later.
+Small data science teams want one automated path from raw data to a model that serves predictions. Today they run each step by hand.
+
+Build a system where a run pulls data, prepares features, trains, evaluates and publishes a model. A failed step must be retried without redoing the ones before it. A model goes live only when it beats the current one. And every run can be repeated later.
 
 {{figure: question}}
 
@@ -24,7 +26,9 @@ Ask before you design. These answers shape everything after.
 
 Two words first. An **accelerator** is a chip built for a model's sums, such as a GPU. The **model registry** is the list of a model's versions, which names the one that is live.
 
-So a team defines a run as steps, and starts it each night or by hand. A failed step is retried alone. A rerun skips the work that nothing has changed, and only that. A model is published only when it beats the current one. Every run is tracked, and one team's data stays out of another team's steps.
+So a team defines a run as steps, and starts it each night or by hand. A failed step is retried alone. A rerun skips a step only when nothing it reads has changed.
+
+A model is published only when it beats the current one. Every run is tracked, and one team's data stays out of another team's steps.
 
 How well? The night's model is ready by 6:00, even when a machine is lost. A rerun that changes only the scoring answers within the hour.
 
@@ -44,7 +48,9 @@ Three numbers shape this design.
 
 ## Step 1: Cut the night's script into steps {#graph}
 
-Today one script does everything. On Monday night its machine is taken back at 3:20, deep in training, and everything it had made is gone. A whole run takes {{full_run_h}}. Started again from the top, this one has a score at 7:38, and the deadline was 6:00. It isn't bad luck, either: on an average night {{runs_hit}} lose a machine.
+Today one script does everything. On Monday night its machine is taken back at 3:20, deep in training, and everything it had made is gone.
+
+A whole run takes {{full_run_h}}. Started again from the top, this one has a score at 7:38, and the deadline was 6:00. It isn't bad luck, either: on an average night {{runs_hit}} lose a machine.
 
 {{figure: night@script}}
 
@@ -67,8 +73,6 @@ The names join the steps. Train reads "features", so it comes after the step tha
 {{figure: step-list}}
 
 The result is a **directed acyclic graph**, or DAG: steps joined by what they read and write, with no loops. A **step runner** starts a step once everything it reads is ready. It writes each step's state to a small database, the **run store**. If the runner restarts, it reads the run store and carries on.
-
-Why not start each step at a fixed hour? When features run late, training would start on last night's files, and nothing would notice.
 
 Two rules for now. Each run scores its model on the last day it pulled, kept out of training, and compares that with the score on v12's record. And one customer in a hundred is never trained on. Step 8 says what they are for.
 
@@ -116,11 +120,9 @@ The old machine may only have been cut off from the network. At 3:40 it reconnec
 
 {{figure: two-attempts}}
 
-Could we start a second try and take whichever finishes first? The result would be safe, since done is set once. But it doesn't say when to start the second try, and we'd pay for both to the end.
-
 Not every failure deserves a retry. A lost machine is retried, up to five times. An error from the team's own code stops the run and tells them, because the same code on the same input fails again.
 
-The cost is that a machine that was only slow gets replaced, and its work is thrown away. A shorter lease notices sooner and does this more often.
+The cost: a machine that was only slow gets replaced, and its work is thrown away. A shorter lease notices sooner and does this more often.
 
 Attempt 2 starts training from the beginning at 3:25, and its score arrives at 6:15. That beats 7:38, and it is still too late.
 
@@ -140,7 +142,9 @@ The optimizer is the part that turns errors into updates. It keeps running avera
 
 A save is written like any other output: the files, then the list. It counts once the runner records it for the newest attempt. The next attempt loads the last one recorded.
 
-How often should we save? Saving often spends time writing, and saving rarely loses more each time a machine goes. The best gap balances the two. It is the square root of twice the time to write one save, times the time between losses. Here that is about {{save_gap_min}}, and writing takes {{save_share}} of the training.
+How often should we save? Saving often spends time writing, and saving rarely loses more each time a machine goes. The best gap balances the two.
+
+That gap is the square root of twice the time to write one save, times the time between losses. Here that is about {{save_gap_min}}, and writing takes {{save_share}} of the training.
 
 {{figure: night}}
 
@@ -286,9 +290,11 @@ So a step called compare sets the rule. The new model is published only when it 
 
 {{figure: bar}}
 
-Maya's first model wins 8,090 of the splits and loses 7,910. Its lead is under the bar, so v12 stays. In the afternoon she puts the learning rate back, and adds the customer's earlier messages as a feature. That model wins 8,320 and loses 7,680, a lead of 640. It passes.
+Maya's first model wins 8,090 of the splits and loses 7,910. Its lead is under the bar, so v12 stays.
 
-Why not ask for one percent better, always? That number has nothing to do with this test. It is about eight times the bar here, and would refuse her 640 too.
+In the afternoon she puts the learning rate back, and adds the customer's earlier messages as a feature. That model wins 8,320 and loses 7,680, a lead of 640. It passes.
+
+Why not ask for one percent better, always? That number has nothing to do with this test. It is about eight times the bar here, and would refuse her 640.
 
 Is twice enough? For two fixed models that are equally good, the new one passes about once in 40 tries. When it does, little is lost, since it is then about as good. Many tries on one test add up, though, and "Twenty tries, one lucky winner" in Go deeper deals with them.
 
@@ -310,7 +316,9 @@ Checking first and writing after wouldn't do. Both runs could check before eithe
 
 {{figure: two-winners}}
 
-Maya's request finds v12 there, and succeeds: her model becomes v13. Omar's finds v13, and is refused. His run then compares again, against v13. Both used Monday's snapshot, so v13's answers on this test are already stored, and the comparison takes seconds. His model gets 230 fewer right. It isn't published, and his run says why.
+Maya's request finds v12 there, and succeeds: her model becomes v13. Omar's finds v13, and is refused.
+
+His run then compares again, against v13. Both used Monday's snapshot, so v13's answers on this test are already stored, and the comparison takes seconds. His model gets 230 fewer right. It isn't published, and his run says why.
 
 The publish step can lose its machine too, just after asking. So each request carries its run's id, and the registry keeps its answer under that id. The next attempt asks again and gets the same answer. It accepts a request only for a run whose verdict passed, or one a person has signed for.
 
@@ -352,9 +360,13 @@ Every run must be repeatable for {{keep_days}}. Omar repeats v13's run from the 
 
 First, what a repeat does. It reads the old snapshot, never the live tables. It runs every step after that again, skipping nothing, and it publishes nothing.
 
-Then say how close it must come. The features must match hash for hash, and so must the held-out set. Training can't. Accelerators add numbers in no fixed order, so the same inputs give slightly different weights each time. Fixing the random seed doesn't change that. The seed fixes the shuffle and the starting weights, not the order of the sums.
+Then say how close it must come. The features must match hash for hash, and so must the held-out set. Training can't. Accelerators add numbers in no fixed order, so the same inputs give slightly different weights each time.
 
-So **reproducibility** needs a stated limit: the same result again from the same inputs, within that limit. We measure ours. The team trained one run 20 times over. About two scores in three landed within {{repeat_spread}} of the average. From that, two trainings of the same run differ by at most {{repeat_gap}}, about 19 times in 20.
+Fixing the random seed doesn't change that. The seed fixes the shuffle and the starting weights, not the order of the sums.
+
+So **reproducibility** needs a stated limit: the same result again from the same inputs, within that limit.
+
+We measure ours. The team trained one run 20 times over. About two scores in three landed within {{repeat_spread}} of the average. From that, two trainings of the same run differ by at most {{repeat_gap}}, about 19 times in 20.
 
 {{figure: repeat-check}}
 
@@ -400,9 +412,9 @@ Draw the five boxes quickly. Everyone does. The time belongs to what "done", "un
 | 11 | Steps 8 to 10: one test, the bar, publishing |
 | 5 | Steps 11 and 12: the record, and how close a repeat must come |
 
-Work through one lost machine early, with times on it. It shows why each piece is there.
+Work through one lost machine early, with times on it.
 
-Expect pushes on empty data, on a winner that is worse for some customers, on teams that rerun until something passes, on a midnight with no cheap machines, and on cost. Go deeper answers each.
+Expect pushes on empty data, on a winner that is worse for some customers, and on teams that rerun until something passes. Cost comes up too, and a midnight with no cheap machines. Go deeper answers each.
 
 What each level should show:
 
@@ -441,11 +453,11 @@ Put a small check step right after the snapshot. It compares the new day with th
 
 Sometimes the day is never marked complete. The runner waits, and tells the team once there's no time left for a full run before 6:00.
 
-Either way the current model stays, a day older. Customers still get answers from it. The check can also stop a day that is odd but true, such as a sale. A person can look and let the run go on, and the record says who did.
+Either way the current model stays, a day older. Customers still get answers from it. The check can also stop a day that is odd but true, such as a sale. A person can let the run go on, and the record says who did.
 
 ### A winner that is worse for new customers {#groups}
 
-Maya's second model leads by 640 overall. Among new customers, it gets 80 fewer right. They have no earlier messages, so her new feature is empty for them.
+Maya's second model leads by 640 overall. Among new customers, it gets 80 fewer right. They have no earlier messages to learn from.
 
 {{figure: groups}}
 
@@ -463,7 +475,9 @@ A team tries twenty changes in a week, all on the same test, and publishes the o
 
 {{figure: tries}}
 
-Suppose none of the changes does anything. Each one still trains a new model, and step 12 showed that training alone moves the score. That adds to the swing of the test. So a change that does nothing passes about once in {{retrain_pass}}, not once in 40. Over twenty tries, if each were a separate draw, the chance that at least one passes is about {{tries_pct}}.
+Suppose none of the changes does anything. Each one still trains a new model, and step 12 showed that training alone moves the score. That adds to the swing of the test.
+
+So a change that does nothing passes about once in {{retrain_pass}}, not once in 40. Over twenty tries, if each were a separate draw, the chance that at least one passes is about {{tries_pct}}.
 
 So the team chooses on a second test of its own, made from other customers who are also kept out of training. Only a run marked to publish touches the real test, and that happens a few times a week. The record counts the tries, so everyone can see how hard a winner was looked for.
 
@@ -495,7 +509,7 @@ Nightly runs go before reruns, and each team has a share of the pool, so one tea
 
 A fresh training has to start {{last_start_h}} before the deadline. So one that is still waiting at 3:00 stops waiting and moves to a steady machine.
 
-On the worst night every training moves, and the night costs {{night_steady_usd}} instead of {{night_cheap_usd}}. 
+On the worst night every training moves, and together they cost {{night_steady_usd}} instead of {{night_cheap_usd}}. 
 
 ### A customer asks to be deleted {#delete-customer}
 
@@ -505,7 +519,7 @@ Write each affected day again without that customer. Point the kept snapshots at
 
 The live model learned from those messages too. The next nightly model is trained without them. If none beats the current one within the time promised to customers, a person publishes the best clean one anyway, and the record says why.
 
-Repeats of old runs will now differ in their features. That's expected, and the note explains it.
+Repeats of old runs will now differ in their features, and the note explains why.
 
 ### What a month costs {#month-cost}
 
@@ -517,4 +531,4 @@ Cheap machines with saves cut the bill to about half. Reuse takes more than a th
 
 Storing each day once matters as well. A year of snapshots costs {{store_once_usd}} a month. A full copy for every nightly run would cost {{store_copies_usd}}, more than the training.
 
-Watch three things: the share of steps skipped, the minutes lost for each training, and how many verdicts land close to the bar. The first two say whether the machinery works, and the last whether the test is big enough.
+Watch three things: the share of steps skipped, the minutes lost for each training, and how many verdicts land close to the bar.
