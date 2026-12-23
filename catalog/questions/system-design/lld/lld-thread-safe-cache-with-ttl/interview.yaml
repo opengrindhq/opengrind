@@ -1,0 +1,287 @@
+# The interviewer's notes for Thread-Safe Cache with TTL, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a cache that many threads share inside one server. A sports app shows live scores. Each score comes from a slow
+  score service, and one fetch takes 2 seconds, so we keep a score in memory for 10 seconds. After that nobody may be given it. And
+  when a score is missing, two threads must not both fetch it. Which classes would you start with?
+clarifications:
+- ask: Do I call a clock to get the time?
+  answer: No. Each call hands you the time as a whole number of seconds, and calls come in time order.
+- ask: Can I start real threads?
+  answer: No. A thread is a name on the call, and one call runs at a time. Say where your locks go, and we'll talk about two calls at
+    once.
+- ask: What does a waiting thread do in your version?
+  answer: Nothing. The call returns at once and says that it should wait, and you keep its name.
+- ask: Does the cache fetch the missing value itself?
+  answer: That's yours to decide. Tell me why.
+- ask: Are keys and values always strings?
+  answer: Yes, both.
+- ask: Does the cache survive a restart?
+  answer: No. It starts empty and fills again.
+- ask: Is it shared between several servers?
+  answer: No, it lives inside one process.
+- ask: How long does a fetch take, and can it fail?
+  answer: About 2 seconds, and yes, sometimes the score service is down.
+  shows: scores
+- ask: How big does it get?
+  answer: Thousands of entries and a few dozen threads. A loop over all the entries is fine.
+entities:
+- class: CacheStore
+  responsibility: Holds the entries behind one lock. Checks the end time on every read, drops dead entries, and keeps within the limit.
+- class: Entry
+  responsibility: One value with the time it ends and its last use. Says whether it's still live.
+- class: LoadCoordinator
+  responsibility: Says who loads a missing key and who waits, and ends a load by finishing or failing it.
+- class: Flight
+  responsibility: One load in progress, with the loader's name and the waiting names in order.
+- class: EvictionPolicy
+  responsibility: What every rule for a full cache has in common, one method that names an entry.
+- class: LeastRecentlyUsed
+  responsibility: Names the entry whose last use is the oldest.
+- class: TtlCache
+  responsibility: The thin class callers use. Passes each call to the store or the coordinator.
+  optional: true
+path:
+- phase: 'Scope: when exactly a value is gone, who loads'
+  minutes: 5
+  steps: []
+- phase: The map, the end time, and two calls at once
+  minutes: 10
+  steps: [one-map, end-time, one-lock]
+- phase: A time of its own, and entries nobody asks for
+  minutes: 5
+  steps: [own-time, found-dead]
+- phase: 'A missing score: who fetches, who waits, how it ends'
+  minutes: 13
+  steps: [fetch-outside, one-load, hand-over, load-fails]
+- phase: A maximum size, and a second rule for who leaves
+  minutes: 8
+  steps: [full, rule-apart]
+- phase: If time allows, one more change
+  minutes: 4
+  steps: []
+probes:
+- step: one-map
+  first: The prompt has a cache, keys, values, a clock, threads and loaders. Which gets a class first, and why?
+  push:
+  - What would a Clock object do here?
+  good: The store that holds the values, a map from key to value. Keys and values are strings, and the time and the thread's name come in on the
+    calls, so they need no class. A thin front may pass calls on.
+- step: end-time
+  first: The derby is stored at second 0 for 10 seconds. What does a read get at 9, at 10 and at 11, and which line of yours decides it?
+  push:
+  - It's stored again at 8. When does it end now?
+  - How many places in your code compare the time?
+  good: 1-0 at 9, and nothing at 10 or 11. The entry keeps the second it ends, and one method asks whether now is before it. Stored again at 8, it ends at 18.
+    Every method asks the entry, so the comparison is written once.
+- step: one-lock
+  first: Mia's read finds a dead score and is about to remove it. At that moment Ravi's thread stores a fresh one. What does your code do?
+  push:
+  - Which of your methods need the lock? Does size?
+  - A candidate last week used a map that's safe for many threads, and nothing else. Is that enough?
+  good: Without care, the remove throws away Ravi's fresh score. Find, check and remove must be one step, so one lock is held for the whole call. Every
+    method takes it, size and keys too, since a walk can fail while the map changes. A safe map makes single calls safe, not three in a row.
+- step: own-time
+  stage: expiry
+  first: A finished match should be kept for 60 seconds, not 10. What changes in your classes?
+  push:
+  - Somebody passes a time of 0 for a match that's already stored. What happens to it?
+  good: One more way to store, which takes the time, and the usual put calls it. Checking doesn't change, because each entry has its own end. A time below 1
+    changes nothing, so the old score and its end stay.
+- step: found-dead
+  stage: expiry
+  first: The derby's time is up, and nobody asks for it again. When does it leave your map?
+  push:
+  - At that moment, how many scores would you say the cache has?
+  - Would you add a background thread? What would it fix?
+  good: When a read or a remove finds it, or when somebody calls a clean-up. Until then it costs memory, never a wrong answer, because every read checks. Two
+    counts, the live ones and the held ones. A background thread would only free memory, and would call the same clean-up.
+- step: fetch-outside
+  stage: loading
+  first: The derby is missing, and Mia's thread needs it. Walk me through what her thread does, and what it's holding while it does it.
+  push:
+  - Omar asks for the cup one second into that. When does he get it?
+  good: It asks, is told there's nothing, lets go of the lock, fetches for 2 seconds holding nothing, then comes back to store the score. Omar gets the cup at
+    once. With the fetch inside the lock he'd wait a second for a score that's already there.
+- step: one-load
+  stage: loading
+  first: Mia finds the derby missing at 10, Noor and Ravi at 11. Mia's fetch comes back at 12. What is each of them told?
+  push:
+  - Show me the moment two threads could both be told to fetch.
+  - Noor asks again while she's waiting. What changes?
+  good: Mia is told to load, and Noor and Ravi to wait, in that order. A record for the key holds the loader and the line. Looking for a score, looking
+    for a record and writing one are one step under a lock. Asking twice keeps Noor's place. A future per key in a concurrent map is as good in real
+    code.
+- step: hand-over
+  stage: loading
+  first: Mia is back with 2-0. What happens in your classes before Noor can read it?
+  push:
+  - Noor, who was told to wait, hands in a score herself. What do you do?
+  - You take two locks there. What could go wrong with that?
+  good: In one step the score is stored through the ordinary put, the record goes, and the waiting names are returned in order. Only the loader may finish.
+    A stranger or an empty value changes nothing. The two locks are always taken in the same order, and the store never calls back.
+- step: load-fails
+  stage: loading
+  first: The score service is down, and Mia comes back with nothing. Noor and Ravi are waiting. What now?
+  push:
+  - Who loads next, and why that one?
+  - Mia's thread crashes and never comes back at all. What do the others see?
+  good: The load ends, nothing is stored, and the waiting names are returned to ask again. The first to ask loads. If Mia never calls back, the record stays for
+    good, so callers must always finish or fail, and a time limit on the load covers a crash.
+- step: full
+  stage: capacity
+  twist: capacity
+  first: The cache is using too much memory. Put a maximum on how many entries it holds. What changes?
+  push:
+  - Two reads happen in the same second. Which of them was earlier, for your rule?
+  - What does one put cost now, with a million entries?
+  good: Dead entries go first, then the one used longest ago. A counter on each use orders them, since the time on the call can tie. The trim runs inside the store, on
+    every put and when the limit is set. It walks the entries. A map in order of use avoids one walk, not the one for dead entries.
+- step: rule-apart
+  stage: capacity
+  first: Now the team wants to drop the score that ends soonest instead. Where does that go?
+  push:
+  - And a rule that drops the score read the fewest times?
+  - Does your rule remove the entry, or only name it?
+  good: A class with one method that names an entry, beside the first rule. The store still removes, under its lock, and still drops dead ones first. A rule sees
+    only what an entry holds, so counting reads changes the entry and the store too.
+- step: real-threads
+  stage: loading
+  first: In real code a waiting thread has to sleep. How would you write that part?
+  push:
+  - Noor wakes, and the score is already gone again. What does she return?
+  good: A condition on the coordinator's lock. The thread waits in a loop while the load is on, which lets go of the lock. The loader ends the load in a finally and
+    wakes everyone. The score is handed over in the record, so Noor has it even if the limit
+    has pushed it out. If its time has ended too, she must not return it, and asks again.
+- step: remove-mid-load
+  stage: loading
+  first: A goal is ruled out while Mia is fetching, so somebody removes the derby. Then Mia finishes. What does the cache show?
+  push:
+  - How would you stop that, and which classes change?
+  good: The old score comes back, and stays for 10 seconds. The remove goes through the coordinator, which marks the record. The finish then stores nothing but still
+    returns the waiting names, who ask again.
+- step: give-up
+  twist: waiter-timeout
+  first: A waiting thread should give up after some time instead of waiting for ever. What changes?
+  push:
+  - And if it's the loader that has died?
+  good: Each waiting name carries the time it began, and the coordinator drops the old ones without changing the order of the rest. The store, the entry and the rule for a
+    full cache don't change. The load itself needs a start time too, so another thread can take it over.
+- step: remember-failure
+  twist: negative-caching
+  first: When a load fails, remember the failure for a short time, so that threads do not all try again at once. How?
+  push:
+  - How does a reader tell a failure from a score?
+  good: A failure is an entry with a short time to live, so the same expiry covers it. The entry says that it's a failure, and the answer to a load request can say failed.
+    The time is short, because the service may be back.
+- step: kept-alive
+  twist: sliding-expiry
+  first: A read should keep an entry alive, so it expires only after a time with no reads. What changes?
+  push:
+  - Would you want that for live scores?
+  good: The entry remembers its time to live, and a read that finds it live moves the end. Every check already asks the entry, so nothing else learns of it. Wrong for
+    scores, since a popular one would never refresh. A second end that never moves fixes that.
+- step: many-locks
+  twist: striping
+  first: One lock around the whole cache is now the bottleneck. How do you split it?
+  push:
+  - What does size return now, and which locks does it hold?
+  - What happens to the maximum size?
+  good: Several stores, each with its own lock and its own coordinator, chosen by the key's hash. size, keys and purge visit them all, with every lock in one fixed order if
+    the answer must be for one moment. The limit and the order of use become per part.
+wrong_roads:
+- says: A timer or a thread for each entry, to remove it on time
+  exposes: A timer can be late, so reads must check the time anyway, and there are thousands of timers.
+  case: The derby ends at 10. Its timer runs a moment late, and Mia reads at 10.
+  ask: Your timer hasn't fired yet. What does Mia get?
+- says: get only reads, so it takes no lock
+  exposes: It removes a dead entry, and can remove a fresh one that was stored in between.
+  case: Mia's read finds a dead 1-0, Ravi stores 2-0, and then her read removes the derby.
+  ask: What does the next reader get?
+  shows: overlap
+- says: Fetch inside get, under the cache's lock, so nobody else can fetch the same key
+  exposes: Every reader of every other key waits for that fetch.
+  case: Mia fetches the derby from 10 to 12. Omar asks for the cup at 11, and it's in the cache.
+  ask: When does Omar get the cup?
+  shows: waiting
+- says: Check for a load in progress, then start one
+  exposes: Unless both are under one lock, two threads can both find none.
+  case: Mia looks and finds no load. Before she writes hers down, Noor looks too.
+  ask: What is Noor told?
+  shows: two-loaders@looks
+- says: When a load fails, leave the record and let somebody clean up
+  exposes: Every later thread is told to wait for a load that nobody is doing.
+  case: The service is down, and Mia's thread leaves without telling the cache. Then Omar asks for the derby.
+  ask: What is Omar told, and for how long?
+- says: Use the time on the call as the time of last use
+  exposes: Uses in the same second tie, and the order of the map decides which entry goes.
+  case: The derby is read and then the semi, both in second 28, and a new score is stored.
+  ask: Which of the two was used longer ago, by what you've kept?
+  shows: same-second@times
+levels:
+  mid: Finds the store and the entry with its end time, gets the last second right, and puts one lock around each call. With a hint, moves the fetch
+    outside the lock and sees that several threads may then fetch at once.
+  senior: Also keeps one load for each key in a part of its own, finishes it in one step, and handles a load that fails. Says why looking and writing must be
+    one step, keeps the rule for a full cache apart from the store, and names what each change touches.
+  staff: Gets there early and spends the time on what's left open. Finds the remove during a load and the loader that dies, says what the order of the two locks
+    protects, writes the version with threads that sleep, and says what splitting the lock costs.
+rubric:
+- dimension: modelling
+  strong: The store holds entries, each with its own end. Loads in progress live in a class of their own. The time and the threads stay arguments.
+  weak: One class with maps for values, times, loaders and waiting names, or a class for every noun.
+  level:
+    mid: Reaches the store and the entry.
+    senior: Keeps loads apart from entries, and says why.
+    staff: Says what each class's lock protects, without being asked.
+- dimension: extensibility
+  strong: A new rule for a full cache is one new class and the line that makes it. Says which changes reach further, such as counting reads.
+  weak: A branch in the store for each rule, or a promise that nothing else ever changes.
+  level:
+    mid: Adds a second rule once shown where the choice is made.
+    senior: Names the classes a change touches and the ones it doesn't.
+    staff: Finds the change that breaks the split, and says what it would take.
+- dimension: correctness
+  strong: Gone at exactly the end second. Check and change are one step. One load for each key, ended by the loader only, on success and on failure.
+  weak: Fetches under the lock, loses a fresh score in a race, or leaves a failed load in place.
+  level:
+    mid: Gets the last second right and locks each call whole.
+    senior: Closes the gap between looking for a load and starting one, and ends a failed load.
+    staff: Finds the old score that comes back after a remove.
+- dimension: codeQuality
+  strong: The time is compared in one place, there's one way into the map, and locks are taken and let go in the same method.
+  weak: The end time worked out in several methods, or a helper that takes a lock its caller already holds.
+  level:
+    mid: Readable methods with sensible names.
+    senior: put calls the longer form, and helpers say that the lock is held.
+    staff: States the order of the locks as a rule others can follow.
+- dimension: testing
+  strong: Writes an overlap as a list of calls with thread names, and tests the last good second, a stranger who finishes, and a failure.
+  weak: Says it needs real threads to test, or tests only a put and a get.
+  level:
+    mid: Tests a read just before and at the end.
+    senior: Tests who waits, in what order, and who loads after a failure.
+    staff: Says what such tests can't show, and how to stress the version with real threads.
+- dimension: communication
+  strong: Draws two threads side by side and walks the bad order of steps before the fix. Keeps to the time.
+  weak: Says "add a lock" without saying which two steps it joins.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the two threads names and ask what each one does next. Let their own order of steps show the
+  gap: don't say that a call must be one step, ask what the next reader gets.
+
+
+  Asked whether the cache fetches by itself, let them choose. If it fetches under the lock, Omar's read at 11 is the case. If it fetches outside, Noor's and Ravi's
+  reads are.
+
+
+  The numbers of the evening. The derby is stored at 0 and ends at 10. The cup is stored at 4 and ends at 14. The semi is stored at 5 for 60 and ends at 65. Mia's load
+  runs from 10 to 12, and her score ends at 22. Her second load fails. Ravi asks at 24 and is back at 26 with 2-1, which ends at 36.
+
+
+  Settled comparisons. A map that's safe for many threads is enough only with its call that removes an entry if it's unchanged. A future for each key is as good as a record in real code.
+  A map that fetches while it's locked is not, since other keys can stall. A lock for each key works until a load fails. One lock for the cache is fine at a few dozen
+  threads.
+
+
+  If time is short, keep the failed load and let the second rule be spoken. Judge by what they reached alone; a step reached after a nudge counts a level lower."

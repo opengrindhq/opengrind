@@ -1,0 +1,735 @@
+# Thread-Safe Cache with TTL: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once.
+# Every return value, end time, use number and order here was printed by running the Python reference,
+# TtlCache(10), except what no single call can show: the two overlaps (steps 3 and 7), run on the reference by
+# splitting one call into its parts and letting another thread's call run in between, and "Soonest" in step 11,
+# a second rule written for the run and set on the store. None of that is kept in the repo.
+# The threads are named "Mia", "Noor", "Ravi" and "Omar" in the calls. get and put take no thread name, so the
+# text says whose thread makes the call. "One evening" is one unbroken run, seconds 0 to 28, with one limit set at 27.
+# Its uses, in order: the puts of the derby, the cup and the semi (1 to 3); the derby read at 9 (4); Omar's cup at 11 (5);
+# Mia's finish (6); Noor's and Ravi's hits, each with a get, at 12 (7 to 10); Ravi's finish at 26 (11); Noor's hit and get (12, 13).
+# Side runs start from the same three puts (steps 2 to 6, and the reason of step 8) or from second 27 (step 11).
+# Class homes never change. TtlCache and CacheStore come at step 1, Entry at 2, LoadCoordinator and Flight at 7,
+# EvictionPolicy and LeastRecentlyUsed at 11. The other steps change only a class's note on the map.
+# Held-back words: "cache stampede" before step 6, "single-flight" before 7, "least recently used" before 10
+# (say "used longest ago"), "strategy" before 11. "Lock" is glossed at step 3, where it's first needed.
+outline: 1
+question: lld-thread-safe-cache-with-ttl
+
+hard: >-
+  Not the map, and not the clock: an entry can carry its own end time. What's hard is what happens between two
+  steps of one call. A read finds a dead value and removes it, and another thread can store a fresh one in
+  between. A thread finds a key missing and fetches it, and ten others can do the same meanwhile. The lock that
+  fixes the first makes everyone wait if it's held through the second.
+
+way_in:
+  main: grow-by-requirement
+  also: [two-people-one-thing]
+  why: >-
+    The story starts from the plainest class that works, a map in front of a slow service, and follows one evening
+    of live scores. Each requirement is something a reader can feel: a score that's out of date, a fresh one that
+    vanishes, a fetch that makes everybody wait, three fetches of one score. Each brings one class or one rule, so the
+    class map grows with the evening. Threads join at step 3, on a get the reader already knows, as two calls on one
+    score. A thread is a name and time is a number, so every overlap is a few rows in a table, checked on paper. The
+    problem planted at the start, three threads missing one score at once, needs the end time, the lock and the
+    fetch outside it first, so it is solved in the middle and finished by steps 8 and 9. The size limit comes last
+    and shows whether the parts were split well.
+
+example:
+  story: >-
+    A sports app shows live scores. Each score comes from a slow score service, and one fetch takes 2 seconds, so
+    the app's server keeps every score in memory for 10 seconds. Each request runs on its own thread, and we call a
+    thread by its user's name: Mia, Noor, Ravi, Omar. Time is counted in seconds from the start of the evening. The derby is
+    stored at second 0 as 1-0, and the cup at second 4 as 0-0. The semi has finished, 3-3, so at second 5 it's stored
+    for 60 seconds. At second 10 the derby's score is too old to show.
+  small: >-
+    The problem to keep in mind. At second 10 Mia asks for the derby, and it has just gone. A fetch takes 2 seconds.
+    At second 11 Noor and Ravi ask for the derby too, and Omar asks for the cup, which is still good. How many times
+    is the score service asked, and who has to wait? Steps 6 to 8 answer it: once; Noor and Ravi wait for
+    Mia's fetch, and Omar gets 0-0 at once.
+  values:
+    default_ttl: 10
+    fetch_takes: 2
+    stored: 'derby 1-0 at 0, ends 10; cup 0-0 at 4, ends 14; semi 3-3 at 5 for 60, ends 65'
+    edge: 'get derby at 9 -> 1-0; at 10 -> empty string'
+    restart: 'a new cache: put derby 1-0 at 0, put derby 2-0 at 8; get at 17 -> 2-0, at 18 -> empty string'
+    lost_fresh: 'no lock, second 10: Mia''s get finds 1-0 dead; Ravi puts 2-0, ends 20; Mia removes the derby; Noor''s get -> empty string'
+    locked: 'Mia''s get first: she gets the empty string, Noor gets 2-0. Ravi''s put first: both get 2-0'
+    own_time: 'semi: get at 15 -> 3-3, at 64 -> 3-3, at 65 -> empty string; put_for semi 4-3 for 0 at 6 changes nothing'
+    held: 'after the three puts, second 10: size 2, stored 3, keys cup, semi; get derby -> empty string, stored 2; purge at 14 -> 1, stored 1; purge again -> 0'
+    three_misses: 'get derby at 10, 11 and 11 -> three empty strings, so three fetches'
+    two_loaders: 'begin in halves, second 10: Mia looks, no value and no load; Noor looks, the same; both write themselves down and both are told load; the loader is Noor'
+    one_load: 'begin_load derby: Mia at 10 -> load; Noor at 11 -> wait; Ravi at 11 -> wait; get cup at 11 -> 0-0; waiting -> Noor, Ravi'
+    put_only: 'same three asks, then put derby 2-0 at 12: waiting is still Noor, Ravi and the loader is still Mia; a new ask by Omar -> hit'
+    finish: 'finish_load by Mia with 2-0 at 12 -> Noor, Ravi; ends 22; Noor''s begin_load at 12 -> hit, her get -> 2-0; Ravi''s begin_load at 12 -> hit'
+    refused: 'finish_load by Noor -> empty list, Mia still loads; by Mia with an empty value -> empty list, Mia still loads'
+    fail: 'second 22: Mia -> load, Noor -> wait; 23: Ravi -> wait; fail_load by Mia -> Noor, Ravi; 24: Ravi asks first -> load, Noor -> wait; Ravi finishes with 2-1 at 26 -> Noor; ends 36; Noor asks at 26 -> hit'
+    limit: 'second 27: held cup (dead since 14, use 5), semi (use 3), derby (use 13); limit 2 drops the cup; keys derby, semi'
+    without_dead_first: 'at 27, "used longest ago" alone would pick the semi, a good score, and keep the dead cup'
+    evict: 'second 28: get derby (use 14), then get semi (use 15), then put cup 1-0 (use 16); the derby goes; keys cup, semi'
+    time_as_use: 'the same second 28 with the time in place of the use number: all three say 28, and the pick is the semi, first in the map'
+    second_rule: 'second 27 after the limit, put cup 1-0: "used longest ago" drops the semi; "ends soonest" drops the derby (36 before 37 and 65)'
+    own_victim: 'the same moment, put_for cup for 5: "ends soonest" drops the cup it has just stored'
+
+scope:
+  asks:
+    - you: What unit is time in, and at which moment exactly is a value gone?
+      them: Whole numbers, passed in on every call, in order. A value stored at 0 for 10 is good at 9 and gone at 10.
+    - you: What happens when I store a key that's already there, and what does a read give when there's nothing?
+      them: The new value replaces the old one and its time starts again. A missing or expired key gives the empty string, and removing one answers false.
+    - you: Can one entry have its own time to live?
+      them: Yes. A time below 1 is refused and changes nothing.
+    - you: Does something remove expired entries in the background?
+      them: No. An entry goes when a call finds it expired, or when the owner asks for a clean-up. The count of live entries leaves the expired ones out, and counting or listing removes nothing.
+    - you: When several threads want one missing key, who loads it?
+      them: The first to ask. The others wait, in the order they asked. If the load fails they ask again, and the first to do so loads.
+    - you: Will the number of entries be limited?
+      them: Not at first. Later there's a maximum. Expired entries go first, then the one used longest ago.
+    - you: Do real threads call it while you test?
+      them: No. One call at a time, and a thread is a name on the call. Say where the locks go all the same.
+    - you: How many entries and threads should I plan for?
+      them: Thousands of entries and a few dozen threads. A loop over all the entries is fine.
+  must:
+    - Store a value under a key for a set time, the usual one or its own.
+    - Never return a value whose time has passed.
+    - Load a missing key once, however many threads ask for it.
+    - Keep within a maximum number of entries, once one is set.
+  well:
+    - Two calls at once give the same result as one after the other.
+    - A slow load never holds up a read of another key.
+    - A request that can't be met changes nothing and never throws.
+    - A new rule for which entry leaves is a class of its own, not another branch.
+  not_now:
+    - Saving to disk. After a restart the cache is empty and fills again.
+    - Sharing one cache between several servers.
+    - Counting hits and misses, or telling anyone when an entry goes.
+    - Running the fetch. The thread that is told to load does that itself.
+
+steps:
+  # code: none. Say the first store in words: a map from match to score; TtlCache passes each call on.
+  - id: one-map
+    stage: entries
+    title: Keep each score in a map
+    reason:
+      kind: requirement
+      says: 'Every request for the derby goes to the score service and waits 2 seconds, though the last request was given the same score a moment ago.'
+    idea: >-
+      Remember the answer. The prompt's nouns are cache, key, value, entry, clock, thread and loader. A key and a value are
+      strings, and the clock and the thread arrive as arguments, so none of those needs a class. Entry and loader: not yet. What has a
+      job is the thing that holds the scores: CacheStore, a map from a match to its score. put stores one, get
+      reads one, remove takes one out, and size and keys say what's there. TtlCache is the class the tests call. It's a thin
+      front that passes each call on, so what's behind it can change.
+    moves: [simplest-design]
+    cost: The front does nothing yet but pass calls along. The scores live in memory, so a restart starts empty.
+    leaves_open: The derby is stored as 1-0 at second 0. A minute later there's been a goal, and the map still says 1-0.
+    numbers: []
+    term: null
+    pictures: [map:one-map, nouns]
+    ask: 'Of cache, key, value, clock, thread and loader, which needs a class first, and why not the others?'
+    wrong:
+      - says: 'A Clock class and a Thread class, since the prompt talks about both'
+        works_at_a_cost: 'here both are handed in on each call as a number and a name, so the classes would have nothing to do'
+    exit: What does the cache save on each request, and why do a key and a clock need no class of their own?
+
+  # code: Entry.live
+  - id: end-time
+    stage: entries
+    title: Write the end time on the score
+    reason:
+      kind: requirement
+      says: 'At second 10 the derby''s 1-0 is too old to show, and get returns it anyway. The map holds a score and nothing about its age.'
+    idea: >-
+      Like a date on a milk carton: write on the score when it stops being good, and look before you use it. The map now holds an Entry, with the key, the value
+      and the second it ends: the time it was stored plus 10. An entry answers one question, live: is now before
+      my end? At second 9 the derby is live. At second 10 it's gone. get asks it first, and a dead score is removed and
+      answered with the empty string. Storing the derby again makes a new entry, so its time starts again. size, keys
+      and remove ask the same question, so "before, not at" is written once.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Stored at 0, ends at 10. Second 9: 9 is before 10, so 1-0. Second 10: 10 isn't before 10, so the empty string. In
+      a new cache, stored at 0 and again as 2-0 at 8, it ends at 18: 17 gives 2-0, and 18 gives nothing.
+    cost: >-
+      Every read compares two numbers. And the promise is about the moment of the read: a score read at 9 can still be
+      on Mia's screen at 11.
+    leaves_open: One get is now three steps, find, check and remove. The server has many threads, and another can act between them.
+    numbers: []
+    term: null
+    pictures: [map:end-time, edge]
+    ask: 'The derby is stored at second 0 for 10 seconds. What should be written down so that every method agrees on when it ends?'
+    wrong:
+      - says: 'Start a timer for each score that removes it at the end'
+        works_at_a_cost: 'a timer can fire a moment late, so a read must check the time anyway; then each score also has a timer that decides nothing'
+      - says: 'Keep the second it was stored, and add 10 in each method'
+        works_at_a_cost: 'right until one method writes "at or before" and the others "before"; two methods then disagree for one second'
+    exit: A score stored at second 0 for 10 seconds is read at 9 and at 10. What does each read return, and which one line decides it?
+
+  # code: CacheStore.get. Its last lines count uses and belong to step 10; say so in one sentence.
+  # Draw the overlap as numbered rows, thread by thread.
+  - id: one-lock
+    stage: entries
+    title: Let one thread in at a time
+    reason:
+      kind: example
+      says: >-
+        A fresh score vanishes. At second 10 Mia's get finds the derby's 1-0 dead. Before it removes it, Ravi's thread
+        stores 2-0. Then Mia's get goes on and removes "the derby", which is now Ravi's. Noor asks, and gets nothing.
+    idea: >-
+      Mia's check was about the old score, and her remove hit the new one. That's a race condition: the result
+      depends on how two threads' steps happen to mix. The check and the change must be one step. So the store has one
+      lock, a pass that one thread holds at a time. Each method takes it before it looks at the map and lets go when it's done. Now Mia's get
+      runs whole before Ravi's put or whole after it, and Noor gets 2-0 both ways. Every method takes it, the
+      ones that only look included: a walk over the map while another thread changes it can fail halfway.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A ready-made map that is safe for many threads'
+        verdict: 'works at a cost'
+        why: 'each single call on it is safe, but find, check and remove are three; here it needs its "remove only if unchanged" call, and every method has to remember that'
+      - try: 'A lock that lets readers share'
+        verdict: 'works at a cost'
+        why: 'a get that finds a dead score removes it, so it must let go, come back as a writer and look again'
+      - try: 'One lock on the store, held for the whole call'
+        verdict: 'our pick'
+    worked: >-
+      With the lock, second 10. Mia first: 1-0 is dead, she gets the empty string; Ravi stores 2-0; Noor gets 2-0. Ravi first:
+      2-0 is stored; Mia gets 2-0, and so does Noor.
+    cost: Calls on the cache go one at a time. Each is a short piece of work in memory, so that's fine for a few dozen threads. Go deeper splits the lock.
+    leaves_open: Every score lasts 10 seconds. The semi has finished 3-3, and that score will never change.
+    numbers: []
+    term: race-condition
+    pictures: [map:one-lock, overlap, overlap-locked]
+    ask: 'Mia''s get has found a dead score and is about to remove it. Ravi stores a new one at that moment. What can go wrong, and what stops it?'
+    wrong:
+      - says: 'Lock only put and remove, since get just reads'
+        breaks: 'no: this get removes a dead score, and it was a get that threw Ravi''s score away'
+      - says: 'Take the lock for the check, let go, and take it again for the remove'
+        breaks: 'no: Ravi''s put fits in the gap between the two, and the fresh score is lost again'
+    exit: Which steps of a get must happen with nothing in between, and what goes wrong if another thread's put lands there?
+
+  # code: CacheStore.putFor (its use number and trim belong to step 10; same one sentence as step 3)
+  - id: own-time
+    stage: expiry
+    title: Give one score its own time
+    reason:
+      kind: requirement
+      says: 'The semi is over at 3-3, and we still fetch it again every 10 seconds. A finished match should be kept for 60.'
+    idea: >-
+      The entry already holds its own end, so nothing about checking has to change. Only storing does: a second call,
+      put_for, takes the time to live as an argument. Then put is put_for with the usual 10, one line, and there's
+      one place where a score enters the map. That place checks the request before it takes the lock: an empty
+      key, an empty score or a time below 1 changes nothing. One way in pays off twice later, when a loaded score arrives and when the cache can be full.
+    moves: [tiny-example]
+    worked: >-
+      The semi is stored at 5 for 60, so it ends at 65. At 15, when a usual score would be gone, it's 3-3. At 64 it's 3-3, and at 65
+      it's gone. A second put_for with a time of 0 changes nothing.
+    cost: The caller must choose well. A match marked finished by mistake shows the wrong score for a minute.
+    leaves_open: Scores now end at different seconds, and nobody has said when a dead one leaves the map if no one asks for it.
+    numbers: []
+    term: null
+    pictures: [map:own-time, bars]
+    ask: The semi should last 60 seconds and the derby 10. What has to change, in storing and in checking?
+    wrong:
+      - says: 'Two maps, one for usual scores and one for long ones'
+        works_at_a_cost: 'every read looks in both, and a match that finishes has to move; an end time on each entry already allows any length'
+      - says: 'Write put_for as a second copy of put with one more argument'
+        works_at_a_cost: 'it runs, but the next rule about storing has to be added in two places'
+    exit: Why does checking a score not change when each score can have its own time, and why does put call put_for?
+
+  # code: CacheStore.purge, CacheStore.dropExpired (Python's is _drop_expired). size and stored in a sentence.
+  - id: found-dead
+    stage: expiry
+    title: Let a dead score lie until someone looks
+    reason:
+      kind: example
+      says: 'It''s second 10, and nobody has asked for the derby since second 9. It''s dead, the cup and the semi are good, and the map still holds three scores.'
+    idea: >-
+      Leave it there. No reader can be given a dead score, since every read checks first. So a dead score costs memory, and never a wrong
+      answer. This is lazy expiry: an entry is removed when a call finds it dead, not when its time ends. No thread
+      watches the clock. That makes two counts. size counts the live ones, 2, and stored counts what's held, 3. For scores nobody asks for again,
+      purge removes every dead one and says how many. The owner calls it when it suits them, and a late purge harms nobody.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A timer or a thread for each score'
+        verdict: 'works at a cost'
+        why: 'thousands of timers, and reads must check the time anyway'
+      - try: 'One background thread that walks the map now and then'
+        verdict: 'works at a cost'
+        why: 'it frees memory with no caller, but it must be started, stopped and take the lock; it can be added later, and it would only call purge'
+      - try: 'Remove what a call finds dead, and purge on request'
+        verdict: 'our pick'
+    worked: >-
+      Second 10: size 2, stored 3. get for the derby gives nothing and drops it: stored 2. At 14 the cup has ended too:
+      purge returns 1, and stored is 1, the semi.
+    cost: >-
+      Matches nobody asks for again pile up until someone calls purge. And purge walks every entry while it holds the lock.
+    leaves_open: The derby has gone from the cache. Someone has to fetch it, and that takes 2 seconds.
+    numbers: []
+    term: lazy-expiry
+    pictures: [map:found-dead, shelf]
+    ask: 'The derby ended at second 10 and nobody has asked for it since. Is it a problem that it''s still in the map?'
+    wrong:
+      - says: 'Let size remove the dead ones while it counts them'
+        works_at_a_cost: 'it saves memory, but then asking a question changes the data; we agreed that counting and listing remove nothing'
+    exit: At second 10 the cache holds three scores and one has ended. What do size and stored say, and what makes them agree again?
+
+  # code: none from the reference, which never fetches. Two short fenced blocks, java then python: the caller's get, fetch, put,
+  # with no lock around the fetch.
+  - id: fetch-outside
+    stage: loading
+    title: Fetch without holding the lock
+    reason:
+      kind: example
+      says: >-
+        Mia needs a derby that's gone. The tempting change is to let get fetch it, inside the store's lock. Run it: she
+        starts at 10 and holds the lock until 12. At 11 Omar wants the cup, which is right there, and he waits a second for it.
+    idea: >-
+      Holding the lock does give one fetch for the derby. But the one lock covers every match, so a slow fetch of
+      one holds up all the others. So never do slow work while holding a lock that others need. Mia's thread asks, is told the
+      derby is missing, and lets go. It fetches for 2 seconds holding nothing. Then it comes back and stores
+      the score. The cache never fetches anything itself, so there's no Loader class; real code wraps the calls in one getOrLoad(key, loader),
+      in Go deeper. At second 11 Omar gets 0-0 at once.
+    moves: [wrong-answer-failing]
+    cost: >-
+      During those 2 seconds nothing in the cache says that a fetch is under way. Noor and Ravi ask for the derby at 11, are told it's
+      missing, and fetch it too: three fetches of one score. With a popular match it's hundreds, all at the moment
+      its score ends. That's a cache stampede, also called a thundering herd.
+    leaves_open: The score service is asked three times for one score. The threads need a way to know that Mia is already on it.
+    numbers: []
+    term: cache-stampede
+    pictures: [map:fetch-outside, waiting, waiting-outside]
+    ask: 'Mia''s thread needs 2 seconds to fetch the derby. Should it keep the store''s lock while it does?'
+    wrong:
+      - says: 'Yes: then nobody else can fetch the derby twice'
+        breaks: 'no: that part is true, but Omar, who wants a score we already have, waits a second for a match he didn''t ask about'
+    exit: What does a fetch inside the lock do to a reader of another match, and what new problem comes from fetching outside it?
+
+  # code: LoadCoordinator.begin. Show Flight in words or by {{code: Flight}}, it is five lines.
+  - id: one-load
+    stage: loading
+    title: Write down who is loading
+    reason:
+      kind: example
+      says: 'Mia, Noor and Ravi each fetch the derby, and the score service does the same work three times. Each saw "missing", and none could see the others.'
+    idea: >-
+      Before fetching, ask the cache who should. begin_load gives one of three answers: hit, the score is here; load, fetch it
+      yourself; wait, someone else is on it. To answer, the cache keeps a small record for each match being loaded: a
+      Flight, with the loader's name and the waiting names in the order they asked. This is called single-flight: one
+      load in progress for a key, shared by everyone who wants it. The records aren't scores and have no end time, so they get
+      their own class, LoadCoordinator, which holds the store and asks it for a live score first. It has a lock of its own, held from
+      the look to the answer, since the store's lock is let go as soon as the store has looked. Taking the coordinator's lock first and
+      the store's inside it is the order from here on. The derby and the cup have separate records, so they load independently.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A lock for each match, held while fetching'
+        verdict: 'works at a cost'
+        why: 'one fetch, and Omar is free; but after a failure the waiting threads try one after another, each holding up the rest, and nobody can see who waits'
+      - try: 'A mark on the match: being loaded'
+        verdict: 'works at a cost'
+        why: 'one fetch, but there''s no list of who to tell, so the others must keep asking'
+      - try: 'A future for each match in a concurrent map'
+        verdict: 'works at a cost'
+        why: 'a sound answer in real code: the first thread puts it in, the rest wait on it; it hides who loads and who waits, which our one-thread tests must see'
+      - try: 'The concurrent map''s computeIfAbsent'
+        verdict: 'works at a cost'
+        why: 'one fetch, but it runs while part of the map is locked, so storing or loading another match can stall, as in step 6'
+      - try: 'A record with the loader and a line of waiting names'
+        verdict: 'our pick'
+    worked: >-
+      Mia asks at 10: load. Noor at 11: wait. Ravi at 11: wait. The line is Noor, Ravi. If Noor asks again she gets wait and keeps her place;
+      if Mia asks again she gets load. Omar's get for the cup at 11: 0-0.
+    cost: >-
+      One more class and a second lock. Without that lock, Mia and Noor could both look, both see no record, and both
+      be told to load. One gap stays: a plain put can store the derby just after begin_load looked, and that costs one needless fetch. A hit isn't a promise either: the score can end
+      before the get that follows.
+    leaves_open: Noor and Ravi wait. Mia's fetch is done at 12, and something has to tell them that they can ask again.
+    numbers: []
+    term: single-flight
+    pictures: [map:one-load, 'line:asks', two-loaders]
+    ask: 'Three threads find the derby missing within a second. What must the cache remember so that only one fetches it?'
+    wrong:
+      - says: 'Put a "loading" entry in the map in place of the score'
+        works_at_a_cost: 'one map instead of two, but it''s no score and has no end time, so get, size, keys and purge each need a special case'
+      - says: 'Look for a record, let go of the lock, then write one'
+        breaks: 'no: Noor can look in the gap, see no record either, and both are told to load'
+    exit: Three threads ask for one missing score. What is each told, what is written down, and why must looking and writing be one step?
+
+  # code: LoadCoordinator.finish
+  - id: hand-over
+    stage: loading
+    title: Finish the load in one step
+    reason:
+      kind: example
+      says: >-
+        Mia is back at 12 with 2-0 and stores it with a plain put. The score is in the cache. But the record still says that Mia is loading and
+        Noor and Ravi wait, and nobody will ever tell them.
+    idea: >-
+      Loading needs an end as well as a start. finish_load does three things in one call, under the coordinator's lock. It
+      stores the score through the store's own put. It removes the record. It returns the waiting names in the order they
+      asked: the threads to wake, each of which asks again and reads the cache. Nobody can look in between and find neither a score nor a loader. Going through put means a loaded score ends 10
+      seconds after it arrives, at 22, like any other. Only the loader may finish: a call by Noor, or an
+      empty score, changes nothing and the load goes on.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      finish_load by Mia with 2-0 at 12 returns Noor, Ravi. Noor asks again at 12: hit, and her get gives 2-0. Ravi: hit. One
+      fetch served three.
+    cost: >-
+      finish holds two locks at once, the coordinator's and then the store's. Two threads that take two locks in opposite orders can wait
+      for each other for ever, a deadlock. Here the order is always coordinator, then store, as in begin, and the store never calls back, so it can't
+      happen. And a loaded score always gets the usual 10 seconds: a semi loaded again loses its 60, unless finish_load takes a time too.
+    leaves_open: This works if Mia comes back with a score. At second 22 the derby ends again, and this time the score service is down.
+    numbers: []
+    term: deadlock
+    pictures: [map:hand-over, 'line:handed', two-locks]
+    ask: 'Mia is back with the derby''s score, and two threads are waiting for it. What must happen, and what must no other thread see halfway?'
+    wrong:
+      - says: 'Remove the record first, then store the score, each under its own lock'
+        breaks: 'no: a thread that asks between the two finds no score and no loader, and is told to fetch it again'
+      - says: 'Let whoever has a score finish the load'
+        breaks: 'no: a thread that was told to wait has fetched nothing we asked for, and Mia''s own finish would then find no load'
+    exit: What three things does finishing a load do in one step, and why can its two locks never leave two threads stuck?
+
+  # code: LoadCoordinator.fail
+  - id: load-fails
+    stage: loading
+    title: Let the next one try when a load fails
+    reason:
+      kind: example
+      says: 'At 22 Mia is told to load the derby again. Noor waits from 22 and Ravi from 23. The score service gives an error, and Mia has nothing to hand over.'
+    idea: >-
+      A failed load must end too, or the derby stays "being loaded" for good and every new thread joins a line that
+      never moves. fail_load, by the loader only, removes the record, stores nothing, and returns the waiting names. They're
+      told to ask again, and the first to ask becomes the new loader. The cache doesn't pick one itself: it can't know who
+      still wants the score. The old line is gone, so the order starts again.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Make the first in line, Noor, the loader'
+        verdict: 'works at a cost'
+        why: 'fair, but Noor''s thread may have given up; then the load belongs to a thread that isn''t there'
+      - try: 'Tell all three that it failed'
+        verdict: 'works at a cost'
+        why: 'quick, but one bad moment of the service becomes three errors; Go deeper remembers a failure for a short time'
+      - try: 'End the load, and let whoever asks first load'
+        verdict: 'our pick'
+    worked: >-
+      Mia fails: Noor, Ravi are returned. At 24 Ravi asks first: load. Noor asks: wait. Ravi finishes with 2-1 at 26, and Noor is
+      returned. Her next ask is a hit, and the derby ends at 36.
+    cost: >-
+      While the service is down the threads take turns failing, one at a time. And if the loader's thread dies without calling
+      at all, the load never ends. A caller must always finish or fail; Go deeper adds a time limit.
+    leaves_open: One fetch at a time for each match. But the app covers more and more matches, and the map only grows.
+    numbers: []
+    term: null
+    pictures: [map:load-fails, 'retry:next', load-life]
+    ask: 'Mia''s fetch failed, and Noor and Ravi are waiting on it. What should the cache do with them?'
+    wrong:
+      - says: 'Store an empty score, so that the waiters get something'
+        breaks: 'no: the empty string already means "nothing here", and put refuses it, so the record would stay'
+      - says: 'Keep the record, and let Mia try again until it works'
+        works_at_a_cost: 'one loader, but everyone waits as long as one unlucky thread keeps trying'
+    exit: A load fails with two threads waiting. What is stored, what are they told, and who loads next?
+
+  # code: CacheStore.trim (Python's is _trim)
+  - id: full
+    stage: capacity
+    twist: capacity
+    title: Push out a score when the cache is full
+    reason:
+      kind: requirement
+      says: 'Memory is short, and the cache may now hold only two scores. At second 27 it holds three: the derby, the semi, and a cup that ended at 14.'
+    idea: >-
+      Something has to leave. Dead scores first, with step 5's own clean-up. If that isn't enough, drop the one used longest ago:
+      what hasn't been wanted for a while is the best guess at what won't be. That's the rule called least recently used, LRU.
+      Storing a score is a use, and so is a read that finds it live. To
+      know the order, the store keeps a counter that goes up by one at each use, and writes the number on the entry.
+      Setting a limit trims at once, and so does every put_for, under the same lock, so nobody sees the cache over its limit. A loaded
+      score comes through put, so it's covered with no change to loading.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Limit 2 at second 27: the cup is dead and goes; the derby and the semi stay. At 28 the derby is read, use 14, and
+      then the semi, use 15. The cup is stored again, 1-0. Three are held and none is dead, so the lowest number goes: the derby.
+    cost: >-
+      Every read now writes a number, so a lock that lets readers share no longer helps a get. A trim walks all the entries once for the dead, then once for each score it pushes out: fine for thousands, slow for millions. A map kept in order of use finds it
+      in one step, but the clean-up before it still walks them all: one step needs that dropped, or a second order, by end time. A limit of two is for the drawing; a live derby is lost, and must be fetched again.
+    leaves_open: '"Used longest ago" is written into the store. The people who run the app already have another rule in mind.'
+    numbers: []
+    term: lru
+    pictures: [map:full, 'evict:dead', 'evict:oldest', same-second]
+    ask: 'The cache may hold two scores and has three, one of them dead. Which goes, and which would go if none were dead?'
+    wrong:
+      - says: 'Drop the one used longest ago, dead or not'
+        breaks: 'no: at 27 that is the semi, still good until 65, and the dead cup would stay'
+      - says: 'Use the time on the call to say when a score was last used'
+        breaks: 'no: the two reads and the new cup all say 28, a three-way tie, so the map''s order picks: here the semi, read after the derby'
+    exit: 'Which score leaves a full cache first, which leaves next, and why isn''t the time on the call enough to decide?'
+
+  # code: LeastRecentlyUsed.victim. EvictionPolicy exists in Java only: say so, never {{code}} it.
+  - id: rule-apart
+    stage: capacity
+    title: Move the choice into its own class
+    reason:
+      kind: requirement
+      says: 'The team wants to try another rule: drop the score that ends soonest, since it will have to be fetched again soonest. Today that means editing the trim inside the store.'
+    idea: >-
+      Two jobs are mixed in the trim: when to remove, and which one. Leave the first with the store and move the second
+      out. EvictionPolicy has one method, victim: given the entries, it names one. LeastRecentlyUsed picks the lowest use number. It
+      only reads; the store removes, under its lock. This is the Strategy pattern: rules with the
+      same method, swapped behind one interface. "Ends soonest" is one more small class, and one line in the store, where
+      the rule is made. Python needs no interface: having the method is enough. Dropping dead scores stays in the
+      store, since that's true for any rule.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'An if in the trim for each rule'
+        verdict: 'works at a cost'
+        why: 'fine for one rule; each new one reopens the class that holds the lock and all the scores'
+      - try: 'A rule that picks the score and removes it too'
+        verdict: 'works at a cost'
+        why: 'the rule then needs the map, and must be trusted to touch it only under the lock'
+      - try: 'A rule that only names one, and a store that removes it'
+        verdict: 'our pick'
+    worked: >-
+      Second 27, after the limit: the derby ends at 36 and was used last, the semi ends at 65. Store the cup, 1-0. "Used longest ago" drops
+      the semi. "Ends soonest" drops the derby.
+    cost: >-
+      A rule sees only what an entry holds. "Used least often" needs a count of uses, so Entry and the store change as well. And "ends
+      soonest" can pick the score just stored, if that has the shortest time.
+    leaves_open: Nothing we were asked for. Go deeper has the rest.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:rule-apart, two-rules, twist-capacity]
+    ask: 'The team wants to drop the score that ends soonest instead. Which part of the store should you be able to swap, and what stays?'
+    wrong:
+      - says: 'Make a second kind of store for each rule'
+        works_at_a_cost: 'the lock, the expiry and the trim are the same in both, and only one line differs'
+    exit: What does the eviction rule decide, what does the store keep doing itself, and which new rule would need more than a new class?
+
+final:
+  picture: map
+  flows:
+    - id: missed-score
+      title: The derby is missing, and three threads want it
+      lines:
+        - At second 10 Mia calls begin_load for the derby. TtlCache passes it to LoadCoordinator, which takes its lock.
+        - The coordinator asks the store for the derby. The store takes its own lock, finds a dead entry, removes it and says there's nothing.
+        - No load is in progress, so the coordinator writes a Flight with Mia as loader. Both locks are free again, and Mia is told load.
+        - Mia's thread fetches from the score service for 2 seconds, holding no lock.
+        - At 11 Noor and Ravi ask for the derby. Each is told wait, and joins the line.
+        - At 11 Omar's get for the cup goes to the store and returns 0-0 at once.
+        - At 12 Mia calls finish_load with 2-0. The coordinator checks that she is the loader.
+        - The store makes an entry that ends at 22, gives it the next use number, and checks the limit.
+        - The Flight is removed, and Noor and Ravi are returned, in that order.
+        - Each asks again and is told hit. Their get returns 2-0.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: real-threads
+    title: 'Make the waiting threads really wait'
+    covers: >-
+      Java and Python blocks to read: a condition on the coordinator's lock; wait in a loop while the load is on; finish and
+      fail wake all. Finish or fail in a finally. Hand the score over in the Flight: with a limit of 1 it can be pushed out before
+      Noor asks again. One gap: that score may have ended, so keep its end there too. Read the clock inside the lock.
+    pictures: [asleep]
+  - id: remove-mid-load
+    title: 'A put or a remove during a load'
+    covers: >-
+      A put at 11 is overwritten by the finish at 12: the stated rule. A remove at 11 finds nothing, then the finish
+      stores a score fetched before the correction, good till 22. Fix: remove goes through the coordinator, which marks
+      the Flight; its finish still answers the waiters but stores nothing. Changes TtlCache, LoadCoordinator, Flight.
+    pictures: [old-score]
+  - id: give-up
+    twist: waiter-timeout
+    title: 'A waiting thread that gives up'
+    covers: >-
+      Change: Flight (each waiter is a name and when it began), LoadCoordinator (drops those too old, in place, so the
+      order holds), TtlCache (waiting and fail_load have no time today). Same: store, Entry, rule. A loader that dies: give the load a start time too; past it the next to ask loads, and
+      the late finish is refused. The fetch's own limit is shorter.
+    pictures: [twist-waiter-timeout]
+  - id: remember-failure
+    twist: negative-caching
+    title: 'Remember a failed load for a while'
+    covers: >-
+      A failure is an entry with a short time to live, so expiry covers it. Change: Entry (says it's a failure), CacheStore (get, size
+      and keys don't count it as a score), LoadCoordinator (fail stores it; begin has a fourth answer, failed), TtlCache
+      (fail_load has no time today). Same: Flight, the rule. Keep it short: the service may be back.
+    pictures: [twist-negative-caching]
+  - id: kept-alive
+    twist: sliding-expiry
+    title: 'A read that keeps an entry alive'
+    covers: >-
+      Change: Entry (remembers its time to live, and its end can move), CacheStore (a live get moves it, under the lock it already
+      holds). Same: TtlCache, LoadCoordinator, Flight, the rule; begin_load reads through get. Right for logins, wrong for
+      scores: a derby read every second would stay 1-0 all evening. Add a latest end that never moves.
+    pictures: [twist-sliding-expiry]
+  - id: many-locks
+    twist: striping
+    title: 'When one lock is too slow'
+    covers: >-
+      Lock striping: several pairs of a store and its coordinator, chosen by the key's hash, so both locks are split. Change: TtlCache
+      (picks the pair), CacheStore (lends its lock, counts without retaking it). Same: LoadCoordinator, Entry, Flight, the rule. size, keys
+      and purge visit all, with every lock in one order. The limit becomes per pair, so "longest ago" is too.
+      First: begin_load only on a miss.
+    pictures: [twist-striping]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: the exact end first, then lazy expiry, loads, the limit last. The demo
+      prints the evening, seconds 0 to 28. What the reviewer asks, with the step that answers it: when is it gone, why no timer,
+      where the locks go, where a new rule goes, how to test three threads with none.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      What each stage adds, what each call costs, and the tests that catch people: 9 and 10, remove on a dead entry; size
+      removing nothing, purge twice, a time of 0; a stranger or an empty value finishing, a waiter asking twice, a hit that
+      is a use; replacing at the limit, lowering it, dead ones first.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-map, end-time, one-lock, own-time, found-dead, fetch-outside, one-load, hand-over, load-fails, full, rule-apart]
+    note: >-
+      Steps 3 to 6 and 8 to 10 add no box, so the notes change: CacheStore's (scores by match, one lock, one way in,
+      drops what's dead, never fetches, has a limit), LoadCoordinator's (who loads, hands over, ends a failed load) and Entry's (when it
+      ends, when last used).
+  - id: scores
+    shows: 'The app, its server with three scores in memory, and the slow score service'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: second-ten
+    shows: 'Seconds 10 to 12: the derby gone, Mia, Noor and Ravi asking for it, and Omar asking for the cup'
+    kind: 'bands on a time line'
+    look: sketch
+    where: question
+  - id: nouns
+    shows: 'The nouns in the prompt, and what each one becomes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-map
+  - id: edge
+    shows: 'The derby stored at 0 with its end written on it, read at 9 and at 10'
+    kind: 'hand-made drawing on a time line, two stages'
+    look: sketch
+    where: end-time
+  - id: overlap
+    shows: 'Mia''s get and Ravi''s put on one dead score, their steps mixed'
+    kind: 'rows by thread'
+    look: sketch
+    where: one-lock
+  - id: overlap-locked
+    shows: 'The same calls with one lock, held for each whole call'
+    kind: 'rows by thread'
+    look: sketch
+    where: one-lock
+  - id: bars
+    shows: 'The derby, the cup and the semi as bars from stored to end'
+    kind: 'bands on a time line'
+    look: sketch
+    where: own-time
+  - id: shelf
+    shows: 'What is live and what is held: after three puts, after a get for the derby, after a purge'
+    kind: 'hand-made drawing, three frames'
+    look: sketch
+    where: found-dead
+  - id: waiting
+    shows: 'Mia''s 2-second fetch with the lock held, and Omar waiting for the cup'
+    kind: 'bands on a time line'
+    look: sketch
+    where: fetch-outside
+  - id: waiting-outside
+    shows: 'The same fetch with no lock: Omar is served at once, and three threads fetch the derby'
+    kind: 'bands on a time line'
+    look: sketch
+    where: fetch-outside
+  - id: line
+    shows: 'The derby''s record: three asks and their answers; then Mia''s score handed to the line'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [one-load, hand-over]
+    stages: [asks, handed]
+  - id: two-loaders
+    shows: 'Mia and Noor both looking before either writes, with no lock on the records'
+    kind: 'numbered rows by thread, two stages'
+    look: sketch
+    where: one-load
+  - id: two-locks
+    shows: 'Mia''s finish taking the coordinator''s lock, then the store''s, and letting both go'
+    kind: 'numbered sequence'
+    look: sketch
+    where: hand-over
+  - id: retry
+    shows: 'Mia''s load fails with two waiting; then Ravi asks first and Noor waits for him'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: load-fails
+    stages: [failed, next]
+  - id: load-life
+    shows: 'One match''s load: nobody loading, one thread loading, and the calls that move between them'
+    kind: 'state diagram'
+    look: sketch
+    where: load-fails
+  - id: evict
+    shows: 'A limit of two: the dead cup leaves at 27, and the derby at 28, each entry with its use number'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: full
+    stages: [dead, oldest]
+  - id: same-second
+    shows: 'Two reads in second 28, ordered by the time on the call and by the use counter'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: full
+  - id: two-rules
+    shows: 'One full cache at 27, and the score each of two rules names'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: rule-apart
+  - id: twist-capacity
+    shows: 'Adding the limit and its rule: the classes that change, the new ones, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: rule-apart
+  - id: missed-score
+    shows: 'The missing derby from Mia''s ask to Ravi''s read, through the classes that do the work'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: asleep
+    shows: 'Noor''s real thread: takes the lock, sleeps while Mia loads, wakes with the score'
+    kind: 'bands on a time line'
+    look: sketch
+    where: 'go deeper'
+  - id: old-score
+    shows: 'A remove landing in the middle of a load, and the old score that comes back'
+    kind: 'numbered rows by thread, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-waiter-timeout
+    shows: 'A waiting thread that gives up: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-negative-caching
+    shows: 'Remembering a failed load: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-sliding-expiry
+    shows: 'A read that keeps an entry alive: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-striping
+    shows: 'One lock split into several: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
