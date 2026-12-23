@@ -24,7 +24,7 @@ Many different piles weigh the same, and the gap depends only on the weight. So 
 
 Take the stones one at a time. A new stone can stay out of the pile, so every weight we had is still there. Or it can go in, so every weight we had also appears with the stone added.
 
-The picture below does this for `[2, 5, 3, 2]`, with one row for each stone. Watch the third stone, 3. One of its arrows lands on a weight that is already marked.
+The picture below does this for `[2, 5, 3, 2]`, with one row for each stone. Watch the third stone, 3. One of the orange weights above it moves onto a weight that is already marked.
 
 <figure data-figure="weights"></figure>
 
