@@ -11,7 +11,8 @@ class Solution {
             if (!stack1.isEmpty()) total += stack1.pop();
             if (!stack2.isEmpty()) total += stack2.pop();
             carry = total / 10;
-            head = new ListNode(total % 10, head);
+            int digit = total % 10;
+            head = new ListNode(digit, head);
         }
         return head;
     }

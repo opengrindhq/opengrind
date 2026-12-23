@@ -1,11 +1,12 @@
-You are given two linked lists. Each list holds the digits of a whole number, one digit per node, and the most significant digit comes first.
+You are given the heads of two linked lists, `l1` and `l2`. Each list stands for a non-negative integer. Each node holds one digit, in the order you read the number, so the last node holds the ones digit. In the picture below, `l1` is 45 and `l2` is 786.
 
-Find their total and return it as a list in the same digit order, with no leading zero unless the total is 0.
+<figure data-figure="question"></figure>
 
-Neither number starts with a zero, unless the number is 0 itself.
+Add the two integers and return the sum as a linked list in the same layout.
+
+The lists can have different lengths. Neither is empty. No list starts with `0`, except the number 0, which is a single `0`. The answer follows the same rule.
 
 ## Constraints
 
-- Each list has between 1 and 100 nodes.
-- Each node holds a single digit from 0 to 9.
-- No list starts with a zero unless the list is the single digit 0.
+- `1 <= l1.length, l2.length <= 100`
+- `0 <= Node.val <= 9`

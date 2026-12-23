@@ -10,7 +10,8 @@ function addTwoNumbers(l1, l2) {
     if (stack1.length) total += stack1.pop();
     if (stack2.length) total += stack2.pop();
     carry = Math.floor(total / 10);
-    head = new ListNode(total % 10, head);
+    const digit = total % 10;
+    head = new ListNode(digit, head);
   }
   return head;
 }
