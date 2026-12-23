@@ -26,7 +26,7 @@ A times changes only the last term. Take that term out of the total, multiply it
 - **Allowing a longer number that starts with zero.** Ask whether 05 may appear in an expression. Let them run `leading-zero-trap`.
 - **Skipping zero altogether.** A zero on its own is a proper number. Let them run `zeros-run`.
 - **Forgetting that no sign at all is an expression.** Ask what a single digit should return. Let them run `single-digit-match`.
-- **Totals in 32 bits.** Ask how large ten joined digits can be. Let them run `overflow-products`.
+- **Reading a long number into 32 bits.** Ask how large ten joined digits can be. Let them run `overflow-products`.
 
 ## Prerequisites
 
