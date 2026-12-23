@@ -12,10 +12,10 @@ Two sessions miss each other in only two ways: the first closes before the secon
 2. The two sessions to compare sit on two rows. How can one row hold both (picture: pair-up)? Which joined rows hold the same session twice?
 3. In how many ways can two sessions share no moment (picture: share-a-moment)? What must be true of the four times to rule out each way?
 4. Run only the first test on viewer 24's sessions, both ways round (picture: share-a-moment). Which row still passes?
-5. Viewer 23 closes one session at the second the other opens (picture: same-second). Should they count as overlapping, and what does that say about equal times?
+5. Viewer 23 closes one session at the second the other opens (picture: same-second). Should they count as overlapping? Which viewer changes in the last table if equal times fail?
 6. On time alone, viewers 22 and 24 have rows too (picture: two-addresses). Why is each there, and which single test removes both?
 7. How many rows does viewer 21 have now, and how many should the answer have (picture: once)?
-8. For viewer 11, do we need every partner of a session, or only to know whether there is one (picture: any-partner)?
+8. For viewer 11, do we need every partner of a session, or only to know whether there is one (picture: any-partner)? How many rows are left for that viewer, and how many should the answer have?
 
 ## Traps
 

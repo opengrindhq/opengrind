@@ -1,4 +1,4 @@
-A streaming service keeps one row for each watch session. We want every account that was logged in from two IP addresses at the same moment.
+A streaming service keeps one row for each watch session. A viewer here is one account. We want every viewer who was logged in from two IP addresses at the same moment.
 
 Here is one evening, with four viewers and two addresses. The pictures show only hours and minutes, since every session falls on one day and on a whole minute.
 
@@ -20,7 +20,7 @@ The picture uses two of the viewers to keep it small.
 
 It is easier to say when two sessions do not overlap. That happens in only two ways: `a` closes before `b` opens, or `b` closes before `a` opens. If neither is true, they share a moment.
 
-So we need two tests, one to rule out each way. The picture runs them on the rows where a session meets the other one.
+So we need two tests, one to rule out each way. The picture leaves out the rows where a session meets itself, and comes back to them later.
 
 <figure data-figure="share-a-moment"></figure>
 
@@ -44,7 +44,7 @@ The address test compares the two sessions of a pair, so it belongs in the join,
 
 ### List each viewer once
 
-The three conditions together leave these rows.
+Two time tests and the address test leave these rows, for all four viewers.
 
 <figure data-figure="once"></figure>
 
@@ -74,7 +74,7 @@ Test it on small tables:
 
 No column is `NULL` here. If `closed_at` could be `NULL` for a session still open, the test that reads it would be `NULL` too. The pair would drop out without an error.
 
-The join compares each session with every session of the same account. An index on `viewer_id` finds those without scanning the whole table. An account with many sessions still costs a lot, because its pairs grow with the square of its sessions.
+The join compares each session with every session of the same account. An index on `viewer_id` finds those without scanning the whole table for each session. An account with many sessions still costs a lot, because its pairs grow with the square of its sessions.
 
 A mid-level answer gets both tests right, with `<=`, and returns each account once. A senior answer also explains why two tests are enough, says how the pairs grow, and offers the next approach.
 
@@ -88,7 +88,7 @@ A mid-level answer gets both tests right, with `<=`, and returns each account on
 
 ## Keep sessions with a clashing partner
 
-The join lists every partner of every session, and we then throw most of those rows away. We only need to know whether a session has a partner at all. `EXISTS` asks just that: it is true as soon as its subquery finds one row.
+Call another session a partner when it belongs to the same viewer, shares a moment and has another address. The join lists every partner of every session, and we then throw most of those rows away. We only need to know whether a session has a partner at all. `EXISTS` asks just that: it is true as soon as its subquery finds one row.
 
 This picture takes a viewer with more sessions, where the difference shows.
 
