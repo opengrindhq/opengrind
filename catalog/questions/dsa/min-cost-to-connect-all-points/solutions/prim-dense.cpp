@@ -8,7 +8,8 @@ public:
         int n = points.size();
         const long long INF = LLONG_MAX / 4;
         vector<bool> inTree(n, false);
-        vector<long long> cheapest(n, INF);
+        vector<long long> cheapest(n, INF);  // cheapest link from the group to each point
+        vector<int> link(n, 0);              // the group point that cheapest link goes to
         cheapest[0] = 0;
         long long total = 0;
         int u = 0;
@@ -24,6 +25,7 @@ public:
                     long long d = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
                     if (d < cheapest[v]) {
                         cheapest[v] = d;
+                        link[v] = u;
                     }
                     if (cheapest[v] < best) {
                         best = cheapest[v];
