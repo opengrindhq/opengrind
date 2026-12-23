@@ -13,7 +13,7 @@ The picture below shows the fourth example, one column for each visit. Ann and B
 ## Constraints
 - `n` is the length of all three lists.
 - `3 <= n <= 50`
-- Each username and each page name is 1 to 10 lowercase English letters.
+- Each username and each page name is 1 to 10 lowercase English letters or digits.
 - `0 <= timestamp[i] <= 10^9`
 - The timestamps are strictly increasing.
 - At least one user has at least three visits.
