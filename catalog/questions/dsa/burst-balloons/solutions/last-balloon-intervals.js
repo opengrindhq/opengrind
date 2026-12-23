@@ -12,7 +12,10 @@ function maxCoins(nums) {
             const outer = values[left] * values[right];
             let top = 0;
             for (let mid = left + 1; mid < right; mid++) {
-                const coins = best[left][mid] + byRight[right][mid] + outer * values[mid];
+                const before = best[left][mid];
+                const after = byRight[right][mid];
+                const burst = outer * values[mid];
+                const coins = before + burst + after;
                 if (coins > top) top = coins;
             }
             best[left][right] = top;

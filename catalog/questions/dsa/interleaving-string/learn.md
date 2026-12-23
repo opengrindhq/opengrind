@@ -1,26 +1,32 @@
 ## Pattern
 
-Two sequences are used up one letter at a time. At each point the answer depends only on how far along each sequence you are.
+Use up two strings one letter at a time, where each letter of a third string comes from one or the other. Keep one answer for each pair of counts used (dynamic programming over prefix lengths).
 
 ## Key insight
 
-The question "can these first letters be made" depends only on how many letters of s1 and of s2 have been used. Store that answer for every such pair, and each one is found from its two neighbours.
+Only how many letters of s1 and of s2 are used matters, not the order they were taken in. So each pair of counts is worked out once, from two earlier ones: one letter fewer from s1, or one letter fewer from s2.
 
 ## Questions that lead there
 
-1. Take s3 one letter at a time. What decides where the next letter comes from?
-2. Does it matter how you reached a point, or only how far along s1 and s2 you are?
-3. If you know the answer for one fewer letter of s1, what do you still need to know?
-4. Can you fill in answers from the start, so each one uses only earlier answers?
-5. What do the first row and the first column mean?
+1. Show `question`. Where can the first letter of s3 come from? And the next one?
+2. What if both strings offer the letter you need? Show `greedy`, then step through it. What should the rule have done?
+3. If you can't tell which string to use, what can you do? Show `every-choice`, then step through it.
+4. Why does the box where neither letter fits come up twice? Is its answer different the second time?
+5. What do you need to know about the letters already taken, their order or only their counts?
+6. How many different pairs of counts are there?
+7. The last letter came from s1 or from s2. For each one, what must already be true about the letters before it?
+8. Show `table`, then step through it. Find a cell where the letter fits but the answer is still false. Why?
+9. What do the top row and the first column mean?
+10. Which cells does one cell read? Show `one-row`, then step through it. Why must a box be read before it is written?
 
 ## Traps
 
-- **Taking a letter greedily.** Ask what happens to a letter of s2 that waits while s1 is read. Let them run `greedy-trap`.
-- **Same letters.** Ask whether the order inside s1 and s2 has to survive. Let them run `letters-only-trap`.
-- **Wrong length.** Ask what the lengths of s1 and s2 must add up to. Let them run `only-s3`.
+- **Taking from s1 whenever it fits.** Ask: "Both strings offer this letter. What will s2 need later?" Let them run `greedy-trap`.
+- **Checking only that the letters match.** Ask: "Must the letters inside s2 keep their order?" Let them run `letters-only-trap`.
+- **Skipping the length check.** Ask: "What must the lengths of s1 and s2 add up to?" Let them run `only-s3`.
 
 ## Prerequisites
 
-- Nested loops over two indices.
-- Filling a table from the start, where each cell uses earlier cells.
+- Recursion, and the idea of a smaller version of the same question.
+- Nested loops over two counts.
+- A table where each cell is worked out from earlier cells.
