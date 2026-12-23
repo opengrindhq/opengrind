@@ -1,29 +1,30 @@
 ## Pattern
 
-Putting the rows of two tables into one list, with the same columns in the same order.
+Putting the rows of two tables into one list, one under the other, with nothing removed. The running example is a flower shop with website sales of Rose, the same Rose again and Daisy, and counter sales of the same Rose once more and Fern.
 
 ## Key insight
 
-Two lists of rows can sit one under the other. Each row stays as it is, so a sale that is in both tables comes back once from each table. Name the columns in the same order in both halves, because a column with the wrong position puts its values in the wrong place.
+Every row is a sale, even when it looks the same as another, so the list has as many rows as the two tables together. A stack keeps them all only if it never compares them. It also fills columns by position, so both halves must name the same columns in the same order.
 
 ## Questions that lead there
 
-1. In the example, how many rows does florist_online have, and how many does florist_counter have?
-2. What should the row count of your answer be, if you add those two counts together?
-3. Look at the column order of florist_counter. Which column comes first there, and which one comes first in florist_online?
-4. If you copied every column of florist_counter into a list shaped like florist_online, which value would land in the sold_on column?
-5. If one table has no rows at all, how many rows should come from it?
-6. Suppose the same sale is in both tables. Should it come back once or twice, and what does the statement say?
-7. Which plain SQL way lets two query results sit one under the other, with every row kept?
+1. How many rows does each table hold, and how many should the list have? How many of them are the same Rose? (picture: shop-sales)
+2. The counter table stores price first. If you copy its columns as they are under the online rows, what lands under `sold_on` for Fern? (picture: by-position)
+3. How would you write the second half so that each value lands under its own heading? (picture: stacked)
+4. Now the halves have the same shape. How do you put one under the other with every row kept, and how many rows come back? (picture: stacked)
+5. What if the stack also removed equal rows? How many sales would be missing? (picture: merged-repeats)
+6. Some people join the two tables on day, bouquet and price. What happens to Daisy and Fern? (picture: paired)
+7. If the counter table had no rows, what should come back?
 
 ## Traps
 
-- **Dropping repeated rows.** Repeats look like noise, so they remove them. Ask: does the statement want a sale in both tables once, or once from each table? Let them run `identical-rows`.
-- **Matching columns by position.** They copy the counter table with every column, in its own order. Ask: which column is first in florist_counter? Let them run `column-order`.
-- **Assuming both tables have rows.** They forget that one table can be empty. Ask: what does your answer give if florist_counter has no rows? Let them run `empty-counter-table`.
+- **Merging a sale that is in both tables.** They write `UNION`, which removes equal rows. Ask: "The same sale is in both tables. How many times does it appear in your result?" Let them run `identical-rows`.
+- **Merging a sale repeated in one table.** They remove repeats from the online rows alone, or think only a repeat across the tables matters. Ask: "Two website sales look the same. Are they one sale or two?" Let them run `repeat-inside-online`.
+- **Copying the counter columns as stored.** They write `SELECT *` in the second half. Ask: "Which column comes first in florist_counter?" Let them run `column-order`.
+- **Joining the tables.** They pair rows that match, so a sale found in one table only is lost. Ask: "What does your query return when the counter table is empty?" Let them run `empty-counter-table`.
 
 ## Prerequisites
 
-- Reading a SELECT that names its columns.
-- Knowing that a table can hold no rows at all.
-- Reading the column order in a CREATE TABLE statement.
+- Writing a `SELECT` that names its columns.
+- Reading the order of the columns in a `CREATE TABLE` statement.
+- Knowing that a table can hold two equal rows, or no rows at all.
