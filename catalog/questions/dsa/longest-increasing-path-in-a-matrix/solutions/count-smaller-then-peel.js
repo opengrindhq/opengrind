@@ -25,12 +25,17 @@ function longestIncreasingPath(matrix) {
     while (head < queue.length) {
         const [i, j] = queue[head++];
         best = Math.max(best, length[i][j]);
+        const larger = [];
         for (const [di, dj] of dirs) {
             const a = i + di, b = j + dj;
-            if (inside(a, b) && matrix[a][b] > matrix[i][j]) {
-                length[a][b] = Math.max(length[a][b], length[i][j] + 1);
-                if (--pending[a][b] === 0) queue.push([a, b]);
-            }
+            if (inside(a, b) && matrix[a][b] > matrix[i][j]) larger.push([a, b]);
+        }
+        const offer = length[i][j] + 1;
+        for (const [a, b] of larger) {
+            const had = length[a][b];
+            length[a][b] = Math.max(had, offer);
+            pending[a][b]--;
+            if (pending[a][b] === 0) queue.push([a, b]);
         }
     }
     return best;
