@@ -23,7 +23,7 @@ The longest run may end in several places, so the last step adds the ways at eac
 
 ### Why it is right
 
-Take any longest run ending at position `i`. Without its last number, it is a longest run ending at the position before. So it was already counted there, once. Two runs with different positions either end differently or come through different positions, so nothing is counted twice.
+Take any longest run ending at position `i`. Without its last number, it is a longest run ending at the earlier number it came from. So it was already counted there, once. Two runs with different positions either end differently or come through different positions, so nothing is counted twice.
 
 ### The traps
 
@@ -47,7 +47,7 @@ Now cut the ranks into blocks, and let each block keep the longest length inside
 
 <figure data-figure="blocks"></figure>
 
-For each number, read the blocks below its rank. They never overlap, so the longest length wins and ties add their ways, as before. Then store the new length and ways in every block that covers the number's rank.
+For each number, read the blocks below its rank. They never overlap, so the longest length wins and ties add their ways, as before. Then give them to every block that covers the number's rank: a longer length takes over, an equal one adds its ways.
 
 The picture below runs this on the fourth example. Compare each number's length and ways with the first picture: they are the same.
 
