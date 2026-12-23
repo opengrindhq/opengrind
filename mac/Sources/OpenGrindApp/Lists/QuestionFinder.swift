@@ -129,6 +129,15 @@ struct QuestionFinderView: View {
         }
         .modifier(FinderCard(isFresh: isFresh))
         .onAppear { hasFocus = true }
+        .task {
+            // Asked for while a menu closes (Remove from list, on the last question), the keyboard may not come: ask again.
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled, !hasFocus else { break }
+                hasFocus = true
+            }
+            if !finder.text.isEmpty { await PromptedField.typeOn(from: finder.text) }
+        }
         .task(id: wanted) {
             // Moved to the other page by the first question added: what was found stands.
             guard finder.asked != wanted else { return }
