@@ -1,21 +1,45 @@
 ## Sweep all edges until nothing changes
 
-Start with every distance unknown, except vertex 0, which is 0. Go through the edge list. For each edge, if one end has a known distance that gives the other end a shorter one, take it. Repeat full sweeps until a sweep changes nothing.
+A vertex can often be reached by several paths, and the edge list doesn't say which is shortest.
 
-This is correct, because every distance only goes down and never goes below the true answer. But one sweep may only settle one more step along a long chain. A chain needs about as many sweeps as its length, and each sweep looks at every edge. The approach works, but it does more work than the layered search below.
+One rule is always safe. If one end of an edge has a known distance, the other end is at most 1 farther. So start vertex 0 at 0 and every other vertex at infinity. Go through the edges, and lower an end whenever the other end offers less. Sweep the whole list again until a sweep changes nothing.
+
+The picture below runs this on the fourth example. Watch vertex 3. It first gets the distance of the long way round the ring, and a second sweep corrects it.
+
+<figure data-figure="sweeps"></figure>
+
+It is correct. Every value written is the length of a real walk, so it is never too low. After `k` sweeps, every vertex at most `k` edges away has its shortest distance.
+
+But the order of the list decides how many sweeps we need. Take a chain of 10,000 vertices, listed from the far end. Each sweep moves the news one vertex along, so that is about 10,000 sweeps over about 10,000 edges: 100 million checks. The time is O(n × E), where E is the number of edges. The space is O(n) for the distances.
+
+The waste is in writing distances too early, then fixing them. We want an order in which the first distance written is already right.
 
 ## Breadth-first search from vertex 0
 
-Every edge has the same length, so search in layers. Start a queue with vertex 0 at distance 0. Take the next vertex from the front, and look at its neighbors. Any neighbor not yet given a distance gets the distance of the current vertex plus 1, and joins the back of the queue.
+All edges have the same length, so distance is just a count of edges. The vertices one edge away can be found first, then those two away, and so on. Finish the near ones before the far ones, and no later path can be shorter.
 
-Layers come out in order. Every vertex at distance 1 is queued before any vertex at distance 2, so the first time a vertex is reached is its shortest distance. Later arrivals can be ignored.
+A queue keeps that order: vertices leave it in the order they joined. Take the front vertex and look at its neighbors, the vertices one edge away from it. A neighbor with no distance gets the front vertex's distance plus 1 and joins the back. A neighbor that has a distance keeps it.
 
-Walk through example 1, `n = 4`, edges `[0, 1], [1, 2], [0, 3], [3, 2]`:
+The picture below runs this on the same graph. Watch the queue: the distances in it never go down from front to back.
 
-- Vertex 0 gets distance 0. The queue is 0.
-- Take 0. Its neighbors 1 and 3 get distance 1. The queue is 1, 3.
-- Take 1. Its neighbor 2 gets distance 2. The queue is 3, 2.
-- Take 3. Its neighbor 2 already has a distance, so nothing changes.
-- Take 2, which has no new neighbors.
+<figure data-figure="layers"></figure>
 
-The result is `[0, 1, 2, 1]`. Each edge is looked at twice, and each vertex is queued once, so the time is O(n + E). Space is the neighbor lists and the distances.
+Compare vertex 3 with the sweeps. Here vertex 4 reaches it first, with 2, and nothing has to be corrected. This search by layers is called breadth-first search, or BFS.
+
+### Why the first distance is final
+
+The queue starts with one vertex at distance 0. Taking a vertex at distance `d` only adds vertices at `d + 1`, behind everything already waiting. So vertices leave the queue nearest first. When a vertex is first reached, from distance `d`, every vertex taken later is at `d` or more. None of them can offer less than `d + 1`.
+
+A vertex the search never reaches has no path from vertex 0, so its starting value of -1 is the answer.
+
+### Two near misses
+
+A stack in place of the queue breaks the order. The picture below runs that on the test `triangle-trap`, where vertices 1 and 2 are both one edge from vertex 0.
+
+<figure data-figure="depth-first"></figure>
+
+The other slip is storing each edge from `u` to `v` only. On `edges = [[1, 0], [2, 1]]`, vertex 0 then has no neighbors, and the code returns `[0, -1, -1]`. The answer is `[0, 1, 2]`. Add each edge to the lists of both its ends.
+
+### Cost
+
+Each reached vertex joins the queue once, and each edge is looked at at most twice, once from each end. Setting up the lists touches every vertex and edge, so the time is O(n + E). The neighbor lists take O(n + E) space, and the queue and the distances take O(n).
