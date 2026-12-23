@@ -1,0 +1,458 @@
+format: 1
+tables:
+  dataset: tie-and-repeats
+  queries:
+    swaps: SELECT swap_id, sender_name, receiver_name FROM seed_swaps ORDER BY swap_id
+    # what each member gave, got, and both added: the count by hand
+    by_hand: |
+      SELECT member, SUM(gave), SUM(got), SUM(gave) + SUM(got) FROM (
+        SELECT sender_name AS member, 1 AS gave, 0 AS got FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name, 0, 1 FROM seed_swaps
+      ) GROUP BY member ORDER BY member
+    # the sender column alone, with the member it never sees kept in view
+    sender_counts: |
+      SELECT member, CASE WHEN SUM(gave) = 0 THEN 'no row' ELSE SUM(gave) END, COUNT(*) FROM (
+        SELECT sender_name AS member, 1 AS gave FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name, 0 FROM seed_swaps
+      ) GROUP BY member ORDER BY member
+    sender_result: |
+      WITH counts AS (
+        SELECT sender_name AS member, COUNT(*) AS swap_count FROM seed_swaps GROUP BY sender_name
+      )
+      SELECT member, swap_count FROM counts
+      WHERE swap_count = (SELECT MAX(swap_count) FROM counts) ORDER BY member
+    senders: SELECT sender_name FROM seed_swaps ORDER BY swap_id
+    receivers: SELECT receiver_name FROM seed_swaps ORDER BY swap_id
+    stacked: |
+      SELECT member FROM (
+        SELECT 1 AS side, swap_id, sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT 2, swap_id, receiver_name FROM seed_swaps
+      ) ORDER BY side, swap_id
+    sorted_names: |
+      SELECT member FROM (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      ) ORDER BY member
+    counts: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      )
+      SELECT member, COUNT(*) FROM appearances GROUP BY member ORDER BY COUNT(*) DESC, member
+    # which names UNION keeps, in the sorted list
+    union_marks: |
+      SELECT member, CASE WHEN ROW_NUMBER() OVER (PARTITION BY member ORDER BY side, swap_id) = 1 THEN 'kept' ELSE 'dropped' END
+      FROM (
+        SELECT 1 AS side, swap_id, sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT 2, swap_id, receiver_name FROM seed_swaps
+      ) ORDER BY member, side, swap_id
+    union_counts: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION
+        SELECT receiver_name FROM seed_swaps
+      )
+      SELECT member, COUNT(*) FROM appearances GROUP BY member ORDER BY member
+    # the wrong last step: one row off the top of the sorted counts
+    top_row: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      )
+      SELECT member, COUNT(*) FROM appearances GROUP BY member ORDER BY COUNT(*) DESC, member LIMIT 1
+    largest_cell: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      ),
+      counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+      SELECT MAX(swap_count) FROM counts
+    compared: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      ),
+      counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+      SELECT member, swap_count,
+             CASE WHEN swap_count = (SELECT MAX(swap_count) FROM counts) THEN 'yes' ELSE 'no' END,
+             CASE WHEN swap_count = (SELECT MAX(swap_count) FROM counts) THEN 'good' ELSE 'muted' END
+      FROM counts ORDER BY swap_count DESC, member
+    result: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      ),
+      counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+      SELECT member, swap_count FROM counts
+      WHERE swap_count = (SELECT MAX(swap_count) FROM counts) ORDER BY member
+    ranked: |
+      WITH appearances AS (
+        SELECT sender_name AS member FROM seed_swaps
+        UNION ALL
+        SELECT receiver_name FROM seed_swaps
+      ),
+      counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+      SELECT member, swap_count,
+             RANK() OVER (ORDER BY swap_count DESC),
+             ROW_NUMBER() OVER (ORDER BY swap_count DESC, member)
+      FROM counts ORDER BY swap_count DESC, member
+    # names and numbers the sentences quote
+    both: {value: true, sql: SELECT MIN(sender_name) FROM seed_swaps WHERE sender_name IN (SELECT receiver_name FROM seed_swaps)}
+    got_only: {value: true, sql: SELECT MIN(receiver_name) FROM seed_swaps WHERE receiver_name NOT IN (SELECT sender_name FROM seed_swaps)}
+    gave_only: {value: true, sql: SELECT MIN(sender_name) FROM seed_swaps WHERE sender_name NOT IN (SELECT receiver_name FROM seed_swaps)}
+    both_gave: {value: true, sql: SELECT COUNT(*) FROM seed_swaps WHERE sender_name = 'Ida'}
+    both_got: {value: true, sql: SELECT COUNT(*) FROM seed_swaps WHERE receiver_name = 'Ida'}
+    both_n: {value: true, sql: "SELECT COUNT(*) FROM seed_swaps WHERE 'Ida' IN (sender_name, receiver_name)"}
+    got_only_n: {value: true, sql: "SELECT COUNT(*) FROM seed_swaps WHERE 'Jon' IN (sender_name, receiver_name)"}
+    gave_only_n: {value: true, sql: "SELECT COUNT(*) FROM seed_swaps WHERE 'Lea' IN (sender_name, receiver_name)"}
+    n_swaps: {value: true, sql: SELECT COUNT(*) FROM seed_swaps}
+    n_names: {value: true, sql: SELECT COUNT(sender_name) + COUNT(receiver_name) FROM seed_swaps}
+    union_n: {value: true, sql: SELECT COUNT(*) FROM (SELECT sender_name FROM seed_swaps UNION SELECT receiver_name FROM seed_swaps)}
+    union_each: {value: true, sql: "SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM (SELECT sender_name AS m FROM seed_swaps UNION SELECT receiver_name FROM seed_swaps) GROUP BY m)"}
+    cut_n:
+      value: true
+      sql: |
+        WITH appearances AS (
+          SELECT sender_name AS member FROM seed_swaps
+          UNION ALL
+          SELECT receiver_name FROM seed_swaps
+        ),
+        counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+        SELECT COUNT(*) FROM (SELECT member FROM counts ORDER BY swap_count DESC LIMIT 1)
+    first_place:
+      value: true
+      sql: |
+        WITH appearances AS (
+          SELECT sender_name AS member FROM seed_swaps
+          UNION ALL
+          SELECT receiver_name FROM seed_swaps
+        ),
+        counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+        SELECT MIN(place) FROM (SELECT RANK() OVER (ORDER BY swap_count DESC) AS place FROM counts)
+    last_place:
+      value: true
+      sql: |
+        WITH appearances AS (
+          SELECT sender_name AS member FROM seed_swaps
+          UNION ALL
+          SELECT receiver_name FROM seed_swaps
+        ),
+        counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+        SELECT MAX(place) FROM (SELECT RANK() OVER (ORDER BY swap_count DESC) AS place FROM counts)
+    split_n:
+      value: true
+      sql: |
+        WITH appearances AS (
+          SELECT sender_name AS member FROM seed_swaps
+          UNION ALL
+          SELECT receiver_name FROM seed_swaps
+        ),
+        counts AS (SELECT member, COUNT(*) AS swap_count FROM appearances GROUP BY member)
+        SELECT number FROM (SELECT member, ROW_NUMBER() OVER (ORDER BY swap_count DESC, member) AS number FROM counts) WHERE member = 'Jon'
+  answer: result
+figures:
+  - id: meet
+    title: Who took part in the most swaps
+    look: sketch
+    say:
+      stages:
+        swaps: "Each row is one swap: one member gave seeds and another got them. It counts for both members, and we want whoever is in the most swaps."
+        by-hand: "{{given.both}} gave seeds in {{given.both_gave}} swaps and got them in {{given.both_got}}: {{given.both_n}} in all. {{given.got_only}} only got seeds, and is in {{given.got_only_n}} too. They tie, so the answer is both of them."
+    figures:
+      - id: swaps
+        form: grid
+        title: seed_swaps
+        reveal: [{id: swaps, role: setup, label: "the swaps, with two members in each"}]
+        grid:
+          style: table
+          columns: [swap_id, sender_name, receiver_name]
+          tones: &names [{is: Ida, tone: c1}, {is: Jon, tone: c2}, {is: Lea, tone: c3}]
+          from: {each: "{{given.swaps}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-hand
+        form: grid
+        title: counted by hand
+        reveal: [{id: by-hand, role: answer, label: "each member's swaps, given and got"}]
+        grid:
+          style: table
+          columns: [member, gave in, got in, swaps]
+          tones: *names
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[swaps], [by-hand]]
+    marks:
+      - {id: tied, kind: highlight, at: ["by-hand:0/3", "by-hand:1/3"], tone: good, reveal: by-hand}
+
+  - id: one-side
+    title: Counting the sender column only
+    look: sketch
+    say:
+      stages:
+        senders: "Wrong: GROUP BY sender_name reads only the names in the sender column. The receiver column is never looked at."
+        sender-counts: "{{given.both}} gets {{given.both_gave}}, not {{given.both_n}}, because the swap {{given.both}} received in is missed. {{given.got_only}} never sent seeds, so no group is made for {{given.got_only}}."
+        sender-result: "The largest count is now {{given.both_gave}}. Keeping it returns {{given.both}} with too few swaps, and {{given.gave_only}}, who is not at the top. {{given.got_only}} is missing."
+    figures:
+      - id: swaps-again
+        form: grid
+        title: seed_swaps
+        reveal: [{id: senders, role: setup, label: "the swaps, with only one column read"}]
+        grid:
+          style: table
+          columns: [sender_name, receiver_name]
+          tones: *names
+          from: {each: "{{given.swaps}}", pick: ["[1]", "[2]"]}
+      - id: sender-counts
+        form: grid
+        title: sender counts, checked
+        reveal: [{id: sender-counts, role: answer, label: "the counts from the sender column, beside the true ones"}]
+        grid:
+          style: table
+          columns: [member, by sender, by hand]
+          tones: [{is: Ida, tone: c1}, {is: Jon, tone: c2}, {is: Lea, tone: c3}, {is: no row, tone: bad}]
+          from: {each: "{{given.sender_counts}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sender-result
+        form: grid
+        title: what this returns
+        reveal: [{id: sender-result, role: answer, label: the wrong result}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          from: {each: "{{given.sender_result}}", pick: ["[0]", "[1]"]}
+    rows: [[swaps-again, sender-counts], [sender-result]]
+    marks:
+      - {id: unread, kind: highlight, at: ["swaps-again:*/1"], tone: muted, reveal: senders}
+      - {id: short, kind: highlight, at: ["sender-counts:0/1"], tone: bad, reveal: sender-counts}
+      - {id: wrong-rows, kind: highlight, at: ["sender-result:0/*", "sender-result:1/*"], tone: bad, reveal: sender-result}
+
+  - id: stack
+    title: One list with every name
+    look: sketch
+    say:
+      stages:
+        table: "Each swap holds two names, side by side. To count names, we want them all in one column."
+        gave: "The first SELECT reads the table once and takes sender_name from each swap. It calls the column member."
+        got: "The second SELECT reads the same table again and takes receiver_name from each swap."
+        all-names: "UNION ALL puts the second list under the first, in the member column, and keeps every row. The {{given.n_swaps}} swaps give {{given.n_names}} names, two for each swap."
+    figures:
+      - id: table
+        form: grid
+        title: seed_swaps
+        reveal: [{id: table, role: setup, label: the swaps}]
+        grid:
+          style: table
+          columns: [sender_name, receiver_name]
+          tones: *names
+          from: {each: "{{given.swaps}}", pick: ["[1]", "[2]"]}
+      - id: gave
+        form: grid
+        title: first SELECT
+        reveal: [{id: gave, role: answer, label: the sender of each swap}]
+        grid:
+          style: table
+          columns: [member]
+          tones: *names
+          from: {each: "{{given.senders}}", pick: ["[0]"]}
+      - id: got
+        form: grid
+        title: second SELECT
+        reveal: [{id: got, role: answer, label: the receiver of each swap}]
+        grid:
+          style: table
+          columns: [receiver_name]
+          tones: *names
+          from: {each: "{{given.receivers}}", pick: ["[0]"]}
+      - id: all-names
+        form: grid
+        title: UNION ALL
+        reveal: [{id: all-names, role: answer, label: both lists in one column}]
+        grid:
+          style: table
+          columns: [member]
+          tones: *names
+          from: {each: "{{given.stacked}}", pick: ["[0]"]}
+    rows: [[table], [gave, got, all-names]]
+
+  - id: count-names
+    title: Count each name in the list
+    look: sketch
+    say:
+      stages:
+        sorted: "The same {{given.n_names}} names, sorted here so that equal names sit together. Each time a name appears is one swap that member took part in."
+        counts: "GROUP BY member makes one group for each name, and COUNT(*) counts its rows. {{given.both}} has {{given.both_n}}, {{given.got_only}} has {{given.got_only_n}} and {{given.gave_only}} has {{given.gave_only_n}}, as we counted by hand."
+    figures:
+      - id: sorted
+        form: grid
+        title: the list of names
+        reveal: [{id: sorted, role: setup, label: "every name, with equal names together"}]
+        grid:
+          style: table
+          columns: [member]
+          tones: *names
+          from: {each: "{{given.sorted_names}}", pick: ["[0]"]}
+      - id: counts
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: counts, role: answer, label: one count for each member}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.counts}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: sorted, to: counts, "on": {from: member, to: member}}
+    rows: [[sorted, counts]]
+
+  - id: drop-repeats
+    title: What UNION does to the list
+    look: sketch
+    say:
+      stages:
+        marked: "Wrong: UNION without ALL also stacks the two lists, but then keeps each different name once. Of the {{given.n_names}} names, only {{given.union_n}} are left."
+        ones: "The rows it dropped were the swaps we wanted to count. Now each member has {{given.union_each}}, so all of them tie and all come back, {{given.gave_only}} too."
+    figures:
+      - id: marked
+        form: grid
+        title: the list of names
+        reveal: [{id: marked, role: setup, label: "which names UNION keeps"}]
+        grid:
+          style: table
+          columns: [member, with UNION]
+          tones: [{is: dropped, tone: bad}, {is: kept, tone: plain}, {is: Ida, tone: c1}, {is: Jon, tone: c2}, {is: Lea, tone: c3}]
+          from: {each: "{{given.union_marks}}", pick: ["[0]", "[1]"]}
+      - id: ones
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: ones, role: answer, label: the counts that are left}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.union_counts}}", pick: ["[0]", "[1]"]}
+    rows: [[marked, ones]]
+    marks:
+      - {id: all-wrong, kind: highlight, at: ["ones:0/1", "ones:1/1", "ones:2/1"], tone: bad, reveal: ones}
+
+  - id: one-row
+    title: Taking the top row loses a tie
+    look: sketch
+    say:
+      stages:
+        by-size: "Back to the right counts, sorted from largest to smallest. {{given.both}} and {{given.got_only}} are level at the top."
+        top-row: "Wrong: LIMIT {{given.cut_n}} keeps one row. Equal counts have no set order, so either could be on top. Here {{given.got_only}}, with {{given.got_only_n}} as well, is lost."
+    figures:
+      - id: by-size
+        form: grid
+        title: the counts, sorted
+        reveal: [{id: by-size, role: setup, label: "the counts, largest first"}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.counts}}", pick: ["[0]", "[1]"]}
+      - id: top-row
+        form: grid
+        title: the top row only
+        reveal: [{id: top-row, role: answer, label: one row and no more}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.top_row}}", pick: ["[0]", "[1]"]}
+    rows: [[by-size, top-row]]
+    marks:
+      - {id: lost, kind: highlight, at: ["by-size:1/*"], tone: bad, reveal: top-row}
+
+  - id: largest
+    title: Keep every count equal to the largest
+    look: sketch
+    say:
+      stages:
+        max: "A small query of its own, SELECT MAX(swap_count), reads these same counts. It gives one number, the largest: {{given.both_n}}."
+        compared: "WHERE then compares each member's count with that {{given.both_n}}. {{given.both}} and {{given.got_only}} equal it. {{given.gave_only}} has {{given.gave_only_n}}, so the grey row is dropped."
+        answer: "Each row is tested on its own, so everyone who ties stays. {{given.both}} and {{given.got_only}} are the members we found by hand."
+    figures:
+      - id: compared
+        form: grid
+        title: the counts
+        reveal: [{id: max, role: setup, label: the counts}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.compared}}", pick: ["[0]", "[1]"]}
+      - id: max
+        form: grid
+        title: the largest
+        reveal: [{id: max, role: setup, label: the largest count}]
+        grid:
+          style: table
+          columns: [MAX(swap_count)]
+          from: {each: "{{given.largest_cell}}", pick: ["[0]"]}
+      - id: test
+        form: grid
+        title: WHERE, row by row
+        reveal: [{id: compared, role: answer, label: each count against the largest}]
+        grid:
+          style: table
+          columns: [member, "equal?"]
+          from: {each: "{{given.compared}}", pick: ["[0]", "[2]"], tone: "{{.[3]}}", tones: [{is: muted, tone: muted}, {is: good, tone: good}]}
+      - id: answer
+        form: grid
+        title: the answer
+        reveal: [{id: answer, role: answer, label: every member at the top}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[compared, max], [test, answer]]
+
+  - id: places
+    title: Another way, with places
+    look: sketch
+    say:
+      stages:
+        ranks: "Another way: give each count a place, largest first. RANK gives equal counts the same place, so {{given.both}} and {{given.got_only}} are both in place {{given.first_place}}."
+        numbers: "Wrong: ROW_NUMBER never repeats a number, so it splits the tie in no set order. Here {{given.got_only}} gets {{given.split_n}}, and would be left out with the same count as {{given.both}}."
+        first: "So use RANK, and keep the rows in place {{given.first_place}}. {{given.both}} and {{given.got_only}} are both ahead of {{given.gave_only}}, who is in place {{given.last_place}} and goes."
+    figures:
+      - id: ranks
+        form: grid
+        title: the counts with RANK
+        reveal: [{id: ranks, role: setup, label: "a place for each count, shared by ties"}]
+        grid:
+          style: table
+          columns: [member, swap_count, place]
+          tones: *names
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbers
+        form: grid
+        title: with ROW_NUMBER
+        reveal: [{id: numbers, role: answer, label: a number that never repeats}]
+        grid:
+          style: table
+          columns: [member, number]
+          tones: *names
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[3]"]}
+      - id: first
+        form: grid
+        title: kept with RANK
+        reveal: [{id: first, role: answer, label: the members in first place}]
+        grid:
+          style: table
+          columns: [member, swap_count]
+          tones: *names
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[ranks, numbers], [first]]
+    marks:
+      - {id: shared, kind: highlight, at: ["ranks:0/2", "ranks:1/2"], tone: good, reveal: ranks}
+      - {id: split, kind: highlight, at: ["numbers:1/1"], tone: bad, reveal: numbers}
+      - {id: gone, kind: highlight, at: ["ranks:2/*"], tone: muted, reveal: first}
