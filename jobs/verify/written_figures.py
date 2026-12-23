@@ -3,6 +3,7 @@ import atexit
 import copy
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -21,6 +22,15 @@ SKETCH = pathlib.Path(__file__).with_name("sketch.mjs")
 _drawer = None
 _drawer_lock = threading.Lock()  # checks run questions in threads; the one drawer answers one request at a time
 _sketches = {}
+
+
+def _own_drawer():
+    """A forked worker starts a drawer of its own: two processes reading one drawer's answers get each other's."""
+    global _drawer, _drawer_lock
+    _drawer, _drawer_lock = None, threading.Lock()
+
+
+os.register_at_fork(after_in_child=_own_drawer)
 
 
 def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=None):
