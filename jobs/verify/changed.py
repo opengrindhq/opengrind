@@ -73,13 +73,13 @@ def main():
     # System Design is checked by its own script, which is quick and always runs (jobs/local/local.sh); it needs no DSA re-check.
     # The board engine's reference, converter and conformance set are checked by their own tests and by local.sh check.
     # SQL is checked by jobs/verify/sql.py in the same way, and is always run in full (it takes seconds). So are Build questions, by jobs/verify/lld_build.py,
-    # and Codebase questions, by jobs/verify/codebase.py, apps and app tasks by jobs/verify/apps.py.
+    # and Codebase questions, by jobs/verify/codebase.py, apps and app tasks by jobs/verify/apps.py. early_leaks.py runs on every question by itself.
     changed = [f for f in changed if "system-design" not in f and "system_design" not in f and "/sd_" not in f
                and not f.startswith(("catalog/questions/sql/", "catalog/topics/sql.yaml", "catalog/schema/sql-", "jobs/verify/sql.py", "catalog/schema/build", "jobs/verify/lld_build.py",
                                      "catalog/questions/codebase/", "catalog/schema/codebase", "jobs/verify/codebase", "jobs/verify/test_codebase.py", "jobs/verify/fixtures/codebase-", "catalog/apps/", "catalog/schema/app.schema.json", "jobs/verify/apps", "jobs/verify/test_apps.py", "jobs/verify/fixtures/apps/",
                                      "jobs/verify/lld_chapter.py", "jobs/verify/test_lld_chapter.py", "jobs/verify/lld_story.py", "jobs/verify/test_lld_story.py", "catalog/topics/build-formats.yaml",
                                      "jobs/verify/figure_", "jobs/verify/test_figure_", "jobs/verify/conformance"))
-               and f not in ("jobs/verify/changed.py", "jobs/verify/test_changed.py", "jobs/verify/formats.py", "catalog/schema/taxonomy.schema.json", "catalog/schema/ladder.schema.json", "catalog/schema/loop.schema.json")]
+               and f not in ("jobs/verify/changed.py", "jobs/verify/test_changed.py", "jobs/verify/early_leaks.py", "jobs/verify/test_early_leaks.py", "jobs/verify/formats.py", "catalog/schema/taxonomy.schema.json", "catalog/schema/ladder.schema.json", "catalog/schema/loop.schema.json")]
     if any(f.startswith(EVERYTHING) for f in changed):
         print("all")
         return
