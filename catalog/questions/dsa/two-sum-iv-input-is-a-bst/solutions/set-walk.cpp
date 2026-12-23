@@ -13,7 +13,8 @@ public:
         while (!pending.empty()) {
             TreeNode* node = pending.top();
             pending.pop();
-            if (seen.count(k - node->val) > 0) {
+            int partner = k - node->val;
+            if (seen.count(partner) > 0) {
                 return true;
             }
             seen.insert(node->val);

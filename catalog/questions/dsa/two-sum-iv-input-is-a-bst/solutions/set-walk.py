@@ -1,13 +1,14 @@
 def find_target(root, k):
     seen = set()
-    stack = [root] if root is not None else []
-    while stack:
-        node = stack.pop()
-        if k - node.val in seen:
+    pending = [root] if root is not None else []
+    while pending:
+        node = pending.pop()
+        partner = k - node.val
+        if partner in seen:
             return True
         seen.add(node.val)
         if node.left is not None:
-            stack.append(node.left)
+            pending.append(node.left)
         if node.right is not None:
-            stack.append(node.right)
+            pending.append(node.right)
     return False

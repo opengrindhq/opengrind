@@ -8,7 +8,8 @@ function findTarget(root, k) {
     const pending = root ? [root] : [];
     while (pending.length > 0) {
         const node = pending.pop();
-        if (seen.has(k - node.val)) {
+        const partner = k - node.val;
+        if (seen.has(partner)) {
             return true;
         }
         seen.add(node.val);

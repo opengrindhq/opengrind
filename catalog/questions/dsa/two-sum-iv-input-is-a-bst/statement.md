@@ -1,9 +1,13 @@
-A binary search tree is given by its top node, `root`. Every value in the tree is different from every other value.
+In a binary search tree, every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger.
 
-Decide whether two different nodes hold values that add up to `k`. A value cannot be paired with itself, so a single node never counts as a pair with its own value. Return `true` if such a pair exists, and `false` otherwise.
+You get the root of such a tree and an integer `k`. Return `true` if two different nodes hold values that add up to `k`, and `false` if no two do.
+
+The two nodes can be anywhere in the tree. One node can't be used twice.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The tree has between 1 and 10^4 nodes.
-- Each node value is between -10^4 and 10^4, and all node values are different.
+- Every node value is between -10^4 and 10^4, and no two nodes share a value.
 - `-10^5 <= k <= 10^5`
