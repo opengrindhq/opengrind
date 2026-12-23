@@ -1,28 +1,32 @@
 ## Pattern
 
-Top-k search over sums of pairs, where each sum can only step down one partner at a time.
+The k largest from many sorted rows: keep the best sum left in each row in a max-heap, and take the largest k times.
 
 ## Key insight
 
-Sort both arrays. Each element of `a` gives a row of sums that falls as its partner moves down `b`. The best sum not yet taken is always the top of some row. So keep one candidate per row, take the largest, and then push that row's next partner down.
+Fix one number of `a` and pair it with every number of a sorted `b`. That row of sums never rises as its partner gets smaller. So the best sum left overall is always the best one left in some row, and one waiting sum for each row is enough.
 
 ## Questions that lead there
 
-1. What is the single largest sum you can make, and which element of each array does it use?
-2. Once you have taken that sum, which combinations could come next? List the ones one step away from it.
-3. If you sort `b`, what happens to a row's sums when its partner moves from the largest to the next one?
-4. Within one row, can a sum further down ever beat one higher up?
-5. So for each element of `a`, how many combinations do you need to track right now?
-6. How would you find the largest of those tracked sums quickly, and what do you do after taking it?
+1. Show `question`. What is the largest sum you can make, and which number of each array does it use?
+2. How would you get the k largest with no cleverness at all? How many sums is that for 100,000 numbers in each array?
+3. Would it be enough to add largest to largest, second to second, and so on? Show `by-rank`, then step through it.
+4. Which number was in both of the best sums? What does that tell you about using a number once?
+5. Put every sum in a grid, with sorted `a` down the side and sorted `b` across the top. Show the start of `rows`. What happens to the sums as you go left along a row?
+6. So before taking anything, which cell of each row could be the largest of all?
+7. Step through `rows`. After you take a sum, which one new cell do you have to work out?
+8. Could a blank cell be larger than the sum you just took? Why not?
+9. What gives you the largest waiting sum quickly, when one is added after each take?
+10. When does a row have nothing more to add? Show `row-ends`, then step through it.
 
 ## Traps
 
-- **Pairing by rank.** The candidate sorts both arrays and adds the elements in the same position. Ask: does the largest number in the first array always belong with the largest in the second? Run `top-pairs-trap`.
-- **Dropping repeated sums.** The candidate skips equal sums, or pushes the same pair twice. Ask: when two positions give the same sum, how many answers does that sum fill? Run `repeated-top`.
-- **Sorting the wrong way round.** The candidate sorts both arrays smallest first and walks rows from the front, so the first sums out are the smallest. Ask: which pair gives the largest sum of all, and where does it sit after your sort? Run `negatives`.
+- **Pairing by rank.** Adding only numbers in the same sorted position. Ask: "Can the largest number be in two of the best sums?" Let them run `top-pairs-trap`.
+- **Dropping repeated sums.** Skipping a sum because an equal one was taken. Ask: "When two pairs give the same sum, how many places do they fill?" Let them run `repeated-top`.
+- **Starting at the wrong end.** With both arrays sorted smallest first, the largest sum is in the last cell, not the first. Ask which pair makes the largest sum. Let them run `negatives`.
+- **Walking off a row.** After the first cell of a row there is nothing to add. Have them trace `single-pair` by hand and say which index of `b` their code reads after taking the only sum.
 
 ## Prerequisites
 
-- Sorting an array and reasoning about its order.
-- Sums of pairs of positions, counting each pair once.
-- A priority queue, or any structure that returns the largest of several candidates quickly.
+- Sorting an array, and saying what its order tells you.
+- A heap, or priority queue: a structure that hands back its largest item quickly.
