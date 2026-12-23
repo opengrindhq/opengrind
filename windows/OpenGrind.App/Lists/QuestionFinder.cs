@@ -113,7 +113,7 @@ public sealed partial class QuestionFinderView : UserControl
         heading.Text = (asked.Length == 0 ? "Asked lately" : found.Count == 0 ? "No question matches" : "").ToUpperInvariant();
         heading.Visibility = heading.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         rows.Children.Clear();
-        lines = [.. found.Select((row, i) => new Line(app, row, i == 0, () => app.AddToMyList(listID, row.Id)))];
+        lines = [.. found.Select((row, i) => new Line(app, row, i == 0, () => { TakeKeyboard(); app.AddToMyList(listID, row.Id); }))];
         foreach (var line in lines)
         {
             line.Fit(ActualWidth);
