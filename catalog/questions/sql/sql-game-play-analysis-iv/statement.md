@@ -1,9 +1,9 @@
-A choir records every check-in at its rehearsals. Each row of `choir_checkins` is one check-in. `member_id` is the member who checked in, and `checkin_on` is the day, as text such as '2026-02-01'. A member can check in more than once on the same day, and each check-in is its own row. Neither column is ever NULL.
+A choir keeps one row in `choir_checkins` for each check-in at its rehearsals. `member_id` is the member, and `checkin_on` is the day, as text such as '2026-02-01'. A member can check in several times on one day, and each check-in is its own row. Neither column is ever NULL.
 
-A member's first day is the earliest `checkin_on` of that member. Take every member who has at least one check-in. Some of them checked in again on the calendar day right after their first day. A member who checked in only on the first day, or who came back two or more days later but not the next day, does not count.
+A member's first day is their earliest `checkin_on`. A member returned if they also checked in on the calendar day right after their first day. Coming back only on a later day does not count.
 
-Return one number: the count of members who checked in again on the calendar day right after their first day, divided by the count of all members who have at least one check-in, rounded to two decimal places. Halves are rounded away from zero. If the table is empty, the one row holds NULL.
+Find the share of members who returned: the number of members who returned, divided by the number of all members in the table. Count a member at most once in each number, however many check-ins they have. Round the share to two decimals, with halves rounded away from zero. If the table is empty, the share is NULL.
 
 ## Output
 
-One row with one column, `next_day_share`. The rows can come in any order.
+One row with one column, `next_day_share`.
