@@ -1,16 +1,49 @@
 ## Recount before each character
 
-Each character is either on the edge of a block or inside one. A `(` is on the edge when no bracket is open before it. A `)` is on the edge when it closes the last open bracket.
+Every `(` looks the same, and so does every `)`. We must tell the ones on the edge of a block from the ones inside it.
 
-So for every character, count the opening and closing brackets before it. Keep the character if it is inside a block, and drop it otherwise. The check is correct, but the recount repeats work for every character: O(n²) time, O(n) space for the output.
+A block ends when every pair has closed. So a bracket is on the edge of a block when no other pair is open around it. For each kind of bracket, that means:
+
+- A `(` starts a block when no pair is open before it.
+- A `)` ends a block when no pair is open after it.
+
+The simplest way to know is to count. For each bracket, go back to the start of the string. Every `(` before it adds one and every `)` takes one away.
+
+The picture below decides the first example this way, one bracket per row. A green box is kept and a crossed one is dropped.
+
+<figure data-figure="recount"></figure>
+
+The answer is right, but look at the shaded triangle. The last bracket rereads the nine before it, and the row above had just read eight of them. For 100,000 brackets that is about 5 billion reads. It is O(n²) time, and O(n) space for the output.
 
 ## Keep a running depth
 
-Recounting from the start is wasteful. Carry the count forward instead. Keep one number, `depth`, for how many brackets are open right now.
+One more bracket changes the count by exactly one. So don't start again: carry the count along. Call it `depth`, the number of pairs open right now.
 
-- An opening bracket is inside a block when `depth` is above zero before it. Keep it, then add one to `depth`.
-- A closing bracket is inside a block when `depth` is still above zero after it. Subtract one from `depth`, then keep it if `depth` is above zero.
+The order of the two steps matters, because a bracket's own pair must not count as being around it:
 
-Each character is looked at once: O(n) time, O(n) space for the output.
+- At `(`, check first, then add one. Its own pair isn't open yet.
+- At `)`, take one away first, then check. Its own pair has just closed.
 
-Take `((()()))()`. The depth before each character is 0, 1, 2, 3, 2, 3, 2, 1, 0, 1. The first `(` starts at depth 0, so it is dropped. The final `)` closes back to 0, so it is dropped. The characters in between are kept, giving `(()())`. The lone `()` at the end leaves nothing.
+Either way, keep the bracket when the depth you check is above zero.
+
+The picture below runs this on the same string. Each blue bar covers what sits inside one open pair. Watch the brackets with no bar over them.
+
+<figure data-figure="depth"></figure>
+
+Four brackets have no bar, two for each block. They are the ones the question asks us to remove.
+
+### Why it's correct
+
+At every check, `depth` is the number of pairs open around that bracket. Zero means nothing is around it, so it is the first or last bracket of its block. Above zero means it sits inside a block, so it stays.
+
+### Three ways to get it wrong
+
+**Cutting the ends off the whole string.** On `()(()())` that returns `)(()()`, which isn't even balanced. The answer is `()()`. The two ends belong to different blocks.
+
+**Stopping after the first block.** On `(())()` that returns `()()`, but the answer is `()`. The count comes back to zero once for each block.
+
+**Checking a `)` before taking one away.** Its own pair then counts as open, so every `)` is kept. On `()` that returns `)`, but the answer is the empty string.
+
+### Cost
+
+Each bracket is read once and takes constant work, so this is O(n) time. The output can hold almost the whole string, so it is O(n) space. Beyond the output, we store only one number. A stack would work too, but with one kind of bracket only its size would matter.
