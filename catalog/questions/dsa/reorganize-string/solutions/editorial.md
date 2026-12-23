@@ -44,7 +44,7 @@ The picture below runs this on `aabbbcc`. Watch `a`, which starts near the end a
 
 ### Why it's correct
 
-Copies two places apart never touch. The only danger is a letter that goes past the end and comes back round to its own first copy. That takes as many copies as the limit allows. The first pile would have at least as many, and would fill every even place alone. So no other letter could start on an even place, and none goes round.
+Copies two places apart never touch. The only danger is a letter that goes past the end and comes back round to its own first copy. That takes as many copies as the limit allows. The first pile would have at least as many, and would fill every even place alone. So no other letter could be that one, and nothing touches its own copy.
 
 Two shortcuts break this:
 
