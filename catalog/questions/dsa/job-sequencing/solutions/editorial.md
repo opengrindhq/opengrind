@@ -8,7 +8,7 @@ The earliest free slot looks tidy. The picture below tries it on the fourth exam
 
 <figure data-figure="earliest"></figure>
 
-The first two jobs could have waited until slot 4. They took slots 1 and 2 instead, and the 40 was lost.
+The first two jobs could have waited, in slots 3 and 4. They took slots 1 and 2 instead, and the 40 was lost.
 
 An early slot is useful to every job, but a late slot only helps jobs with late deadlines. So **give each job the latest free slot it can use**, and keep the early ones open.
 
