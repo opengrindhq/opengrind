@@ -1,28 +1,33 @@
 ## Pattern
 
-Walk the prices once and keep the best running result for each stage of the plan, instead of solving the two halves again for every split.
+State machine dynamic programming: keep the most cash for each stage of the plan, and update every stage once a day.
 
 ## Key insight
 
-Each day can move the plan forward only one stage: buy, sell, buy again, sell again. If every stage remembers its best cash so far, one pass is enough.
+We don't need to know when the first trade was sold, only the most cash it left. So the second buy starts from that cash, and four numbers are enough.
 
 ## Questions that lead there
 
-1. How would you solve the case of exactly one trade?
-2. Two trades means choosing a split. How many splits are there, and what does each one cost?
-3. Moving the split one day on changes the left side only a little. How could you reuse the left answer instead of starting over?
-4. What if, after each day, you tracked the best cash you could hold in each stage?
-5. Which stage does today's price affect, and which stage's answer depends on the stage before it?
-6. Which stage feeds each of the other three, and what should the buy stages hold before any day has been seen?
+1. Show `question`. With only one trade allowed, how would you find the best one?
+2. Here the best single trade is 2 to 12, for 10. Can two trades make more?
+3. Two trades can't overlap. What does that say about the days between the first sale and the second buy?
+4. Fix one day as the split. What do you need from each side? Show `every-split`, then step through it.
+5. What does that cost for 100,000 days? What work is repeated when the split moves by one day?
+6. List every move a plan with two trades makes, in order. Show `stages` up to the boxes.
+7. What does each move do to your cash? Show the arrows.
+8. Two plans are both in the first sale stage, one with more cash. Do you need to remember both?
+9. For one stage on one day, what are the two choices?
+10. Show `day-by-day`, then step through it. On day 3, where does the 3 in the second buy come from?
+11. What should each stage hold before the first day? Show `only-falls`, then step through it.
 
 ## Traps
 
 - **Only one trade.** Ask: "Can a second trade fit after the first one is sold?" Let them run `two-dips`.
 - **Adding daily rises.** Ask: "Does a trade have to last a single day?" Let them run `rising`.
-- **Letting a buy cost nothing.** Ask what a sale could earn before any buy. Let them run `falling`.
-- **Taking the best trade first.** Ask what happens when the best single trade spans two good climbs. Let them run `straddle-trap`.
+- **Letting a buy cost nothing.** Ask what a sale could earn before any purchase. Let them run `falling`.
+- **Taking the best trade first.** Ask what happens when the best single trade spans two good rises. Let them run `straddle-trap`.
 
 ## Prerequisites
 
-- A single pass over an array, keeping a running minimum.
-- Reasoning about a few states that change one step at a time, as in a small dynamic-programming table.
+- One pass over a list, keeping the lowest price so far.
+- Keeping a few running values, where each one is worked out from the one before it.
