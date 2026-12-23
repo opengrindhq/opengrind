@@ -39,7 +39,7 @@ Keep two caps, `lo` and `hi`, with the answer always between them. `lo` starts a
 - If `mid` works, drop every larger cap. Move `hi` onto `mid`, which may be the answer.
 - If `mid` needs too many parts, drop it and every smaller cap. Move `lo` to `mid + 1`.
 
-The picture below runs this on the first example. The crossed-out caps never need a check.
+The picture below runs this on the first example. A crossed-out cap never needs another check.
 
 <figure data-figure="halve-caps"></figure>
 
