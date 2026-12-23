@@ -34,7 +34,7 @@ enum NavigationCheck {
         check("its back button, clicked, shows Home", app.section == .home && app.path.isEmpty)
 
         // With a goal Home goes: the goal's tile takes its row, Home's place is the Goal page, and Back from a page opened on
-        // Home finds the Goal page. Clearing the goal on its page brings Home back. The goal is put back as it was.
+        // Home finds the Goal page. Clearing the goal on its page brings Home back and leaves the list open. The goal is put back as it was.
         let goalList = app.createList(named: "Navigation check goal")
         if let first = app.allEntries(limit: 1).first?.id { app.addToMyList(goalList, question: first) }
         app.go(.home)
@@ -56,7 +56,7 @@ enum NavigationCheck {
         check("the goal tile opens the Goal page under Lists (it says ‹ \(app.backTitle))", app.sidebarLit == .goal && app.backTitle == "Lists")
         app.clearGoal()
         await settle()
-        check("clearing the goal on its page brings Home back and shows it", app.sidebarSections.first == .home && app.section == .home && app.path.isEmpty)
+        check("clearing the goal on its page brings Home back and stays on the list", app.sidebarSections.first == .home && app.path == [.list(goalList)] && app.sidebarLit != .goal)
         await snap("nav-goal-cleared")
         app.deleteMyList(goalList)
         app.progress.goal = goalBefore
