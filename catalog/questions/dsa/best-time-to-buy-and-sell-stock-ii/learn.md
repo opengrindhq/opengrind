@@ -1,27 +1,31 @@
 ## Pattern
 
-Make the best local choice at each step, and check that the choices add up to the best overall plan.
+Greedy: judge each night on its own, and hold a share only when the price rises.
 
 ## Key insight
 
-A trade over several days earns the same as the gains between each pair of neighbouring days. So every rise can be taken on its own, and no rise ever needs to be given up for another.
+Holding a share over a night earns that night's change in price. So any plan earns the sum of the changes it holds through, and the best plan holds through every rise and no fall.
 
 ## Questions that lead there
 
-1. What is the best you can do with one buy and one sell? Is it always the best with many trades?
-2. Take a list that climbs, dips, then climbs again. What do the two climbs earn together?
-3. If you buy on day 1 and sell on day 4, what do the day-to-day moves in between add up to?
-4. Is there ever a reason to take a fall? What would you gain?
-5. So what can you do with each rise between neighbouring days?
+1. Show `question`. What may you do on one day, and how many shares can you hold?
+2. How would you find the best profit with no cleverness at all? Show `every-plan`, then step through it.
+3. What happens to that tree with each extra day? Could it handle 30,000 days?
+4. Show `long-trade`, the prices only. Which single trade earns the most? Now show it.
+5. The price falls while we hold that share. What could we do instead? Now show the two climbs.
+6. What if we sell and buy back on the same day, halfway up a climb? Now show one night at a time.
+7. So what does holding a share over one night earn? Does it matter what we did before?
+8. Which nights would you hold through? Show `daily-rises`, then step through it.
+9. Could any plan earn more than that total?
 
 ## Traps
 
-- **Looking for one best trade.** Ask: "What if the price climbed, dipped, then climbed again?" Let them run `two-swings`.
-- **Stopping at the first fall.** Ask: "After a dip, can you still buy and sell?" Let them run `stop-trap`.
-- **Forgetting a flat stretch.** Ask what a run of equal prices should earn. Let them run `all-equal`.
+- **Looking for one best trade.** Ask: "What if the price climbs, falls, then climbs again?" Let them run `two-swings`.
+- **Stopping at the first fall.** Ask: "After a fall, can you still buy?" Let them run `stop-trap`.
+- **Thinking a long climb must be one trade.** Ask what selling and buying back on the same day costs. Let them run `rising`: one trade and five daily ones both earn 7.
+- **Missing the last climb.** Code that sells only when the price falls never sells at the end. Let them run `early-dip`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Reasoning about why a greedy step is safe.
-- Comparing a choice with the best plan from the same point.
+- Saying why a greedy step is safe, at least informally.
