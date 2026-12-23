@@ -1,9 +1,43 @@
-## Stack the digits
+## Stack the digits, then add from the ones place
 
-Addition starts at the ones place, which is the last digit of each list. The lists give their digits from the front, so the first thing to do is reverse the order without changing the lists. A stack does that. Push each digit as you walk the list. The last digit pushed sits on top, so popping gives the digits from the ones place up.
+Adding on paper starts at the ones digit. Here the ones digit is the last node of each list, and a list's links only lead forward.
 
-Now add as in school. Pop one digit from each stack, add them with the carry from the step before, and keep the tens digit as the new carry. The ones digit of the sum is the next digit of the answer. Digits come out from the ones place upward, so each new one is placed at the front of the answer. The loop continues while either stack has digits or a carry is left, so a final carry becomes a new leading digit.
+Turning each list into an integer looks like a way round it. But a list may have 100 digits, and a 64-bit integer stops at about 19. Most languages would overflow. So we add digit by digit.
 
-Walk through 45 plus 786. The stacks hold 4, 5 and 7, 8, 6, with 5 and 6 on top. Step one: 5 + 6 = 11, so the digit is 1 and the carry is 1. Step two: 4 + 8 + 1 = 13, so the digit is 3 and the carry is 1. Step three: only 7 is left, and 7 + 1 = 8, with no carry. The answer, built at its front, reads 8, 3, 1.
+We can't start from the front either. A digit of the sum depends on the carry from its right, and that carry isn't known yet. The lists may also differ in length, so their first digits may belong to different places.
 
-Complexity: each digit is pushed once and popped once, so the time is O(m + n) for lists of lengths m and n. The stacks and the answer take O(m + n) space.
+So we need the digits in the opposite order. Going back to each list's end for every digit would work, but it reads the same nodes again and again.
+
+A stack does it in one walk. It gives back the newest item first. Push every digit as you pass it, and the last one, the ones digit, ends up on top. The picture below does this for 9742.
+
+<figure data-figure="turn-round"></figure>
+
+Give each list its own stack. Now one pop from each gives the two ones digits, the next pop the two tens digits, and so on. The columns line up by themselves, even when one number is longer.
+
+At each step, add up to three things into `total`: a digit from each stack that still has one, and the `carry`. The ones digit of `total` is the next digit of the answer. Its tens digit is the new `carry`.
+
+The answer's digits also come out ones first, but it must read the other way. So each new node goes in front of `head`, the first node of the answer so far. That turns the order back again.
+
+The picture below adds 9742 and 586. Watch the last two steps: first one stack is empty, then both are, and only a carry is left.
+
+<figure data-figure="columns"></figure>
+
+### Why it is right
+
+Each step adds the digits of one place, with the carry from the place to its right. The digit it writes is final, because nothing further left can change it. The ten left over moves left as 1, where it is worth the same.
+
+The carry is never more than 1. The largest total is 9 + 9 + 1 = 19.
+
+### The traps
+
+The loop must run while either stack has a digit, or `carry` is not zero. Leave out the carry, and `carry-chain` fails: 9999 plus 1 gives 0000 when the answer is 10000.
+
+Numbers line up by their last digits, not their first. Line them up at the front, and `short-front-trap` fails: 12 plus 3 becomes 12 plus 30, which is 42.
+
+Add each new node at the end of the answer, and it comes out backwards. On the first example, 199 would read 991.
+
+### The cost
+
+Say the lists have m and n nodes. Each digit is pushed once and popped once, and a last carry adds at most one more step. So the time is O(m + n).
+
+The two stacks hold m + n digits, which is O(m + n) space. The answer has at most max(m, n) + 1 nodes.

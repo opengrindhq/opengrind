@@ -20,7 +20,8 @@ public:
                 stack2.pop_back();
             }
             carry = total / 10;
-            head = new ListNode(total % 10, head);
+            int digit = total % 10;
+            head = new ListNode(digit, head);
         }
         return head;
     }
