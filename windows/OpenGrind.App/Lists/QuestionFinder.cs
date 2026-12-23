@@ -77,7 +77,7 @@ public sealed partial class QuestionFinderView : UserControl
         typed.Tick += (_, _) => { typed.Stop(); Find(); };
         prompt.Box.TextChanged += (_, _) => { typed.Stop(); if (Words != asked.Words) typed.Start(); };
         Unloaded += (_, _) => typed.Stop();
-        prompt.Box.KeyDown += (_, e) =>
+        KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape) return;
             e.Handled = true;
@@ -218,7 +218,7 @@ public sealed partial class QuestionFinderView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, IsEnabled = !app.ProgressIsReadOnly,
             };
             AutomationProperties.SetName(add, $"Add {row.Title}");
-            // Added comes up under the pointer, so the second click of a double one is noted here and does nothing there.
+            // Added comes up under the pointer: the second click of a double one is noted here and does nothing there, the box's keyboard included.
             add.Click += (_, _) => { RowClick.IsSecond(); put(); };
             var tick = Ui.Image("checkmark", 11, Palette.Positive);
             tick.FontWeight = FontWeights.Bold;
@@ -226,6 +226,7 @@ public sealed partial class QuestionFinderView : UserControl
             var toRow = new PlainButton
             {
                 Content = saysAdded, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0),
+                AllowFocusOnInteraction = false,
             };
             toRow.Click += (_, _) => RowClick.OnFirst(show);
             toRow.Help("Show it in the list");
