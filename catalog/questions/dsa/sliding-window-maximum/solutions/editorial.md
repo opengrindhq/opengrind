@@ -1,17 +1,47 @@
 ## Scan each window
 
-The direct method finds the largest number of every window. It is correct, but each of the `n - k + 1` windows is scanned from start to end, so the time is O(n × k). With a window of 50,000 over 100,000 numbers that is about 2.5 billion comparisons.
+When the window slides, one number leaves and one comes in. If the largest is the one that leaves, which number takes its place?
+
+The simplest way is not to remember anything. Look at all `k` numbers of each window and keep the largest.
+
+The picture below does this on the fourth example, with `k = 3`. Each row of the grid is one window. Watch the grey cells: the row above has just read them.
+
+<figure data-figure="every-window"></figure>
+
+It is correct, because every window is checked in full. But 100,000 numbers with a window of 50,000 make about 2.5 billion reads. That is O(n × k) time and O(1) extra space. We need to remember something from one window to the next.
 
 ## Keep a heap of candidates
 
-A max-heap of `(value, index)` pairs always gives the largest value seen so far. When a window moves, push the new number. Then pop the top while its index has left the window. The top is the answer. Each number is pushed and popped at most once, so the time is O(n log n) and the space is O(n).
+Remembering only the largest is not enough, because it leaves. So put every number in a max-heap, a structure that always has its largest item on top. Store each number's position with it.
+
+The top may be a number that has left the window. So before reading it, check its position, and throw it away if it is outside. An old number deeper in the heap does no harm, because only the top is read.
+
+<figure data-figure="heap"></figure>
+
+Each number goes into the heap once and comes out at most once. Each move costs O(log n), so this is O(n log n) time and O(n) space.
+
+Look at the last step again. The heap still holds the 4, the 5, the 2 and the 1. Each was followed by a bigger number. Can any of them still win? If not, why keep them?
 
 ## Keep a monotonic deque of indices
 
-Store indices in a deque so that their values decrease from front to back. When a new number arrives, pop the back while its value is no larger than the new number. A later, bigger number beats those smaller ones while both stay in the window, so they can never be the answer. Then add the new index at the back.
+**A number can never win again once a later number is at least as big.** The later one leaves the window last. So every window still to come that holds the old number holds the bigger one too.
 
-Before reading the answer, drop the front index if it has left the window. The front is the largest value in the window.
+So drop those beaten numbers the moment they are beaten. The ones still waiting then go down in value from left to right. The front is always the largest, and when it leaves, the next in line is ready.
 
-Take `[2, 7, 4, 1, 6]` with `k = 2`. Index 0 goes in, so the deque is `[0]`. Index 1 (value 7) removes index 0, so the deque is `[1]`, and the first answer is 7. Index 2 (value 4) joins behind it, so the deque is `[1, 2]` and the answer is 7. Index 3 (value 1) makes index 1 leave the window, so the deque is `[2, 3]` and the answer is 4. Index 4 (value 6) makes index 2 leave, removes index 3 for being smaller, and leaves the deque as `[4]`. The answer is 6. The result is `[7, 7, 4, 6]`.
+We add and drop at the back, and let the front go. A list open at both ends is a deque. One kept in falling order is called a monotonic deque. It holds positions, not values, so we can tell when the front has left.
 
-Each index enters and leaves the deque once, so the time is O(n). The deque holds at most k indices, so the extra space is O(k).
+The picture below runs it on the same numbers. Watch the 5: it waits behind the 9, then takes over with no scan. Then watch the first 6 clear out everything smaller.
+
+<figure data-figure="deque"></figure>
+
+### Why nothing is missed
+
+A number is dropped for one of two reasons. It has left the window, or a later number is at least as big. Neither kind can be needed again, so the largest is always still waiting. It is at the front, because every number behind it is smaller.
+
+The front must go by its position. On `nums = [5, 1, 1, 1]` with `k = 2`, the 1s never beat the 5. Without the position check, the 5 is reported for all three windows, but the answer is `[5, 1, 1]`.
+
+The check must not be a step late either. With `k = 1`, each window holds only the newest number. On `[3, -2, 8, 5]`, a front that stays one step too long gives 3 for the second window instead of -2.
+
+### Cost
+
+One arrival may drop many numbers. But each number goes in once and comes out at most once, so all the drops together are at most `n`. That is O(n) time, however wide the window. The deque holds at most `k` positions, so it takes O(k) space.
