@@ -1,4 +1,4 @@
-Some rose bushes stand in a row. Bush `i` blooms on day `bloom_day[i]` and stays in bloom from then on.
+Some rose bushes stand in a row. Bush `i` blooms on day `bloom_day[i]` and stays in bloom from then on. Several bushes may bloom on the same day.
 
 A bouquet needs `k` bushes that stand next to each other, all in bloom. Each bush can go into at most one bouquet.
 
