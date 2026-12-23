@@ -197,6 +197,11 @@ struct HomeQuestionRow: View {
         .accessibilityLabel([row.title, status.title, ExploreText.level(row.level), row.companies.isEmpty ? "" : "asked at \(row.companies)"]
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .contextMenu {
+            if let entry = app.entry(row.id) {
+                QuestionContextMenu(app: app, id: row.id, entry: entry, open: { app.openQuestion(row.id) }, beforeSession: { app.openQuestion(row.id) })
+            }
+        }
     }
 }
 
