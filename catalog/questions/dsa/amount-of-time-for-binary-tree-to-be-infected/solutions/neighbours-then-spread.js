@@ -5,10 +5,10 @@
  */
 function amountOfTime(root, start) {
     // Link every node to its parent and its children, in both directions.
-    const adj = new Map();
+    const neighbours = new Map();
     const link = (a, b) => {
-        if (!adj.has(a)) adj.set(a, []);
-        adj.get(a).push(b);
+        if (!neighbours.has(a)) neighbours.set(a, []);
+        neighbours.get(a).push(b);
     };
     const stack = [root];
     while (stack.length > 0) {
@@ -22,16 +22,19 @@ function amountOfTime(root, start) {
         }
     }
 
-    // Spread from the start one ring at a time. The last ring reached is the answer.
+    // Spread from the start, in the order nodes fall ill. The latest minute is the answer.
     const dist = new Map([[start, 0]]);
     const queue = [start];
     let best = 0;
     for (let head = 0; head < queue.length; head++) {
         const v = queue[head];
-        for (const w of adj.get(v) || []) {
+        const minute = dist.get(v);
+        const later = minute + 1;  // when the healthy neighbours of v fall ill
+        const near = neighbours.get(v) || [];
+        for (const w of near) {
             if (!dist.has(w)) {
-                dist.set(w, dist.get(v) + 1);
-                best = Math.max(best, dist.get(w));
+                dist.set(w, later);
+                best = Math.max(best, later);
                 queue.push(w);
             }
         }

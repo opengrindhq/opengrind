@@ -11,15 +11,20 @@ def amount_of_time(root, start: int) -> int:
                 neighbours.setdefault(child.val, []).append(node.val)
                 stack.append(child)
 
-    # Spread from the start one ring at a time. The last ring reached is the answer.
+    # Spread from the start, in the order nodes fall ill. The latest minute is the answer.
     dist = {start: 0}
     queue = [start]
     head = 0
+    best = 0
     while head < len(queue):
         v = queue[head]
         head += 1
-        for w in neighbours[v]:
+        minute = dist[v]
+        later = minute + 1  # when the healthy neighbours of v fall ill
+        near = neighbours[v]
+        for w in near:
             if w not in dist:
-                dist[w] = dist[v] + 1
+                dist[w] = later
+                best = max(best, later)
                 queue.append(w)
-    return max(dist.values())
+    return best

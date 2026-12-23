@@ -7,31 +7,34 @@ class Solution {
 public:
     int amountOfTime(TreeNode* root, int start) {
         // Link every node to its parent and its children, in both directions.
-        unordered_map<int, vector<int>> adj;
+        unordered_map<int, vector<int>> neighbours;
         vector<TreeNode*> stack = {root};
         while (!stack.empty()) {
             TreeNode* node = stack.back();
             stack.pop_back();
             for (TreeNode* child : {node->left, node->right}) {
                 if (child) {
-                    adj[node->val].push_back(child->val);
-                    adj[child->val].push_back(node->val);
+                    neighbours[node->val].push_back(child->val);
+                    neighbours[child->val].push_back(node->val);
                     stack.push_back(child);
                 }
             }
         }
 
-        // Spread from the start one ring at a time. The last ring reached is the answer.
+        // Spread from the start, in the order nodes fall ill. The latest minute is the answer.
         unordered_map<int, int> dist;
         dist[start] = 0;
         vector<int> queue = {start};
         int best = 0;
         for (size_t head = 0; head < queue.size(); head++) {
             int v = queue[head];
-            for (int w : adj[v]) {
+            int minute = dist[v];
+            int later = minute + 1;  // when the healthy neighbours of v fall ill
+            const vector<int>& near = neighbours[v];
+            for (int w : near) {
                 if (!dist.count(w)) {
-                    dist[w] = dist[v] + 1;
-                    best = max(best, dist[w]);
+                    dist[w] = later;
+                    best = max(best, later);
                     queue.push_back(w);
                 }
             }
