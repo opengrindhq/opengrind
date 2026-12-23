@@ -1,6 +1,15 @@
 def find_celebrity(graph):
     n = len(graph)
     for c in range(n):
-        if all(graph[i][c] == 1 for i in range(n) if i != c) and all(graph[c][j] == 0 for j in range(n) if j != c):
+        passes = True
+        for i in range(n):
+            if i == c:
+                continue
+            knows = graph[c][i]  # a celebrity knows nobody else
+            known = graph[i][c]  # everyone else knows a celebrity
+            if knows == 1 or known == 0:
+                passes = False
+                break
+        if passes:
             return c
     return -1

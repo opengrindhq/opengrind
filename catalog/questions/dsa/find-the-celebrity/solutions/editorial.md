@@ -1,17 +1,48 @@
 ## Test every person
 
-Each person c is tested in turn. For c to be the celebrity, every other person must know c, and c must know nobody else. That is one column and one row, each checked in O(n). Doing it for all n people costs O(n^2) time and O(1) space.
+Anyone at the party could be the celebrity, and you can't tell who from one look at the matrix.
 
-With n at most 100, this is quick, so it is a valid answer. The elimination below is the better habit, because it is linear and it would still be fast if the limit were much larger.
+The simplest way is to test each person `c`. Row `c` says whom they know, so it must be all 0. Column `c` says who knows them, so it must be all 1. The cell where the two cross is skipped, because knowing yourself doesn't count.
+
+The picture below runs this on the fourth example, one person per step. The cells read are tinted, and the cell that fails a person is red.
+
+<figure data-figure="test-each"></figure>
+
+It is correct, because it checks the definition for every person. But look at persons 0 and 1. Testing each of them read the same two cells. We learned something about both people the first time, and used it for only one.
+
+In the worst case the test compares nearly every pair of people. For 100 people that is about 10,000 look-ups. The cost is O(n²) time and O(1) space.
 
 ## Keep one candidate, then check it
 
-Start with person 0 as the candidate. Look at each other person i in turn. If the candidate knows i, the candidate cannot be the celebrity, so the candidate becomes i. If the candidate does not know i, then i cannot be the celebrity, so the candidate stays.
+Read one cell: does person `a` know person `b`?
 
-Each step removes one person, so after the pass one candidate is left. That candidate may still fail, so check it: everyone else must know it, and it must know nobody else. Return it if it passes, or -1.
+- **Yes.** Then `a` is not the celebrity, because a celebrity knows nobody else.
+- **No.** Then `b` is not the celebrity, because everyone else knows a celebrity.
 
-The cost is O(n) time, with a few look-ups per person, and O(1) space.
+So every question about two people rules one of them out, whatever the answer.
 
-## Walk through example 1
+Start with person 0 as the candidate and go through the others in order. If the candidate knows the next person, that person takes over. If not, the candidate stays. Watch one person get crossed out in every step.
 
-The matrix is `[[1,1,0],[0,1,0],[1,1,1]]`. The candidate starts as person 0. Person 0 knows person 1, so the candidate becomes 1. Person 1 does not know person 2, so the candidate stays 1. The check passes: persons 0 and 2 both know person 1, and person 1 knows nobody else. The answer is 1.
+<figure data-figure="one-out"></figure>
+
+Four questions ruled out four of the five people. This way of dropping one possibility per question is called elimination.
+
+### Check the one who is left
+
+The pass proves that everyone else is out. It doesn't prove that the last person is a celebrity, because there may be none. So read their whole row and column.
+
+<figure data-figure="check"></figure>
+
+The second example shows why this check is needed. The pass leaves person 2, but person 2 knows person 1.
+
+<figure data-figure="check-fails"></figure>
+
+### Why it's correct
+
+A person is dropped only when one cell proves they can't be the celebrity. So if there is a celebrity, they are never dropped, and they must be the one left. The check then tests the full definition. If the last person fails, there is nobody else to try, so the answer is `-1`.
+
+The direction of the switch matters. Take `graph = [[1, 0, 1], [1, 1, 1], [0, 0, 1]]`. Person 0 doesn't know person 1, so person 1 is out. If you switch to person 1 there, the check fails and you return `-1`. The answer is 2.
+
+### Cost
+
+The pass reads `n - 1` cells. The check reads at most two cells for each other person. That is at most `3(n - 1)` look-ups, or 297 for 100 people. So it takes O(n) time. It stores only the candidate, which is O(1) space.
