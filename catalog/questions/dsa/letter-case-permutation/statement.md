@@ -1,8 +1,8 @@
-You are given a string `s`. Each letter in it can be changed to lower case or upper case on its own, independently of the others. Digits never change.
+You are given a string `s` made of letters and digits. Each letter can be lower case or upper case, whatever the other letters are. Digits never change.
 
-Every string you can make this way is an answer, and `s` itself is one of them. List each answer exactly once.
+Return every string you can make this way, `s` itself included. List each one exactly once, in any order.
 
-Return all of the answers, in any order.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
