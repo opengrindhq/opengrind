@@ -1,4 +1,4 @@
-You get two lists of integers, `nums1` and `nums2`. Both are sorted from smallest to largest, and values can repeat.
+You get two lists of integers, `nums1` and `nums2`. The values in each are sorted from smallest to largest, and can repeat.
 
 `nums1` has `m + n` slots. The first `m` hold its real values. The last `n` are free: they hold `0` as a placeholder, not as a value. `nums2` holds `n` values. Either `m` or `n` can be zero.
 
