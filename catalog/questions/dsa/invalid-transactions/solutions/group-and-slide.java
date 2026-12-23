@@ -5,7 +5,7 @@ class Solution {
         int[] amount = new int[n];
         String[] name = new String[n];
         String[] city = new String[n];
-        Map<String, List<Integer>> groups = new HashMap<>();
+        Map<String, List<Integer>> byName = new HashMap<>();
         Set<Integer> flagged = new TreeSet<>();
         for (int i = 0; i < n; i++) {
             String[] parts = transactions[i].split(",");
@@ -16,24 +16,28 @@ class Solution {
             if (amount[i] > 1000) {
                 flagged.add(i);
             }
-            groups.computeIfAbsent(name[i], k -> new ArrayList<>()).add(i);
+            byName.computeIfAbsent(name[i], k -> new ArrayList<>()).add(i);
         }
 
-        for (List<Integer> group : groups.values()) {
+        for (List<Integer> group : byName.values()) {
             group.sort(Comparator.comparingInt(k -> time[k]));
             int m = group.size();
             Map<String, Integer> cityCount = new HashMap<>();
             int lo = 0, hi = 0;
             for (int i : group) {
-                while (hi < m && time[group.get(hi)] <= time[i] + 60) {
+                int earliest = time[i] - 60, latest = time[i] + 60;
+                while (hi < m && time[group.get(hi)] <= latest) {
                     cityCount.merge(city[group.get(hi)], 1, Integer::sum);
                     hi++;
                 }
-                while (time[group.get(lo)] < time[i] - 60) {
+                while (time[group.get(lo)] < earliest) {
                     cityCount.merge(city[group.get(lo)], -1, Integer::sum);
                     lo++;
                 }
-                if ((hi - lo) - cityCount.getOrDefault(city[i], 0) > 0) {
+                int inWindow = hi - lo;
+                int sameCity = cityCount.get(city[i]);
+                int others = inWindow - sameCity;
+                if (others > 0) {
                     flagged.add(i);
                 }
             }
