@@ -198,27 +198,6 @@ public sealed partial class HomeScreen : UserControl
     }
 }
 
-/// How Home's columns share the page. Pure, so it is tested without a window.
-public sealed record HomeLayout
-{
-    /// The lists and the company box go under the questions, side by side: beside them the questions' names would be cut.
-    public bool IsStacked { get; }
-    public double Rail { get; }
-    public double Gap { get; }
-    /// The room for the companies on a question's row. The name has the rest.
-    public double CompanyWidth { get; }
-
-    public HomeLayout(double width)
-    {
-        IsStacked = width < 960;
-        var isWide = width > 1500;
-        Rail = isWide ? 340 : 328;
-        Gap = isWide ? 84 : 56;
-        var row = IsStacked ? width : width - Rail - Gap;
-        CompanyWidth = isWide ? 330 : Math.Min(236, Math.Round(row * 0.34));
-    }
-}
-
 /// The questions, the short lists and the company box: the last two beside the questions, or under them side by side. The three stay in
 /// this panel whatever the width, since a view here can't move to another container.
 public sealed partial class HomeColumns : Panel

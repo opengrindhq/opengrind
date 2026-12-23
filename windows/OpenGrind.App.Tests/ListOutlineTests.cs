@@ -101,6 +101,13 @@ public class ListOutlineTests
         Assert.Empty(ListOutline.Numbers([Placed("t"), Placed("a", "Arrays")]));
     }
 
+    [Fact]
+    public void TheFinderTakesOneFromEachRoundInTurn()
+    {
+        Assert.Equal(["a", "x", "b", "y"], QuestionFinder.Taking(4, [["a", "b", "c"], ["x"], ["a", "y"]]));
+        Assert.Empty(QuestionFinder.Taking(4, []));
+    }
+
     /// Hard with stories among the rows: a story has no level, and pages of them aren't hard.
     [Fact]
     public void AChosenDifficultyKeepsOnlyRowsThatHaveIt()

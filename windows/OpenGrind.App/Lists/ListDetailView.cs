@@ -53,8 +53,8 @@ public sealed partial class ListDetailView : UserControl
     private readonly LazyColumn rows = new() { Margin = new Thickness(-ListItemRow.Inset, 0, -ListItemRow.Inset, 0) };
     private OpenGrindButton? addButton;
     private CardPopover? menu;
-    private AddQuestions? adding;
-    private EmptyList? empty;
+    private QuestionFinderView? adding;
+    private EmptyOwnList? empty;
 
     /// What is on the page: the tab's sections as the filters leave them, and where each question and heading stands in the rows.
     private List<ListOutline.Section> sections = [];
@@ -153,7 +153,7 @@ public sealed partial class ListDetailView : UserControl
         else if (e.PropertyName == nameof(AppModel.Progress)) Show();
     }
 
-    private static TextBlock Title(string text)
+    public static TextBlock Title(string text)
     {
         var title = new TextBlock { Text = text, Foreground = Palette.Label, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
         Font.Display(title, 26, FontWeights.Bold);
@@ -192,18 +192,17 @@ public sealed partial class ListDetailView : UserControl
             if (!list.IsMine) { body.Content = new EmptyNote("square.stack.3d.up", "No questions in this list", EmptyCatalogListNote); return; }
             // While the catalog opens, a list of yours that has questions only looks empty.
             if (app.IsCatalogOpening && list.Items.Count > 0) { body.Content = null; return; }
-            empty ??= new EmptyList(app, id);
-            empty.Update(NameOf(list));
+            empty ??= new EmptyOwnList(app, id);
+            empty.Update(NameOf(list), app.Progress.Goal?.List == id ? AboutLine(list) : null);
             if (!ReferenceEquals(body.Content, empty)) body.Content = empty;
             return;
         }
         if (empty is not null)
         {
             // The first question went in from the empty page: the box it came from goes on, over the list.
-            var search = empty.Search;
+            var before = empty.Finder;
             empty = null;
-            SetFinding(true);
-            if (adding is not null) adding.Search = search;
+            SetFinding(true, before);
         }
         if (!ReferenceEquals(body.Content, page)) body.Content = page;
         ShowList(list);
@@ -225,7 +224,7 @@ public sealed partial class ListDetailView : UserControl
         if (hasTabs)
         {
             if (!tallies.Any(t => t.Round == round)) round = tallies[0].Round;
-            tabs.Show([.. tallies.Select(t => new RoundTab(t.Round, HomeFile.Shared.RoundOf(t.Round)?.Name ?? t.Round, $"{t.Done:N0} of {t.Questions:N0}"))], round!);
+            tabs.Show([.. tallies.Select(t => new RoundTab(t.Round, HomeFile.Shared.RoundOf(t.Round)?.Name ?? t.Round, $"{t.Done:N0} of {t.Questions.Count:N0}"))], round!);
             // One whose round isn't known is with the first, so no question is on no tab.
             placements = [.. placements.Where(p => (rounds.GetValueOrDefault(p.Item.Id) ?? tallies[0].Round) == round)];
         }
@@ -426,20 +425,26 @@ public sealed partial class ListDetailView : UserControl
         app.OpenListRow(pick, id, shown, NameOf(list), toggles: false, numbers);
     }
 
-    private void SetFinding(bool finds)
+    private void SetFinding(bool finds, QuestionFinderView? before = null)
     {
         if (app.List(id) is not { IsMine: true } || finds == isFinding) return;
         isFinding = finds;
-        adding = finds ? new AddQuestions(app, id, isAlone: false, RoundsHeld) { Margin = new Thickness(0, 16, 0, 0) } : null;
+        adding = finds ? new QuestionFinderView(app, id, isAlone: false, RoundsHeld, CloseFinder, before) { Margin = new Thickness(0, 16, 0, 0) } : null;
         finder.Content = adding;
         if (addButton is not null) addButton.Stands = finds ? OpenGrindButton.Standing.Held : OpenGrindButton.Standing.Rest;
         if (adding is not { } box) return;
         box.Loaded += (_, _) => box.TakeKeyboard();
     }
 
-    /// The rounds the list has questions of, the one on its open tab first.
+    private void CloseFinder()
+    {
+        SetFinding(false);
+        addButton?.Focus(FocusState.Programmatic);
+    }
+
+    /// The rounds the list has questions of; on a tab, its own.
     private IEnumerable<string> RoundsHeld() =>
-        (round is null ? Enumerable.Empty<string>() : [round]).Concat(RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round));
+        tabs.Visibility == Visibility.Visible && round is not null ? [round] : RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round);
 
     // Rows
 
@@ -566,37 +571,5 @@ public sealed partial class ListDetailView : UserControl
             else return;
             scroller.ChangeView(null, Math.Max(0, offset), null, disableAnimation: true);
         });
-    }
-
-    /// A list of yours with nothing in it yet: a box to find its first questions, and a way to bring in a whole list.
-    private sealed partial class EmptyList : UserControl
-    {
-        private readonly TextBlock name = Title("");
-        private readonly AddQuestions find;
-
-        public EmptyList(AppModel app, string id)
-        {
-            IsTabStop = false;
-            MaxWidth = 860;
-            var line = Ui.Text("Your list. Add a few questions to start it, or use Add to list on any question.", 14, Palette.Label2);
-            line.TextWrapping = TextWrapping.Wrap;
-            line.LineHeight = 19;
-            line.Margin = new Thickness(0, 4, 0, 0);
-            find = new AddQuestions(app, id, isAlone: true, () => []) { Margin = new Thickness(0, 22, 0, 0) };
-            find.Loaded += (_, _) => find.TakeKeyboard();
-            var bring = new HomeLink("bring in a whole list", () => app.ListSheet = new ListSheet.AddTo(id)) { IsEnabled = !app.ProgressIsReadOnly };
-            var also = Ui.Row(5, Ui.Text("Or", 13, Palette.Label3), bring);
-            also.Margin = new Thickness(0, 26, 0, 0);
-            Content = Ui.Column(0, name, line, find, also);
-            Margin = new Thickness(0, 2, 0, 0);
-        }
-
-        public string Search => find.Search;
-
-        public void Update(string title)
-        {
-            name.Text = title;
-            find.ShowAdded();
-        }
     }
 }
