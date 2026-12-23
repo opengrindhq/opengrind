@@ -8,14 +8,22 @@ class Solution {
         Arrays.sort(points);
         // cost[i][j]: least cost of making every cut strictly between points i and j
         int[][] cost = new int[m][m];
-        for (int length = 2; length < m; length++)
-            for (int i = 0; i + length < m; i++) {
-                int j = i + length;
-                int cheapestInner = Integer.MAX_VALUE;
-                for (int k = i + 1; k < j; k++)
-                    cheapestInner = Math.min(cheapestInner, cost[i][k] + cost[k][j]);
-                cost[i][j] = cheapestInner + points[j] - points[i];
+        for (int gap = 2; gap < m; gap++) {
+            for (int i = 0; i + gap < m; i++) {
+                int j = i + gap;
+                int piece = points[j] - points[i];
+                int cheapest = Integer.MAX_VALUE;
+                for (int k = i + 1; k < j; k++) {  // the cut made first in this piece
+                    int left = cost[i][k];
+                    int right = cost[k][j];
+                    int total = piece + left + right;
+                    if (total < cheapest) {
+                        cheapest = total;
+                    }
+                }
+                cost[i][j] = cheapest;
             }
+        }
         return cost[0][m - 1];
     }
 }

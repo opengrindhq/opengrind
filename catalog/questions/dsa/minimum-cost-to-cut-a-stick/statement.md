@@ -1,8 +1,10 @@
-A wooden stick is `n` units long and has a mark at every whole position from `0` to `n`. You are given `cuts`, a list of positions where the stick must be cut. Each position lies strictly between the two ends, and no position is listed twice.
+A stick is `n` units long. You are given `cuts`, a list of distances from its left end where it must be cut. Each cut lies strictly between the two ends. The list can be in any order.
 
-You make every cut, one at a time, in any order you like. Cutting a piece costs its current length. The cut splits that piece into two pieces whose lengths add up to the length of the piece before the cut. A piece that has been split is never joined back.
+<figure data-figure="question"></figure>
 
-Return the least total cost over all the orders you could use.
+You make all the cuts, one at a time, in any order you choose. Each cut costs the current length of the piece it lands in, and splits that piece in two.
+
+Return the least total cost of making every cut.
 
 ## Constraints
 
