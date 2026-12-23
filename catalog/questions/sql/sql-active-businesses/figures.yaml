@@ -1,0 +1,310 @@
+format: 1
+tables:
+  dataset: three-venues
+  queries:
+    tallies: SELECT venue_id, tally_kind, tally_count FROM venue_tallies ORDER BY venue_id, tally_kind
+    by_kind: SELECT venue_id, tally_kind, tally_count FROM venue_tallies ORDER BY tally_kind, venue_id
+    result: |
+      SELECT t.venue_id AS venue_id
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, AVG(tally_count) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      WHERE t.tally_count > a.avg_count
+      GROUP BY t.venue_id
+      HAVING COUNT(*) > 1
+      ORDER BY t.venue_id
+    pooled: SELECT SUM(tally_count), COUNT(*), AVG(tally_count) FROM venue_tallies
+    pooled_test: |
+      SELECT venue_id, tally_kind, tally_count,
+             CASE WHEN tally_count > (SELECT AVG(tally_count) FROM venue_tallies) THEN 'yes' ELSE 'no' END
+      FROM venue_tallies ORDER BY venue_id, tally_kind
+    pooled_count: |
+      SELECT venue_id, SUM(tally_count > (SELECT AVG(tally_count) FROM venue_tallies)),
+             CASE WHEN SUM(tally_count > (SELECT AVG(tally_count) FROM venue_tallies)) > 1 THEN 'yes' ELSE 'no' END
+      FROM venue_tallies GROUP BY venue_id ORDER BY venue_id
+    averages: |
+      SELECT tally_kind, SUM(tally_count) || ' / ' || COUNT(*), AVG(tally_count), COUNT(*)
+      FROM venue_tallies GROUP BY tally_kind ORDER BY tally_kind
+    venues: SELECT COUNT(DISTINCT venue_id) FROM venue_tallies
+    joined: |
+      SELECT t.venue_id, t.tally_kind, t.tally_count, a.avg_count
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, AVG(tally_count) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      ORDER BY t.tally_kind, t.venue_id
+    tested: |
+      SELECT t.venue_id, t.tally_kind, t.tally_count || ' > ' || printf('%g', a.avg_count),
+             CASE WHEN t.tally_count > a.avg_count THEN 'yes' ELSE 'no' END
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, AVG(tally_count) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      ORDER BY t.venue_id, t.tally_kind
+    grouped: |
+      SELECT t.venue_id,
+             CASE WHEN SUM(t.tally_count > a.avg_count) = 0 THEN 'no rows' ELSE SUM(t.tally_count > a.avg_count) END,
+             CASE WHEN SUM(t.tally_count > a.avg_count) > 1 THEN 'yes' ELSE 'no' END
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, AVG(tally_count) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      GROUP BY t.venue_id ORDER BY t.venue_id
+    level: |
+      SELECT t.venue_id, t.tally_count || ' >= ' || printf('%g', a.avg_count),
+             CASE WHEN t.tally_count >= a.avg_count THEN 'yes' ELSE 'no' END
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, AVG(tally_count) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      ORDER BY t.venue_id, t.tally_kind
+    rounded: |
+      SELECT t.venue_id, t.tally_count || ' > ' || printf('%g', a.avg_count),
+             CASE WHEN t.tally_count > a.avg_count THEN 'yes' ELSE 'no' END
+      FROM venue_tallies t
+      JOIN (SELECT tally_kind, ROUND(AVG(tally_count)) AS avg_count FROM venue_tallies GROUP BY tally_kind) a
+        ON a.tally_kind = t.tally_kind
+      ORDER BY t.venue_id, t.tally_kind
+    rounded_averages: SELECT tally_kind, ROUND(AVG(tally_count)) FROM venue_tallies GROUP BY tally_kind ORDER BY tally_kind
+    one_venue: |
+      SELECT t.venue_id, t.tally_kind, t.tally_count,
+             (SELECT AVG(u.tally_count) FROM venue_tallies u WHERE u.tally_kind = t.tally_kind),
+             CASE WHEN t.tally_count > (SELECT AVG(u.tally_count) FROM venue_tallies u WHERE u.tally_kind = t.tally_kind)
+                  THEN 'yes' ELSE 'no' END
+      FROM venue_tallies t WHERE t.venue_id = 32 ORDER BY t.tally_kind
+    per_venue: |
+      SELECT venue_id, above, CASE WHEN above > 1 THEN 'yes' ELSE 'no' END
+      FROM (SELECT v.venue_id AS venue_id,
+                   (SELECT COUNT(*) FROM venue_tallies t
+                    WHERE t.venue_id = v.venue_id
+                      AND t.tally_count > (SELECT AVG(u.tally_count) FROM venue_tallies u WHERE u.tally_kind = t.tally_kind)) AS above
+            FROM (SELECT DISTINCT venue_id FROM venue_tallies) v)
+      ORDER BY venue_id
+  answer: result
+figures:
+  - id: meet
+    title: Which venues do well on two kinds?
+    look: sketch
+    say:
+      stages:
+        tallies: "Each row is one count: how often one kind of event was recorded at one venue. A colour marks a kind. A venue can lack a kind, as venue {{given.tallies[0][0]}} lacks {{given.averages[2][0]}}."
+        wanted: "We want the venues above average on at least two kinds. Venue {{given.result[0][0]}} is one: {{given.tallies[0][2]}} is above the average of all {{given.tallies[0][1]}}, and {{given.tallies[1][2]}} is above the average of all {{given.tallies[1][1]}}."
+    figures:
+      - id: tallies
+        form: grid
+        title: venue_tallies
+        reveal: [{id: tallies, role: setup, label: the counts of three venues}]
+        grid:
+          style: table
+          columns: [venue_id, tally_kind, tally_count]
+          tones: &kinds [{is: bookings, tone: c1}, {is: complaints, tone: c2}, {is: events, tone: c3}, {is: "yes", tone: good}, {is: "no", tone: muted}]
+          from: {each: "{{given.tallies}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: wanted
+        form: grid
+        title: What we want back
+        reveal: [{id: wanted, role: answer, label: the venue that belongs in the answer}]
+        grid:
+          style: table
+          columns: [venue_id]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[tallies, wanted]]
+    marks:
+      - {id: high-counts, kind: highlight, at: ["tallies:0/2", "tallies:1/2"], tone: good, reveal: wanted}
+
+  - id: one-average
+    title: One average for the whole table
+    look: sketch
+    say:
+      stages:
+        pooled: "The tempting start is one average over all the rows, whatever their kind. The counts add up to {{given.pooled[0][0]}} over {{given.pooled[0][1]}} rows, which is {{given.pooled[0][2]}}."
+        verdicts: "Now test every count against {{given.pooled[0][2]}}. Every {{given.averages[0][0]}} and {{given.averages[2][0]}} count passes and no {{given.averages[1][0]}} count does, because {{given.averages[1][0]}} are few at every venue."
+        counts: "A venue needs two yeses, so venue {{given.pooled_count[0][0]}} is lost, and venues {{given.pooled_count[1][0]}} and {{given.pooled_count[2][0]}} get in. That is wrong: venue {{given.pooled_count[2][0]}} has the lowest count of every kind."
+    figures:
+      - id: pooled
+        form: grid
+        title: All rows together
+        reveal: [{id: pooled, role: setup, label: one average over every row}]
+        grid:
+          style: table
+          columns: [sum of counts, rows, average]
+          from: {each: "{{given.pooled}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: verdicts
+        form: grid
+        title: Each count against it
+        reveal: [{id: verdicts, role: setup, label: every count against that one average}]
+        grid:
+          style: table
+          columns: [venue_id, tally_kind, tally_count, "above?"]
+          tones: *kinds
+          from: {each: "{{given.pooled_test}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: counts
+        form: grid
+        title: Yeses for each venue
+        reveal: [{id: counts, role: answer, label: the venues this test returns}]
+        grid:
+          style: table
+          columns: [venue_id, "yeses", "in?"]
+          from: {each: "{{given.pooled_count}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[pooled, counts], [verdicts]]
+    marks:
+      - {id: the-average, kind: highlight, at: ["pooled:0/2"], tone: accent, reveal: pooled}
+      - {id: wrong-venues, kind: highlight, at: ["counts:0/2", "counts:1/2", "counts:2/2"], tone: bad, reveal: counts}
+
+  - id: kind-averages
+    title: An average for each kind
+    look: sketch
+    say:
+      stages:
+        before: "A count is only high or low next to others of its own kind. So GROUP BY tally_kind gathers the rows of one colour."
+        after: "AVG divides each kind's sum by the number of its own rows. Only {{given.averages[2][3]}} of the {{given.venues[0][0]}} venues have an {{given.averages[2][0]}} row, so {{given.averages[2][0]}} divides by {{given.averages[2][3]}}."
+    figures:
+      - id: before
+        form: grid
+        title: venue_tallies
+        reveal: [{id: before, role: setup, label: the rows sorted by kind}]
+        grid:
+          style: table
+          columns: [tally_kind, tally_count]
+          tones: *kinds
+          from: {each: "{{given.by_kind}}", pick: ["[1]", "[2]"]}
+      - id: after
+        form: grid
+        title: After GROUP BY
+        reveal: [{id: after, role: answer, label: one row for each kind with its average}]
+        grid:
+          style: table
+          columns: [tally_kind, sum / rows, avg_count]
+          tones: *kinds
+          from: {each: "{{given.averages}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[before], [after]]
+
+  - id: beside
+    title: Each row beside its own average
+    look: sketch
+    say:
+      stages:
+        averages: "The averages have one row a kind, but the question is about venues. Each count has to meet the average of its own kind."
+        joined: "Joining on tally_kind copies each average onto every row of its colour. Each row matches one average, so no row is lost or repeated, and venue_id is still there."
+    figures:
+      - id: averages
+        form: grid
+        title: Kind averages
+        reveal: [{id: averages, role: setup, label: the average of each kind}]
+        grid:
+          style: table
+          columns: [tally_kind, avg_count]
+          tones: *kinds
+          from: {each: "{{given.averages}}", pick: ["[0]", "[2]"]}
+      - id: joined
+        form: grid
+        title: After the join
+        reveal: [{id: joined, role: answer, label: every row with the average of its kind}]
+        grid:
+          style: table
+          columns: [tally_kind, venue_id, tally_count, avg_count]
+          tones: *kinds
+          from: {each: "{{given.joined}}", pick: ["[1]", "[0]", "[2]", "[3]"]}
+    rows: [[averages], [joined]]
+    marks:
+      - {id: avg-one, kind: highlight, at: ["averages:0/1"], tone: c1, reveal: averages}
+      - {id: avg-two, kind: highlight, at: ["averages:1/1"], tone: c2, reveal: averages}
+      - {id: avg-three, kind: highlight, at: ["averages:2/1"], tone: c3, reveal: averages}
+      - {id: copy-one, kind: highlight, at: ["joined:0/3", "joined:1/3", "joined:2/3"], tone: c1, reveal: joined}
+      - {id: copy-two, kind: highlight, at: ["joined:3/3", "joined:4/3"], tone: c2, reveal: joined}
+      - {id: copy-three, kind: highlight, at: ["joined:5/3", "joined:6/3"], tone: c3, reveal: joined}
+
+  - id: test-and-count
+    title: From rows above average to venues
+    look: sketch
+    say:
+      stages:
+        tested: "WHERE keeps only the rows above their kind's average. The grey rows go, even {{given.tested[2][2]}}, which is level; a colour now marks a venue."
+        grouped: "GROUP BY venue_id counts the rows left, one for each kind above average. HAVING needs more than one: venue {{given.grouped[1][0]}} has {{given.grouped[1][1]}}, and venue {{given.grouped[2][0]}} has none left."
+        final: "Only venue {{given.result[0][0]}} is above average on two kinds, so only its id comes back."
+    figures:
+      - id: tested
+        form: grid
+        title: "Is the count above its average?"
+        reveal: [{id: tested, role: setup, label: the test on every row}]
+        grid:
+          style: table
+          columns: [venue_id, tally_kind, test, "kept?"]
+          tones: &venues [{is: "31", tone: c4}, {is: "32", tone: c5}, {is: "33", tone: c6}, {is: "yes", tone: good}, {is: "no", tone: muted}, {is: no rows, tone: muted}]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: grouped
+        form: grid
+        title: Kept rows a venue
+        reveal: [{id: grouped, role: answer, label: how many kinds each venue is above on}]
+        grid:
+          style: table
+          columns: [venue_id, COUNT(*), "in?"]
+          tones: *venues
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: final
+        form: grid
+        title: The answer
+        reveal: [{id: final, role: answer, label: the venue that is returned}]
+        grid:
+          style: table
+          columns: [venue_id]
+          tones: *venues
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[tested], [grouped, final]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["tested:2/*", "tested:4/*", "tested:5/*", "tested:6/*"], tone: muted, reveal: tested}
+      - {id: none-left, kind: highlight, at: ["grouped:2/*"], tone: muted, reveal: grouped}
+
+  - id: exact-test
+    title: Two tests that are almost right
+    look: sketch
+    say:
+      stages:
+        level: "With >= venue {{given.level[2][0]}} gets a second yes, because {{given.level[2][1]}} is true. Level with the average is not above it, so venue {{given.level[2][0]}} should stay out."
+        rounded: "Rounding lifts {{given.averages[1][2]}} to {{given.rounded_averages[1][1]}} and {{given.averages[2][2]}} to {{given.rounded_averages[2][1]}}, so {{given.rounded[1][1]}} and {{given.rounded[3][1]}} are false. Venue {{given.rounded[1][0]}} is left with one yes, and no venue comes back."
+    figures:
+      - id: level
+        form: grid
+        title: Greater or equal
+        reveal: [{id: level, role: answer, label: a test that counts a level row}]
+        grid:
+          style: table
+          columns: [venue_id, test, "kept?"]
+          tones: *kinds
+          from: {each: "{{given.level}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: rounded
+        form: grid
+        title: A rounded average
+        reveal: [{id: rounded, role: answer, label: a test against rounded averages}]
+        grid:
+          style: table
+          columns: [venue_id, test, "kept?"]
+          tones: *kinds
+          from: {each: "{{given.rounded}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[level, rounded]]
+    marks:
+      - {id: level-in, kind: highlight, at: ["level:2/1", "level:2/2"], tone: bad, reveal: level}
+      - {id: rounded-out, kind: highlight, at: ["rounded:1/1", "rounded:1/2", "rounded:3/1", "rounded:3/2"], tone: bad, reveal: rounded}
+
+  - id: venue-by-venue
+    title: One venue at a time
+    look: sketch
+    say:
+      stages:
+        inner: "Another way to the same answer: take each venue in turn and read its rows. For each row of venue {{given.one_venue[0][0]}}, an inner query works out the average of that row's kind."
+        counted: "Counting the yeses gives one number a venue. The list of venues comes first, so venue {{given.per_venue[2][0]}} stays with {{given.per_venue[2][1]}}. Only venue {{given.result[0][0]}} has more than one."
+    figures:
+      - id: inner
+        form: grid
+        title: The rows of one venue
+        reveal: [{id: inner, role: setup, label: one venue's rows with their averages}]
+        grid:
+          style: table
+          columns: [venue_id, tally_kind, tally_count, kind average, "above?"]
+          tones: *venues
+          from: {each: "{{given.one_venue}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: counted
+        form: grid
+        title: Every venue with its count
+        reveal: [{id: counted, role: answer, label: the count for each venue}]
+        grid:
+          style: table
+          columns: [venue_id, kinds above, "in?"]
+          tones: *venues
+          from: {each: "{{given.per_venue}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[inner], [counted]]
