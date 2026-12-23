@@ -1,4 +1,8 @@
-You get the head of a singly linked list. The list may be empty. Regroup its nodes so that the nodes in odd positions come first, in their original order, followed by the nodes in even positions, also in their original order. Positions count from 1, so the first node is odd, the second is even, and so on.
+You get the head of a singly linked list, which may be empty. Regroup its nodes so that the nodes in odd positions come first, followed by the nodes in even positions. Keep the original order inside each group.
+
+Positions count from 1: the first node is odd, the second is even, and so on. A node's group depends on its position, never on its value. Values may repeat.
+
+<figure data-figure="question"></figure>
 
 Return the head of the regrouped list. Change only the links between nodes, and solve it in O(n) time with O(1) extra space.
 
