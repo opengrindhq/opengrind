@@ -1,12 +1,14 @@
-You are given an `m x n` grid of letters. Every cell holds either `X` or `O`.
+You are given `board`, a grid of `m` rows and `n` columns. Every cell holds the letter `X` or the letter `O`.
 
-Two cells are neighbours when they share an edge: up, down, left or right. A region is a group of `O` cells that can reach each other through neighbours. A region is enclosed when none of its cells lies on the outer edge of the grid. An enclosed region is surrounded by `X` cells, so it is captured.
+`O` cells that share a side (up, down, left or right) belong to the same region. Cells that touch only at a corner are not joined. A region is surrounded when none of its cells is on the outer edge of the grid.
 
-Change the grid in place: every `O` in a captured region becomes `X`. `O` cells in regions that touch the edge stay as they are. Do not return anything.
+Change every `O` in a surrounded region to `X`. Leave every other cell as it is. Change `board` in place and return nothing.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `m == board.length`
-- `n == board[i].length`
+- `n == board[r].length`
 - `1 <= m, n <= 200`
-- `board[i][j]` is `'X'` or `'O'`.
+- `board[r][c]` is `'X'` or `'O'`.

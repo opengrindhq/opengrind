@@ -5,7 +5,7 @@
 function solveNQueens(n) {
     const boards = [];
     const columns = new Array(n).fill(0);
-    const usedCol = new Array(n).fill(false);
+    const usedCols = new Array(n).fill(false);
     const usedDiag = new Array(2 * n).fill(false);
     const usedAnti = new Array(2 * n).fill(false);
 
@@ -17,11 +17,11 @@ function solveNQueens(n) {
         for (let col = 0; col < n; col++) {
             const diag = row - col + n - 1;
             const anti = row + col;
-            if (usedCol[col] || usedDiag[diag] || usedAnti[anti]) continue;
+            if (usedCols[col] || usedDiag[diag] || usedAnti[anti]) continue;
             columns[row] = col;
-            usedCol[col] = usedDiag[diag] = usedAnti[anti] = true;
+            usedCols[col] = usedDiag[diag] = usedAnti[anti] = true;
             place(row + 1);
-            usedCol[col] = usedDiag[diag] = usedAnti[anti] = false;
+            usedCols[col] = usedDiag[diag] = usedAnti[anti] = false;
         }
     }
 

@@ -16,7 +16,8 @@ def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
             break
         done[u] = True
         for v, w in adj[u]:
-            if best[u] + w < best[v]:
-                best[v] = best[u] + w
+            arrival = best[u] + w
+            if arrival < best[v]:
+                best[v] = arrival
     worst = max(best[1:])
     return -1 if worst == INF else worst
