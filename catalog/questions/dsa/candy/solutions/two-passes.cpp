@@ -14,7 +14,10 @@ public:
             if (ratings[i] > ratings[i + 1]) right[i] = right[i + 1] + 1;
         }
         int total = 0;
-        for (int i = 0; i < n; i++) total += max(left[i], right[i]);
+        for (int i = 0; i < n; i++) {
+            int need = max(left[i], right[i]);
+            total += need;
+        }
         return total;
     }
 };
