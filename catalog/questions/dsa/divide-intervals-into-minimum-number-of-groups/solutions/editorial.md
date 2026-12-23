@@ -26,7 +26,7 @@ The intervals that contain a number are the starts up to it, less the ends befor
 
 So sort the starts and the ends separately, and walk the two lists together. Always take the smaller of the next start and the next end. Count up for a start, down for an end, and remember the highest count. Walking along a line of events like this is called a sweep line.
 
-The picture below runs it on the same intervals. Pointer `s` is on the next start and `e` on the next end.
+The picture below runs it on the same intervals. Pointers `s` and `e` are on the start and the end compared at that step.
 
 <figure data-figure="sweep"></figure>
 
