@@ -1,28 +1,32 @@
 ## Pattern
 
-A row of items, and the longest run of neighbours that stays within a limit on how many kinds it holds. The run can grow on the right and shrink on the left.
+Sliding window with a count for each kind: the longest stretch of neighbours that holds at most two different values.
 
 ## Key insight
 
-Keep one run at a time. Extend it to the right while it stays valid. When it breaks, shrink it from the left only until it is valid again. Each tree enters the run once and leaves it at most once, so the whole walk costs linear time. Remembering how many of each kind are in the run tells you when it has become invalid, and when a kind has left it.
+When a third kind comes in, drop trees from the left only until one kind is used up. A start that has been dropped can never work again, because adding trees never takes a kind away.
 
 ## Questions that lead there
 
-1. If the run from one tree breaks, do you need to start over from the next tree? What do you still know about the trees you kept?
-2. When a third kind arrives, which trees must leave the run before it is valid again?
-3. How would you know, without rereading the run, how many kinds it holds right now?
-4. When a kind's count reaches zero, what should happen to that kind?
-5. How many times does each tree enter the run, and how many times does it leave?
+1. Show `question`. Without the baskets, what are we looking for in this row?
+2. How would you find it with no cleverness at all? Show `every-start`, then step through it.
+3. When a walk meets a third kind, why is there no need to look further from that start?
+4. How many steps is that for 100,000 trees of one kind? Which trees are passed again and again?
+5. A third kind has just come in. Which trees must go, and which can stay? Show `make-room`, then step through it.
+6. After the first drop, why are there still three kinds? What do you need to keep to know that?
+7. When a count reaches zero, what must happen to that kind?
+8. Could a start that was dropped ever be worth trying again? Show `window`, then step through it.
+9. How many times can one tree enter the window, and how many times can it leave?
 
 ## Traps
 
-- **Restarting the run.** A new run that begins at the tree that broke the old one loses the trees before it. Let them run `restart-trap`.
-- **Keeping too little of the old run.** When a third kind arrives, the whole block of the kind just before it stays in the run, not one tree. Let them run `long-previous-block`.
-- **Starting only from the first tree.** The best run may begin anywhere. Let them run `late-start`.
-- **Keeping a kind with a zero count.** A kind that has left the run still counts as one, so the run shrinks too far. Let them run `best-inside`.
+- **Starting again at the third kind.** The trees just before it may still belong to a longer run. Let them run `restart-trap`.
+- **Keeping only the tree just before the third kind.** A whole block of that kind can stay. Let them run `long-previous-block`.
+- **Walking from the first tree only.** The best walk may start later. Let them run `late-start`.
+- **Leaving a kind in the map with a count of zero.** The map's size then says three when the window holds two, so too many trees are dropped. Let them run `best-inside`.
 
 ## Prerequisites
 
 - Counting items with a map.
-- Moving two indexes through a list.
-- Taking a maximum as you go.
+- Moving two positions through a list.
+- Keeping the best value seen so far.
