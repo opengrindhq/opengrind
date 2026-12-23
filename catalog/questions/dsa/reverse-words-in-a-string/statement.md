@@ -1,6 +1,10 @@
-A string `s` holds some words. A word is a run of letters and digits with no spaces in it. Words are separated by one or more spaces. The string may begin or end with spaces, and may have several spaces in a row between two words.
+A string `s` holds some words. A word is a run of letters and digits. Words are separated by one or more spaces, and `s` may also begin or end with spaces.
 
-Return a string made of the same words in reverse order. Put exactly one space between neighbouring words, and no spaces at the start or the end.
+Return a string with the same words in reverse order. Put exactly one space between neighbouring words, and none at the start or the end. The letters inside each word stay in their order.
+
+The picture below shows the fourth example and what to return for it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
