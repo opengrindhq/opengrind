@@ -16,7 +16,7 @@ Each of the `n` splits scans the whole list again. That is O(n²) time and O(1) 
 
 We don't need to know when the first trade was sold. We only need to know how much cash it left us.
 
-Every plan goes through the same four stages in the same order: first buy, first sale, second buy, second sale. Cash starts at 0. A buy takes the price away, so cash can be negative while we own a share.
+Every plan moves through the same four stages in the same order: first buy, first sale, second buy, second sale. It may stop early. Cash starts at 0. A buy takes the price away, so cash can be negative while we own a share.
 
 <figure data-figure="stages"></figure>
 
