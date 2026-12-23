@@ -1,11 +1,12 @@
-You are given a binary search tree, where every node's left subtree holds smaller values and its right subtree holds larger ones. You also get a number `target` and a count `k`.
+You are given a binary search tree. For every node, all values in the left subtree are smaller and all values in the right subtree are larger. You also get an integer `target` and a count `k`.
 
-Return the `k` node values that are nearest to `target`, where nearness means the absolute difference between a value and `target`. Return them in any order.
+Return the `k` values in the tree that are nearest to `target`. The distance between a value and `target` is their absolute difference. `target` itself may or may not be in the tree.
 
-All node values are distinct. There is only one correct set of `k` values: no two candidates sit at the same distance from `target` at the cut-off.
+<figure data-figure="question"></figure>
+
+You may return the values in any order. The tests are chosen so that only one set of `k` values is correct.
 
 ## Constraints
-- The number of nodes is `n`, with `1 <= k <= n <= 10^4`.
-- `0 <= Node.val <= 10^9`
+- The tree has `n` nodes, with `1 <= k <= n <= 10^4`.
+- `0 <= Node.val <= 10^9`, and all values are distinct.
 - `-10^9 <= target <= 10^9`
-- All node values are distinct.
