@@ -10,21 +10,21 @@ public:
         for (int i = 0; i < (int)parent.size(); i++) {
             parent[i] = i;
         }
-        auto find = [&](int x) {
-            while (parent[x] != x) {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
+        auto find = [&](int line) {
+            while (parent[line] != line) {
+                parent[line] = parent[parent[line]]; // halve the path as we go
+                line = parent[line];
             }
-            return x;
+            return line;
         };
         vector<bool> touched(parent.size(), false);
         for (const auto& stone : stones) {
             int row = stone[0], col = COLUMN_OFFSET + stone[1];
             touched[row] = true;
             touched[col] = true;
-            int a = find(row), b = find(col);
-            if (a != b) {
-                parent[a] = b;
+            int rootRow = find(row), rootCol = find(col);
+            if (rootRow != rootCol) {
+                parent[rootRow] = rootCol;
             }
         }
         int groups = 0;
