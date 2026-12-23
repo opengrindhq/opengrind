@@ -3,13 +3,13 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// The choices the Mac keeps in UserDefaults (the sidebar's width and whether it shows, a page's folds, whether the welcome was seen), in
+/// The choices the Mac keeps in UserDefaults (the sidebar's width and whether it shows, a page's folds, whether the first screen was answered), in
 /// `defaults.json` in the data root. What the Mac keeps in `settings.json` (the appearance, the colour, the models) is `OpenGrindSettings`, the same
 /// file on both. Read with JsonDocument and written with Utf8JsonWriter, so nothing needs reflection.
 public sealed class LocalDefaults
 {
     private string file = "";
-    /// The welcome sheet was closed once (`onboardingDefaultsKey`).
+    /// The first screen was answered or passed by, or the welcome of an earlier version closed (`onboardingDefaultsKey`).
     public bool OnboardingDone { get; set; }
     /// Settings' list of panes, where its edge was dragged to.
     public double? SettingsListWidth { get; set; }

@@ -120,8 +120,6 @@ public sealed partial class AppModel
 
     /// The key sheet waits for the plan sheet to go first: two sheets can't be up at once.
     private bool keySheetAfterPlanSheet;
-    /// Onboarding asked to sign in to the plan: the sign-in sheet opens once onboarding's sheet has gone.
-    public bool SignInAfterOnboarding { get; set; }
     private PlanCache? planCacheValue;
     private PlanCache planCache => planCacheValue ??= new PlanCache(Paths.PlanFile);
 
@@ -326,14 +324,6 @@ public sealed partial class AppModel
     public void RequestKeySheet()
     {
         if (PlanSheet is not null) keySheetAfterPlanSheet = true; else IsKeySheetPresented = true;
-    }
-
-    /// Onboarding's sheet has gone: the plan's sign-in it asked for comes up.
-    public void OnboardingDismissed()
-    {
-        if (!SignInAfterOnboarding) return;
-        SignInAfterOnboarding = false;
-        if (Account is null) RequestSignIn("to use your plan"); else SignInAgainForPlan();
     }
 
     /// The plan sheet has gone: the key sheet it was waiting for comes up.

@@ -22,7 +22,7 @@ public sealed class LaunchOptions
     public string? Accent { get; private set; }
     /// `--size=<W>x<H>`: the window's content size in DIPs.
     public (double Width, double Height)? Size { get; private set; }
-    /// `--onboarding`: the welcome sheet opens, whether or not it was seen.
+    /// `--onboarding`: the first screen opens, whether or not it was answered.
     public bool ForceOnboarding { get; private set; }
     /// `--no-credential-store`: keys and the account stay in memory (the Mac's `--no-keychain`).
     public bool NoCredentialStore { get; private set; }

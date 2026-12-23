@@ -224,8 +224,6 @@ public struct PlanOffer: Equatable, Sendable, Identifiable {
 
     public static func offer(_ kind: PlanCheckoutKind) -> PlanOffer { kind == .monthly ? monthly : pack }
 
-    /// The welcome sheet's line on the plan side.
-    public static let welcomeLine = "The plan pays for the AI, so you need no key. From $10."
     /// Under the buy sheet's two tiles.
     public static let includedLine = "Both include the teacher and the mock interviewer, with models chosen for you. Works on every computer you sign in on. Prices are before tax."
     /// Under Account's tiles, signed in.

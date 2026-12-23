@@ -36,39 +36,3 @@ enum HomeProgress {
         return (width - spacing * (columns - 1)) / columns < 190
     }
 }
-
-/// How Home fills the page. Pure, so it is tested without a window.
-enum HomeLayout {
-    static let gap: CGFloat = 14
-    /// The least height the short lists' tiles share: a small tile keeps its words and a drawing. Past it the page scrolls.
-    static let tilesFloor: CGFloat = 300
-    /// The most: on a very tall window the drawings would look blown up.
-    static let tilesCeiling: CGFloat = 760
-    /// The page width from which the first list is one tall tile beside the others. Narrower, the three small tiles' drawings get too small to read.
-    static let featuredWidth: CGFloat = 960
-    /// The page width from which an even grid has three columns rather than two.
-    static let threeColumns: CGFloat = 760
-    /// The page width from which the company band is one row.
-    static let wideCompanyBand: CGFloat = 1180
-
-    /// Beside the tall first tile, how many tiles go on the top row and the bottom one: two over three as the design has six, three over
-    /// three once Codebase's is the seventh. Nil for any other number, which gets an even grid.
-    static func featuredRows(_ tiles: Int) -> (top: Int, bottom: Int)? {
-        guard tiles == 6 || tiles == 7 else { return nil }
-        let top = (tiles - 1) / 2
-        return (top, tiles - 1 - top)
-    }
-
-    /// Columns of the even grid. From `threeColumns` up the tiles fit two rows: three columns for six, four for seven, since a third row
-    /// overflows the height the tiles share. Narrower, two columns.
-    static func gridColumns(tiles: Int, width: CGFloat) -> Int {
-        width >= threeColumns ? max(3, (tiles + 1) / 2) : 2
-    }
-
-    /// The tiles take what the page leaves, in whole points, between the floor and the ceiling. `above` and `below` are what sits over and
-    /// under them; the page's top and bottom margins and the space between parts are counted here.
-    static func tilesHeight(page height: CGFloat, above: CGFloat, below: CGFloat) -> CGFloat {
-        let left = height - Metrics.pageTop - Metrics.pageMargin - above - below - 14
-        return min(tilesCeiling, max(tilesFloor, left.rounded(.down)))
-    }
-}

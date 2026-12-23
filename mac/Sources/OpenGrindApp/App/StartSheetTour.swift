@@ -28,7 +28,6 @@ enum StartSheetTour {
         }
         if app.isOnboardingPresented {
             app.isOnboardingPresented = false
-            app.onboardingDismissed()
         }
         for _ in 0..<60 where app.repo == nil { try? await Task.sleep(for: .milliseconds(500)) }
         if let window = app.libraryWindow { note("window \(Int(window.frame.width)) × \(Int(window.frame.height))") }
