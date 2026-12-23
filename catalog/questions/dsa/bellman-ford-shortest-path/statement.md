@@ -5,7 +5,7 @@ There are `vertex_count` cities, numbered from `0` to `vertex_count - 1`. Each e
 Find the least total cost to get from city `source` to each city. Return a list with one number per city, in city order.
 
 - City `source` costs `0`.
-- A city that no route leads to from `source` gets `1000000000`.
+- A city you can't get to from `source`, by any number of routes, gets `1000000000`.
 - A loop of routes that adds up to less than 0 can be taken forever, so the total has no lowest value. If there is such a loop **anywhere**, even one that `source` can't reach, return `[-1]` instead.
 
 The routes come in any order. Two cities may have several routes between them, and a route may lead back to the city it leaves.
