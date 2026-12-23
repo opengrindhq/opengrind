@@ -1,6 +1,8 @@
-You get a list of words, each made only of lowercase letters. Some words may be empty.
+You are given a list of words, `strs`. Return the longest string that every word starts with. If the words share no first letter, return an empty string.
 
-Find the longest string that is the beginning of every word in the list, and return it. If the words have nothing in common at the start, return an empty string.
+<figure data-figure="question"></figure>
+
+A word can be empty, and the same word can appear more than once. An empty word starts with nothing but the empty string, so a list that holds one has an empty answer. If there is only one word, the answer is that word.
 
 ## Constraints
 

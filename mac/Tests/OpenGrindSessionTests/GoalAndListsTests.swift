@@ -257,27 +257,42 @@ struct GoalAndListsTests {
         #expect(run.groups == nil && run.items?.map(\.id) == ["z", "x", "w"])
     }
 
-    @Test("One question added on its own lands where Bring in another list would put it")
+    @Test("One question added on its own lands under the section Bring in another list would give it, and first there")
     func oneQuestion() {
         // A run of System Design, then an SQL question: both under their category's heading, as adding a list of SQL does.
         let copy = ListMaking.adding([ListMaking.Source(name: "HLD Core copy", items: [Self.item("d1"), Self.item("d2")])], to: Self.empty)
-        let sql = ListMaking.adding([ListMaking.question("s")], to: copy, categoryOf: Self.category)
+        let sql = ListMaking.adding(question: "s", to: copy, categoryOf: Self.category)
         #expect(sql == ListMaking.adding([ListMaking.Source(name: "SQL", items: [Self.item("s")])], to: copy, categoryOf: Self.category))
         #expect(sql.items == nil && sql.groups?.map(\.name) == ["System design", "SQL"])
-        // Its own category: the end of the run.
-        let more = ListMaking.adding([ListMaking.question("d3")], to: copy, categoryOf: { $0 == "d3" ? "System design" : Self.category($0) })
-        #expect(more.groups == nil && more.items?.map(\.id) == ["d1", "d2", "d3"])
+        // Its own category: the start of the run, and once however often it is asked for.
+        let more = ListMaking.adding(question: "d3", to: copy, categoryOf: { $0 == "d3" ? "System design" : Self.category($0) })
+        #expect(more.groups == nil && more.items?.map(\.id) == ["d3", "d1", "d2"])
+        #expect(ListMaking.adding(question: "d3", to: more, categoryOf: Self.category) == more)
         // A list of its category with sections: a section of its own, never a loose row above them.
         let sectioned = ListMaking.adding([ListMaking.Source(name: "Blind 75", groups: [.init(name: "Arrays", items: [Self.item("x")])])], to: Self.empty)
-        let one = ListMaking.adding([ListMaking.question("y")], to: sectioned, categoryOf: Self.category)
-        #expect(one.items == nil && one.groups?.map(\.name) == ["Arrays", "Added"])
-        #expect(ListMaking.adding([ListMaking.question("z")], to: one, categoryOf: Self.category).groups?.last?.items?.map(\.id) == ["y", "z"])
+        let one = ListMaking.adding(question: "y", to: sectioned, categoryOf: Self.category)
+        #expect(one.items == nil && one.groups?.map(\.name) == ["Added", "Arrays"])
+        #expect(ListMaking.adding(question: "z", to: one, categoryOf: Self.category).groups?.first?.items?.map(\.id) == ["z", "y"])
+        // Added at the end by an earlier version: the section comes up with what is in it.
+        var older = one
+        older.groups?.reverse()
+        #expect(ListMaking.adding(question: "z", to: older, categoryOf: Self.category).groups?.map { $0.allItems.map(\.id) } == [["z", "y"], ["x"]])
         // A company's list: the section named for its category.
         var company = Self.empty
         company.groups = [.init(name: "Coding", items: [Self.item("x")])]
-        #expect(ListMaking.adding([ListMaking.question("y")], to: company, categoryOf: Self.category).groups?.map { $0.allItems.map(\.id) } == [["x", "y"]])
+        #expect(ListMaking.adding(question: "y", to: company, categoryOf: Self.category).groups?.map { $0.allItems.map(\.id) } == [["y", "x"]])
+        // Topics under a category's heading, as combined lists have: beside them, never loose after them.
+        var combined = Self.empty
+        combined.groups = [.init(name: "Coding", groups: [.init(name: "Arrays", items: [Self.item("x")])]), .init(name: "SQL", items: [Self.item("s")])]
+        let beside = ListMaking.adding(question: "y", to: combined, categoryOf: Self.category)
+        #expect(beside.groups?.map(\.name) == ["Coding", "SQL"] && beside.groups?.first?.items == nil)
+        #expect(beside.groups?.first?.groups?.map(\.name) == ["Added", "Arrays"])
+        // Topics of several categories with no headings: before the first of its category.
+        var topics = Self.empty
+        topics.groups = [.init(name: "Joins", items: [Self.item("s")]), .init(name: "Arrays", items: [Self.item("x")])]
+        #expect(ListMaking.adding(question: "y", to: topics, categoryOf: Self.category).groups?.map { $0.allItems.map(\.id) } == [["s"], ["y"], ["x"]])
         // An empty list starts a run.
-        #expect(ListMaking.adding([ListMaking.question("s")], to: Self.empty, categoryOf: Self.category).items?.map(\.id) == ["s"])
+        #expect(ListMaking.adding(question: "s", to: Self.empty, categoryOf: Self.category).items?.map(\.id) == ["s"])
     }
 
     @Test("A combined name is built from its picks")

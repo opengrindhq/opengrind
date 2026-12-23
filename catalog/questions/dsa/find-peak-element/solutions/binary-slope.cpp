@@ -7,10 +7,11 @@ public:
         int lo = 0, hi = (int)nums.size() - 1;
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if (nums[mid] < nums[mid + 1]) {
-                lo = mid + 1;
+            int value = nums[mid], after = nums[mid + 1];
+            if (value < after) {
+                lo = mid + 1;  // a climb: a peak lies after mid
             } else {
-                hi = mid;
+                hi = mid;  // a fall: mid may be the peak, so keep it
             }
         }
         return lo;
