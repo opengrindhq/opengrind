@@ -36,7 +36,7 @@ We're not building one lock shared across regions, or locks that many readers ca
 
 ## The numbers that matter {#numbers}
 
-Three numbers shape the design. None of them matters until step 9, because one lock has to be safe before a million can be.
+Three numbers shape the design. They matter from step 9 on. One lock has to be safe first.
 
 - **{{locks_held}}** at peak. A live holder must keep telling us it's alive, and this decides how often we hear that.
 - **{{grant_rate}}** at peak. Each one must be saved before anyone may rely on it.
@@ -71,7 +71,7 @@ This promise, that only one is let in at a time, is called **mutual exclusion**.
 
 For now, a worker that's refused asks again every second. We'll follow this one lock through every failure first, and count how many there are later.
 
-The first failure is a simple one. Ash takes the lock and crashes, and nobody will ever delete its row.
+The first failure: Ash takes the lock and crashes, and nobody will ever delete its row.
 
 ## Step 2: Free the lock when its holder dies {#lease}
 
@@ -121,9 +121,9 @@ Ash also stops a little early, by {{margin_s}}. This is its **safety margin**. I
 
 Before then, Ash has two tries at a renewal, at seconds 5 and 10. Each one that gets an answer moves the stop point to {{stop_after_s}} after that renewal was sent. If none is answered, Ash stops, even if the server is fine.
 
-Could the server send back the clock time when the lease ends? No. The clocks on two machines disagree, and if Ash's is behind, it stops too late. Counting seconds on its own clock needs no agreement.
+Sending back the clock time when the lease ends wouldn't work. The clocks on two machines disagree, and if Ash's is behind, it stops too late.
 
-The cost is some lost time. A holder that can't reach the server gives up a lock it may still hold, and the last {{margin_s}} of each lease go unused.
+The cost: a holder that can't reach the server gives up a lock it may still hold, and the last {{margin_s}} of each lease go unused.
 
 All this works only while Ash is running. What if its whole machine pauses?
 
@@ -144,11 +144,15 @@ Such pauses are real. A program may stop to clean up its memory, or its machine 
 
 Neither Ash nor the lock server can stop that write. The price store can, if it can tell an old holder from a new one.
 
-So the lock server numbers its grants, with one counter that only goes up. A later grant always has a bigger number. A worker sends its number with every write. The store keeps the highest number it has seen for this lock, and refuses a smaller one. That number is a **fencing token**.
+So the lock server numbers its grants, with one counter that only goes up. A later grant always has a bigger number.
+
+A worker sends its number with every write. The store keeps the highest number it has seen for this lock, and refuses a smaller one. That number is a **fencing token**.
 
 {{figure: numbered-write}}
 
-In {{fig:numbered-write}}, Ash's grant is number 33. Other locks take the numbers in between, and Birch's is 41. We keep the numbers small here. Gaps don't matter, only the order. When Ash wakes and writes with 33, the store has already seen 41, so it refuses. Ash learns that it has lost the lock, and stops.
+In {{fig:numbered-write}}, Ash's grant is number 33. Other locks take the numbers in between, and Birch's is 41. We keep the numbers small here. Gaps don't matter, only the order.
+
+When Ash wakes and writes with 33, the store has already seen 41, so it refuses. Ash learns that it has lost the lock, and stops.
 
 The store checks the number and writes the prices in one step, for the same reason as in step 1.
 
@@ -267,7 +271,9 @@ Ash renews at second 10. The leader dies at second 11, and Copy 2 leads from sec
 | Save the time each lease ends, as a clock time | Works at a cost: it's safe only while every machine's clock is close to right, so we'd have to watch them all |
 | Give every held lock a fresh lease | Our pick |
 
-Assume the best for every holder. A new leader treats each lock in the table as if it had just been renewed. It starts a full lease of {{lease_s}} on its own clock. This wait is a **grace period**. Locks that are free can be given out at once.
+Assume the best for every holder. A new leader treats each lock in the table as if it had just been renewed. It starts a full lease of {{lease_s}} on its own clock.
+
+This wait is a **grace period**. Locks that are free can be given out at once.
 
 It's safe for a simple reason. Any renewal the old leader answered was sent before the new leader was elected. So the holder's own count started earlier, and runs out first.
 
@@ -278,7 +284,9 @@ It's safe for a simple reason. Any renewal the old leader answered was sent befo
 - If Ash is alive, it renews with Copy 2 before its stop point at second 22, and never notices.
 - If Ash died after second 10, Birch would have had the lock at second 25. Now it's second 28, because Copy 2 started a full lease at second 13.
 
-So the cost is paid by whoever waits for a dead holder. The worst case is a leader that dies just before the lease would have ended. Then one lease has passed, an election follows, and another lease starts. With one leader change, the lock is free after at most {{worst_wait}}. That's still about half a minute.
+So the cost is paid by whoever waits for a dead holder. The worst case is a leader that dies just before the lease would have ended. Then one lease has passed, an election follows, and another lease starts.
+
+With one leader change, the lock is free after at most {{worst_wait}}. That's still about half a minute.
 
 One lock is now safe through every failure we listed. But we hold a million.
 
@@ -296,7 +304,7 @@ Each of the million locks is renewed every {{renew_s}}. That's up to {{renew_rat
 | A lease four times as long, renewed a quarter as often | Works at a cost: renewals alone still fill all the room there is, and a crash blocks a lock for a minute |
 | Renew in memory, after a check with a majority | Our pick |
 
-Look at what a saved renewal is for. A new leader gives every held lock a fresh lease anyway, so it never needs to know when the last renewal was. So don't save renewals. The leader keeps the end of each lease in memory.
+A new leader gives every held lock a fresh lease anyway, so it never needs to know when the last renewal was. So don't save renewals. The leader keeps the end of each lease in memory.
 
 It still must not renew after it has been replaced. A leader that's cut off would renew Ash's lease, while the new leader gives the lock away. So first it asks the other copies "am I still your leader?", and it answers once a majority says yes, itself included.
 
@@ -330,10 +338,11 @@ Each copy gets its own machine, so that's {{machines}}. Every zone holds one cop
 
 Every leader also hears a share of the renewals, {{group_renewals}}. They cost only messages and memory, far less than a save.
 
-- **Finding the leader.** Workers know the three addresses of each group. Any copy says which one leads, and a worker that gets no answer tries the next copy.
-- **Numbers.** Each group has its own counter. That's fine, because a store only compares numbers for the same lock.
+Workers know the three addresses of each group. Any copy says which one leads, and a worker that gets no answer tries the next copy. Each group has its own counter, which is fine, because a store only compares numbers for the same lock.
 
-The cost is more than machines. A group that loses two copies stops its quarter of the locks. And a worker that needs two locks may have to ask two groups. If Ash holds one and Birch the other, each can wait for ever for the lock the other has, a deadlock. So all workers must take locks in the same order, such as by name.
+The cost is more than machines. A group that loses two copies stops its quarter of the locks.
+
+A worker that needs two locks may also have to ask two groups. If Ash holds one and Birch the other, each can wait for ever for the lock the other has, a deadlock. So all workers must take locks in the same order, such as by name.
 
 And one very popular lock still lives in one group. Its waiters are the last thing to fix: Birch still asks every second whether "prices" is free.
 
@@ -383,7 +392,7 @@ A dark zone is the same flow in several groups at once. Each group loses one cop
 
 {{figure: stores}}
 
-{{fig:stores}} shows what survives a restart. What's on disk is a promise to someone. What's only in memory can be worked out again.
+{{fig:stores}} shows what survives a restart. What's on disk is a promise to someone. What's only in memory is safe to lose: a new leader starts fresh leases and a new line.
 
 ## In the interview {#interview}
 
@@ -443,7 +452,9 @@ It is, because of the order in step 4. Birch saves 41 first and reads the prices
 
 {{figure: number-first}}
 
-{{fig:number-first}} shows both orders. If Birch reads first, Ash's write lands after that read, and Birch then writes over it without having seen it. If Birch saves 41 first, Ash's write lands either before that or after it. Before, and Birch reads it like any other price. After, and the store refuses it.
+{{fig:number-first}} shows both orders. If Birch reads first, Ash's write lands after that read, and Birch then writes over it without having seen it.
+
+If Birch saves 41 first, Ash's write lands either before that or after it. Before, and Birch reads it like any other price. After, and the store refuses it.
 
 So Ash's write counts as if Ash had finished just before Birch began. A job with several writes should send them in one transaction. Otherwise the first can land and the second be refused, which leaves half of its work done.
 
@@ -451,7 +462,9 @@ So Ash's write counts as if Ash had finished just before Birch began. A job with
 
 Put a small service in front that can. Every call to the protected thing goes through it, and it checks the number. This only works if there's no other way in.
 
-It still can't promise everything. Once a call has left for an outside email service, nothing can call it back. Ash may send its email just before Birch's number arrives. So give each piece of work an id, such as "price email for Monday", and send it along. If the outside service drops repeats of an id, two workers do no harm.
+It still can't promise everything. Once a call has left for an outside email service, nothing can call it back. Ash may send its email just before Birch's number arrives.
+
+So give each piece of work an id, such as "price email for Monday", and send it along. If the outside service drops repeats of an id, two workers do no harm.
 
 Sometimes a double run costs only time, such as two workers building the same report. Then the lock is there to save work, and it needs no number.
 
@@ -472,7 +485,6 @@ A machine has two clocks. One shows the date, and it can jump when it's correcte
 Two such clocks drift apart a little. A normal drift is well under a thousandth, so over {{lease_s}} it's less than a fiftieth of a second. The margin of {{margin_s}} is far more than that.
 
 - **A frozen machine.** On some virtual machines the counting clock stops too. When Ash wakes, its clock says that no time has passed, and it goes on working. Only the store's check catches this.
-- **A frozen leader.** If it was replaced meanwhile, its next check fails, and it can't save anything either.
 - **A renewal that arrives as the lease runs out.** The leader takes one thing at a time for each lock. Once it has begun to save the end of the lease, it refuses the renewal, and Ash stops.
 
 ### When many leases end at once {#ends-together}
@@ -494,13 +506,15 @@ Each copy keeps the changes in order on its disk, and the list only grows. So fr
 
 A new third copy, for a machine that's gone for good, starts the same way. It gets a snapshot from the leader, then the changes since. It counts toward the two of three only once it has caught up.
 
-Be careful with old backups. A group restored from yesterday's backup has forgotten a day of grants, and its counter has gone back. The stores have seen higher numbers, so they would refuse every new holder. So move the counter far past any number the group could have given out. Then wait a full lease before granting anything, because holders it has forgotten may still be working.
+Be careful with old backups. A group restored from yesterday's backup has forgotten a day of grants, and its counter has gone back. The stores have seen higher numbers, so they would refuse every new holder.
+
+So move the counter far past any number the group could have given out. Then wait a full lease before granting anything, because holders it has forgotten may still be working.
 
 ### Adding a group {#move-locks}
 
 If the hash is divided by the number of groups, a fifth group moves most of the locks. So hash each name into one of 1,024 slots, and keep a small map from slots to groups. Adding a group then moves a few slots, and the rest stay.
 
-The danger is a moment when two groups both think they own "prices". So the old group stops first.
+Two groups must never both think they own "prices". So the old group is the first to act.
 
 {{figure: move-locks}}
 
@@ -515,18 +529,18 @@ Between the first step and the third, nobody can renew these locks. Holders try 
 
 **A service that already does this.** ZooKeeper, etcd and Consul all keep a small table on a majority of copies, with locks that run out. In real life you'd run one of those, and keep the rules for the worker and the store.
 
-**A row in the database you already have.** Add a time limit and a number to step 1's table, and let the database's own clock decide. For a few thousand locks, this is often the right answer. Check how its standby is copied, or step 6's lost grant comes back.
+**A row in the database you already have.** Add a time limit and a number to step 1's table, and let the database's own clock decide. For a few thousand locks, this is often the right answer. Check how its standby is copied, as in step 6.
 
 **An entry in a cache with a time limit,** such as Redis. It's fast and simple. But its standby is copied a moment later, so a failover can give one lock to two workers. Use it when a lock only saves work.
 
 **The same entry on five separate caches,** where three must agree. It has no leader and no shared list of changes. If one cache restarts and has forgotten its entry, or a clock jumps, two workers can each get three. It also gives out no rising number for the store to check.
 
-**Five copies in place of three.** The group survives the loss of two, for more machines and a slightly longer wait.
+**Five copies in place of three.** The group survives the loss of two, at the cost of more machines.
 
 **One renewal for many locks.** A worker can open a **session** with a group: one lease, which all of its locks there hang on. A worker with twenty locks then sends one renewal in place of twenty. But if it misses its stop point, it loses all of them at once.
 
-**A page that shows who holds a lock.** It can read any copy, and may be a moment out of date. For an exact answer it asks the leader, which first checks that it still leads. Neither answer is ever permission to work. Only a grant gives that.
+**A page that shows who holds a lock.** It can read any copy, and may be a moment out of date. Even the leader's answer isn't permission to work. Only a grant gives that.
 
 **Shared locks.** Many readers may hold one together, or one writer alone. The row lists its holders, each with its own lease.
 
-**One lock across regions.** Every save would cross between regions, which takes tens of thousandths of a second or more. It's usually better to give each lock a home region.
+**One lock across regions.** Every save would cross between regions, which is slow. It's usually better to give each lock a home region.
