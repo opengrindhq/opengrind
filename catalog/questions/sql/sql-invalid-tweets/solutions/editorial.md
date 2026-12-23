@@ -18,7 +18,7 @@ The rule is about characters, so we want the first total. In SQLite, `length(mes
 
 ### Step 2: measure every line
 
-`length(message)` runs once for each row and gives that row's size. The second table shows what happens if we filter on bytes instead.
+`length(message)` runs once for each row and gives that row's size. The second table shows what happens if we filter on bytes instead. In SQLite that takes an extra step, `length(CAST(message AS BLOB))`, which turns the text into its raw bytes before measuring it.
 
 <figure data-figure="every-size"></figure>
 
@@ -34,7 +34,7 @@ The two tests agree on every size except 15 itself. That makes a message of exac
 
 ### Step 4: leave the missing message alone
 
-NULL means there is no value. A missing message has no length, so `length(NULL)` is NULL, and comparing NULL with 15 gives NULL again. It is tempting to add a test for this case. Step through what each version keeps, on five other lines.
+NULL means there is no value. A missing message has no length, so `length(NULL)` is NULL, and comparing NULL with 15 gives NULL again. It is tempting to add a test for this case. Step through what each version keeps, on a new table of five other lines.
 
 <figure data-figure="missing-message"></figure>
 
@@ -59,7 +59,7 @@ Keep the `ORDER BY` even if the rows already come out in order. Without it, the 
 
 ### In the interview
 
-Say first what you are counting: characters, not bytes. Then say that exactly 15 is allowed. Both take one sentence, and they settle the whole query.
+Say first what you are counting: characters, not bytes. Then say that a message of exactly 15 is not too long. Both take one sentence, and they settle the whole query.
 
 The name of the function depends on the database. In SQLite and PostgreSQL, `length` counts the characters of a text. In MySQL, `LENGTH` counts bytes and `CHAR_LENGTH` counts characters. Ask which database you are on, or say which one you assume.
 
