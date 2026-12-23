@@ -12,7 +12,8 @@ class StockSpanner {
         let span = 1;
         // Runs that today covers are absorbed into today's run, so they are never needed again.
         while (this.stack.length > 0 && this.stack[this.stack.length - 1][0] <= price) {
-            span += this.stack.pop()[1];
+            const days = this.stack.pop()[1];
+            span += days;
         }
         this.stack.push([price, span]);
         return span;
