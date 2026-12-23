@@ -130,6 +130,6 @@ WHERE e.entry_id IS NULL
 ORDER BY j.job_code, numbers.n;
 ```
 
-Both match conditions sit in the `ON` of the left join. `entry_id` is never NULL in a real record, so a NULL there means that no record matched.
+Both match conditions sit in the `ON` of the left join. `entry_id` is never NULL in a real record, so a NULL there means that no record matched. Moved to `WHERE`, those conditions would drop every NULL row, which are the ones we want.
 
 This is the better choice when the database already has a table of numbers, since nothing recursive is left to write. The cost is in the join: each job is compared with the numbers up to the longest job's count, even if that job is short.

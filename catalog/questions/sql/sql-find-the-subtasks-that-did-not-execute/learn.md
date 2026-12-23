@@ -13,7 +13,7 @@ A missing step has no row, so nothing in the records can point at it. Build ever
 3. The records can't show every missing step. What must you write down first, and which column tells you how far to go? (picture: build)
 4. The first round gives each job its step 1. What does the next round add, and which jobs stop there? (picture: build)
 5. MAP has 0 steps. What goes wrong if the first round gives a step 1 to every job? (picture: no-steps)
-6. Suppose every job's list stopped at step 5. Which gaps would you lose in job L9, which has twelve steps? (picture: fixed-top)
+6. Suppose every job's list stopped at step 5. Job L9 has twelve steps and never ran step 7. Would you find that gap? (picture: fixed-top)
 7. LAMP ran its step 2. Does that tell you anything about BOX's step 2? Which columns must a record share with a step? (picture: number-only)
 8. Every step now has its matching records beside it. Which steps do you keep, and does BOX's repeated record add a row? (picture: match)
 9. Could one list of numbers serve all the jobs? How would each job take only its own steps? (picture: one-list)
