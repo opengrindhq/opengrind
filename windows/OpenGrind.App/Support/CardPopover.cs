@@ -246,11 +246,11 @@ public sealed partial class CheckLine : PlainButton
     private readonly TextBlock words;
     private bool isOn;
 
-    public CheckLine(string title, bool isOn, Action toggle, UIElement? trailing = null)
+    public CheckLine(string title, bool isOn, Action toggle, UIElement? trailing = null, bool isQuiet = false)
     {
         this.isOn = isOn;
         box = new CheckBoxMark(isOn);
-        words = Ui.Text(title, 13.5, Palette.Label2, FontWeights.Medium);
+        words = Ui.Text(title, 13.5, isQuiet ? Palette.Label2 : Palette.Label, FontWeights.Medium);
         words.MaxLines = 1;
         words.TextTrimming = TextTrimming.CharacterEllipsis;
         words.VerticalAlignment = VerticalAlignment.Center;
@@ -284,7 +284,6 @@ public sealed partial class CheckLine : PlainButton
     private void Paint()
     {
         box.IsOn = isOn;
-        words.Foreground = isOn ? Palette.Label : Palette.Label2;
         AutomationProperties.SetItemStatus(this, isOn ? "Ticked" : "Not ticked");
     }
 }

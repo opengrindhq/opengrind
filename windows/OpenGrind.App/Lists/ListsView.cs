@@ -33,7 +33,7 @@ public sealed partial class ListsView : UserControl
     private readonly AppModel app;
     /// Read when the page appears and when what it is made from changes, never on a plain redraw.
     private ListsPageData data;
-    private readonly ContentPresenter heading = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 25, 0, 0) };
+    private readonly ContentPresenter heading = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 24, 0, 0) };
     private readonly EqualRows cards = new(14, 14) { Margin = new Thickness(0, 12, 0, 0) };
     private readonly StackPanel groups = new() { Margin = new Thickness(0, 26, 0, 0) };
     private readonly OpenGrindButton make = new(PlusLabel.Make("New list"), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Page);
@@ -51,7 +51,7 @@ public sealed partial class ListsView : UserControl
         var top = new Grid();
         top.Children.Add(new ScreenTitle("Lists"));
         top.Children.Add(make);
-        var page = Ui.Column(0, top, new PreparingLine(app) { Margin = new Thickness(0, 5, 0, 0) }, heading, cards, groups);
+        var page = Ui.Column(0, top, new PreparingLine(app) { Margin = new Thickness(0, 4, 0, 0) }, heading, cards, groups);
         page.Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, Metrics.PageMargin);
         page.SizeChanged += (_, e) => cards.Columns = CardColumns(e.NewSize.Width);
         var scroller = new ScrollViewer
@@ -133,9 +133,10 @@ public sealed partial class ListsView : UserControl
         name.CharacterSpacing = Font.Tracking(-0.2, 14);
         name.TextWrapping = TextWrapping.Wrap;
         name.MaxLines = 2;
+        name.LineHeight = 19;
         name.Margin = new Thickness(0, 15, 4, 0);
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
-        var body = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+        var body = new Grid { Margin = new Thickness(0, 7, 0, 6) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(146) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var rows = Rows(group.Lists);
@@ -260,6 +261,7 @@ public sealed partial class ListCard : PlainButton
         title.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         title.Margin = new Thickness(0, 3, 0, 0);
         var about = Ui.Text(line, 13, Palette.Label2);
+        about.LineHeight = 17.5;
         about.Margin = new Thickness(0, 2, 0, 0);
         foreach (var text in new[] { title, about })
         {
@@ -268,7 +270,7 @@ public sealed partial class ListCard : PlainButton
             text.TextTrimming = TextTrimming.CharacterEllipsis;
         }
         var squares = new ListSquares(marks, ListsView.CardGrid(marks.Count)) { Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
-        var foot = new Grid { Margin = new Thickness(0, 13, 0, 0) };
+        var foot = new Grid { Height = 17, Margin = new Thickness(0, 13, 0, 0) };
         var count = Ui.Text(Format.Count(tally.Total, "question"), 12.5, Palette.Label2);
         Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
         foot.Children.Add(count);
@@ -288,10 +290,9 @@ public sealed partial class ListCard : PlainButton
             column.Children.Add(parts[i]);
         }
 
-        // The rim is inside the padding, as SwiftUI's strokeBorder is.
         var face = new Border
         {
-            MinHeight = 168, Padding = new Thickness(17, 15, 17, 14), CornerRadius = new CornerRadius(14), Background = isGoal ? Palette.AccentTint : null,
+            MinHeight = 168, Padding = new Thickness(18, 16, 18, 15), CornerRadius = new CornerRadius(14), Background = isGoal ? Palette.AccentTint : null,
             BorderBrush = isGoal ? Palette.AccentRing : Palette.Line2, BorderThickness = new Thickness(1), Child = column,
         };
         var ring = new Border { CornerRadius = new CornerRadius(17), Margin = new Thickness(-3), BorderBrush = Palette.AccentTint, BorderThickness = new Thickness(3), Opacity = 0 };
