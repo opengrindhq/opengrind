@@ -1,4 +1,8 @@
-Given a string `s` of lowercase letters, you may write any letters in front of it, but nothing after it. Return the shortest palindrome that can be made this way. A palindrome reads the same forwards and backwards.
+Given a string `s`, add letters in front of it so that the result is a palindrome. A palindrome reads the same forwards and backwards.
+
+You may add nothing after `s`, and nothing inside it. Return the shortest palindrome you can make. If `s` is already a palindrome, return `s` itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

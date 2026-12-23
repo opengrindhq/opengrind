@@ -1,17 +1,16 @@
-def arrangements(items):
-    if len(items) <= 1:
-        yield list(items)
+def build(front, rest, made):
+    if not rest:
+        made.append(front)
         return
-    for k in range(len(items)):
-        rest = items[:k] + items[k + 1:]
-        for tail in arrangements(rest):
-            yield [items[k]] + tail
+    for k in range(len(rest)):
+        build(front + [rest[k]], rest[:k] + rest[k + 1:], made)
 
 
 def next_permutation(nums):
-    current = list(nums)
+    made = []
+    build([], list(nums), made)
     best = None
-    for arrangement in arrangements(current):
-        if arrangement > current and (best is None or arrangement < best):
+    for arrangement in made:
+        if arrangement > nums and (best is None or arrangement < best):
             best = arrangement
-    nums[:] = best if best is not None else sorted(current)
+    nums[:] = best if best is not None else sorted(nums)
