@@ -80,14 +80,15 @@ tables:
            n AS (SELECT *, SUM(CASE WHEN e IS NULL OR starts_at > e THEN 1 ELSE 0 END) OVER (ORDER BY starts_at, booking_id) AS b FROM m)
       SELECT SUBSTR(MIN(starts_at), 12, 5), SUBSTR(MAX(ends_at), 12, 5) FROM n GROUP BY b ORDER BY b
     mixed: |
-      WITH m AS (SELECT *, MAX(ends_at) OVER (ORDER BY starts_at, booking_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS e FROM hall_bookings)
-      SELECT hall_code, SUBSTR(starts_at, 12, 5), SUBSTR(ends_at, 12, 5), SUBSTR(e, 12, 5),
-             CASE WHEN e IS NULL OR starts_at >= e THEN 1 ELSE 0 END
-      FROM m ORDER BY starts_at, booking_id
+      WITH m AS (SELECT *, MAX(ends_at) OVER (ORDER BY starts_at, booking_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS e FROM hall_bookings),
+           f AS (SELECT *, CASE WHEN e IS NULL OR starts_at >= e THEN 1 ELSE 0 END AS is_new FROM m)
+      SELECT hall_code, SUBSTR(starts_at, 12, 5), SUBSTR(ends_at, 12, 5), SUBSTR(e, 12, 5), is_new,
+             SUM(is_new) OVER (ORDER BY starts_at, booking_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      FROM f ORDER BY starts_at, booking_id
     mixed_blocks: |
       WITH m AS (SELECT *, MAX(ends_at) OVER (ORDER BY starts_at, booking_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS e FROM hall_bookings),
            n AS (SELECT *, SUM(CASE WHEN e IS NULL OR starts_at >= e THEN 1 ELSE 0 END) OVER (ORDER BY starts_at, booking_id ROWS UNBOUNDED PRECEDING) AS b FROM m)
-      SELECT MIN(hall_code), SUBSTR(MIN(starts_at), 12, 5), SUBSTR(MAX(ends_at), 12, 5) FROM n GROUP BY b ORDER BY b
+      SELECT hall_code, SUBSTR(MIN(starts_at), 12, 5) AS s, SUBSTR(MAX(ends_at), 12, 5) FROM n GROUP BY hall_code, b ORDER BY hall_code, s
     short_answer: |
       WITH m AS (SELECT *, MAX(ends_at) OVER (PARTITION BY hall_code ORDER BY starts_at, booking_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS e FROM hall_bookings),
            n AS (SELECT *, SUM(CASE WHEN e IS NULL OR starts_at >= e THEN 1 ELSE 0 END) OVER (PARTITION BY hall_code ORDER BY starts_at, booking_id ROWS UNBOUNDED PRECEDING) AS b FROM m)
@@ -113,7 +114,7 @@ figures:
     say:
       stages:
         rows: "Each row is one booking of one hall. All are on the same day, and the ids do not follow the times."
-        lines: "The same bookings as lines on a clock, each hall apart. Lines that share time overlap. North's {{given.last_start}} booking starts just as another ends, so those two share no time."
+        lines: "The same bookings as lines on a clock, with a dot at each start and end. North's {{given.last_start}} booking starts just as another ends, so those two share no time and do not overlap."
         wanted: "Bookings that overlap, directly or through another one, become one block. North's {{given.in_start}} and {{given.next_start}} bookings never meet, but both overlap the {{given.long_start}} one, so all three are one block."
     figures:
       - id: sold
@@ -132,9 +133,9 @@ figures:
           x: {label: time of day, kind: time}
           bands:
             - {id: north, label: North, ends: half, tone: c1, reveal: lines, from: {each: "{{given.north}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
-            - {id: north-blocks, label: North blocks, ends: half, reveal: wanted, from: {each: "{{given.north_blocks}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
+            - {id: north-blocks, label: North blocks, ends: half, tone: good, reveal: wanted, from: {each: "{{given.north_blocks}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
             - {id: south, label: South, ends: half, tone: c2, reveal: lines, from: {each: "{{given.south}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
-            - {id: south-blocks, label: South blocks, ends: half, reveal: wanted, from: {each: "{{given.south_blocks}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
+            - {id: south-blocks, label: South blocks, ends: half, tone: good, reveal: wanted, from: {each: "{{given.south_blocks}}", pick: ["[0]", "[1]"], label: "{{.[0]}} to {{.[1]}}"}}
     rows: [[sold], [clock]]
 
   - id: pairs
@@ -143,8 +144,8 @@ figures:
     say:
       stages:
         meets: "A first idea is to join each booking to every booking it overlaps, itself included, and note their starts."
-        ranges: "Then take the earliest start and latest end of those. The {{given.in_start}} booking meets nothing later than the {{given.long_start}} one, so its range stops at {{given.in_met}}. The block goes on to {{given.next_end}}."
-        listed: "Listing each range once gives {{given.wrong_count}} rows for {{given.right_count}} blocks. The red range is only a part of the block from {{given.long_start}} to {{given.next_end}}. A join sees direct overlaps, never the whole chain."
+        ranges: "Then take the earliest start and latest end of those. The {{given.in_start}} booking overlaps only the {{given.long_start}} one, so its range stops at {{given.in_met}}, but the block goes on to {{given.next_end}}."
+        listed: "Listing each range once gives {{given.wrong_count}} rows for {{given.right_count}} blocks: the red one is only a part of the block from {{given.long_start}} to {{given.next_end}}. A join sees direct overlaps, never the whole chain."
     figures:
       - id: overlaps
         form: grid
@@ -188,9 +189,9 @@ figures:
     look: sketch
     say:
       stages:
-        in-order: "PARTITION BY gives each hall its own list, and ORDER BY sorts it by start. At each booking, the rows above are the ones that started before it, or with it."
+        in-order: "PARTITION BY gives each hall its own list, and ORDER BY sorts it by start. South's two bookings start together, so the lower booking_id goes first. Either order gives the same block."
         ends-above: "For each booking, take the ends of all the rows above it in its hall, not its own. The first row of a hall has none, so it gets NULL."
-        latest: "MAX keeps the latest of those ends. From that time on, everything above is over. The {{given.next_start}} booking gets {{given.long_end}} from the long booking, not {{given.in_end}} from the row just above."
+        latest: "MAX keeps the latest of those ends: from then on, everything above is over. The {{given.next_start}} booking gets {{given.long_end}} from the long booking, not {{given.in_end}} from the row just above."
     figures:
       - id: sorted
         form: grid
@@ -226,7 +227,7 @@ figures:
     say:
       stages:
         compare: "Set each start beside the latest end above it. {{given.next_start}} is before {{given.long_end}}: a booking above is still running, so the two overlap, and the {{given.next_start}} one joins its block."
-        mark: "{{given.last_start}} is not before {{given.next_end}}. Everything above is over, and later rows start no earlier, so a new block opens: {{given.one}}. The first row of a hall, with NULL, opens one too. The rest get {{given.nought}}."
+        mark: "{{given.last_start}} is not before {{given.next_end}}: everything above is over, and later rows start no earlier, so a new block opens and gets {{given.one}}. The first row of a hall, with NULL, opens one too. The rest get {{given.nought}}."
         count: "SUM adds the marks down to each row, starting again in South. A {{given.nought}} leaves the total as it is, so all bookings of a block share one number."
     figures:
       - id: compared
@@ -308,8 +309,8 @@ figures:
     say:
       stages:
         right-test: "The right test, as before: start at or after the latest end above. It opens {{given.right_count}} blocks."
-        row-above: "Looking only at the end just above, {{given.next_start}} is after {{given.in_end}}, so the test opens a block. But the {{given.long_start}} booking runs to {{given.long_end}}, and the two wrong blocks overlap."
-        touching: "This one uses the latest end again, but > in place of >=. {{given.last_start}} is not after {{given.next_end}}, so no block opens, and two bookings that only touch become one."
+        row-above: "Looking only at the end just above, {{given.next_start}} is after {{given.in_end}}, so the test opens a block. But the blocks {{given.long_start}} to {{given.long_end}} and {{given.next_start}} to {{given.next_end}} overlap, so they should be one."
+        touching: "This one uses the latest end again, but > in place of >=. {{given.last_start}} is not after {{given.next_end}}, so no block opens, and two bookings that only touch land in one block."
     figures:
       - id: tested
         form: grid
@@ -352,12 +353,12 @@ figures:
       - {id: glued, kind: highlight, at: ["strict:3/*"], tone: bad, reveal: touching}
 
   - id: no-hall
-    title: The same query without the hall
+    title: The same query without PARTITION BY
     look: sketch
     say:
       stages:
         one-list: "Without PARTITION BY, both halls share one list by start. North's {{given.last_start}} booking now has South's {{given.south_long}} above it, so it gets {{given.nought}} where it should open a block."
-        one-block: "Only the first row opens a block, so everything becomes one. South is gone, and North's two blocks are joined by bookings of another hall."
+        joined: "GROUP BY hall_code, block still gives each hall its own row, and South's is right here. But all of North now has block {{given.one}}, so its two blocks are wrongly joined, by a booking of another hall."
     figures:
       - id: mixed
         form: grid
@@ -365,12 +366,12 @@ figures:
         reveal: [{id: one-list, role: setup, label: one list for both halls}]
         grid:
           style: table
-          columns: [hall, start, end, latest_end, is_new]
-          from: {each: "{{given.mixed}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *named}
+          columns: [hall, start, end, latest_end, is_new, block]
+          from: {each: "{{given.mixed}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"], tones: *named}
       - id: mixed-out
         form: grid
-        title: without the hall
-        reveal: [{id: one-block, role: answer, label: the one block it gives}]
+        title: without PARTITION BY
+        reveal: [{id: joined, role: answer, label: the blocks it gives}]
         grid:
           style: table
           columns: [hall, start, end]
@@ -378,12 +379,12 @@ figures:
       - id: right-out
         form: grid
         title: the right blocks
-        reveal: [{id: one-block, role: answer, label: the one block it gives}]
+        reveal: [{id: joined, role: answer, label: the blocks it gives}]
         grid:
           style: table
           columns: [hall, start, end]
           from: {each: "{{given.short_answer}}", pick: ["[0]", "[1]", "[2]"], tones: *named}
     rows: [[mixed], [mixed-out, right-out]]
     marks:
-      - {id: borrowed, kind: highlight, at: ["mixed:5/3", "mixed:5/4"], tone: bad, reveal: one-list}
-      - {id: glued-halls, kind: highlight, at: ["mixed-out:0/1..2"], tone: bad, reveal: one-block}
+      - {id: borrowed, kind: highlight, at: ["mixed:5/3..5"], tone: bad, reveal: one-list}
+      - {id: glued-halls, kind: highlight, at: ["mixed-out:0/1..2"], tone: bad, reveal: joined}

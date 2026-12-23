@@ -1,4 +1,4 @@
-Each row of `hall_bookings` is one booking of one hall. `hall_code` names the hall, for example 'North'. `starts_at` and `ends_at` are text in the form 'YYYY-MM-DD HH:MM:SS'. No column is ever NULL, and `ends_at` is always later than `starts_at`.
+Each row of `hall_bookings` is one booking of one hall, and `booking_id` is unique. `hall_code` names the hall, for example 'North'. `starts_at` and `ends_at` are text in the form 'YYYY-MM-DD HH:MM:SS'. No column is ever NULL, and `ends_at` is always later than `starts_at`.
 
 Two bookings of the same hall overlap when they share some time. If one ends at the exact moment the other starts, they do not overlap. Bookings of different halls never overlap.
 

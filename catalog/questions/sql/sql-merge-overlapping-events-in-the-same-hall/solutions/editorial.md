@@ -28,7 +28,7 @@ Two bookings that start together can come in either order. The second always sta
 
 Now compare each start with the latest end above it. Every row above started no later than this one. So if any of them is still running, the two bookings overlap.
 
-If none is running, nothing above meets this booking. Nothing above meets a later booking either, since later ones start later still. The old block is finished, and a new one opens here.
+If none is running, nothing above meets this booking. Nothing above meets a later booking either, since later ones start no earlier. The old block is finished, and a new one opens here.
 
 <figure data-figure="blocks"></figure>
 
@@ -76,9 +76,11 @@ Many first answers use `LAG`, which reads one value from the row just above. Tha
 
 ### Keep the halls apart
 
-`PARTITION BY hall_code` stands in both window functions. Leave it out, and times from one hall decide the blocks of another.
+`PARTITION BY hall_code` stands in both window functions. Leave it out, and times from one hall decide the blocks of another. Grouping by the hall does not repair that, because the block numbers are already wrong.
 
 <figure data-figure="no-hall"></figure>
+
+The grouping needs the hall too. Without it there, bookings of both halls with the same number would share one row.
 
 ### In the interview
 
