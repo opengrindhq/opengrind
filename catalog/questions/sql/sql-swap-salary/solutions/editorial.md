@@ -34,7 +34,7 @@ Gil and Hal passed neither test. The task wants their shifts exactly as stored, 
 
 ### Step 4: write both words in the query
 
-You may be tempted to find the other word in the table. This lookup takes the smallest and largest shift. It works in a rota that holds both words and nothing else, and it breaks here.
+You may be tempted to find the other word in the table. `MIN` and `MAX` give the first and last word in the alphabet, so a lookup could give each row the one it doesn't hold. That works only while early and late are the only words stored, and both are there. Try a rota where everyone holds early.
 
 <figure data-figure="one-word"></figure>
 
@@ -67,13 +67,15 @@ Test four small tables by hand:
 - a table with one row;
 - an empty table, which must return no rows.
 
-The query reads each row once and returns every row, so no index can skip any work. `crew_id` is the primary key, so the database can usually read the rows in that order and skip the sort.
+The query reads each row once and returns every row, so no index can skip any rows. `crew_id` is the primary key, so the database can usually read the rows in that order and skip the sort.
 
 The interviewer may ask you to change the stored table instead. The same `CASE` works there, in one statement:
 
 ```sql
 UPDATE crew_rota
-SET shift_slot = CASE shift_slot WHEN 'early' THEN 'late' ELSE 'early' END
+SET shift_slot = CASE WHEN shift_slot = 'early' THEN 'late'
+                      WHEN shift_slot = 'late' THEN 'early'
+                      ELSE shift_slot END
 WHERE shift_slot IN ('early', 'late');
 ```
 
@@ -90,7 +92,7 @@ A mid-level answer gets the single `CASE` and its `ELSE`. A senior answer also e
 
 ## Three filtered copies stacked together
 
-We can also split the rows into three parts and give each part its new shift. `UNION ALL` stacks the parts into one result.
+We can also read the table three times. Each copy keeps only some of the rows and gives them their new shift. `UNION ALL` stacks the copies into one result.
 
 <figure data-figure="copies"></figure>
 

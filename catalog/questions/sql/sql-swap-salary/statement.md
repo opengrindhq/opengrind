@@ -5,7 +5,7 @@ Return every crew member with the shift swapped:
 - `early` becomes `late`, and `late` becomes `early`.
 - Any other value, including NULL, comes back exactly as stored.
 
-Only return the swapped rows. Do not change the table. If the table is empty, return no rows.
+Do not change the table itself. If the table is empty, return no rows.
 
 ## Output
 
