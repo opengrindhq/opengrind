@@ -1,0 +1,283 @@
+format: 1
+tables:
+  dataset: out-of-order
+  queries:
+    entries: |
+      SELECT entry_id, baker, points FROM bake_entries ORDER BY entry_id
+    sharing: |
+      SELECT points, group_concat(baker, ', ')
+      FROM (SELECT points, baker FROM bake_entries ORDER BY points DESC, entry_id)
+      GROUP BY points ORDER BY points DESC
+    three_ways: |
+      SELECT baker, points,
+             ROW_NUMBER() OVER (ORDER BY points DESC, entry_id),
+             RANK() OVER (ORDER BY points DESC),
+             DENSE_RANK() OVER (ORDER BY points DESC),
+             CASE WHEN points = (SELECT MAX(points) FROM bake_entries) THEN 'c1'
+                  WHEN points = (SELECT MIN(points) FROM bake_entries) THEN 'c3' ELSE 'c2' END
+      FROM bake_entries ORDER BY points DESC, entry_id
+    squeezed: |
+      SELECT DISTINCT points, RANK() OVER (ORDER BY points DESC),
+             CASE WHEN points = (SELECT MAX(points) FROM bake_entries) THEN 'c1'
+                  WHEN points = (SELECT MIN(points) FROM bake_entries) THEN 'c3' ELSE 'c2' END
+      FROM bake_entries ORDER BY points DESC
+    totals: |
+      SELECT DISTINCT points,
+             CASE WHEN points = (SELECT MAX(points) FROM bake_entries) THEN 'c1'
+                  WHEN points = (SELECT MIN(points) FROM bake_entries) THEN 'c3' ELSE 'c2' END
+      FROM bake_entries ORDER BY points DESC
+    placed: |
+      WITH distinct_points AS (SELECT DISTINCT points FROM bake_entries)
+      SELECT points, DENSE_RANK() OVER (ORDER BY points DESC) AS place
+      FROM distinct_points ORDER BY points DESC
+    placed_tones: |
+      WITH distinct_points AS (SELECT DISTINCT points FROM bake_entries)
+      SELECT points, DENSE_RANK() OVER (ORDER BY points DESC),
+             CASE WHEN points = (SELECT MAX(points) FROM bake_entries) THEN 'c1'
+                  WHEN points = (SELECT MIN(points) FROM bake_entries) THEN 'c3' ELSE 'c2' END
+      FROM distinct_points ORDER BY points DESC
+    above: |
+      SELECT d.points,
+             (SELECT COUNT(*) FROM bake_entries b WHERE b.points > d.points),
+             (SELECT COUNT(DISTINCT b.points) FROM bake_entries b WHERE b.points > d.points),
+             1 + (SELECT COUNT(DISTINCT b.points) FROM bake_entries b WHERE b.points > d.points),
+             1 + (SELECT COUNT(*) FROM bake_entries b WHERE b.points > d.points)
+      FROM (SELECT DISTINCT points FROM bake_entries) d ORDER BY d.points DESC
+    versus_lowest: |
+      SELECT baker, points,
+             CASE WHEN points = (SELECT MIN(points) FROM bake_entries) THEN 'muted'
+                  WHEN points = (SELECT MAX(points) FROM bake_entries) THEN 'c1' ELSE 'c2' END
+      FROM bake_entries ORDER BY points DESC, entry_id
+    top_a: {value: true, sql: "SELECT baker FROM bake_entries ORDER BY points DESC, entry_id LIMIT 1"}
+    top_b: {value: true, sql: "SELECT baker FROM bake_entries ORDER BY points DESC, entry_id LIMIT 1 OFFSET 1"}
+    low_a: {value: true, sql: "SELECT baker FROM bake_entries ORDER BY points, entry_id LIMIT 1"}
+    low_b: {value: true, sql: "SELECT baker FROM bake_entries ORDER BY points, entry_id LIMIT 1 OFFSET 1"}
+    top: {value: true, sql: "SELECT MAX(points) FROM bake_entries"}
+    middle: {value: true, sql: "SELECT DISTINCT points FROM bake_entries ORDER BY points DESC LIMIT 1 OFFSET 1"}
+    low: {value: true, sql: "SELECT MIN(points) FROM bake_entries"}
+    entry_count: {value: true, sql: "SELECT COUNT(*) FROM bake_entries"}
+    total_count: {value: true, sql: "SELECT COUNT(DISTINCT points) FROM bake_entries"}
+    rn_a: {value: true, sql: "SELECT MIN(n) FROM (SELECT ROW_NUMBER() OVER (ORDER BY points DESC, entry_id) AS n FROM bake_entries)"}
+    rn_b: {value: true, sql: "SELECT n FROM (SELECT ROW_NUMBER() OVER (ORDER BY points DESC, entry_id) AS n FROM bake_entries) ORDER BY n LIMIT 1 OFFSET 1"}
+    rk_middle: {value: true, sql: "SELECT DISTINCT n FROM (SELECT RANK() OVER (ORDER BY points DESC) AS n FROM bake_entries) ORDER BY n LIMIT 1 OFFSET 1"}
+    rk_low: {value: true, sql: "SELECT MAX(n) FROM (SELECT RANK() OVER (ORDER BY points DESC) AS n FROM bake_entries)"}
+    dr_top: {value: true, sql: "SELECT MIN(n) FROM (SELECT DENSE_RANK() OVER (ORDER BY points DESC) AS n FROM bake_entries)"}
+    dr_middle: {value: true, sql: "SELECT DISTINCT n FROM (SELECT DENSE_RANK() OVER (ORDER BY points DESC) AS n FROM bake_entries) ORDER BY n LIMIT 1 OFFSET 1"}
+    dr_low: {value: true, sql: "SELECT MAX(n) FROM (SELECT DENSE_RANK() OVER (ORDER BY points DESC) AS n FROM bake_entries)"}
+    rows_above_middle: {value: true, sql: "SELECT COUNT(*) FROM bake_entries WHERE points > (SELECT DISTINCT points FROM bake_entries ORDER BY points DESC LIMIT 1 OFFSET 1)"}
+    totals_above_middle: {value: true, sql: "SELECT COUNT(DISTINCT points) FROM bake_entries WHERE points > (SELECT DISTINCT points FROM bake_entries ORDER BY points DESC LIMIT 1 OFFSET 1)"}
+    rows_above_low: {value: true, sql: "SELECT COUNT(*) FROM bake_entries WHERE points > (SELECT MIN(points) FROM bake_entries)"}
+    totals_above_low: {value: true, sql: "SELECT COUNT(DISTINCT points) FROM bake_entries WHERE points > (SELECT MIN(points) FROM bake_entries)"}
+  answer: placed
+figures:
+  - id: entries
+    title: The entries and their points
+    look: sketch
+    say:
+      stages:
+        stored: "Each row is one entry, with its baker and its points. The rows are not in points order."
+        shared: "{{given.top_a}} and {{given.top_b}} tie on {{given.top}}, the highest total. So {{given.top}} gets one row and place {{given.dr_top}}, and the next total down, {{given.middle}}, gets place {{given.dr_middle}}."
+    figures:
+      - id: stored
+        form: grid
+        title: bake_entries
+        reveal: [{id: stored, role: setup, label: the entries as stored}]
+        grid:
+          style: table
+          columns: [entry_id, baker, points]
+          from: {each: "{{given.entries}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sharing
+        form: grid
+        title: who has each total
+        reveal: [{id: shared, role: setup, label: the bakers on each total}]
+        grid:
+          style: table
+          columns: [points, bakers]
+          from: {each: "{{given.sharing}}", pick: ["[0]", "[1]"]}
+    rows: [[stored, sharing]]
+    marks:
+      - {id: tie, kind: highlight, at: ["stored:1/*", "stored:3/*", "sharing:0/*"], tone: accent, reveal: shared}
+
+  - id: by-entry
+    title: The entries, numbered three ways
+    look: sketch
+    say:
+      stages:
+        sorted: "Highest points first; one colour is one total. {{given.entry_count}} entries hold only {{given.total_count}} different totals."
+        row-numbers: "ROW_NUMBER counts entries, so it splits a tie: {{given.top}} gets both {{given.rn_a}} and {{given.rn_b}}. One total must have one place."
+        gap-places: "RANK lets the tie share, then skips. {{given.middle}} gets {{given.rk_middle}} because {{given.rows_above_middle}} entries beat it, though only {{given.totals_above_middle}} different total does."
+        dense-places: "DENSE_RANK shares and skips nothing, so {{given.middle}} gets {{given.dr_middle}}. The places are right, but there are still {{given.entry_count}} rows for {{given.total_count}} totals."
+    figures:
+      - id: people
+        form: grid
+        title: entries
+        reveal: [{id: sorted, role: setup, label: "the entries, highest points first"}]
+        grid:
+          style: table
+          columns: [points]
+          from: {each: "{{given.three_ways}}", pick: ["[1]"], tone: "{{.[5]}}", tones: &total [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}, {is: muted, tone: muted}]}
+      - id: rowed
+        form: grid
+        title: splits a tie
+        reveal: [{id: row-numbers, role: answer, label: a number for each entry}]
+        grid:
+          style: table
+          columns: [ROW_NUMBER]
+          from: {each: "{{given.three_ways}}", pick: ["[2]"]}
+      - id: ranked
+        form: grid
+        title: skips
+        reveal: [{id: gap-places, role: answer, label: a place that skips after a tie}]
+        grid:
+          style: table
+          columns: [RANK]
+          from: {each: "{{given.three_ways}}", pick: ["[3]"]}
+      - id: dense
+        form: grid
+        title: neither
+        reveal: [{id: dense-places, role: answer, label: a place that skips nothing}]
+        grid:
+          style: table
+          columns: [DENSE_RANK]
+          from: {each: "{{given.three_ways}}", pick: ["[4]"]}
+    rows: [[people, rowed, ranked, dense]]
+    marks:
+      - {id: split-tie, kind: highlight, at: ["rowed:0/*", "rowed:1/*", "rowed:3/*", "rowed:4/*"], tone: bad, reveal: row-numbers}
+      - {id: gap, kind: highlight, at: ["ranked:2/*", "ranked:3/*", "ranked:4/*"], tone: bad, reveal: gap-places}
+
+  - id: late-distinct
+    title: RANK first, then DISTINCT
+    look: sketch
+    say:
+      stages:
+        ranked-rows: "RANK runs first, on all {{given.entry_count}} entries. {{given.middle}} already has {{given.rk_middle}}."
+        squeezed-rows: "DISTINCT runs after it and only drops repeated rows. {{given.middle}} keeps {{given.rk_middle}} and {{given.low}} keeps {{given.rk_low}}: the gap is still there."
+        wanted-places: "The places should be {{given.dr_top}}, {{given.dr_middle}}, {{given.dr_low}}. The repeats have to go before the numbering, not after."
+    figures:
+      - id: before
+        form: grid
+        title: after RANK
+        reveal: [{id: ranked-rows, role: setup, label: every entry with its RANK}]
+        grid:
+          style: table
+          columns: [points, rank]
+          from: {each: "{{given.three_ways}}", pick: ["[1]", "[3]"], tone: "{{.[5]}}", tones: *total}
+      - id: squeezed
+        form: grid
+        title: after DISTINCT
+        reveal: [{id: squeezed-rows, role: answer, label: the repeats dropped}]
+        grid:
+          style: table
+          columns: [points, rank]
+          from: {each: "{{given.squeezed}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *total}
+      - id: wanted
+        form: grid
+        title: should be
+        reveal: [{id: wanted-places, role: answer, label: the places we want}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.placed}}", pick: ["[1]"]}
+    rows: [[before, squeezed, wanted]]
+    marks:
+      - {id: still-wrong, kind: highlight, at: ["squeezed:1/*", "squeezed:2/*"], tone: bad, reveal: squeezed-rows}
+
+  - id: one-each
+    title: One row for each total
+    look: sketch
+    say:
+      stages:
+        all-entries: "Start again from the {{given.entry_count}} entries, sorted by points so the ties sit together. Nothing is numbered yet."
+        one-row: "SELECT DISTINCT points keeps each total once. {{given.top_a}} and {{given.top_b}} now lead to one row, {{given.top}}, so a tie can no longer use up two places."
+    figures:
+      - id: people
+        form: grid
+        title: entries
+        reveal: [{id: all-entries, role: setup, label: the entries}]
+        grid:
+          style: table
+          columns: [baker, points]
+          from: {each: "{{given.three_ways}}", pick: ["[0]", "[1]"], tone: "{{.[5]}}", tones: *total}
+      - id: totals
+        form: grid
+        title: distinct_points
+        reveal: [{id: one-row, role: answer, label: each total once}]
+        grid:
+          style: table
+          columns: [points]
+          from: {each: "{{given.totals}}", pick: ["[0]"], tone: "{{.[1]}}", tones: *total}
+    joins: [{from: people, to: totals, "on": {from: points, to: points}}]
+    rows: [[people, totals]]
+
+  - id: places
+    title: The totals, numbered
+    look: sketch
+    say:
+      stages:
+        total-rows: "Now each of the {{given.total_count}} totals is one row, so a tie can use up only one place."
+        numbered: "DENSE_RANK numbers them from the highest down, and this is the result. No rows tie now, so RANK and ROW_NUMBER would give the same places."
+        checked: "Check it by counting. {{given.low}} has {{given.totals_above_low}} different totals above it, so it is place {{given.dr_low}}: one more than the count, on every row."
+    figures:
+      - id: totals
+        form: grid
+        title: distinct_points
+        reveal: [{id: total-rows, role: setup, label: each total once}]
+        grid:
+          style: table
+          columns: [points]
+          from: {each: "{{given.totals}}", pick: ["[0]"], tone: "{{.[1]}}", tones: *total}
+      - id: numbered
+        form: grid
+        title: the result
+        reveal: [{id: numbered, role: answer, label: the place of each total}]
+        grid:
+          style: table
+          columns: [points, place]
+          from: {each: "{{given.placed_tones}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *total}
+      - id: higher
+        form: grid
+        title: the check
+        reveal: [{id: checked, role: answer, label: how many different totals are higher}]
+        grid:
+          style: table
+          columns: [totals above]
+          from: {each: "{{given.above}}", pick: ["[2]"]}
+    rows: [[totals, numbered, higher]]
+
+  - id: counting
+    title: The place of the lowest total, by counting
+    look: sketch
+    say:
+      stages:
+        higher-rows: "Another way: count what is above each total. For {{given.low}}, the coloured rows are above; {{given.low_a}} and {{given.low_b}}, in grey, only equal it."
+        count-entries: "For each total, COUNT(*) counts the entries above. {{given.low}} has {{given.rows_above_low}}, with {{given.top}} counted twice, so adding one gives place {{given.rk_low}}: the same gap as RANK."
+        count-totals: "COUNT(DISTINCT points) counts {{given.top}} once, so {{given.low}} has {{given.totals_above_low}} above it. Add one: place {{given.dr_low}}."
+    figures:
+      - id: beaten
+        form: grid
+        title: entries
+        reveal: [{id: higher-rows, role: setup, label: the entries above the lowest total}]
+        grid:
+          style: table
+          columns: [baker, points]
+          from: {each: "{{given.versus_lowest}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *total}
+      - id: tally
+        form: grid
+        title: "COUNT(*)"
+        reveal: [{id: count-entries, role: answer, label: the entries above each total}]
+        grid:
+          style: table
+          columns: [points, entries above, place]
+          from: {each: "{{given.above}}", pick: ["[0]", "[1]", "[4]"]}
+      - id: spread
+        form: grid
+        title: "COUNT(DISTINCT points)"
+        reveal: [{id: count-totals, role: answer, label: the different totals above each total}]
+        grid:
+          style: table
+          columns: [points, totals above, place]
+          from: {each: "{{given.above}}", pick: ["[0]", "[2]", "[3]"]}
+    rows: [[beaten, tally], [spread]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["tally:1/*", "tally:2/*"], tone: bad, reveal: count-entries}
+      - {id: right-count, kind: highlight, at: ["spread:2/*"], tone: good, reveal: count-totals}
