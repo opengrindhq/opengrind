@@ -30,7 +30,7 @@ Now put both halves in one list. SQL has two ways to do it. `UNION` removes repe
 
 <figure data-figure="stacking"></figure>
 
-Bison's two wins are different matches, so both must count. With `UNION`, Bison would have 3 points instead of 6 and drop from first place to third. We use `UNION ALL`.
+Bison's two wins are different matches, so both must count. With `UNION`, Bison loses the points of one win and drops from first place to third. We use `UNION ALL`.
 
 ### Step 4: score each row
 
@@ -105,7 +105,7 @@ Test it on small tables:
 
 No column is ever NULL here. If matches still to be played were stored with NULL goals, neither test in the `CASE` would be true. The match would count as played, with 0 points for both sides. Leave such rows out with a `WHERE` in each half.
 
-The query reads the table twice, so the work grows with the number of matches. An index on the team columns does not help a full table, because every match is needed. The sort at the end is small: it has one row for each team.
+The query reads every match twice, then groups twice as many rows as there are matches. An index on the team columns does not save those reads, because the totals need every match. The last sort is small: it has one row for each team.
 
 A mid-level answer gets every team, the draw and all four sort keys right. A senior answer also explains why `UNION` would lose matches. It says how to avoid adding up every match on each page view, such as a stored table updated when a match ends.
 
