@@ -1,6 +1,14 @@
-A chain of matrices is described by a list of sizes. The list `dims` has `len(dims)` numbers. Matrix `i`, counting from 0, has `dims[i]` rows and `dims[i + 1]` columns, so each matrix fits the next one.
+You have a chain of matrices to multiply, described by a list of sizes `dims`. Matrix `i`, counting from 0, has `dims[i]` rows and `dims[i + 1]` columns. So `len(dims)` sizes describe `len(dims) - 1` matrices, and each one fits the next.
 
-Multiplying a `p x q` matrix by a `q x r` matrix takes `p * q * r` scalar multiplications. The chain can be grouped in many ways, depending on where the parentheses go, and the grouping changes the total cost. Return the fewest scalar multiplications needed to multiply the whole chain. A chain of one matrix needs none.
+Multiplying a `p × q` matrix by a `q × r` matrix takes `p × q × r` scalar multiplications, and gives a `p × r` matrix.
+
+The matrices must stay in order, but you choose where the parentheses go. Every grouping gives the same product, but the cost can differ.
+
+Return the fewest scalar multiplications needed to multiply the whole chain. A chain of one matrix needs none.
+
+<figure data-figure="question"></figure>
+
+You are given only the sizes, not the matrices. Sizes can repeat.
 
 ## Constraints
 
