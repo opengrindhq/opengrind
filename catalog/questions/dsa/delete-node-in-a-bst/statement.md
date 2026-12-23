@@ -1,14 +1,16 @@
-A binary search tree holds distinct integers. Every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger.
+You are given the root of a binary search tree and an integer `key`. Every value in the tree is different. A node's left side holds only smaller values, and its right side only larger ones.
 
-Given the root of such a tree and an integer `key`, remove the node whose value is `key`, and return the root of the resulting tree. If no node holds `key`, the tree stays as it is.
+Remove the node whose value is `key`, and return the root of the tree that is left:
 
-Removing a node follows these rules:
+- If the node has no children, remove it.
+- If it has one child, that child takes its place, with everything below it.
+- If it has two children, the smallest value on its right side takes its place. The node that held that value is removed from the right side by these same rules.
 
-- A node with no children is simply removed.
-- A node with one child is replaced by that child.
-- A node with two children is replaced by the smallest node of its right subtree. That node is taken out of the right subtree in its place.
+If no node holds `key`, return the tree unchanged. The tree may be empty, and removing its only node leaves it empty.
 
-The tree may be empty. The result must still be a valid binary search tree.
+The picture shows the first example, where `key` is 4.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

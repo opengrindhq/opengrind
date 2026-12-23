@@ -12,16 +12,16 @@ function zigzagLevelOrder(root) {
             values.reverse();
         }
         result.push(values);
-        const next = [];
+        const nextLevel = [];
         for (const node of level) {
             if (node.left) {
-                next.push(node.left);
+                nextLevel.push(node.left);
             }
             if (node.right) {
-                next.push(node.right);
+                nextLevel.push(node.right);
             }
         }
-        level = next;
+        level = nextLevel;
         leftToRight = !leftToRight;
     }
     return result;
