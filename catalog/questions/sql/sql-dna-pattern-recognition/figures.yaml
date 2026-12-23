@@ -1,0 +1,325 @@
+format: 1
+tables:
+  dataset: one-of-each
+  queries:
+    samples: SELECT sample_id, sequence FROM dna_samples ORDER BY sample_id
+    result: |
+      SELECT sample_id,
+             CASE WHEN sequence GLOB 'ATG*' THEN 1 ELSE 0 END AS starts_atg,
+             CASE WHEN sequence GLOB '*TAA' OR sequence GLOB '*TAG' OR sequence GLOB '*TGA' THEN 1 ELSE 0 END AS ends_stop,
+             CASE WHEN sequence GLOB '*ATAT*' THEN 1 ELSE 0 END AS has_atat,
+             CASE WHEN sequence GLOB '*GGG*' THEN 1 ELSE 0 END AS has_g_run
+      FROM dna_samples ORDER BY sample_id
+    hand_anywhere: |
+      SELECT sample_id, sequence,
+             CASE WHEN sequence GLOB '*ATAT*' THEN 1 ELSE 0 END,
+             CASE WHEN sequence GLOB '*GGG*' THEN 1 ELSE 0 END
+      FROM dna_samples ORDER BY sample_id
+    atg_anywhere: SELECT CASE WHEN sequence GLOB '*ATG*' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    atg_front: SELECT sample_id, substr(sequence, 1, 3), CASE WHEN sequence GLOB 'ATG*' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    glob_front: SELECT CASE WHEN sequence GLOB 'ATG*' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    last_three: SELECT sample_id, sequence, substr(sequence, -3) FROM dna_samples ORDER BY sample_id
+    each_stop: |
+      SELECT sample_id,
+             CASE WHEN sequence GLOB '*TAA' THEN 1 ELSE 0 END,
+             CASE WHEN sequence GLOB '*TAG' THEN 1 ELSE 0 END,
+             CASE WHEN sequence GLOB '*TGA' THEN 1 ELSE 0 END
+      FROM dna_samples ORDER BY sample_id
+    any_stop: |
+      SELECT CASE WHEN sequence GLOB '*TAA' OR sequence GLOB '*TAG' OR sequence GLOB '*TGA' THEN 1 ELSE 0 END
+      FROM dna_samples ORDER BY sample_id
+    atat: SELECT CASE WHEN sequence GLOB '*ATAT*' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    pieces: |
+      WITH patterns (place, pattern, letters, open_front, open_back) AS (
+        VALUES (1, 'ATG*', 'ATG', 0, 1), (2, '*TAA', 'TAA', 1, 0), (3, '*ATAT*', 'ATAT', 1, 1)
+      )
+      SELECT pattern,
+             CASE WHEN open_front THEN substr(sequence, 1, instr(sequence, letters) - 1) ELSE 'no star' END,
+             letters,
+             CASE WHEN open_back THEN substr(sequence, instr(sequence, letters) + length(letters)) ELSE 'no star' END
+      FROM patterns JOIN dna_samples ON sequence GLOB pattern
+      WHERE sequence = 'ATGATATAA' ORDER BY place
+    g_letters: |
+      SELECT sample_id, sequence, length(sequence) - length(replace(sequence, 'G', ''))
+      FROM dna_samples ORDER BY sample_id
+    g_count: |
+      SELECT CASE WHEN length(sequence) - length(replace(sequence, 'G', '')) >= 3 THEN 1 ELSE 0 END
+      FROM dna_samples ORDER BY sample_id
+    g_run: SELECT sample_id, sequence, CASE WHEN sequence GLOB '*GGG*' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    like_front: SELECT CASE WHEN sequence LIKE 'ATG%' THEN 1 ELSE 0 END FROM dna_samples ORDER BY sample_id
+    after_where: |
+      SELECT sample_id, sequence,
+             CASE WHEN sequence GLOB 'ATG*' OR sequence GLOB '*TAA' OR sequence GLOB '*TAG' OR sequence GLOB '*TGA'
+                    OR sequence GLOB '*ATAT*' OR sequence GLOB '*GGG*' THEN 'stays' ELSE 'lost' END
+      FROM dna_samples ORDER BY sample_id
+    full: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'ATGATATAA'"}
+    middle: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'CCATGTAGC'"}
+    middle_end: {value: true, sql: "SELECT substr(sequence, -3) FROM dna_samples WHERE sequence = 'CCATGTAGC'"}
+    middle_front: {value: true, sql: "SELECT substr(sequence, 1, 3) FROM dna_samples WHERE sequence = 'CCATGTAGC'"}
+    middle_last: {value: true, sql: "SELECT substr(sequence, -1) FROM dna_samples WHERE sequence = 'CCATGTAGC'"}
+    apart: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'TGAGAGTGA'"}
+    apart_gs: {value: true, sql: "SELECT length(sequence) - length(replace(sequence, 'G', '')) FROM dna_samples WHERE sequence = 'TGAGAGTGA'"}
+    small: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'atgCCGGGG'"}
+    shared: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'ATGA'"}
+    short: {value: true, sql: "SELECT sample_id FROM dna_samples WHERE sequence = 'TA'"}
+  answer: result
+figures:
+  - id: wanted
+    title: Six samples and the four flags we want
+    look: sketch
+    say:
+      stages:
+        stored: "Each row is one DNA sample. We look for four patterns in its letters. Only capitals count, so atg is not ATG."
+        by-hand: "1 means yes: ATG is at the front, or a stop codon (TAA, TAG or TGA) is at the end. {{given.middle}} has them only in the middle, so it gets 0 for both. {{given.small}} begins with a small atg, so its front is 0."
+        in-any-place: "ATAT and GGG may be anywhere. {{given.apart}} has {{given.apart_gs}} G's, but never three side by side, so its GGG is 0."
+    figures:
+      - id: stored-samples
+        form: grid
+        title: dna_samples
+        reveal: [{id: stored, role: setup, label: the samples}]
+        grid:
+          style: table
+          columns: [sample_id, sequence]
+          from: {each: "{{given.samples}}", pick: ["[0]", "[1]"]}
+      - id: hand-ends
+        form: grid
+        title: "by hand"
+        reveal: [{id: by-hand, role: answer, label: the front and the end worked out by hand}]
+        grid:
+          style: table
+          columns: [front, end]
+          tones: &flag [{is: "1", tone: good}, {is: "0", tone: muted}]
+          from: {each: "{{given.result}}", pick: ["[1]", "[2]"]}
+      - id: hand-anywhere
+        form: grid
+        title: "by hand, anywhere"
+        reveal: [{id: in-any-place, role: answer, label: the patterns that may be anywhere}]
+        grid:
+          style: table
+          columns: [sample_id, sequence, ATAT, GGG]
+          tones: *flag
+          from: {each: "{{given.hand_anywhere}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[stored-samples, hand-ends], [hand-anywhere]]
+    marks:
+      - {id: middle-only, kind: highlight, at: ["hand-ends:1/0", "hand-ends:1/1"], tone: accent, reveal: by-hand}
+      - {id: small-letters, kind: highlight, at: ["hand-ends:3/0"], tone: accent, reveal: by-hand}
+      - {id: spread-out, kind: highlight, at: ["hand-anywhere:2/3"], tone: accent, reveal: in-any-place}
+
+  - id: front
+    title: ATG anywhere, or ATG at the front
+    look: sketch
+    say:
+      stages:
+        star-first: "In GLOB, a * takes any letters, or none. With a * on both sides, ATG may be anywhere, so {{given.middle}} wrongly gets 1 for the ATG in its middle."
+        pinned: "Take away the first *, and nothing may come before ATG: it must be the first three letters. {{given.middle}} begins with {{given.middle_front}}, so it now gets 0. This is starts_atg."
+    figures:
+      - id: front-samples
+        form: grid
+        title: dna_samples
+        reveal: [{id: star-first, role: setup, label: the samples}]
+        grid:
+          style: table
+          columns: [sample_id, sequence]
+          from: {each: "{{given.samples}}", pick: ["[0]", "[1]"]}
+      - id: loose-front
+        form: grid
+        title: "GLOB '*ATG*'"
+        reveal: [{id: star-first, role: setup, label: the test that finds ATG anywhere}]
+        grid:
+          style: table
+          columns: [anywhere]
+          from: {each: "{{given.atg_anywhere}}", pick: ["[0]"]}
+      - id: pinned-front
+        form: grid
+        title: "GLOB 'ATG*'"
+        reveal: [{id: pinned, role: answer, label: the test at the front}]
+        grid:
+          style: table
+          columns: [sample_id, first three letters, front]
+          tones: [{is: ATG, tone: good}, {is: "1", tone: good}, {is: "0", tone: muted}]
+          from: {each: "{{given.atg_front}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[front-samples, loose-front], [pinned-front]]
+    marks:
+      - {id: wrong-start, kind: highlight, at: ["loose-front:1/*"], tone: bad, reveal: star-first}
+
+  - id: end
+    title: Three stop codons at the end
+    look: sketch
+    say:
+      stages:
+        last-letters: "ends_stop asks about the last three letters. {{given.middle}} has TAG inside, but a {{given.middle_last}} comes after it, so its last three letters are {{given.middle_end}}."
+        three-tests: "Now the * goes in front only, so nothing may come after the codon. There are three stop codons, so there are three tests."
+        joined: "This is ends_stop: OR gives 1 when any of the three tests is true. {{given.shared}} gets 1 for its TGA, even though the T and G are also part of its ATG."
+    figures:
+      - id: end-letters
+        form: grid
+        title: the last three letters
+        reveal: [{id: last-letters, role: setup, label: the samples and their last three letters}]
+        grid:
+          style: table
+          columns: [sample_id, sequence, last three]
+          tones: [{is: TAA, tone: good}, {is: TGA, tone: good}]
+          from: {each: "{{given.last_three}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: codon-tests
+        form: grid
+        title: "GLOB, one test each"
+        reveal: [{id: three-tests, role: answer, label: one test for each stop codon}]
+        grid:
+          style: table
+          columns: [sample_id, "*TAA", "*TAG", "*TGA"]
+          tones: *flag
+          from: {each: "{{given.each_stop}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: joined-end
+        form: grid
+        title: "OR"
+        reveal: [{id: joined, role: answer, label: the three tests joined with OR}]
+        grid:
+          style: table
+          columns: [end]
+          tones: *flag
+          from: {each: "{{given.any_stop}}", pick: ["[0]"]}
+    rows: [[end-letters], [codon-tests, joined-end]]
+
+  - id: stars
+    title: What each star takes
+    look: sketch
+    say:
+      stages:
+        both-open: "ATAT may be anywhere, so here a * on both sides is right. Only {{given.full}} has ATAT in it. This is has_atat."
+        taken: "Each * takes the letters on its side. On a side with no star, no letters may be left over, and that holds ATG to the front and TAA to the end."
+    figures:
+      - id: atat-samples
+        form: grid
+        title: dna_samples
+        reveal: [{id: both-open, role: setup, label: the samples}]
+        grid:
+          style: table
+          columns: [sample_id, sequence]
+          from: {each: "{{given.samples}}", pick: ["[0]", "[1]"]}
+      - id: atat-test
+        form: grid
+        title: "GLOB '*ATAT*'"
+        reveal: [{id: both-open, role: setup, label: the test for ATAT anywhere}]
+        grid:
+          style: table
+          columns: [anywhere]
+          tones: *flag
+          from: {each: "{{given.atat}}", pick: ["[0]"]}
+      - id: cut-sequence
+        form: grid
+        title: "sample {{given.full}}, cut by each pattern"
+        reveal: [{id: taken, role: answer, label: one sequence cut by three patterns}]
+        grid:
+          style: table
+          columns: [pattern, before, letters, after]
+          tones: [{is: no star, tone: muted}]
+          from: {each: "{{given.pieces}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[atat-samples, atat-test], [cut-sequence]]
+    marks:
+      - {id: named-letters, kind: highlight, at: ["cut-sequence:0/2", "cut-sequence:1/2", "cut-sequence:2/2"], tone: good, reveal: taken}
+
+  - id: run
+    title: Counting G's, or looking for three side by side
+    look: sketch
+    say:
+      stages:
+        counted: "has_g_run needs three G's side by side. {{given.apart}} and {{given.small}} hold the same number of capital G's, {{given.apart_gs}} each, but only {{given.small}} has them together."
+        by-count: "A test for three or more G's gives both samples 1. For {{given.apart}} that is wrong: other letters sit between its G's, and a count can't see them."
+        by-run: "The pattern asks for GGG as one piece, with nothing between the letters. {{given.apart}} gets 0 and {{given.small}} gets 1. This is has_g_run."
+    figures:
+      - id: counted-samples
+        form: grid
+        title: how many capital G's
+        reveal: [{id: counted, role: setup, label: the samples and their number of G's}]
+        grid:
+          style: table
+          columns: [sample_id, sequence, "G's"]
+          from: {each: "{{given.g_letters}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: count-test
+        form: grid
+        title: "count"
+        reveal: [{id: by-count, role: answer, label: the test on the count}]
+        grid:
+          style: table
+          columns: [three or more]
+          from: {each: "{{given.g_count}}", pick: ["[0]"]}
+      - id: run-test
+        form: grid
+        title: "GLOB '*GGG*'"
+        reveal: [{id: by-run, role: answer, label: the test for three side by side}]
+        grid:
+          style: table
+          columns: [sample_id, sequence, in a row]
+          tones: *flag
+          from: {each: "{{given.g_run}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[counted-samples, count-test], [run-test]]
+    marks:
+      - {id: same-count, kind: highlight, at: ["counted-samples:2/*", "counted-samples:3/*"], tone: accent, reveal: counted}
+      - {id: wrong-count, kind: highlight, at: ["count-test:2/*"], tone: bad, reveal: by-count}
+
+  - id: capitals
+    title: The same start test with LIKE and with GLOB
+    look: sketch
+    say:
+      stages:
+        loose-case: "Only capitals count, but SQLite's LIKE reads small letters and capitals as the same. So {{given.small}} wrongly gets 1 for its atg. (LIKE writes % where GLOB writes *.)"
+        exact-case: "GLOB compares every letter exactly as stored. To GLOB, atg is not ATG, so {{given.small}} gets 0, as we worked out by hand."
+    figures:
+      - id: case-samples
+        form: grid
+        title: dna_samples
+        reveal: [{id: loose-case, role: setup, label: the samples}]
+        grid:
+          style: table
+          columns: [sample_id, sequence]
+          from: {each: "{{given.samples}}", pick: ["[0]", "[1]"]}
+      - id: like-test
+        form: grid
+        title: "LIKE"
+        reveal: [{id: loose-case, role: setup, label: the test that ignores capitals}]
+        grid:
+          style: table
+          columns: ["'ATG%'"]
+          from: {each: "{{given.like_front}}", pick: ["[0]"]}
+      - id: glob-test
+        form: grid
+        title: "GLOB"
+        reveal: [{id: exact-case, role: answer, label: the test that compares capitals}]
+        grid:
+          style: table
+          columns: ["'ATG*'"]
+          tones: *flag
+          from: {each: "{{given.glob_front}}", pick: ["[0]"]}
+    rows: [[case-samples, like-test, glob-test]]
+    marks:
+      - {id: wrong-case, kind: highlight, at: ["like-test:3/*"], tone: bad, reveal: loose-case}
+
+  - id: every-sample
+    title: One row for every sample
+    look: sketch
+    say:
+      stages:
+        filtered: "A WHERE that keeps only samples with a pattern would lose {{given.middle}} and {{given.short}}. The question asks for one row for every sample, so there is no WHERE."
+        flagged: "Without it, SELECT works out four flags for each row, and {{given.middle}} and {{given.short}} stay with four 0s. ORDER BY sample_id puts the rows in order."
+    figures:
+      - id: where-rows
+        form: grid
+        title: with a WHERE
+        reveal: [{id: filtered, role: setup, label: what a filter would do to the samples}]
+        grid:
+          style: table
+          columns: [sample_id, sequence, "row"]
+          tones: [{is: lost, tone: bad}]
+          from: {each: "{{given.after_where}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: final-flags
+        form: grid
+        title: result
+        reveal: [{id: flagged, role: answer, label: the four flags of every sample}]
+        grid:
+          style: table
+          columns: [sample_id, starts_atg, ends_stop, has_atat, has_g_run]
+          tones: *flag
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    rows: [[where-rows], [final-flags]]
+    marks:
+      - {id: kept-zeros, kind: highlight, at: ["final-flags:1/*", "final-flags:5/*"], tone: accent, reveal: flagged}

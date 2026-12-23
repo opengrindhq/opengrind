@@ -1,19 +1,16 @@
-A lab keeps one row for each DNA sample. Each row of `dna_samples` holds a `sample_id` and the `sequence` of that sample, a string of letters. `sequence` is never NULL, but it can be empty.
+The table `dna_samples` has one row for each DNA sample. `sample_id` is different on every row. `sequence` is a text of letters. It is never `NULL`, but it can be empty.
 
-For each sample, return four flags. A flag is 1 when its test holds and 0 when it does not.
+For every sample, return four flags. Each flag is 1 for yes and 0 for no.
 
-`starts_atg`: 1 when the first three letters of the sequence are ATG.
+- `starts_atg`: the first three letters are `ATG`.
+- `ends_stop`: the last three letters are `TAA`, `TAG` or `TGA`.
+- `has_atat`: `ATAT` appears anywhere in the sequence.
+- `has_g_run`: three or more `G` appear in a row, anywhere in the sequence.
 
-`ends_stop`: 1 when the last three letters are one of the stop codons TAA, TAG or TGA.
+Capitals matter: `atg` is not `ATG`.
 
-`has_atat`: 1 when the letters ATAT appear somewhere in the sequence. Occurrences may overlap.
-
-`has_g_run`: 1 when the sequence holds three or more G in a row somewhere. Three G's with another letter between them do not count.
-
-Letters are compared exactly as stored. A lowercase `atg` is not ATG. A sequence shorter than a pattern cannot match it, so its flag is 0. A sequence that is exactly ATG starts with ATG, and a sequence that is exactly TAA ends with a stop codon.
-
-Return one row for every sample, including samples whose four flags are all 0. An empty table gives no rows.
+A sample with none of these patterns still gets a row, with four 0 flags.
 
 ## Output
 
-Five columns: `sample_id`, `starts_atg`, `ends_stop`, `has_atat`, `has_g_run`. One row for each sample, in ascending order of `sample_id`. Each sample appears once.
+Five columns: `sample_id`, `starts_atg`, `ends_stop`, `has_atat` and `has_g_run`, with one row for each sample. Sort by `sample_id`, smallest first.
