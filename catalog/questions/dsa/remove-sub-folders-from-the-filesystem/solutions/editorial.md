@@ -25,7 +25,7 @@ So go through the sorted list once and remember the last folder kept:
 - **The path begins with that folder plus a slash.** It lies inside, so drop it.
 - **It doesn't.** The folders inside the last one kept are over. Keep this path, and compare the next ones with it.
 
-The picture below runs this on the same five folders. Watch the character after `/app` in each row: a slash is green, and a letter ends the group.
+The picture below runs this on the same five folders. Watch the character after `/app` in the rows that follow it: a slash is green, and a letter ends the group.
 
 <figure data-figure="walk"></figure>
 
@@ -41,7 +41,7 @@ Compare with the last folder kept, not with the row above. The row above may be 
 
 <figure data-figure="neighbour"></figure>
 
-`/app/bin` and `/app/log` sit side by side, and neither contains the other. Checking the row above misses that both are inside `/app`.
+`/app/bin` and `/app/log` sit side by side, and neither contains the other. So `/app/bin` is dropped, rightly, but `/app/log` is compared with `/app/bin` and stays by mistake, though it lies inside `/app`.
 
 ### Cost
 
