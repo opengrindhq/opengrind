@@ -110,6 +110,22 @@ struct HomeDataAppTests {
         #expect(app.randomRound == nil, "one you picked yourself offers no other")
     }
 
+    @Test("Choosing a tab redraws Home: it is on the page's memo, which no view observes")
+    func aChosenTabIsSeen() async throws {
+        let temp = TemporaryDirectory()
+        let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
+        app.go(.home)
+        final class Seen { var changed = false }
+        let seen = Seen()
+        withObservationTracking { #expect(app.homeRound == nil) } onChange: { seen.changed = true }
+        app.setMemo(AppModel.homeRoundMemo, "system-design")
+        #expect(seen.changed && app.homeRound == "system-design")
+        app.show(.explore)
+        #expect(app.homeRound == nil, "another page's memo has none")
+        app.back()
+        #expect(app.homeRound == "system-design")
+    }
+
     @Test("The first screen keeps what was chosen, and Just looking around changes nothing")
     func firstScreen() {
         let temp = TemporaryDirectory()

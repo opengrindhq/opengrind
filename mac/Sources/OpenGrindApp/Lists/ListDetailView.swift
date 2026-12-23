@@ -137,7 +137,7 @@ struct ListDetailView: View {
                 ScrollViewReader { proxy in
                     CardPanelSplit(app: app, changed: { cardMoved(to: $0, proxy: proxy) }) {
                         ListPageColumns(hasSide: !shape.isEmpty) {
-                            questions(list, shape: shape)
+                            questions(list, shape: shape, proxy: proxy)
                                 .onAppear { returnToPlaceLeft(proxy) }
                         } side: { width in
                             ListSideColumn(app: app, list: list, tree: shape.tree, reachable: shape.sectionsShown, place: place, width: width) { section in
@@ -179,12 +179,14 @@ struct ListDetailView: View {
         confirmsDelete ? app.progress.myLists.first { $0.id == id }?.name ?? "this list" : ""
     }
 
-    private func questions(_ list: ListView, shape: Shape) -> some View {
+    private func questions(_ list: ListView, shape: Shape, proxy: ScrollViewProxy) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ListTop { top(list, shape: shape) }.id(Self.pageTop)
                 if isFinding, list.isMine {
-                    QuestionFinderView(app: app, finder: finder, listID: list.id) { isFinding = false }.padding(.top, 16)
+                    QuestionFinderView(app: app, finder: finder, listID: list.id, round: shape.round, add: { add($0, to: list) }, show: { show($0, in: list, proxy: proxy) },
+                                       close: { isFinding = false })
+                        .padding(.top, 16)
                 }
                 if shape.isEmpty {
                     noQuestions(list).padding(.top, 11)
@@ -210,6 +212,31 @@ struct ListDetailView: View {
             if let top, top != app.memo("topLine") { app.setMemo("topLine", top) }
         }
         .onScrollPhaseChange { _, phase in if phase == .interacting { place.scrolled() } }
+    }
+
+    /// Adds what the finder found. It is first in its tab (`ListMaking.adding(question:to:categoryOf:)`), right under the finder.
+    private func add(_ question: String, to list: ListView) {
+        app.addToMyList(list.id, question: question)
+        uncover(question, in: list)
+    }
+
+    /// A question the finder says is in the list already: its row.
+    private func show(_ question: String, in list: ListView, proxy: ScrollViewProxy) {
+        uncover(question, in: list)
+        guard let placement = app.placements(in: list).first(where: { $0.item.id == question }) else { return }
+        scroll(proxy, to: ListOutline.Line.questionID(question, groups: placement.groups), anchor: .center)
+    }
+
+    /// The page goes to the question's tab, and a filter that would hide it goes off.
+    private func uncover(_ question: String, in list: ListView) {
+        if coreOnly, app.list(list.id)?.items.first(where: { $0.id == question })?.resolvedTier != .core { coreOnly = false }
+        if hideDone, app.isDone(question) { hideDone = false }
+        if lessonsOnly, !app.opensLessons(question) { lessonsOnly = false }
+        if !Self.meets(difficulty.difficulty, kind: app.workKind(question), difficulty: app.rowDifficulty(question)) { difficulty = .all }
+        guard let its = app.round(of: question) else { return }
+        round = its
+        let tabs = Set((app.list(list.id)?.items ?? []).compactMap { app.round(of: $0.id) }).count
+        finder.stands(on: tabs > 1 ? its : nil)
     }
 
     // MARK: Scrolling

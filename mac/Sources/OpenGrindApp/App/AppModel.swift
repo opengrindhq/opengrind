@@ -386,8 +386,12 @@ final class AppModel {
             if card != openCard { openCard = card }
             let companies = CompanyBrowse.Choices(memo: pageMemo)
             if companies != companiesChoices { companiesChoices = companies }
+            if pageMemo[Self.homeRoundMemo] != homeRound { homeRound = pageMemo[Self.homeRoundMemo] }
         }
     }
+    static let homeRoundMemo = "round"
+    /// The tab Home is on, out of `pageMemo` where its page sees it change; nil is its first.
+    private(set) var homeRound: String?
     /// What Companies shows, out of `pageMemo` where its page sees it change. The page draws only from this, and its
     /// controls write only the memo (`chooseCompanies`), so what Back brings back is what was on screen.
     private(set) var companiesChoices = CompanyBrowse.Choices()
