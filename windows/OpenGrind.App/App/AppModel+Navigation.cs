@@ -367,6 +367,8 @@ public sealed partial class AppModel
         there = WithoutHome(there);
         here ??= Place;
         if (here.IsSame(there)) return;
+        // A link that opens the app with a goal set comes before Home has given way to the goal's page: Back goes there, and says so.
+        if (WithoutHome(here) is var left && !left.IsSame(there)) here = left;
         // A move of the person's own: a room started from now on was started from where they are.
         RoomStartedFrom = null;
         trail.Move(here, there);

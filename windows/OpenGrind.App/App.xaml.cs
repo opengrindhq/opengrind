@@ -80,6 +80,7 @@ public partial class App : Application
         window = new MainWindow(app);
         if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window, app.OpenLink);
         IncomingLink.RegisterForDevelopment(options);
+        if (!options.IsTour) FirstFrame.Await(window, app.Appearance);
         window.Activate();
         StartupTimer.Mark("window");
         StartupTimer.WatchFirstFrame();
