@@ -1,9 +1,10 @@
 def longest_common_substring(str1: str, str2: str) -> int:
+    n, m = len(str1), len(str2)
     best = 0
-    for i in range(len(str1)):
-        for j in range(len(str2)):
-            k = 0
-            while i + k < len(str1) and j + k < len(str2) and str1[i + k] == str2[j + k]:
+    for i in range(n):
+        for j in range(m):
+            k = 0  # letters matched side by side from i and j
+            while i + k < n and j + k < m and str1[i + k] == str2[j + k]:
                 k += 1
             best = max(best, k)
     return best
