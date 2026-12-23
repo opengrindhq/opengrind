@@ -24,7 +24,7 @@ When both blocks are sorted, the right numbers that count for a left number are 
 - **Counting plain inversions.** Ask whether 4 and 2 form a pair. Let them run `pair-tie`.
 - **Doubling in 32 bits.** Ask what twice 1,200,000,000 is in a 32-bit integer. Let them run `overflow-trap`.
 - **Counting inside the merge loop.** The merge compares the numbers themselves, and the count compares with twice the number. Ask for the two orders on blocks `[6, 13]` and `[2, 9]`. Count first, then merge.
-- **Assuming the earlier number must be bigger.** With negatives it need not be: -5 is more than twice -3. Let them run `negative-mix`.
+- **Assuming the earlier number must be bigger.** With negatives it need not be: -5 is more than twice -3. Let them run `two-negatives`.
 
 ## Prerequisites
 
