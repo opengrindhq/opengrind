@@ -23,7 +23,7 @@ The first digits of an XOR come only from the first digits of the two numbers. S
 
 - **Comparing neighbours after sorting.** Ask whether the best partner is always the nearest value. Let them run `sorted-neighbours-trap`.
 - **Starting one place too low.** Ask how many binary digits 2^31 - 1 has. Let them run `top-bit-pair`.
-- **Keeping the 1 when no pair gives it.** Ask what the 4s place would hold then, and whether any pair has that XOR.
+- **Keeping the 1 when no pair gives it.** Ask what the 4s place would hold then, and whether any pair has that XOR. Let them run `sorted-neighbours-trap`.
 - **Choosing a pair at the first digit.** Ask what happens if that pair does badly at the next place. Let them run `sorted-neighbours-trap`.
 
 ## Prerequisites
