@@ -43,15 +43,19 @@ function maxScore(nums1, nums2, k) {
     let total = 0;
     let best = 0;
     for (const i of order) {
-        push(nums1[i]);
-        total += nums1[i];
+        const limit = nums2[i];
+        const value = nums1[i];
+        push(value);
+        total += value;
         if (heap.length > k) {
             // Keep only the k largest nums1 values seen so far.
-            total -= pop();
+            const dropped = pop();
+            total -= dropped;
         }
+        // Every value held has a nums2 value of at least the limit.
+        const score = total * limit;
         if (heap.length === k) {
-            // nums2[i] is the smallest nums2 value in play, so it limits the score.
-            best = Math.max(best, total * nums2[i]);
+            best = Math.max(best, score);
         }
     }
     return best;

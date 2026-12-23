@@ -1,6 +1,8 @@
 You are given two lists of whole numbers, `nums1` and `nums2`, of the same length `n`, and a whole number `k`.
 
-Choose exactly `k` positions. Your score is the sum of the chosen values from `nums1`, multiplied by the smallest `nums2` value among those same positions. The chosen positions can be any `k` of the `n` positions. They do not need to be next to each other.
+Choose exactly `k` different positions. They do not need to be next to each other. Your score is the sum of the `nums1` values at those positions, multiplied by the smallest `nums2` value at those positions.
+
+<figure data-figure="question"></figure>
 
 Return the largest score you can get.
 
