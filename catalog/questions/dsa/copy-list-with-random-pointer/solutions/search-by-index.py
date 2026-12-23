@@ -1,16 +1,17 @@
 def copy_random_list(head):
-    nodes = []
+    nodes, copies = [], []
     node = head
     while node is not None:
         nodes.append(node)
+        copies.append(Node(node.val))
         node = node.next
-    copies = [Node(n.val) for n in nodes]
-    for i, n in enumerate(nodes):
+    for i, node in enumerate(nodes):
+        copy = copies[i]
         if i + 1 < len(nodes):
-            copies[i].next = copies[i + 1]
-        if n.random is not None:
+            copy.next = copies[i + 1]
+        if node.random is not None:
             j = 0
-            while nodes[j] is not n.random:
+            while nodes[j] is not node.random:  # compare nodes, not values
                 j += 1
-            copies[i].random = copies[j]
+            copy.random = copies[j]
     return copies[0] if copies else None

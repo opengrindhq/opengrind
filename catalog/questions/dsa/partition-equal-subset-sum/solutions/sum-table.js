@@ -12,7 +12,8 @@ function canPartition(nums) {
     for (const x of nums) {
         // Go down from the target so each number is used at most once.
         for (let s = target; s >= x; s--) {
-            if (reach[s - x]) reach[s] = true;
+            const rest = s - x;
+            if (reach[rest]) reach[s] = true;
         }
     }
     return reach[target];
