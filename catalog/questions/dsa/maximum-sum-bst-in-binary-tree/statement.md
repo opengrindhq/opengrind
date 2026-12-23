@@ -1,13 +1,16 @@
-Given the `root` of a binary tree, compute the maximum sum of keys in any subtree that is a valid Binary Search Tree (BST). A subtree is a node together with all of its descendants.
+You are given the `root` of a binary tree. Each node holds an integer, which may be negative. Among its subtrees that are binary search trees, find the largest sum of node values, and return that sum.
 
-Recall that a subtree of a binary tree is a valid BST if:
-- All keys in its left subtree are strictly less than the subtree root's key.
-- All keys in its right subtree are strictly greater than the subtree root's key.
-- Both its left and right subtrees are valid Binary Search Trees.
+A subtree is a node together with everything below it. In a binary search tree, this holds at every node: all values in its left subtree are strictly smaller than its own, and all values in its right subtree are strictly larger.
 
-An empty subtree is considered a valid BST with a sum of 0, so the answer is never negative.
+An empty tree also counts as a binary search tree, with sum 0. So the answer is never negative.
+
+The picture below shows the last example.
+
+<figure data-figure="question"></figure>
+
+Values may repeat in the tree. The tree is given as a level-order list, with `null` for a missing child.
 
 ## Constraints
 
-- The number of nodes in the tree is in the range `[1, 4 * 10^4]`.
+- `1 <= number of nodes <= 4 * 10^4`
 - `-4 * 10^4 <= Node.val <= 4 * 10^4`
