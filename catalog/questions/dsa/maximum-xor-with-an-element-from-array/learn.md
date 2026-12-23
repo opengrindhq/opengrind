@@ -1,29 +1,33 @@
 ## Pattern
 
-Offline queries against a growing set. Sort the work so the set only grows, then answer maximum-XOR questions against it.
+Answer the queries in an order that suits you, so the set of allowed numbers only grows. Search that set bit by bit with a binary trie.
 
 ## Key insight
 
-Once the queries are sorted by limit, each number joins the allowed set once and never leaves. A structure over the bits of the allowed numbers can then find the best partner for any query. It chooses, bit by bit from the top, the opposite bit whenever one exists.
+One bit of the XOR is worth more than all the bits below it, so take the opposite of x's bit whenever some allowed number has it. Taken from the smallest limit up, the queries let one trie serve them all: numbers go in and never come out.
 
 ## Questions that lead there
 
-1. Take one query alone. Which numbers are allowed, and how would you find the partner that gives the largest XOR?
-2. Checking every number is correct. How many checks is that for 100,000 numbers and 100,000 queries?
-3. Compare two queries with limits 5 and 50. Does the second query's allowed set contain the first query's?
-4. If you handle the queries from the smallest limit upward, what happens to the set of allowed numbers?
-5. For a fixed query, which bit of the partner matters most, and why?
-6. How could you store the allowed numbers so that picking the opposite bit at each level is quick?
+1. Show `question`. For the query with x 6 and limit 20, is the largest number the best partner?
+2. How would you answer one query with no cleverness at all? Show `every-check`, then step through it.
+3. How many checks is that for 100,000 numbers and 100,000 queries?
+4. Forget the limits. Which bit of the XOR would you settle first, and why is it safe to ignore the lower ones?
+5. What bit do you want in the partner, given x's bit there? What if no number left has it?
+6. How could you store the numbers so that you can ask that at each bit without reading them all? Show `walk`, then step through it.
+7. In `walk`, why can a crossed-out branch never win? What did the orange bit cost?
+8. Bring the limits back. What goes wrong if a number above the limit is in the tree?
+9. Which numbers does limit 20 allow that limit 8 didn't? Does it lose any? So in which order would you take the queries?
+10. Show `sweep`, then step through it. How do the answers get back into the order asked?
 
 ## Traps
 
-- **Strict comparison.** The candidate uses below the limit instead of at most it. Ask: what does the statement say about a number equal to the limit? Let them run `equal-limit`.
-- **Empty answer.** The candidate starts the best value at 0, or reuses an earlier answer, when nothing qualifies. Ask: what should a query return when no number is allowed? Let them run `limit-below-all`.
-- **Input order.** The candidate answers queries in the order given, so a small limit sees numbers meant for a large one. Ask: what happens to the allowed set if the queries come in a different order? Let them run `unsorted-mixed`.
-- **Narrow bits.** The candidate fixes the bit width below 30, so large values lose their top bit. Ask: how many bits does one billion need? Let them run `value-limit-pair`.
+- **Leaving out a number equal to the limit.** Ask what "at most" says about it. Let them run `equal-limit`.
+- **Starting the best at 0.** Ask what a query should return when no number is allowed. Let them run `limit-below-all`.
+- **Answering in input order.** A small limit that comes after a large one then sees numbers it may not use. Let them run `unsorted-mixed`.
+- **Too few bits.** Ask how many bits one billion needs. Let them run `value-limit-pair`.
 
 ## Prerequisites
 
-- XOR, and how it works one bit at a time.
-- Sorting values together with their original positions, so answers can be returned in input order.
-- A simple tree where each node holds up to two children.
+- XOR, one bit at a time, and reading a number in binary.
+- Sorting positions by a value, so answers can go back in input order.
+- A tree where each node has up to two children.
