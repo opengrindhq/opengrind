@@ -1,21 +1,51 @@
 ## Try every walk
 
-A triangle with n rows has 2^(n-1) walks from top to bottom, since each step has two choices. Add up each walk and keep the smallest total. This is correct, but with 200 rows there are far too many walks to try. O(2^n) time, O(n) space for the recursion.
+Each step looks like an easy choice: take the smaller number. But a small number can sit above large ones. The picture below follows that rule on a triangle of three rows, and it ends with the wrong walk.
+
+<figure data-figure="cheaper-step"></figure>
+
+So no step is safe to pick on its own. Try them all instead.
+
+Ask for the smallest total from a number down to the bottom. Every walk from there goes through one of the two numbers it can step to. So the total is the number itself, plus the smaller of those two totals. `walk(row, col)` asks both and takes the smaller. Past the bottom row there is nothing left to add, so the answer is 0.
+
+The picture runs this on the same triangle. Watch the blue place: both numbers above it can step to it, so it is worked out twice.
+
+<figure data-figure="every-walk"></figure>
+
+This is correct, because every walk is tried. But each step has two choices, so `n` rows have 2^(n-1) walks. That is O(2^n) time, hopeless for 200 rows. The calls waiting on each other take O(n) space.
 
 ## Fill a copy with the best totals
 
-Copy the triangle. Going up from the second-last row, add each number to the smaller of the two totals under it. Each cell of the copy then holds the cheapest total from that number down to the bottom, and the top cell is the answer. Every number is handled once: O(n^2) time, but the copy costs O(n^2) space.
+The smallest total from a number to the bottom is always the same, however the walk got there. So work it out once and keep it.
+
+A number needs only the two totals under it. So start where the totals are known. In the bottom row, each number is its own total. Then go up a row at a time, and both totals a number needs are already there.
+
+In the picture below, watch each purple cell. It takes its number from the triangle, then adds the smaller of the blue and orange totals.
+
+<figure data-figure="table"></figure>
+
+The top cell is the answer. The table gives the walk too: start at the top and always step to the smaller total.
+
+Building each answer from smaller answers already kept is called dynamic programming.
+
+### Why nothing is missed
+
+A walk from a number has only two ways to start. Each total under it is already the best from there. So the smaller of the two, plus the number, can't be beaten.
+
+Only those two totals count. Taking the smallest total in the whole row below is the trap. On `[[0], [10, 1], [1, 50, 50]]` it returns 2. But the 1 in the second row can reach only the two 50s, and the answer is 11.
+
+There are about n²/2 numbers, and each takes one comparison and one addition. That is O(n²) time. The copy is as big as the triangle, so it takes O(n²) space.
 
 ## Keep one row of totals
 
-The copy only matters one row at a time. Start with the bottom row in a single list. For each row above, going left to right, replace position j with its own value plus the smaller of positions j and j+1. Position j+1 still holds the row below's total when j is reached, so nothing is read too early. After the top row is done, the list holds one number: the answer. O(n^2) time, O(n) space.
+Each row of totals reads only the row under it. So keep one list, `best`, and write each new row over the old one.
 
-On the first example, `[[4], [9, 2], [5, 8, 3], [7, 1, 6, 2]]`, the list starts as `[7, 1, 6, 2]`:
+Go left to right. At position `j`, `best[j]` and `best[j + 1]` still hold totals from the row below. Write the new total over `best[j]`. No later number reads the old one, because the next number needs `best[j + 1]` and `best[j + 2]`.
 
-| Row | Update | List after |
-|---|---|---|
-| 2 | 5 + min(7, 1), 8 + min(1, 6), 3 + min(6, 2) | 6, 9, 5 |
-| 1 | 9 + min(6, 9), 2 + min(9, 5) | 15, 7 |
-| 0 | 4 + min(15, 7) | 11 |
+In the picture, a total is crossed out once nothing will read it again.
 
-The answer is 11, the walk 4, 2, 3, 2.
+<figure data-figure="one-row"></figure>
+
+Going right to left breaks this. `best[j + 1]` would already hold a total from the current row.
+
+When the top is done, `best[0]` is the answer. The time is still O(n²), and the list takes O(n) space.
