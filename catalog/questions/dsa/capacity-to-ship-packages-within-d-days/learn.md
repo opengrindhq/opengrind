@@ -1,25 +1,31 @@
 ## Pattern
 
-Search over the answer. Test one candidate with a yes-or-no check that gets easier as the number grows, then throw away half the range.
+Binary search on the answer: guess a capacity, check it with one greedy walk, and rule out every capacity on one side of it.
 
 ## Key insight
 
-If a capacity works, every bigger capacity works too. So test the middle capacity by counting the days greedy loading needs. If it fits, the answer is at or below that capacity. If it does not, the answer is above it. The lowest capacity that works is the answer.
+If a capacity works, every bigger one works too, because the same loads still fit. So the capacities split once, into too small and big enough, and one check in the middle settles a whole side.
 
 ## Questions that lead there
 
-1. What is the smallest capacity that could possibly work? What capacity surely works?
-2. Given one capacity, how many days do the packages need? How would you count them?
-3. If a capacity works, does a bigger one work too? If one fails, does a smaller one fail?
-4. After one test, which part of the range can you throw away?
-5. How many tests does that take for a range of a few million?
+1. Show `question`. If the ship's capacity were 5, how would you load these packages? How many days would it take?
+2. Show `load-days`, then step through it. When does a package start a new day?
+3. Why does leaving a package behind, when it still fits, never help?
+4. What is the smallest capacity worth trying? Which capacity surely works?
+5. How would you find the answer from there, with no cleverness? Show `each-capacity`, then step through it.
+6. How many capacities could that be when the total weight is 25 million?
+7. Capacity 9 works. What do you know about 10, without loading anything?
+8. Capacity 7 needs too many days. What does that say about 6?
+9. So which capacity would you check first? Show `halve-capacities`, then step through it.
+10. When `mid` works, why does `hi` move onto `mid` and not below it?
 
 ## Traps
 
-- **Accepting only capacities that beat the day limit.** A capacity that fits in exactly the allowed days is still an answer. Let them run `two-day-exact-fit`.
-- **Starting the search at the average load.** Ask: "Can a package heavier than the average be split across days?" Let them run `heavy-package-in-middle`.
+- **Rejecting an exact fit.** Ask: "9 takes exactly 2 days, and 2 are allowed. Does it work?" Let them run `two-day-exact-fit`.
+- **Starting the search at the average load.** Ask: "Can one package weigh more than the average load?" Let them run `heavy-package-in-middle`.
+- **Dropping the middle capacity when it works.** Ask: "Could that capacity itself be the smallest?" Let them run `example-1`, where the answer 6 is a middle capacity that works.
 
 ## Prerequisites
 
-- Binary search over a range of integers, including its bounds.
-- Greedy packing: fill a day until the next item does not fit.
+- A running sum over an array.
+- Binary search on a sorted list.

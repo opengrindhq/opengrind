@@ -1,8 +1,10 @@
-A conveyor belt holds packages in one fixed line. Package `i` weighs `weights[i]`.
+Packages stand in a line, in a fixed order. Package `i` weighs `weights[i]`.
 
-A ship takes packages from the front of the line, in order, and cannot skip one. Each day it loads packages until the next one would push its total weight above the ship's capacity, then it sails. Every package must be shipped, and the ship cannot carry a package heavier than its capacity.
+One ship carries them, one trip a day. Each day it takes packages from the front of the line, in order. It can't skip a package or split one. The day's total weight can't be more than the ship's capacity.
 
-Return the smallest capacity that ships every package within `days` days.
+<figure data-figure="question"></figure>
+
+Return the smallest capacity that ships every package within `days` days. Using fewer days is fine.
 
 ## Constraints
 
