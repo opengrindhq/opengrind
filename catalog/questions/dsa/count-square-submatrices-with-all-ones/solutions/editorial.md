@@ -14,7 +14,7 @@ It is correct, because every cell gets its turn. But each side reads all the cel
 
 Count each block at its bottom-right cell instead. We say the block ends there. By the time we reach that cell, the cells above it and to its left are finished, so we can use what we learned there.
 
-Take a block of side 3. Inside it are three blocks of side 2. One ends just above its last cell, one just to the left, and one on the diagonal, one up and one left. The picture below shows that the reverse holds too.
+Take a block of side 3. Three of the side 2 blocks inside it matter here. One ends just above its last cell, one just to the left, and one on the diagonal, one up and one left. The picture below shows that the reverse holds too.
 
 <figure data-figure="three-blocks"></figure>
 
