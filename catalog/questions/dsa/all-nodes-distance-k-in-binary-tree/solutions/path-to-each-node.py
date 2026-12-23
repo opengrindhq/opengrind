@@ -3,10 +3,8 @@ def distance_k(root, target, k):
         path = []
 
         def walk(node):
-            if node is None:
-                return False
             path.append(node)
-            if node is goal or walk(node.left) or walk(node.right):
+            if node is goal or (node.left and walk(node.left)) or (node.right and walk(node.right)):
                 return True
             path.pop()
             return False
@@ -15,20 +13,19 @@ def distance_k(root, target, k):
         return path
 
     target_path = root_path(target)
-    nodes = []
+    answer = []
     stack = [root]
     while stack:
         node = stack.pop()
-        nodes.append(node)
-        stack.extend(c for c in (node.left, node.right) if c is not None)
-
-    answer = []
-    for node in nodes:
-        other = root_path(node)
+        path = root_path(node)
         shared = 0
-        while (shared < len(other) and shared < len(target_path)
-               and other[shared] is target_path[shared]):
+        while shared < min(len(path), len(target_path)) and path[shared] is target_path[shared]:
             shared += 1
-        if len(other) + len(target_path) - 2 * shared == k:
+        meet = path[shared - 1]  # the last node on both paths
+        up = len(target_path) - shared  # edges from target up to meet
+        down = len(path) - shared  # edges from meet down to node
+        distance = up + down
+        if distance == k:
             answer.append(node.val)
+        stack.extend(child for child in (node.left, node.right) if child is not None)
     return answer

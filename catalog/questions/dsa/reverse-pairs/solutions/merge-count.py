@@ -7,13 +7,14 @@ def reverse_pairs(nums: list[int]) -> int:
         for lo in range(0, n - width, 2 * width):
             mid = lo + width
             hi = min(lo + 2 * width, n)
-            # Both halves are sorted: count the qualifying right numbers for each left number.
+            # Both blocks are sorted, so j only moves forward as the left numbers grow.
             j = mid
             for i in range(lo, mid):
                 while j < hi and a[i] > 2 * a[j]:
                     j += 1
-                count += j - mid
-            # Merge the two sorted halves.
+                matches = j - mid
+                count += matches
+            # Merge the two sorted blocks.
             merged = []
             left, right = lo, mid
             while left < mid and right < hi:

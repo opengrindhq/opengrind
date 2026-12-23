@@ -1,19 +1,41 @@
 ## Compare root paths for every node
 
-Find the path from the root down to `target`. Then take each node in turn, find its own path from the root, and compare the two paths. They start together and split at the lowest shared ancestor. The distance between the two nodes is how far each path continues past that split: the length of both paths minus twice the number of nodes they share.
+A tree links each node to its children, but some of the answers may be above `target`, or across from it. Going down from `target` misses them all. The picture below tries it on the first example.
 
-Every root path search walks the tree, so checking every node costs O(n²) time, with O(n) space for the list of nodes and the paths. The tree has at most 500 nodes, so this is fast enough at the limits. Say so in the interview, and then move on to the faster method.
+<figure data-figure="only-down"></figure>
 
-## Parent links and a walk outward (optimal)
+The root can reach every node by going down, so start there instead. Find the path from the root to `target`, and the path from the root to some other node. The two paths begin together, then split. The last node on both is where a route from one node to the other turns: up from `target` to it, then down to the other node.
 
-First record each node's parent with one pass from the root. Now every node has up to three neighbours: its two children and its parent. Treat the tree as a graph and walk outward from `target`, one layer per step. Each layer holds the nodes that are one step further away than the layer before.
+So the distance is the edges up plus the edges down. Work it out for every node, and keep those where it is `k`. In the picture below, `up` counts the blue nodes and `down` the orange ones.
 
-Keep a set of nodes already seen, so a step never goes back to a node it came from. After `k` steps, the last layer is exactly the set of nodes at distance `k`. Return their values.
+<figure data-figure="root-paths"></figure>
 
-Take example 3, `root = [6, 2, 9, 1, 4, 8]` with `target` the node 4 and `k = 2`:
+This is correct, because two nodes in a tree have only one route between them, and we measure it for every node.
 
-- Step 0: the layer is `{4}`.
-- Step 1: the neighbours of 4 are its parent 2 and no children. The layer is `{2}`.
-- Step 2: from 2, the parent 6 and the child 1 are new. The layer is `{6, 1}`, and that is the answer.
+### Cost
 
-Time is O(n): one pass to find the parents, and then each node is visited at most once. Space is O(n) for the parent map and the seen set.
+Finding one path can walk the whole tree, and we do it once for each of the `n` nodes. So the time is O(n²), and the paths and the nodes still to visit take O(n) space. With 500 nodes that is fast enough, but most of the nodes measured are nowhere near `target`.
+
+## Parent links, then a walk outward from target
+
+Walking out from `target` would meet the near nodes first. The only thing missing is the way up. So visit every node once, from the root, and write down the parent of each child in a map, `parent`. The next two pictures use the fourth example.
+
+<figure data-figure="parents"></figure>
+
+Now each node has up to three links to follow: left child, right child and parent. Start with a layer that holds only `target`. Follow every link from every node in the layer, and the new nodes form the next layer, one edge further out. After `k` steps, the layer we hold is the answer.
+
+One rule keeps the count right: never enter a node twice. The set `seen` holds every node reached so far, and any link into it is skipped. In the picture below, watch the link from 5 back to 10. Without the set, the walk would step onto 10 again and count it as two edges away.
+
+<figure data-figure="outward"></figure>
+
+A walk that finishes one layer before it starts the next is called breadth-first search, or BFS. With parent links added, the tree is an undirected graph: every link can be followed both ways.
+
+### Why it's correct
+
+Say a layer holds exactly the nodes `d` edges away. Any node `d + 1` edges away is linked to one of them, so we reach it. A link can also lead to a node we have been to before, which is closer, and `seen` skips it. So the next layer holds exactly the nodes `d + 1` edges away.
+
+Two slips break this. Without `seen`, the test `trap-walk-back` returns 3 three times beside the right answer, 8. Keeping every layer, not only the last, returns four extra nodes on `trap-within-k`.
+
+### Cost
+
+Writing down the parents visits each node once. The walk enters each node at most once and follows at most three links from it. The loop runs `k` times even when a layer is empty, so the time is O(n + k). Stopping at an empty layer would make it O(n). The parent map, `seen` and the layers take O(n) space.
