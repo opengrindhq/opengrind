@@ -9,7 +9,7 @@ Each sale line is compared with the earliest year of its own item, not of the wh
 ## Questions that lead there
 
 1. Look at the sale lines (picture: sales). In which year did each item first sell, and which lines should stay?
-2. Suppose we group by item and take the smallest year. Are the years right? How many rows does each item get, and which first-year lines are missing? (picture: one-row)
+2. Suppose we group by item and take the smallest year. Are the years right? How many first-year lines does each item have, and how many rows does it get? (picture: one-row)
 3. So we keep the lines apart and test one at a time. For sale 5, which lines do we need to read to find its item's first year? (picture: one-line)
 4. What condition makes the subquery read only those lines? (picture: one-line)
 5. Now test every line the same way. Sales 2, 3 and 6 are all from 2022. Why does only sale 3 go? (picture: every-line)

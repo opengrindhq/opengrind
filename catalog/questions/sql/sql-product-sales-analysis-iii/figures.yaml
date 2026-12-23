@@ -25,13 +25,10 @@ tables:
                   ELSE 'let in' END
       FROM bakery_sales s ORDER BY s.item_id, s.sold_year, s.sale_id
     grouped: |
-      SELECT item_id, MIN(sold_year), units, CASE item_id WHEN 31 THEN 'c1' ELSE 'c2' END
-      FROM bakery_sales GROUP BY item_id ORDER BY item_id
-    survived: |
-      WITH g AS (SELECT item_id, MIN(sold_year) AS first_year, sale_id FROM bakery_sales GROUP BY item_id)
-      SELECT CASE WHEN g.sale_id = s.sale_id THEN 'stays'
-                  WHEN g.first_year = s.sold_year THEN 'lost' ELSE 'goes' END
-      FROM bakery_sales s JOIN g ON g.item_id = s.item_id ORDER BY s.item_id, s.sold_year, s.sale_id
+      SELECT g.item_id, g.y, CASE g.item_id WHEN 31 THEN 'c1' ELSE 'c2' END,
+             (SELECT COUNT(*) FROM bakery_sales s WHERE s.item_id = g.item_id AND s.sold_year = g.y), COUNT(*)
+      FROM (SELECT item_id, MIN(sold_year) AS y FROM bakery_sales GROUP BY item_id) g
+      GROUP BY g.item_id, g.y ORDER BY g.item_id
     compared_years: |
       SELECT s.sold_year, (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id),
              CASE WHEN s.sold_year = (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id)
@@ -50,10 +47,12 @@ tables:
       WHERE s.sold_year = (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id)
       ORDER BY s.item_id, s.sale_id
     merged: |
-      SELECT DISTINCT s.item_id, s.sold_year, s.units, s.unit_price, CASE s.item_id WHEN 31 THEN 'c1' ELSE 'c2' END
-      FROM bakery_sales s
-      WHERE s.sold_year = (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id)
-      ORDER BY s.item_id, s.units DESC
+      SELECT d.item_id, d.sold_year, d.units, d.unit_price, CASE d.item_id WHEN 31 THEN 'c1' ELSE 'c2' END,
+             (SELECT COUNT(*) FROM bakery_sales s WHERE s.item_id = d.item_id AND s.sold_year = d.sold_year
+                AND s.units = d.units AND s.unit_price = d.unit_price)
+      FROM (SELECT DISTINCT s.item_id, s.sold_year, s.units, s.unit_price FROM bakery_sales s
+            WHERE s.sold_year = (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id)) d
+      ORDER BY d.item_id, d.units DESC
     kept: |
       SELECT s.item_id AS item_id, s.sold_year AS first_year, s.units AS quantity, s.unit_price AS price
       FROM bakery_sales AS s
@@ -76,7 +75,6 @@ tables:
     twin_b: {value: true, sql: "SELECT MAX(sale_id) FROM bakery_sales WHERE item_id = 31 AND sold_year = 2020"}
     late_a: {value: true, sql: "SELECT MIN(sale_id) FROM bakery_sales WHERE item_id = 32 AND sold_year = 2022"}
     late_b: {value: true, sql: "SELECT MAX(sale_id) FROM bakery_sales WHERE item_id = 32 AND sold_year = 2022"}
-    late_lost: {value: true, sql: "SELECT s.sale_id FROM bakery_sales s JOIN (SELECT item_id, MIN(sold_year) AS y, units FROM bakery_sales GROUP BY item_id) g ON g.item_id = s.item_id AND g.y = s.sold_year WHERE s.item_id = 32 AND s.units <> g.units"}
     all_n: {value: true, sql: "SELECT COUNT(*) FROM bakery_sales"}
     group_n: {value: true, sql: "SELECT COUNT(DISTINCT item_id) FROM bakery_sales"}
     kept_n: {value: true, sql: "SELECT COUNT(*) FROM bakery_sales s WHERE s.sold_year = (SELECT MIN(t.sold_year) FROM bakery_sales t WHERE t.item_id = s.item_id)"}
@@ -116,7 +114,7 @@ figures:
       stages:
         gathered: "First try: GROUP BY item_id. It gathers the {{given.all_n}} lines into {{given.group_n}} groups, one for each item."
         squeezed: "MIN(sold_year) finds the right first years, {{given.early_first}} and {{given.late_first}}. But each group comes out as one row."
-        lost: "Each item sold twice in its first year. But one row shows one sale, and sales {{given.twin_b}} and {{given.late_lost}} are lost. So we must not group the lines we return."
+        lost: "{{given.kept_n}} lines should stay, but we get only {{given.group_n}} rows, one for each item. One row can't hold two sales, so we must not group the lines we return."
     figures:
       - id: gathered-rows
         form: grid
@@ -124,25 +122,35 @@ figures:
         reveal: [{id: gathered, role: setup, label: "each item's lines together"}]
         grid:
           style: table
-          columns: [sale_id, item_id, sold_year, units]
-          from: {each: "{{given.by_item}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *ids}
+          columns: [sale_id, item_id, sold_year]
+          from: {each: "{{given.by_item}}", pick: ["[0]", "[1]", "[2]"], tones: *ids}
       - id: squeezed-rows
         form: grid
         title: after GROUP BY item_id
         reveal: [{id: squeezed, role: answer, label: one row for each item}]
         grid:
           style: table
-          columns: [item_id, first_year, units]
-          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &item [{is: c1, tone: c1}, {is: c2, tone: c2}]}
+          columns: [item_id, MIN(sold_year)]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: &item [{is: c1, tone: c1}, {is: c2, tone: c2}]}
       - id: fate-now
         form: grid
-        title: outcome
-        reveal: [{id: lost, role: answer, label: the lines with no row left}]
+        title: wanted
+        reveal: [{id: lost, role: answer, label: too few rows}]
         grid:
           style: table
           columns: [result]
-          from: {each: "{{given.survived}}", pick: ["[0]"], tones: [{is: stays, tone: good}, {is: lost, tone: bad}, {is: goes, tone: muted}]}
-    rows: [[gathered-rows, fate-now], [squeezed-rows]]
+          from: {each: "{{given.by_item}}", pick: ["[7]"], tones: *fate}
+      - id: too-few
+        form: grid
+        title: rows for the item
+        reveal: [{id: lost, role: answer, label: too few rows}]
+        grid:
+          style: table
+          columns: [wanted, returned]
+          from: {each: "{{given.grouped}}", pick: ["[3]", "[4]"]}
+    rows: [[gathered-rows, fate-now], [squeezed-rows, too-few]]
+    marks:
+      - {id: short-of-rows, kind: highlight, at: ["too-few:0/1", "too-few:1/1"], tone: bad, reveal: lost}
 
   - id: one-line
     title: One line asks for its own item's first year
@@ -152,7 +160,7 @@ figures:
         asking: "Now keep every line apart and test one at a time. Take sale {{given.late_out}}, a line of item {{given.late}}."
         same-item: "For this line, a subquery reads the table again. WHERE t.item_id = s.item_id leaves it only item {{given.late}}'s lines; the grey ones are ignored."
         smallest: "MIN takes the smallest year of those lines: {{given.late_first}}. That is item {{given.late}}'s first year."
-        compared: "Sale {{given.late_out}} was sold in {{given.late_after}}, not {{given.late_first}}. It is a later sale, so it goes."
+        compared: "A line stays only when the two years are equal. Sale {{given.late_out}} was sold in {{given.late_after}}, after {{given.late_first}}, so it goes."
     figures:
       - id: asker
         form: grid
@@ -184,7 +192,7 @@ figures:
         reveal: [{id: compared, role: answer, label: the two years compared}]
         grid:
           style: table
-          columns: [sold_year, first_year, result]
+          columns: [sold_year, MIN(sold_year), result]
           from: {each: "{{given.compared_years}}", pick: ["[0]", "[1]", "[2]"], tones: *fate}
     rows: [[asker], [looked-up, found], [judged-line]]
     marks:
@@ -263,7 +271,7 @@ figures:
     look: sketch
     say:
       stages:
-        matched-item: "Another try: list the first year of every item, {{given.early_first}} and {{given.late_first}}, and keep any line whose year is IN the list. Here is the item each line's year matches."
+        matched-item: "Another try: list the first year of every item, {{given.early_first}} and {{given.late_first}}, and keep any line whose year is IN the list. Here is the item whose first year each line matches."
         wrong-line-in: "Sale {{given.early_out}} belongs to item {{given.early}}, but its year matches item {{given.late}}'s first year, so it is wrongly let in. The test must check the item too."
     figures:
       - id: any-year-lines
@@ -276,7 +284,7 @@ figures:
           from: {each: "{{given.by_item}}", pick: ["[0]", "[1]", "[2]"], tones: *ids}
       - id: any-year-year
         form: grid
-        title: first year of
+        title: year matches
         reveal: [{id: matched-item, role: setup, label: the item each line's year matches}]
         grid:
           style: table
@@ -298,7 +306,7 @@ figures:
     say:
       stages:
         kept-lines: "The {{given.kept_n}} lines that passed the test. Sales {{given.twin_a}} and {{given.twin_b}} differ only in sale_id, which the answer doesn't show."
-        folded: "DISTINCT takes those two for one row, so only {{given.merged_n}} rows are left. A real sale of item {{given.early}} is lost, so we don't use DISTINCT."
+        folded: "DISTINCT takes those two for one row, so only {{given.merged_n}} rows are left for {{given.kept_n}} sales. A real sale of item {{given.early}} is lost, so we don't use DISTINCT."
     figures:
       - id: passed
         form: grid
@@ -314,18 +322,26 @@ figures:
         reveal: [{id: folded, role: answer, label: two sales become one row}]
         grid:
           style: table
-          columns: [item_id, first_year, quantity, price]
+          columns: [item_id, sold_year, units, unit_price]
           from: {each: "{{given.merged}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[4]}}", tones: *item}
-    rows: [[passed], [folded-rows]]
+      - id: folded-count
+        form: grid
+        title: made from
+        reveal: [{id: folded, role: answer, label: two sales become one row}]
+        grid:
+          style: table
+          columns: [sales]
+          from: {each: "{{given.merged}}", pick: ["[5]"]}
+    rows: [[passed], [folded-rows, folded-count]]
     marks:
-      - {id: one-of-two, kind: highlight, at: ["folded-rows:0/*"], tone: bad, reveal: folded}
+      - {id: one-of-two, kind: highlight, at: ["folded-count:0/*"], tone: bad, reveal: folded}
 
   - id: answer
     title: Every line from its item's first year
     look: sketch
     say:
       stages:
-        returned: "{{given.kept_n}} rows come back, one for each line that stayed. SELECT drops sale_id and renames the other columns; both equal lines of item {{given.early}} are here."
+        returned: "{{given.kept_n}} rows come back, one for each line that stayed. SELECT leaves out sale_id and renames sold_year, units and unit_price."
         left-out: "Sales {{given.early_out}} and {{given.late_out}} are left out. Each was sold after its own item's first year."
     figures:
       - id: result

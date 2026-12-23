@@ -12,7 +12,7 @@ Items start in different years, and an item can have several lines in its first 
 
 <figure data-figure="one-row"></figure>
 
-The years are right, but the rows are not. A group comes out as a single row, so it can't hold two first-year lines. The `units` shown come from just one line of the group, and many databases refuse such a query.
+The years are right, but the rows are not. A group comes out as a single row, so it can't hold two first-year lines. If we add `units` to that query, SQLite takes the value from just one line of the group. Many other databases refuse to run it.
 
 So we keep the lines apart. We only need the first year to test them with.
 
