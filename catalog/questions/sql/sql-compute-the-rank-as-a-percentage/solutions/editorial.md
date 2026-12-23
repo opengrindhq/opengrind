@@ -30,13 +30,13 @@ The second count is the number of other singers in the part. That is the size of
 
 <figure data-figure="divided"></figure>
 
-`PERCENT_RANK` is a window function that does this whole sum. Its definition is the rank minus one, divided by the rows in the list minus one, and it returns 0 for a list of one row. That is the question's rule, word for word.
+`PERCENT_RANK` is a window function that does this whole sum. Its definition is the rank minus one, divided by the rows in the list minus one, and it returns 0 for a list of one row. That is exactly the question's rule.
 
 If you write the division by hand, a part with one singer needs its own `CASE`. SQLite gives `NULL` when it divides by zero, and some other databases stop with an error.
 
-### Avoid two slips in the division
+### Avoid two more slips in the division
 
-Two more mistakes come with a division written by hand. Both show in alto.
+A division written by hand can go wrong in two more ways. Whole numbers drop the fraction, and the part's size counts the singer too. Both show in alto.
 
 <figure data-figure="slips"></figure>
 
