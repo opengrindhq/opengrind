@@ -1,9 +1,13 @@
-Given a string made of letters and parentheses, remove as few parentheses as you can so that the parentheses left in the string are valid. A string is valid when every opening parenthesis has a closing one after it, every closing parenthesis has an opening one before it, and the pairs are properly nested.
+You are given a string `s` of letters and parentheses. Remove as few parentheses as possible so that the string left is valid.
 
-Return every distinct string you can make this way with the fewest removals. The order of the answers does not matter. Letters are never removed, and the characters that stay keep their order. If the string is already valid, nothing is removed and it is the only answer.
+A string is valid when every `(` is closed by its own `)` later in the string, and every `)` closes a `(` before it. Letters don't matter, so `a(b)` is valid. The empty string is valid too.
+
+<figure data-figure="question"></figure>
+
+Return every different valid string you can get with that fewest number of removals, each one once, in any order. Only parentheses can be removed, and the characters that stay keep their order. If `s` is already valid, it is the only answer.
 
 ## Constraints
 
 - `1 <= s.length <= 25`
-- `s` consists of lowercase English letters and the characters `(` and `)`.
-- `s` contains at most 20 parentheses.
+- `s` holds only lowercase English letters, `(` and `)`.
+- `s` holds at most 20 parentheses.
