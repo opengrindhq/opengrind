@@ -4,14 +4,15 @@ def calculate(s: str) -> int:
         b = nums.pop()
         a = nums.pop()
         if op == "+":
-            nums.append(a + b)
+            value = a + b
         elif op == "-":
-            nums.append(a - b)
+            value = a - b
         elif op == "*":
-            nums.append(a * b)
+            value = a * b
         else:
             q = abs(a) // abs(b)
-            nums.append(q if (a < 0) == (b < 0) else -q)
+            value = q if (a < 0) == (b < 0) else -q
+        nums.append(value)
 
     nums: list[int] = []
     ops: list[str] = []
@@ -19,10 +20,11 @@ def calculate(s: str) -> int:
     while i < n:
         c = s[i]
         if c.isdigit():
-            j = i
+            j = i + 1
             while j < n and s[j].isdigit():
                 j += 1
-            nums.append(int(s[i:j]))
+            v = int(s[i:j])
+            nums.append(v)
             i = j
             continue
         if c == "(":

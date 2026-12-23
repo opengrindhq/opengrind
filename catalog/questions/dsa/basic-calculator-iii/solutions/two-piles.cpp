@@ -6,8 +6,8 @@ using namespace std;
 class Solution {
 public:
     int calculate(string s) {
-        vector<long long> nums;
-        vector<char> ops;
+        vector<long long> nums;  // numbers waiting for an operator, the newest last
+        vector<char> ops;        // operators and open brackets still waiting, the newest last
         size_t i = 0, n = s.size();
         while (i < n) {
             char c = s[i];
@@ -52,9 +52,11 @@ private:
         nums.pop_back();
         long long a = nums.back();
         nums.pop_back();
-        if (op == '+') nums.push_back(a + b);
-        else if (op == '-') nums.push_back(a - b);
-        else if (op == '*') nums.push_back(a * b);
-        else nums.push_back(a / b);  // C++ division already truncates toward zero
+        long long value;
+        if (op == '+') value = a + b;
+        else if (op == '-') value = a - b;
+        else if (op == '*') value = a * b;
+        else value = a / b;  // C++ division already truncates toward zero
+        nums.push_back(value);
     }
 };
