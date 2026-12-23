@@ -91,7 +91,7 @@ Test it on small tables:
 
 Ask whether `item` can be NULL. Here it can't. If it could, a NULL would match none of the three names, so that row would count for nothing.
 
-The query finds the sourdough rows, then makes up to two lookups for each one. An index on `till_receipts(item, customer_id)` helps twice. It leads straight to the sourdough rows, and each lookup becomes a seek that stops at the first match. Without an index, the database may scan the table again for each sourdough row, though many build a temporary lookup table first.
+The query finds the sourdough rows, then makes up to two lookups for each one. An index on `till_receipts(item, customer_id)` helps twice. It leads straight to the sourdough rows, and each lookup becomes a seek that stops at the first match. Without an index, SQLite scans the table again for each sourdough row. Some databases build a temporary lookup table instead.
 
 A mid-level answer drops customer 23, and lists customer 21 once. A senior answer also explains what a join would do to repeat purchases, and which index the checks need.
 
