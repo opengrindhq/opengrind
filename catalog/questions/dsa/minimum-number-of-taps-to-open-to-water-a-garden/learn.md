@@ -13,7 +13,7 @@ The ground just past the watered part needs a tap that starts inside it. Of thos
 3. The watered part now ends at 5. Why can't the next tap be one that starts at 6?
 4. So which taps are usable, and which do you open? Show `next-tap`, then step through it.
 5. After two steps, could any other two taps have watered more?
-6. Look at the grid in `next-tap`. How many looks is that when 5,000 taps are opened? Which looks were wasted?
+6. Look at the grid in `next-tap`. In a garden of 10,000, how many looks is that when 5,000 taps are opened? Which looks were wasted?
 7. If two taps start at the same point, do we need both? Show `by-start`, then step through it.
 8. When the watered part grows, which boxes are new? Show `sweep`, then step through it.
 9. What if the new boxes bring nothing past the watered part? Show `gap`, then step through it.

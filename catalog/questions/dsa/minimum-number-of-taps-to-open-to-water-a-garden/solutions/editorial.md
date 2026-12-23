@@ -10,7 +10,7 @@ Several taps may qualify, and we open the one that gets furthest. It waters ever
 
 ### Why it gives the fewest
 
-After the first step, no single tap that waters point 0 gets past 5. After the second, no two taps can water more than 0 to 7. Each step gets as far as that many taps ever can. So the step that reaches `n` uses the fewest.
+After the first step, no single tap that waters point 0 gets past 5. After the second, no two taps get past 7 without a gap from 0. Each step gets as far as that many taps ever can. So the step that reaches `n` uses the fewest.
 
 ### Cost
 
