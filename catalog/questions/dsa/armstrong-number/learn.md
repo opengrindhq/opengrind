@@ -24,7 +24,7 @@ The exponent comes from the number itself: it is the count of its digits. Find t
 - **Using the cube every time.** Ask: "What exponent does a one-digit number use?" Let them run `nine`.
 - **Losing a digit while splitting.** Ask whether a digit is left when the loop stops. Let them run `one-six-three-four`.
 - **Comparing with a number the loop has used up.** After dividing by 10 until nothing is left, the number is 0. Ask what the total is being compared with. Let them run `nine`.
-- **Adding a repeated digit once.** Ask whether each digit counts once, or once for each place. Let them run `ninety-nine`.
+- **Adding a repeated digit once.** Ask whether each digit counts once, or once for each place. Let them run `five-digit-armstrong`.
 - **A total too big for 32 bits.** Ask how large the total can get with nine digits of 9, as in `max-value`. That test can pass even with a 32-bit total, because an overflowed total doesn't match either. So have them work out the size.
 
 ## Prerequisites
