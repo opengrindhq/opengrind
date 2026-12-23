@@ -6,11 +6,15 @@ function isMatch(s, p) {
     for (let i = m; i >= 0; i--) {
         for (let j = n - 1; j >= 0; j--) {
             const first = i < m && (p[j] === s[i] || p[j] === '.');
+            let matches;
             if (j + 1 < n && p[j + 1] === '*') {
-                ok[i][j] = ok[i][j + 2] || (first && ok[i + 1][j]);
+                const skip = ok[i][j + 2]; // zero copies
+                const take = !skip && first && ok[i + 1][j]; // one more copy, same star
+                matches = skip || take;
             } else {
-                ok[i][j] = first && ok[i + 1][j + 1];
+                matches = first && ok[i + 1][j + 1];
             }
+            ok[i][j] = matches;
         }
     }
     return ok[0][0];

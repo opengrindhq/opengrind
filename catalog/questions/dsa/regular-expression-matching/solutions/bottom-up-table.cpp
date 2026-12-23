@@ -12,10 +12,15 @@ public:
         for (int i = m; i >= 0; --i) {
             for (int j = n - 1; j >= 0; --j) {
                 bool first = i < m && (p[j] == s[i] || p[j] == '.');
-                if (j + 1 < n && p[j + 1] == '*')
-                    ok[i][j] = ok[i][j + 2] || (first && ok[i + 1][j]);
-                else
-                    ok[i][j] = first && ok[i + 1][j + 1];
+                bool matches;
+                if (j + 1 < n && p[j + 1] == '*') {
+                    bool skip = ok[i][j + 2];                   // zero copies
+                    bool take = !skip && first && ok[i + 1][j];  // one more copy, same star
+                    matches = skip || take;
+                } else {
+                    matches = first && ok[i + 1][j + 1];
+                }
+                ok[i][j] = matches;
             }
         }
         return ok[0][0];

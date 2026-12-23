@@ -1,6 +1,10 @@
-You are given two strings, `s1` and `s2`. A shuffle of `s1` is any reordering of its letters.
+You are given two strings, `s1` and `s2`. A block of `s2` is a run of letters next to each other.
 
-Decide whether `s2` holds a run of consecutive letters that is a shuffle of `s1`. Return `true` if it does, and `false` if it does not.
+Return `true` if some block of `s2` is a rearrangement of `s1`: the same letters, each as many times, in any order. Otherwise return `false`.
+
+<figure data-figure="question"></figure>
+
+Letters may repeat. `s1` may be longer than `s2`; then the answer is `false`.
 
 ## Constraints
 
