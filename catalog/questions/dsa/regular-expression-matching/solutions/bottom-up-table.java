@@ -7,11 +7,15 @@ class Solution {
         for (int i = m; i >= 0; i--) {
             for (int j = n - 1; j >= 0; j--) {
                 boolean first = i < m && (p.charAt(j) == s.charAt(i) || p.charAt(j) == '.');
+                boolean matches;
                 if (j + 1 < n && p.charAt(j + 1) == '*') {
-                    ok[i][j] = ok[i][j + 2] || (first && ok[i + 1][j]);
+                    boolean skip = ok[i][j + 2]; // zero copies
+                    boolean take = !skip && first && ok[i + 1][j]; // one more copy, same star
+                    matches = skip || take;
                 } else {
-                    ok[i][j] = first && ok[i + 1][j + 1];
+                    matches = first && ok[i + 1][j + 1];
                 }
+                ok[i][j] = matches;
             }
         }
         return ok[0][0];

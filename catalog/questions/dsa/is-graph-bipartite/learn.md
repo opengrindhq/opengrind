@@ -1,24 +1,29 @@
 ## Pattern
 
-Colour the nodes with two colours, one neighbour at a time, and stop at the first link whose ends clash.
+Two-colouring with breadth-first search: colour one node, let each link force the next colour, and stop at a link whose ends match.
 
 ## Key insight
 
-Once a node has a colour, every neighbour is forced to the other one, and so is everything reached from it. So a single walk from a node settles its whole piece. The graph splits into two groups exactly when no walk ever meets a link between two nodes of the same colour.
+Once one node has a group, its links force every other group in its piece. So there is nothing to guess, and one link inside a group proves that no split works.
 
 ## Questions that lead there
 
-1. If node 0 is in group A, which group must each of its neighbours be in?
-2. Follow that rule from a neighbour. Where does it force the nodes two steps away?
-3. What does a link between two nodes that were both forced into group A tell you?
-4. A network can have several pieces. What do you do with a piece that node 0 never reaches?
-5. Could you check every split of the nodes instead? How many splits are there for 100 nodes?
-6. How often does each link get looked at in one walk?
+1. Show `question`. What does each link say about its two ends?
+2. How would you find a split with no cleverness at all? Show `every-split`, then step through it.
+3. How many splits do 100 nodes have?
+4. Put node 0 in group 0. Which group must each of its neighbours be in? And their neighbours?
+5. So how many real choices were there? Show `walk`, and step through the first two links.
+6. Node 1 can be reached from node 2 and from node 3. What has to be true when the second path gets there? Step on to that link.
+7. The queue is empty, but two nodes have no group. What now? Step to the second piece.
+8. What if two paths disagree about a node? Show `clash`, then step to the red link.
+9. Would starting with the other group have saved it?
+10. How many times is each link checked?
 
 ## Traps
 
-- **Using the numbers.** Ask: "Node 0 and node 2 are both even. Can a link join them in a bipartite network?" Let them run `numbering-trap`.
 - **Looking at one piece only.** Ask: "What does a walk from node 0 see if node 0 has no links?" Let them run `far-triangle`.
+- **Using the numbers.** Ask: "Nodes 0 and 2 are both even. Can a link join them?" Let them run `numbering-trap`.
+- **Skipping nodes that already have a colour.** Ask: "Which link closes the triangle, and when is it checked?" Let them run `example-2`.
 
 ## Prerequisites
 

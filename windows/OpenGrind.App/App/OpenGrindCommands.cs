@@ -76,12 +76,27 @@ public static class OpenGrindCommands
         // The way back and forward. Back works in a room too, and leaves it. Forward rests in a room, which opens on top
         // of the page you are on, so nothing is ahead.
         Add(VirtualKey.K, control, app.ToggleSearch, () => !RoomOpen());
+        void Forward() => app.WhenNoSheetIsUp(app.Forward);
+        bool CanGoForward() => !RoomOpen() && !app.IsNavigationHeld && app.CanGoForward;
         Add(OpenBracket, control, app.GoBackCommand, () => app.CanGoBackCommand);
-        Add(CloseBracket, control, () => app.WhenNoSheetIsUp(app.Forward), () => !RoomOpen() && !app.IsNavigationHeld && app.CanGoForward);
+        Add(CloseBracket, control, Forward, CanGoForward);
+        // WinUI doesn't try the two brackets as accelerators while a control has the keyboard: the key itself is answered then, once nothing
+        // under it (an editor's indent) has taken it.
+        root.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (OpenBracket or CloseBracket) || !Held(VirtualKey.Control) || Held(VirtualKey.Menu) || Held(VirtualKey.Shift)) return;
+            var goes = e.Key == OpenBracket ? app.CanGoBackCommand : CanGoForward();
+            if (!goes) return;
+            e.Handled = true;
+            if (e.Key == OpenBracket) app.GoBackCommand(); else Forward();
+        };
 
         // Help → Welcome to OpenGrind…
         Add(VirtualKey.F1, VirtualKeyModifiers.None, app.PresentWelcome, () => !RoomOpen() && !app.IsNavigationHeld && !app.IsSheetUp);
 
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
+
+    private static bool Held(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 }
