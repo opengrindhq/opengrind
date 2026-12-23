@@ -8,7 +8,7 @@ The picture below does this on the first example, one cell per step. Rows and co
 
 <figure data-figure="each-cell"></figure>
 
-This is correct, but each search forgets what the last one learned. Even here, three searches look at 10 cells between them, in a grid of four. In a row of 10,000 cells with its only 0 at the far end, almost every search walks thousands of cells.
+This is correct, but each search forgets what the last one learned. Even here, three searches look at 10 cells between them, in a grid of four. In a row of 10,000 cells with its only 0 at the far end, most searches walk thousands of cells.
 
 There are m × n cells, and one search can cover all m × n of them. So the time is O((m·n)²). One search at a time is kept, along with the answers, so the space is O(m·n).
 
