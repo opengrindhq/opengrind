@@ -31,7 +31,7 @@ For each stone, find the root of its row and the root of its column:
 - **Different roots:** two groups. Point one root at the other, and they become one.
 - **The same root:** earlier stones already joined these lines. Nothing changes.
 
-This structure is called union-find. The picture below runs it on the same example. Each stone read becomes one line in the graph. Watch `(0, 1)`: it has one line in each of two groups, and pulls them together.
+This structure is called union-find. The picture below runs it on the same example. Each stone read becomes one line in the graph. Watch `(0, 1)`: its row is in one group and its column in another, so it pulls them together.
 
 <figure data-figure="join"></figure>
 
