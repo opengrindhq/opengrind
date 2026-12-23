@@ -11,12 +11,14 @@ class Solution {
         List<String> level = new ArrayList<>();
         level.add(beginWord);
         while (!level.isEmpty() && !parents.containsKey(endWord)) {
-            Map<String, List<String>> found = new TreeMap<>();
+            Map<String, List<String>> found = new LinkedHashMap<>();
             for (String word : level) {
+                List<String> reached = new ArrayList<>();
                 for (int i = 0; i < word.length(); i++) {
                     for (char letter = 'a'; letter <= 'z'; letter++) {
                         String candidate = word.substring(0, i) + letter + word.substring(i + 1);
                         if (words.contains(candidate) && !seen.contains(candidate)) {
+                            reached.add(candidate);
                             found.computeIfAbsent(candidate, k -> new ArrayList<>()).add(word);
                         }
                     }

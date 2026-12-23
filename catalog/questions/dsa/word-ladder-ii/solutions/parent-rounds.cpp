@@ -1,29 +1,31 @@
 #include <functional>
-#include <map>
-#include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     vector<vector<string>> findLadders(string beginWord, string endWord, vector<string>& wordList) {
-        set<string> words(wordList.begin(), wordList.end());
+        unordered_set<string> words(wordList.begin(), wordList.end());
         vector<vector<string>> result;
         if (!words.count(endWord)) {
             return result;
         }
-        map<string, vector<string>> parents;
-        set<string> seen = {beginWord};
+        unordered_map<string, vector<string>> parents;
+        unordered_set<string> seen = {beginWord};
         vector<string> level = {beginWord};
         while (!level.empty() && !parents.count(endWord)) {
-            map<string, vector<string>> found;
+            unordered_map<string, vector<string>> found;
             for (const string& word : level) {
+                vector<string> reached;
                 for (size_t i = 0; i < word.size(); i++) {
                     for (char letter = 'a'; letter <= 'z'; letter++) {
                         string candidate = word;
                         candidate[i] = letter;
                         if (words.count(candidate) && !seen.count(candidate)) {
+                            reached.push_back(candidate);
                             found[candidate].push_back(word);
                         }
                     }

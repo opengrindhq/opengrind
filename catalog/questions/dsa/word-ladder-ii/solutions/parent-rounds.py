@@ -11,11 +11,15 @@ def find_ladders(begin_word, end_word, word_list):
     while level and end_word not in parents:
         found = {}
         for word in level:
-            for i in range(len(word)):
-                for letter in ALPHABET:
-                    candidate = word[:i] + letter + word[i + 1:]
-                    if candidate in words and candidate not in seen:
-                        found.setdefault(candidate, []).append(word)
+            reached = [
+                candidate
+                for i in range(len(word))
+                for letter in ALPHABET
+                for candidate in [word[:i] + letter + word[i + 1:]]
+                if candidate in words and candidate not in seen
+            ]
+            for candidate in reached:
+                found.setdefault(candidate, []).append(word)
         seen.update(found)
         parents.update(found)
         level = list(found)
