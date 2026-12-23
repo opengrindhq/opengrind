@@ -1,0 +1,395 @@
+format: 1
+tables:
+  dataset: no-poor-results
+  queries:
+    ratings: |
+      SELECT phrase, slot, stars, stars / slot, 1.0 * stars / slot,
+             CASE WHEN stars < 3 THEN 1 ELSE 0 END,
+             CASE WHEN stars < 3 THEN 'kept' ELSE 'dropped' END,
+             stars < 3
+      FROM result_ratings ORDER BY hit_id
+    result: |
+      SELECT phrase,
+             ROUND(AVG(1.0 * stars / slot), 2) AS slot_score,
+             ROUND(100.0 * SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) / COUNT(*), 2) AS poor_percent
+      FROM result_ratings GROUP BY phrase ORDER BY phrase
+    scored: |
+      SELECT phrase, '(' || group_concat(1.0 * stars / slot, ' + ') || ') / ' || COUNT(*), AVG(1.0 * stars / slot),
+             SUM(1.0 * stars / slot), COUNT(*)
+      FROM (SELECT * FROM result_ratings ORDER BY hit_id) GROUP BY phrase ORDER BY phrase
+    averages_first: |
+      SELECT phrase, AVG(stars) || ' / ' || AVG(slot), ROUND(AVG(stars) / AVG(slot), 2)
+      FROM result_ratings GROUP BY phrase ORDER BY phrase
+    poor_counts: |
+      SELECT phrase, COUNT(*) FROM result_ratings WHERE stars < 3 GROUP BY phrase ORDER BY phrase
+    joined_back: |
+      WITH poor AS (SELECT phrase, COUNT(*) AS n FROM result_ratings WHERE stars < 3 GROUP BY phrase),
+      done AS (
+        SELECT r.phrase AS phrase, p.n AS n, COUNT(*) AS total
+        FROM result_ratings r JOIN poor p ON p.phrase = r.phrase GROUP BY r.phrase
+      )
+      SELECT * FROM (
+        SELECT phrase, n, total FROM done
+        UNION ALL
+        SELECT DISTINCT phrase, 'no row', '' FROM result_ratings WHERE phrase NOT IN (SELECT phrase FROM done)
+      ) ORDER BY phrase
+    shares: |
+      SELECT phrase, SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END), COUNT(*),
+             100.0 * SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) / COUNT(*),
+             group_concat(CASE WHEN stars < 3 THEN 1 ELSE 0 END, ' + ') || ' = ' || SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END)
+      FROM (SELECT * FROM result_ratings ORDER BY hit_id) GROUP BY phrase ORDER BY phrase
+    work: |
+      SELECT phrase, SUM(1.0 * stars / slot) || ' / ' || COUNT(*),
+             SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) || ' of ' || COUNT(*)
+      FROM result_ratings GROUP BY phrase ORDER BY phrase
+    flag_average: |
+      SELECT phrase, SUM(stars < 3) || ' / ' || COUNT(*), AVG(stars < 3), ROUND(100.0 * AVG(stars < 3), 2)
+      FROM result_ratings GROUP BY phrase ORDER BY phrase
+    percents:
+      dataset: two-decimal-rounding
+      sql: |
+        WITH c AS (
+          SELECT phrase, SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) AS poor, COUNT(*) AS total
+          FROM result_ratings GROUP BY phrase
+        )
+        SELECT phrase, poor, total, 100 * poor / total,
+               CASE WHEN length(100.0 * poor / total) > 7 THEN substr(100.0 * poor / total, 1, 7) || '...' ELSE 100.0 * poor / total END,
+               ROUND(100.0 * poor / total, 2), 100 * poor
+        FROM c ORDER BY phrase
+    twins:
+      dataset: duplicate-rows
+      sql: SELECT hit_id, phrase, slot, stars FROM result_ratings ORDER BY hit_id
+    twins_merged:
+      dataset: duplicate-rows
+      sql: |
+        SELECT phrase, COUNT(*), ROUND(AVG(1.0 * stars / slot), 2),
+               ROUND(100.0 * SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) / COUNT(*), 2)
+        FROM (SELECT DISTINCT phrase, slot, stars FROM result_ratings) GROUP BY phrase ORDER BY phrase
+    twins_kept:
+      dataset: duplicate-rows
+      sql: |
+        SELECT phrase, COUNT(*), ROUND(AVG(1.0 * stars / slot), 2),
+               ROUND(100.0 * SUM(CASE WHEN stars < 3 THEN 1 ELSE 0 END) / COUNT(*), 2)
+        FROM result_ratings GROUP BY phrase ORDER BY phrase
+    point: {value: true, sql: "SELECT '1.0 *'"}
+    hundred: {value: true, sql: "SELECT 100"}
+    hundred_point: {value: true, sql: "SELECT '100.0 *'"}
+  answer: result
+figures:
+  - id: meet
+    title: Two numbers for each search phrase
+    look: sketch
+    say:
+      stages:
+        table: "Each row is one search result that a customer rated. The first was shown for {{given.ratings[0][0]}} in slot {{given.ratings[0][1]}}, the top of the page, and got {{given.ratings[0][2]}} stars."
+        wanted: "We want one row for each phrase. slot_score is the average of stars divided by slot, and poor_percent is the percentage of its ratings under three stars."
+    figures:
+      - id: table
+        form: grid
+        title: result_ratings
+        reveal: [{id: table, role: setup, label: the ratings of two phrases}]
+        grid:
+          style: table
+          columns: [phrase, slot, stars]
+          tones: &tones [{is: baguette, tone: c1}, {is: bun, tone: c2}]
+          from: {each: "{{given.ratings}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: wanted
+        form: grid
+        title: What we want back
+        reveal: [{id: wanted, role: answer, label: one row for each phrase}]
+        grid:
+          style: table
+          columns: [phrase, slot_score, poor_percent]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[table, wanted]]
+
+  - id: divide
+    title: Stars divided by slot, in each row
+    look: sketch
+    say:
+      stages:
+        inputs: "A row's score is its stars divided by its slot, so a rating lower on the page counts for less. Both columns hold whole numbers."
+        whole: "A whole number divided by a whole number keeps only the whole part. {{given.ratings[1][2]}} over {{given.ratings[1][1]}} gives {{given.ratings[1][3]}}, and {{given.ratings[4][2]}} over {{given.ratings[4][1]}} gives {{given.ratings[4][3]}}: both lost their half."
+        decimal: "Writing {{given.point}} stars / slot makes the stars a decimal first, so the division keeps its fraction. The same two rows now give {{given.ratings[1][4]}} and {{given.ratings[4][4]}}."
+    figures:
+      - id: inputs
+        form: grid
+        title: The ratings
+        reveal: [{id: inputs, role: setup, label: the stars and the slot of each rating}]
+        grid:
+          style: table
+          columns: [stars, slot]
+          from: {each: "{{given.ratings}}", pick: ["[2]", "[1]"]}
+      - id: whole
+        form: grid
+        title: Whole numbers
+        reveal: [{id: whole, role: setup, label: the division on whole numbers}]
+        grid:
+          style: table
+          columns: [stars / slot]
+          from: {each: "{{given.ratings}}", pick: ["[3]"]}
+      - id: decimal
+        form: grid
+        title: With a decimal
+        reveal: [{id: decimal, role: answer, label: the division that keeps the fraction}]
+        grid:
+          style: table
+          columns: [score]
+          from: {each: "{{given.ratings}}", pick: ["[4]"]}
+    rows: [[inputs, whole, decimal]]
+    marks:
+      - {id: cut, kind: highlight, at: ["whole:1/0", "whole:4/0"], tone: bad, reveal: whole}
+      - {id: saved, kind: highlight, at: ["decimal:1/0", "decimal:4/0"], tone: good, reveal: decimal}
+
+  - id: average
+    title: One slot_score for each phrase
+    look: sketch
+    say:
+      stages:
+        scores: "Now every row has its score, but we want one number for each phrase. The colours show which rows belong together."
+        grouped: "GROUP BY phrase gathers the rows of one colour, and AVG divides their total by how many there are. For {{given.scored[0][0]}} that is {{given.scored[0][3]}} over {{given.scored[0][4]}} rows, {{given.scored[0][2]}}."
+        too-early: "Averaging the stars and the slots first, then dividing, gives {{given.averages_first[0][2]}} for {{given.scored[0][0]}}. That is wrong: the question wants the average of the rows' own scores, so we divide first."
+    figures:
+      - id: scores
+        form: grid
+        title: A score in each row
+        reveal: [{id: scores, role: setup, label: the score of each rating}]
+        grid:
+          style: table
+          columns: [phrase, score]
+          tones: *tones
+          from: {each: "{{given.ratings}}", pick: ["[0]", "[4]"]}
+      - id: grouped
+        form: grid
+        title: Divide, then average
+        reveal: [{id: grouped, role: answer, label: the average of each phrase's scores}]
+        grid:
+          style: table
+          columns: [phrase, scores added / rows, slot_score]
+          tones: *tones
+          from: {each: "{{given.scored}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: too-early
+        form: grid
+        title: Average, then divide
+        reveal: [{id: too-early, role: answer, label: the two averages divided}]
+        grid:
+          style: table
+          columns: [phrase, avg stars / avg slot, wrong score]
+          tones: *tones
+          from: {each: "{{given.averages_first}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[scores], [grouped], [too-early]]
+    marks:
+      - {id: right-score, kind: highlight, at: ["grouped:*/2"], tone: good, reveal: grouped}
+      - {id: wrong-score, kind: highlight, at: ["too-early:*/2"], tone: bad, reveal: too-early}
+
+  - id: filter-first
+    title: What if we keep only the poor ratings?
+    look: sketch
+    say:
+      stages:
+        filtered: "A poor rating is one under three stars. It is tempting to keep only those with WHERE. But that drops every {{given.ratings[0][0]}} row, and one {{given.ratings[3][0]}} row too."
+        counted: "Now we can count the poor rows, but only for {{given.poor_counts[0][0]}}. We also need how many ratings a phrase has in all, and WHERE threw those rows away."
+        joined: "Joining the count back to the full table finds {{given.poor_counts[0][0]}}'s {{given.shares[1][2]}} rows again. But {{given.ratings[0][0]}} has no count to match, so an inner join leaves it out. It should be there, with {{given.shares[0][1]}} percent."
+    figures:
+      - id: filtered
+        form: grid
+        title: WHERE keeps poor rows
+        reveal: [{id: filtered, role: setup, label: the rows the filter keeps and drops}]
+        grid:
+          style: table
+          columns: [phrase, stars, WHERE]
+          from: {each: "{{given.ratings}}", pick: ["[0]", "[2]", "[6]"]}
+      - id: counted
+        form: grid
+        title: Count what is left
+        reveal: [{id: counted, role: setup, label: the poor rows counted}]
+        grid:
+          style: table
+          columns: [phrase, poor rows]
+          tones: *tones
+          from: {each: "{{given.poor_counts}}", pick: ["[0]", "[1]"]}
+      - id: joined
+        form: grid
+        title: Joined back to every rating
+        reveal: [{id: joined, role: answer, label: the phrase the join loses}]
+        grid:
+          style: table
+          columns: [phrase, poor rows, all rows]
+          tones: *tones
+          from: {each: "{{given.joined_back}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[filtered, counted], [joined]]
+    marks:
+      - {id: gone, kind: highlight, at: ["filtered:0/*", "filtered:1/*", "filtered:2/*", "filtered:4/*"], tone: muted, reveal: filtered}
+      - {id: stays, kind: highlight, at: ["filtered:3/*"], tone: c2, reveal: filtered}
+      - {id: lost, kind: highlight, at: ["joined:0/*"], tone: bad, reveal: joined}
+
+  - id: poor
+    title: Mark the poor ratings and keep every row
+    look: sketch
+    say:
+      stages:
+        flags: "This time no row is dropped. CASE writes {{given.ratings[3][5]}} beside a rating under three and {{given.ratings[0][5]}} beside any other. A rating of exactly {{given.ratings[2][2]}} is not under three, so it gets {{given.ratings[2][5]}}."
+        shares: "SUM adds up the marks, so it counts the poor rows, and COUNT(*) counts all the rows. For {{given.shares[1][0]}} that is {{given.shares[1][1]}} in {{given.shares[1][2]}}, half. For {{given.shares[0][0]}} it is {{given.shares[0][1]}} in {{given.shares[0][2]}}, and the phrase is still here, with {{given.shares[0][1]}} percent."
+    figures:
+      - id: flags
+        form: grid
+        title: A mark in each row
+        reveal: [{id: flags, role: setup, label: a mark on each poor rating}]
+        grid:
+          style: table
+          columns: [phrase, stars, "poor?"]
+          tones: *tones
+          from: {each: "{{given.ratings}}", pick: ["[0]", "[2]", "[5]"]}
+      - id: shares
+        form: grid
+        title: After GROUP BY
+        reveal: [{id: shares, role: answer, label: the poor rows out of all the rows}]
+        grid:
+          style: table
+          columns: [phrase, SUM, COUNT(*), percent]
+          tones: *tones
+          from: {each: "{{given.shares}}", pick: ["[0]", "[4]", "[2]", "[3]"]}
+    rows: [[flags], [shares]]
+    marks:
+      - {id: one-poor, kind: highlight, at: ["flags:3/2"], tone: bad, reveal: flags}
+      - {id: level-three, kind: highlight, at: ["flags:2/2", "flags:4/2"], tone: accent, reveal: flags}
+      - {id: still-here, kind: highlight, at: ["shares:0/3"], tone: good, reveal: shares}
+
+  - id: percent
+    title: A percentage that is not a whole number
+    look: sketch
+    say:
+      stages:
+        counts: "Two phrases from another table, already counted. For {{given.percents[0][0]}}, {{given.percents[0][1]}} of its {{given.percents[0][2]}} ratings are poor, so its percentage has a fraction."
+        cut: "{{given.hundred}} times {{given.percents[0][1]}} is {{given.percents[0][6]}}. As whole numbers, {{given.percents[0][6]}} over {{given.percents[0][2]}} is {{given.percents[0][3]}}. The fraction is gone before ROUND sees it, so ROUND can't bring it back."
+        exact: "With {{given.hundred_point}} the top of the division is a decimal, so the fraction stays. ROUND then keeps two decimal places: {{given.percents[0][5]}}."
+    figures:
+      - id: counts
+        form: grid
+        title: Other phrases
+        reveal: [{id: counts, role: setup, label: the poor rows and all the rows of two phrases}]
+        grid:
+          style: table
+          columns: [phrase, poor, rows]
+          tones: [{is: pretzel, tone: c3}, {is: roll, tone: c4}]
+          from: {each: "{{given.percents}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: cut
+        form: grid
+        title: "{{given.hundred}} * poor / rows"
+        reveal: [{id: cut, role: setup, label: the percentage from whole numbers}]
+        grid:
+          style: table
+          columns: [percent]
+          from: {each: "{{given.percents}}", pick: ["[3]"]}
+      - id: exact
+        form: grid
+        title: "{{given.hundred_point}} poor / rows"
+        reveal: [{id: exact, role: answer, label: "the percentage from a decimal, then rounded"}]
+        grid:
+          style: table
+          columns: [phrase, before ROUND, after ROUND]
+          tones: [{is: pretzel, tone: c3}, {is: roll, tone: c4}]
+          from: {each: "{{given.percents}}", pick: ["[0]", "[4]", "[5]"]}
+    rows: [[counts, cut], [exact]]
+    marks:
+      - {id: cut-percent, kind: highlight, at: ["cut:0/0"], tone: bad, reveal: cut}
+      - {id: right-percent, kind: highlight, at: ["exact:0/2"], tone: good, reveal: exact}
+
+  - id: repeats
+    title: Two rows with the same rating
+    look: sketch
+    say:
+      stages:
+        twins: "In this table, rows {{given.twins[0][0]}} and {{given.twins[1][0]}} have the same phrase, slot and stars. Only hit_id differs: they are two ratings, not one saved twice."
+        merged: "DISTINCT on phrase, slot and stars folds them into one. That leaves {{given.twins_merged[0][0]}} with {{given.twins_merged[0][1]}} rows, and both its numbers are wrong: its one poor rating now makes {{given.twins_merged[0][3]}} percent."
+        kept: "The question counts every row. All {{given.twins_kept[0][1]}} rows of {{given.twins_kept[0][0]}} count and one of them is poor, so it gets {{given.twins_kept[0][3]}} percent. We add no DISTINCT."
+    figures:
+      - id: twins
+        form: grid
+        title: result_ratings
+        reveal: [{id: twins, role: setup, label: a table with repeated ratings}]
+        grid:
+          style: table
+          columns: [hit_id, phrase, slot, stars]
+          tones: &others [{is: focaccia, tone: c5}, {is: loaf, tone: c6}]
+          from: {each: "{{given.twins}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: merged
+        form: grid
+        title: With DISTINCT
+        reveal: [{id: merged, role: setup, label: the numbers when equal rows are merged}]
+        grid:
+          style: table
+          columns: [phrase, rows, slot_score, poor_percent]
+          tones: *others
+          from: {each: "{{given.twins_merged}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: kept
+        form: grid
+        title: Every row counted
+        reveal: [{id: kept, role: answer, label: the numbers when every row counts}]
+        grid:
+          style: table
+          columns: [phrase, rows, slot_score, poor_percent]
+          tones: *others
+          from: {each: "{{given.twins_kept}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[twins], [merged], [kept]]
+    marks:
+      - {id: same-pair, kind: highlight, at: ["twins:0/*", "twins:1/*"], tone: accent, reveal: twins}
+      - {id: merged-wrong, kind: highlight, at: ["merged:0/1", "merged:0/2", "merged:0/3"], tone: bad, reveal: merged}
+      - {id: kept-right, kind: highlight, at: ["kept:0/1", "kept:0/2", "kept:0/3"], tone: good, reveal: kept}
+
+  - id: result
+    title: Both numbers from the same groups
+    look: sketch
+    say:
+      stages:
+        work: "Back to our two phrases. One GROUP BY gives both numbers, since both are worked out from all the rows of a phrase."
+        final: "Each number is rounded to two decimal places, and ORDER BY phrase sorts the rows from A to Z. The phrase {{given.result[0][0]}} has no poor rating and is still in the answer."
+    figures:
+      - id: work
+        form: grid
+        title: The rows of each phrase
+        reveal: [{id: work, role: setup, label: what each number is worked out from}]
+        grid:
+          style: table
+          columns: [phrase, scores / rows, poor rows]
+          tones: *tones
+          from: {each: "{{given.work}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: final
+        form: grid
+        title: The answer
+        reveal: [{id: final, role: answer, label: the row of each phrase}]
+        grid:
+          style: table
+          columns: [phrase, slot_score, poor_percent]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[work], [final]]
+
+  - id: flag-average
+    title: The average of the marks
+    look: sketch
+    say:
+      stages:
+        compared: "Another way to mark the rows. In SQLite the comparison stars < {{given.ratings[2][2]}} is a number by itself: {{given.ratings[3][7]}} when it is true and {{given.ratings[0][7]}} when it is not."
+        averaged: "AVG adds the marks and divides by the number of rows, which is the share we built from SUM and COUNT. For {{given.flag_average[1][0]}}, {{given.flag_average[1][2]}} times {{given.hundred}} is {{given.flag_average[1][3]}} percent."
+    figures:
+      - id: compared
+        form: grid
+        title: The comparison
+        reveal: [{id: compared, role: setup, label: the comparison in each row}]
+        grid:
+          style: table
+          columns: [phrase, stars, under three]
+          tones: *tones
+          from: {each: "{{given.ratings}}", pick: ["[0]", "[2]", "[7]"]}
+      - id: averaged
+        form: grid
+        title: AVG of the marks
+        reveal: [{id: averaged, role: answer, label: the average of each phrase's marks}]
+        grid:
+          style: table
+          columns: [phrase, marks / rows, average, percent]
+          tones: *tones
+          from: {each: "{{given.flag_average}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[compared], [averaged]]
