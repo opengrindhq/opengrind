@@ -30,11 +30,11 @@ Take any two nodes in one column. If one is deeper, its whole level comes later,
 
 Two near-misses change only the overwriting:
 
-- Keeping the first node of each column gives the view from above. On `bottom-deep` it returns `[2, 1, 6]`, not `[2, 4, 5]`.
+- Keeping the first node of each column gives the view from above. On `[1, 2, 6, null, 4, null, null, null, 5]` it returns `[2, 1, 6]`, not `[2, 4, 5]`.
 - Overwriting only when a node is strictly deeper gets ties wrong. On `[1, 2, 3, null, 4, 5]` it shows 4 in column 0, but 5 is further right.
 
 ### Cost
 
-Each node joins the queue once and leaves it once, so the walk takes O(n) time for n nodes. The columns then have to be put in order, by a sort or a sorted map. A single chain of nodes has n columns, so the total is O(n log n) at worst.
+Each node joins the queue once and leaves it once, so the walk takes O(n) time for n nodes. The columns then have to be put in order, by a sort or a sorted map. A chain that only goes one way has n columns, so the total is O(n log n) at worst.
 
 The queue and the map each hold at most n entries, so the space is O(n).
