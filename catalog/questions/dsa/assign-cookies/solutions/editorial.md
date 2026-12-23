@@ -12,7 +12,7 @@ So spend as little as possible. Take the children from least need to most, and g
 
 <figure data-figure="smallest-fit"></figure>
 
-It is correct. Suppose a best plan gives this child a bigger cookie. Swap it for the smallest one that fits. If another child had the smaller cookie, that child takes the bigger one instead. Nobody loses a cookie.
+It is correct. Suppose a best plan gives this child a bigger cookie. Swap it for the smallest one that fits. If another child had the smaller cookie, that child takes the bigger one instead. Nobody loses a cookie. If the plan gives this child none, hand them this one, and at most one other child goes without. The count is no lower.
 
 But every child looks at every cookie. That is O(n·m) for `n` children and `m` cookies, on top of O(n log n) for sorting the children. With 30,000 of each, it is 900 million looks. The space is O(n + m), for the sorted needs and a used mark on each cookie.
 
@@ -31,7 +31,7 @@ Always taking the choice that looks best now, and never undoing it, is called a 
 
 ### Why nobody is missed
 
-A cookie is skipped only when it is too small for everyone still waiting. The children already fed got smaller cookies, or equal ones, so it couldn't have helped there either. Every other cookie feeds one child, so no cookie that could help is wasted.
+A cookie is skipped only when it is too small for everyone still waiting. It might fit a child already fed, but that child has a cookie, so moving it there would not feed anyone new. Every other cookie feeds one child, so no cookie that could help is wasted.
 
 If the children run out first, the loop has nobody left to compare with. That is why the code checks `child < len(needs)` before it reads `needs[child]`.
 
