@@ -1,31 +1,36 @@
 ## Pattern
 
-Counting rows into a fixed set of groups, where some groups may end up empty and must still appear.
+Counting rows into a fixed set of groups when some groups may have no rows and must still come back: a written list of the groups, a left join to the rows, and a count of a column.
 
 ## Key insight
 
-A count is only made for groups that have rows. A band with no members has no rows at all, so it vanishes unless you name the band yourself and count into it.
+Grouping the members can only give a row for a band somebody is in. So the bands come first, as a small list written in the query, and the members are attached to it. An empty band keeps its row, with NULL where a member would be, and counting `member_id` skips that NULL and gives 0.
 
 ## Questions that lead there
 
-1. Count the members in each band on the example table by hand. How many bands did your result show?
-2. Which band in the example has the fewest members? Would it still show if it had none?
-3. Take a member with an income of exactly 30000. Which band does the rule give them, and does your query agree?
-4. A member has no declared income. Which band does the rule put them in?
-5. Suppose the table is empty. What does your result contain, and what should it contain?
-6. Where does the list of three bands come from in your query, the table or your own writing?
-7. If a band has no members, what should its count be?
+1. Five members and three bands: which band is each member in, and what should the row for high say? (picture: goal)
+2. How would you turn an income into the name of its band, and which test does an income of exactly 30000 pass first? (picture: place)
+3. Member 13 has a NULL income. Which of your tests is true for that member, and what does the CASE give then? (picture: place)
+4. Suppose you swap the third test for an ELSE. Who ends up in high? (picture: place)
+5. Now group the members by band and count. How many rows do you get, and which one is missing? (picture: group-members)
+6. Why can't grouping the members ever make a row for high here? (picture: group-members)
+7. Where else could the list of three bands come from? (picture: band-list)
+8. When you attach the members to that list, what should happen to a band that matches nobody? (picture: band-list)
+9. High now has one joined row with no member in it. What does counting rows say for high, and what could you count instead? (picture: count)
+10. Could you write one small count for each band instead? What does a count with no grouping return when no row passes its filter? (picture: three-counts)
+11. In that version, what does the average filter do with 30000 and 60000 if you write it with > and <? (picture: ends)
 
 ## Traps
 
-- **Dropping empty bands.** They count the members in each band and nothing more. Ask: 'What comes back for a band with no members?' Let them run `no-high-members`.
-- **Exclusive ends.** They write greater-than and less-than and leave out the boundary. Ask: 'Which band gets an income of exactly 30000, and which gets exactly 60000?' Let them run `boundary-incomes`.
-- **Counting undeclared incomes as low.** They treat a missing income as below the lowest line. Ask: 'Is a missing income below 30000?' Let them run `all-undeclared`.
-- **Forgetting the empty table.** They return nothing when there are no rows at all. Ask: 'Should the bands appear when there are no members?' Let them run `empty-table`.
+- **Dropping empty bands.** The query groups the members, so a band with nobody in it has no row. Ask: "What comes back for a band with no members?" Let them run `no-high-members`, then `empty-table`.
+- **Leaving out the ends.** The average range is written with > and <, so incomes of exactly 30000 and 60000 are in no band. Ask: "Which band does an income of exactly 30000 belong to?" Let them run `boundary-incomes`.
+- **Counting undeclared incomes as low.** A missing income is treated as the smallest one. Ask: "Is a missing income below 30000?" Let them run `all-undeclared`.
+- **ELSE for the last band.** The CASE ends with ELSE for high, so a member with a NULL income falls into it. Ask: "Which members end up in your ELSE?" Let them run `empty-high-and-undeclared`.
+- **Counting the joined rows.** Every band is kept, but `COUNT(*)` counts the row of an empty band too and gives 1. Ask: "What is in the joined row of a band with no members?" Let them run `empty-high-and-undeclared`.
 
 ## Prerequisites
 
-- Grouping rows and counting them.
-- Writing range tests with less-than, greater-than and BETWEEN.
-- Knowing that a comparison with NULL is neither yes nor no.
-- Reading a table where one column can be empty.
+- Grouping rows and counting within each group.
+- CASE: the tests are read in order, and the first true one wins.
+- NULL: a comparison with it is never true, and a count of a column skips it.
+- Matching rows of one table to another, and what a left join does with a row that has no match.
