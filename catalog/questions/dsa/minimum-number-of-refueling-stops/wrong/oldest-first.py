@@ -10,7 +10,8 @@ def min_refuel_stops(target, start_fuel, stations):
         while reach < pos:
             if not passed:
                 return -1
-            reach += passed.popleft()
+            oldest = passed.popleft()
+            reach += oldest
             stops += 1
         passed.append(amount)
     return stops

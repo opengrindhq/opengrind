@@ -1,30 +1,30 @@
 function minRefuelStops(target, startFuel, stations) {
-    // A max-heap of the fuel at the stations passed and not taken yet.
-    const heap = [];
+    // A max-heap of the fuel at the stations passed and not used yet.
+    const passed = [];
     const push = (value) => {
-        heap.push(value);
-        let i = heap.length - 1;
+        passed.push(value);
+        let i = passed.length - 1;
         while (i > 0) {
             const parent = (i - 1) >> 1;
-            if (heap[parent] >= heap[i]) break;
-            [heap[parent], heap[i]] = [heap[i], heap[parent]];
+            if (passed[parent] >= passed[i]) break;
+            [passed[parent], passed[i]] = [passed[i], passed[parent]];
             i = parent;
         }
     };
     const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length > 0) {
-            heap[0] = last;
+        const top = passed[0];
+        const last = passed.pop();
+        if (passed.length > 0) {
+            passed[0] = last;
             let i = 0;
             for (;;) {
                 const left = 2 * i + 1;
                 const right = left + 1;
                 let biggest = i;
-                if (left < heap.length && heap[left] > heap[biggest]) biggest = left;
-                if (right < heap.length && heap[right] > heap[biggest]) biggest = right;
+                if (left < passed.length && passed[left] > passed[biggest]) biggest = left;
+                if (right < passed.length && passed[right] > passed[biggest]) biggest = right;
                 if (biggest === i) break;
-                [heap[biggest], heap[i]] = [heap[i], heap[biggest]];
+                [passed[biggest], passed[i]] = [passed[i], passed[biggest]];
                 i = biggest;
             }
         }
@@ -35,8 +35,9 @@ function minRefuelStops(target, startFuel, stations) {
     let stops = 0;
     for (const [pos, amount] of stations.concat([[target, 0]])) {
         while (reach < pos) {
-            if (heap.length === 0) return -1;
-            reach += pop();
+            if (passed.length === 0) return -1;
+            const biggest = pop();
+            reach += biggest;
             stops++;
         }
         push(amount);
