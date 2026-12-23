@@ -2,7 +2,7 @@ def min_days(bloom_day: list[int], m: int, k: int) -> int:
     if m * k > len(bloom_day):
         return -1
 
-    def can_make(day: int) -> bool:
+    def count_bouquets(day: int) -> int:
         bouquets = 0
         run = 0
         for bloom in bloom_day:
@@ -11,14 +11,15 @@ def min_days(bloom_day: list[int], m: int, k: int) -> int:
                 bouquets += 1
                 run = 0
                 if bouquets == m:
-                    return True
-        return False
+                    break  # enough: no need to read the rest of the row
+        return bouquets
 
     low, high = min(bloom_day), max(bloom_day)
     while low < high:
         mid = (low + high) // 2
-        if can_make(mid):
-            high = mid
+        bouquets = count_bouquets(mid)
+        if bouquets == m:
+            high = mid  # every later day has enough too; mid may still be the earliest
         else:
-            low = mid + 1
+            low = mid + 1  # mid is too early, so every earlier day is too
     return low
