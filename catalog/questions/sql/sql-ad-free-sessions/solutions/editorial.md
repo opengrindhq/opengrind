@@ -66,7 +66,7 @@ Keeping the rows that have no match in another table is called an anti-join.
 
 ### In the interview
 
-Say first that the answer is decided for each session, over all of its viewer's ads. Ask whether the exact start and end count. Then write the search.
+Say first that the answer is decided for each session, over all of its viewer's ads. Confirm that an ad at the exact start or end counts. Then write the search.
 
 Test it on small tables:
 
