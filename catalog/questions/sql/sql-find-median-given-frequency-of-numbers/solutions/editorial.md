@@ -26,7 +26,7 @@ We call them `low_pos` and `high_pos`. They are only positions so far. We still 
 
 Picture the long list again. All the riders who paid one fare stand together, right after everyone who paid less. So if we add up the riders in fare order, the count so far is the last position each fare holds.
 
-A window function does this. It works out a value for each row from other rows, and keeps every row. `SUM(riders) OVER (ORDER BY fare_pence ...)` adds this row's riders to those of every cheaper fare. This is a running total, and we name it `riders_up_to`.
+A fare nobody paid holds no position, so `WHERE riders > 0` drops it first. Then a window function does the adding. It works out a value for each row from other rows, and keeps every row. `SUM(riders) OVER (ORDER BY fare_pence ...)` adds this row's riders to those of every cheaper fare. This is a running total, and we name it `riders_up_to`.
 
 <figure data-figure="rider-blocks"></figure>
 

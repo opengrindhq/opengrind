@@ -19,7 +19,7 @@ The middle is a position among riders, not among rows. Add up the riders in fare
 
 ## Traps
 
-- **Taking the middle row.** The candidate sorts the rows and takes the middle one, so each fare counts once. Ask: "One fare has five riders and two others have one each. What did the middle rider pay?" Let them run `frequency-skew`.
+- **Taking the middle row.** The candidate sorts the rows and takes the middle one, so each fare counts once. Ask: "The cheapest fare has five riders and two dearer fares have one each. Which fare did the middle rider pay?" Let them run `frequency-skew`.
 - **Dropping the second middle.** With an even total, the candidate returns only the lower middle fare. Ask: "Four riders pay 10, 10, 30 and 30. What is the median?" Let them run `even-adjacent`.
 - **Adding in stored order.** The candidate adds up the riders by tally_id. Ask: "Your count for a fare should be the riders who paid that fare or less. Is it?" Let them run `unsorted-rows`.
 - **Losing the half.** The candidate divides the two fares by a whole 2, which drops the half before the rounding. Ask: "The middle fares are 15 and 20. What does your division give?" Let them run `half-fare`.
