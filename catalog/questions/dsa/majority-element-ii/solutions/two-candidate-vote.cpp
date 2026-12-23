@@ -4,32 +4,35 @@ using namespace std;
 class Solution {
 public:
     vector<int> majorityElement(vector<int>& nums) {
-        bool hasFirst = false, hasSecond = false;
+        int n = nums.size();
+        bool hasFirst = false, hasSecond = false; // false until the place is first filled
         int first = 0, second = 0, firstVotes = 0, secondVotes = 0;
-        for (int v : nums) {
-            if (hasFirst && v == first) {
+        for (int value : nums) {
+            // Look for a match before filling an empty place, so no value takes both.
+            if (hasFirst && value == first) {
                 firstVotes++;
-            } else if (hasSecond && v == second) {
+            } else if (hasSecond && value == second) {
                 secondVotes++;
             } else if (firstVotes == 0) {
-                first = v; hasFirst = true; firstVotes = 1;
+                first = value; hasFirst = true; firstVotes = 1;
             } else if (secondVotes == 0) {
-                second = v; hasSecond = true; secondVotes = 1;
+                second = value; hasSecond = true; secondVotes = 1;
             } else {
+                // Three different values leave together: this one and a copy of each candidate.
                 firstVotes--;
                 secondVotes--;
             }
         }
-        int n = nums.size();
         vector<int> result;
-        auto keep = [&](bool has, int c) {
+        auto keepIfEnough = [&](bool has, int candidate) {
             if (!has) return;
             int count = 0;
-            for (int v : nums) if (v == c) count++;
-            if (3 * count > n) result.push_back(c);
+            for (int value : nums) if (value == candidate) count++;
+            int tripled = 3 * count;
+            if (tripled > n) result.push_back(candidate);
         };
-        keep(hasFirst, first);
-        keep(hasSecond, second);
+        keepIfEnough(hasFirst, first);
+        keepIfEnough(hasSecond, second);
         return result;
     }
 };

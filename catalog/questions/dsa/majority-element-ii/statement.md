@@ -1,8 +1,12 @@
-You are given a list of integers `nums` with `n` values. Return every value that appears more than `n / 3` times in the list. Each value comes back once, and the values can come back in any order. A value that appears exactly `n / 3` times does not count.
+You are given a list of integers, `nums`, with `n` values. Values may repeat.
 
-The best solutions run in linear time and use constant extra space.
+Return every value that appears **more than** `n / 3` times. A value that appears exactly `n / 3` times does not count.
+
+<figure data-figure="question"></figure>
+
+Return each such value once, in any order. If there is none, return an empty list.
 
 ## Constraints
 
-- `1 <= nums.length <= 5 * 10^4`
+- `1 <= n <= 5 * 10^4`, where `n == nums.length`
 - `-10^9 <= nums[i] <= 10^9`
