@@ -1,2 +1,3 @@
 def find_kth_largest(nums, k):
-    return sorted(nums, reverse=True)[k - 1]
+    ordered = sorted(nums, reverse=True)
+    return ordered[k - 1]
