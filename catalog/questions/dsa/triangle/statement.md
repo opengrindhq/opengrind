@@ -1,4 +1,4 @@
-You are given a triangle of integers. The top row holds one number, and each row below holds one more than the row above. They can be negative.
+You are given a triangle of integers. The top row holds one number, and each row below holds one more than the row above. The integers can be negative.
 
 Walk from the top row to the bottom row, taking one number from each row. From a number, the next step goes to one of two numbers in the row below: the one straight below, or the one below and to its right. In other words, from position `j` you step to position `j` or `j + 1`.
 
