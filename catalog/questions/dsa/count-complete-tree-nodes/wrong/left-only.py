@@ -12,5 +12,5 @@ def count_nodes(root):
         node = node.right
     if left_len == right_len:
         return (1 << left_len) - 1
-    # Forgets the right subtree, which can hold nodes of the last level.
+    # Forgets the right subtree, which holds nodes too.
     return 1 + count_nodes(root.left)
