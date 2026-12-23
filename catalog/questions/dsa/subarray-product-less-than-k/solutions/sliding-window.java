@@ -10,7 +10,8 @@ class Solution {
                 product /= nums[left];
                 left++;
             }
-            count += right - left + 1;
+            int added = right - left + 1;
+            count += added;
         }
         return count;
     }
