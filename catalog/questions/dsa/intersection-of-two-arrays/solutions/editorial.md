@@ -1,21 +1,45 @@
 ## Scan for each value
 
-Take each value of `nums1` and check whether `nums2` has it by scanning `nums2` from the start. If it does, and the value isn't in the answer yet, add it. This is correct and simple to write. For lists of length n and m it takes O(n × m) time, and the answer takes O(k) space.
+A value belongs in the answer if both lists hold it. But when we look at a value in one list, we can't tell whether the other list has it too.
 
-With lists of 1,000 numbers each, that can be a million comparisons. That is fine at this size, but the work repeats: the same scan runs again for every copy of a value.
+The simplest way is to go and look. Take each value of `nums1` and compare it with `nums2` from the left. Stop at the first match, and add the value to the answer.
+
+A value can repeat in `nums1`, so first check whether the answer already has it. If it does, skip it.
+
+The picture below walks the fourth example, `nums1 = [4, 9, 4, 6]` and `nums2 = [9, 5, 9, 4]`. The grid has a row for each value of `nums1` and a column for each value of `nums2`. Each step works along one row.
+
+<figure data-figure="scan-each"></figure>
+
+This is correct, because every value of `nums1` is either found, already listed, or compared with all of `nums2`. But look at the last row. It took four comparisons to learn one thing: 6 isn't there.
+
+Say the lists have `n` and `m` numbers, and share `k` different values. In the worst case, each of the `n` values is compared with all `m`. That is O(n × m) time, up to a million comparisons here. The answer takes O(k) space.
 
 ## Build a lookup set
 
-Put the values of `nums1` in a set. A set answers "is this value here?" in about one step. Then walk `nums2` once. For each value that is in the set, add it to the answer, unless it is already there. Since we never add a value twice, the answer has no repeats.
+Each scan asks the same kind of question: is this value in that list? A set answers that in about one step, however many values it holds. It keeps one copy of each value and finds it directly, without a scan.
 
-The time is O(n + m) and the extra space is O(n + m), the same as the input.
+So put all of `nums1` in a set. Then walk `nums2` once:
 
-Here is the walk through the first example, `nums1 = [7, 3, 3, 10]` and `nums2 = [3, 10, 12]`:
+1. Ask the set whether it holds the value.
+2. If it does, add the value to the answer.
+3. If not, move on.
 
-| Step | Value from nums2 | In the set? | Answer so far |
-|---|---|---|---|
-| 1 | 3 | yes | [3] |
-| 2 | 10 | yes | [3, 10] |
-| 3 | 12 | no | [3, 10] |
+Make the answer a set too. Adding a value it already holds changes nothing, so repeats in `nums2` take care of themselves.
 
-The set holds {7, 3, 10}. The answer is [3, 10], in any order.
+The picture below runs this on the same lists. This time each step settles a whole column. Watch the 5: one lookup crosses out four cells that a scan would check one by one. Then watch the second 9. The set holds it, but the answer already has it.
+
+<figure data-figure="lookup"></figure>
+
+A set that finds a value directly like this is called a hash set.
+
+### Why it's correct
+
+The set holds exactly the values of `nums1`. So a value of `nums2` that is in the set is in both lists, and one that isn't can't be shared. Every value of `nums2` gets asked about, so no shared value is missed.
+
+The usual slip is to collect the answer in a plain list, with no check for repeats. On `nums1 = [5, 9, 5]` and `nums2 = [9, 5]`, keeping each value of `nums1` that `nums2` holds returns `[5, 9, 5]`. The answer has only one 5.
+
+### Cost
+
+Building the set takes one step per number of `nums1`, and the walk takes one lookup per number of `nums2`. A lookup takes constant time on average, so this is O(n + m) time.
+
+The set holds at most the `n` values of `nums1`. The answer can't hold more than the set does. So it is O(n) space.

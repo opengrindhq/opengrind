@@ -1,8 +1,9 @@
 function intersection(nums1, nums2) {
-    const inFirst = new Set(nums1);
-    const common = new Set();
-    for (const x of nums2) {
-        if (inFirst.has(x)) common.add(x);
+    const first = new Set(nums1); // every value of nums1, once
+    const common = new Set(); // a set, so a repeat in nums2 adds nothing
+    for (const y of nums2) {
+        const shared = first.has(y);
+        if (shared) common.add(y);
     }
     return [...common];
 }
