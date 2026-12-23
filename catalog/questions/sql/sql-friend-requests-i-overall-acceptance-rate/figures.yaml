@@ -100,6 +100,14 @@ tables:
         FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
         LEFT JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
           ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id)
+    empty_mean:
+      dataset: no-requests
+      sql: |
+        SELECT COUNT(*), AVG(flag), COALESCE(ROUND(AVG(flag), 2), 0.0) FROM (
+          SELECT CASE WHEN t.sender_id IS NULL THEN 0.0 ELSE 1.0 END AS flag
+          FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+          LEFT JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+            ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id)
     keen_from: {value: true, sql: "SELECT sender_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
     keen_to: {value: true, sql: "SELECT receiver_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
     keen: {value: true, sql: "SELECT sender_id || '→' || receiver_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
@@ -116,8 +124,8 @@ figures:
     look: sketch
     say:
       stages:
-        requests: "Each row is one request, and one pair of riders shares one colour. Rider {{given.keen_from}} sent rider {{given.keen_to}} a request {{given.keen_n}} times."
-        acceptances: "Each row is one acceptance, and the sender is still the rider who asked. The same colour is the same pair. The last row says that rider {{given.stray_from}} was accepted by rider {{given.stray_to}}, but nobody sent that request."
+        requests: "We want the share of requested pairs that were accepted. Each row is one request, and each colour is one pair: rider {{given.keen_from}} sent rider {{given.keen_to}} a request {{given.keen_n}} times."
+        acceptances: "Each row is one acceptance, and the sender is still the rider who asked. The last row accepts a request from rider {{given.stray_from}} to rider {{given.stray_to}}, but nobody sent one."
     figures:
       - id: requests
         form: grid
@@ -240,7 +248,7 @@ figures:
     say:
       stages:
         asked: "These are the {{given.size_rate[0][1]}} requested pairs. For each one we ask: is the same pair in the acceptances?"
-        answered: "An arrow joins equal pairs. {{given.stray}} gets none: rider {{given.stray_from}} never asked rider {{given.stray_to}}, and the opposite direction is another pair."
+        answered: "An arrow joins equal pairs. {{given.silent}} has none, so it was never accepted. {{given.stray}} has none, so it was never asked: the opposite direction is another pair."
         sizes: "Tempting: {{given.size_rate[0][0]}} answered pairs over {{given.size_rate[0][1]}} asked pairs gives {{given.size_rate[0][2]}}, as if every request was accepted. The unasked {{given.stray}} hides that {{given.silent}} got no answer."
         kept: "An inner join keeps a pair only when both lists hold it: {{given.whole_rate[0][0]}} accepted pairs. {{given.silent}} is not accepted, but it was asked, so we still divide by {{given.size_rate[0][1]}}."
     figures:
@@ -285,6 +293,7 @@ figures:
     marks:
       - {id: size-rate-wrong, kind: highlight, at: ["sizes:0/2"], tone: bad, reveal: sizes}
       - {id: stray-goes, kind: cross, at: ["answered:2/*"], tone: bad, reveal: kept}
+      - {id: size-rate-goes, kind: highlight, at: ["sizes:0/*"], tone: muted, reveal: kept}
 
   - id: divide
     title: Accepted pairs over requested pairs
@@ -359,7 +368,8 @@ figures:
     say:
       stages:
         rows: "A left join keeps every requested pair. {{given.silent}} finds no acceptance, so its flag is zero; a pair with a match gets one."
-        mean: "The flags add up to the accepted pairs, and there is one flag for each requested pair. So their average is the same rate, {{given.result[0][0]}}."
+        mean: "The flags add up to the accepted pairs, with one flag for each requested pair. So their average, rounded to two places, is the same rate: {{given.result[0][0]}}."
+        unasked: "With no requests there are {{given.empty_mean[0][0]}} flags, and the average of nothing is NULL. COALESCE turns that NULL into zero."
     figures:
       - id: rows
         form: grid
@@ -372,12 +382,22 @@ figures:
           from: {each: "{{given.flagged}}", pick: ["[0]", "[1]", "[2]"]}
       - id: mean
         form: grid
-        title: the average
+        title: the average, rounded
         reveal: [{id: mean, role: answer, label: "the average of the flags"}]
         grid:
           style: table
           columns: [flags added, pairs, average]
           from: {each: "{{given.averaged}}", pick: ["[0]", "[1]", "[2]"]}
-    rows: [[rows, mean]]
+      - id: unasked
+        form: grid
+        title: when nobody asked anyone
+        reveal: [{id: unasked, role: answer, label: "the average when there are no requests"}]
+        grid:
+          style: table
+          columns: [pairs, average, accept_rate]
+          tones: [{is: "NULL", tone: bad}]
+          from: {each: "{{given.empty_mean}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[rows, mean], [unasked]]
     marks:
       - {id: mean-right, kind: highlight, at: ["mean:0/2"], tone: good, reveal: mean}
+      - {id: unasked-right, kind: highlight, at: ["unasked:0/2"], tone: good, reveal: unasked}

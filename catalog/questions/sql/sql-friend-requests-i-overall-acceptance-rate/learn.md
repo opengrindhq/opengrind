@@ -16,7 +16,7 @@ Count pairs, not rows. The requested pairs, each once, are the number to divide 
 6. How do you keep only the pairs that are in both lists, and which columns must agree? (picture: match-pairs)
 7. Two accepted, three requested: what does the database give when both numbers are whole, and how do you keep the fraction? (picture: divide)
 8. Nobody asked anyone. What does the division give, and what should the answer be? (picture: nobody-asked)
-9. If each requested pair held a 1 for accepted and a 0 for not, what would the average of those marks be? (picture: flags)
+9. If each requested pair held a 1 for accepted and a 0 for not, what would the average of those flags be? And with no requested pairs at all? (picture: flags)
 
 ## Traps
 

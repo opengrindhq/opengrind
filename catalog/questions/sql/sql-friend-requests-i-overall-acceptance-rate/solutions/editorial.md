@@ -1,6 +1,6 @@
-Riders in a bike-share scheme ask each other to be buddies. We want the share of requests that were accepted, as one number.
+Riders in a bike-share scheme ask each other to be buddies. We want the share of requested pairs that were accepted, as one number.
 
-Here are five requests and four acceptances. A pair is a sender and a receiver, in that order.
+Here are the two tables. A pair is a sender and a receiver, in that order.
 
 <figure data-figure="meet"></figure>
 
@@ -38,7 +38,7 @@ Now we have two counts, the accepted pairs and the requested pairs. In SQLite, a
 
 <figure data-figure="divide"></figure>
 
-`1.0 * n_accepted / n_asked` keeps the fraction, and `ROUND(..., 2)` cuts it to two places. Round once, at the end.
+`1.0 * n_accepted / n_asked` keeps the fraction, and `ROUND(..., 2)` rounds it to two places. Round once, at the end.
 
 ### Step 5: handle no requests at all
 
@@ -75,7 +75,7 @@ Say first that you are counting pairs, not rows, and that the order inside a pai
 
 Test small tables by hand: a pair requested three times, a pair accepted twice, an acceptance nobody requested, and no requests at all. Also try a request one way with an acceptance the other way. The id columns are never NULL here. If they could be, a NULL would match nothing in the join, so that pair could never count as accepted.
 
-The query scans each table once to find the distinct pairs, then joins the two lists. An index on `(sender_id, receiver_id)` in each table lets the database read the pairs in order, without sorting them or building a hash table.
+The query scans each table once to find the distinct pairs, then joins the two lists. An index on `(sender_id, receiver_id)` in each table lets the database read the pairs in order, so it finds the distinct ones without a sort or a hash table. It may still build a lookup table for the join.
 
 At mid level, get the distinct pairs, the join and the zero test right. At senior level, also explain why dividing the two list sizes is wrong, and how you would keep the rate up to date without reading every row again.
 
@@ -89,7 +89,7 @@ At mid level, get the distinct pairs, the join and the zero test right. At senio
 
 ## Average a yes or no flag over the requested pairs
 
-We can also give each requested pair a mark: 1 if it was accepted, 0 if not. The average of the marks is the rate.
+We can also give each requested pair a flag: 1 if it was accepted, 0 if not. The average of the flags is the rate.
 
 <figure data-figure="flags"></figure>
 
@@ -108,6 +108,6 @@ LEFT JOIN answered
   ON answered.sender_id = asked.sender_id AND answered.receiver_id = asked.receiver_id;
 ```
 
-With no requests there are no marks, and the average of nothing is NULL. `COALESCE` turns that NULL into 0. The marks are written `1.0` and `0.0`, because some databases average whole numbers to a whole number.
+`COALESCE` covers the case with no requests. The flags are written `1.0` and `0.0`, because some databases average whole numbers to a whole number.
 
 This version is shorter, and it extends easily: add a `GROUP BY` to get a rate for each month or each sender. The first version is easier to check, because you can look at each count alone.
