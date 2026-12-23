@@ -1,11 +1,16 @@
 function minInsertions(s) {
     const n = s.length;
-    // cost[i][j]: the fewest insertions that make s[i..j] a palindrome.
+    // cost[i][j]: the fewest insertions that make s[i..j] a palindrome. One letter, or none, stays 0.
     const cost = Array.from({ length: n }, () => new Array(n).fill(0));
     for (let i = n - 2; i >= 0; i--) {
+        const first = s[i];
         for (let j = i + 1; j < n; j++) {
-            if (s[i] === s[j]) cost[i][j] = cost[i + 1][j - 1];
-            else cost[i][j] = 1 + Math.min(cost[i + 1][j], cost[i][j - 1]);
+            const last = s[j];
+            const inside = cost[i + 1][j - 1], below = cost[i + 1][j], left = cost[i][j - 1];
+            // Matching ends are partners: only the piece between them needs work.
+            if (first === last) cost[i][j] = inside;
+            // Else insert a partner for the first letter (below) or for the last (left).
+            else cost[i][j] = 1 + Math.min(below, left);
         }
     }
     return cost[0][n - 1];
