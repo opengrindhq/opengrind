@@ -20,7 +20,7 @@ Fill the rows from the top. In each row, try the columns from left to right and 
 
 <figure data-figure="row-by-row"></figure>
 
-The search placed 16 queens to find both boards. Trying every column builds 256 boards for the same answer.
+The search placed 16 queens to find both boards. Trying every column in every row means 256 boards to check for the same answer.
 
 This is called backtracking: make a choice, go deeper, then undo the choice and try the next one. Dropping a branch that can't work is called pruning.
 

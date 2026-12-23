@@ -25,7 +25,7 @@ Once two queens attack each other, no later queen can fix the board. So check ea
 - **Returning the first board.** Ask how many boards four queens have. Let them run `four-queens`.
 - **Checking only the row above.** Ask whether a queen two rows up can share a column with the new one. Let them run `seven-queens`.
 - **Forgetting to undo.** Ask what the three sets hold after a queen is taken back. A number left behind makes boards go missing. Let them run `eight-queens`.
-- **One set for both diagonals.** Ask whether queens at row 0, column 2 and row 3, column 1 attack each other. They don't, but `0 + 2` and `3 - 1` are both 2, so one shared set says they do.
+- **One set for both diagonals.** Ask whether queens at row 0, column 2 and row 3, column 1 attack each other. They don't, but `0 + 2` and `3 - 1` are both 2, so one shared set says they do. Let them run `four-queens`.
 
 ## Prerequisites
 
