@@ -28,31 +28,35 @@ public:
         }
 
         set<int> flagged;
-        map<string, vector<Row>> groups;
-        for (const Row& r : rows) {
-            if (r.amount > 1000) {
-                flagged.insert(r.idx);
+        map<string, vector<Row>> byName;
+        for (const Row& row : rows) {
+            if (row.amount > 1000) {
+                flagged.insert(row.idx);
             }
-            groups[r.name].push_back(r);
+            byName[row.name].push_back(row);
         }
 
-        for (auto& entry : groups) {
+        for (auto& entry : byName) {
             vector<Row>& group = entry.second;
             sort(group.begin(), group.end(), [](const Row& a, const Row& b) { return a.time < b.time; });
             int n = group.size();
             map<string, int> cityCount;
             int lo = 0, hi = 0;
-            for (const Row& r : group) {
-                while (hi < n && group[hi].time <= r.time + 60) {
+            for (const Row& record : group) {
+                int earliest = record.time - 60, latest = record.time + 60;
+                while (hi < n && group[hi].time <= latest) {
                     cityCount[group[hi].city]++;
                     hi++;
                 }
-                while (group[lo].time < r.time - 60) {
+                while (group[lo].time < earliest) {
                     cityCount[group[lo].city]--;
                     lo++;
                 }
-                if ((hi - lo) - cityCount[r.city] > 0) {
-                    flagged.insert(r.idx);
+                int inWindow = hi - lo;
+                int sameCity = cityCount[record.city];
+                int others = inWindow - sameCity;
+                if (others > 0) {
+                    flagged.insert(record.idx);
                 }
             }
         }

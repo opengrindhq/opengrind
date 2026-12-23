@@ -1,23 +1,17 @@
-You get a list `transactions` of records. Each record is a string in the form `name,time,amount,city`:
+You get a list `transactions`, in no particular order. Each item is one record, a string `name,time,amount,city`: whose transaction it was, the minute it happened, how much, and where.
 
-- `name` is the account holder,
-- `time` is the minute the transaction happened,
-- `amount` is the money moved,
-- `city` is where it happened.
+A record is suspicious when either of these is true:
 
-A record is suspicious when either:
+- Its amount is more than 1000.
+- Another record has the same name and a different city, and their times are at most 60 minutes apart. Exactly 60 counts.
 
-- its amount is more than 1000, or
-- another record has the same name, a different city, and a time at most 60 minutes away from its own time. Exactly 60 minutes counts.
+<figure data-figure="question"></figure>
 
-If the same string appears more than once, each copy is judged on its own, and each suspicious copy appears in the answer.
-
-Return the suspicious records. The order of the answer does not matter.
+Return every suspicious record, as the same string, in any order. The same string can appear more than once. Each copy is judged on its own, and each suspicious copy is returned.
 
 ## Constraints
 
 - `1 <= transactions.length <= 1000`
-- Each record has the form `name,time,amount,city`.
-- `name` and `city` are lowercase letters, from 1 to 10 of them.
-- `time` is a whole number from 0 to 1000.
-- `amount` is a whole number from 0 to 2000.
+- `name` and `city` are 1 to 10 lowercase letters.
+- `time` is an integer from 0 to 1000.
+- `amount` is an integer from 0 to 2000.
