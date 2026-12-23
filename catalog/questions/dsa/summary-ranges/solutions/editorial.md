@@ -1,20 +1,38 @@
 ## Close a block when the next number is not next
 
-The list is sorted and the values are distinct, so a block is a stretch where each number is exactly one more than the one before. A block ends at the last number before a break, and a break is any place where the next number is not one more.
+It is easy to see where a block starts. The hard part is knowing when it is over, and writing it out exactly once.
 
-Walk the list once. Keep the position where the open block started. At each number, look at the next one. If the next number is not exactly one more, the block ends here: write it out, then start a new block at the next position.
+We could take each number and search the whole list for the one above it. That is right, but every search reads the list again: O(n²) time for a list of `n` numbers.
 
-Take `nums = [-3, -2, 0, 10, 11, 12]`:
+The list is sorted, so no search is needed. If 14 is in the list, it sits right after 13. If something else sits there, 14 is missing, and the block that ends at 13 can never grow again.
 
-| Index | Number | Next number | Break? | Written |
-|---|---|---|---|---|
-| 0 | -3 | -2 | no, keep going | |
-| 1 | -2 | 0 | yes | `-3->-2` |
-| 2 | 0 | 10 | yes | `0` |
-| 3 | 10 | 11 | no, keep going | |
-| 4 | 11 | 12 | no, keep going | |
-| 5 | 12 | none | end of list | `10->12` |
+So one look at the next number decides everything:
 
-A block of one number is written as that number. A longer block is written as its first and last number with `->` between them.
+- It is one more than this number: the block stays open.
+- It is anything else, or the list has ended: write the block out. The next number, if there is one, starts a new block.
 
-The loop looks at each number once, so the time is O(n). The output holds one string per block, so the space is O(n). Two neighbours at opposite ends of the 32-bit range are further apart than a 32-bit integer can hold, so subtracting them there would wrap. The C++ and Java solutions compare in 64 bits to be safe.
+We only have to remember where the open block started. Its end is the number we are looking at.
+
+The picture below walks the first example. Watch the grid under the list. Every red cell is a number that would have kept a block going but isn't there. That is where the block gets written.
+
+<figure data-figure="walk"></figure>
+
+When a block closes, its first and last number may be the same. Then it holds one number, and we write that number with no arrow.
+
+### Why it is correct
+
+We cut only where one more than the current number is missing. No block could cross that point, so every cut is forced. Making only forced cuts gives the fewest blocks.
+
+The last number has no next one, so the end of the list must close a block too. A version that writes only at a break returns nothing for `[7]`.
+
+### The trap: measuring from the first number
+
+A block grows from its last number, not its first. The version below lets a number join only if it is at most one more than the block's first number. Watch what happens to 3 in `[1, 2, 3, 9]`.
+
+<figure data-figure="from-first"></figure>
+
+There is a smaller trap at the edges of the integer range. From -2147483647 to 2147483647 is a gap that doesn't fit in 32 bits. Subtracting them wraps to -2, and a test for "at most one" would join them. The C++ and Java code avoids this by adding one to the current number, in 64 bits.
+
+### Cost
+
+The loop looks at each number once, so it takes O(n) time. The answer holds at most one string for each number, so it takes O(n) space. Besides the answer, we keep only a few values.
