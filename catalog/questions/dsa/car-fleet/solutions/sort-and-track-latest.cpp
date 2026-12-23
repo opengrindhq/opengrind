@@ -15,8 +15,7 @@ public:
         for (int i : order) {
             long long dist = target - position[i];
             long long spd = speed[i];
-            double hours = (double) dist / spd;  // the car's time alone, only for reading along: it may be rounded
-            // Is hours later than the latest so far? Compare the two fractions without dividing.
+            // Does it arrive later than the latest so far? Compare the two fractions without dividing.
             if (dist * latestSpeed > latestDist * spd) {
                 fleets++;
                 latestDist = dist;
