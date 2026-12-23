@@ -1,28 +1,33 @@
 ## Pattern
 
-Find, for each bar, how far its height can stretch left and right before a shorter bar stops it, and measure the rectangle that results.
+Monotonic stack: keep what is still open in rising order, and settle each item the moment something shorter ends it.
 
 ## Key insight
 
-Keep a stack of bars with rising heights. A bar is finished when a shorter bar arrives: its rectangle runs from the bar below it on the stack to just before the arrival. Each bar is pushed and popped once, so the whole row takes linear time.
+A rectangle can keep growing until a shorter bar arrives. That bar shows where it ends, so measure it then. The new bar's height fits under the bars just closed, so its rectangle starts where theirs did.
 
 ## Questions that lead there
 
-1. For one bar, what decides how far its rectangle can reach to the left?
-2. And to the right?
-3. If you walk left to right, which bars are still waiting for a shorter bar to stop them?
-4. When a shorter bar arrives, which waiting bars can be closed, and what is their width?
-5. What happens to the bars left waiting at the end of the row?
-6. How could a bar of height zero help with that?
+1. Show `question`. For a run of neighbouring bars, what decides how tall the rectangle can be?
+2. How would you find the best one with no cleverness at all? Show `every-run`, then step through it.
+3. About how many runs do 100,000 bars have?
+4. Can the best rectangle stop below the top of its shortest bar? So how many heights are worth trying?
+5. Let one bar set the height. Which way can its rectangle stretch, and what stops it? Show `right-only`, then step through it.
+6. Walk left to right. While the bars keep rising, is any rectangle finished?
+7. A shorter bar arrives. Which open rectangles does it end, and how wide is each?
+8. Where does the new bar's own rectangle start? Show `open-rectangles`, then step through it.
+9. The row is over and some rectangles are still open. What could close them?
+10. How can so few measurements be enough? Show `settled`, then step through it.
 
 ## Traps
 
-- **Looking only one way.** Ask: "Can the rectangle reach left from the shortest bar?" Let them run `min-on-tail`.
+- **Stretching only to the right.** Ask: "Can the rectangle reach left from the bar that sets its height?" Let them run `min-on-tail`.
 - **Forgetting the last bars.** Ask: "What closes a rising run at the very end?" Let them run `rising-run`.
-- **Zero-height bars.** Ask: "What is the widest rectangle when a zero bar splits the row?" Let them run `zeros-separated`.
+- **Starting the new rectangle at its own bar.** Ask: "The bars you just closed were taller. Does this height fit under them?" Let them run `typical`.
+- **Bars of height 0.** Ask: "What does a zero in the middle do to every open rectangle?" Let them run `zeros-separated`.
 
 ## Prerequisites
 
 - Stacks, with push and pop.
-- Widths measured from indices.
-- Reading a single loop that does more work only when things are popped.
+- Widths counted from two positions.
+- Adding up a loop's work over the whole run, not one pass at a time.
