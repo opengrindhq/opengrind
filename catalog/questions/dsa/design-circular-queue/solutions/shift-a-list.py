@@ -12,7 +12,7 @@ class MyCircularQueue:
     def de_queue(self):
         if self.is_empty():
             return False
-        self.items.pop(0)
+        self.items.pop(0)  # every other item moves one place left
         return True
 
     def front(self):

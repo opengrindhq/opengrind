@@ -8,7 +8,8 @@ class MyCircularQueue:
     def en_queue(self, value):
         if self.is_full():
             return False
-        self.items[(self.head + self.count) % self.size] = value
+        slot = (self.head + self.count) % self.size  # the first free slot, wrapped past the end
+        self.items[slot] = value
         self.count += 1
         return True
 
@@ -23,7 +24,10 @@ class MyCircularQueue:
         return -1 if self.is_empty() else self.items[self.head]
 
     def rear(self):
-        return -1 if self.is_empty() else self.items[(self.head + self.count - 1) % self.size]
+        if self.is_empty():
+            return -1
+        back = (self.head + self.count - 1) % self.size
+        return self.items[back]
 
     def is_empty(self):
         return self.count == 0

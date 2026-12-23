@@ -7,7 +7,8 @@ public:
 
     bool enQueue(int value) {
         if (isFull()) return false;
-        items[(head + count) % size] = value;
+        int slot = (head + count) % size; // the first free slot, wrapped past the end
+        items[slot] = value;
         count++;
         return true;
     }
@@ -24,7 +25,9 @@ public:
     }
 
     int rear() {
-        return isEmpty() ? -1 : items[(head + count - 1) % size];
+        if (isEmpty()) return -1;
+        int back = (head + count - 1) % size;
+        return items[back];
     }
 
     bool isEmpty() {
