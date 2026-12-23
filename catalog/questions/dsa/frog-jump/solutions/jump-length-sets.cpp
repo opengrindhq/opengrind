@@ -15,11 +15,16 @@ public:
         vector<unordered_set<int>> reach(n);
         reach[0].insert(0);
         for (int i = 0; i < n; i++) {
+            long long position = stones[i];
             for (int last : reach[i]) {
-                for (int step = last - 1; step <= last + 1; step++) {
+                int shorter = last - 1, longer = last + 1;
+                for (int step = shorter; step <= longer; step++) {
+                    long long landing = position + step;
                     if (step <= 0) continue;
-                    auto found = index.find((long long)stones[i] + step);
-                    if (found != index.end()) reach[found->second].insert(step);
+                    auto found = index.find(landing);
+                    if (found == index.end()) continue;
+                    int j = found->second;
+                    reach[j].insert(step);
                 }
             }
         }

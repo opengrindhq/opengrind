@@ -6,7 +6,10 @@ def can_cross(stones):
     reach[0].add(0)
     for i, position in enumerate(stones):
         for last in reach[i]:
-            for step in (last - 1, last, last + 1):
-                if step > 0 and position + step in index:
-                    reach[index[position + step]].add(step)
+            shorter, longer = last - 1, last + 1
+            for step in (shorter, last, longer):
+                landing = position + step
+                if step > 0 and landing in index:
+                    j = index[landing]
+                    reach[j].add(step)
     return len(reach[-1]) > 0
