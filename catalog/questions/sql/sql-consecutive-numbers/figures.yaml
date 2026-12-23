@@ -1,0 +1,358 @@
+format: 1
+tables:
+  dataset: two-breaks
+  queries:
+    rows_in: SELECT head_id, passengers FROM ferry_headcounts ORDER BY head_id
+    every_number: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT MIN(head_id) FROM ferry_headcounts
+        UNION ALL
+        SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(head_id) FROM ferry_headcounts)
+      )
+      SELECT n, COALESCE(passengers, 'no row') FROM numbers LEFT JOIN ferry_headcounts ON head_id = n ORDER BY n
+    by_hand: |
+      SELECT passengers, MIN(head_id), MAX(head_id), COUNT(*)
+      FROM (SELECT head_id, passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS stretch FROM ferry_headcounts)
+      GROUP BY passengers, stretch ORDER BY MIN(head_id)
+    sorted: SELECT passengers, head_id FROM ferry_headcounts ORDER BY passengers, head_id
+    totals: SELECT passengers, COUNT(*) FROM ferry_headcounts GROUP BY passengers ORDER BY passengers
+    totals_kept: SELECT passengers FROM ferry_headcounts GROUP BY passengers HAVING COUNT(*) >= 3 ORDER BY passengers
+    placed: |
+      SELECT passengers, head_id, place, head_id - place
+      FROM (SELECT passengers, head_id, ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS place FROM ferry_headcounts)
+      ORDER BY passengers, head_id
+    skipped: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(head_id) FROM ferry_headcounts)
+      )
+      SELECT f.head_id,
+             (SELECT group_concat(n, ', ') FROM (SELECT n FROM numbers WHERE n < f.head_id AND n NOT IN (SELECT head_id FROM ferry_headcounts WHERE passengers = 55) ORDER BY n)),
+             f.head_id - (SELECT COUNT(*) FROM ferry_headcounts p WHERE p.passengers = 55 AND p.head_id <= f.head_id)
+      FROM ferry_headcounts f WHERE f.passengers = 55 ORDER BY f.head_id
+    one_line: |
+      SELECT head_id, passengers, ROW_NUMBER() OVER (ORDER BY head_id), head_id - ROW_NUMBER() OVER (ORDER BY head_id)
+      FROM ferry_headcounts ORDER BY head_id
+    one_line_groups: |
+      SELECT passengers, stretch, COUNT(*)
+      FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (ORDER BY head_id) AS stretch FROM ferry_headcounts)
+      GROUP BY passengers, stretch ORDER BY passengers, stretch
+    grouped: |
+      SELECT passengers, stretch, COUNT(*)
+      FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS stretch FROM ferry_headcounts)
+      GROUP BY passengers, stretch ORDER BY passengers, stretch
+    alone: |
+      SELECT stretch, group_concat(passengers, ', '), COUNT(*)
+      FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS stretch FROM ferry_headcounts ORDER BY stretch, passengers)
+      GROUP BY stretch ORDER BY stretch
+    long_ones: |
+      SELECT passengers
+      FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS stretch FROM ferry_headcounts)
+      GROUP BY passengers, stretch HAVING COUNT(*) >= 3 ORDER BY passengers, stretch
+    kept: |
+      SELECT DISTINCT passengers
+      FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS stretch FROM ferry_headcounts)
+      GROUP BY passengers, stretch HAVING COUNT(*) >= 3 ORDER BY passengers
+    beside: {dataset: mixed-islands, sql: "SELECT a.head_id, a.passengers, b.passengers, c.passengers, CASE WHEN b.passengers = a.passengers AND c.passengers = a.passengers THEN 'yes' ELSE 'no' END FROM ferry_headcounts a LEFT JOIN ferry_headcounts b ON b.head_id = a.head_id + 1 LEFT JOIN ferry_headcounts c ON c.head_id = a.head_id + 2 ORDER BY a.head_id"}
+    joined: {dataset: mixed-islands, sql: "SELECT a.head_id, b.head_id, c.head_id, a.passengers FROM ferry_headcounts a JOIN ferry_headcounts b ON b.head_id = a.head_id + 1 AND b.passengers = a.passengers JOIN ferry_headcounts c ON c.head_id = a.head_id + 2 AND c.passengers = a.passengers ORDER BY a.head_id"}
+    joined_once: {dataset: mixed-islands, sql: "SELECT DISTINCT a.passengers FROM ferry_headcounts a JOIN ferry_headcounts b ON b.head_id = a.head_id + 1 AND b.passengers = a.passengers JOIN ferry_headcounts c ON c.head_id = a.head_id + 2 AND c.passengers = a.passengers ORDER BY a.passengers"}
+    gap: {value: true, dataset: mixed-islands, sql: "SELECT a.head_id + 1 FROM ferry_headcounts a WHERE a.head_id + 1 NOT IN (SELECT head_id FROM ferry_headcounts) AND a.head_id < (SELECT MAX(head_id) FROM ferry_headcounts)"}
+    repeats: {value: true, dataset: mixed-islands, sql: "SELECT COUNT(*) FROM ferry_headcounts a JOIN ferry_headcounts b ON b.head_id = a.head_id + 1 AND b.passengers = a.passengers JOIN ferry_headcounts c ON c.head_id = a.head_id + 2 AND c.passengers = a.passengers WHERE a.passengers = (SELECT MIN(passengers) FROM ferry_headcounts)"}
+    need: {value: true, sql: "SELECT 3"}
+    one: {value: true, sql: "SELECT 1"}
+    twice_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT 1 FROM (SELECT passengers, head_id - ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) AS s FROM ferry_headcounts) GROUP BY passengers, s HAVING COUNT(*) >= 3)"}
+    missing: {value: true, sql: "SELECT a.head_id + 1 FROM ferry_headcounts a WHERE a.head_id + 1 NOT IN (SELECT head_id FROM ferry_headcounts) AND a.head_id < (SELECT MAX(head_id) FROM ferry_headcounts)"}
+  answer: kept
+figures:
+  - id: headcounts
+    title: The headcounts, and the stretches by hand
+    look: sketch
+    say:
+      stages:
+        stored: "Each row is one headcount, with a colour for each number of passengers. We want the numbers of passengers that stay the same for {{given.need}} or more headcounts in a row."
+        numbered: "Counting from first to last shows that head_id {{given.missing}} has no row. 'In a row' means each head_id is {{given.one}} more than the last, so the {{given.totals[1][0]}}s break twice: at the {{given.totals[2][0]}}s, and at the missing {{given.missing}}."
+        by-hand: "Here is each stretch, found by eye. {{given.totals[1][0]}} has {{given.totals[1][1]}} rows but never more than {{given.by_hand[1][3]}} together, so only {{given.kept[0][0]}} qualifies. {{given.kept[0][0]}} has two long stretches, and we return it once."
+    figures:
+      - id: raw
+        form: grid
+        title: ferry_headcounts
+        reveal: [{id: stored, role: setup, label: the headcounts}]
+        grid:
+          style: table
+          columns: [head_id, passengers]
+          from: {each: "{{given.rows_in}}", pick: ["[0]", "[1]"], tones: &who [{is: "40", tone: c1}, {is: "55", tone: c2}, {is: "72", tone: c3}, {is: "no row", tone: bad}]}
+      - id: line
+        form: grid
+        title: every head_id in turn
+        reveal: [{id: numbered, role: answer, label: every head_id from first to last}]
+        grid:
+          style: table
+          columns: [head_id, passengers]
+          from: {each: "{{given.every_number}}", pick: ["[0]", "[1]"], tones: *who}
+      - id: hand
+        form: grid
+        title: the stretches
+        reveal: [{id: by-hand, role: answer, label: the stretches found by eye}]
+        grid:
+          style: table
+          columns: [passengers, from, to, rows]
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
+    rows: [[raw, line], [hand]]
+    marks:
+      - {id: long-first, kind: highlight, at: ["hand:0/3"], tone: good, reveal: by-hand}
+      - {id: long-last, kind: highlight, at: ["hand:5/3"], tone: good, reveal: by-hand}
+
+  - id: rows-only
+    title: Counting rows is not enough
+    look: sketch
+    say:
+      stages:
+        by-passengers: "The first idea is to gather the rows with the same number of passengers and count them. Here they are, sorted that way."
+        counted: "GROUP BY passengers makes one row for each number, and COUNT(*) says how many headcounts had it. The head_ids are gone from this table."
+        kept-both: "Keeping {{given.need}} rows or more returns {{given.totals[1][0]}} as well, which is wrong. Its {{given.totals[1][1]}} rows are at head_ids {{given.placed[6][1]}}, {{given.placed[7][1]}}, {{given.placed[8][1]}} and {{given.placed[9][1]}}, and no {{given.need}} of those follow each other."
+    figures:
+      - id: gathered
+        form: grid
+        title: sorted by passengers
+        reveal: [{id: by-passengers, role: setup, label: the rows of each number together}]
+        grid:
+          style: table
+          columns: [passengers, head_id]
+          from: {each: "{{given.sorted}}", pick: ["[0]", "[1]"], tones: &counts [{is: "40", tone: c1}, {is: "55", tone: c2}, {is: "72", tone: c3}]}
+      - id: totals
+        form: grid
+        title: GROUP BY passengers
+        reveal: [{id: counted, role: answer, label: the rows of each number counted}]
+        grid:
+          style: table
+          columns: [passengers, COUNT(*)]
+          from: {each: "{{given.totals}}", pick: ["[0]", "[1]"], tones: *counts}
+      - id: returned
+        form: grid
+        title: "wrong: COUNT(*) >= {{given.need}}"
+        reveal: [{id: kept-both, role: answer, label: what this query returns}]
+        grid:
+          style: table
+          columns: [passengers]
+          from: {each: "{{given.totals_kept}}", pick: ["[0]"]}
+    rows: [[gathered, totals], [returned]]
+    marks:
+      - {id: scattered, kind: highlight, at: ["gathered:6/1", "gathered:7/1", "gathered:8/1", "gathered:9/1"], tone: bad, reveal: kept-both}
+      - {id: extra, kind: highlight, at: ["returned:1/*"], tone: bad, reveal: kept-both}
+
+  - id: stretch-number
+    title: A number that names each stretch
+    look: sketch
+    say:
+      stages:
+        apart: "We need a value that is equal inside a stretch and changes at each break. Start with the rows of each number of passengers together, in head_id order."
+        placed: "ROW_NUMBER() OVER (PARTITION BY passengers ORDER BY head_id) gives each row its place, starting again at {{given.one}} for each number of passengers. From head_id {{given.placed[7][1]}} to {{given.placed[8][1]}} the place goes up only from {{given.placed[7][2]}} to {{given.placed[8][2]}}."
+        subtracted: "Subtract the place from head_id and call the result stretch. Inside a stretch both go up by {{given.one}}, so it stays the same: the {{given.totals[1][0]}}s at {{given.placed[6][1]}} and {{given.placed[7][1]}} both get {{given.placed[6][3]}}, in green. At a break head_id goes up by more than the place, so the result changes, in purple."
+        why: "Look at the {{given.totals[1][0]}}s to see why it works. Their stretch number is how many earlier head_ids did not hold a {{given.totals[1][0]}}. So the {{given.totals[2][0]}}s add to it, and so does the missing {{given.missing}}."
+    figures:
+      - id: own-rows
+        form: grid
+        title: the rows
+        reveal: [{id: apart, role: setup, label: the rows of each number in head_id order}]
+        grid:
+          style: table
+          columns: [passengers, head_id]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[1]"], tones: *counts}
+      - id: place
+        form: grid
+        title: numbered
+        reveal: [{id: placed, role: answer, label: the place of each row}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.placed}}", pick: ["[2]"]}
+      - id: minus
+        form: grid
+        title: subtracted
+        reveal: [{id: subtracted, role: answer, label: the head_id minus the place}]
+        grid:
+          style: table
+          columns: [stretch]
+          from: {each: "{{given.placed}}", pick: ["[3]"]}
+      - id: reason
+        form: grid
+        title: "the rows with {{given.totals[1][0]}} passengers"
+        reveal: [{id: why, role: answer, label: what the stretch number counts}]
+        grid:
+          style: table
+          columns: [head_id, "earlier head_ids without a {{given.totals[1][0]}}", how many]
+          from: {each: "{{given.skipped}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[own-rows, place, minus], [reason]]
+    marks:
+      - {id: same-key, kind: highlight, at: ["minus:6/*", "minus:7/*"], tone: good, reveal: subtracted}
+      - {id: new-keys, kind: highlight, at: ["minus:8/*", "minus:9/*"], tone: accent, reveal: subtracted}
+
+  - id: one-line
+    title: One numbering for the whole table
+    look: sketch
+    say:
+      stages:
+        all-rows: "What if we leave out PARTITION BY passengers? Then all the rows are numbered in one line."
+        level: "Head_ids {{given.placed[10][1]}} and {{given.placed[11][1]}} hold {{given.totals[2][0]}}s, but they take places too. So head_id and place go up together, and the {{given.totals[1][0]}}s at {{given.placed[6][1]}}, {{given.placed[7][1]}} and {{given.placed[8][1]}} all get {{given.one_line_groups[2][1]}}."
+        joined-up: "Grouped by passengers and this number, {{given.totals[1][0]}} has a group of {{given.one_line_groups[2][2]}} rows and is wrongly returned. This numbering notices the missing {{given.missing}}, but not the {{given.totals[2][0]}}s in between."
+    figures:
+      - id: whole
+        form: grid
+        title: all rows in head_id order
+        reveal: [{id: all-rows, role: setup, label: one numbering for all the rows}]
+        grid:
+          style: table
+          columns: [head_id, passengers, place]
+          from: {each: "{{given.one_line}}", pick: ["[0]", "[1]", "[2]"], tones: *counts}
+      - id: blind
+        form: grid
+        title: head_id - place
+        reveal: [{id: level, role: answer, label: the head_id minus this place}]
+        grid:
+          style: table
+          columns: [stretch]
+          from: {each: "{{given.one_line}}", pick: ["[3]"]}
+      - id: wrong-groups
+        form: grid
+        title: "wrong: the groups"
+        reveal: [{id: joined-up, role: answer, label: the groups this gives}]
+        grid:
+          style: table
+          columns: [passengers, stretch, COUNT(*)]
+          from: {each: "{{given.one_line_groups}}", pick: ["[0]", "[1]", "[2]"], tones: *counts}
+    rows: [[whole, blind], [wrong-groups]]
+    marks:
+      - {id: flat-first, kind: highlight, at: ["blind:3/*", "blind:4/*"], tone: bad, reveal: level}
+      - {id: flat-next, kind: highlight, at: ["blind:7/*"], tone: bad, reveal: level}
+      - {id: false-run, kind: highlight, at: ["wrong-groups:2/1", "wrong-groups:2/2"], tone: bad, reveal: joined-up}
+
+  - id: groups
+    title: One row for each stretch
+    look: sketch
+    say:
+      stages:
+        labelled: "Back to the right numbering, with places kept apart for each number of passengers. GROUP BY runs before ROW_NUMBER, so it can't use a stretch made in the same SELECT. A WITH step works out every row's stretch first."
+        collapsed: "GROUP BY passengers, stretch turns each stretch into one row, and COUNT(*) is its length. The {{given.totals[1][0]}}s are now three short stretches, not one long group."
+        mixed: "Grouping by stretch alone is wrong: two {{given.totals[2][0]}}s and one {{given.totals[1][0]}} all have stretch {{given.placed[8][3]}}. Counted together they make {{given.alone[2][2]}} rows and look like a long stretch, so passengers must be in the GROUP BY too."
+    figures:
+      - id: carried
+        form: grid
+        title: rows with their stretch
+        reveal: [{id: labelled, role: setup, label: the rows and their stretch numbers}]
+        grid:
+          style: table
+          columns: [passengers, head_id, stretch]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[1]", "[3]"], tones: *counts}
+      - id: sizes
+        form: grid
+        title: GROUP BY passengers, stretch
+        reveal: [{id: collapsed, role: answer, label: one row for each stretch}]
+        grid:
+          style: table
+          columns: [passengers, stretch, COUNT(*)]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]"], tones: *counts}
+      - id: number-alone
+        form: grid
+        title: "wrong: GROUP BY stretch"
+        reveal: [{id: mixed, role: answer, label: grouping by the stretch number alone}]
+        grid:
+          style: table
+          columns: [stretch, passengers in it, COUNT(*)]
+          from: {each: "{{given.alone}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[carried, sizes], [number-alone]]
+    marks:
+      - {id: shared, kind: highlight, at: ["carried:8/2", "carried:10/2", "carried:11/2"], tone: bad, reveal: mixed}
+      - {id: mixed-row, kind: highlight, at: ["number-alone:2/*"], tone: bad, reveal: mixed}
+
+  - id: answer
+    title: Keep the long stretches, return each number once
+    look: sketch
+    say:
+      stages:
+        measured: "One row for each stretch, with its length. A number of passengers qualifies if one of its stretches has at least {{given.need}} rows."
+        filtered: "HAVING tests each group after the counting is done. The two stretches of {{given.kept[0][0]}} stay, in green, and the short ones, in red, go."
+        repeated: "SELECT passengers reads one value from each stretch that stayed. {{given.kept[0][0]}} has {{given.twice_n}} long stretches, so it comes out {{given.twice_n}} times."
+        single: "DISTINCT removes the repeat, and {{given.kept[0][0]}} comes back once. That is the answer."
+    figures:
+      - id: lengths
+        form: grid
+        title: the stretches
+        reveal: [{id: measured, role: setup, label: the length of each stretch}]
+        grid:
+          style: table
+          columns: [passengers, stretch, COUNT(*)]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: rule
+        form: card
+        title: the filter on groups
+        reveal: [{id: filtered, role: answer, label: which stretches are long enough}]
+        card:
+          lines:
+            - {text: "HAVING COUNT(*) >= {{given.need}}"}
+      - id: doubled
+        form: grid
+        title: SELECT
+        reveal: [{id: repeated, role: answer, label: the number from each long stretch}]
+        grid:
+          style: table
+          columns: [passengers]
+          from: {each: "{{given.long_ones}}", pick: ["[0]"]}
+      - id: final
+        form: grid
+        title: SELECT DISTINCT
+        reveal: [{id: single, role: answer, label: each number once}]
+        grid:
+          style: table
+          columns: [passengers]
+          from: {each: "{{given.kept}}", pick: ["[0]"]}
+    rows: [[lengths, rule], [doubled, final]]
+    marks:
+      - {id: long-enough, kind: highlight, at: ["lengths:0/*", "lengths:1/*"], tone: good, reveal: filtered}
+      - {id: too-short, kind: highlight, at: ["lengths:2/*", "lengths:3/*", "lengths:4/*", "lengths:5/*"], tone: bad, reveal: filtered}
+
+  - id: blocks
+    title: Another way, each row beside the next two
+    look: sketch
+    say:
+      stages:
+        next-two: "Another way needs no stretch number. On another table, put the passengers at the next two head_ids beside each row. There is no head_id {{given.gap}}, so the row at {{given.beside[2][0]}} gets a NULL."
+        same: "Do all three match? The row at {{given.beside[2][0]}} has a {{given.beside[2][1]}} on both sides of its NULL, but a NULL never matches. So the missing {{given.gap}} breaks the stretch here too."
+        blocks-found: "This query joins the table to itself. Row b is at the next head_id after a, row c at the one after that, both with a's passengers. The {{given.joined[1][3]}}s at {{given.joined[1][0]}} to {{given.joined[2][2]}} hold two overlapping blocks of {{given.need}}, in purple."
+        once: "The {{given.joined[0][3]}}s start {{given.repeats}} blocks, so {{given.joined[0][3]}} would come back {{given.repeats}} times. SELECT DISTINCT a.passengers returns each number once: {{given.joined_once[0][0]}} and {{given.joined_once[1][0]}}."
+    figures:
+      - id: neighbours
+        form: grid
+        title: each row and the next two
+        reveal: [{id: next-two, role: setup, label: the passengers at the next two head_ids}]
+        grid:
+          style: table
+          columns: [head_id, passengers, next, after next]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.beside}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: verdict
+        form: grid
+        title: equal
+        reveal: [{id: same, role: answer, label: whether all three are the same}]
+        grid:
+          style: table
+          columns: [all same]
+          from: {each: "{{given.beside}}", pick: ["[4]"], tones: [{is: "yes", tone: good}, {is: "no", tone: muted}]}
+      - id: matches
+        form: grid
+        title: the joined rows
+        reveal: [{id: blocks-found, role: answer, label: the blocks of three}]
+        grid:
+          style: table
+          columns: [a.head_id, b.head_id, c.head_id, a.passengers]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: deduped
+        form: grid
+        title: DISTINCT
+        reveal: [{id: once, role: answer, label: the number once}]
+        grid:
+          style: table
+          columns: [passengers]
+          from: {each: "{{given.joined_once}}", pick: ["[0]"]}
+    rows: [[neighbours, verdict], [matches, deduped]]
+    marks:
+      - {id: hole, kind: highlight, at: ["neighbours:2/2"], tone: bad, reveal: next-two}
+      - {id: overlap, kind: highlight, at: ["matches:1/*", "matches:2/*"], tone: accent, reveal: blocks-found}
