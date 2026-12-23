@@ -1,7 +1,14 @@
-A regional games keeps one row for each nation in `national_medals`. Each row holds a nation name and its three medal counts. `nation` is unique, so each nation has exactly one row. No count is ever NULL.
+A regional games keeps its results in `national_medals`. Each row is one nation, with its name and how many gold, silver and bronze medals it won. No two rows have the same `nation`. A count can be 0, but it is never NULL.
 
-Return every nation with its gold, silver and bronze counts, in the order a medal table uses. A nation with more golds comes first. Where golds are equal, the nation with more silvers comes first. Where golds and silvers are equal, the nation with more bronzes comes first. Where all three counts are equal, the nation whose name comes first in plain text order, A to Z, comes first. Nations with no medals are listed too.
+Return every nation with its three counts, in this order:
+
+- The nation with more golds comes first.
+- If golds are equal, the nation with more silvers comes first.
+- If golds and silvers are equal, the nation with more bronzes comes first.
+- If all three counts are equal, the names decide, from A to Z in plain text order.
+
+Nations with no medals are listed too.
 
 ## Output
 
-Four columns, `nation`, `golds`, `silvers` and `bronzes`, in that order. One row for each nation, in the order given above: golds from most to fewest, then silvers from most to fewest, then bronzes from most to fewest, then nation from A to Z. Two nations can never swap places.
+Four columns, in this order: `nation`, `golds`, `silvers` and `bronzes`. One row for each nation, sorted by the rules above.
