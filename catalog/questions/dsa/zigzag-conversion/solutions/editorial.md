@@ -1,23 +1,43 @@
 ## Work out each character's row, then collect row by row
 
-Each character's row depends only on its position. Count the positions in a full cycle of the zigzag: going down `rows` steps and back up `rows - 2` steps, so the cycle has `2 × (rows - 1)` positions. Within a cycle, the first `rows` positions go down the rows and the rest climb back. For each row from the top, scan the whole text and keep the characters that land there. This is correct, but it scans the text once per row: O(n × rows) time, O(n) space. A single row has no cycle, so return the text as it is. At these limits a million steps is fast enough, so this approach passes every test.
+The answer reads the zigzag across, but the text runs along it, down and up. We need to know which row each letter lands in.
 
-## Bounce between the rows as you read
+Drawing the zigzag would tell us, but we don't have to. It repeats: from the top row down to the bottom, then back up to just before the top. With 3 rows, each trip is 4 letters long. With `rows` rows, it is `2 × (rows - 1)`, called the period.
 
-Walk the text once. Keep a list of characters for each row, a current row, and a direction. Put each character in the current row. Then move one row in the current direction, and flip the direction when the top or the bottom row has been used. At the end, join the lists from the top row down.
+Divide a letter's position by the period and keep the remainder. That is its place in its trip. On the way down, the place is the row. On the way up, the row is the period minus the place.
 
-Take `s = "ABCDEFG"` with 3 rows. The current row goes 0, 1, 2, 1, 0, 1, 2. The rows fill like this:
+The picture below works out the row of each letter in the first example. Watch D, the first letter on the way up.
 
-| Character | Row | Top to bottom so far |
-|---|---|---|
-| A | 0 | A |
-| B | 1 | A, B |
-| C | 2 | A, B, C |
-| D | 1 | A, BD, C |
-| E | 0 | AE, BD, C |
-| F | 1 | AE, BDF, C |
-| G | 2 | AE, BDF, CG |
+<figure data-figure="row-from-position"></figure>
 
-Joined, the result is `AEBDFCG`. Each character is handled once, so the time is O(n). The lists hold every character, so the space is O(n).
+Now collect the answer. Scan the whole text for row 0 and keep its letters, then scan it again for row 1, and so on. In the next picture, every tinted cell is one check.
 
-Both approaches return the same answer on every test.
+<figure data-figure="scan-rows"></figure>
+
+Each letter is kept once but checked once per row. That is O(n × rows) time, and O(n) space for the row numbers and the answer. With 1,000 letters and 1,000 rows it is a million checks, which passes here. Still, most of them find nothing.
+
+## Bounce between the rows as you read the text
+
+We only scan again because a letter from row 1 can't join the answer until row 0 is complete. So give every row a list of its own. Then each letter can be stored the moment we meet it.
+
+We don't need the period either. The next row is always one step away. It is enough to remember two things: the current row, and whether we are heading down or up.
+
+Put the letter in the current row's list. At the top row, set the direction to down. At the bottom row, set it to up. Then move one row. After the last letter, join the lists from the top down. This way of following the moves one by one is called simulation.
+
+The picture below runs this on the same text. Watch the direction at C and E, the two turns. The zigzag is there for you to follow; the code keeps only the lists.
+
+<figure data-figure="bounce"></figure>
+
+### Why it's correct
+
+The current row always matches the zigzag, because both move one row per letter and turn at the same two rows. We take the letters from left to right, so each list ends up in the order its row is read. Joining the lists from the top is then exactly the reading the question asks for.
+
+### The single row
+
+One row is both the top and the bottom, so there is nowhere to move. The walk would set the direction to down and step off the only row. The first approach breaks too: its period is `2 × (1 - 1) = 0`, and we can't divide by zero. The test `s = "abcd"` with 1 row catches both. The answer is the text itself, so return it before anything else.
+
+More rows than letters needs no special care. The walk never reaches the bottom, and the unused lists stay empty.
+
+### Cost
+
+Each letter is stored once and joined once, which is O(n). Making and joining the lists also takes a step per row, so the full time is O(n + rows). The lists hold every letter, so the space is O(n + rows) too.
