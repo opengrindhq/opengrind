@@ -1,8 +1,10 @@
-You are given an array `words` of `n` non-empty strings, made of lowercase English letters.
+You are given an array `words` of `n` non-empty strings, made of lowercase English letters. The same word may appear more than once.
 
-For a string `term`, its score is the number of entries `words[i]` that start with `term`. A string starts with itself, so a word always counts toward its own prefixes.
+A prefix's score is the number of entries in `words` that start with it. A word starts with itself, and each copy of a repeated word counts.
 
-For each word, look at the prefix of every length from 1 up to the word's own length, take each prefix's score, and add those scores together. Put that total at the word's position in the answer list, so the answer has one entry per word, in the original order. An entry that repeats in the list counts once for each copy.
+<figure data-figure="question"></figure>
+
+For each word, take its prefix of every length, from its first letter up to the whole word, and add up their scores. Return a list with one total for each word, in the order of `words`.
 
 ## Constraints
 
