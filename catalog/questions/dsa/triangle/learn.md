@@ -23,7 +23,7 @@ Every walk from a number goes through one of the two numbers it can step to. So 
 
 - **Taking the cheaper step.** Ask: "What can that small number force on the row after?" Let them run `greedy-trap`.
 - **Taking the smallest total in the row below.** Ask which two places this number can step to. Let them run `adjacency-trap`.
-- **Leaving out the number itself.** Ask what the total is when the triangle has one row. Let them run `single-negative`.
+- **Leaving out the number itself.** On -3 above 1 and -2, ask what the total should be. Let them run `example-2`.
 
 ## Prerequisites
 
