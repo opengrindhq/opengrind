@@ -28,7 +28,11 @@ public:
     Skiplist() : head(new Node(-1, MAX_LEVEL)) {}
 
     bool search(int target) {
-        Node* found = predecessors(target)[0]->next[0];
+        Node* at = head;
+        for (int lvl = MAX_LEVEL - 1; lvl >= 0; lvl--) {
+            while (at->next[lvl] && at->next[lvl]->val < target) at = at->next[lvl];
+        }
+        Node* found = at->next[0];  // the first value that is not below target
         return found && found->val == target;
     }
 

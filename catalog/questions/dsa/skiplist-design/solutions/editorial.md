@@ -1,26 +1,45 @@
-## Sorted layers with random heights
+## One sorted linked list
 
-Keep every value in a bottom list, sorted. When a value is added, give it a random height: a node of height `h` is linked into the first `h` lists, with the bottom list as list 0. Each list above the bottom holds fewer nodes.
+A linked list keeps values in order without shifting anything. But it has no way to reach the middle.
 
-A search starts at the top list. It moves right while the next value is below the target, and drops down one list when it cannot move. When it reaches the bottom list, the next node is the first value at least as large as the target. The search checks whether that node holds the target.
+Start with that list. The first node is the head, which holds -1. That is below every value, so every walk can start there.
 
-Add runs the same walk and remembers the last node passed on each list. The new node is linked in right after those nodes, in every list up to its height. Erase runs the same walk. If the value is there, it unlinks one node from each list that holds it and returns true. If the value is not there, it returns false and nothing changes.
+All three calls walk the same way: move on while the next value is below the given number. The node after the walk is the only place that number can be. `search` checks that node, `add` links a new node in front of it, and `erase` takes it out.
 
-Why it is correct: each list stays sorted, because every change happens right after the last smaller node on that list. A walk that moves right only past smaller values lands on the first match if one exists.
+The picture below runs both searches of the first example. Watch how many values each one passes.
 
-Why it is fast: with heights chosen by a coin flip, about half the nodes on each list also appear on the list above. A search climbs a few levels and takes only a few steps on each, so the walk is about log n steps on average. Time is `O(log n)` on average per call, and space is `O(n)`, one node per value plus its links.
+<figure data-figure="one-list"></figure>
 
-On Example 1, `calls` are add 5, add 2, add 5, search 2, erase 5, search 5, erase 7, search 7:
+Each copy is a node of its own, so duplicates need no special case. But a call may pass every value. That is O(n) time per call, and O(n) space. With 20,000 values stored, one search can take 20,000 moves.
 
-| Call | Answer | What is stored afterwards |
-|---|---|---|
-| add 5 | null | one copy of 5 |
-| add 2 | null | 2 and 5, in order |
-| add 5 | null | 2, 5, 5 |
-| search 2 | true | the walk reaches 2 and finds it |
-| erase 5 | true | one copy of 5 removed, one 5 left |
-| search 5 | true | a 5 still remains |
-| erase 7 | false | no 7 found, nothing changes |
-| search 7 | false | no 7 in the collection |
+## Skip list with random heights
 
-The answers after the constructor are null, null, null, true, true, true, false, false, which matches the expected output.
+What if some nodes also held a link that reached further? A walk could take that link whenever it stays below the target. Every value it jumps over is then too small to be the target.
+
+So keep several sorted lists. The bottom one holds every value. Each list above holds only some of the values on the list below it. A search starts at the head, on the top list. It moves while the next value is below the target, then drops down one list and goes on from the same node.
+
+The picture below runs the same two searches. The values marked "skipped" are the ones the walk never reads.
+
+<figure data-figure="walk"></figure>
+
+This is a skip list. Now we need a rule for who joins the higher lists. Links with perfect gaps would need rebuilding after every change.
+
+A coin does it with no rebuilding. Each new node starts with height 1. It gains one for every heads before the first tails, up to 16, the most this code allows. A node of height 3 joins the lowest 3 lists. About half the nodes on a list reach the next one up.
+
+The picture below runs every call of the example. `add` notes the last node it stood on in each list, and links the new node in after those. `erase` does the same walk, then takes the node out of every list it is on.
+
+<figure data-figure="every-call"></figure>
+
+### Why it is correct
+
+Each new node goes right after the last smaller value on each of its lists, so every list stays sorted. The walk only moves to values below the target. It ends on the bottom list, just before the first value that is not below it. If the target is stored, it is that value.
+
+`erase` must compare that value before it removes anything. In `empty-searches`, erasing 7 from an empty container returns false.
+
+Keeping the values in a set looks simpler, but it loses copies. In `duplicate-trap`, 4 is added twice and erased once, and a set then says it is gone.
+
+### Cost
+
+The lists halve in size on average, so about log n of them hold any values. A walk makes about two moves on each. That is O(log n) time per call on average. Unlucky flips could make a walk long, but with many values that is very unlikely.
+
+A node has two links on average, so the space is O(n).
