@@ -1,4 +1,4 @@
-A lab stores each DNA sample as a text of letters. For every sample we want four flags, each 1 for yes or 0 for no. A codon is a group of three letters.
+A lab stores each DNA sample as a text of letters. For every sample we want four flags, each 1 for yes or 0 for no. Only capitals count. A codon is a group of three letters.
 
 <figure data-figure="wanted"></figure>
 
@@ -46,11 +46,11 @@ A longer run needs nothing extra. Four G's in a row contain three in a row, so t
 
 ### Compare capitals exactly
 
-Most people know `LIKE` better than `GLOB`. It uses `%` where `GLOB` uses `*`, but in SQLite it also ignores capitals.
+A small `atg` is not a start codon here, so the test must tell small letters from capitals. Most people know `LIKE` better than `GLOB`. It uses `%` where `GLOB` uses `*`, but in SQLite it also ignores capitals.
 
 <figure data-figure="capitals"></figure>
 
-`GLOB` is SQLite's own operator. In some other databases `LIKE` already compares capitals exactly, so check yours.
+`GLOB` is not standard SQL, and many databases don't have it. In some of them `LIKE` already compares capitals exactly, so check yours.
 
 ### Keep every sample
 
