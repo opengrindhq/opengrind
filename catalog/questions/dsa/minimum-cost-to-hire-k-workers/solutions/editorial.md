@@ -26,7 +26,7 @@ Watch the blue rise in the picture below. The rate only goes up, but the total c
 
 <figure data-figure="rising-rate"></figure>
 
-The cheapest group appears at the fourth step. Worker 2 has a higher rate, but a quality of only 1, and pushes out a 9. The cost falls from 30 to 28.
+The cheapest group appears at the fourth step. Worker 2 has a higher rate, but a quality of only 1, and pushes out a 9. The cheapest cost falls from 30 to 28.
 
 ### Why nobody is dropped too early
 
