@@ -96,7 +96,10 @@ public sealed partial class ListRingRow : PlainButton
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(small, FontNumeralAlignment.Tabular);
         small.MaxLines = 1;
         small.TextTrimming = TextTrimming.CharacterEllipsis;
-        var words = Ui.Column(3, top, small);
+        title.LineHeight = 19;
+        small.LineHeight = 17;
+        title.LineStackingStrategy = small.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        var words = Ui.Column(1, top, small);
         words.VerticalAlignment = VerticalAlignment.Center;
         var row = new Grid { ColumnSpacing = gap };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

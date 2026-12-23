@@ -20,6 +20,7 @@ public sealed partial class PreparingLine : UserControl
         this.app = app;
         IsTabStop = false;
         line.MaxLines = 1;
+        line.LineHeight = words.LineHeight = 17.5;
         line.TextTrimming = TextTrimming.CharacterEllipsis;
         change.Content = words;
         change.Click += (_, _) => Toggle(card is not { IsOpen: true });
@@ -65,7 +66,7 @@ public sealed partial class PreparingBox : UserControl
             {
                 app.UpdateSettings(s => s.Preparing = s.Preparing.Toggled(choice.Id));
                 line!.IsOn = app.Settings.Preparing.Choices.Contains(choice.Id);
-            });
+            }, isQuiet: true);
             lines.Children.Add(line);
         }
         var years = HomeFile.Shared.Years;
@@ -81,6 +82,7 @@ public sealed partial class PreparingBox : UserControl
     private static TextBlock Heading(string title)
     {
         var words = Ui.Text(title, 12.5, Palette.Label2, FontWeights.SemiBold);
+        words.LineHeight = 17;
         AutomationProperties.SetHeadingLevel(words, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         return words;
     }

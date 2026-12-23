@@ -387,6 +387,8 @@ public sealed partial class OpenGrindButton : PlainButton
         this.kind = kind;
         var radius = size switch { Size.Small => 7, Size.Regular => 8, Size.Page or Size.Medium => 9, _ => 10 };
         var side = inset ?? Inset(size);
+        // A button with no rim is as wide as one with it.
+        if ((kind is Kind.Primary or Kind.Ghost) && (size is Size.Page or Size.Large)) side += 1;
         var shape = new CornerRadius(radius);
         hoverLayer = new Border { CornerRadius = shape };
         var content = new Grid { Padding = new Thickness(side, 0, side, 0) };
@@ -830,7 +832,7 @@ public sealed partial class ChoiceTrack : UserControl
         row = fills ? new Grid { ColumnSpacing = 2 } : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         this.selection = selection;
         this.changed = changed;
-        thumb.Height = Metrics.FilterHeight - 6;
+        thumb.Height = Metrics.FilterHeight - (fills ? 4 : 6);
         thumb.HorizontalAlignment = HorizontalAlignment.Left;
         thumb.IsHitTestVisible = false;
         foreach (var option in options)
@@ -838,7 +840,7 @@ public sealed partial class ChoiceTrack : UserControl
             var enabled = isEnabled?.Invoke(option) ?? true;
             var words = Ui.Text(title(option), 12.5, Palette.Label2, FontWeights.Medium);
             words.VerticalAlignment = VerticalAlignment.Center;
-            var face = new Border { Height = Metrics.FilterHeight - 6, Padding = new Thickness(compact || fills ? 10 : 14, 0, compact || fills ? 10 : 14, 0), CornerRadius = new CornerRadius(6), Child = words };
+            var face = new Border { Height = Metrics.FilterHeight - (fills ? 4 : 6), Padding = new Thickness(compact || fills ? 10 : 14, 0, compact || fills ? 10 : 14, 0), CornerRadius = new CornerRadius(6), Child = words };
             if (fills) words.HorizontalAlignment = HorizontalAlignment.Center;
             var button = new PlainButton { Content = face, HorizontalAlignment = fills ? HorizontalAlignment.Stretch : HorizontalAlignment.Left, IsEnabled = enabled };
             var value = option;
@@ -857,9 +859,11 @@ public sealed partial class ChoiceTrack : UserControl
         var inner = new Grid();
         inner.Children.Add(thumb);
         inner.Children.Add(row);
+        // On a card, which is darker than a page's well at night, the track is a raised strip with no rim.
         Content = new Border
         {
-            Padding = new Thickness(3), Background = Palette.Sunken, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Child = inner,
+            Padding = new Thickness(3), Background = fills ? Palette.Raised2 : Palette.Sunken, BorderBrush = Palette.Line, BorderThickness = new Thickness(fills ? 0 : 1),
+            CornerRadius = new CornerRadius(9), Child = inner,
         };
         IsTabStop = false;
         row.LayoutUpdated += (_, _) => PlaceThumb(animated: placed);

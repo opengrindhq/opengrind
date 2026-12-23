@@ -41,7 +41,7 @@ public sealed partial class HomeScreen : UserControl
         AutomationProperties.SetName(random, "Random question");
         tabs = new RoundTabs(Choose, random) { Margin = new Thickness(0, 16, 0, 0) };
         body = new HomeColumns(questions, shortLists, new InterviewComing(app)) { Margin = new Thickness(0, 26, 0, 0) };
-        var page = Ui.Column(0, new ScreenTitle("Pick a question"), new PreparingLine(app) { Margin = new Thickness(0, 5, 0, 0) }, notices, tabs, body, alsoHere);
+        var page = Ui.Column(0, new ScreenTitle("Pick a question"), new PreparingLine(app) { Margin = new Thickness(0, 4, 0, 0) }, notices, tabs, body, alsoHere);
         page.Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, Metrics.PageMargin);
         page.SizeChanged += (_, e) => Fit(e.NewSize.Width);
         var scroller = new ScrollViewer

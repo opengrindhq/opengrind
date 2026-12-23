@@ -45,7 +45,9 @@ public sealed partial class ScreenTitle : UserControl
     {
         var title = new TextBlock { Text = Title, Foreground = Palette.Label };
         Font.Display(title, 26, FontWeights.Bold);
-        var column = Ui.Column(5, title);
+        title.LineHeight = 32;
+        title.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        var column = Ui.Column(4, title);
         if (!string.IsNullOrEmpty(Subtitle))
         {
             var line = Ui.Text(Subtitle, 13, Palette.Label2);

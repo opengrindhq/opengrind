@@ -39,7 +39,7 @@ public sealed partial class ListDetailView : UserControl
     // The page of a list with questions. Made once: a card or a field open on it stays while your progress changes.
     private readonly StackPanel page = new();
     private readonly TextBlock name;
-    private readonly ContentPresenter about = new() { Margin = new Thickness(0, 3, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly ContentPresenter about = new() { Margin = new Thickness(0, 4, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
     private readonly RoundTabs tabs;
     private readonly Border toolsRow;
     private readonly FilterPill hidePill;
@@ -252,7 +252,7 @@ public sealed partial class ListDetailView : UserControl
         {
             var words = Ui.Text(text, 14, Palette.Label2);
             words.TextWrapping = TextWrapping.Wrap;
-            words.LineHeight = 21;
+            words.LineHeight = 19;
             return words;
         }
         if (app.Progress.Goal is { } goal && goal.List == list.Id && (goal.Date is not null || goal.Company is not null))
@@ -264,7 +264,7 @@ public sealed partial class ListDetailView : UserControl
             var role = goal.Family is { } family ? app.Repo?.Ladder(company).FirstOrDefault(l => l.Family.Id == family).Family?.Name : null;
             var said = HomeProgress.CompanyLink(role, app.CompanyName(company));
             var words = Ui.Text(said, 14, Palette.AccentText, FontWeights.Medium);
-            words.LineHeight = 21;
+            words.LineHeight = 19;
             var link = new PlainButton { Content = words, HorizontalAlignment = HorizontalAlignment.Left };
             link.Click += (_, _) => app.OpenCompany(company, family: goal.Family, band: goal.Band);
             Hover.Track(link, (hovering, pressed) => words.Opacity = pressed ? 0.6 : hovering ? 0.85 : 1);
@@ -430,7 +430,7 @@ public sealed partial class ListDetailView : UserControl
         Reach();
     }
 
-    private const double HeadingHeight = 45;
+    private const double HeadingHeight = 44;
 
     private Grid Heading(ListOutline.Section section, string count)
     {
@@ -522,8 +522,8 @@ public sealed partial class ListDetailView : UserControl
             MaxWidth = 860;
             var line = Ui.Text("Your list. Add a few questions to start it, or use Add to list on any question.", 14, Palette.Label2);
             line.TextWrapping = TextWrapping.Wrap;
-            line.LineHeight = 21;
-            line.Margin = new Thickness(0, 3, 0, 0);
+            line.LineHeight = 19;
+            line.Margin = new Thickness(0, 4, 0, 0);
             find = new AddQuestions(app, id, isAlone: true, () => []) { Margin = new Thickness(0, 22, 0, 0) };
             find.Loaded += (_, _) => find.TakeKeyboard();
             var bring = new HomeLink("bring in a whole list", () => app.ListSheet = new ListSheet.AddTo(id)) { IsEnabled = !app.ProgressIsReadOnly };

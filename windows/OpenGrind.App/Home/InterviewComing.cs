@@ -31,7 +31,9 @@ public sealed partial class InterviewComing : UserControl
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         var line = Ui.Text("See any company's rounds and set a goal.", 13, Palette.Label2);
         line.TextWrapping = TextWrapping.Wrap;
-        line.Margin = new Thickness(0, 5, 0, 0);
+        title.LineHeight = 20;
+        line.LineHeight = 19;
+        line.Margin = new Thickness(0, 3, 0, 0);
 
         var inner = new Grid { ColumnSpacing = 8 };
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

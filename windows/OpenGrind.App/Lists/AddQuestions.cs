@@ -40,12 +40,13 @@ public sealed partial class AddQuestions : UserControl
         }
         prompt.Box.TextChanged += (_, _) => Find();
         heading.CharacterSpacing = Font.Tracking(0.66, 11);
+        heading.LineHeight = 15;
         heading.Margin = new Thickness(0, 18, 0, 0);
         rows.Margin = new Thickness(0, 4, 0, 0);
         var column = Ui.Column(0, new FieldChrome(inner, isAlone ? 42 : 38, onPage: true), heading, rows);
         Content = isAlone ? column : new Border
         {
-            Child = column, Padding = new Thickness(15, 13, 15, 7), CornerRadius = new CornerRadius(14), Background = Palette.Raised, BorderBrush = Palette.Line2,
+            Child = column, Padding = new Thickness(16, 14, 16, 8), CornerRadius = new CornerRadius(14), Background = Palette.Raised, BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1),
         };
         SizeChanged += (_, e) => { foreach (var line in lines) line.Fit(e.NewSize.Width); };
