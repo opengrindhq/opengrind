@@ -1,8 +1,8 @@
-You are given `nums`, an array that holds only 0s and 1s, and an integer `goal`.
+You get a list `nums` that holds only 0s and 1s, and an integer `goal`. A stretch is one or more numbers that sit next to each other in the list, also called a subarray. Count the stretches whose numbers add up to exactly `goal`, and return that count.
 
-Count the stretches of consecutive elements, called subarrays, whose elements add up to `goal`. Two stretches are different when they start or end at different positions, even if their contents match.
+Stretches at different positions count separately, even when they hold the same numbers. If no stretch adds up to `goal`, return 0.
 
-Return the number of such stretches. A stretch must not be empty.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

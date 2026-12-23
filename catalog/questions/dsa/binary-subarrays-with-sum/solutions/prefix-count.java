@@ -6,7 +6,9 @@ class Solution {
         long answer = 0;
         for (int x : nums) {
             prefix += x;
-            answer += seen.getOrDefault(prefix - goal, 0);
+            int need = prefix - goal;  // the total just before a stretch that ends here and sums to goal
+            int found = seen.getOrDefault(need, 0);
+            answer += found;
             seen.merge(prefix, 1, Integer::sum);
         }
         return (int) answer;

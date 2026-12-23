@@ -1,19 +1,52 @@
-## Count running totals
+## Add up every stretch
 
-Let the running total after position `i` be the sum of the first `i` elements, with the total before any element being zero. A stretch from position `a` to position `b` sums to the goal exactly when the running total at `b` is the goal more than the running total at `a`.
+A stretch can start anywhere and end anywhere from there on. The 0s make it harder: adding one changes the stretch but not its sum. So many stretches can share one end and all reach the goal.
 
-So walk the array once. Keep a table that counts how many times each running total has appeared so far. Before any element is read, the table holds one entry, for the total zero, since the empty start counts. At each element, add to the answer the count stored for the current total minus the goal, because each earlier total at that value starts a stretch that ends here. Then add the current total to the table.
+The simplest way is to try every stretch. Fix a start, then take in one number at a time. After each number, compare the sum with `goal`.
 
-Each element costs one table lookup and one table update, so the walk is O(n) time. The table holds at most one entry per running total, so the space is O(n).
+The picture below runs this on `nums = [1, 0, 1, 1]` with `goal = 2`. The grid beside the list has a cell for every stretch: the row is its start, the column its end. Each step fills one cell, and a sum of 2 turns green.
 
-On the first example, `nums = [1, 1, 0, 1]` with goal 2:
+<figure data-figure="every-stretch"></figure>
 
-| Element | Running total | Earlier totals at total minus 2 | Answer |
-|---|---|---|---|
-| start | 0 | none yet | 0 |
-| 1 | 1 | none (needs -1) | 0 |
-| 1 | 2 | one at 0 | 1 |
-| 0 | 2 | one at 0 | 2 |
-| 1 | 3 | one at 1 | 3 |
+It is correct, because no stretch is skipped. But 30,000 numbers make about 450 million stretches. That is O(n²) time and O(1) space, which is too slow. We need a way to settle many stretches at once.
 
-The answer is 3.
+## Count earlier running totals in a map
+
+Keep one running total from the front of the list. In `[1, 0, 1, 1]` it goes 1, 1, 2, 3.
+
+Look at the stretch `0, 1, 1`. The total at its end is 3. The total just before it was 1. The stretch is what was added in between: 3 − 1 = 2.
+
+So a stretch sums to `goal` exactly when the total before it was the current total minus `goal`. We don't need to add up any stretch. We only ask how many times that earlier total came up.
+
+Keep a table from each running total to the number of times it came up. It starts with total 0 counted once, for stretches that start at the front. For each number:
+
+1. Add it to the running total.
+2. Work out the total needed: the running total minus `goal`.
+3. Add that total's count in the table to the answer.
+4. Count the running total in the table.
+
+The picture below runs this on the same list. Each row of the grid is now labelled with the total before its stretches. Watch the last step: the needed total 1 came up twice, so one look finds two stretches.
+
+<figure data-figure="running-totals"></figure>
+
+A running total like this is called a prefix sum. The table is a hash map.
+
+### Why nothing is missed
+
+Every stretch has one end, and one total just before its start. When we reach that end, the earlier total is already in the table. So each stretch is judged once, at its end, and the table counts every start that works.
+
+The starting entry matters. Without it, `nums = [1]` with `goal = 1` gives 0, because the needed total 0 is not in the table. The answer is 1.
+
+The order matters too: look up first, then count the new total. If `goal` is 0, the needed total is the current one. Counting it first would add an empty stretch.
+
+### Why not one sliding window
+
+A sliding window grows to the right and drops numbers from the left when its sum is too big. It's tempting to count every start inside it. The picture below shows what that counts on our list.
+
+<figure data-figure="at-most"></figure>
+
+It counts the stretches that sum to at most the goal, 9 of them, not the 3 that match. The 6 red ones are those that sum to at most `goal - 1`. So a second window with that lower limit can count them, and we subtract. That is also O(n) time, with O(1) space. It works only because no number is negative.
+
+### Cost
+
+Each number costs one lookup and one update, which take constant time on average. So this is O(n) time. The table can hold up to `n + 1` different totals, so it is O(n) space.
