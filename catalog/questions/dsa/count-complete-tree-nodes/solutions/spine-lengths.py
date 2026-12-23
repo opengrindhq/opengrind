@@ -10,8 +10,13 @@ def count_nodes(root):
     while node is not None:
         right_len += 1
         node = node.right
-    if left_len == right_len:
-        # Every level is full, so the count is 2^height - 1.
-        return (1 << left_len) - 1
-    # One child's subtree is full and returns at once; the other is complete, so recurse into both.
-    return 1 + count_nodes(root.left) + count_nodes(root.right)
+    # What the tree holds if all of its left_len levels are full.
+    if_full = (1 << left_len) - 1
+    full = left_len == right_len
+    if full:
+        return if_full
+    # At least one child's subtree is full and returns at once.
+    left_count = count_nodes(root.left)
+    right_count = count_nodes(root.right)
+    total = 1 + left_count + right_count
+    return total

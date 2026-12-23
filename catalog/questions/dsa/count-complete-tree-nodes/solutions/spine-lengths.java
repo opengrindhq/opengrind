@@ -4,8 +4,14 @@ class Solution {
         int leftLen = 0, rightLen = 0;
         for (TreeNode node = root; node != null; node = node.left) leftLen++;
         for (TreeNode node = root; node != null; node = node.right) rightLen++;
-        // Every level is full, so the count is 2^height - 1.
-        if (leftLen == rightLen) return (1 << leftLen) - 1;
-        return 1 + countNodes(root.left) + countNodes(root.right);
+        // What the tree holds if all of its leftLen levels are full.
+        int ifFull = (1 << leftLen) - 1;
+        boolean full = leftLen == rightLen;
+        if (full) return ifFull;
+        // At least one child's subtree is full and returns at once.
+        int leftCount = countNodes(root.left);
+        int rightCount = countNodes(root.right);
+        int total = 1 + leftCount + rightCount;
+        return total;
     }
 }

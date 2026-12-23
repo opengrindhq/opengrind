@@ -6,4 +6,5 @@ def count_nodes(root):
     while node is not None:
         height += 1
         node = node.left
-    return (1 << height) - 1
+    if_full = (1 << height) - 1
+    return if_full
