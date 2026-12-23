@@ -22,7 +22,7 @@ Two rectangles are apart only when one lies wholly left, right, below or above t
 - **Counting a shared edge as overlap.** Ask: "How much area does a line have?" Let them run `edge-touch`.
 - **Looking only for corners.** Ask: "Can two rectangles overlap with no corner of either inside the other?" Let them run `cross-shape`.
 - **Checking one direction only.** Ask: "Two boxes are stacked with a gap between them. What does your check say?" Let them run `stacked-gap`.
-- **Comparing left with left.** Ask which edge of the other rectangle orange has to stay clear of. Let them run `offset-overlap`.
+- **Comparing left with left.** Ask which edge of the other rectangle orange has to stay clear of. Let them run `identical-boxes`, where the left edges are equal.
 
 ## Prerequisites
 

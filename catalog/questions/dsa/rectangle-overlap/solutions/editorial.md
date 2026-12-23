@@ -12,7 +12,7 @@ So turn the question round. There are many ways to overlap, but only four ways t
 
 Each way takes one comparison. The second rectangle is wholly to the right only if it starts at or after the point where the first one ends. So `left2 < right1` rules that side out. The other three sides work the same way, and the helper `share_stretch` makes two of the checks for each direction.
 
-The picture below runs the four checks on the fourth example. The first rectangle is blue and the second is orange. The grey strip is the side being checked. Watch orange stick out of it each time.
+The picture below runs the four checks on the fourth example. The first rectangle is blue and the second is orange. The grey strip is the side being checked. Watch that orange never fits inside it.
 
 <figure data-figure="rule-out"></figure>
 
