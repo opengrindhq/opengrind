@@ -1,31 +1,31 @@
 ## Pattern
 
-Adding up units for each product within a date window, then keeping the products whose total passes a limit.
+Keep the rows of one period, add them up for each product, then keep the products whose total reaches a limit.
 
 ## Key insight
 
-The limit applies to each product's total for February, not to single sales. February runs through the whole of 29 February, including any time of day. Add up first, then test the total.
+The two tests are about different things. The date is about one sale, so it is tested before anything is added. The limit is about a product's total, so it is tested after. The period ends just before the next month starts, which takes in every time of day on the last day.
 
 ## Questions that lead there
 
-1. In the example, which products should come back? Pick one and say which sales make up its total.
-2. Thyme Pot has three sales of 30 in February. Does any single sale reach the limit? What is its total, and how does that compare with the limit?
-3. Fern Hanging has sales in January, February and March. Which of those sales count, and how can the date tell you?
-4. A sale is at 15:00 on 29 February. Is it still in February? How does its date text compare with the text 2020-02-29 on its own?
-5. What is the first moment that is no longer in February, and how could a test use it?
-6. Once each product has its February total, which test checks the limit, and what does that test compare?
-7. Rose Bush sells exactly the limit in February. Which comparison keeps it, and which one drops it?
+1. Pick one product. Which of its sales are in February, and what do they add up to? (picture: shop)
+2. After the join, why does Dill Tray have no row, and does that matter here? Which rows must go before we add anything? (picture: month)
+3. Put these in text order: 2020-02-29, 2020-02-29 15:00:00, 2020-03-01. Where can the month end so that the sale at 15:00 is kept? (picture: last-day)
+4. How do we get one total for each product? What would Beech Tub's total be if every month were still there? (picture: totals)
+5. Suppose we ask each single sale to reach the limit. What happens to Aster Pot, and to Cedar Box's total? (picture: limit-on-sales)
+6. When can a total be tested, and why not earlier? Aster Pot has exactly the limit: which comparison keeps it? (picture: test-total)
+7. Suppose the totals were already in a table of their own. How would you test the limit then? (picture: named-totals)
 
 ## Traps
 
-- **Limit on single sales.** They keep only sales of at least the limit before adding up. Ask: "Clover Pot sold 40, 40 and 30 in February. Does any one sale reach the limit, and is Clover Pot still returned?" Run `combined-small-orders`.
-- **Last day cut short.** They end February at a date equal to 29 February. Ask: "A sale is at 15:00 on the last day of February. Does that sale's text come before or after the text 2020-02-29?" Run `boundary-day`.
-- **Other months counted.** They total each product over all dates. Ask: "Ash Tray sold 150 in January. Should January be in the February total?" Run `other-months-excluded`.
-- **Strict limit.** They use greater-than where the rule needs at-least. Ask: "Hops Bine reaches exactly the limit in February. Should it be listed?" Run `mixed-february`.
+- **Limit on single sales.** They keep only sales that reach the limit, then add. Ask: "Clover Pot has three February sales, each under the limit. What do they add up to?" Run `combined-small-orders`.
+- **Last day cut short.** They end the month at the text 2020-02-29. Ask: "A sale is at 15:00 on the last day. Does its text come before or after 2020-02-29?" Run `boundary-day`.
+- **Other months counted.** They add up every sale of a product. Ask: "Ash Tray sold most of its units in January. Should they be in the February total?" Run `other-months-excluded`.
+- **Strict limit.** They ask for more than the limit. Ask: "Sorrel Bed reaches exactly the limit. Should it be listed?" Run `combined-small-orders`.
 
 ## Prerequisites
 
 - Joining two tables on a shared id.
-- Adding up a column for each product.
-- Filtering rows with a date range on text values.
-- Testing a total after it has been added up.
+- Keeping rows with a test on a column.
+- Grouping rows, and adding up a column in each group.
+- Comparing two pieces of text by their order.
