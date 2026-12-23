@@ -1,31 +1,35 @@
 ## Pattern
 
-Matching whole words in free text against a list of keywords, then gathering the matched ids for each row.
+Finding whole words from a keyword table in free text, then gathering the matched ids into one list for each row.
 
 ## Key insight
 
-A keyword counts only when it stands alone, with a boundary on each side. Put a space at each end of the text and turn every separator into a space. Then a keyword is a whole word exactly when it sits between two spaces. Compare both sides in one letter case.
+A word can end at a space, at a separator, or at the edge of the text. Turn every separator into a space and add a space at each end, and all of these look the same. Then one search, for a space, the keyword and a space, finds whole words only. Compare both sides in small letters.
 
 ## Questions that lead there
 
-1. Look at post 4 in the example. Does any of its words match a keyword? How do you know?
-2. Post 1 says 'we pitched the tent near the lake'. If it said tenting instead, would the keyword tent count? What separates tenting from tent?
-3. Post 3 has the keyword tent. If it were written 'tent.' or 'tent,' would that punctuation stop the keyword from matching?
-4. The keyword hike is stored in lower case, but a post might write HIKE. What should you do to both sides before comparing?
-5. If a keyword is the very first word of a text, what stands on its left? How could the search still see a boundary there?
-6. Suppose every separator became a space and each text got a space at each end. What would a whole word look like in that text, and how could one search test for it?
-7. Once you know which keywords hit each post, how do you list each topic once, and in what order should the ids come?
+1. Work out the list for each of these four posts by hand. Which keywords does each one hold? Why does bullet list get no topic? (picture: wanted)
+2. Suppose we search for the keyword's letters anywhere in the post. Which keyword is missed because of a capital, and what should we do to both sides? (picture: anywhere)
+3. Which keyword is still found by mistake? What does this search not check? (picture: anywhere)
+4. What stands on each side of a word in the middle of a sentence? If we ask for that on both sides, what happens to bullet, and what happens to the real keywords? (picture: spaces)
+5. A small camp ends with a keyword. What could we add to the text so that its last word looks like a word in the middle? (picture: spaces)
+6. Tent has a comma after it, and bull has an apostrophe. How could you change the text so that the same search finds them too? (picture: cleaned)
+7. The first post has two keywords of topic 2. How many rows does the join give for that topic, and how many should be left? (picture: topics)
+8. The first post has topics 2 and 10. What order do they get when they are sorted as text, and what order do we want? (picture: topics)
+9. If the lists are made from the matches alone, which post has no row? Which table should decide the rows? (picture: every-post)
 
 ## Traps
 
-- **Matching inside longer words.** They search for the keyword anywhere in the text. Ask: does bull sit as a word of its own inside bullet points? Run `substring-lookalike`.
-- **Matching only exact case.** They miss HIKE when the keyword is hike. Ask: what should HIKE become before the comparison? Run `case-difference`.
-- **Counting a topic per keyword.** They list topic 2 once for each matching keyword. Ask: post 1 holds two keywords of topic 2, so how many times should 2 appear? Run `repeated-topic`.
-- **Dropping posts with no match.** An inner join removes them. Ask: what should a post with no keyword still show? Run `no-match`.
+- **Searching for the letters anywhere.** A keyword inside a longer word counts by mistake. Ask: "Is bull a word of its own in bullet points?" Let them run `substring-lookalike`.
+- **Comparing the text as stored.** A keyword in capitals is missed. Ask: "Is HIKE the same word as hike here?" Let them run `case-difference`.
+- **Forgetting the separators.** A keyword with a full stop or a bracket next to it is missed. Ask: "What stands on each side of sail in (sail)?" Let them run `punctuation-edge`.
+- **Listing a topic once for each keyword.** Two keywords of one topic list it twice. Ask: "Tent and camp are both under topic 2. How many times should 2 appear?" Let them run `repeated-topic`.
+- **Sorting the ids as text.** Topic 10 comes before topic 2. Ask: "Which is smaller, 2 or 10, and which comes first as text?" Let them run `numeric-order`.
+- **Dropping posts with no match.** The join has no row for them. Ask: "What should a post with no keyword show?" Let them run `no-match`.
 
 ## Prerequisites
 
-- Text functions for changing letter case and swapping characters.
-- Joining two tables and grouping rows.
-- Removing duplicate rows from a result.
-- Sorting numbers as numbers, not as text.
+- Joining two tables on a condition that isn't equality.
+- Functions that change a text: small letters, swapping one character for another, joining two texts.
+- Removing repeated rows, and gathering many rows into one.
+- NULL: what a subquery gives when it finds no row, and how to put another value in its place.
