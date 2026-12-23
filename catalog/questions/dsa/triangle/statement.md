@@ -1,8 +1,10 @@
-Numbers are laid out in a triangle. The top row holds one number, and each row below it holds one more number than the row above.
+You are given a triangle of integers. The top row holds one number, and each row below holds one more than the row above. The integers can be negative.
 
-Start at the top and walk down to the bottom row, taking exactly one number from each row. From a number, the next step goes to one of the two numbers that touch it in the row below: the one straight below it, or the one below and to its right.
+Walk from the top row to the bottom row, taking one number from each row. From a number, the next step goes to one of two numbers in the row below: the one straight below, or the one below and to its right. In other words, from position `j` you step to position `j` or `j + 1`.
 
-Return the smallest total of the numbers you can collect on such a walk.
+Return the smallest total a walk can collect. A triangle with one row has one walk, so the answer is its only number.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
