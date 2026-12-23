@@ -1,31 +1,35 @@
 ## Pattern
 
-Choosing one row per group when a flag decides which row wins, with a special case for groups that have only one row.
+One row for each group, where a flag decides which row it is, except in a group with only one row.
 
 ## Key insight
 
-A crew member with one posting always uses that unit, whatever the flag says. A member with several postings uses the one flagged 'Y'. So the rule depends on how many postings a member has as well as on the flag.
+The flag alone is not enough. A member with several postings uses the one flagged 'Y', but a member with one posting uses it whatever the flag says. So a posting stays when it is flagged, or when its member has no other posting. Finding those members takes a count for each member.
 
 ## Questions that lead there
 
-1. In the example, which postings does member 4 have, and which unit is their home?
-2. Member 2 has one posting, flagged 'N'. Should that posting appear in the answer? Why?
-3. Member 1 has two postings. What tells you which one is the home unit?
-4. If you keep only the rows flagged 'Y', which members disappear from the result?
-5. How could you find, for each member, how many postings they have?
-6. Once you know which members have exactly one posting, how would you keep their rows alongside the flagged rows?
-7. Could a single filter express both rules, the flag for members with several postings and the single posting for the rest?
+1. Look at members 15 and 16. Which unit is home for each, and what decided it? (picture: meet)
+2. If you keep only the rows flagged 'Y', how many rows come back, and who is missing? (picture: flag-test)
+3. Member 15's row is flagged 'N', and so is one of member 13's. Why should one stay and the other go? (picture: flag-test)
+4. Can you tell from one row alone that it is a member's only posting? What would you have to count? (picture: only-posting)
+5. Once each member has a count, how do you keep just the members with one posting? (picture: only-posting)
+6. You now have two tests for each posting. Must a row pass both, or is one enough? (picture: either-test)
+7. Member 14 passes both tests. How many rows does member 14 get, and why? (picture: either-test)
+8. What if you wrote one query for each rule and put the results together? (picture: glued)
+9. Suppose you make one group for each member first. What goes wrong if you take the largest unit name? (picture: last-name)
+10. How could the flag decide which unit the group returns? (picture: one-group)
 
 ## Traps
 
-- **Dropping single unflagged postings.** They filter on the flag alone and lose members whose only posting is marked N. Ask: 'What happens to member 7 if the only rows you keep are flagged Y?' Run `single-unit-unflagged`.
-- **Picking the unit by name.** They group by member and take the largest unit name, ignoring the flag. Ask: 'Does the unit name decide which unit is home, or does the flag?' Run `flag-not-last-name`.
-- **Returning every posting.** They do not collapse members with several postings into one row. Ask: 'How many rows should a member with four postings give?' Run `many-postings`.
-- **Using one rule for everyone.** They apply the flag rule or the single-posting rule to all members. Ask: 'In a set with both kinds of member, which rule fits member 15 and which fits member 16?' Run `mixed-flags`.
+- **Filtering on the flag alone.** A member whose only posting is flagged 'N' is lost. Ask: "What does your filter do with member 7, who has one posting?" Let them run `single-unit-unflagged`.
+- **Adding two lists together.** Flagged rows and only postings are joined with `UNION ALL`, so a member who fits both rules comes back twice. Ask: "Which list is member 14 in?" Let them run `mixed-flags`.
+- **Choosing the unit by name.** The query groups by member and takes the largest unit name, so the flag is never read. Ask: "What decides which unit comes back?" Let them run `flag-not-last-name`.
+- **Returning every posting.** A member with several postings gets several rows. Ask: "How many rows should a member with four postings get?" Let them run `many-postings`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and combining conditions with OR.
-- Grouping rows with GROUP BY and counting them with COUNT.
-- Using a subquery that returns a list of member ids.
-- Choosing a value with a CASE expression.
+- Filtering rows with `WHERE`, and what `OR` keeps.
+- Grouping rows with `GROUP BY` and counting each group.
+- Filtering groups with `HAVING`.
+- Using the result of one query as a list inside another.
+- For the second approach: `CASE`, and that `MAX` skips NULL.
