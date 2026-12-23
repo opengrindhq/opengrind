@@ -1,11 +1,11 @@
-A print shop keeps one row for each line of each print job in `print_lines`. `job_id` names the job, `line_no` numbers the lines of that job, and `copies` is how many copies that line asked for. None of the three columns is ever NULL, and the pair (`job_id`, `line_no`) is unique. A job with one line counts like any other job. A job with no lines has no rows, so it is not considered.
+A print shop keeps one row in `print_lines` for each line of each print job. `job_id` is the job, `line_no` numbers the lines of that job, and `copies` is how many copies that line asked for. No column is ever NULL, and each pair of `job_id` and `line_no` is unique.
 
-For each job, its largest line is the highest `copies` among its lines. Its average is the mean of `copies` over its lines. The best average is the highest of these averages over all jobs in the table. It is one number for the whole table.
+- A job's largest line is the highest `copies` among its lines.
+- A job's average is the mean of `copies` over its lines. A job with one line has an average too.
+- The best average is the highest of these averages over all jobs. It is one number for the whole table, and it is not rounded.
 
-Return every job whose largest line is strictly greater than the best average. A job whose largest line equals the best average is not returned. If no job qualifies, or the table is empty, nothing is returned.
-
-For each returned job, give its `job_id` and its largest `copies`. Averages are compared as they are, with no rounding.
+Return every job whose largest line is strictly greater than the best average. If no job qualifies, return no rows.
 
 ## Output
 
-Two columns, `job_id` and `largest_copies`, with one row for each returned job, in ascending order of `job_id`. Each job appears once.
+Two columns, in this order: `job_id` and `largest_copies`, the job's largest line. One row for each returned job, ordered by `job_id` ascending.
