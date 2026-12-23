@@ -8,33 +8,35 @@ public:
     int numEnclaves(vector<vector<int>>& grid) {
         int m = grid.size(), n = grid[0].size();
         vector<vector<bool>> reached(m, vector<bool>(n, false));
-        queue<pair<int, int>> q;
-        for (int i = 0; i < m; i++) {
-            for (int j = 0; j < n; j++) {
-                bool onEdge = i == 0 || i == m - 1 || j == 0 || j == n - 1;
-                if (onEdge && grid[i][j] == 1) {
-                    reached[i][j] = true;
-                    q.push({i, j});
+        std::queue<pair<int, int>> queue;
+        // Land on the edge can walk off in one step, so all of it is reached at the start.
+        for (int r = 0; r < m; r++) {
+            for (int c = 0; c < n; c++) {
+                bool onEdge = r == 0 || r == m - 1 || c == 0 || c == n - 1;
+                if (onEdge && grid[r][c] == 1) {
+                    reached[r][c] = true;
+                    queue.push({r, c});
                 }
             }
         }
-        int di[4] = {1, -1, 0, 0};
-        int dj[4] = {0, 0, 1, -1};
-        while (!q.empty()) {
-            pair<int, int> cell = q.front();
-            q.pop();
-            for (int d = 0; d < 4; d++) {
-                int a = cell.first + di[d], b = cell.second + dj[d];
-                if (a >= 0 && a < m && b >= 0 && b < n && grid[a][b] == 1 && !reached[a][b]) {
-                    reached[a][b] = true;
-                    q.push({a, b});
+        int dy[4] = {1, -1, 0, 0};
+        int dx[4] = {0, 0, 1, -1};
+        while (!queue.empty()) {
+            auto [y, x] = queue.front();
+            queue.pop();
+            // Land on one of its four sides, not reached yet, can walk off through this cell.
+            for (int k = 0; k < 4; k++) {
+                int ny = y + dy[k], nx = x + dx[k];
+                if (ny >= 0 && ny < m && nx >= 0 && nx < n && grid[ny][nx] == 1 && !reached[ny][nx]) {
+                    reached[ny][nx] = true;
+                    queue.push({ny, nx});
                 }
             }
         }
         int count = 0;
-        for (int i = 0; i < m; i++) {
-            for (int j = 0; j < n; j++) {
-                if (grid[i][j] == 1 && !reached[i][j]) count++;
+        for (int r = 0; r < m; r++) {
+            for (int c = 0; c < n; c++) {
+                if (grid[r][c] == 1 && !reached[r][c]) count++;
             }
         }
         return count;
