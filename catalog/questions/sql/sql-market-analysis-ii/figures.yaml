@@ -1,0 +1,427 @@
+format: 1
+tables:
+  dataset: five-sellers
+  queries:
+    sellers: |
+      SELECT seller_id, handle, favorite_brand FROM sellers ORDER BY seller_id
+    sales: |
+      SELECT sale_id, seller_id, item_id, sold_on FROM sales ORDER BY sale_id
+    by_item: SELECT sale_id, seller_id, item_id FROM sales ORDER BY item_id, sale_id
+    items: SELECT item_id, brand FROM items ORDER BY item_id
+    listed: |
+      SELECT s.seller_id, s.sale_id, s.sold_on, i.brand,
+             ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id),
+             CASE WHEN COUNT(*) OVER (PARTITION BY s.seller_id, s.sold_on) > 1 THEN '?'
+                  ELSE ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on) END
+      FROM sales s JOIN items i ON i.item_id = s.item_id
+      ORDER BY s.seller_id, s.sold_on, s.sale_id
+    one_list: |
+      SELECT s.sale_id, s.sold_on, i.brand,
+             (SELECT d.rn FROM (SELECT sale_id, ROW_NUMBER() OVER (PARTITION BY seller_id ORDER BY sold_on) AS rn FROM sales) d
+              WHERE d.sale_id = s.sale_id),
+             (SELECT d.rn FROM (SELECT sale_id, ROW_NUMBER() OVER (PARTITION BY seller_id ORDER BY sale_id) AS rn FROM sales) d
+              WHERE d.sale_id = s.sale_id),
+             ROW_NUMBER() OVER (ORDER BY s.sold_on, s.sale_id),
+             CASE WHEN COUNT(*) OVER (PARTITION BY s.sold_on) > 1 THEN 'pair' ELSE 'single' END
+      FROM sales s JOIN items i ON i.item_id = s.item_id
+      WHERE s.seller_id = 1
+      ORDER BY s.sold_on, s.sale_id
+    second_sale: |
+      WITH ranked AS (
+        SELECT s.seller_id, i.brand,
+               ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id) AS rn
+        FROM sales s JOIN items i ON i.item_id = s.item_id
+      )
+      SELECT seller_id, brand FROM ranked WHERE rn = 2 ORDER BY seller_id
+    joined: |
+      WITH ranked AS (
+        SELECT s.seller_id, i.brand,
+               ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id) AS rn
+        FROM sales s JOIN items i ON i.item_id = s.item_id
+      )
+      SELECT v.handle, r.brand, v.favorite_brand,
+             CASE WHEN r.brand IS NULL THEN 'lost' ELSE 'kept' END,
+             CASE WHEN r.brand = v.favorite_brand THEN 'true'
+                  WHEN r.brand <> v.favorite_brand THEN 'false' ELSE 'NULL' END,
+             CASE WHEN r.brand <> v.favorite_brand THEN 'no' ELSE 'yes' END,
+             CASE WHEN r.brand IS v.favorite_brand THEN 'yes' ELSE 'no' END,
+             CASE WHEN r.brand = v.favorite_brand THEN 'yes' ELSE 'no' END
+      FROM sellers v LEFT JOIN ranked r ON r.seller_id = v.seller_id AND r.rn = 2
+      ORDER BY v.seller_id
+    kept: |
+      WITH ranked AS (
+        SELECT s.seller_id, i.brand,
+               ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id) AS rn
+        FROM sales s JOIN items i ON i.item_id = s.item_id
+      ),
+      second_sale AS (SELECT seller_id, brand FROM ranked WHERE rn = 2)
+      SELECT v.seller_id,
+             CASE WHEN sc.brand IS NOT NULL AND sc.brand = v.favorite_brand THEN 'yes' ELSE 'no' END AS answer
+      FROM sellers v LEFT JOIN second_sale sc ON sc.seller_id = v.seller_id
+      ORDER BY v.seller_id
+    walk: |
+      WITH ranked AS (
+        SELECT s.seller_id, s.sale_id, i.brand,
+               ROW_NUMBER() OVER (PARTITION BY s.seller_id ORDER BY s.sold_on, s.sale_id) AS rn
+        FROM sales s JOIN items i ON i.item_id = s.item_id
+      )
+      SELECT v.handle, r.sale_id, r.brand,
+             CASE WHEN r.rn IS NULL THEN 'none' WHEN r.rn = 1 THEN 'skipped' WHEN r.rn = 2 THEN 'taken' ELSE 'not needed' END
+      FROM sellers v LEFT JOIN ranked r ON r.seller_id = v.seller_id
+      ORDER BY v.seller_id, r.rn
+    looked_up: |
+      SELECT v.handle,
+             (SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id
+              WHERE s.seller_id = v.seller_id ORDER BY s.sold_on, s.sale_id LIMIT 1 OFFSET 1),
+             v.favorite_brand,
+             CASE WHEN (SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id
+                        WHERE s.seller_id = v.seller_id ORDER BY s.sold_on, s.sale_id LIMIT 1 OFFSET 1)
+                       = v.favorite_brand THEN 'yes' ELSE 'no' END
+      FROM sellers v ORDER BY v.seller_id
+    two: {value: true, sql: "SELECT 2"}
+    one: {value: true, sql: "SELECT 1"}
+    tied: {value: true, sql: "SELECT v.handle FROM sellers v JOIN sales s ON s.seller_id = v.seller_id GROUP BY v.seller_id, s.sold_on HAVING COUNT(*) > 1"}
+    early: {value: true, sql: "SELECT handle FROM sellers WHERE seller_id = 2"}
+    single: {value: true, sql: "SELECT v.handle FROM sellers v JOIN sales s ON s.seller_id = v.seller_id GROUP BY v.seller_id HAVING COUNT(*) = 1"}
+    nofav: {value: true, sql: "SELECT DISTINCT v.handle FROM sellers v JOIN sales s ON s.seller_id = v.seller_id WHERE v.favorite_brand IS NULL"}
+    empty: {value: true, sql: "SELECT handle FROM sellers WHERE seller_id NOT IN (SELECT seller_id FROM sales)"}
+    early_fav: {value: true, sql: "SELECT favorite_brand FROM sellers WHERE seller_id = 2"}
+    first_id: {value: true, sql: "SELECT sale_id FROM sales WHERE seller_id = 1 ORDER BY sold_on LIMIT 1"}
+    low_id: {value: true, sql: "SELECT MIN(sale_id) FROM sales GROUP BY seller_id, sold_on HAVING COUNT(*) > 1"}
+    high_id: {value: true, sql: "SELECT MAX(sale_id) FROM sales GROUP BY seller_id, sold_on HAVING COUNT(*) > 1"}
+    low_brand: {value: true, sql: "SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id WHERE s.sale_id = 13"}
+    high_brand: {value: true, sql: "SELECT i.brand FROM sales s JOIN items i ON i.item_id = s.item_id WHERE s.sale_id = 14"}
+    day_second: {value: true, sql: "SELECT sale_id FROM (SELECT sale_id, seller_id, ROW_NUMBER() OVER (PARTITION BY seller_id ORDER BY sold_on) AS rn FROM sales) WHERE seller_id = 1 AND rn = 2"}
+    n_sellers: {value: true, sql: "SELECT COUNT(*) FROM sellers"}
+    n_second: {value: true, sql: "SELECT COUNT(*) FROM (SELECT seller_id FROM sales GROUP BY seller_id HAVING COUNT(*) >= 2)"}
+    n_wrong: {value: true, sql: "SELECT COUNT(*) FROM sellers v WHERE v.favorite_brand IS NULL OR v.seller_id IN (SELECT seller_id FROM sales GROUP BY seller_id HAVING COUNT(*) = 1)"}
+  answer: kept
+figures:
+  - id: tables
+    title: Sellers, their sales and the items sold
+    look: sketch
+    say:
+      stages:
+        seller-rows: "For each seller we ask: is the brand of their second sale their favorite brand? {{given.nofav}} and {{given.empty}} named no favorite, so theirs is NULL."
+        sale-rows: "Each sale has the colour of its seller. {{given.single}} made only one sale, and {{given.empty}} made none."
+        item-rows: "A sale holds an item_id, not a brand. The brand of each item is here, in items."
+    figures:
+      - id: sellers
+        form: grid
+        title: sellers
+        reveal: [{id: seller-rows, role: setup, label: the sellers and their favorites}]
+        grid:
+          style: table
+          columns: [seller_id, handle, favorite_brand]
+          from: {each: "{{given.sellers}}", pick: ["[0]", "[1]", "[2]"], tones: &who [{is: '1', tone: c1}, {is: '2', tone: c2}, {is: '3', tone: c3}, {is: '4', tone: c4}, {is: '5', tone: c5}, {is: Nora, tone: c1}, {is: Omar, tone: c2}, {is: Pia, tone: c3}, {is: Raj, tone: c4}, {is: Sam, tone: c5}, {is: 'NULL', tone: muted}]}
+      - id: sales
+        form: grid
+        title: sales
+        reveal: [{id: sale-rows, role: setup, label: the sales}]
+        grid:
+          style: table
+          columns: [sale_id, seller_id, sold_on, item_id]
+          from: {each: "{{given.sales}}", pick: ["[0]", "[1]", "[3]", "[2]"], tones: *who}
+      - id: items
+        form: grid
+        title: items
+        reveal: [{id: item-rows, role: setup, label: the items and their brands}]
+        grid:
+          style: table
+          columns: [item_id, brand]
+          from: {each: "{{given.items}}", pick: ["[0]", "[1]"]}
+    rows: [[sellers, items], [sales]]
+
+  - id: find-brand
+    title: From a sale to its brand
+    look: sketch
+    say:
+      stages:
+        item-of-sale: "The same sales, sorted here by the item each one sold. The question is about brands, and sales has no brand column."
+        brand-rows: "JOIN items ON item_id: each arrow goes from a sale to its item. Every sale finds exactly one brand; sale {{given.low_id}} sold an {{given.low_brand}}."
+    figures:
+      - id: sales
+        form: grid
+        title: sales
+        reveal: [{id: item-of-sale, role: setup, label: the item in each sale}]
+        grid:
+          style: table
+          columns: [sale_id, seller_id, item_id]
+          from: {each: "{{given.by_item}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+      - id: items
+        form: grid
+        title: items
+        reveal: [{id: brand-rows, role: answer, label: the brand each sale finds}]
+        grid:
+          style: table
+          columns: [item_id, brand]
+          from: {each: "{{given.items}}", pick: ["[0]", "[1]"]}
+    joins: [{from: sales, to: items, "on": {from: item_id, to: item_id}}]
+    rows: [[sales, items]]
+
+  - id: lists
+    title: One list for each seller
+    look: sketch
+    say:
+      stages:
+        own-lists: "The join gave each sale its brand. PARTITION BY seller_id gives each seller a list, and ORDER BY sold_on puts the earliest sale first."
+        tied-day: "Counting down, each list starts again at {{given.one}}. But {{given.tied}}'s sales {{given.low_id}} and {{given.high_id}} share a day, so the day alone can't say which is second."
+    figures:
+      - id: split
+        form: grid
+        title: "the sales, with brand"
+        reveal: [{id: own-lists, role: setup, label: "each seller's list, earliest day first"}]
+        grid:
+          style: table
+          columns: [seller_id, sale_id, sold_on, brand]
+          from: {each: "{{given.listed}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
+      - id: counted
+        form: grid
+        title: by day only
+        reveal: [{id: tied-day, role: answer, label: the count by day in each list}]
+        grid:
+          style: table
+          columns: [number]
+          from: {each: "{{given.listed}}", pick: ["[5]"], tones: [{is: '?', tone: bad}]}
+    rows: [[split, counted]]
+
+  - id: same-day
+    title: One seller's sales, counted three ways
+    look: sketch
+    say:
+      stages:
+        one-seller: "{{given.tied}}'s list. The coloured two share a day, so the sale with the smaller id, {{given.low_id}}, must be second. It is an {{given.low_brand}}, {{given.tied}}'s favorite."
+        day-only: "ROW_NUMBER, named rn here, counts by sold_on alone. Either of the two may get {{given.two}}; in this run it is sale {{given.day_second}}, a {{given.high_brand}}: wrong."
+        id-only: "Counted by sale_id alone, sale {{given.first_id}} comes last, though it was sold first. So sale {{given.high_id}} is wrongly second again."
+        day-then-id: "Counted by sold_on, then sale_id: the day decides, and the id settles only a shared day. Sale {{given.low_id}} is second, every time."
+    figures:
+      - id: single
+        form: grid
+        title: one seller
+        reveal: [{id: one-seller, role: setup, label: "one seller's sales, in the right order"}]
+        grid:
+          style: table
+          columns: [sale_id, sold_on]
+          from: {each: "{{given.one_list}}", pick: ["[0]", "[1]"], tone: "{{.[6]}}", tones: [{is: pair, tone: c6}]}
+      - id: by-day
+        form: grid
+        title: day
+        reveal: [{id: day-only, role: answer, label: the count by day alone}]
+        grid:
+          style: table
+          columns: [rn]
+          from: {each: "{{given.one_list}}", pick: ["[3]"], tones: [{is: "{{given.two}}", tone: bad}]}
+      - id: by-id
+        form: grid
+        title: id
+        reveal: [{id: id-only, role: answer, label: the count by id alone}]
+        grid:
+          style: table
+          columns: [rn]
+          from: {each: "{{given.one_list}}", pick: ["[4]"], tones: [{is: "{{given.two}}", tone: bad}]}
+      - id: by-both
+        form: grid
+        title: day, id
+        reveal: [{id: day-then-id, role: answer, label: the count by day and then id}]
+        grid:
+          style: table
+          columns: [rn]
+          from: {each: "{{given.one_list}}", pick: ["[5]"], tones: [{is: "{{given.two}}", tone: good}]}
+    rows: [[single, by-day, by-id, by-both]]
+
+  - id: second
+    title: The sale numbered two in each list
+    look: sketch
+    say:
+      stages:
+        numbered: "ROW_NUMBER counts down each list by day, then id, and starts again at {{given.one}} for each seller. These rows are named ranked."
+        only-two: "WHERE rn = {{given.two}} keeps one sale from each list that has a second. {{given.single}}'s list stops at {{given.one}}, so nothing of it is kept."
+        second-rows: "The kept rows, named second_sale. Only {{given.n_second}} of the {{given.n_sellers}} sellers are here: {{given.single}} and {{given.empty}} have no second sale."
+    figures:
+      - id: before
+        form: grid
+        title: ranked
+        reveal: [{id: numbered, role: setup, label: the numbered sales}]
+        grid:
+          style: table
+          columns: [seller_id, sale_id, sold_on, brand]
+          from: {each: "{{given.listed}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
+      - id: before-number
+        form: grid
+        title: number
+        reveal: [{id: numbered, role: setup, label: the numbered sales}]
+        grid:
+          style: table
+          columns: [rn]
+          from: {each: "{{given.listed}}", pick: ["[4]"]}
+      - id: rule
+        form: card
+        title: the filter
+        reveal: [{id: only-two, role: answer, label: the sales the filter keeps}]
+        card:
+          lines:
+            - {text: "FROM ranked"}
+            - {text: "WHERE rn = {{given.two}}"}
+      - id: after
+        form: grid
+        title: second_sale
+        reveal: [{id: second-rows, role: answer, label: the second sale of each seller}]
+        grid:
+          style: table
+          columns: [seller_id, brand]
+          from: {each: "{{given.second_sale}}", pick: ["[0]", "[1]"], tones: *who}
+    rows: [[before, before-number], [rule, after]]
+    marks:
+      - {id: stays, kind: highlight, at: ["before:1/*", "before-number:1/*", "before:4/*", "before-number:4/*", "before:7/*", "before-number:7/*"], tone: good, reveal: only-two}
+
+  - id: keep
+    title: Joining the second sales back to the sellers
+    look: sketch
+    say:
+      stages:
+        both-sides: "Each second sale finds its seller by seller_id. No arrow reaches {{given.single}} or {{given.empty}}."
+        plain-join: "A plain JOIN keeps only matched rows. {{given.single}} and {{given.empty}} would vanish, but every seller needs an answer."
+        left-join: "LEFT JOIN from sellers keeps all {{given.n_sellers}}. Where there is no second sale, brand is NULL."
+    figures:
+      - id: sellers
+        form: grid
+        title: sellers
+        reveal: [{id: both-sides, role: setup, label: the sellers and the second sales}]
+        grid:
+          style: table
+          columns: [handle, seller_id]
+          from: {each: "{{given.sellers}}", pick: ["[1]", "[0]"], tones: *who}
+      - id: seconds
+        form: grid
+        title: second_sale
+        reveal: [{id: both-sides, role: setup, label: the sellers and the second sales}]
+        grid:
+          style: table
+          columns: [seller_id, brand]
+          from: {each: "{{given.second_sale}}", pick: ["[0]", "[1]"], tones: *who}
+      - id: plain
+        form: grid
+        title: plain JOIN
+        reveal: [{id: plain-join, role: answer, label: what a plain join keeps and loses}]
+        grid:
+          style: table
+          columns: [handle, result]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[3]"], tones: [{is: kept, tone: good}, {is: lost, tone: bad}, {is: Nora, tone: c1}, {is: Omar, tone: c2}, {is: Pia, tone: c3}, {is: Raj, tone: c4}, {is: Sam, tone: c5}]}
+      - id: left
+        form: grid
+        title: LEFT JOIN
+        reveal: [{id: left-join, role: answer, label: every seller kept}]
+        grid:
+          style: table
+          columns: [handle, brand]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]"], tones: *who}
+    joins: [{from: sellers, to: seconds, "on": {from: seller_id, to: seller_id}}]
+    rows: [[sellers, seconds], [plain, left]]
+
+  - id: compare
+    title: The second brand against the favorite
+    look: sketch
+    say:
+      stages:
+        both-brands: "Each row now holds brand, from the second sale, and the favorite. {{given.early}} did sell a {{given.early_fav}}, but first, not second."
+        equal-test: "Equal text gives true, different text gives false. When either side is NULL, the result is NULL: unknown, not true."
+        result-rows: "CASE says yes only for true, and ELSE turns false and NULL into no. ORDER BY seller_id sorts the result."
+    figures:
+      - id: brands
+        form: grid
+        title: after the LEFT JOIN
+        reveal: [{id: both-brands, role: setup, label: the two brands side by side}]
+        grid:
+          style: table
+          columns: [handle, brand, favorite_brand]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+      - id: equal
+        form: grid
+        title: "brand = favorite"
+        reveal: [{id: equal-test, role: answer, label: what the comparison gives}]
+        grid:
+          style: table
+          columns: [equal]
+          from: {each: "{{given.joined}}", pick: ["[4]"], tones: [{is: 'true', tone: good}, {is: 'NULL', tone: muted}]}
+      - id: result
+        form: grid
+        title: the result
+        reveal: [{id: result-rows, role: answer, label: the answer for each seller}]
+        grid:
+          style: table
+          columns: [seller_id, answer]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"], tones: [{is: 'yes', tone: good}, {is: '1', tone: c1}, {is: '2', tone: c2}, {is: '3', tone: c3}, {is: '4', tone: c4}, {is: '5', tone: c5}]}
+    rows: [[brands, equal], [result]]
+
+  - id: other-tests
+    title: Two tests that go wrong on NULL
+    look: sketch
+    say:
+      stages:
+        same-rows: "The same joined rows. Two other tests look just as good, but only {{given.tied}} should get yes."
+        flipped: "Turned round: no when the brands differ, else yes. NULL <> anything is NULL, not true, so {{given.n_wrong}} sellers fall through to a wrong yes."
+        null-safe: "IS calls two NULLs the same. {{given.empty}} has no second sale and no favorite, so {{given.empty}} gets a wrong yes."
+    figures:
+      - id: brands
+        form: grid
+        title: after the LEFT JOIN
+        reveal: [{id: same-rows, role: setup, label: the two brands side by side}]
+        grid:
+          style: table
+          columns: [handle, brand, favorite_brand]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+      - id: turned
+        form: grid
+        title: "<>"
+        reveal: [{id: flipped, role: answer, label: no when they differ}]
+        grid:
+          style: table
+          columns: [answer]
+          from: {each: "{{given.joined}}", pick: ["[5]"]}
+      - id: same
+        form: grid
+        title: "IS"
+        reveal: [{id: null-safe, role: answer, label: yes when IS says the same}]
+        grid:
+          style: table
+          columns: [answer]
+          from: {each: "{{given.joined}}", pick: ["[6]"]}
+    rows: [[brands, turned, same]]
+    marks:
+      - {id: wrong-turned, kind: highlight, at: ["turned:2/*", "turned:3/*", "turned:4/*"], tone: bad, reveal: flipped}
+      - {id: wrong-same, kind: highlight, at: ["same:4/*"], tone: bad, reveal: null-safe}
+
+  - id: skip
+    title: Skip one sale, take the next
+    look: sketch
+    say:
+      stages:
+        each-list: "Another way, with no numbering. For each seller, a small query sorts that seller's sales by day, then id. {{given.empty}} has none."
+        step-over: "OFFSET {{given.one}} skips the first sale and LIMIT {{given.one}} takes the next. {{given.single}} has nothing after the first, and {{given.empty}} has nothing at all."
+        looked-up: "A small query that finds no row gives NULL. Then NULL = favorite is not true, so {{given.single}} and {{given.empty}} get no, and no seller is lost."
+    figures:
+      - id: queue
+        form: grid
+        title: "each seller's sales, in order"
+        reveal: [{id: each-list, role: setup, label: "each seller's sales, in order"}]
+        grid:
+          style: table
+          columns: [handle, sale_id, brand]
+          from: {each: "{{given.walk}}", pick: ["[0]", "[1]", "[2]"], tones: *who}
+      - id: fate
+        form: grid
+        title: "OFFSET, LIMIT"
+        reveal: [{id: step-over, role: answer, label: what is skipped and what is taken}]
+        grid:
+          style: table
+          columns: [sale]
+          from: {each: "{{given.walk}}", pick: ["[3]"], tones: [{is: skipped, tone: muted}, {is: not needed, tone: muted}, {is: none, tone: muted}, {is: taken, tone: good}]}
+      - id: found
+        form: grid
+        title: one lookup for each seller
+        reveal: [{id: looked-up, role: answer, label: the brand found and the answer}]
+        grid:
+          style: table
+          columns: [handle, found, favorite_brand, answer]
+          from: {each: "{{given.looked_up}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *who}
+    rows: [[queue, fate], [found]]
