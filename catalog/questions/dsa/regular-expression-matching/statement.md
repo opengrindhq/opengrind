@@ -10,7 +10,7 @@ The picture below shows the text and the pattern of the first example.
 
 <figure data-figure="question"></figure>
 
-Return `true` if the pattern matches the text from its first letter to its last, and `false` if any letter is left over.
+Return `true` if the pattern matches the text from its first letter to its last, and `false` otherwise.
 
 ## Constraints
 

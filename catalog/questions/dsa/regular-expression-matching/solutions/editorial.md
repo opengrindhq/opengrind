@@ -17,9 +17,9 @@ Step through the picture below. Each box is one call, holding its place in the t
 
 <figure data-figure="every-choice"></figure>
 
-This is correct, because skipping and taking one more cover every number of letters a star can take. Trying skip first also handles a star that matches nothing. A version that always takes one letter fails on `b` and `a*b`.
+This is correct, because skipping and taking one more cover every number of letters a star can take. The skip also covers a star that matches nothing. A version that always takes one letter fails on `b` and `a*b`.
 
-When the pattern runs out, check that the text has run out too. Without that check, `a` would match `aa`.
+When the pattern runs out, check that the text has run out too. Without that check, the pattern `a` would match the text `aa`.
 
 ### Why it is slow
 

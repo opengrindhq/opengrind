@@ -24,7 +24,7 @@ You never need to guess how many letters a star takes. It can only stop now or t
 - **Greedy star.** Ask: "If the star takes every a, what is left for the last a in the pattern?" Let them run `star-needs-backtrack`.
 - **Star that must match nothing.** Ask: "What if the letter before the star is not in the text at all?" Let them run `star-zero-copies`.
 - **Stopping at the end of the pattern.** Ask: "The pattern is used up. Is the text?" Let them run `text-left-over`.
-- **Same letter for a dot and star.** Ask: "Must `.*` match the same letter each time?" Let them run `dot-star-all`.
+- **Holding `.*` to one letter.** Ask: "Must `.*` match the same letter each time?" Let them run `dot-star-all`.
 
 ## Prerequisites
 
