@@ -1,6 +1,6 @@
 class Solution {
     public List<String> topKFrequent(String[] words, int k) {
-        Map<String, Integer> counts = new TreeMap<>();
+        Map<String, Integer> counts = new HashMap<>();
         for (String word : words) counts.merge(word, 1, Integer::sum);
         List<String> ranked = new ArrayList<>(counts.keySet());
         // Higher count first, then alphabetical order.

@@ -1,6 +1,6 @@
 #include <algorithm>
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -8,7 +8,7 @@ using namespace std;
 class Solution {
 public:
     vector<string> topKFrequent(vector<string>& words, int k) {
-        map<string, int> counts;
+        unordered_map<string, int> counts;
         for (const string& word : words) counts[word]++;
         vector<pair<string, int>> ranked(counts.begin(), counts.end());
         // Higher count first, then alphabetical order.

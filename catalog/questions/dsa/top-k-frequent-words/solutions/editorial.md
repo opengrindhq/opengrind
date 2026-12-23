@@ -34,7 +34,7 @@ The key puts one word before another exactly when the question does. Different w
 
 Two shortcuts break the ties:
 
-- **Sorting by count alone.** Tied words stay in the order they were first seen. On `["zeta", "alpha", "beta"]` with `k = 1`, that returns `zeta`, but the answer is `alpha`.
+- **Sorting by count alone.** In Python or JavaScript, tied words then stay in the order they were first seen. On `["zeta", "alpha", "beta"]` with `k = 1`, that returns `zeta`, but the answer is `alpha`.
 - **Sorting by `(count, word)` and reversing.** The reverse turns the alphabet round too. On `["kiwi", "apple", "kiwi", "apple", "fig"]` with `k = 2`, that puts `kiwi` before `apple`.
 
 ### Cost

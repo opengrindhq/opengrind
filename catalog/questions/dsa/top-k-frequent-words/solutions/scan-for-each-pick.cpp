@@ -1,16 +1,16 @@
-#include <map>
-#include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     vector<string> topKFrequent(vector<string>& words, int k) {
-        map<string, int> counts;
+        unordered_map<string, int> counts;
         for (const string& word : words) counts[word]++;
         vector<string> chosen;
-        set<string> taken;
+        unordered_set<string> taken;
         for (int i = 0; i < k; i++) {
             string best;  // empty until this round has seen a word
             for (const auto& [word, count] : counts) {
