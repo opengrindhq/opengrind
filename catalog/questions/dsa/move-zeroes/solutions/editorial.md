@@ -4,7 +4,7 @@ Getting the zeros to the back is easy. Keeping the other values in order while y
 
 The safest move is a small one. When a zero has a non-zero value right after it, swap the two. The non-zero value passes only a zero, so no two non-zero values ever trade places.
 
-A walk carries a zero along until it meets another zero, then carries that one on. So any zero left ends up last, and the walk has settled its last place. Walk again, one place shorter each time.
+A walk carries a zero along until it meets another zero, then carries that one on. So if any zero is left, one ends the walk in its last place, and that place is settled. Walk again, one place shorter each time.
 
 The picture below shows every look the code takes on the first example. Orange looks swap, blue ones find nothing to do.
 
