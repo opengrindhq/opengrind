@@ -3,18 +3,23 @@
  * @return {void} Do not return anything, modify rooms in-place instead.
  */
 function fillDistances(rooms) {
-    const INF = 2147483647;
+    const INF = 2147483647; // an open room with no distance yet
     const m = rooms.length, n = rooms[0].length;
     const queue = [];
-    for (let i = 0; i < m; i++)
-        for (let j = 0; j < n; j++)
-            if (rooms[i][j] === 0) queue.push([i, j]);
-    for (let head = 0; head < queue.length; head++) {
-        const [i, j] = queue[head];
-        for (const [ni, nj] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
-            if (ni >= 0 && ni < m && nj >= 0 && nj < n && rooms[ni][nj] === INF) {
-                rooms[ni][nj] = rooms[i][j] + 1;
-                queue.push([ni, nj]);
+    for (let r = 0; r < m; r++) {
+        for (let c = 0; c < n; c++) {
+            if (rooms[r][c] === 0) queue.push([r, c]);
+        }
+    }
+    let head = 0;
+    while (head < queue.length) {
+        const [r, c] = queue[head];
+        head++;
+        const distance = rooms[r][c] + 1;
+        for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {
+            if (nr >= 0 && nr < m && nc >= 0 && nc < n && rooms[nr][nc] === INF) {
+                rooms[nr][nc] = distance;
+                queue.push([nr, nc]);
             }
         }
     }

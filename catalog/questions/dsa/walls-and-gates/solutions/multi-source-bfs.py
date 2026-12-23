@@ -1,18 +1,17 @@
-from collections import deque
-
-INF = 2147483647
-
-
-def fill_distances(rooms):
+def fill_distances(rooms: list[list[int]]) -> None:
+    INF = 2147483647  # an open room with no distance yet
     m, n = len(rooms), len(rooms[0])
-    queue = deque()
-    for i in range(m):
-        for j in range(n):
-            if rooms[i][j] == 0:
-                queue.append((i, j))
-    while queue:
-        i, j = queue.popleft()
-        for ni, nj in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if 0 <= ni < m and 0 <= nj < n and rooms[ni][nj] == INF:
-                rooms[ni][nj] = rooms[i][j] + 1
-                queue.append((ni, nj))
+    queue = []
+    for r in range(m):
+        for c in range(n):
+            if rooms[r][c] == 0:
+                queue.append((r, c))
+    head = 0
+    while head < len(queue):
+        r, c = queue[head]
+        head += 1
+        distance = rooms[r][c] + 1
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= nr < m and 0 <= nc < n and rooms[nr][nc] == INF:
+                rooms[nr][nc] = distance
+                queue.append((nr, nc))
