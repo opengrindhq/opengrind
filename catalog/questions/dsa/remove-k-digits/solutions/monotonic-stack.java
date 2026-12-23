@@ -8,9 +8,10 @@ class Solution {
             }
             kept.append(digit);
         }
-        kept.setLength(kept.length() - k);
+        int keep = kept.length() - k;
         int start = 0;
-        while (start < kept.length() && kept.charAt(start) == '0') start++;
-        return start == kept.length() ? "0" : kept.substring(start);
+        while (start < keep && kept.charAt(start) == '0') start++;
+        String smallest = kept.substring(start, keep);
+        return smallest.isEmpty() ? "0" : smallest;
     }
 }

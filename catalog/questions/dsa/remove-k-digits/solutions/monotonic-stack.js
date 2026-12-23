@@ -7,8 +7,9 @@ function removeKdigits(num, k) {
     }
     kept.push(digit);
   }
-  kept.length -= k;
+  const keep = kept.length - k;
   let start = 0;
-  while (start < kept.length && kept[start] === "0") start++;
-  return start === kept.length ? "0" : kept.slice(start).join("");
+  while (start < keep && kept[start] === "0") start++;
+  const smallest = kept.slice(start, keep).join("");
+  return smallest || "0";
 }

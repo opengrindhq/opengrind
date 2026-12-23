@@ -12,8 +12,10 @@ public:
             }
             kept.push_back(digit);
         }
-        kept.resize(kept.size() - k);
-        size_t start = kept.find_first_not_of('0');
-        return start == string::npos ? string("0") : kept.substr(start);
+        int keep = (int)kept.size() - k;
+        int start = 0;
+        while (start < keep && kept[start] == '0') ++start;
+        string smallest = kept.substr(start, keep - start);
+        return smallest.empty() ? "0" : smallest;
     }
 };

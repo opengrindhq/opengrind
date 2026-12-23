@@ -1,27 +1,33 @@
 ## Pattern
 
-Keep a running answer while you read a sequence, and let each new item undo the earlier ones that it makes worse.
+A monotonic stack: keep the best answer so far while reading once, and let each new item take worse ones off the end.
 
 ## Key insight
 
-A bigger digit that sits in front of a smaller digit is the one to remove, because the smaller digit moves forward and the number shrinks most at that place. Keep the digits in order, and when a new digit comes in, pop the bigger digits in front of it while removals are left. The kept digits then never go down, and whatever removals are left come off the end.
+When a digit goes, the next one moves into its place. So while removals are left, a kept digit that is bigger than the new one should go. The kept digits never go down until the removals run out, so only the last of them needs comparing.
 
 ## Questions that lead there
 
-1. If you could remove one digit, which one would make the number smallest, and why does the position matter more than the size?
-2. When the digits go up and then drop, which digit should go, the bigger one or the smaller one?
-3. What do you know about the kept digits once you have popped every bigger digit in front of a new one?
-4. What should you do with removals still left when you reach the last digit?
-5. How do you turn the kept digits into an answer that has no leading zeros?
-6. How many times can a digit be pushed and popped in total?
+1. Show `question`. Two numbers have the same length. How do you tell which is smaller?
+2. Is the largest digit the one to remove? Show `largest-goes`, then step through it.
+3. When you remove one digit, what moves into its place? When does that make the number smaller?
+4. So which single digit would you remove first? What if the digits never go down? Show `rounds`, then step through it.
+5. What does each round read again that it already knew?
+6. What is true of the digits kept so far, while removals are left? Which one must a new digit be compared with?
+7. Can one new digit take off more than one? Show `one-pass`, then step through it.
+8. What do you do with removals left after the last digit? What about zeros in front?
+9. What happens when no removal is left and a smaller digit comes? Show `removals-gone`.
+10. How many times can one digit be added and taken off in total?
 
 ## Traps
 
-- **Leading zeros.** Ask: "What should the answer look like when the digits left start with zero?" Let them run `zeros-lead` on a plan that does not strip zeros.
-- **Popping only one digit.** Ask: "Can one new digit be smaller than several of the digits kept so far?" Let them run `multi-pop` on a plan that pops at most one digit per new digit.
-- **Removing the biggest.** Ask: "Is the largest digit always the one that makes the number smallest when it goes?" Let them run `middle-pick` on a plan that drops the k largest digits.
+- **Removing the largest digit.** Ask: "Is the largest digit always the one that makes the number smallest when it goes?" Let them run `middle-pick`.
+- **Taking off only one digit.** Ask: "Can the new digit be smaller than several of the kept ones?" Let them run `multi-pop`.
+- **Forgetting removals left at the end.** Ask: "What if no digit is ever bigger than the next?" Let them run `increasing`.
+- **Leaving zeros in front.** Ask: "What should the answer look like when the kept digits start with zero?" Let them run `zeros-lead`.
+- **Returning an empty string.** Ask: "What if every digit is removed?" Let them run `remove-all-digits`.
 
 ## Prerequisites
 
-- Strings and reading them one character at a time, with comparisons between digits.
-- Lists used as stacks, pushing and popping at the end.
+- Reading a string one character at a time, and comparing digits as characters.
+- A list used as a stack: adding and taking off at the end.
