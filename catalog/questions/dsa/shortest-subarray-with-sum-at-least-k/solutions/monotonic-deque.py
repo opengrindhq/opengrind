@@ -9,9 +9,13 @@ def shortest_subarray(nums: list[int], k: int) -> int:
     # Indexes into prefix, with increasing prefix values from front to back.
     candidates = deque()
     for j, total in enumerate(prefix):
-        while candidates and total - prefix[candidates[0]] >= k:
-            best = min(best, j - candidates.popleft())
+        # A run ending here reaches k when the total before it is at most this.
+        limit = total - k
+        while candidates and prefix[candidates[0]] <= limit:
+            length = j - candidates[0]
+            best = min(best, length)
+            finished = candidates.popleft()
         while candidates and prefix[candidates[-1]] >= total:
-            candidates.pop()
+            beaten = candidates.pop()
         candidates.append(j)
     return best if best <= len(nums) else -1

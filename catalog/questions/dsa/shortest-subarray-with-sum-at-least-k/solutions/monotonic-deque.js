@@ -10,11 +10,15 @@ function shortestSubarray(nums, k) {
     const candidates = [];
     let head = 0;
     for (let j = 0; j <= n; j++) {
-        while (head < candidates.length && prefix[j] - prefix[candidates[head]] >= k) {
-            best = Math.min(best, j - candidates[head]);
+        const total = prefix[j];
+        // A run ending here reaches k when the total before it is at most this.
+        const limit = total - k;
+        while (head < candidates.length && prefix[candidates[head]] <= limit) {
+            const length = j - candidates[head];
+            best = Math.min(best, length);
             head++;
         }
-        while (candidates.length > head && prefix[candidates[candidates.length - 1]] >= prefix[j]) {
+        while (candidates.length > head && prefix[candidates[candidates.length - 1]] >= total) {
             candidates.pop();
         }
         candidates.push(j);
