@@ -4,7 +4,8 @@ class Solution {
         for (int i = 1; i < points.length; i++) {
             int dx = Math.abs(points[i][0] - points[i - 1][0]);
             int dy = Math.abs(points[i][1] - points[i - 1][1]);
-            total += Math.max(dx, dy);
+            int seconds = Math.max(dx, dy);
+            total += seconds;
         }
         return total;
     }
