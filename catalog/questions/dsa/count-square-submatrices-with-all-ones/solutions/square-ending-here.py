@@ -9,6 +9,9 @@ def count_squares(matrix):
             if r == 0 or c == 0:
                 best[r][c] = 1
             else:
-                best[r][c] = 1 + min(best[r - 1][c], best[r][c - 1], best[r - 1][c - 1])
+                above, left = best[r - 1][c], best[r][c - 1]
+                diagonal = best[r - 1][c - 1]
+                smallest = min(above, left, diagonal)
+                best[r][c] = 1 + smallest
             total += best[r][c]
     return total

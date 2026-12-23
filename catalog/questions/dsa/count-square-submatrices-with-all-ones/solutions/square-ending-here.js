@@ -12,7 +12,10 @@ function countSquares(matrix) {
             if (r === 0 || c === 0) {
                 best[r][c] = 1;
             } else {
-                best[r][c] = 1 + Math.min(best[r - 1][c], best[r][c - 1], best[r - 1][c - 1]);
+                const above = best[r - 1][c], left = best[r][c - 1];
+                const diagonal = best[r - 1][c - 1];
+                const smallest = Math.min(above, left, diagonal);
+                best[r][c] = 1 + smallest;
             }
             total += best[r][c];
         }
