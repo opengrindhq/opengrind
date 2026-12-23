@@ -1,6 +1,10 @@
-Two lists of integers, `nums1` and `nums2`, are each sorted in non-decreasing order. Together they hold every number you must consider.
+You are given two lists of integers, `nums1` and `nums2`. Each is sorted from smallest to largest. Values can repeat, and one of the lists can be empty.
 
-Return the median of all the numbers in both lists, as if they had been merged into one sorted list. With an odd count, the median is the middle number. With an even count, it is the average of the two middle numbers. A decimal answer is fine: an answer within 0.00001 of the true value counts as correct.
+Return the median of all the numbers in both lists, taken together as one sorted list. When the count is odd, the median is the middle number. When it is even, the median is the average of the two middle numbers.
+
+<figure data-figure="question"></figure>
+
+An answer within 0.00001 of the true median counts as correct.
 
 Your algorithm must run in O(log (m+n)) time, where m and n are the lengths of the two lists.
 
