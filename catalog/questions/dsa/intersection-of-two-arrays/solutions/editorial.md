@@ -26,7 +26,7 @@ So put all of `nums1` in a set. Then walk `nums2` once:
 
 Make the answer a set too. Adding a value it already holds changes nothing, so repeats in `nums2` take care of themselves.
 
-The picture below runs this on the same lists. This time each step settles a whole column. Watch the 5: one lookup crosses out four cells that a scan would check one by one. Then watch the second 9. The set holds it, but the answer already has it.
+The picture below runs this on the same lists. This time each step settles a whole column. Watch the 5: one lookup crosses out the whole column, without comparing the 5 with any value of the first list. Then watch the second 9. The set holds it, but the answer already has it.
 
 <figure data-figure="lookup"></figure>
 
