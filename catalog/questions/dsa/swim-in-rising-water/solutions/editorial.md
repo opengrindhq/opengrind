@@ -1,20 +1,59 @@
 ## Raise the water one level at a time
 
-For each time `t` from 0 upward, walk from the start through the cells at or below height `t`. The first `t` that reaches the finish is the answer. Every level walks the grid again, so with n² cells and up to n² levels it is O(n⁴) time and O(n²) space. At n = 50 that is still small enough to finish, but it does the most repeated work of the three.
+There are far too many routes to try them all, and we don't know which one opens first.
+
+But checking one time is easy. Fix `t`, then walk from the start through the cells of height `t` or less. If the walk reaches the finish, `t` is enough. So try 0, 1, 2 and so on, and return the first time that works.
+
+The picture below does this on a 3 by 3 grid that we use for the rest of this page. Watch the row of counts under it.
+
+<figure data-figure="raise-level"></figure>
+
+The walks at times 4 and 5 cover the same two cells as the walk before them. They learn nothing new.
+
+There are n² cells and up to n² times, and each time can walk the whole grid. That is O(n⁴) time and O(n²) space. With `n = 50` it means about six million cell visits, so it still finishes. We can do much better by not starting over.
 
 ## Cheapest route by the highest cell
 
-Each cell has a best time to be reached: the highest cell on the best route to it. Search outward from the start with a priority queue, always taking the cell with the lowest such time next, and push each neighbour with the larger of the current time and its own height. The first time the finish comes off the queue is the answer. This is O(n² log n) time and O(n²) space.
+Think about one route. You can use it once its tallest cell is open, and not before. So **a route costs the height of its tallest cell**. We want the route where that is smallest.
+
+It is tempting to add the heights up instead. The picture below shows where that leads.
+
+<figure data-figure="lowest-total"></figure>
+
+So the time to reach a cell is the larger of two numbers: the time we reached the cell before it, and its own height. This time never goes down along a route.
+
+That gives a safe order. Keep the cells we could step to next, each with its time, and always take the earliest. Any other way to that cell passes through a cell that is still waiting. That one is no earlier, so the time is final.
+
+<figure data-figure="earliest-first"></figure>
+
+This is Dijkstra's algorithm with "larger of" in place of "plus". A min-heap, which always hands back its smallest item, holds the waiting cells.
+
+Each cell is taken once and looks at four neighbours. The heap adds a log factor, so this is O(n² log n) time and O(n²) space.
 
 ## Open cells in order and join neighbours
 
-Heights are all different and fill the range 0 to n² − 1. So open the cells in order of height. Each one joins the groups of its open neighbours, using union-find so that joining and checking are close to constant time.
+Now follow the water instead of a route. Every height from 0 to n² − 1 appears exactly once, so exactly one cell opens at each time.
 
-The answer is the first height whose opening connects the start and the finish. Before that there is no route, and the cell just opened is on the route that finally exists. This is O(n² α(n²)) time and O(n²) space.
+**An open cell never closes, so two cells that are joined stay joined.** We never need to walk again. When a cell opens, join it to the open cells beside it. The answer is the time when the start and the finish are first in one group.
 
-On `[[0, 6, 2], [1, 5, 3], [4, 8, 7]]` the cells open in the order of their heights.
+In the picture below, watch the two groups grow, one at each corner.
 
-- 0 and 1 open and form the start's group. 2 and 3 form a separate group.
-- 4 opens and joins the start's group. 5 opens and joins it too, pulling in the group holding 2 and 3.
-- 6 opens and joins the group.
-- 7 opens next to the open cell holding 3, which is in the start's group. The start and the finish now share a group, so the answer is 7.
+<figure data-figure="open-in-order"></figure>
+
+To track the groups, give each cell a parent. A cell that is its own parent is the root, and it names its group. To find a cell's group, follow parents up to the root. To join two groups, point one root at the other. This is called union-find.
+
+Going through the times needs no sort. One pass over the grid writes down where each height is, in `where`.
+
+### Why it's correct
+
+After opening the cell of height `t`, the joins link exactly the open cells you can walk between. So the start and the finish share a group exactly when a way through is open. We check after every cell, so the first time it holds is the least.
+
+### Near misses
+
+- **Taking the route with the fewest moves** returns 7 on `fewest-steps-trap`, but the answer is 6. Several routes tie on moves there, and the first one found climbs to 7. Counting moves says nothing about how tall the cells are.
+- **Adding up the heights** returns 7 on `lowest-total-trap`, the grid in the pictures. The answer is 6.
+- **Checking before the new cell is joined** misses the cell that completes the route, so the answer comes out late or never.
+
+### Cost
+
+Each cell opens once and joins at most four neighbours. Each join follows parents up to two roots. On the way, the code points each cell it passes at its grandparent, so later walks are shorter. This is called path halving. The total is O(n² log n) at worst, and close to O(n²) in practice. The arrays take O(n²) space.

@@ -14,5 +14,7 @@ def swim_in_water(grid: list[list[int]]) -> int:
             return time
         for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
             if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in done:
-                heapq.heappush(heap, (max(time, grid[nr][nc]), nr, nc))
+                height = grid[nr][nc]
+                wait = max(time, height)  # the tallest cell so far decides, not the sum
+                heapq.heappush(heap, (wait, nr, nc))
     return -1

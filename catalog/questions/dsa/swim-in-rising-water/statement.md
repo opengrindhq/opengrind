@@ -1,8 +1,10 @@
-You are given an `n x n` grid of whole numbers. The number in cell `(r, c)` is that cell's height.
+You are given an `n x n` grid. The number in each cell is that cell's height.
 
-Water rises over time: at time `t` the water everywhere is `t` deep. You can move from one cell to a side-by-side neighbour (up, down, left or right) at time `t` only when both cells have a height of `t` or less. Moving inside the grid takes no time, and you may wait as long as you like.
+Water rises over the grid. At time `t` the water level is `t`, and every cell of height `t` or less is open. You can only be in open cells, the start included. From one open cell you can move to another directly above, below, left or right of it. Moving takes no time, and you may wait as long as you like.
 
 You start at the top-left cell `(0, 0)`. Return the least time at which you can reach the bottom-right cell `(n - 1, n - 1)`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

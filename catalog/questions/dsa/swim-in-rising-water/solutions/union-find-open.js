@@ -21,13 +21,16 @@ function swimInWater(grid) {
     const cell = where[t];
     const r = Math.floor(cell / n), c = cell % n;
     opened[cell] = true;
+    const joined = []; // heights of the open neighbours this cell links to
     for (const [dr, dc] of steps) {
       const nr = r + dr, nc = c + dc;
       if (nr >= 0 && nr < n && nc >= 0 && nc < n && opened[nr * n + nc]) {
         parent[find(cell)] = find(nr * n + nc);
+        joined.push(grid[nr][nc]);
       }
     }
-    if (find(0) === find(goal)) {
+    const startGroup = find(0), finishGroup = find(goal);
+    if (startGroup === finishGroup) {
       return t;
     }
   }
