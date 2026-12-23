@@ -3,10 +3,12 @@ function maxSatisfaction(satisfaction) {
     let runningSum = 0;
     let total = 0;
     for (const score of satisfaction) {
-        if (runningSum + score <= 0) {
+        // What the total gains if this dish is served before all the chosen ones.
+        const newSum = runningSum + score;
+        if (newSum <= 0) {
             break;
         }
-        runningSum += score;
+        runningSum = newSum;
         total += runningSum;
     }
     return total;

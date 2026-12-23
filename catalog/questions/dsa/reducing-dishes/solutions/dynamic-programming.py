@@ -1,13 +1,18 @@
 def max_satisfaction(satisfaction: list[int]) -> int:
     satisfaction.sort()
     n = len(satisfaction)
-    dp = [float("-inf")] * (n + 1)
+    unreachable = float("-inf")
+    # dp[t]: the best score for exactly t of the dishes seen so far.
+    dp = [unreachable] * (n + 1)
     dp[0] = 0
     for score in satisfaction:
         for t in range(n, 0, -1):
-            if dp[t - 1] != float("-inf"):
-                val = dp[t - 1] + t * score
-                if val > dp[t]:
+            before = dp[t - 1]
+            without = dp[t]
+            if before != unreachable:
+                gain = t * score
+                val = before + gain
+                if val > without:
                     dp[t] = val
     best = max(dp)
     return best if best > 0 else 0

@@ -3,8 +3,10 @@ def max_satisfaction(satisfaction: list[int]) -> int:
     running_sum = 0
     total = 0
     for score in satisfaction:
-        if running_sum + score <= 0:
+        # What the total gains if this dish is served before all the chosen ones.
+        new_sum = running_sum + score
+        if new_sum <= 0:
             break
-        running_sum += score
+        running_sum = new_sum
         total += running_sum
     return total
