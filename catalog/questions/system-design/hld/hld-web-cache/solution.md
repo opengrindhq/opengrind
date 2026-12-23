@@ -166,7 +166,7 @@ One site's cache, full of popular pages, makes up to {{page_checks_day}}. Thistl
 
 No. When its life ends, stop showing the copy, but keep it. Then ask the origin: has it changed since this one?
 
-That needs a name for "this one". With every page, the origin sends an **ETag**, a short label for one version of a page. The cache sends the label back when it asks.
+That needs a name for "this one". With every page, the origin sends an **entity tag**, or ETag: a short label for one version of a page. The cache sends the label back when it asks.
 
 ```text
 GET /p/wool-coat
