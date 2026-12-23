@@ -17,7 +17,7 @@ Compare the left end with the middle. If they differ, you know which half is in 
 7. You can't pick a half. Is there any position you can be sure about? Why?
 8. Step through `trim`. What did the first look rule out, and what changed at the second?
 9. The target may be missing. Step through `missing`. Why can you trust the false?
-10. What happens when every value is the same? How many looks does a list of 5,000 take?
+10. What happens when every value is the same? How many looks does a list of 5,000 take if the target is another number?
 
 ## Traps
 
