@@ -1,34 +1,47 @@
 #include <vector>
-#include <stack>
 using namespace std;
 
 class Solution {
 public:
     long long subArrayRanges(vector<int>& nums) {
-        vector<long long> negated;
-        for (int x : nums) negated.push_back(-(long long)x);
-        return sumOfLargest(nums) + sumOfLargest(negated);
+        // The total is the sum of every piece's largest value minus the sum of every piece's smallest.
+        // The smallest values are the largest values of the negated list, with the sign flipped.
+        long long largest = sumOfLargest(nums);
+        vector<int> negated;
+        for (int x : nums) negated.push_back(-x);
+        return largest + sumOfLargest(negated);
     }
 
 private:
-    template <typename T>
-    long long sumOfLargest(const vector<T>& values) {
+    long long sumOfLargest(const vector<int>& values) {
         int n = values.size();
-        vector<long long> left(n), right(n);
-        vector<int> st;
+        vector<int> left(n), right(n);
+        vector<int> stack;
         for (int i = 0; i < n; i++) {
-            while (!st.empty() && values[st.back()] < values[i]) st.pop_back();
-            left[i] = i - (st.empty() ? -1 : st.back());
-            st.push_back(i);
+            int value = values[i];
+            while (!stack.empty() && values[stack.back()] < value) stack.pop_back();
+            int before = stack.empty() ? -1 : stack.back();
+            int starts = i - before;
+            left[i] = starts;
+            stack.push_back(i);
         }
-        st.clear();
+        stack.clear();
         for (int i = n - 1; i >= 0; i--) {
-            while (!st.empty() && values[st.back()] <= values[i]) st.pop_back();
-            right[i] = (st.empty() ? n : st.back()) - i;
-            st.push_back(i);
+            int value = values[i];
+            // Ties go to the leftmost copy, so each piece is counted once.
+            while (!stack.empty() && values[stack.back()] <= value) stack.pop_back();
+            int after = stack.empty() ? n : stack.back();
+            int ends = after - i;
+            right[i] = ends;
+            stack.push_back(i);
         }
         long long total = 0;
-        for (int i = 0; i < n; i++) total += (long long)values[i] * left[i] * right[i];
+        for (int i = 0; i < n; i++) {
+            long long value = values[i];
+            long long pieces = (long long)left[i] * right[i];
+            long long added = value * pieces;
+            total += added;
+        }
         return total;
     }
 };

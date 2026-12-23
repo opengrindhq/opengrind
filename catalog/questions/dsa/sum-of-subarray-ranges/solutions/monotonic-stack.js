@@ -4,26 +4,41 @@
  */
 function subArrayRanges(nums) {
     // The total is the sum of every piece's largest value minus the sum of every piece's smallest.
-    return sumOfLargest(nums) + sumOfLargest(nums.map((x) => -x));
+    // The smallest values are the largest values of the negated list, with the sign flipped.
+    const largest = sumOfLargest(nums);
+    const negated = nums.map((x) => -x);
+    return largest + sumOfLargest(negated);
 }
 
 function sumOfLargest(values) {
     const n = values.length;
-    const left = new Array(n), right = new Array(n);
-    const stack = [];
+    const left = new Array(n).fill(0);
+    const right = new Array(n).fill(0);
+    let stack = [];
     for (let i = 0; i < n; i++) {
-        while (stack.length && values[stack[stack.length - 1]] < values[i]) stack.pop();
-        left[i] = i - (stack.length ? stack[stack.length - 1] : -1);
+        const value = values[i];
+        while (stack.length && values[stack[stack.length - 1]] < value) stack.pop();
+        const before = stack.length ? stack[stack.length - 1] : -1;
+        const starts = i - before;
+        left[i] = starts;
         stack.push(i);
     }
-    stack.length = 0;
+    stack = [];
     for (let i = n - 1; i >= 0; i--) {
+        const value = values[i];
         // Ties go to the leftmost copy, so each piece is counted once.
-        while (stack.length && values[stack[stack.length - 1]] <= values[i]) stack.pop();
-        right[i] = (stack.length ? stack[stack.length - 1] : n) - i;
+        while (stack.length && values[stack[stack.length - 1]] <= value) stack.pop();
+        const after = stack.length ? stack[stack.length - 1] : n;
+        const ends = after - i;
+        right[i] = ends;
         stack.push(i);
     }
     let total = 0;
-    for (let i = 0; i < n; i++) total += values[i] * left[i] * right[i];
+    for (let i = 0; i < n; i++) {
+        const value = values[i];
+        const pieces = left[i] * right[i];
+        const added = value * pieces;
+        total += added;
+    }
     return total;
 }
