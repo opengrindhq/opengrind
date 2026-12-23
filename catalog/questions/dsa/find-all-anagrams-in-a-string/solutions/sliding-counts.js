@@ -1,16 +1,20 @@
 function findAnagrams(s, p) {
-  const m = p.length, n = s.length;
+  const size = p.length, n = s.length;
   const result = [];
-  if (m > n) return result;
-  const need = new Array(26).fill(0);
-  const have = new Array(26).fill(0);
+  if (size > n) return result;
+  const need = new Array(26).fill(0); // how many of each letter p has
+  const have = new Array(26).fill(0); // how many of each letter the stretch has
   for (const ch of p) need[ch.charCodeAt(0) - 97]++;
-  for (let i = 0; i < n; i++) {
-    have[s.charCodeAt(i) - 97]++;
-    if (i >= m) have[s.charCodeAt(i - m) - 97]--;
-    if (i >= m - 1 && have.every((v, k) => v === need[k])) {
-      result.push(i - m + 1);
+  for (let end = 0; end < n; end++) {
+    const start = Math.max(0, end - size + 1);
+    const length = end - start + 1; // shorter than size until the first stretch is full
+    const entering = s.charCodeAt(end) - 97;
+    have[entering]++;
+    if (end >= size) {
+      const leaving = s.charCodeAt(end - size) - 97;
+      have[leaving]--;
     }
+    if (length === size && have.every((count, letter) => count === need[letter])) result.push(start);
   }
   return result;
 }

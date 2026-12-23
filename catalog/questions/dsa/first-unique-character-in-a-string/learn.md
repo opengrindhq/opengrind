@@ -1,26 +1,31 @@
 ## Pattern
 
-Count the occurrences of each item once, then read the items again and use the counts to answer the question.
+Frequency counting: count every item once, then read the items again and use the counts to answer.
 
 ## Key insight
 
-Whether a letter is unique depends only on its total. So the total of every letter can be collected in one pass, and the position is found in a second pass that only looks at the table.
+You can't tell if a letter is unique when you first read it, because a copy may come later. After one full pass its count is final, and one look at the count settles any position.
 
 ## Questions that lead there
 
-1. How would you check one letter against the rest of the string?
-2. How many times do you read each letter if you check every position separately?
-3. What do you need to know about a letter to decide whether it is unique?
-4. Can one pass gather that for every letter at once?
-5. Once you have the totals, does the scan need to compare letters with each other?
+1. Show `question`. How would you check whether the first letter is somewhere else in the string?
+2. Do that for every position, from the front. Show `count-again`, then step through it.
+3. How many letters does each step read? How many reads could that be for 100,000 letters?
+4. Two of the positions tried hold the same letter. Did the second count tell us anything new?
+5. So what would you like to know about every letter before you choose a position?
+6. Can one pass collect that for all the letters? How many counts do you need?
+7. Show `count-then-look` and step through the first pass. Why can't we answer as soon as a count is 1?
+8. All the counts are final. Two letters have a count of 1. How do you find the one that comes first? Step through the second pass.
+9. What happens when no letter has a count of 1? Show `none-left`, then step through it.
 
 ## Traps
 
 - **Checking only the neighbours.** Ask what happens when the other copy of a letter is far away. Let them run `neighbour-trap`.
-- **Returning the last unique letter.** Ask which position the question wants. Let them run `last-unique-trap`.
-- **Reading the string only once.** Check whether the second pass uses the totals. Let them run `mixed-repeats`.
+- **Returning the last unique position.** Ask what the scan should do the moment it finds a count of 1. Let them run `last-unique-trap`.
+- **Choosing during the first pass.** Ask whether a count of 1 can still change. Let them run `two-singles`.
+- **Scanning the counts instead of the string.** Ask what order the counts are in, and what order the question cares about. Let them run `keyboard-row`.
 
 ## Prerequisites
 
-- Arrays and indexes.
-- Counting occurrences with a table, and reading characters by position.
+- Reading a string by position.
+- A list used as a table of counts, with one slot for each letter.

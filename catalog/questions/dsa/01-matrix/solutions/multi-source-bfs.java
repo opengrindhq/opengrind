@@ -12,13 +12,15 @@ class Solution {
                 }
             }
         }
-        int[][] steps = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        int[][] moves = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
         while (!queue.isEmpty()) {
             int[] cell = queue.poll();
-            for (int[] step : steps) {
-                int nr = cell[0] + step[0], nc = cell[1] + step[1];
+            int r = cell[0], c = cell[1];
+            int steps = dist[r][c] + 1;
+            for (int[] move : moves) {
+                int nr = r + move[0], nc = c + move[1];
                 if (nr >= 0 && nr < m && nc >= 0 && nc < n && dist[nr][nc] == -1) {
-                    dist[nr][nc] = dist[cell[0]][cell[1]] + 1;
+                    dist[nr][nc] = steps;
                     queue.add(new int[] {nr, nc});
                 }
             }

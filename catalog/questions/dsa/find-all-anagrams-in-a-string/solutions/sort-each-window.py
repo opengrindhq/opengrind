@@ -1,4 +1,9 @@
 def find_anagrams(s: str, p: str) -> list[int]:
-    m = len(p)
+    size = len(p)
     target = sorted(p)
-    return [i for i in range(len(s) - m + 1) if sorted(s[i:i + m]) == target]
+    result = []
+    for start in range(len(s) - size + 1):
+        stretch = sorted(s[start:start + size])
+        if stretch == target:
+            result.append(start)
+    return result
