@@ -8,14 +8,20 @@ function minCost(n, cuts) {
   const m = points.length;
   // cost[i][j]: least cost of making every cut strictly between points i and j
   const cost = Array.from({ length: m }, () => new Array(m).fill(0));
-  for (let length = 2; length < m; length++) {
-    for (let i = 0; i + length < m; i++) {
-      const j = i + length;
-      let cheapestInner = Infinity;
-      for (let k = i + 1; k < j; k++) {
-        cheapestInner = Math.min(cheapestInner, cost[i][k] + cost[k][j]);
+  for (let gap = 2; gap < m; gap++) {
+    for (let i = 0; i + gap < m; i++) {
+      const j = i + gap;
+      const piece = points[j] - points[i];
+      let cheapest = Infinity;
+      for (let k = i + 1; k < j; k++) {  // the cut made first in this piece
+        const left = cost[i][k];
+        const right = cost[k][j];
+        const total = piece + left + right;
+        if (total < cheapest) {
+          cheapest = total;
+        }
       }
-      cost[i][j] = cheapestInner + points[j] - points[i];
+      cost[i][j] = cheapest;
     }
   }
   return cost[0][m - 1];

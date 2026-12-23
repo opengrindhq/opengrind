@@ -13,14 +13,22 @@ public:
         int m = points.size();
         // cost[i][j]: least cost of making every cut strictly between points i and j
         vector<vector<int>> cost(m, vector<int>(m, 0));
-        for (int length = 2; length < m; length++)
-            for (int i = 0; i + length < m; i++) {
-                int j = i + length;
-                int cheapestInner = INT_MAX;
-                for (int k = i + 1; k < j; k++)
-                    cheapestInner = min(cheapestInner, cost[i][k] + cost[k][j]);
-                cost[i][j] = cheapestInner + points[j] - points[i];
+        for (int gap = 2; gap < m; gap++) {
+            for (int i = 0; i + gap < m; i++) {
+                int j = i + gap;
+                int piece = points[j] - points[i];
+                int cheapest = INT_MAX;
+                for (int k = i + 1; k < j; k++) {  // the cut made first in this piece
+                    int left = cost[i][k];
+                    int right = cost[k][j];
+                    int total = piece + left + right;
+                    if (total < cheapest) {
+                        cheapest = total;
+                    }
+                }
+                cost[i][j] = cheapest;
             }
+        }
         return cost[0][m - 1];
     }
 };
