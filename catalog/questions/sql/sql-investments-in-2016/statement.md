@@ -1,12 +1,14 @@
-A beekeeping co-op values the stock of each hive every year. Each row of `hive_stock` is one hive. A `keeper` looks after the hive at an apiary, and the apiary is at `site_lat` and `site_lon`. `value_2015` and `value_2016` are the stock values in pounds for those two years. No column is ever NULL. Keeper names can repeat, and several hives can stand at the same apiary.
+A beekeeping co-op values each of its hives once a year. Each row of `hive_stock` is one hive, and `hive_id` is unique.
 
-A hive counts when both of these hold:
+`site_lat` and `site_lon` say where the hive stands. `value_2015` and `value_2016` are its values in pounds for those two years. `keeper` is the person who looks after it, and one keeper can have several hives. No column is ever NULL.
 
-- Its `value_2015` is equal to the `value_2015` of at least one other hive.
-- No other hive has the same `site_lat` and the same `site_lon` as it. A match on only one of the two coordinates does not make two sites the same.
+A hive counts when it passes both tests:
 
-Return one row with one column, `total_2016`: the sum of `value_2016` over the hives that count, rounded to two decimals. If no hive counts, `total_2016` is 0.
+- At least one other hive has the same `value_2015`. It does not matter whether that other hive counts.
+- No other hive stands on the same site. Two hives are on the same site only when both `site_lat` and `site_lon` are equal.
+
+Add up `value_2016` for the hives that count, rounded to two decimals. If no hive counts, the total is 0.
 
 ## Output
 
-One column, `total_2016`, with exactly one row. The row order is in any order.
+One row with one column, `total_2016`.
