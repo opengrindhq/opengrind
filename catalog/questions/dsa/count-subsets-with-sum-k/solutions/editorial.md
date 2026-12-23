@@ -35,7 +35,7 @@ Building each count from smaller ones already worked out is called dynamic progr
 
 Each row reads only the row above, so one row is enough if we update it in place. The order matters. The count for `s - v` must still be the old one when we read it.
 
-It sits to the left of `s`. So walk the totals from `k` down to `v`, and it hasn't changed yet. The picture below runs this on `[2, 1, 2]` with `k = 3`, the list from the first picture.
+It sits to the left of `s`. So walk the totals from `k` down to `v`, and it hasn't changed yet. The picture below runs this on `[2, 1, 2]` with `k = 3`, the list from the picture of every choice.
 
 <figure data-figure="down"></figure>
 
