@@ -205,6 +205,7 @@ public sealed partial class AppModel
         Open(route);
         if (deck is not null && deck.Contains(id) && Path.LastOrDefault() == route)
             SetMemo(QuestionDeck.MemoKey, KeepDeck(new QuestionDeck(deck.Where(d => !IsCard(d)), id, deckTitle, showsBar, places)));
+        RowClick.Note();
     }
 
     /// A question opened from a list's row. A goal's list has no order, so nothing steps on from it. The list is the one you are
