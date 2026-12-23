@@ -1,26 +1,32 @@
 ## Pattern
 
-Cut a string into pieces from the front, and try each cut. Every choice leads to a smaller string of the same kind.
+Backtracking over the first piece, with the answer for each start kept. Every choice leaves a shorter string and the same question.
 
 ## Key insight
 
-The sentences that can follow a position depend only on the position. So a suffix that several cuts reach needs to be solved only once.
+The ways to cut the letters from a position to the end depend only on those letters. So each start is worked out once, however many cuts reach it.
 
 ## Questions that lead there
 
-1. Starting at position 0, which words could be the first piece, and what is left after each?
-2. Is the rest of the string a smaller copy of the same question?
-3. What do you need back from that smaller question to build the full sentences?
-4. Can two different cuts arrive at the same position with the same rest of the string?
-5. If so, what does it cost to solve that rest again each time? What could you keep instead?
+1. Show `question`. Which words could be the first piece? What is left after each?
+2. Can you tell which first word is right before cutting the rest? So what do you have to try?
+3. After the first word, what question is left?
+4. Show `calls` and step through it. When is a sentence saved? What happens after `hear`, and why?
+5. Look under the two blue circles. What is the same? Do the words before position 4 change what can come after it?
+6. What would a call have to return, so that a caller could reuse it?
+7. Show `boxes` and step through it. What does the end of the string return, and why isn't it an empty list? What does box 8 hold?
+8. At each step, which box is read, and what goes in front of its ways? What happens when `into` reaches 4 again?
+9. If every piece is a word, how many sentences are there? Can any method avoid that?
 
 ## Traps
 
-- **Using each word once.** Ask whether a word may repeat in one sentence. Let them run `repeat-word`.
-- **Taking the longest word first.** Ask what happens when the longest cut leaves a rest with no cut. Let them run `longest-first-trap`.
+- **Using each word once.** Ask whether a word may come twice in one sentence. Let them run `repeat-word`.
+- **Taking the longest word first.** Ask what happens to the shorter word that also fits. Let them run `longest-first-trap`.
+- **Returning an empty list at the end of the string.** Ask what the last word is put in front of. Let them run `one-letter`.
+- **Not keeping a dead end.** An empty box is an answer too. On `example-4`, ask how many times the plain search tries start 8, and what keeping its empty box would save.
 
 ## Prerequisites
 
-- Recursion and the base case that stops it.
-- Hash sets for fast membership checks.
-- Joining lists of strings into one sentence.
+- Recursion, and the base case that stops it.
+- A set for quick word checks, and a map for kept answers.
+- Slicing a string by start and end position.

@@ -7,33 +7,36 @@ class Solution {
         this.text = s;
         this.words = new HashSet<>(wordDict);
         this.memo = new HashMap<>();
-        List<String> out = new ArrayList<>();
-        for (List<String> pieces : fromIndex(0)) {
-            out.add(String.join(" ", pieces));
+        List<String> sentences = new ArrayList<>();
+        for (List<String> pieces : waysFrom(0)) {
+            sentences.add(String.join(" ", pieces));
         }
-        return out;
+        return sentences;
     }
 
-    // Every way to cut the rest of the text from this position, each as a list of pieces.
-    private List<List<String>> fromIndex(int start) {
-        if (memo.containsKey(start)) return memo.get(start);
-        List<List<String>> found = new ArrayList<>();
+    // Every way to cut the letters from start to the end, each as a list of pieces.
+    private List<List<String>> waysFrom(int start) {
         if (start == text.length()) {
-            found.add(new ArrayList<>());
-        } else {
+            return List.of(new ArrayList<>()); // nothing left: one way, with no pieces
+        }
+        if (!memo.containsKey(start)) {
+            List<List<String>> found = new ArrayList<>();
             for (int end = start + 1; end <= text.length(); end++) {
                 String piece = text.substring(start, end);
                 if (words.contains(piece)) {
-                    for (List<String> rest : fromIndex(end)) {
-                        List<String> sentence = new ArrayList<>();
-                        sentence.add(piece);
-                        sentence.addAll(rest);
-                        found.add(sentence);
+                    List<List<String>> rests = waysFrom(end);
+                    List<List<String>> joined = new ArrayList<>();
+                    for (List<String> rest : rests) {
+                        List<String> way = new ArrayList<>();
+                        way.add(piece);
+                        way.addAll(rest);
+                        joined.add(way);
                     }
+                    found.addAll(joined);
                 }
             }
+            memo.put(start, found);
         }
-        memo.put(start, found);
-        return found;
+        return memo.get(start);
     }
 }

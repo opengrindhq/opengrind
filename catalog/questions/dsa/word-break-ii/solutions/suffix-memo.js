@@ -2,25 +2,24 @@ function wordBreak(s, wordDict) {
     const words = new Set(wordDict);
     const memo = new Map();
 
-    // Every way to cut the rest of s from this position, each as a list of pieces.
-    function fromIndex(start) {
-        if (memo.has(start)) return memo.get(start);
-        const found = [];
-        if (start === s.length) {
-            found.push([]);
-        } else {
+    // Every way to cut the letters from start to the end, each as a list of pieces.
+    function waysFrom(start) {
+        if (start === s.length) return [[]]; // nothing left: one way, with no pieces
+        if (!memo.has(start)) {
+            const found = [];
             for (let end = start + 1; end <= s.length; end++) {
                 const piece = s.slice(start, end);
                 if (words.has(piece)) {
-                    for (const rest of fromIndex(end)) {
-                        found.push([piece, ...rest]);
-                    }
+                    const rests = waysFrom(end);
+                    const joined = rests.map((rest) => [piece, ...rest]);
+                    for (const way of joined) found.push(way);
                 }
             }
+            memo.set(start, found);
         }
-        memo.set(start, found);
-        return found;
+        return memo.get(start);
     }
 
-    return fromIndex(0).map((pieces) => pieces.join(" "));
+    const sentences = waysFrom(0).map((pieces) => pieces.join(" "));
+    return sentences;
 }
