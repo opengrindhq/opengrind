@@ -6,11 +6,15 @@ At one company, teams start hundreds of training runs a month. Within weeks, nob
 
 We'll follow one run. Maya, on the Search team, trains the model that ranks a shop's search results. On Monday at 10:00 she starts run 412.
 
-It reads the table of customers' clicks. It doesn't start from nothing, though. It starts from a half-trained text model that Ben, on the Language team, is still training on customers' reviews. His is run 377.
+It reads the table of customers' clicks. It starts from a half-trained text model that Ben, on the Language team, is still training on customers' reviews. His is run 377.
 
 Fourteen months later Omar, an auditor, asks what Maya's model was made from.
 
 ## What we're building {#scope}
+
+A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU. Training repeats one **step** hundreds of thousands of times: read some examples, and nudge the model. A **metric** is a number the run reports about itself. The main one is the **loss**, which says how wrong the model still is, so lower is better.
+
+A **checkpoint** is a file with everything a run needs to carry on. An **object store** is a cheap store for large files, each found by its name.
 
 Ask before you design. These answers shape everything after.
 
@@ -23,10 +27,6 @@ Ask before you design. These answers shape everything after.
 | Who traces a result, and from what? | An engineer or an auditor, starting from a model version in use. They want the exact data, code and settings behind it. |
 | Where do the data and the checkpoints live? | Data is in tables and files that other systems keep. Checkpoints are in an object store. You point at them, and you may decide which checkpoints go. |
 | How long must runs be kept? | Whatever is behind a model version, for as long as it's used and then for audits. The rest, as long as it's cheap. Full detail of an old run may be slow. |
-
-A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU. Training repeats one **step** hundreds of thousands of times: read some examples, and nudge the model. The **loss** is the number that says how wrong the model still is, so lower is better.
-
-A **checkpoint** is a file with everything a run needs to carry on. An **object store** is a cheap store for large files, each found by its name.
 
 {{figure: life}}
 
@@ -64,7 +64,7 @@ Take the person out of it. Maya adds one line to her code. When the run starts, 
 
 It reads the settings after the program has loaded them, all {{settings_per_run}}. This is the **resolved config**: the settings a run really used, after the file, the command line and everything else have had their say. So the record holds 0.0003.
 
-A form with required fields wouldn't help. She would fill it from the file, or from memory. A saved copy of the file has the same fault, since the change came after it.
+A form with required fields wouldn't help. She would fill it from the file, or from memory. A saved copy of the file would say 0.0001 too, since what she types on the command line never reaches the file.
 
 The library also notes the rest of what made the run:
 
@@ -79,7 +79,7 @@ Results need no work from her either. The common training loops have hooks, plac
 
 The cost: the library sees only what passes through it. If Maya types a number into the middle of her code, it's in the code's version, but it isn't listed among the settings.
 
-We know how run 412 began. Now it trains, and every step has numbers to report.
+Now run 412 trains, and every step has numbers to report.
 
 ## Step 2: Log without making a step wait {#handoff}
 
@@ -103,7 +103,7 @@ This is **asynchronous logging**: handing values to another thread to send, so t
 
 Logging only every hundredth step would be cheaper still. But a jump in the loss often lasts one step, and that jump is what people look for.
 
-At the other end, an **ingest service** receives the batches. It writes each point to a points store, a database for values over time, under its run, metric and step.
+At the other end, an **ingest service**, the part that takes data in, receives the batches. It writes each point to a points store, a database for values over time, under its run, metric and step.
 
 Run 412 uses {{machines}}, and all of them work out the same loss, so one program reports it. Each machine's sender adds that machine's own health, stored by time.
 
@@ -115,9 +115,9 @@ At midnight the tracker becomes unreachable, and it stays that way until 9:00. T
 
 > Think first: The tracker is away for nine hours, and training crashes in the middle. Where are the points?
 
-Write first, send second. Everything the library has to say goes to a file on the machine's own disk before anything is sent. That means the record as well as the points. The file is a **write-ahead log**: a file each message is added to before it is sent, so a crash loses nothing already written.
+Write first, send second. The sender now adds each second's batch to a file on the machine's own disk, before anything is sent. The record goes there too. The file is a **write-ahead log**: a file each message is added to before it is sent, so a crash loses nothing already written.
 
-Who sends it? Not the training program, since it can crash. When it starts again it may be on other machines, and a finished run has no next program at all.
+Who sends it on? Not the training program, since it can crash. When it starts again it may be on other machines, and a finished run has no next program at all.
 
 So a small program on each machine, the **shipper**, reads the files there and sends them on. It isn't part of training, so it carries on whatever training does.
 
@@ -125,9 +125,9 @@ So a small program on each machine, the **shipper**, reads the files there and s
 
 Ingest answers only once the points store has the batch on several disks. Only then does the shipper drop that batch from the file.
 
-Follow the night through. At midnight the answers stop, and the files grow by {{points_per_s}}. At 3:10 the program crashes, and its files stay where they are. At 9:00 the tracker answers again, and the shippers send everything in order.
+At midnight the answers stop, and the files grow by {{points_per_s}}. At 3:10 the program crashes, and its files stay where they are. Only what was still on the list is lost, about a second of steps, and the restarted run repeats those. At 9:00 the tracker answers again, and the shippers send everything in order.
 
-All that time, Maya's chart stopped at midnight and said when it last heard from the run. It didn't claim the run had failed.
+All that time, Maya's chart stopped at midnight and said when it last heard from the run. It didn't say the run had failed.
 
 A batch may arrive twice, when only the answer got lost. That does no harm. A point is stored under its run, metric and step, so the second copy lands on the first.
 
@@ -151,11 +151,11 @@ So keep one run, and number its starts. An **attempt** is one start of a run's t
 
 A point is now stored under its run, attempt, metric and step. Neither attempt overwrites the other, and a batch sent twice still lands on itself.
 
-Each attempt also reports the step it went on from. Attempt 2 went on from 244,800. That gives the reader one rule: take each step from the latest attempt that went on from an earlier step.
+Each attempt also reports the step it went on from. Attempt 2 went on from 244,800. That gives one rule for reading: for each step, use the highest-numbered attempt that started from a checkpoint before that step.
 
 {{figure: two-attempts}}
 
-Step 240,000 comes from attempt 1, even though its neighbours arrive hours late. Step 246,000 comes from attempt 2. The order they arrive in doesn't matter. The model that came out never went through attempt 1's steps after the checkpoint. So the chart leaves them out, but they stay stored for anyone studying the crash.
+Attempt 2 started after step 240,000, so that step comes from attempt 1. Step 246,000 comes from attempt 2. The order they arrive in doesn't matter. The model that came out never went through attempt 1's steps after the checkpoint. So the chart leaves them out, but they stay stored for anyone studying the crash.
 
 The cost: every read has to know where each attempt went on from, and the repeated steps are stored twice.
 
@@ -188,13 +188,13 @@ The buckets are made ahead of time. Ingest keeps two coarse copies of each attem
 
 {{figure: coarse-copies}}
 
-A bucket is worked out from the stored points, once later steps have arrived. If a late batch touches it, it's worked out again. So a batch sent twice is never counted twice, and the points of one attempt never mix into another's buckets.
+A bucket is worked out from the stored points, once all its steps have arrived. If a late batch touches it, it's worked out again. So a batch sent twice is never counted twice.
 
-A **query service** answers the browser. It reads the coarsest copy that still has a bucket for every pixel, and folds those into pixels. For Maya's chart that is {{chart_buckets}}, a hundredth of the points.
+A **query service** answers the browser. It reads the coarsest copy that still has a bucket for every pixel, and folds those into pixels. Here that is {{chart_buckets}}, a hundredth of the points.
 
 Each copy is ten times coarser than the one before. So a pixel never needs more than about ten buckets, even for the longest runs. When she zooms in, below {{bucket_steps}} a pixel, it reads the points themselves.
 
-The restart needs one more touch. Step 244,800 falls inside a bucket of 1,000. The query service puts that one bucket together from the points, taking each step from the right attempt.
+Step 244,800 falls inside a bucket of 1,000. The query service puts that one bucket together from the points, taking each step from the right attempt.
 
 The cost: the two copies add {{coarse_share}} to a run's points. And the newest steps have no bucket yet, so a live chart reads its last stretch from the points.
 
@@ -208,7 +208,7 @@ Each record holds {{settings_per_run}}. Put runs 412 and 398 side by side, and M
 
 > Think first: Run 412 beat run 398. How does Maya see what was different between them?
 
-Let the database find the rows that differ. For that, a setting needs a row of its own: run, name, value. Nested settings get one long name, such as `optimizer.learning_rate`, and a number is also kept as a number, so it sorts as one.
+Let the database find what differs. For that, a setting needs a row of its own: run, name, value. Nested settings get one long name, such as `optimizer.learning_rate`, and a number is also kept as a number, so it sorts as one. Then one question in SQL, the language most databases are asked in, does it:
 
 ```sql
 select name,
@@ -226,7 +226,7 @@ The last line keeps a setting whose two values differ, or that only one of the r
 
 Four settings differ: the learning rate, the warm-up steps, the random seed and the output folder. The last two differ between almost any two runs, so they stand apart. The final losses are on top, 1.92 against 2.05. The code's versions differ by two lines, and those are shown as well.
 
-Results are stored the same way, marked as results. About once a minute, ingest writes each metric's last, lowest and highest value there. So sorting a hundred runs by final loss reads one name, not a hundred whole records.
+Results, such as the final loss, get rows too, marked as results. About once a minute, ingest writes each metric's last, lowest and highest value there. So sorting a hundred runs by final loss reads one name, not a hundred whole records.
 
 Why not a column for each setting? Every project has its own names. The table would gain columns with every new project, and nearly all of them would be empty.
 
@@ -301,7 +301,7 @@ Version 8 came from a checkpoint saved by run 412. That run read clicks version 
 
 Links are indexed at both ends, so the walk goes forward too. Start from a table, and it finds every model version made from it.
 
-Does this need a special graph database? At about {{links_per_run}} a run, three years make {{links_total}}. A walk like Omar's is a handful of lookups in one ordinary table, beside the settings.
+Does this need a graph database, one built for following links? At about {{links_per_run}} a run, three years make {{links_total}}. A walk like Omar's is a handful of lookups in one ordinary table.
 
 The cost: a link exists only if someone reported it. If Maya's code opens a file without the library, there's no link. The library can tell that some reads went around it, and marks the run as one whose inputs may be incomplete.
 
@@ -331,13 +331,13 @@ Look at what each part is worth later, and give each its own rule.
 
 **The checkpoints** are where the money is. A nightly job, the **archiver**, clears them. While a run trains, it keeps the best one so far and the last two, in case the newest is damaged. When the run ends, the final and the best stay, and they go to the archive after {{cold_months}}.
 
-Two checkpoints a run bring that bill down to {{ckpt_kept_cost}}. The points and output come to {{own_tier_cost}}. Together that's about {{storage_share}} of what the runs pay for accelerators.
+Keeping only the final and the best, and archiving them on time, brings that bill down to {{ckpt_kept_cost}}. The points and output come to {{own_tier_cost}}. Together that's about {{storage_share}} of what the runs pay for accelerators.
 
-The cost: a run can't go back to a middle checkpoint, since it's gone. And zooming in on an archived run waits some hours for its points to be brought back. The chart says so, and shows the coarse copy meanwhile.
+The cost: a run can't go back to a middle checkpoint. And zooming in on an archived run waits some hours for its points to be brought back. The chart says so, and shows the coarse copy meanwhile.
 
 But Maya started run 412 from a middle checkpoint of Ben's run. Tonight the archiver finds that it's neither his best nor one of his last two.
 
-## Step 10: Delete only what nothing was made from {#protect}
+## Step 10: Follow the links before you delete {#protect}
 
 By the rule, Ben's checkpoint at step 200,000 goes tonight. But run 412 is built on it, and version 8 will be too. Fourteen months later, Omar's walk would end at a missing file, and nobody could train that model again.
 
@@ -359,15 +359,17 @@ Nothing was made from Ben's checkpoint at step 190,000, so it goes. The one at s
 
 Asking people to mark what they need would fail here. Maya doesn't know Ben's run is cleaned up tonight. The link is there already.
 
-A run might start from a checkpoint at the very moment it's being deleted. So the archiver only marks it, and the bytes go a day later. A link that arrives within the day clears the mark.
+A run might start from a checkpoint just as it's being deleted. So the archiver only marks it, and the bytes go a day later. A link that arrives within the day clears the mark.
 
-The same walk protects data. The table store clears old versions after about a week. So when a run reads a version, we ask that store to hold it. We let go once the forward walk finds nothing we keep.
+The same walk protects data. The table store, the system that keeps the tables, clears old versions after about a week. So when a run reads a version, the run service asks that store to hold it. We let go once the forward walk finds nothing we keep.
 
 Last, the registry waits for our answer before it registers version 8. We check that everything behind the checkpoint is still there, and name whatever is missing.
 
 What does holding cost? One more checkpoint is {{one_ckpt_cost}}. Tables cost more: a table of {{table_bytes}}, rewritten whole every night, comes to {{held_tables_cost}} for its last {{hot_months}}. That's on the table store's bill, so its owners should know.
 
-One gap is left. If a new link is stuck on a machine for over a day, the archiver could still win. So it deletes nothing while the tracker is catching up after an outage.
+The rule also has an end. If run 412 never becomes a version, Ben's checkpoint goes {{hot_months}} after 412 finishes, though 412's own best stays. Register 412 after that, and we can only say what is missing.
+
+One gap is left: a new link can be stuck on a machine for over a day. So every shipper checks in, even with nothing to send. The archiver deletes nothing while any training machine is silent or still behind. A machine that dies for good is taken off the list, and its unsent links are lost.
 
 Omar can now walk from Maya's model into Ben's run, which belongs to another team. Who said he could look?
 
@@ -394,7 +396,7 @@ The query service is the door. It takes the reader's name from the sign-in, neve
 Each way of reading needs its own care:
 
 - **Files** open through a link that works for a few minutes.
-- **A training job's key** can only add to its own project, so a stolen one reads nothing. The run service also refuses a link to anything the job's owner may not read.
+- **A training job's key**, the secret it signs in with, can only add to its own project, so a stolen one reads nothing. The run service also refuses a link to anything the job's owner may not read.
 - **Identical files** are stored once inside a project, never across two. Otherwise a fast upload would tell one team that another already has the file.
 - **A trace** shows another team's run as a number and an owner, and no more.
 
@@ -402,13 +404,11 @@ Ben shared one checkpoint with Maya, not his run. When she traces version 8 she 
 
 Now show that the door holds. Each project gets a **canary record**: a made-up run with a marker in every part, that only its own team should be able to read. A tester signs in as each team and asks for the others' canaries, all day.
 
-It tries the chart, the table, the trace and the file link. If a marker ever comes back, an alarm rings.
+It tries all four ways of reading. If a marker ever comes back, an alarm rings.
 
 Every read is also written to a log, with who read what and when. So the company can see that Omar opened Ben's run, and that nobody on Maya's team did.
 
 The cost: every read pays for a lookup of who is asking. The canaries test only the paths we thought of. And the log says who saw what, but only afterwards.
-
-This is the final design.
 
 ## The final design {#final}
 
@@ -416,11 +416,11 @@ Here's the whole system.
 
 {{figure: map}}
 
-First, run 412, from the command that starts it to Maya's chart.
+First, run 412, from its start to Maya's chart.
 
 {{figure: flow-run}}
 
-And Omar's question, fourteen months later.
+And Omar's question, months later.
 
 {{figure: flow-audit}}
 
@@ -470,11 +470,11 @@ These are the pushes that come after the core.
 
 ### Why reading the loss can slow a step {#read-loss}
 
-The loss is worked out on the accelerator, which runs behind the program. The program queues up work for it and moves on. If the program reads the loss at once, it has to wait until all the queued work is done. That wait can cost more than the network ever did.
+The loss is worked out on the accelerator, which runs behind the program. The program queues up work for it and moves on. If the program reads the loss at once, it has to wait until all the queued work is done. That wait can cost far more than one call to the tracker.
 
 {{figure: late-read}}
 
-So start a copy to main memory, and read it a step later, when it has arrived. Pack all of a step's values into one copy, not one copy each. A metric that is costly to work out can be added up on the accelerator over several steps, and copied once.
+So start a copy to the machine's ordinary memory, and read it a step later, when it has arrived. Pack all of a step's values into one copy, not one copy each. A metric that is costly to work out can be added up on the accelerator over several steps, and copied once.
 
 The chart is a step later. Nobody can see that.
 
@@ -488,7 +488,7 @@ The real burst comes after an outage. After nine hours away, the machines hold {
 
 Each run gets a limit, set so the servers stay about half busy. Catching up then takes about {{drain_hours}}.
 
-Points go out in order, so new ones wait behind old ones, and live charts lag until the end. They say how far behind they are. Training never notices any of it.
+Points go out in order, so new ones wait behind old ones, and live charts lag until the end. They say how far behind they are. Training never notices.
 
 ### Comparing runs whose steps differ {#axes}
 
@@ -502,11 +502,9 @@ A search of hundreds of runs is unreadable as hundreds of lines. Draw the middle
 
 The archiver finds no links from a checkpoint and marks it. In the same second, a run starts from it. What keeps the two apart?
 
-Checking the links and setting the mark is one database transaction, a group of changes that happens whole or not at all. Adding a link is another. Both first lock the checkpoint's row, so they take turns.
+Checking the links and setting the mark is one database transaction, a group of changes that happens whole or not at all. Adding a link is another. Both first lock the checkpoint's row in the database, which makes the other wait. So they take turns.
 
-If the link comes first, the archiver sees it, and the checkpoint stays. If the mark comes first, the link clears it, and the checkpoint stays too. The bytes go only after a full day with no link.
-
-Once the bytes are gone, the row says so. A run that asks for that checkpoint is told at its start, not hours later.
+If the link comes first, the archiver sees it, and the checkpoint stays. If the mark comes first, the link clears it, and the checkpoint stays too. A day later, the delete takes the same lock. If the mark is still there, it first changes it to "gone", and only then removes the bytes. A link that comes after that is refused, and the run is told at its start, not hours later.
 
 ### Inputs we can't pin {#weak-links}
 
@@ -514,7 +512,7 @@ Some inputs can't be named exactly, or can't be brought back. A large file on so
 
 Code that was never shared is kept as the last shared version plus the changes. That's enough to rebuild it, as long as the shared version stays.
 
-The record lists each weak link. Whether a version with one may go live is the registry's decision. For a search model it may be a warning, and for a model that decides on loans a refusal.
+The record lists each weak link, and the registry decides whether a version with one may go live.
 
 ### Running a traced run again {#rerun}
 
@@ -522,7 +520,7 @@ Omar may ask for more than names: train it again. Start a new run from the same 
 
 Expect the same inputs, not the same bits. Accelerators add numbers in an order that varies, and tiny differences grow over many steps. So compare the curves within a margin. To set it, run the same settings a few times with other seeds, and see how far they spread.
 
-Don't wait for the audit. Now and then, run a version in use again. That finds an input that can't be read any more while someone can still fix it.
+Now and then, before any audit, run a version in use again. That finds a missing input while someone can still fix it.
 
 ### When data has to be removed {#remove-data}
 

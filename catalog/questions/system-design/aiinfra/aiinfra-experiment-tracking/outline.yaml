@@ -161,8 +161,7 @@ steps:
       kind: example
       says: 'The tracker is unreachable from midnight, and the sender keeps the points in memory. At 3:10 the training program crashes. Its memory goes with it, and so does everything run 412 logged since midnight: {{lost_points}}.'
     idea: >-
-      Write first, send second. Everything the library has to say, the record, the links and the points, goes first to a file
-      on the machine's own disk: a write-ahead log. A small program on each machine, the shipper, reads those files and
+      Write first, send second. Everything the library has to say, the record, the links and each second's batch of points, goes first to a file on the machine's own disk: a write-ahead log. A small program on each machine, the shipper, reads those files and
       sends them on. It isn't part of training, so it carries on when a training program crashes, ends, or starts again on
       another machine. Ingest answers only when the points store has the batch on several disks, and only then does the
       shipper drop it from the file. When the tracker is away the file just grows, and training never notices. A batch may
@@ -170,8 +169,7 @@ steps:
       the second copy lands on the first. A run can also start during an outage, since its number comes from the training platform.
     moves: [tiny-example, deciding-number]
     worked: >-
-      At midnight the answers stop. The files grow by {{points_per_s}} until the crash at 3:10. Those hours of points are on disk, not
-      in memory, so they are still there. At 9:00 the tracker answers again, and the shippers send them in order. All
+      At midnight the answers stop. The files grow by {{points_per_s}} until the crash at 3:10. Those hours of points are on disk, not in memory, so they are still there. Only the last second or so, still on the list, is lost, and the restarted run repeats those steps. At 9:00 the tracker answers again, and the shippers send them in order. All
       that time Maya's chart stopped at midnight and said when it last heard from the run. It didn't say the run had failed.
     why_enough: >-
       The library may use {{spill_bytes}} of disk. At this run's rate that is {{spill_days}} of points, far longer than
@@ -199,8 +197,7 @@ steps:
     idea: >-
       Keep one run, and number its attempts. The training platform keeps a job's number across restarts and counts them, so
       the library knows this is run 412, attempt 2, without asking the tracker. Each attempt reports the step it went on
-      from. A point is stored under run, attempt, metric and step, so neither attempt overwrites the other. A reader takes
-      each step from the latest attempt that went on from an earlier step. Points of attempt 1 after the checkpoint stay
+      from. A point is stored under run, attempt, metric and step, so neither attempt overwrites the other. For each step, a reader uses the highest-numbered attempt that started from a checkpoint before that step. Points of attempt 1 after the checkpoint stay
       stored, but the chart leaves them out, because the model that came out never went through them.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
@@ -231,7 +228,7 @@ steps:
       Averaging them hides what Maya is looking for. So a bucket of steps keeps its lowest and highest value, and the sum and
       count for its average. The chart draws the average as a line, and the range as a band behind it. The buckets are made
       ahead of time: ingest keeps two coarse copies of each attempt's metrics, with buckets of 100 and of 1,000 steps, and a
-      still coarser one for very long runs. It makes a bucket from the stored points once later steps arrive, and makes it
+      still coarser one for very long runs. It makes a bucket from the stored points once all its steps have arrived, and makes it
       again if a late batch touches it, so nothing is counted twice. A query service reads the coarsest copy that still has a
       bucket for every pixel, so never more than about ten a pixel. Under 100 steps a pixel it reads the points. The one bucket a restart
       falls inside is put together from the points of both attempts.
@@ -397,7 +394,7 @@ steps:
     exit: Which part of a run costs the most to keep, and what is left of a two-year-old run?
 
   - id: protect
-    title: Delete only what nothing was made from
+    title: Follow the links before you delete
     reason:
       kind: example
       says: 'Ben''s checkpoint at step 200,000 breaks no rule by being deleted tonight. But run 412 is training from it, version 8 will come from that, and fourteen months later Omar''s walk would end at a missing file.'
@@ -406,14 +403,13 @@ steps:
       training, a run less than {{hot_months}} past its end, or any model version, in use or kept for audits, the checkpoint
       stays. This is garbage collection: only what nothing kept can reach is removed. A run may start from the checkpoint at
       that very moment, so the archiver only marks it, and the bytes go a day later. A link that arrives within the day clears
-      the mark. The same walk answers for data. The table store clears old versions after about a week. So when a run
-      reads one, we ask that store to hold it, and let go once the walk finds nothing.
+      the mark. The same walk answers for data. The table store clears old versions after about a week. So when a run reads one, the run service asks that store to hold it, and let go once the walk finds nothing.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       Ben's checkpoint at step 190,000 has no links forward, so it is marked and gone a day later. The one at step 200,000 leads to
       run 412, so it stays, and later it leads to version 8. When the registry asks to register version 8, it waits for our answer. We check that its
       checkpoint and everything behind it are still there, and name whatever is missing.
-    cost: 'One more checkpoint costs {{one_ckpt_cost}}, little beside what it protects. Held tables cost more: a table of {{table_bytes}}, rewritten whole every night, comes to {{held_tables_cost}} for its last {{hot_months}}. And if a new link is stuck on a machine for over a day, the archiver could still win. So it deletes nothing while the tracker is catching up after an outage.'
+    cost: 'One more checkpoint costs {{one_ckpt_cost}}, little beside what it protects. Held tables cost more: a table of {{table_bytes}}, rewritten whole every night, comes to {{held_tables_cost}} for its last {{hot_months}}. If run 412 never becomes a version, Ben''s checkpoint goes {{hot_months}} after 412 ends. And a new link can be stuck on a machine for over a day, so shippers check in, and the archiver deletes nothing while any training machine is silent or still behind. A machine that dies for good takes its unsent links with it.'
     leaves_open: 'Omar can now walk from Maya''s model into Ben''s run, which belongs to another team. Who said he could look?'
     numbers: [hot_months, one_ckpt_cost, held_tables_cost]
     term: garbage-collection
@@ -507,7 +503,7 @@ go_deeper:
     covers: 'a step of one run may read twice the examples of another, so equal steps are unequal work; log examples seen and time beside each step; let the chart choose its axis; line up fine-tunes from where they began; a search of hundreds draws the middle run and a band, with the best ones on top'
   - id: delete-race
     title: Deleting while a run is starting
-    covers: 'checking and marking is one database transaction, adding a link is another, and both lock the checkpoint''s row, so they take turns; a link that comes first keeps the checkpoint, one that comes after the mark clears it within the day; once the bytes are gone a new link is refused and the run is told at its start; the archiver waits while any machine still has a backlog'
+    covers: 'checking and marking is one database transaction, adding a link is another, and both lock the checkpoint''s row, so they take turns; a link that comes first keeps the checkpoint, one that comes after the mark clears it within the day; the delete takes the same lock and sets the row to "gone" before the bytes go, so a later link is refused and the run is told at its start'
   - id: weak-links
     title: Inputs we can't pin
     covers: 'a large file on someone''s own disk is hashed, not kept, so we can tell that it changed but not bring it back; code never pushed is kept as the last shared version plus the changes; a read around the library is only marked; the record shows each weak link, and the registry decides whether a version with one may go live'
