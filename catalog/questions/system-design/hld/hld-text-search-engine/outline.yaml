@@ -164,12 +164,15 @@ steps:
       against: usual_page_ms
       says: 'One document in five holds "setup". A search for it matches {{broad_matches}}, and scoring them all takes one core {{score_all_time}}. Most pages should take under {{usual_page_ms}}.'
     idea: >-
-      Cut each list into blocks of about a hundred documents, and store with each
-      block the highest score any document in it can get for that word. The search
-      keeps its best ten so far. A block whose highest score can't beat the tenth is
-      skipped without scoring anything in it. With two words, add the highest scores of the two
-      blocks that cover the same documents. The page is exactly the one we'd get by
-      scoring everything.
+      Cut each list into blocks of about a hundred documents. With each block, store the
+      highest count of the word in it and the length of its shortest document. From those
+      two, the search works out a ceiling, a score no document in the block can beat. It
+      does that with today's figures for how rare the word is, so an old block's ceiling
+      is never out of date. The search keeps its best ten so far. A block whose ceiling
+      can't beat the tenth is skipped without scoring anything in it. With two words, take
+      a range of document numbers and add the highest ceilings of the blocks that reach
+      into it, since two lists' blocks don't line up. The page is the one we'd get by
+      scoring everything, give or take a tie for last place.
     moves: [breaking-number, one-hard-idea, tiny-example]
     worked: >-
       Five blocks of two documents, and a page that shows two. Block 1 scores 3 and 8,
@@ -178,8 +181,8 @@ steps:
       9, and the best two become 9 and 8. Block 5 can reach only 6: skip it. Six
       documents were scored instead of ten, and the page is the same.
     cost: >-
-      The highest scores must be stored and kept right. The saving also depends on the
-      search: when every block can reach about the same score, there is little to skip.
+      Two small numbers more for every block. The saving also depends on the search: when
+      every block has about the same ceiling, there is little to skip.
     leaves_open: 'We plan on 3% of the work being left, which is {{pruned_time}} of one core for this search. That is still over the budget for a usual page.'
     numbers: [broad_matches, score_all_time, usual_page_ms, pruned_time]
     term: block-max-wand
@@ -198,16 +201,18 @@ steps:
       kind: number
       n: index_bytes
       against: machine_memory
-      says: 'The index is {{index_bytes}}, and one machine keeps {{machine_memory}} of it in memory. Its 32 cores finish about {{machine_broad_rate}} broad searches a second, and we get {{peak_searches}}.'
+      says: 'The index is {{index_bytes}}, and one machine keeps {{machine_memory}} of it in memory. The rest would be read from disk in the middle of a search. And that broad search still takes one core {{pruned_time}}.'
     idea: >-
       Split the documents into {{shards}} by a hash of the document's id. A shard is a
       small, complete index of its own documents. Each is {{shard_bytes}}, so three fit in
       one machine's memory. A query service sends a search to
-      every shard at the same time. Each shard sends back its best ten, and the query
+      every shard at the same time. It is several machines behind a load balancer, and it
+      keeps nothing of its own. Each shard sends back its best ten, and the query
       service keeps the best ten of those. A document is whole on one shard, so a
-      document in the overall best ten is also in its own shard's best ten. A broad search now
-      costs each shard a hundredth of the documents, so the shards finish together in a
-      few milliseconds.
+      document in the overall best ten is also in its own shard's best ten. That needs
+      every shard to use the same figures for how rare a word is. The work is the same in
+      all, done in a hundred parts at once, so a broad search takes each shard
+      {{shard_broad_ms}}.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'Split by word: each machine holds the whole lists of some words'
@@ -217,7 +222,7 @@ steps:
         verdict: 'our pick'
     cost: 'Every search now asks every shard, and waits for all of them. Step 7 works out the machines for that, and step 10 the waiting.'
     leaves_open: 'Documents don''t sit still. They change all day, and so far the lists are written once.'
-    numbers: [index_bytes, machine_memory, machine_broad_rate, peak_searches, shards, shard_bytes, common_list_bytes, list_move_time]
+    numbers: [index_bytes, machine_memory, pruned_time, shard_broad_ms, shards, shard_bytes, common_list_bytes, list_move_time]
     term: shard
     pictures: [map:split-documents, two-splits]
     ask: 'The index is {{index_bytes}} and one machine holds {{machine_memory}} in memory. Do we split it by word or by document?'
@@ -225,7 +230,7 @@ steps:
       - says: 'By word, so a search asks only one or two machines'
         breaks: 'to find documents with two common words, a list of up to {{common_list_bytes}} must cross the network. That takes {{list_move_time}}, longer than a whole page may'
       - says: 'A bigger machine'
-        breaks: 'even four times the cores finish under 900 broad searches a second, and we get {{peak_searches}}'
+        works_at_a_cost: 'a few machines hold that much, at a high price, and the index must still be cut in parts for the cores to share one search'
     exit: Why is it safe for each shard to send back only its best ten?
 
   - id: small-segments
@@ -233,7 +238,7 @@ steps:
     reason:
       kind: number
       n: list_changes
-      says: 'A document has about {{doc_words}}. So {{shard_changes}} on each shard means {{list_changes}}, in lists packed tight that searches are reading at that moment.'
+      says: 'A document has about {{doc_words}}, each with its own list. So {{shard_changes}} on each shard means {{list_changes}}, in lists packed tight that searches are reading at that moment.'
     idea: >-
       Never change a list once it is written. New documents collect in memory. Every
       {{refresh_s}} the shard writes them out as a segment, a small index of its own
@@ -317,11 +322,14 @@ steps:
       centre with its own power and network. A search asks any one of them. To keep
       them the same, put every change in a log first, such as Kafka. A log is a list on
       disk that is only added to, itself kept on several machines. It has one lane for
-      each shard. Ingest workers read the text out of each changed file and add it to the
-      right lane. Every copy reads its
+      each shard, and a hash of the document's id picks the lane. The document store lists
+      its changes in order. Ingest workers read that list, take the text out of each
+      changed file, and add it to the right lane. A worker's place in the list moves on
+      only once the log has the change, so another worker can take over from there. Every copy reads its
       shard's lane from the front and builds its own segments. No copy leads, and none
-      waits for another. A copy saves its segments with its place in the log, so after a
-      crash it reads on from there, and the changes it held in memory come back.
+      waits for another. A copy saves its segments, its deleted marks and its place in the log
+      together, so after a crash it reads on from there, and the changes it held in memory
+      come back.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'One copy takes the changes and sends them to the others'
@@ -333,17 +341,17 @@ steps:
       - try: 'Every copy reads the same log'
         verdict: 'our pick'
     why_enough: >-
-      Planned at half busy, {{search_cores}} need about 100 machines of 32 cores. We take {{machines}},
-      34 in each of three zones, which also hold {{copies}} of every shard in memory.
-      Lose a whole zone, and the other two run at {{zone_lost_util}}. With only two
-      copies on the 67 machines that just hold them, losing one zone would ask for more
-      cores than are left.
+      Planned at half busy, {{search_cores}} need about a hundred machines of
+      {{machine_cores}}. We take {{machines}}, a third of them in each zone. Their memory
+      has room for {{copies}} of every shard, so the third copy costs no extra machines.
+      Lose a whole zone, and the other two run at {{zone_lost_util}}.
     cost: >-
-      Every document is cut into words once for each copy. And copies refresh at different
+      Every document is cut into words once for each copy. A change can reach the log twice
+      when a worker is replaced. And copies refresh at different
       moments, so two searches a second apart can disagree. The query service sends one
       person's searches to the same copies while they are up.
     leaves_open: The log keeps changes in the order they reached it. That isn't always the order people made them.
-    numbers: [shard_ms, shard_asks, search_cores, one_copy_cores, copies, machines, zone_lost_util]
+    numbers: [shard_ms, shard_asks, search_cores, one_copy_cores, copies, machines, machine_cores, zone_lost_util]
     term: change-log
     pictures: [map:copies-log, search-load, same-log]
     ask: 'One copy of every shard can''t carry the searches, so each needs several. How do the copies all end up with the same documents?'
@@ -365,7 +373,8 @@ steps:
       taken in, and it drops a change whose version is not higher. That also makes a
       change sent twice harmless. A delete is a change with a version too. Its row stays,
       marked deleted, so a late edit can't bring the document back. This row is a
-      tombstone. All copies read the same lane with the same rule, so they agree.
+      tombstone. One worker in each copy takes its lane's changes one at a time, so the
+      check and the write are one step. All copies use the same rule, so they agree.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'The last change to arrive wins'
@@ -382,9 +391,11 @@ steps:
       suppose version 10 had been a delete. Without its row the shard knows nothing of the
       guide, takes version 9 as new, and the deleted guide is back in results.
     cost: >-
-      One small row for every document. A tombstone can't stay forever, so it goes after
-      {{tombstone_days}}, and the ingest workers give up on any change older than
-      {{retry_limit}}, well before that.
+      One small row for every document. A tombstone goes after {{tombstone_days}}, and no
+      change may come later than that. So a worker never sends one it has held for more
+      than {{retry_limit}}. It asks the store for the guide as it is now, and sends that,
+      or its delete. A file nobody can read goes to a side queue that people watch, and
+      its guide goes in with its title alone.
     leaves_open: 'Everyone sees a usual change within {{visible_s}}. Vera searches 0.8 seconds after she saves.'
     numbers: [tombstone_days, retry_limit, visible_s]
     term: tombstone
@@ -408,10 +419,14 @@ steps:
       query service passes them to the one shard that holds the Printer guide. The copy
       there answers once it has made version 11, or a higher one, searchable. The other
       shards answer as usual, and so does every other search. Finding your own write like this is called read
-      your writes. The wait has a limit of {{own_wait_s}}. Past that the page comes
-      without it, and says the guide is still being added.
+      your writes. The wait has a limit of {{own_wait_s}}, longer than a usual
+      change takes to show. Past that the page comes without it, and says the guide is
+      still being added.
     moves: [options-with-verdicts, numbered-flow]
     options:
+      - try: 'Have that one copy write a segment the moment she searches'
+        verdict: 'works at a cost'
+        why: 'it saves her under a second, and anyone who saves and searches in a loop makes a pile of tiny segments'
       - try: 'Write segments a hundred times a second, everywhere'
         verdict: 'works at a cost'
         why: 'a hundred times the segments to write and merge, on every shard, for the few people who just saved'
@@ -424,7 +439,7 @@ steps:
       Vera's search reaches the guide's shard at 10:20:00.8. The copy has version 11 in
       memory, and its next segment is due at 10:20:01.2. It waits those 0.4 seconds and
       answers with the guide. The other 99 shards answered long before.
-    cost: 'Her one search can take a second longer. And a file with a long scan can pass the limit, so the page has to say so.'
+    cost: 'Her one search can take a second or so longer. And a file with a long scan can pass the limit, so the page has to say so.'
     leaves_open: 'This wait is on purpose. With {{shards}} to ask, most searches also wait for a slow machine nobody chose.'
     numbers: [own_wait_s, visible_s, shards]
     term: read-your-writes
@@ -448,7 +463,9 @@ steps:
       of its answers usually do. The query service then sends the same request to another copy,
       takes whichever comes first, and cancels the other. This is a hedged request. Now a shard is slow only
       when both copies are. Behind it sits a deadline, {{deadline_ms}}. Past
-      that, the page shows what came back and says some results may be missing.
+      that, the page shows what came back and says some results may be missing. A shard
+      that waits on purpose, as for Vera, is not late: it keeps its own limit of
+      {{own_wait_s}} from step 9, with no second request.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'Wait for every shard'
@@ -463,16 +480,18 @@ steps:
       If two copies are slow one time in a hundred each, and not because of each other,
       both are slow one time in ten thousand. Over {{shards}}, that is about
       {{hedged_slow_share}} of searches. This is right at our promise for one page in a hundred, with no
-      room to spare, so the deadline is needed too.
+      room to spare, so the deadline is needed too. Added up, a usual page takes
+      {{usual_total}}, and one that waits for the deadline {{slow_total}}, inside
+      {{slow_page_ms}}.
     cost: >-
       About {{hedge_pct}} more requests. When the whole fleet is slow, asking twice makes
       it worse, so second requests are capped as a share of all requests. A copy that
       is always slow is hidden by them, so we watch each copy's speed and stop asking
       that one.
     leaves_open: 'Edits, crashes and slow machines are handled. One change still can''t go in as an edit: a new way to cut text into words.'
-    numbers: [shards, slow_share, deadline_ms, hedged_slow_share, hedge_pct]
+    numbers: [shards, slow_share, deadline_ms, hedged_slow_share, hedge_pct, usual_total, slow_total]
     term: hedged-request
-    pictures: [map:slow-shard, late-shard, slow-odds]
+    pictures: [map:slow-shard, late-shard, slow-odds, page-time]
     ask: 'Each shard is slow one time in a hundred, and a search waits for {{shards}}. How many searches are slow, and what can we do?'
     wrong:
       - says: 'One in a hundred is rare enough'
@@ -488,19 +507,20 @@ steps:
       says: 'Omar types "resetting" and Password help isn''t there, because it says "reset". We want to cut each word back to its stem, so both become "reset". Every list holds words cut the old way.'
     idea: >-
       Build a second index beside the first, on its own machines. Note the current place
-      in every lane of the log. Read every document from the document store into the new
-      index, cut the new way. Then let the new index read the log from the noted places
+      in every lane of the log. Rebuild workers read every document from the document store
+      into the new index, which cuts it the new way. Then let the new index read the log from the noted places
       until it has caught up. A document may come in twice, from the store and from the
       log, and the version rule from step 8 keeps the newer. Searches use a name, an
       alias, that points at the index and its way of cutting words. When the new index has caught up and has all its
-      copies, point the name at it. Keep the old one for a day, in case we need to go
-      back.
+      copies, point the name at it. Keep the old one for a day, and keep it reading the log, so going
+      back loses nothing.
     moves: [wrong-answer-failing, numbered-flow]
     why_enough: >-
       We read {{rebuild_rate}}, slow enough not to trouble the document store, so
       the read takes {{rebuild_time}}. The log keeps {{log_days}}, so every change made
-      meanwhile is still in it.
-    cost: A second set of machines until the old index is dropped, and every document read from the store once more.
+      meanwhile is still in it. The ingest workers saved each file's text beside it, so the
+      read opens no scans.
+    cost: A second set of machines until the old index is dropped, both indexes taking every change, and every document read from the store once more.
     leaves_open: Nothing. This is the final design.
     numbers: [rebuild_rate, rebuild_time, log_days]
     term: index-alias
@@ -520,7 +540,7 @@ final:
       title: An edit, from save to searchable
       lines:
         - Vera saves the Printer guide at 10:05:00. The document store keeps it as version 8 and answers her app.
-        - An ingest worker takes the change, reads the text out of the file, and adds it to the log, in the lane of the guide's shard.
+        - An ingest worker reads the change from the store's list, takes the text out of the file, and adds it to the log, in the lane of the guide's shard.
         - Each copy of that shard reads the change and checks that 8 is higher than the version it has.
         - It puts the new text in memory and notes the guide's old number as deleted.
         - 'Within {{refresh_s}} it writes a segment, and searches see the new text and stop seeing the old.'
@@ -535,29 +555,6 @@ final:
         - It keeps the best ten of all, fetches their titles and matching lines, and sends the page.
   stored: stores
 
-interview:
-  minutes: 45
-  path:
-    - {phase: What we are building, minutes: 5, steps: []}
-    - {phase: The numbers that matter, minutes: 4, steps: []}
-    - {phase: 'A first design: lists, scores and shards', minutes: 11, steps: [word-lists, best-first, split-documents]}
-    - {phase: Taking in edits, minutes: 12, steps: [small-segments, merge-segments, copies-log, newest-wins, own-edit]}
-    - {phase: Staying fast, minutes: 10, steps: [skip-blocks, slow-shard, second-index]}
-    - {phase: Wrap up, minutes: 3, steps: []}
-  pushes:
-    - An edit arrives with four hundred different words. What exactly changes on disk, and what is a search reading meanwhile?
-    - A popular guide is deleted, but its text sits in a large segment for days. Is it found?
-    - Two edits of one document arrive in the wrong order, then it is deleted, then one edit arrives again. What does a search find?
-    - One of the words is in a fifth of all documents. What does that search cost on each shard?
-    - One copy is slow on every request, not now and then. How would you notice?
-    - Halfway through a rebuild, edits and deletes keep arriving. How do you know the new index has each of them?
-    - The collection doubles. What do you do, and what do people notice?
-    - Not everyone may read every document. Where does that check go?
-  levels:
-    mid: A list for each word, a score, shards split by document, and small new indexes for edits.
-    senior: Finds the segment pile-up, the late edit, the saver's own search and the slow shard without being told, with the sums.
-    staff: Sizes the fleet for a lost zone, plans the rebuild and the growth, and names what each choice costs and what to watch.
-
 recap:
   picture: map:final
   check_yourself: from-exits      # one question per step, from each step's exit
@@ -569,10 +566,10 @@ go_deeper:
     pictures: [phrase]
   - id: file-to-words
     title: 'From a file to a list of words'
-    covers: 'pulling text out of files, a time limit and a side queue for broken ones so one file never blocks a lane, stems and their mistakes, keeping the original word too, and languages without spaces'
+    covers: 'pulling text out of files, a time limit and a side queue for broken ones, so one file never holds up the rest, stems and their mistakes, keeping the original word too, and languages without spaces'
   - id: same-score
     title: 'The same score on every shard'
-    covers: 'how rare a word is must be counted over the whole collection, or two shards score the same document differently; adding the counts up once a minute and sending them with each search'
+    covers: 'how rare a word is must be counted over the whole collection, or two shards score equally good documents differently; adding the counts up once a minute and sending them with each search'
   - id: better-order
     title: 'Beyond matching words'
     covers: 'title matches, how recent and how often opened, kept in a side table since segments never change; scoring the best hundred again with costlier signals; and why page fifty is capped'
@@ -666,6 +663,11 @@ pictures:
   - id: slow-odds
     shows: 'Share of searches that wait on a slow answer, with one copy asked and with a second'
     kind: 'bar chart to scale'
+    look: clean
+    where: slow-shard
+  - id: page-time
+    shows: 'Where a page''s time goes: a usual page, and one that waits for the deadline'
+    kind: 'bands end to end'
     look: clean
     where: slow-shard
   - id: switch-over
