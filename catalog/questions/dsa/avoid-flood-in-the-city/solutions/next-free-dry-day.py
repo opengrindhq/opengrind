@@ -21,7 +21,9 @@ def avoid_flood(rains: list[int]) -> list[int]:
             continue
         if lake in last_rain:
             # The lake is full, so a dry day must fall after its last rain and before this one.
-            k = find(bisect_right(dry_days, last_rain[lake]))
+            last = last_rain[lake]
+            first = bisect_right(dry_days, last)
+            k = find(first)
             if k == m or dry_days[k] > day:
                 return []
             next_free[k] = k + 1
@@ -29,7 +31,7 @@ def avoid_flood(rains: list[int]) -> list[int]:
         last_rain[lake] = day
     # A lake nobody needs can be dried for nothing: no lake above the largest rain ever rains.
     spare = max(rains) + 1
-    for day in dry_days:
-        if ans[day] == -1:
-            ans[day] = spare
+    for spare_day in dry_days:
+        if ans[spare_day] == -1:
+            ans[spare_day] = spare
     return ans

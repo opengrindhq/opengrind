@@ -1,16 +1,18 @@
-A country has infinitely many lakes, numbered 1, 2, 3, and so on. Every lake starts empty.
+There are many lakes, numbered 1, 2, 3 and so on. Every lake starts empty.
 
-You get a list `rains` with one entry per day. Day `i` is the entry at index `i`, counting from 0.
+You are given a list of integers `rains`, with one entry per day. Day `i` is the entry at index `i`, counting from 0.
 
-- If `rains[i] > 0`, it rains on lake `rains[i]` on day `i`. The lake becomes full. Rain on a lake that is already full floods it, and a flood is a failure.
-- If `rains[i] == 0`, the day is dry. You may dry one lake that day, which empties it. Drying a lake that is already empty changes nothing.
+- If `rains[i] > 0`, it rains on lake `rains[i]` that day. An empty lake becomes full. A lake that is already full floods.
+- If `rains[i] == 0`, the day is dry, and you choose one lake to dry. A full lake becomes empty. Drying an empty lake changes nothing.
 
-Build an answer list `ans` of the same length:
+<figure data-figure="question"></figure>
+
+Return a list `ans` of the same length that causes no flood:
 
 - On a rain day, `ans[i]` is `-1`.
-- On a dry day, `ans[i]` is the positive lake number you dry. Any positive number is allowed, including one that never rains.
+- On a dry day, `ans[i]` is the number of the lake you dry. Any positive integer is allowed, even a lake that never gets rain.
 
-Return an answer that causes no flood. If several answers work, any of them is accepted. If no answer avoids a flood, return an empty list.
+If several answers work, return any of them. If every choice leads to a flood, return an empty list.
 
 ## Constraints
 
