@@ -1,4 +1,4 @@
-A bakery weighs its loaves. We want the largest weight that exactly one loaf has. Here are four loaves.
+A bakery weighs its loaves. We want the largest weight that exactly one loaf has. We call a weight that only one loaf has a single weight. Here are four loaves.
 
 <figure data-figure="heaviest"></figure>
 
@@ -14,23 +14,31 @@ A row holds one loaf, so it can't say whether another loaf weighs the same. `GRO
 
 The heaviest weight is still in this list, but now its count stands beside it.
 
-### Step 2: keep the counts of exactly one, then take the largest
+### Step 2: keep the counts of exactly one
 
 `WHERE` can't test a count, because it runs on single rows before the groups exist. `HAVING` runs after `GROUP BY` and tests each group.
 
 <figure data-figure="which-stay"></figure>
 
-The grouping and the maximum need two levels. `MAX` in the grouped query would give a maximum for each group, not one for the whole list. So the grouped query goes inside `FROM`, where it acts as a table: a list of the single weights. The outer query takes `MAX` over that list.
+Only the single weights are left.
 
-The order matters. If `MAX` ran first, it would pick a repeated weight, and testing it afterwards would leave us with nothing.
+### Step 3: take the largest in an outer query
 
-### Step 3: when no weight is single
+It is tempting to write `MAX` in the grouped query itself. But there it gives a maximum for each group, not one for the whole list.
+
+<figure data-figure="outer-max"></figure>
+
+A query inside `FROM` is called a subquery. Ours gives a list of the single weights, and the outer query takes `MAX` over that list.
+
+The order matters. If we took the largest of all the loaves first, we would get the repeated weight. Testing it afterwards would leave us with nothing.
+
+### Step 4: when no weight is single
 
 Sometimes every weight repeats. The question then wants one row holding `NULL`, and it is easy to return something else.
 
 <figure data-figure="none-left"></figure>
 
-Sorting looks like a shorter way to get the largest weight, and it works while at least one single weight exists. `MAX` works in both cases, so we need no special case.
+Sorting looks like a shorter way to get the largest weight, and it works while at least one single weight exists. The outer `MAX` works in both cases, so we need no special case.
 
 An empty table goes the same way. It has no groups, so the list is empty and `MAX` gives `NULL`.
 
@@ -63,7 +71,8 @@ At mid level, get the test for exactly one and the `NULL` row right. At senior l
 1. In the first picture, why is the largest weight in the table not the answer?
 2. In step 1, what does one row stand for before `GROUP BY`, and what does it stand for after?
 3. In step 2, what goes wrong if `HAVING` allows a count of two?
-4. In step 3, why does sorting give no row when `MAX` gives one?
+4. In step 3, how many rows come back if `MAX` stays in the grouped query, and why?
+5. In step 4, why does sorting give no row when `MAX` gives one?
 
 ## Count each weight with a window, then take the largest single
 
