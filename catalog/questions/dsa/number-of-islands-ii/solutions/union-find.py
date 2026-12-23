@@ -13,7 +13,7 @@ def count_islands(n, m, positions):
         cell = r * m + c
         if cell not in parent:
             parent[cell] = cell
-            islands += 1
+            joins = 0
             for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
                 if 0 <= nr < n and 0 <= nc < m:
                     other = nr * m + nc
@@ -21,6 +21,7 @@ def count_islands(n, m, positions):
                         a, b = find(cell), find(other)
                         if a != b:
                             parent[a] = b
-                            islands -= 1
+                            joins += 1
+            islands += 1 - joins
         answers.append(islands)
     return answers

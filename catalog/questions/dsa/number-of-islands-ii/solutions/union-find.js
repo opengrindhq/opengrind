@@ -19,7 +19,7 @@ function countIslands(n, m, positions) {
         const cell = r * m + c;
         if (!parent.has(cell)) {
             parent.set(cell, cell);
-            islands++;
+            let joins = 0;
             for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {
                 if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;
                 const other = nr * m + nc;
@@ -27,9 +27,10 @@ function countIslands(n, m, positions) {
                 const a = find(cell), b = find(other);
                 if (a !== b) {
                     parent.set(a, b);
-                    islands--;
+                    joins++;
                 }
             }
+            islands += 1 - joins;
         }
         answers.push(islands);
     }

@@ -11,7 +11,7 @@ class Solution {
             int cell = r * m + c;
             if (parent[cell] == -1) {
                 parent[cell] = cell;
-                islands++;
+                int joins = 0;
                 for (int d = 0; d < 4; d++) {
                     int nr = r + dr[d], nc = c + dc[d];
                     if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;
@@ -28,9 +28,10 @@ class Solution {
                     }
                     if (a != b) {
                         parent[a] = b;
-                        islands--;
+                        joins++;
                     }
                 }
+                islands += 1 - joins;
             }
             answers[k] = islands;
         }
