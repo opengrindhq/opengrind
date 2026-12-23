@@ -1,26 +1,32 @@
 ## Pattern
 
-Read the row once and keep the survivors so far in a stack, newest on top. Each new arrival only ever has to deal with the top of that stack, and that is where its meetings happen.
+A stack of the survivors so far. A new asteroid can meet only the one on top, so every meeting happens there.
 
 ## Key insight
 
-A left-moving asteroid meets right-moving survivors in order, nearest first, and it keeps going only while it wins. A right-mover can be destroyed only by a left-mover that arrives later. So the stack always holds the survivors so far, and its right-movers are the ones that can still meet something.
+A left-moving asteroid must get past the nearest survivor before it can reach the next. So it meets the survivors that move right from the newest back, until it is destroyed or none is left.
 
 ## Questions that lead there
 
-1. Which pairs of asteroids can meet at all? Describe the directions.
-2. Take two asteroids, one moving right and one moving left, side by side. Who survives?
-3. What if the left-mover is bigger than the right-mover? Does it stop, or does it have more to do?
-4. Which asteroid will the next left-mover meet first, and why?
-5. What happens to the asteroids a left-mover has already destroyed when it moves on?
-6. What is the cheapest way to find the nearest right-mover again and again?
+1. Show `question`. Which way does each asteroid move, and which two meet first?
+2. In general, which two neighbours can meet? What about an orange one followed by a blue one?
+3. How would you find the answer by hand, with no cleverness? How often might you read the row again?
+4. Now bring the asteroids in one at a time, from the left. A new one moves right. Can it meet anything already here?
+5. A new one moves left. Which survivor does it meet first, and why not one further left?
+6. Show `survivors`, then step to the `-8`. It wins its meeting. What happens to it now?
+7. Step to the `-3`. It beats the `1`. Is it finished? What does it meet next?
+8. After the tie, what is left of the `-3`? Step on: why does the `-2` meet nothing?
+9. Where in the list did every change happen? What do we call a list used that way?
+10. How many meetings can there be in the whole run, if each destroys at least one asteroid?
 
 ## Traps
 
-- **Letting a tie destroy only one asteroid.** Ask: "When two asteroids are the same size, how many are gone?" Let them run `tie-trap`.
-- **Stopping after one meeting.** Ask: "Can a big asteroid meet more than one?" Let them run `cascade-trap`.
+- **Stopping after one meeting.** Ask: "It won. What is next to it now?" Let them run `cascade-trap`. The one-meeting picture shows the same run.
+- **Letting a tie destroy only one asteroid.** Ask: "They are the same size. How many are gone?" Let them run `tie-trap`.
+- **Making a left-mover meet another left-mover.** Ask which way the top moves before they compare sizes. Let them run `all-left`.
+- **Adding an asteroid that was destroyed.** Ask what joins the survivors after a bigger one wins. Let them run `example-4`.
 
 ## Prerequisites
 
-- Stacks: push, pop, and reading the top.
-- Walking a list once and keeping state from one step to the next.
+- Lists: adding, removing and reading at the end.
+- A loop inside a loop, with a condition that stops the inner one.
