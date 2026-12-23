@@ -3,9 +3,11 @@ class Solution {
         int left = 0, right = values.length - 1;
         List<List<Integer>> result = new ArrayList<>();
         while (left < right) {
-            int total = values[left] + values[right];
+            int low = values[left];
+            int high = values[right];
+            int total = low + high;
             if (total == k) {
-                result.add(Arrays.asList(values[left], values[right]));
+                result.add(Arrays.asList(low, high));
                 left++;
                 right--;
             } else if (total < k) {
