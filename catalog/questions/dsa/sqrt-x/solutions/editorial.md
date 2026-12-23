@@ -25,7 +25,7 @@ Keep `low` and `high`, the first and last numbers still to try. Square the middl
 - If the square fits, save `mid` as the best answer so far. Then look for a larger one: move `low` to `mid + 1`.
 - If the square is too big, so is every larger one. Move `high` to `mid - 1`.
 
-Stop when `low` passes `high`. The picture below runs this on the same example. The colours of the last picture appear here one try at a time.
+Stop when `low` passes `high`. The picture below runs this on the same example. The colours of the picture above appear here one try at a time.
 
 <figure data-figure="halve"></figure>
 
