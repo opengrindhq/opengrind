@@ -20,6 +20,7 @@ STARTUP_S = {"python": 3, "javascript": 3, "java": 6, "cpp": 2}
 # What the app lets a run's process hold before it stops it: LocalCodeRunner's memoryLimitMB and each language adapter's
 # runtimeOverheadMB (mac/Sources/OpenGrindRunner/LanguageAdapters.swift). Keep them in step.
 APP_LIMIT_MB = 512
+PYTHON_ADDRESS_KB = 4 * 1024 * 1024
 APP_MEMORY_MB = {"python": APP_LIMIT_MB + 64, "javascript": APP_LIMIT_MB + 160, "java": APP_LIMIT_MB + 512, "cpp": APP_LIMIT_MB + 32}
 # Runs the harness as its one child and writes that child's peak resident memory, in bytes, to argv[1].
 _MEASURE = ("import resource, subprocess, sys\n"
@@ -348,7 +349,10 @@ def run(lang, code, sig, tests, per_test_s, total_s=600, files=None, stack_mb=No
         while nxt < len(tests):
             pos = results.stat().st_size
             measure = [sys.executable, "-c", _MEASURE, str(ws / "peak")] if memory is not None else []
-            proc = subprocess.Popen(["/bin/sh", "-c", f'ulimit -s {STACK_KB} 2>/dev/null; exec "$@"', "sh", *measure, *cmd, "spec.json", "results.jsonl", str(nxt)],
+            # Python has no heap cap of its own: a loop that fills a list without end would take the whole machine's memory before its
+            # time is up. (Linux only: macOS has no such limit.)
+            cap = f"ulimit -v {PYTHON_ADDRESS_KB} 2>/dev/null; " if lang == "python" else ""
+            proc = subprocess.Popen(["/bin/sh", "-c", f'ulimit -s {STACK_KB} 2>/dev/null; {cap}exec "$@"', "sh", *measure, *cmd, "spec.json", "results.jsonl", str(nxt)],
                                     cwd=ws, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=memory is not None)
             current, deadline, fatal, done, buf, killed = None, time.monotonic() + per_test_s + STARTUP_S[lang], None, False, "", False
             while True:
