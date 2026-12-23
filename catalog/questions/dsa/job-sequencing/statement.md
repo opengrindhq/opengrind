@@ -1,14 +1,17 @@
-You are given `N` jobs. Job `i` is the list `jobs[i]` of three values: its id, its deadline, and its profit. Every job takes exactly one time slot, and only one job can run in a slot. Slots are numbered from 1.
+You are given `N` jobs. Job `i` is the list `jobs[i]` of three integers: its id, its deadline and its profit.
 
-A job earns its profit only if it finishes by its deadline, which means it runs in a slot no later than the deadline. Jobs that miss their deadline earn nothing.
+Time is split into slots, numbered from 1. Each job fills exactly one slot, and only one job can run in a slot. A job earns its profit only if it runs in a slot no later than its deadline.
 
-Choose which jobs to run, and in which slots, to get the most profit.
+Choose which jobs to run, and in which slots, to earn the most profit in total.
 
-Return a list of two values: the number of jobs you run, and the maximum total profit. The id of a job plays no part in the answer.
+<figure data-figure="question"></figure>
+
+Return a list of two integers: the number of jobs that run, and the total profit they earn. Every choice that earns the most runs the same number of jobs, so the answer is never a tie.
+
+An id is only a label. Ids may repeat, and they don't affect the answer.
 
 ## Constraints
 
 - `1 <= N <= 10^4`
-- Each `jobs[i]` holds three whole numbers: id, deadline, profit
 - `1 <= deadline <= N`
 - `1 <= profit <= 500`

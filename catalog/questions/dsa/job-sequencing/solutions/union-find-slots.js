@@ -1,5 +1,7 @@
 function jobSequencing(jobs) {
   const n = jobs.length;
+  // parent[s] is s while slot s is free. A taken slot points to an earlier slot, and every slot between is taken.
+  // Slot 0 stands for "no slot".
   const parent = Array.from({ length: n + 1 }, (_, i) => i);
   const find = (s) => {
     while (parent[s] !== s) {
