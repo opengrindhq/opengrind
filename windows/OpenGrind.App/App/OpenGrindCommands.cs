@@ -45,6 +45,7 @@ public static class OpenGrindCommands
 
         // Replaces the system's sidebar item, which targets a split view the app doesn't use: the library's sidebar is laid out by hand. In a room the
         // same keys hide the problem panel (the room's own).
+        // The first screen has no sidebar, and it isn't a room.
         Add(VirtualKey.S, control | shift, toggleSidebar, () => app.CanStartSomethingNew && !app.IsOnboardingPresented);
 
         // Settings is a page of the window. With a room open it waits, as Back and Forward do.
