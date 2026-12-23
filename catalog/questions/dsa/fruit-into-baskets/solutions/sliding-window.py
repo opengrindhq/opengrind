@@ -10,5 +10,6 @@ def total_fruit(fruits: list[int]) -> int:
             if counts[gone] == 0:
                 del counts[gone]
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best

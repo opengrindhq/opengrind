@@ -13,7 +13,8 @@ function countInversions(nums) {
                     buf[k++] = a[i++];
                 } else {
                     buf[k++] = a[j++];
-                    count += mid - i;
+                    const waiting = mid - i;  // sorted run: a[i] and every value after it is bigger
+                    count += waiting;
                 }
             }
             while (i < mid) buf[k++] = a[i++];

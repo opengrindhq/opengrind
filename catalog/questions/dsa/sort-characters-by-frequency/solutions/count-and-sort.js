@@ -9,5 +9,9 @@ function frequencySort(s) {
     }
     // Most copies first; each character is written out as one block.
     const blocks = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-    return blocks.map(([ch, k]) => ch.repeat(k)).join("");
+    const out = [];
+    for (const [ch, copies] of blocks) {
+        out.push(ch.repeat(copies));
+    }
+    return out.join("");
 }

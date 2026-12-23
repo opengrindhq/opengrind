@@ -4,16 +4,19 @@ Count each character once, then write the characters out block by block in the o
 
 ## Key insight
 
-Only the number of copies matters for the order. Once you have each character's count, the answer is one block per character, and there are at most 62 characters to sort. So the work is one pass to count and a tiny sort.
+Writing one block changes no other character's count. So one pass of counting is enough, and the answer is one block for each character, most copies first. Only the different characters need sorting, and there are at most 62.
 
 ## Questions that lead there
 
-1. What must be true about the copies of one character in the answer?
-2. What do you need to know about each character to order the blocks?
-3. How many distinct characters can the string have here?
-4. If you recount the string after writing each block, how many passes do you make?
-5. Do two characters with the same count need a particular order?
-6. Does an uppercase letter and its lowercase form count as one character?
+1. Show `question`. What must be true about the copies of one character in the answer?
+2. Which block has to come first, and what do you need to know to say so?
+3. How would you build the answer one block at a time, with no cleverness at all? Show `recount`, then step through it.
+4. Look down one column of that table. What happens to a character's count from round to round?
+5. So how many times does the string need to be counted? Show `count`, then step through it.
+6. The rows of boxes are the blocks. What is left to do with them?
+7. How many things do you have to sort: the characters of the string, or the different characters? Show `write`, then step through it.
+8. Two blocks have the same length. Does it matter which one goes first?
+9. How many different characters can there be here, and what does that say about the sort?
 
 ## Traps
 
