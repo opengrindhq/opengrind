@@ -1,6 +1,12 @@
-You have a target array `target` of length `n`. Start with an array of `n` zeros. In one operation you choose any contiguous range of positions and add one to every value in that range.
+You have an array `target` of `n` positive integers, and another array of the same length filled with zeros.
 
-Return the fewest operations needed to turn the zeros into `target`.
+In one operation, you choose a contiguous range of positions, which may be a single position. You add 1 to every value of the second array in that range.
+
+Return the fewest operations that turn the zeros into `target`.
+
+The picture below shows the second example, with each value as a column of squares.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
