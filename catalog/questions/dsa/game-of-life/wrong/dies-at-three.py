@@ -3,12 +3,12 @@ def game_of_life(board):
     rows, cols = len(board), len(board[0])
     old = [row[:] for row in board]
     for r in range(rows):
+        top, bottom = max(r - 1, 0), min(r + 1, rows - 1)
         for c in range(cols):
-            live = 0
-            for dr in (-1, 0, 1):
-                for dc in (-1, 0, 1):
-                    if (dr or dc) and 0 <= r + dr < rows and 0 <= c + dc < cols:
-                        live += old[r + dr][c + dc]
+            left, right = max(c - 1, 0), min(c + 1, cols - 1)
+            live = sum(old[rr][cc]
+                       for rr in range(top, bottom + 1) for cc in range(left, right + 1)
+                       if (rr, cc) != (r, c))
             if old[r][c]:
                 board[r][c] = 1 if live == 2 else 0
             else:
