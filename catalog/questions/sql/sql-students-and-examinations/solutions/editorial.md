@@ -56,7 +56,7 @@ Nothing stops two pupils from having the same name. We leave our example for a m
 
 <figure data-figure="same-name"></figure>
 
-The name is only for show. The id says who the pupil is, so the id goes in `GROUP BY`.
+The name is only for show. The id says who the pupil is, so `pupil_id` goes in `GROUP BY`, beside `instrument_code`.
 
 ### The whole query
 
@@ -115,4 +115,4 @@ CROSS JOIN instruments i;
 
 There is no `GROUP BY`, so names can't merge, and `COUNT(*)` can't count an empty row. That makes it hard to get wrong. Use `COUNT`, though: `SUM(1)` over no rows gives NULL, not 0.
 
-It runs one search for each pair. With the index above, that is about the same work as the join. Without the index, each search reads every sitting, while the join leaves the database free to pick a better plan. Prefer the join on big tables, or when you need several totals for each pair.
+It runs one search for each pair. With the index above, that is about the same work as the join. Without the index, each search may read every sitting, while the join leaves the database free to pick a better plan. Prefer the join on big tables, or when you need several totals for each pair.
