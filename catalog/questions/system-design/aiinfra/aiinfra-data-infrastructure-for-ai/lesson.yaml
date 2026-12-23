@@ -1,0 +1,357 @@
+# Sam's lesson for Data Infrastructure for AI: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: stream
+  frame: Maren trains a model on {{accelerators}} for {{run_days}}. An accelerator is a chip built for a model's sums. Her data is
+    photos, text and logs, {{version_bytes}} of it after cleaning. One machine's part would be {{machine_share}}, and its disk holds {{disk_bytes}}.
+  ask: The cleaned data is far bigger than a machine's disk. How do samples reach the accelerators, and how fast must they come?
+  answers:
+    right:
+    - Leave the data in the shared store and read it while training runs. The pace is samples a step, times their size, over the time of a step.
+    - Stream it. Work out the bytes a second for one accelerator, then for all of them, and check the store can give that.
+    wrong:
+    - says: Copy each machine its own part before the run
+      breaks: One machine's part is bigger than its disk, so it doesn't fit. And the accelerators would sit idle while it copied.
+    - says: Buy a store that holds more petabytes
+      breaks: Room isn't what runs out. The question is bytes a second, against what the accelerators take.
+    - says: Pack the samples into big files first
+      breaks: That doesn't tell us how fast the data must come. Hold on to it, we need it in the next step.
+  hint: What does one accelerator take in one step, and how long is a step?
+  beats:
+  - say: Here's the picture. Feeds send batches of raw data. Accelerators take samples, for weeks. A sample is one thing the model learns
+      from, a photo with its caption, a text, or a log record.
+    board: question
+  - say: The data stays in an object store, a service that keeps files and hands them out over the network. Each machine runs a data loader. It
+      fetches samples, opens them and hands them to the accelerators.
+    board: map@stream
+    note: 'data loader: fetches, opens, hands over'
+  - say: Training moves in steps. Each accelerator learns from a few samples, then all of them share what they learned. So if one waits for
+      samples, every other one waits too.
+    board: one-waits
+  - say: Now the pace. One accelerator takes {{samples_per_acc}} every {{step_s}}, at {{avg_sample}} each. That's {{acc_bw}}. For the
+      whole job it's {{job_bw}}.
+  - say: The store gives {{store_bw}}, so on an ordinary day it keeps up. The cost is that every step now leans on a shared store.
+    board: pace
+  term: data-loader
+- step: pack
+  frame: The bytes fit. Now count the reads. With a file for each sample, the job asks the store for {{job_samples}}, one read
+    each. The store allows {{read_limit}}.
+  ask: The store can send the bytes but can't answer that many reads. How should samples be laid out?
+  answers:
+    right:
+    - Join thousands of samples into large files, and read long stretches of them.
+    - Pack them into shards with an index, so one read brings many samples.
+    wrong:
+    - says: Send more reads at the same time
+      breaks: The limit is on reads a second, so more at once only makes a longer queue.
+    - says: Pack everything into one huge file
+      breaks: One bad batch would mean writing it all again, and the work couldn't be dealt out among machines.
+    - says: Keep a cache of small files on each machine
+      breaks: Every file has to be fetched once first, one read each, and that is what the store can't answer.
+  hint: How many samples could one read bring back?
+  beats:
+  - say: Here's a file for each sample. Every sample is a read, and it's far over the limit.
+    board: reads@one-each
+  - say: So a packing job joins them into large files called shards. Each holds {{shard_samples}} from one batch, with an index at the end
+      that says where each one starts.
+    board: reads
+    note: 'shard: one large file, thousands of samples'
+  - say: The loader reads a stretch of {{range_bytes}} at a time, over a hundred photos for one read. The reads fall to about {{range_reads}}.
+    board: map@pack
+  - say: The cost. A long stretch hands over samples with their neighbours, and those came from the same batch.
+  term: shard
+- step: shuffle
+  frame: Harrowgate is a picture agency, one of our feeds. One of its shards holds {{shard_samples}} photos of the same harbour. Read end
+    to end, that's all an accelerator sees for {{window_steps}}. Training wants each step to look like the whole of the data.
+  ask: Training wants a random mix in each step, and the store wants long reads. How do we get both?
+  answers:
+    right:
+    - Shuffle the order of the shards, keep many open at once, and shuffle what's drawn from them in memory.
+    - Two shuffles. Whole shards first, then samples inside a window filled from many shards.
+    wrong:
+    - says: Pick random samples from the store
+      breaks: That's a read for every sample again, and the store can't answer that many.
+    - says: Shuffle the order of the shards only
+      breaks: Each accelerator still sees one shard end to end, so a whole stretch of steps is one harbour.
+      shows: mix@end-to-end
+    - says: Shuffle once, when the shards are packed
+      breaks: A shard holds one batch, so its insides are all alike however you order them. And every pass would repeat the same order.
+    - says: Write a freshly shuffled copy before every pass
+      breaks: It means writing {{version_bytes}} again every {{pass_days}}. The mix is the best there is, at a price we don't need to pay.
+  hint: What if an accelerator read from more than one shard at a time?
+  beats:
+  - say: Here's one shard at a time. Every step is the same harbour.
+    board: mix@end-to-end
+  - say: So shuffle twice. First, whole shards. A seed, one number chosen at the start, deals the shards out for the whole run. It also gives each
+      accelerator a new order on every pass, one reading of all the data.
+  - say: Then samples. Each accelerator keeps {{open_shards}} open and draws from all of them into a window in memory. It shuffles the
+      window and hands it out.
+    board: mix
+    note: 'shuffle window: drawn from many shards'
+  - say: Across the job, one step can draw on {{step_shards}}, and every read is still a long one.
+    board: map@shuffle
+  - say: It isn't a perfect mix. But notice this. The seed fixes the whole order before anything is read. That helps us next.
+  term: shuffle-window
+- step: ahead
+  frame: About {{slow_per_day}} a day, other teams load the store and it gives {{slow_bw}} for {{slow_min}}. The job takes {{job_bw}}. The
+    windows in memory run dry in {{window_lasts_s}}, and then every accelerator waits.
+  ask: The store drops to a tenth of its speed for half an hour. What keeps the accelerators going?
+  answers:
+    right:
+    - Read well ahead of training onto the machines' own disks. The order is known, so the loader knows what comes next.
+    - Keep an hour of data on local disk, and let training run on it while the store is slow.
+    wrong:
+    - says: Retry the slow reads, and send more of them
+      breaks: The store is short of bandwidth. Extra reads share the same few bytes and slow each other down.
+    - says: Pause the run until the store is back
+      breaks: The accelerators are paid for while they wait, twice a day for three weeks.
+    - says: Put a shared cache of fast machines in front of the store
+      breaks: It's one more system to run and pay for, and another team's load can slow it too. The machines already have disks.
+    - says: Keep everything read so far on disk
+      breaks: Old bytes don't help this minute. Training needs the next ones. What to keep between passes comes in the next step.
+  hint: Could the loader know now what it will need an hour from now?
+  beats:
+  - say: With samples in memory only, the run stops almost at once. Each slow half hour costs {{stall_min}}. That's {{stall_pct}} of the
+      run, where {{wait_goal_pct}} is allowed.
+    board: slowdown@memory
+  - say: So fetch far ahead. The loader reads an hour ahead of training and keeps those bytes on local disk. That's prefetching.
+    board: slowdown
+    note: 'prefetching: fetch before it is needed'
+  - say: The store still sends a quarter of what training uses, so the lead shrinks slowly. After half an hour more than half is left. It's
+      full again {{refill_min}} later.
+  - say: Why an hour? It takes {{lead_bytes}}, about {{lead_pct}} of the disk, and lasts {{lead_lasts_min}} of a slow store. That's plenty.
+    board: map@ahead
+  - say: The cost is the start of a run, which has no lead yet. And a lead can't help a store that is asked for too much all day.
+  term: prefetching
+- step: pin
+  frame: In the first week two more teams want runs of the same size. Three runs take {{three_cold}}, all day long, and the store gives
+    {{store_bw}}. Yet each run reads the same data {{passes}}.
+  ask: Three runs ask the store for more than it has, and each reads the same data again and again. What should a machine keep?
+  answers:
+    right:
+    - A fixed set of its shards, never dropped, so every pass finds them on disk.
+    - Fill the disk with some of its own shards for good, and stream only the rest.
+    wrong:
+    - says: Read further ahead
+      breaks: A lead has to be fetched from the same store. It moves the bytes earlier and takes none away.
+    - says: Keep whatever was read most recently
+      breaks: A shard is needed again only a pass later. By then newer ones have mostly pushed it out, so about {{lru_pct}} of reads are found.
+      shows: five-shards@oldest
+    - says: Share the shards between machines
+      breaks: It could work, for a second busy network between them and a way to find who holds what. Each machine's own disk already covers most of what it reads.
+  hint: Does a machine read the same shards on the next pass, or different ones?
+  beats:
+  - say: Try five shards and a disk with room for three. The first pass reads A to E, so C, D and E are left.
+    board: five-shards@oldest
+  - say: The next pass has a new order. B isn't there, and fetching it pushes C out before C's turn. Only E is found.
+  - say: Now choose A, B and C once and never drop them. Three of five are found, whatever the order. That's a pinned cache, a cache whose
+      contents are chosen once.
+    board: five-shards
+    note: 'pinned cache: chosen once, never pushed out'
+  - say: It works because the seed dealt each machine its shards once. After the lead, the disk has room for {{pin_pct}} of them. A run then asks
+      the store for {{warm_bw}}, and three of them for {{three_warm}}.
+    board: demand
+  - say: The cost. The first pass still reads everything, so start the runs a pass apart, about {{pass_days}}. And a machine that's replaced
+      starts with an empty disk.
+    board: map@pin
+  term: pinned-cache
+- step: resume
+  frame: On day four, at step 400,100, one of Maren's machines dies. The model goes back to its last save, step 400,000. Until tomorrow the
+    cluster has only {{half_machines}} to give her, half of what she had.
+  ask: The run comes back on half as many machines. How does each loader know its next sample?
+  answers:
+    right:
+    - Deal the shards to fixed partitions, not to accelerators. Each partition's place follows from the seed and the step.
+    - Work the place out. If every partition gives the same number to each step, the step number says how far it has read.
+    wrong:
+    - says: Start the pass again with a new seed
+      breaks: Samples already read in this pass come round twice, and nobody can say which.
+    - says: Save every loader's window with the model
+      breaks: The windows of {{machines}} don't say what half as many should read next. It only helps if the same machines come back.
+    - says: Keep a central service that hands out the next samples
+      breaks: It would have to answer every accelerator at every step, and it becomes one more thing that can stop the run. The order is already
+        fixed, so each loader can work it out alone.
+  hint: What stays the same when the machines change?
+  beats:
+  - say: We dealt shards to accelerators, and accelerators come and go. So deal them to something that doesn't, {{partitions}}, fixed for the
+      whole run.
+    note: 'partition: a fixed share of the shards'
+  - say: Each partition has its own order, its own open shards and its own window. An accelerator serves {{parts_per_acc}}, or twice as many
+      when there are half as many accelerators.
+    board: restart
+  - say: Every partition gives the same number of samples to every step. So the seed and the step number tell its place. A new loader counts
+      forward through the shards without reading them, then fills one window again.
+  - say: The model is saved every {{save_steps}}, always where a window starts. So the {{half_machines}} fill the same window, and each step holds the
+      same samples it would have held before.
+  - say: The hundred steps after the save are read again, but the model that learned from them is gone. So for the model nothing repeats.
+    board: map@resume
+  - say: The cost. The accelerators have to divide {{partitions}} evenly, moved partitions leave their pinned shards behind, and with half the
+      machines a step takes about twice as long.
+  term: partition
+- step: version
+  frame: The place is worked out from a seed, a step and a list of shards. So far that list is whatever lies in a folder. On day five the
+    weekly clean-up adds new photos to it, and after the next restart every place would be wrong.
+  ask: A run may be repeated months later. What exactly is a dataset version, and what stops it changing?
+  answers:
+    right:
+    - A list of shards that never changes, each named by a hash of its bytes, and the list named by its own hash.
+    - A manifest. A new version is a new list that names the old shards again plus the new ones.
+    wrong:
+    - says: A folder with the date in its name
+      breaks: Nothing stops a later job from adding to it, and a rerun would read something else without a word.
+    - says: A full copy for each version
+      breaks: That's another {{version_bytes}} every week, to say something a small list can say.
+    - says: Forbid writing during a run
+      breaks: Runs overlap for weeks, so new data could never land. And the rule ends when the run does.
+    - says: A table that keeps snapshots
+      breaks: You'd still have to add the shards' order and counts. Its snapshots are lists of files too, so it could be made to work. A plain list is enough here.
+  hint: How could a name prove which bytes it means?
+  beats:
+  - say: Name each shard by a hash of its own bytes, a short fingerprint that changes when any byte does. It's written once and never edited.
+  - say: A version is a list with a line for each shard. Its name, its batch, and how many samples it holds. That list is called a manifest, and
+      its own hash is the version's id.
+    board: two-versions@first
+    note: 'manifest: one line for each shard'
+  - say: Version 13 names the old shards again plus the new ones. The list is {{list_bytes}}, and no old shard is copied. Maren's run stays on 12.
+    board: two-versions
+  - say: The version alone doesn't fix the order. So the run's record also keeps the seed, the loader's code version, the partitions, the window
+      and how many of each kind go in it.
+    board: run-record
+  - say: A small database, the catalog, keeps the versions and the records. The cost is that a shard can't be deleted while anything we keep
+      still names it.
+    board: map@version
+  term: manifest
+- step: check
+  frame: A version is only as good as its shards. Batch 731 from Harrowgate was cut off on its way in, and two of every ten photos don't open.
+    Packed like that, they'd fail in the middle of somebody's run.
+  ask: One batch in a feed arrives half broken. Where do you find out, and what do you do with it?
+  answers:
+    right:
+    - Check it before it's packed. Compare the batch with the feed's own past, and hold all of it if it's far off.
+    - At ingest. Look at the files, each record, and the batch as a whole, and set the whole batch aside for a person.
+    wrong:
+    - says: Drop the photos that fail and pack the rest
+      breaks: When one in five fails, something happened to the batch. The photos that still open can't be trusted either.
+    - says: Stop all ingest until it's fixed
+      breaks: Every other feed is fine, and would wait on one agency.
+    - says: Let the loader skip what it can't open
+      breaks: Every run would meet the same broken photos, and a fifth of a batch would vanish without anyone hearing of it.
+  hint: What would tell you that this batch isn't like the ones before it?
+  beats:
+  - say: Here's the batch as it came. Keep the raw files first, so any batch can be cleaned again later.
+    board: batch-check@arrives
+  - say: Then three looks. The files, against the checksums the feed sent, short numbers that prove nothing was lost. Each record, does the photo
+      open. And the batch as a whole, against the feed's past.
+    board: batch-check
+  - say: Usually about 1 in 1,000 of Harrowgate's photos don't open. This time it's 200,000 of 1,000,000. So the batch goes into quarantine, held
+      whole until a person has looked. The other batches go on.
+    note: 'quarantine: held whole, until someone looks'
+    board: map@check
+  - say: What does it cost? Opening every photo once more. The first {{raw_bytes}} within {{load_days}} keeps about {{ingest_cores}} busy, a
+      handful of machines.
+  - say: The checks find what's broken. A caption that is good text under the wrong photo gets past them. Remember that.
+  term: quarantine
+- step: copies
+  frame: A popular photo comes back in every web crawl, with the same caption. A run reads each record {{passes}}. A photo kept twenty times is read
+    twenty times as often, and the model leans towards it.
+  ask: The same photo and caption arrive in two crawls. How is one copy kept, and what if the worker dies halfway?
+  answers:
+    right:
+    - Hash each record and claim the hash in an index, in one step, with the batch's number beside it. A retry finds its own batch and keeps the record.
+    - An index of hashes that says who owns each. Only the owner packs it, and a second try is still the owner.
+    wrong:
+    - says: Look the hash up, pack the record, then write the hash
+      breaks: Two batches packing the same photo at once both find no hash, and both keep it.
+    - says: Use a Bloom filter
+      breaks: Now and then it says "seen" about a record that's new, and that record is lost.
+    - says: An index that just says seen or not
+      breaks: If a worker claims its hashes and dies, the second try hears "seen" for all of them and drops the whole batch.
+      shows: retry@seen
+    - says: Hash the photo alone, without its caption
+      breaks: The first caption to arrive would win, even a wrong one, and the right pair would be dropped as a copy.
+  hint: What would the second worker need to hear from the index?
+  beats:
+  - say: Hash each cleaned record, photo and caption together. A batch first drops the repeats inside itself, keeping the first in its own order.
+  - say: Then it claims each hash that's left. In one step the index either writes "this belongs to batch 88", or answers with the batch that already has it.
+    board: claim
+    note: 'deduplication by content hash: claim, then pack'
+  - say: Now a crash. The worker on batch 732 claims 600,000 hashes and dies. A second worker asks again. An index that only says "seen" would lose them all.
+    board: retry@seen
+  - say: Ours says "batch 732", which is this batch, so they're kept. The same order gives the same shards with the same names, and the
+      catalog lists the batch once.
+    board: retry
+  - say: The cost is an index of about {{index_bytes}}, on disk, split over several machines by hash. And it finds exact copies only. A resized photo gets past.
+    board: map@copies
+  term: content-hash-dedup
+- step: exclude
+  frame: On day ten, at step 971,000, Teo opens a few of Harrowgate's photos. Each carries the caption of the next one. Maren's run has read
+    {{bad_seen}} of these samples, and will read {{bad_left}} more if nothing changes.
+  ask: A feed is found wrong on day ten of a run that has been reading it all along. What happens to that run?
+  answers:
+    right:
+    - Keep its version and seed, and leave the feed's shards out from one agreed step, written in the run's record.
+    - Pick a step still ahead, tell every loader, and have them all skip that feed from there.
+    wrong:
+    - says: Delete Harrowgate's shards from the store
+      breaks: Every loader fails on a missing file, each at another moment, and the run can never be repeated.
+    - says: Tell each loader to skip them as soon as it hears
+      breaks: Machines hear at different steps, so the record can't say what was read, and a restart would choose differently.
+    - says: Move the run to a version without the feed
+      breaks: A new list is dealt out anew. The pass starts over, about {{repeat_samples}} are read again, and nearly every pinned shard is on the wrong machine. It's right for later runs.
+    - says: Go back to a save from before the feed
+      breaks: The feed was in version 12 from the first step, so no save is free of it.
+  hint: When can every machine change at the same step?
+  beats:
+  - say: Look at them. A red tram, captioned "a heron on the pier". Every file opens and every caption is text, so the checks passed it.
+    board: captions
+  - say: Which shards are Harrowgate's? Every line of the list names its batch, and the catalog knows each batch's feed. That's data lineage.
+    note: 'data lineage: which feed each sample came from'
+  - say: Later runs get version 14, without them. Maren's run keeps version 12. At the next save, step 971,200, one loader asks the catalog what to leave out.
+    board: pulled@reported
+  - say: It writes a line into the run's record, once. "From step 972,800, without Harrowgate". That's the save after, because the windows of this one are
+      filled already. Then every loader hears it.
+    board: pulled
+  - say: If a machine dies later, the loaders find that line and leave out the same shards. If the catalog doesn't answer at a save, nothing changes until the next.
+    board: map@exclude
+  - say: The cost. {{bad_now}} more wrong samples here, up to {{bad_more}} if the report comes just after a save. And what the model has learned stays.
+  term: data-lineage
+- step: permission
+  frame: The service logs from Support hold customers' words. Maren's team may read them, and the next team may not. Both use the same store, the
+    same index and, one after the other, the same machines.
+  ask: Some feeds hold customers' words. Where could another team get at them, and how would you show that it can't?
+  answers:
+    right:
+    - The store, the local disks and the index. Check rights at each, with a short-lived key, encryption and a separate index, and compare reads with rights every day.
+    - Everywhere the data rests. Give each run a key that opens only its feeds, and audit what was really read.
+    wrong:
+    - says: Check the rights when the run starts, and leave it there
+      breaks: The shards still lie in a shared store and on local disks, where another run could read them directly.
+    - says: Trust the teams not to look
+      breaks: A wrong path in one run's settings is enough, and nothing would notice.
+    - says: Give every team its own store and machines
+      breaks: The shared feeds would be kept many times over. It's right only for a team the law requires it of.
+  hint: Name every place where a log record rests on its way to an accelerator.
+  beats:
+  - say: Here are three places. The store, a local disk after a run, and the index, which could tell a team that a text was seen before.
+    board: places@open
+  - say: Each feed says which teams may read it, and the catalog checks a version's feeds when a run starts. Then each place gets its own check.
+  - say: In the store, shards lie under their feed's path, and a run gets a scoped token, a short-lived key for its feeds only. The disk is
+      encrypted with the run's own key. A private feed has its own index.
+    board: places
+    note: 'scoped token: this run''s feeds only'
+  - say: Then show it. Every day, an audit compares what the store handed out with what each run was allowed. And a test run without permission tries
+      every private feed, and has to be refused.
+    board: map@permission
+  - say: The cost. A text in two private feeds is kept twice. One private feed makes a whole version private. And tokens are renewed hours early, so a
+      catalog that's down for an hour doesn't stop a run.
+  term: scoped-token
+recap:
+- say: Here's the whole system. We started with one loader and a store, and let each pressure change the design.
+  board: map
+- say: Large shards for few reads, two shuffles for the mix, an hour ahead for a slow store, pinned shards for many runs.
+- say: Fixed partitions make a restart exact. A version is a list that never changes, and the run's record holds everything else the order needs.
+  board: flow-step
+- say: On the way in, a batch is checked against its feed's past, and each hash is claimed with its batch beside it.
+  board: flow-batch
+- say: A feed found wrong is left out from one agreed step. And rights are checked at every place, and compared every day.
+- say: If you remember one thing, make it this. Fix the order before anything is read. Reading ahead, restarting and repeating a run all follow from it.
