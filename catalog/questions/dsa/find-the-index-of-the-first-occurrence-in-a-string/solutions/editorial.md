@@ -24,7 +24,7 @@ The end of `coco` is `co`, and the needle also begins with `co`. So the last two
 
 ### Build the table
 
-We work this out before reading the haystack. For each prefix of the needle, meaning a run of letters from its start, `fail` holds one length. It is the longest shorter prefix that the run also ends with. The picture calls a prefix a front.
+We work this out before reading the haystack. For each prefix of the needle, meaning a run of letters from its start, `fail` holds one length. It is the length of the longest shorter prefix that the run also ends with. The picture calls a prefix a front.
 
 Let `k` be that length for the letter before. If the next letter agrees with `needle[k]`, `k` grows by one. If not, `fail[k - 1]` gives the next shorter front to try.
 
