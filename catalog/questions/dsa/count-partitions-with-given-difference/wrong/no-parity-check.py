@@ -6,7 +6,8 @@ def count_partitions(arr: list[int], diff: int) -> int:
     total = sum(arr)
     if diff > total:
         return 0
-    target = (total + diff) // 2
+    doubled = total + diff
+    target = doubled // 2
     ways = [0] * (target + 1)
     ways[0] = 1
     for value in arr:
