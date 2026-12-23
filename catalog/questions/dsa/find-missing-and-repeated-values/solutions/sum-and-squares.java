@@ -11,7 +11,8 @@ class Solution {
         long expectedTotal = size * (size + 1) / 2;
         long expectedSquares = size * (size + 1) * (2 * size + 1) / 6;
         long repeatedMinusMissing = total - expectedTotal;
-        long repeatedPlusMissing = (squares - expectedSquares) / repeatedMinusMissing;
+        long squaresGap = squares - expectedSquares;  // (repeated - missing) * (repeated + missing)
+        long repeatedPlusMissing = squaresGap / repeatedMinusMissing;  // always exact
         long repeated = (repeatedMinusMissing + repeatedPlusMissing) / 2;
         long missing = repeated - repeatedMinusMissing;
         return new int[] {(int) repeated, (int) missing};

@@ -15,7 +15,8 @@ public:
         long long expectedTotal = size * (size + 1) / 2;
         long long expectedSquares = size * (size + 1) * (2 * size + 1) / 6;
         long long repeatedMinusMissing = total - expectedTotal;
-        long long repeatedPlusMissing = (squares - expectedSquares) / repeatedMinusMissing;
+        long long squaresGap = squares - expectedSquares;  // (repeated - missing) * (repeated + missing)
+        long long repeatedPlusMissing = squaresGap / repeatedMinusMissing;  // always exact
         long long repeated = (repeatedMinusMissing + repeatedPlusMissing) / 2;
         long long missing = repeated - repeatedMinusMissing;
         return {(int)repeated, (int)missing};

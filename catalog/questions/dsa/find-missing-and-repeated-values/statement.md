@@ -1,11 +1,13 @@
-You get a square grid with `n` rows and `n` columns. Its cells hold whole numbers from 1 to `n` times `n`.
+You get a square grid, `grid`, with `n` rows and `n` columns. Its cells hold integers from 1 to `n * n`, in any order.
 
-Every number in that range should appear exactly once. Two numbers break the rule. One number appears twice, and another number does not appear at all.
+Every number in that range should appear exactly once, but one number appears twice, so another does not appear at all.
 
-Return both numbers as `[repeated, missing]`, where `repeated` is the number that appears twice and `missing` is the number that is absent.
+Return the two numbers as `[repeated, missing]`, in that order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= n <= 50`, where `n` is the number of rows and each row has `n` cells
 - `1 <= grid[i][j] <= n * n`
-- Exactly one number appears twice and exactly one number from 1 to `n * n` is absent
+- Exactly one number appears twice, exactly one number from 1 to `n * n` is absent, and every other number appears once
