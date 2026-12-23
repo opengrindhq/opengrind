@@ -26,6 +26,7 @@ public sealed partial class RootView : UserControl
         InitializeComponent();
         Screen = new LibraryScreen(app);
         Library.Content = Screen;
+        SecondClick.Guard(Library);
         TopRowItem.Content = Screen.SidebarToggle;
         Root.GotFocus += (_, e) => { if (e.OriginalSource is DependencyObject on) Screen.KeyboardMoved(on); };
         if (app.IsRecovery) ShowRecovery(); else if (app.IsOnboardingPresented) ShowRoom();
@@ -272,6 +273,8 @@ public sealed partial class LibraryScreen : Grid
         {
             if (XamlRoot is not { } root) return;
             app.XamlRoot = root;
+            // The window would start on its first control, the sidebar's Search, which Space and Enter press.
+            DispatcherQueue.TryEnqueue(GiveKeyboardToPage);
             await AccountSheets.ShowPending(app, root);
         };
         ShowSection();
