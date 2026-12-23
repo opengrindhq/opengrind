@@ -11,9 +11,15 @@ function findPairs(nums, k) {
     let pairs = 0;
     for (const [value, count] of counts) {
         if (k === 0) {
-            if (count > 1) pairs++;
-        } else if (counts.has(value + k)) {
-            pairs++;
+            // The partner is the same value, so it has to appear twice.
+            if (count > 1) {
+                pairs++;
+            }
+        } else {
+            const partner = value + k;
+            if (counts.has(partner)) {
+                pairs++;
+            }
         }
     }
     return pairs;

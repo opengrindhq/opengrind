@@ -1,28 +1,31 @@
 ## Pattern
 
-For each value, look up its partner in a table of counts. Count each pair once, from its smaller value.
+Count the values in a hash map, then give each different value one look-up for its partner.
 
 ## Key insight
 
-A pair of values with gap `k` is fixed by its smaller value. So you do not need to compare every two positions. Count the values first; then each value needs one look-up for the value `k` above it. Repeats of a value do not make new pairs, and a gap of zero means a value must appear twice.
+A pair with gap `k` is fixed by its smaller value: the other one must be exactly `k` above it. So each different value asks once, and each pair is counted once. When `k` is zero the partner is the value itself, so the count must be at least two.
 
 ## Questions that lead there
 
-1. How many pairs of positions does a list of 10,000 numbers have?
-2. For one value, what number would be its partner? How would you check that quickly?
-3. If the same value appears twice, how many different pairs does it make?
-4. Which pair does each partner belong to: the smaller value's, or the larger's?
-5. When the gap is zero, what is a value's partner?
-6. Could a value's partner be the value itself, and what should that count as?
+1. Show `question`. Which numbers here are 3 apart? Does the second 9 make a new pair?
+2. How would you count the pairs with no cleverness at all? Show `every-pair`, then step through it.
+3. What keeps (6, 9) from being counted twice at the last step?
+4. How many pairs of positions does a list of 10,000 numbers have?
+5. Say 6 is the smaller value of a pair with gap 3. What must the other value be?
+6. How can you find out whether that number is in the list without reading the list again?
+7. Show `look-up`, then step through it. Why does 4 never look down to 1?
+8. When the gap is zero, what is a value's partner? What does the look-up say now?
+9. What do we need to know about a value before it can pair with itself? Show `zero-gap`, then step through it.
 
 ## Traps
 
 - **Counting positions instead of values.** Ask: "If the value 2 appears twice, how many pairs does it make with 7?" Let them run `repeats-trap`.
-- **Treating a gap of zero like any other gap.** Ask: "With a gap of zero, what is the partner of 6?" Let them run `zero-k-trap`.
-- **Forgetting to skip a value's own position.** Ask: "Can one position pair with itself?" Let them run `one-element`.
+- **Treating a gap of zero like any other gap.** Ask: "With a gap of zero, what is the partner of 8?" Let them run `zero-k-trap`.
+- **Pairing a position with itself.** Ask: "Can one position be both halves of a pair?" Let them run `one-element`.
+- **Looking both up and down.** Ask: "At which of its two values is (1, 4) counted?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Counting with a table, and looking up a key.
-- Absolute difference, and what it means for two values to have a gap.
+- Counting with a hash map, and looking up a key.
 - Nested loops, and why checking every pair costs n squared.
