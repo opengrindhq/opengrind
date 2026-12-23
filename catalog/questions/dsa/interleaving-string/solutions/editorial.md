@@ -18,7 +18,7 @@ This is correct, because a call says no only after every letter that fits has be
 
 The box that repeats got there by two paths: a letter from `s1` then one from `s2`, or the other way round. The letters left are the same, so the answer is the same. The search doesn't know that and does the work again.
 
-Take two strings of a hundred `a`s, and an `s3` that is all `a`s but for a last `b`. Every letter but the last fits both ways. For lengths `m` and `n`, that is up to O(2^(m + n)) time. The space is O(m + n), for the calls still open.
+Take two strings of a hundred `a`s, and an `s3` that is all `a`s but for a last `b`. While both strings have letters left, each letter fits either way. For lengths `m` and `n`, that is up to O(2^(m + n)) time. The space is O(m + n), for the calls still open.
 
 ## Fill a table of prefix pairs
 
@@ -46,7 +46,7 @@ The order matters. `dp[j]` must be read before it is written, because its old va
 ### The traps
 
 - **Comparing letters without their order.** `ab`, `cd` and `abdc` hold the same letters, but `d` comes before `c`, so the answer is false.
-- **Forgetting the first box of each row.** It uses letters of `s1` only, and it can turn false partway down.
+- **Forgetting the first box of each row.** It uses letters of `s1` only, and it can turn false partway down. Test `first-box-turns-false` catches this.
 
 ### The cost
 
