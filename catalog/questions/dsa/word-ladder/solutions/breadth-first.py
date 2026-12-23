@@ -12,9 +12,8 @@ def ladder_length(begin_word, end_word, word_list):
         if word == end_word:
             return steps
         for i in range(len(word)):
-            for letter in "abcdefghijklmnopqrstuvwxyz":
-                candidate = word[:i] + letter + word[i + 1:]
-                if candidate in unvisited:
-                    unvisited.remove(candidate)
-                    queue.append((candidate, steps + 1))
+            tries = [word[:i] + letter + word[i + 1:] for letter in "abcdefghijklmnopqrstuvwxyz"]
+            for candidate in [made for made in tries if made in unvisited]:
+                unvisited.remove(candidate)
+                queue.append((candidate, steps + 1))
     return 0
