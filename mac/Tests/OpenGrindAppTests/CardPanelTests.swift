@@ -148,7 +148,10 @@ struct CardPanelModelTests {
             ListOutlineTests.placed("loose"), ListOutlineTests.placed("a", "A"), ListOutlineTests.placed("hidden", "A"),
             ListOutlineTests.placed("b", "A", "B"), ListOutlineTests.placed("c", "C"),
         ])
-        #expect(ListDetailView.shownRows(tree) { $0.item.id != "hidden" }.map(\.item.id) == ["loose", "a", "b", "c"])
+        let rows = ListOutline.lines(tree) { $0.item.id != "hidden" }.compactMap { line -> String? in
+            if case .question(let placement, _, _) = line.content { placement.item.id } else { nil }
+        }
+        #expect(rows == ["a", "b", "c", "loose"])
     }
 }
 
@@ -291,17 +294,6 @@ struct CardPanelAppTests {
     func deckLineDoesNotRepeatBack() {
         #expect(DeckBar.line(position: 3, of: 222, title: "Behavioural Complete", backTitle: "Behavioural Complete") == "Question 3 of 222")
         #expect(DeckBar.line(position: 3, of: 222, title: "Behavioural", backTitle: "Explore") == "Question 3 of 222 · Behavioural", "from Explore it says something Back doesn't")
-    }
-
-    @Test("Next can't be pressed while the question it would open is already open, and says so")
-    func nextWhileOpen() {
-        #expect(ListNextButton.isEnabled(next: "a", open: nil))
-        #expect(ListNextButton.isEnabled(next: "a", open: "b"))
-        #expect(!ListNextButton.isEnabled(next: "a", open: "a"))
-        #expect(!ListNextButton.isEnabled(next: nil, open: nil))
-        #expect(ListNextButton.help(next: "a", open: "a") == "It's open beside the list")
-        #expect(ListNextButton.help(next: "a", open: "b") == "Open the first question you haven't done")
-        #expect(ListNextButton.help(next: nil, open: "b") == "Nothing left to do here")
     }
 
     @Test("A click on the open row closes it")

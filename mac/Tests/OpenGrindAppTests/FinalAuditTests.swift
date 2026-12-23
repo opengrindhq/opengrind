@@ -131,12 +131,13 @@ struct FinalAuditAppTests {
         let app = TestApp.make(options: LaunchOptions.parse(["/x/OpenGrind", "--data-root=\(temp.url.path)"]))
         #expect(app.repo == nil)
         #expect(app.isCatalogOpening)
-        #expect(!HomeData.read(app).isRead, "Home doesn't say there are no questions")
+        let coding = HomeFile.shared.rounds[0]
+        #expect(!HomeData.read(app, round: coding).isRead, "Home doesn't say there are no questions")
         app.setGoal(title: "Onsite", list: "a-curated-list")
         #expect(app.goalList == nil && !app.goalNeedsAList, "nothing says the list is gone, or asks for another")
         app.catalogOpenFinished = true
         #expect(!app.isCatalogOpening)
-        #expect(HomeData.read(app).isRead)
+        #expect(HomeData.read(app, round: coding).isRead)
         #expect(app.goalNeedsAList, "the catalog came back without it")
     }
 
@@ -159,7 +160,7 @@ struct FinalAuditAppTests {
         }
     }
 
-    @Test("A list that mixes questions with and without lessons can show only those with Learn and Interview, numbers kept", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    @Test("A list that mixes questions with and without lessons can show only those with Learn and Interview", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func listLearnAndInterviewChip() async throws {
         let (app, temp) = try await app()
         _ = temp
@@ -214,7 +215,6 @@ struct FinalAuditAppTests {
         _ = temp
         let ids = try questions(app, limit: 200)
         let id = app.createList(named: "Long", sections: [(name: "All", questions: ids)])
-        ListFoldMemory.list(id).forget()
         func topRow() throws -> Int {
             let line = try #require(app.memo("topLine"), "the page notes the line at its top")
             return try #require(ids.firstIndex { line.hasSuffix(":" + $0) }, "\(line)")

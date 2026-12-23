@@ -3,7 +3,7 @@
     pip install fonttools skia-pathops pillow
     python own_symbols.py <SegoeIcons.ttf from a Windows 11> ../../OpenGrind.App/Assets/Fonts/OpenGrindSymbols.ttf [preview.png]
 
-Segoe's font is read only to check the code points are free; nothing of it is copied.
+Segoe's font is read only to check the code points are free (`-` skips that); nothing of it is copied.
 """
 import sys
 import pathops
@@ -55,12 +55,34 @@ def person_circle(p):
     p.cubicTo(1228, 780, 1428, 700, 1578, 430)
 
 
-glyphs = {0xF8F0: ("pulse", pulse), 0xF8F1: ("waveform", waveform), 0xF8F2: ("personCircle", person_circle)}
-seg = TTFont(sys.argv[1]).getBestCmap()
-assert not any(c in seg for c in glyphs)
+def flag(p):
+    p.moveTo(430, 230)
+    p.lineTo(430, 1800)
+
+
+def cloth(p):
+    p.moveTo(430, 1720)
+    p.lineTo(1640, 1720)
+    p.lineTo(1360, 1300)
+    p.lineTo(1640, 880)
+    p.lineTo(430, 880)
+    p.close()
+
+
+glyphs = {0xF8F0: ("pulse", pulse), 0xF8F1: ("waveform", waveform), 0xF8F2: ("personCircle", person_circle), 0xF8F3: ("flagFill", flag)}
+# The inside of a symbol that is solid: the rest are lines.
+filled = {"flagFill": cloth}
+if sys.argv[1] != "-":
+    seg = TTFont(sys.argv[1]).getBestCmap()
+    assert not any(c in seg for c in glyphs)
 outlines = {".notdef": TTGlyphPen(None).glyph()}
 for code, (name, build) in glyphs.items():
     path = stroked(build)
+    if name in filled:
+        inside = pathops.Path()
+        filled[name](inside)
+        path = pathops.op(pathops.op(path, stroked(filled[name]), pathops.PathOp.UNION), inside, pathops.PathOp.UNION)
+        path.convertConicsToQuads()
     path.simplify()
     pen = TTGlyphPen(None)
     path.draw(pen)

@@ -7,7 +7,7 @@ namespace OpenGrind.Session.Tests;
 /// `opengrind dev call`: one paid call through the app's own client, under a hard cap kept in a ledger.
 public class DevCallTests
 {
-    private const string UnixPermissions = "the test takes a folder's or a file's rights away with Unix permissions";
+    private const string UnixPermissions = "the test takes a folder's or a file's rights away with Unix permissions, which root ignores";
 
     private static string ScratchLedger() =>
         Path.Combine(Path.GetTempPath(), $"devcall-{Guid.NewGuid().ToString().ToUpperInvariant()}", "ledger.jsonl");
@@ -164,7 +164,7 @@ public class DevCallTests
     [Fact]
     public void OnlyAFileThatDoesNotExistIsAnEmptyLedger()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), UnixPermissions);
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, UnixPermissions);
         Assert.Empty(DevCall.Entries(ScratchLedger()));
         var dir = Path.Combine(Path.GetTempPath(), $"devcall-{Guid.NewGuid().ToString().ToUpperInvariant()}");
         Directory.CreateDirectory(dir);
@@ -197,7 +197,7 @@ public class DevCallTests
     [Fact]
     public async Task ALedgerThatCantBeWrittenStopsTheCall()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), UnixPermissions);
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, UnixPermissions);
         var ledger = ScratchLedger();
         Directory.CreateDirectory(Path.GetDirectoryName(ledger)!);
         File.WriteAllBytes(ledger, []);
@@ -240,7 +240,7 @@ public class DevCallTests
     [Fact]
     public async Task AnOutputPathThatCantBeWrittenRefusesBeforeSendingAndChargesNothing()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), UnixPermissions);
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, UnixPermissions);
         var root = SpacedFolder();
         var ledger = Path.Combine(root, "dev-ledger.jsonl");
         var locked = Path.Combine(root, "locked folder");
@@ -267,7 +267,7 @@ public class DevCallTests
     [Fact]
     public async Task AReplyThatCantBeWrittenAfterThePaidCallIsKeptBesideTheLedger()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), UnixPermissions);
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, UnixPermissions);
         var root = SpacedFolder();
         var ledger = Path.Combine(root, "dev-ledger.jsonl");
         var folder = Path.Combine(root, "paid runs/replies");

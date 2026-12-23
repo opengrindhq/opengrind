@@ -27,7 +27,7 @@ public sealed partial class RootView : UserControl
         Screen = new LibraryScreen(app);
         Library.Content = Screen;
         TopRowItem.Content = Screen.SidebarToggle;
-        if (app.IsRecovery) ShowRecovery();
+        if (app.IsRecovery) ShowRecovery(); else if (app.IsOnboardingPresented) ShowRoom();
         app.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(AppModel.Appearance)) ApplyAppearance();
@@ -36,7 +36,8 @@ public sealed partial class RootView : UserControl
             // Anywhere else, by search, the sidebar's menu or a room, leaves the solution with the page it was read on.
             if (e.PropertyName is nameof(AppModel.CurrentSection) or nameof(AppModel.Path) && App.FullSolution is not null) App.FullSolution = null;
             if (e.PropertyName == nameof(AppModel.TourShowsRecovery)) { if (App.IsRecovery) ShowRecovery(); else ShowRoom(); }
-            if (e.PropertyName is nameof(AppModel.Practice) or nameof(AppModel.Interview) or nameof(AppModel.SystemDesignPractice) or nameof(AppModel.UpdateStatus)) ShowRoom();
+            if (e.PropertyName is nameof(AppModel.Practice) or nameof(AppModel.Interview) or nameof(AppModel.SystemDesignPractice) or nameof(AppModel.UpdateStatus)
+                or nameof(AppModel.IsOnboardingPresented)) ShowRoom();
             if (e.PropertyName == nameof(AppModel.Setup)) _ = ShowStartSheet();
             if (e.PropertyName == nameof(AppModel.HelpStart)) _ = ShowHelpStartSheet();
         };
@@ -72,6 +73,14 @@ public sealed partial class RootView : UserControl
         if (App.ShowsRequiredUpdate)
         {
             Room.Content = new RequiredUpdateView(App);
+            Library.Visibility = Visibility.Collapsed;
+            TopRowItem.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (App.IsOnboardingPresented)
+        {
+            // Its answers stay as they are when something else behind it changes.
+            if (Room.Content is not FirstLaunchView) Room.Content = new FirstLaunchView(App);
             Library.Visibility = Visibility.Collapsed;
             TopRowItem.Visibility = Visibility.Collapsed;
             return;
@@ -219,7 +228,7 @@ public sealed partial class LibraryScreen : Grid
         this.app = app;
         Sidebar = new AppSidebar(app);
         // The rim is drawn over the page, as SwiftUI's strokeBorder overlay is, so it takes no width from the page's margins.
-        var page = new Grid();
+        var page = new CardPopoverHost();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         // The notices that concern the whole app (your progress file) stand over the page.
@@ -271,7 +280,7 @@ public sealed partial class LibraryScreen : Grid
     {
         if (e.PropertyName is nameof(AppModel.Place)) ShowSection();
         // The catalog opened, or a tour's stop holds the page loading: the page, or its skeleton, in its place.
-        if (e.PropertyName is nameof(AppModel.CatalogWait) && (app.CatalogWait is not null || section.Content is CatalogWaitView)) ShowSection();
+        if (e.PropertyName is nameof(AppModel.CatalogWait) && (section.Content is CatalogWaitView || app.CatalogWait is not null && WaitingShape() is not null)) ShowSection();
         if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed) or nameof(AppModel.LinkNote)) ShowNotices();
         // A goal that appears or goes changes what Home is: the page shows it again.
         if (e.PropertyName is nameof(AppModel.Progress) && app.CurrentSection == AppModel.Section.Home && !app.ShowsHome) app.SettleHome();
@@ -366,7 +375,8 @@ public sealed partial class LibraryScreen : Grid
         };
     }
 
-    /// The skeleton a page shows while the catalog opens, shaped like the page; null for a page that doesn't read the catalog.
+    /// The skeleton a page shows while the catalog opens, shaped like the page; null for a page that doesn't read the catalog, and for Home,
+    /// which stands as it will be with its rows still coming.
     private LoadingSkeleton.ShapeType? WaitingShape()
     {
         if (app.Path.Count > 0)
@@ -379,7 +389,7 @@ public sealed partial class LibraryScreen : Grid
         }
         return app.CurrentSection switch
         {
-            AppModel.Section.Home or AppModel.Section.Lists => LoadingSkeleton.ShapeType.Cards,
+            AppModel.Section.Lists => LoadingSkeleton.ShapeType.Cards,
             AppModel.Section.Explore => LoadingSkeleton.ShapeType.Table,
             AppModel.Section.Companies or AppModel.Section.Feed => LoadingSkeleton.ShapeType.Rows,
             _ => null,
@@ -394,8 +404,7 @@ public sealed partial class LibraryScreen : Grid
         AppModel.Route.Question q => new QuestionView(app, q.Id),
         AppModel.Route.SystemDesignQuestion s => new SystemDesignQuestionView(app, s.Id),
         AppModel.Route.Story s => new StoryPage(app, s.Id),
-        // The goal's list is the Goal page, wherever it is opened from.
-        AppModel.Route.List l => app.Progress.Goal is { } goal && app.ShowsGoalPage(l.Id) ? new GoalPage(app, goal) : new ListDetailView(app, l.Id),
+        AppModel.Route.List l => new ListDetailView(app, l.Id),
         _ => Pending("This page", "doc", withBack: true),
     };
 
@@ -417,7 +426,7 @@ public sealed partial class LibraryScreen : Grid
     {
         if (XamlRoot is not { } root) return;
         app.XamlRoot = root;
-        if (e.PropertyName is nameof(AppModel.IsOnboardingPresented) or nameof(AppModel.IsSignInPresented) or nameof(AppModel.PlanSheet) or nameof(AppModel.IsKeySheetPresented) or nameof(AppModel.AddVoice)
+        if (e.PropertyName is nameof(AppModel.IsSignInPresented) or nameof(AppModel.PlanSheet) or nameof(AppModel.IsKeySheetPresented) or nameof(AppModel.AddVoice)
             or nameof(AppModel.PlanBuy) or nameof(AppModel.IsSignOutConfirmPresented) or nameof(AppModel.LinkConflict))
             await AccountSheets.ShowPending(app, root);
         else if (e.PropertyName == nameof(AppModel.ListSheet) && app.ListSheet is not null) await ListSheetHost.Show(app, root);
@@ -558,6 +567,7 @@ public sealed partial class AppSidebar : Grid
 
     private readonly ContentPresenter goalHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel pinnedHost = new() { Spacing = 2 };
+    private readonly Dictionary<string, PinnedListRow> pinnedRows = [];
     private SidebarGoal? goalTile;
     private readonly List<FrameworkElement> dynamicInteractive = [];
 
@@ -582,6 +592,7 @@ public sealed partial class AppSidebar : Grid
         }
         if (byPlace.TryGetValue(AppModel.Section.Home, out var home)) home.Visibility = app.ShowsHome ? Visibility.Visible : Visibility.Collapsed;
         pinnedHost.Children.Clear();
+        pinnedRows.Clear();
         var pinned = app.SidebarPinnedLists;
         if (pinned.Count > 0)
         {
@@ -606,6 +617,7 @@ public sealed partial class AppSidebar : Grid
                     menu.Items.Add(rename);
                 }
                 row.ContextFlyout = menu;
+                pinnedRows[list.Id] = row;
                 pinnedHost.Children.Add(row);
                 dynamicInteractive.Add(row);
             }
@@ -646,6 +658,7 @@ public sealed partial class AppSidebar : Grid
     private void Light()
     {
         foreach (var (place, row) in byPlace) row.Selected = app.SidebarLit == place;
+        foreach (var (list, row) in pinnedRows) row.Selected = app.LitPinnedList == list;
     }
 
     /// A section's count, or none: a zero says nothing a person needs.
@@ -673,11 +686,17 @@ public sealed partial class PinnedListRow : PlainButton
     private readonly TextBlock name;
     private bool selected, hovering;
 
+    public bool Selected
+    {
+        set { if (selected == value) return; selected = value; Paint(); }
+    }
+
     public PinnedListRow(string title, int solved, int total, bool selected, Action action)
     {
         this.selected = selected;
         var fraction = total == 0 ? 0 : (double)solved / total;
-        var ring = new ProgressRing(fraction) { Width = 20 };
+        var ring = new Grid { Width = 18, Height = 18, Margin = new Thickness(1, 0, 1, 0) };
+        ListRing.Add(ring, 18, 2.4, Palette.Faded(Palette.Glyph3, 0.55), fraction > 0 ? Math.Max(0.06, fraction) : 0);
         name = Ui.Text(title, 12.5, Palette.Label2, FontWeights.Medium);
         name.MaxLines = 1;
         name.TextTrimming = TextTrimming.CharacterEllipsis;

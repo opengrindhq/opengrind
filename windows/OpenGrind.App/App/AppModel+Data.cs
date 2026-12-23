@@ -58,7 +58,7 @@ public sealed partial class AppModel
             var config = CatalogConfig.Standard(Options.DataRoot, server);
             var file = new CatalogFile(config);
             // The plan's address is in the pointer that came with the app, known before the catalog is made (seconds on a first launch):
-            // read now, so the welcome sheet shows the plan from its first moment.
+            // read now, so the start sheet shows the plan from its first moment.
             if (pointerPlanBase is null && config.HeldPointer()?.Payload.PlanURL is { } found) NotePlanBase(found);
             // Two launches in a row that stopped early start again from the catalog that came with the app.
             var freshStart = LaunchDecision == LaunchGuard.Decision.BundledCatalog;
