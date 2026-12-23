@@ -1,31 +1,31 @@
 ## Pattern
 
-Reshaping each text value in a column into one fixed form, row by row.
+Rewriting a text value in every row, when different parts of the text need different changes: cut it into parts, change each part, and join them again.
 
 ## Key insight
 
-A name has two parts: its first letter, and everything after it. Change each part on its own, then join them back into one value. Rules that look right on a long name can fail on a name with one letter or a name typed in capitals, so check those cases too.
+A name has two parts, its first letter and everything after it. `UPPER` is right for the first part and `LOWER` is right for the second, but each of them changes a whole text. So cut the name first, give each part its own function, and join the two. A name with one letter needs no special case, because its second part is an empty text.
 
 ## Questions that lead there
 
-1. Take the name alice from the example. What should it look like after the change, letter by letter?
-2. Which letter should change, and which letters should stay as they are or change in some other way?
-3. What does your query do with Mina? Is that the right result?
-4. What is left after the first letter of a name with only one letter?
-5. How could you handle the first letter on its own, and the rest on its own, inside one query?
-6. Once the two pieces are changed, how would you put them back into one value?
-7. Which members must come back, and in what order?
+1. Four members typed ZOE, eli, Ng and h. What should each name come back as? (picture: meet)
+2. Suppose you give the whole name to `UPPER`. Which letters come out right, and which come out wrong? What about `LOWER`? (picture: whole-name)
+3. Each function is right for one part of the name. How would you take out the first letter, and then everything after it? (picture: cut)
+4. What is left after the first letter of h? Is it NULL, or a text with no letters? (picture: cut)
+5. Make the first letter a capital and join the rest as it was typed. Which of the four names is still wrong, and why? (picture: first-only)
+6. What must happen to the rest before you join it? What does that do to a rest that is small already? (picture: both)
+7. Would you leave out names that didn't change, or names with one letter? Who goes missing each time? (picture: every-row)
+8. Read the final rows aloud. Does every member appear once, and what fixes their order? (picture: answer)
 
 ## Traps
 
-- **Changing only the first letter.** They fix the first letter and leave the rest as typed. Ask: what does your result give for JOSE in capitals? Let them run `all-caps-names`.
-- **Dropping short names.** They filter out names with fewer than two letters. Ask: where does a one-letter member go in your result? Let them run `single-letter-name`.
-- **Returning only the changed names.** They keep only the rows whose name changed. Ask: should a member whose name was already right appear in the result? Let them run `already-correct`.
-- **Forgetting the mixed-case names.** They handle the first letter well but leave odd capitals inside a name. Ask: what does your result give for bRIAN? Let them run `mixed-case-names`.
+- **Changing only the first letter.** The rest stays as typed, so a name in all capitals doesn't change at all. Ask: "What does your query give for JOSE?" Let them run `all-caps-names`.
+- **Dropping short names.** A filter keeps only names with two or more letters. Ask: "Where does a member with a one-letter name go in your result?" Let them run `single-letter-name`.
+- **Returning only the changed names.** A filter compares the new name with the old one and drops the equal ones. Ask: "Ada's name was right from the start. Should Ada be in the result?" Let them run `already-correct`.
 
 ## Prerequisites
 
-- Selecting columns and filtering rows with WHERE.
-- Reading a text value by position.
-- Upper and lower case letters as separate values.
-- Ordering rows by a key.
+- Selecting columns from one table and giving a column a name.
+- Calling a function on a column, once for each row.
+- Knowing that an empty text and NULL are different things.
+- Ordering a result with ORDER BY.
