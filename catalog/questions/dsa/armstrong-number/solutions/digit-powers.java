@@ -1,12 +1,13 @@
 class Solution {
     public boolean isArmstrong(int num) {
         String digits = Integer.toString(num);
-        int k = digits.length();
-        long total = 0;
-        for (int i = 0; i < k; i++) {
+        int k = digits.length(); // the exponent, the same for every digit
+        long total = 0;          // nine digits of 9 add up to more than an int holds
+        for (char d : digits.toCharArray()) {
+            int digit = d - '0';
             long power = 1;
-            for (int j = 0; j < k; j++) {
-                power *= digits.charAt(i) - '0';
+            for (int i = 0; i < k; i++) {
+                power *= digit;
             }
             total += power;
         }
