@@ -1,9 +1,13 @@
-A tree is a connected graph with no loops. Here the graph starts as a tree on the nodes `1` to `n`, and then one extra edge is added between two nodes that were not already joined. The graph is given as `edges`: a list of `n` pairs `[a, b]`, one per edge, in input order. Each pair has `a < b`, and no pair repeats.
+A tree is a graph where every node can reach every other and there is no loop. You are given a graph that was a tree on the nodes `1` to `n`, until one extra edge was added between two nodes that had no edge between them.
 
-Return the pair to remove so that the rest of the graph is a tree on all `n` nodes. If several pairs would work, return the one that comes last in `edges`.
+`edges` lists the graph's `n` edges. Each is a pair `[a, b]` that links nodes `a` and `b`, both ways.
+
+Return the edge to remove so that the rest is a tree on all `n` nodes. If several edges would work, return the one that comes last in `edges`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= n <= 1000`, where `n` is the number of nodes and also `edges.length`
 - `1 <= a < b <= n` for every pair `[a, b]`
-- The graph is connected, and no pair repeats.
+- Every node can reach every other, and no pair repeats.

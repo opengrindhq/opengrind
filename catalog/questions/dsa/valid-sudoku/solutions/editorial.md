@@ -1,13 +1,41 @@
 ## Rescan the row, column and box for each cell
 
-Go through the board cell by cell. Skip empty cells. For a filled cell, count how many times its digit appears in its row, in its column, and in its 3 by 3 box. A count above one means a repeat, so the board is invalid. If no cell fails, the board is valid.
+Rows and columns are easy to see. The boxes are easy to forget, and two equal digits can share a box without sharing a row or a column.
 
-The box is found from the cell's row and column: its top row is three times the row's band, and its left column is three times the column's band. This is simple, and the board is only 81 cells, so the cost is a small constant. It is still work that the next approach avoids.
+So take each filled cell and check all three. Count its digit in its row, then in its column, then in its box. The cell counts itself, so a count of 1 is fine. A count above 1 is a repeat, and the board is invalid.
+
+The box needs its top-left corner. Whole-number division gives it: `top = 3 * (r // 3)` and `left = 3 * (c // 3)`. Columns 6, 7 and 8 all get `left = 6`.
+
+The picture below runs this on the fourth example. Watch the 5s and the 3s: each appears twice on the board, but never twice inside the tinted cells.
+
+<figure data-figure="rescan"></figure>
+
+This is correct, because every filled cell is checked against all three rules. It also repeats itself. Each filled cell reads 27 cells, so a full board takes 81 × 27 = 2,187 reads. The size is fixed, so that is still O(1). On an n by n board it would be O(n³) time, with O(1) space.
 
 ## Keep seen digits for each row, column and box
 
-Walk the board once, and keep three lists of sets, one for the rows, one for the columns, and one for the boxes. Each filled cell has a box number, `(row // 3) * 3 + column // 3`. Before adding the digit, check its row set, column set and box set. If the digit is in any of them, the board is invalid. Otherwise add the digit to all three.
+The rescan reads the same row again for every digit in it. We only need to know one thing about that row: which digits it has already shown us.
 
-Take the third example: a 5 at row 0, column 0 and another 5 at row 1, column 2. The first 5 has box number 0. It is in no set yet, so it goes into row 0's set, column 0's set and box 0's set. The second 5 also has box number 0 (row 1 gives 0, column 2 gives 0). Its row set and column set are empty, but box 0's set already holds a 5, so the board is invalid.
+So keep a set of digits for every row, every column and every box. That makes 27 sets. Walk the board once and skip the empty cells. Each filled cell asks its three sets if they have its digit. If one does, the board is invalid. If none does, the digit joins all three.
 
-The sets never hold more than nine digits each, and there are 81 cells, so the work is constant. On a board of any size with n cells this would be O(n) time and space.
+The boxes are numbered 0 to 8, left to right and top to bottom. The box of a cell is `(r // 3) * 3 + c // 3`. For row 1, column 7 that is 0 × 3 + 2 = 2.
+
+The picture below runs this on the same board. Each step shows the sets as the cell finds them, before its digit joins. Watch box 2 in the last two steps: the first 8 joins its set, and the second 8 finds it there.
+
+<figure data-figure="seen"></figure>
+
+### Why nothing is missed
+
+Take any two equal digits that break a rule. They share a row, a column or a box, so they share a set. The walk reaches one of them first and puts it in that set. The later one finds it there.
+
+A valid board never fails, because a digit is only found in a set when an earlier cell of that same row, column or box put it there.
+
+### Traps
+
+- **Leaving out the boxes.** On the test `box-only-trap`, two 3s share only a box. Checking rows and columns alone returns `true`, but the answer is `false`.
+- **Counting the dots.** On `two-blanks-trap`, two empty cells sit in one row. Treated as a digit, the dot looks like a repeat. Skip it before any check.
+- **A box number that isn't unique.** Adding `r // 3 + c // 3` gives two different boxes the same number, so they share a set. The test `box-index-collision` catches it.
+
+### Cost
+
+There are 81 cells, and each asks three sets once. A lookup takes constant time, and 27 sets hold at most nine digits each. For this fixed board, both time and space are O(1). On an n by n board, the walk would be O(n²) time and O(n²) space, one step and at most three set entries for each cell.

@@ -1,25 +1,31 @@
 ## Pattern
 
-A grid whose rows follow one another in order is one sorted list in disguise. Search it as a list, using positions.
+Binary search over positions. A grid whose rows follow one another in order is one sorted list.
 
 ## Key insight
 
-Reading the cells row by row gives one sorted sequence. A single position can be turned into a row and a column, so the list never has to be built.
+Lay the rows end to end and the values never go down. So one look at the middle rules out half of the cells left, and a division turns a position back into its row and column.
 
 ## Questions that lead there
 
-1. If you read the cells row by row, what do you get? Is it sorted?
-2. How many cells are there, and what is a good first position to look at?
-3. When the cell at that position is too small, which part of the list can still hold the target?
-4. How do you turn one position number back into a row and a column?
-5. When does the search stop?
+1. Show `question`. What do the two rules tell you about the numbers in the grid?
+2. How would you find the target with no cleverness at all? Show `scan`, then step through it.
+3. How many cells does one look rule out? How many looks is that when the target is missing?
+4. What do you get if you lay the rows end to end? Show `one-list` up to the rows end to end.
+5. Is that list sorted where two rows meet? Which rule says so? Now show the joins.
+6. Each row has 3 cells. Which row and column is position 7? Now show the position and its cell.
+7. Look at the middle of the list. If it is too small, which cells can you forget? Show `halve`, then step through it.
+8. How does the search know that the target is missing? Show `missing`, then step through it.
+9. How many looks does a grid of 100 by 100 need?
 
 ## Traps
 
-- **Looking only at row starts.** Ask where the target can sit. Let them run `middle-of-row`.
+- **Looking only at row starts.** Ask where in a row the target can sit. Let them run `middle-of-row`.
 - **Skipping a row's last value.** Ask what the comparison does when the target equals the end of a row. Let them run `trap-row-end`.
+- **Dividing by the number of rows.** Ask how many cells one row fills. Let them run `one-column-hit`.
+- **Starting the high end one past the last cell.** Ask for the position of the last cell. Let them run `above-all`.
 
 ## Prerequisites
 
-- Binary search over a sorted array.
-- Integer division and remainder, and how they map a position to a row and column.
+- Binary search over a sorted list.
+- Whole-number division and its remainder.

@@ -7,7 +7,10 @@ def find_target_sum_ways(nums: list[int], target: int) -> int:
     ways = [0] * (goal + 1)
     ways[0] = 1
     for x in nums:
-        # Going down keeps each number from being used twice. A zero doubles every entry.
+        # Going down, ways[rest] has not counted this x yet, so x is used at most once.
         for s in range(goal, x - 1, -1):
-            ways[s] += ways[s - x]
+            rest = s - x
+            skip = ways[s]  # x goes on the minus side
+            take = ways[rest]  # x goes on the plus side
+            ways[s] = skip + take
     return ways[goal]
