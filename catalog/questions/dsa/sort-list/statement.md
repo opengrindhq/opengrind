@@ -1,6 +1,11 @@
-Each node of a singly linked list holds an integer. Given the first node of a list, return the first node of the same nodes, arranged so that their values run in ascending order. The list may be empty.
+You are given `head`, the first node of a singly linked list. Each node holds an integer. Rearrange the nodes so their values run from smallest to largest, and return the first node of the sorted list.
 
-Aim for a method that takes O(n log n) time in the number of nodes.
+<figure data-figure="question"></figure>
+
+- The list may be empty. Then return an empty list.
+- Values may repeat. Every node stays in the list.
+
+Aim for O(n log n) time, where `n` is the number of nodes.
 
 ## Constraints
 
