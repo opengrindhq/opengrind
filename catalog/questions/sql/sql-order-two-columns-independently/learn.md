@@ -1,31 +1,33 @@
 ## Pattern
 
-Pairing two lists that are each sorted on their own, slot by slot.
+Pairing two lists that are each sorted on their own, by giving every row a number in each list.
 
 ## Key insight
 
-Sort each column separately and give every value its own position inside its column, repeats included. Then pair the two lists by position. The two columns never need to come from the same plot.
+One sort moves whole rows, so it can't put two columns in two different orders. Make one list for each column and give every row its own number in it, even when values are equal. Both lists then have the same numbers, each exactly once, so a join on the number pairs them without losing or doubling a row.
 
 ## Questions that lead there
 
-1. In the example, which rain figure is the smallest, and which sun figure is the largest? Which plots hold them?
-2. Put the rain figures in order from smallest to largest. How many figures are in your list, and how does that compare with the number of plots?
-3. Two plots have the same rain figure. Where should each of those figures sit in the sorted list?
-4. Look at slot 2. Which rain figure goes there, and which sun figure? Do they have to come from the same plot?
-5. If you remove repeated figures first, does the list still have one entry for each plot?
-6. If each list gets its own positions, what has to be true before you can line the two lists up?
-7. Once the two lists line up by position, what does each row of the answer hold, and in what order should the rows come?
+1. Which plot has the least rain, and which has the most sun? What goes in slot 1? (picture: plots)
+2. Sort the table by rain, then by sun downward. Read the sun column from the top. Is it going down? (picture: one-sort)
+3. When does the second sort key do anything at all? (picture: one-sort)
+4. Now each column has a list of its own. What does each row need before we can line the two lists up? (picture: numbering)
+5. Two plots share the most rain. If equal values share a place, which place does nobody get? (picture: numbering)
+6. Join the lists on those places. Which rain value finds no partner, and which rows come twice? (picture: shared-places)
+7. Now every row has its own number. How many partners does each row find, and why can none be missing? (picture: pairing)
+8. Someone removes repeated values first, to avoid ties. How many rows come back for four plots? (picture: repeats)
 
 ## Traps
 
-- **Tied figures sharing a place.** They give equal figures the same position, so some slots repeat and others vanish. Ask: "In the dup-in-both table, how many plots have a rain figure of 4, and does each of them get its own slot?" Run `dup-in-both`.
-- **Dropping repeats.** They take the distinct figures first and number those. Ask: "If all four plots have rain 5, how many entries should the rain list hold?" Run `identical-rain`.
-- **Joining on the figure.** They match the two lists on the value instead of the position, so rows are lost or multiplied. Ask: "Rain holds 2, 5, 5, 9 and sun holds 9, 9, 4, 4. Which rows does a match on the figure itself produce, and how many should there be?" Run `same-pair`.
-- **Keeping each plot's own pair.** They list each plot's rain and sun figures in plot order. Ask: "Is the first row of your answer the smallest rain figure in the whole table?" Run `twelve-plots`.
+- **One sort for both columns.** The candidate orders the table by rain and then by sun downward. The example passes. Ask: "Does your sun column go down all the way?" Let them run `driest-not-sunniest`.
+- **Equal values sharing a place.** The candidate numbers with a rank, so some rows are doubled and others lost. Ask: "Three plots have a rain value of 4. Which slot does each one get?" Let them run `dup-in-both`.
+- **Dropping repeats.** The candidate takes the distinct values first and numbers those. Ask: "If all four plots have rain 5, how many values should the rain list hold?" Let them run `identical-rain`.
+- **Joining on the value.** The candidate matches rain to sun where the values are equal, not the slots. Ask: "Rain 9 and sun 9 are equal. Is that why they would share a slot?" Let them run `same-pair`.
+- **Keeping each plot's own pair.** The candidate lists the plots as they are. Ask: "Is the first row of your answer the smallest rain in the table?" Let them run `twelve-plots`.
 
 ## Prerequisites
 
-- Sorting a column with ORDER BY, both ascending and descending.
-- Numbering rows inside a query with a window clause.
-- Joining two subqueries on a shared column.
-- Telling DISTINCT apart from keeping repeated values.
+- Sorting by more than one column, upward and downward.
+- Joining two queries on a shared column, and why a repeated key gives extra rows.
+- What `DISTINCT` removes.
+- What a window function is, at least in outline.
