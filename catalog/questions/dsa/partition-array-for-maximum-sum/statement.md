@@ -1,8 +1,10 @@
-You are given an integer array `arr` and an integer `k`. Split `arr` into consecutive pieces, where each piece holds at most `k` elements.
+You are given an integer array `arr` and an integer `k`. Split `arr` into consecutive pieces of at most `k` elements each. Every element belongs to exactly one piece.
 
-Once the array is split, every element of a piece is replaced by the largest value in that piece. Choose the split that makes the total sum of the array as large as possible.
+Every element of a piece then turns into the largest value in that piece. The total is the sum of the array after this change.
 
-Return that largest total. The result can be larger than a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return the largest total any split can give. It can be larger than a 32-bit integer holds.
 
 ## Constraints
 

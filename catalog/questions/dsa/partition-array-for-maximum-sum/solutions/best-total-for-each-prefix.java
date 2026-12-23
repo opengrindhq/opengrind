@@ -6,8 +6,12 @@ class Solution {
             long biggest = 0;
             // The last piece ends at i. Grow it one element to the left at a time.
             for (int length = 1; length <= Math.min(k, i); length++) {
-                biggest = Math.max(biggest, arr[i - length]);
-                best[i] = Math.max(best[i], best[i - length] + biggest * length);
+                int start = i - length;
+                biggest = Math.max(biggest, arr[start]);
+                long piece = length * biggest;
+                long before = best[start];
+                long total = before + piece;
+                best[i] = Math.max(best[i], total);
             }
         }
         return best[n];
