@@ -1,9 +1,13 @@
-A council sends three groups of delegates to a meeting. Each group is one table: `north_delegates`, `south_delegates` and `reserve_delegates`. Each row is one entry, and `delegate_name` is never NULL. The same name can appear more than once in a table, and each repeated entry counts as its own row.
+A council picks three delegates for a meeting, one from each of three lists: `north_delegates`, `south_delegates` and `reserve_delegates`. Each row is one entry, and `delegate_name` is never NULL.
 
-Pick exactly one entry from each table. The three picked names must be pairwise different: the north name differs from the south name, the north name differs from the reserve name, and the south name differs from the reserve name. Names are compared exactly as stored. 'Ada' and 'ada' are different names, and so are 'Ada' and 'Ada ' with a trailing space. The `entry_id` column is only a row number and plays no part in the answer.
+Return every way to pick one entry from each list so that the three names are all different. No two of them may be the same.
 
-Return every valid choice of three entries, with the three names side by side. If any of the three tables is empty, nothing is returned.
+- Names are compared exactly as stored. `'Ada'`, `'ada'` and `'Ada '` with a space at the end are three different names.
+- A name can be in one list more than once. Each entry counts on its own, so the same three names can come back in more than one row.
+- `entry_id` only numbers the rows of one list. It links nothing across the lists.
+
+If any list is empty, return no rows.
 
 ## Output
 
-Three columns: `north_name`, `south_name` and `reserve_name`, holding the name picked from each table. One row for each valid choice. Order the rows by `north_name`, then `south_name`, then `reserve_name`, all ascending, in plain text order where capital letters sort before lowercase ones. Two rows with the same three names are identical, so their order among themselves does not matter.
+Three columns, in this order: `north_name`, `south_name` and `reserve_name`, the names picked from each list. Order the rows by `north_name`, then `south_name`, then `reserve_name`, all ascending, in plain text order, where every capital letter comes before every small one.
