@@ -1,16 +1,16 @@
-A pottery studio keeps one row for each payment. Each row of `studio_payments` is one payment made by one member. `member_code` names the member, `paid_on` is the day of the payment as text such as '2026-03-07', and `amount` is the pounds paid in that payment. No column is ever NULL. A member can make several payments on one day, and a member can have no payment on most days.
+Each row of `studio_payments` is one payment to a pottery studio. `member_code` is the member who paid. `paid_on` is the day, as text in the form 'YYYY-MM-DD'. `amount` is what they paid. No column is ever NULL. A member can pay more than once on the same day.
 
-The day total of a member is the sum of all their payments on one day. Only days on which the member paid have a day total.
+A member's day total is the sum of their payments on that day.
 
-A run is a block of days for one member that follows three rules:
-- The days are consecutive calendar days. Each day is exactly one calendar day after the day before it in the block. A day without a payment breaks the block.
-- Each day total is strictly greater than the day total of the day before it in the block. An equal total breaks the block.
-- The run cannot be extended. The day before its first day and the day after its last day do not fit the rules above, so the run stops there.
+A run is a block of one member's paid days. For every day after the first:
 
-Report each run of at least three days, once. A run longer than three days is reported once, and its shorter parts are not reported. A member can have several runs. Runs never join the payments of two different members.
+- it is exactly one calendar day after the day before it in the block;
+- its day total is higher than that earlier day's total. An equal total ends the run.
 
-For each run, give `member_code`, `run_start` (the first day of the run) and `run_end` (the last day of the run). If no run qualifies, return no rows.
+A run is as long as it can be: it takes in every day that fits.
+
+Find every run of at least three days. Report a longer run once, as a whole. A member can have several runs.
 
 ## Output
 
-Three columns: `member_code`, `run_start`, `run_end`. One row for each run, in order of `member_code` ascending, then `run_start` ascending.
+Three columns: `member_code`, `run_start` (the first day of the run) and `run_end` (its last day). One row for each run, in order of `member_code`, then `run_start`, both ascending. If there are no such runs, the result is empty.
