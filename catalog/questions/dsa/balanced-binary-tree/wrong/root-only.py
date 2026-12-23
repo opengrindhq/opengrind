@@ -10,4 +10,7 @@ def is_balanced(root):
         return h
     if root is None:
         return True
-    return abs(height(root.left) - height(root.right)) <= 1
+    left = height(root.left)
+    right = height(root.right)
+    gap = abs(left - right)
+    return gap <= 1

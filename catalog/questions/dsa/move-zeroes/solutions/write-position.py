@@ -1,5 +1,5 @@
 def move_zeroes(nums):
-    write = 0
+    write = 0  # the next free place at the front, never past read
     for read in range(len(nums)):
         if nums[read] != 0:
             nums[write] = nums[read]
