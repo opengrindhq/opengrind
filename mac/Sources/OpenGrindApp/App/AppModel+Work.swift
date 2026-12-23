@@ -50,6 +50,16 @@ extension AppModel {
         return kinds
     }
 
+    /// The round of `HomeFile` a question belongs to, read once per catalog as `workKinds` is; nil for one the catalog doesn't have.
+    func round(of id: String) -> String? {
+        _ = catalogRevision
+        if let memo = questionRoundsMemo, memo.revision == catalogRevision { return memo.rounds[id] }
+        guard let repo else { return nil }
+        let rounds = repo.questionRounds()
+        questionRoundsMemo = (catalogRevision, rounds)
+        return rounds[id]
+    }
+
     /// Every catalog question's difficulty and whether it can be the interview, read once per catalog as `workKinds` is.
     private var questionTraits: [String: CatalogRepository.QuestionTraits] {
         _ = catalogRevision

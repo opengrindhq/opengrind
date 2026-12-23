@@ -273,14 +273,16 @@ struct GoalAndPinsAppTests {
         }
     }
 
-    @Test("New list's rows end whole, as Set a goal's do")
-    func newListSheetLines() async throws {
+    @Test("New list offers every list and track the picker has, each once", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    func newListOffersEverything() async throws {
         let (app, temp) = try await app()
         _ = temp
-        let sheet = Hosted(CombineListsSheet(app: app, mode: .combine))
-        try await sheet.settle(until: "the rows end whole") { sheet.mainScroll?.contentView.frame.height == SheetLine.height * CGFloat(SheetLine.shown) }
-        let scroll = try #require(sheet.mainScroll)
-        #expect(try #require(scroll.documentView?.frame.height).truncatingRemainder(dividingBy: SheetLine.height) == 0)
+        let mine = app.createList(named: "Mine")
+        app.addToMyList(mine, question: "two-sum")
+        let all = app.listPickGroups().flatMap(\.rows).map(\.source), shown = app.listPickRounds().flatMap(\.rows).map(\.source)
+        #expect(Set(shown) == Set(all) && shown.count == Set(shown).count)
+        #expect(app.listPickRounds().first?.rows.map(\.source) == [.list(mine)], "yours first")
+        #expect(!app.listPickRounds(excluding: mine).flatMap(\.rows).contains { $0.source == .list(mine) }, "a list isn't brought into itself")
     }
 
     @Test("A note coming or going doesn't move a sheet's buttons")

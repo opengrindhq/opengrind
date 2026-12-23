@@ -1,12 +1,9 @@
 namespace OpenGrind.App;
 
-/// The numbers and words Home and the Goal page work out. Pure.
+/// The numbers and words the lists' and companies' pages work out. Pure.
 public static class HomeProgress
 {
     public static double Fraction(int done, int total) => total <= 0 ? 0 : Math.Min(1, (double)done / total);
-
-    /// One kind of work has nothing to compare: its tile would be the header's number again.
-    public static bool ShowsKindTiles(OpenGrind.Session.WorkTally tally) => tally.Kinds.Count > 1;
 
     /// What a card says about how far along you are. Nothing until something is done.
     public static string? DoneWords(int done) => done > 0 ? $"{done:N0} done" : null;
@@ -33,5 +30,26 @@ public static class HomeProgress
     {
         var count = Math.Max(1, columns);
         return (width - spacing * (count - 1)) / count < 190;
+    }
+}
+
+/// How Home's columns share the page. Pure, so it is tested without a window.
+public sealed record HomeLayout
+{
+    /// The lists and the company box go under the questions, side by side: beside them the questions' names would be cut.
+    public bool IsStacked { get; }
+    public double Rail { get; }
+    public double Gap { get; }
+    /// The room for the companies on a question's row. The name has the rest.
+    public double CompanyWidth { get; }
+
+    public HomeLayout(double width)
+    {
+        IsStacked = width < 960;
+        var isWide = width > 1500;
+        Rail = isWide ? 340 : 328;
+        Gap = isWide ? 84 : 56;
+        var row = IsStacked ? width : width - Rail - Gap;
+        CompanyWidth = isWide ? 330 : Math.Min(236, Math.Round(row * 0.34));
     }
 }

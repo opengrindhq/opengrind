@@ -35,8 +35,8 @@ public sealed partial class ListItemRow : Grid
         id = entry.Id;
         domain = entry.Domain;
         Height = RowHeight;
-        title = Ui.Text(entry.Title, 14, Palette.Label, FontWeights.SemiBold);
-        title.CharacterSpacing = Font.Tracking(-0.17, 14);
+        title = Ui.Text(entry.Title, 14.5, Palette.Label, FontWeights.SemiBold);
+        title.CharacterSpacing = Font.Tracking(-0.17, 14.5);
         title.MaxLines = 1;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         var titles = new AdjacentRow { Spacing = 10, VerticalAlignment = VerticalAlignment.Center };

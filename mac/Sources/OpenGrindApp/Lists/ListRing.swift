@@ -53,8 +53,9 @@ struct ListRingRow: View {
                     }
                     Text(line).font(.ui(12.5)).monospacedDigit().foregroundStyle(Palette.label2).lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .help(name)
             .padding(.horizontal, inset)
             .frame(height: 51)
             .background(hovering ? Palette.raised : .clear, in: shape)

@@ -96,7 +96,9 @@ public sealed partial class ListHeader : UserControl
 
     private void ShowGoal(OpenGrindButton button)
     {
-        if (app.List(id) is { } list) Open(button, new GoalBox(app, list, () => card?.Close()));
+        void Shut() => card?.Close();
+        if (app.List(id) is not { } list) return;
+        if (app.Progress.Goal is { } now && now.List == id) Open(button, GoalCard.Yours(app, now, Shut)); else Open(button, GoalCard.Make(app, list, Shut));
     }
 
     private void ShowMenu()
@@ -127,51 +129,6 @@ public sealed partial class ListHeader : UserControl
             }, saves: false));
         }
         Open(more, new CardMenu(items));
-    }
-}
-
-/// Make a list the goal, with the interview's date if you know it. On the goal's own list it changes the date or clears the goal.
-public sealed partial class GoalBox : UserControl
-{
-    public GoalBox(AppModel app, ListView list, Action close)
-    {
-        IsTabStop = false;
-        var goal = app.Progress.Goal is { } now && now.List == list.Id ? now : null;
-        var name = goal is null ? app.ShortName(list) : app.GoalName(goal);
-        var title = Ui.Text(goal is null ? $"Make {name} your goal?" : $"{name} is your goal", 15, Palette.Label, FontWeights.SemiBold);
-        title.CharacterSpacing = Font.Tracking(-0.22, 15);
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-        var says = goal is not null ? "To change it, open another list and make that your goal."
-            : "It takes Home's place in the sidebar and comes first on Lists."
-              + (app.GoalReplacedBy(list.Id) is { } old && app.GoalList is not null ? $" {app.GoalName(old)} stops being your goal and stays on Lists." : "");
-        var line = Ui.Text(says, 13, Palette.Label2);
-        line.LineHeight = 18;
-        line.Margin = new Thickness(0, 5, 0, 0);
-        title.TextWrapping = line.TextWrapping = TextWrapping.Wrap;
-        var label = Ui.Text("Interview date", 12.5, Palette.Label2, FontWeights.SemiBold);
-        label.Margin = new Thickness(0, 14, 0, 0);
-        var date = new OptionalDateField(onPage: true) { Date = goal?.Date, Margin = new Thickness(0, 7, 0, 0) };
-        // The goal's own date is kept as it is chosen; a new goal's goes with the goal.
-        date.Changed += value => app.UpdateProgress(p => p.Goal is { } was && was.List == list.Id ? p with { Goal = was with { Date = value } } : p);
-
-        OpenGrindButton Button(string words, OpenGrindButton.Kind kind, Action action)
-        {
-            var button = new OpenGrindButton(OpenGrindButton.Words(words, kind, OpenGrindButton.Size.Page), kind, OpenGrindButton.Size.Page);
-            button.Click += (_, _) => { close(); action(); };
-            AutomationProperties.SetName(button, words);
-            return button;
-        }
-        var quiet = goal is null ? Button("Cancel", OpenGrindButton.Kind.Ghost, () => { }) : Button("Clear goal", OpenGrindButton.Kind.Ghost, app.ClearGoal);
-        var main = goal is null ? Button("Make it my goal", OpenGrindButton.Kind.Primary, () => app.SetGoalOn(list.Id, list.Name, date.Date, app.GivesGoalItsFirstList(list.Id)))
-            : Button("Done", OpenGrindButton.Kind.Primary, () => { });
-        if (app.ProgressIsReadOnly) date.IsEnabled = (goal is null ? main : quiet).IsEnabled = false;
-        var end = Ui.Row(8, quiet, main);
-        end.HorizontalAlignment = HorizontalAlignment.Right;
-        end.Margin = new Thickness(0, 18, 0, 0);
-        var column = Ui.Column(0, title, line, label, date, end);
-        column.Padding = new Thickness(18, 18, 18, 16);
-        column.Width = 326;
-        Content = column;
     }
 }
 
