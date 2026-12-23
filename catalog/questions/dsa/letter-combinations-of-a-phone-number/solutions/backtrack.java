@@ -13,7 +13,8 @@ class Solution {
             words.add(word.toString());
             return;
         }
-        for (char letter : KEYPAD[digits.charAt(position) - '0'].toCharArray()) {
+        String letters = KEYPAD[digits.charAt(position) - '0'];
+        for (char letter : letters.toCharArray()) {
             word.append(letter);
             choose(digits, position + 1, word, words);
             word.deleteCharAt(word.length() - 1);
