@@ -5,6 +5,7 @@ def get_order(tasks: list[list[int]]) -> list[int]:
     while pending:
         ready = [i for i in pending if tasks[i][0] <= clock]
         if not ready:
+            # Nobody is waiting: jump to the next release.
             clock = min(tasks[i][0] for i in pending)
             continue
         best = min(ready, key=lambda i: (tasks[i][1], i))

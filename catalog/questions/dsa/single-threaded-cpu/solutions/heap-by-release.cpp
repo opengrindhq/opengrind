@@ -18,15 +18,17 @@ public:
         long long clock = 0;
         int pos = 0;
         while (pos < n || !ready.empty()) {
+            // Nobody is waiting: jump to the next release.
             if (ready.empty() && tasks[byRelease[pos]][0] > clock) clock = tasks[byRelease[pos]][0];
             while (pos < n && tasks[byRelease[pos]][0] <= clock) {
                 int i = byRelease[pos++];
                 ready.push({tasks[i][1], i});
             }
-            pair<int, int> top = ready.top();
+            auto [duration, task] = ready.top();
             ready.pop();
-            result.push_back(top.second);
-            clock += top.first;
+            result.push_back(task);
+            long long start = clock;
+            clock = start + duration;
         }
         return result;
     }
