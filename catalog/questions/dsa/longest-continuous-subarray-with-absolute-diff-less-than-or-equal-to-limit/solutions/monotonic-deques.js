@@ -4,32 +4,40 @@
  * @return {number}
  */
 function longestSubarray(nums, limit) {
-    const largest = [];
-    const smallest = [];
-    let largestHead = 0;
+    const largest = []; // positions whose values fall from front to back
+    const smallest = []; // positions whose values rise from front to back
+    let largestHead = 0; // where each front is: moving it is cheaper than shift()
     let smallestHead = 0;
     let left = 0;
     let best = 0;
     for (let right = 0; right < nums.length; right++) {
         const value = nums[right];
         while (largest.length > largestHead && nums[largest[largest.length - 1]] <= value) {
-            largest.pop();
+            largest.pop(); // no larger than value, and it leaves sooner
         }
         largest.push(right);
         while (smallest.length > smallestHead && nums[smallest[smallest.length - 1]] >= value) {
-            smallest.pop();
+            smallest.pop(); // no smaller than value, and it leaves sooner
         }
         smallest.push(right);
-        while (nums[largest[largestHead]] - nums[smallest[smallestHead]] > limit) {
+        let high = nums[largest[largestHead]];
+        let low = nums[smallest[smallestHead]];
+        let spread = high - low;
+        while (spread > limit) {
+            const gone = left; // the leftmost value leaves the run
             left++;
-            if (largest[largestHead] < left) {
+            if (largest[largestHead] === gone) {
                 largestHead++;
             }
-            if (smallest[smallestHead] < left) {
+            if (smallest[smallestHead] === gone) {
                 smallestHead++;
             }
+            high = nums[largest[largestHead]];
+            low = nums[smallest[smallestHead]];
+            spread = high - low;
         }
-        best = Math.max(best, right - left + 1);
+        const length = right - left + 1;
+        best = Math.max(best, length);
     }
     return best;
 }
