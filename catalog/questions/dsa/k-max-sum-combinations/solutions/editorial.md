@@ -30,7 +30,7 @@ The picture below runs this on the fourth example. Watch how much of the grid st
 
 Every sum not yet taken is in some row. It is that row's waiting sum, or it is to the left of it and no larger. So the largest waiting sum is the largest of all the sums left.
 
-Each cell enters the heap once, right after the cell to its right is taken. So equal sums from different pairs each get a place, and no pair counts twice. Pushing the neighbour above as well would add some pairs twice.
+The last cell of a row enters the heap at the start. Every other cell enters once, when the cell to its right is taken. So equal sums from different pairs each get a place, and no pair counts twice. Pushing the neighbour above as well would add some pairs twice.
 
 Here are the arrays that broke the shortcut. One row gives both sums, and then it has nothing left.
 
