@@ -3,8 +3,7 @@ def roman_to_int(s: str) -> int:
     total = 0
     for i, letter in enumerate(s):
         value = values[letter]
-        if i + 1 < len(s) and value < values[s[i + 1]]:
-            total -= value
-        else:
-            total += value
+        after = values[s[i + 1]] if i + 1 < len(s) else 0  # nothing follows the last letter
+        change = -value if value < after else value
+        total += change
     return total
