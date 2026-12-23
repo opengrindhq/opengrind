@@ -22,7 +22,7 @@ If person `a` knows person `b`, then `a` is not the celebrity. If `a` doesn't kn
 
 - **Stopping after the pass.** Ask: "If two people know each other, who is left, and are they a celebrity?" Let them run `edge-two-everyone-knows`.
 - **Switching in the wrong case.** Ask: "The candidate doesn't know this person. Which of the two is out?" Let them run `edge-reversed-rule`.
-- **Checking only the row or only the column.** Ask what happens when nobody knows anybody. Let them run `edge-two-nobody`.
+- **Checking only the row or only the column.** Ask what happens when nobody knows anybody, and when everyone knows everyone. `edge-two-nobody` catches a check of the row alone, and `edge-two-everyone-knows` a check of the column alone.
 - **Counting the diagonal.** Everyone knows themselves, so the candidate's own cell must be skipped.
 
 ## Prerequisites
