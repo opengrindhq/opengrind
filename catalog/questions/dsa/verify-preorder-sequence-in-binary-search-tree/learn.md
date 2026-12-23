@@ -11,7 +11,7 @@ A listing finishes a node's left side before it starts the right side. So once a
 1. Show `question`. In what order does a preorder listing write the root and its two sides?
 2. Given only the list, which number is the root, and where does its right side start?
 3. How would you check the whole list that way? Show `split`, then step through it.
-4. How many times is one number read when the list only falls, for 10,000 numbers?
+4. How many reads does it take in all when the list only falls, for 10,000 numbers?
 5. Now read the list once and place each number. Show `placing`, and stop when 7 arrives. Which left sides are over?
 6. Step on to the end. Where would 4 have to go, and why can't it go there?
 7. Many numbers may be closed. Which one of them is enough to check a new number against?

@@ -6,7 +6,7 @@ The first number is the root. The smaller numbers come next, as its left side. T
 
 One split is not enough, because each side is a listing with a root of its own. So we split each side in the same way. A side also gets a range: a number on the left of 7 and on the right of 3 must be between 3 and 7.
 
-The picture below runs this on the fourth example. Every blue column must be lower than the green root, and every orange one higher.
+The picture below runs this on the fourth example. Every column shaded blue must be lower than the green root, and every one shaded orange higher.
 
 <figure data-figure="split"></figure>
 
@@ -32,7 +32,7 @@ The picture below runs the code on the same list. The shaded ground is what the 
 
 A number below the floor belongs in a left side that is already over, so `false` is right.
 
-If no number falls below the floor, each one has a place. A number that closes others goes on the right of the last one closed. Any other number goes on the left of the top. Building the tree this way lists its nodes in exactly the given order, so `true` is right.
+If no number falls below the floor, each one has a place. The first number is the root. A number that closes others goes on the right of the last one closed. Any other number goes on the left of the top. Building the tree this way lists its nodes in exactly the given order, so `true` is right.
 
 ### Two easy mistakes
 
