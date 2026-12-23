@@ -1,2 +1,4 @@
 def majority_element(nums):
-    return sorted(nums)[len(nums) // 2]
+    ordered = sorted(nums)
+    middle = len(nums) // 2
+    return ordered[middle]

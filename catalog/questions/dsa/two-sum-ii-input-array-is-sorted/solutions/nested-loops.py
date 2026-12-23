@@ -1,6 +1,8 @@
 def two_sum(numbers, target):
-    for i in range(len(numbers)):
-        for j in range(i + 1, len(numbers)):
-            if numbers[i] + numbers[j] == target:
+    n = len(numbers)
+    for i in range(n):
+        for j in range(i + 1, n):
+            total = numbers[i] + numbers[j]
+            if total == target:
                 return [i + 1, j + 1]
     return []

@@ -1,12 +1,15 @@
 def copy_random_list(head):
-    copies = {None: None}
+    copies = {}  # each original node -> its copy
     node = head
     while node is not None:
-        copies[node] = Node(node.val)
+        copy = Node(node.val)
+        copies[node] = copy
         node = node.next
+    copies[None] = None  # an empty link is copied as an empty link
     node = head
     while node is not None:
-        copies[node].next = copies[node.next]
-        copies[node].random = copies[node.random]
+        copy = copies[node]
+        copy.next = copies[node.next]
+        copy.random = copies[node.random]
         node = node.next
     return copies[head]

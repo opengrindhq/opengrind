@@ -17,7 +17,8 @@ def good_nodes(root: TreeNode) -> int:
         good = True
         current = node
         while current is not None:
-            if current.val > node.val:
+            value = current.val
+            if value > node.val:
                 good = False
                 break
             current = parent.get(current)
