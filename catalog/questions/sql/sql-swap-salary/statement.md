@@ -1,9 +1,12 @@
-A crew rota lists each crew member and the shift they hold. Each row of `crew_rota` is one member. `shift_slot` is usually `early` or `late`, and it is NULL when no shift has been set yet. A few rows may hold a value typed some other way, such as `Off`.
+A crew's early and late shifts trade places. The table `crew_rota` has one row for each crew member. `shift_slot` is usually `early` or `late`. It is NULL when no shift is set yet, and it may hold another value, such as `Off`.
 
-Return every row of `crew_rota` as it would look once the shifts are swapped: `early` becomes `late` and `late` becomes `early`. Every other value is returned exactly as stored, including NULL and values such as `Off`. Each member's new shift depends only on that member's own row.
+Return every crew member with the shift swapped:
 
-Keep every row, even when the table has one row, holds only one kind of shift, or is empty. Do not change the table itself. The answer is the swapped copy.
+- `early` becomes `late`, and `late` becomes `early`.
+- Any other value, including NULL, comes back exactly as stored.
+
+Only return the swapped rows. Do not change the table. If the table is empty, return no rows.
 
 ## Output
 
-Three columns: `crew_id`, `member_name`, `shift_slot`. One row for each crew member, with `shift_slot` holding the swapped value. The rows come in ascending order of `crew_id`. `crew_id` is unique, so this order is fixed.
+Three columns: `crew_id`, `member_name` and `shift_slot`, which holds the swapped value. Sort the rows by `crew_id`, smallest first. No two members share a `crew_id`.

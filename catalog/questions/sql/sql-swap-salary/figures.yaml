@@ -1,0 +1,365 @@
+format: 1
+tables:
+  dataset: stray-value
+  queries:
+    rota: SELECT crew_id, member_name, shift_slot FROM crew_rota ORDER BY crew_id
+    held: SELECT member_name, shift_slot FROM crew_rota ORDER BY crew_id
+    result: |
+      SELECT crew_id,
+             member_name,
+             CASE WHEN shift_slot = 'early' THEN 'late'
+                  WHEN shift_slot = 'late' THEN 'early'
+                  ELSE shift_slot END AS shift_slot
+      FROM crew_rota
+      ORDER BY crew_id
+    step_one: |
+      SELECT CASE WHEN shift_slot = 'early' THEN 'late' ELSE shift_slot END
+      FROM crew_rota ORDER BY crew_id
+    step_two: |
+      WITH step1 AS (
+        SELECT crew_id, CASE WHEN shift_slot = 'early' THEN 'late' ELSE shift_slot END AS shift_slot FROM crew_rota
+      )
+      SELECT CASE WHEN shift_slot = 'late' THEN 'early' ELSE shift_slot END FROM step1 ORDER BY crew_id
+    tests: |
+      SELECT CASE shift_slot = 'early' WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'NULL' END,
+             CASE WHEN shift_slot = 'early' THEN 'not run'
+                  WHEN shift_slot = 'late' THEN 'true'
+                  WHEN shift_slot IS NULL THEN 'NULL' ELSE 'false' END
+      FROM crew_rota ORDER BY crew_id
+    no_else: |
+      SELECT CASE WHEN shift_slot = 'early' THEN 'late' WHEN shift_slot = 'late' THEN 'early' END
+      FROM crew_rota ORDER BY crew_id
+    one_kind: {dataset: one-shift-only, sql: "SELECT member_name, shift_slot FROM crew_rota ORDER BY crew_id"}
+    ends: {dataset: one-shift-only, sql: "SELECT (SELECT MIN(shift_slot) FROM crew_rota), (SELECT MAX(shift_slot) FROM crew_rota)"}
+    looked_up:
+      dataset: one-shift-only
+      sql: |
+        SELECT CASE WHEN shift_slot IS NULL THEN NULL
+                    WHEN shift_slot = (SELECT MIN(shift_slot) FROM crew_rota) THEN (SELECT MAX(shift_slot) FROM crew_rota)
+                    ELSE (SELECT MIN(shift_slot) FROM crew_rota) END
+        FROM crew_rota ORDER BY crew_id
+    written:
+      dataset: one-shift-only
+      sql: |
+        SELECT CASE WHEN shift_slot = 'early' THEN 'late' WHEN shift_slot = 'late' THEN 'early' ELSE shift_slot END
+        FROM crew_rota ORDER BY crew_id
+    copy_swapped: |
+      SELECT copy, member_name, shift_slot FROM (
+        SELECT 'first' AS copy, crew_id, member_name, 'late' AS shift_slot FROM crew_rota WHERE shift_slot = 'early'
+        UNION ALL
+        SELECT 'second', crew_id, member_name, 'early' FROM crew_rota WHERE shift_slot = 'late'
+      ) ORDER BY copy, crew_id
+    copy_rest: SELECT 'third', member_name, shift_slot FROM crew_rota WHERE shift_slot IS NULL OR shift_slot NOT IN ('early', 'late') ORDER BY crew_id
+    stacked: |
+      SELECT crew_id, member_name, 'late' AS shift_slot FROM crew_rota WHERE shift_slot = 'early'
+      UNION ALL
+      SELECT crew_id, member_name, 'early' FROM crew_rota WHERE shift_slot = 'late'
+      UNION ALL
+      SELECT crew_id, member_name, shift_slot FROM crew_rota WHERE shift_slot IS NULL OR shift_slot NOT IN ('early', 'late')
+      ORDER BY crew_id
+    not_in: |
+      SELECT CASE shift_slot NOT IN ('early', 'late') WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'NULL' END
+      FROM crew_rota ORDER BY crew_id
+    not_in_or_null: |
+      SELECT CASE shift_slot IS NULL OR shift_slot NOT IN ('early', 'late') WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'NULL' END
+      FROM crew_rota ORDER BY crew_id
+    was_early: {value: true, sql: "SELECT member_name FROM crew_rota WHERE shift_slot = 'early'"}
+    was_late: {value: true, sql: "SELECT member_name FROM crew_rota WHERE shift_slot = 'late'"}
+    odd_one: {value: true, sql: "SELECT member_name FROM crew_rota WHERE shift_slot NOT IN ('early', 'late')"}
+    odd_shift: {value: true, sql: "SELECT shift_slot FROM crew_rota WHERE shift_slot NOT IN ('early', 'late')"}
+    unset: {value: true, sql: "SELECT member_name FROM crew_rota WHERE shift_slot IS NULL"}
+    only_shift: {dataset: one-shift-only, value: true, sql: "SELECT DISTINCT shift_slot FROM crew_rota"}
+  answer: result
+figures:
+  - id: meet
+    title: Each member's shift, and the one asked for
+    look: sketch
+    say:
+      stages:
+        rota: "Two words trade places: early and late. {{given.was_early}} holds early and {{given.was_late}} holds late."
+        asked: "{{given.was_early}} must get late and {{given.was_late}} must get early. {{given.odd_one}}'s {{given.odd_shift}} and {{given.unset}}'s NULL (no shift set) are neither word, so they stay."
+    figures:
+      - id: rota
+        form: grid
+        title: crew_rota
+        reveal: [{id: rota, role: setup, label: the rota as stored}]
+        grid:
+          style: table
+          columns: [crew_id, member_name, shift_slot]
+          from: {each: "{{given.rota}}", pick: ["[0]", "[1]", "[2]"], tones: &shifts [{is: early, tone: c1}, {is: late, tone: c2}, {is: "NULL", tone: muted}]}
+      - id: asked
+        form: grid
+        title: asked for
+        reveal: [{id: asked, role: setup, label: the shift each member should come back with}]
+        grid:
+          style: table
+          columns: [new shift]
+          from: {each: "{{given.result}}", pick: ["[2]"], tones: *shifts}
+    rows: [[rota, asked]]
+
+  - id: two-steps
+    title: Swapping one word at a time
+    look: sketch
+    say:
+      stages:
+        before: "A first idea is two steps: turn every early into late, then turn every late into early."
+        after-one: "Now {{given.was_early}} and {{given.was_late}} both hold late. Nothing in the rows says which late is new."
+        after-two: "So step two flips both. {{given.was_early}} is back on early, but late was asked for: the second step undid the first."
+    figures:
+      - id: before
+        form: grid
+        title: the rota
+        reveal: [{id: before, role: setup, label: the rota as stored}]
+        grid:
+          style: table
+          columns: [name, stored]
+          from: {each: "{{given.held}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: one
+        form: grid
+        title: step one
+        reveal: [{id: after-one, role: setup, label: every early turned into late}]
+        grid:
+          style: table
+          columns: [early to late]
+          from: {each: "{{given.step_one}}", pick: ["[0]"], tones: *shifts}
+      - id: two
+        form: grid
+        title: step two
+        reveal: [{id: after-two, role: answer, label: every late turned into early}]
+        grid:
+          style: table
+          columns: [late to early]
+          from: {each: "{{given.step_two}}", pick: ["[0]"], tones: *shifts}
+    rows: [[before, one, two]]
+    marks:
+      - {id: undone, kind: highlight, at: ["two:0/*"], tone: bad, reveal: after-two}
+
+  - id: two-tests
+    title: One CASE, two tests on the stored shift
+    look: sketch
+    say:
+      stages:
+        ask-row: "A CASE takes a row and runs its tests from the top. The first true test gives the new value, and the CASE stops there."
+        test-row: "{{given.was_early}} passes the first test, so the second is not run. {{given.was_late}} passes the second. NULL = 'early' gives NULL, not true, so {{given.unset}} passes neither."
+        new-value: "{{given.was_early}} and {{given.was_late}} trade. Both tests read the stored shift, so {{given.was_early}}'s new late is never tested. {{given.odd_one}} and {{given.unset}} passed no test and get NULL for now."
+    figures:
+      - id: code
+        form: card
+        title: the CASE so far
+        reveal: [{id: ask-row, role: setup, label: two tests and the stored rows}]
+        card:
+          lines:
+            - {text: "WHEN shift_slot = 'early' THEN 'late'"}
+            - {text: "WHEN shift_slot = 'late' THEN 'early'"}
+      - id: stored
+        form: grid
+        title: the rota
+        reveal: [{id: ask-row, role: setup, label: two tests and the stored rows}]
+        grid:
+          style: table
+          columns: [name, stored]
+          from: {each: "{{given.held}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: tests
+        form: grid
+        title: the two tests
+        reveal: [{id: test-row, role: answer, label: what each test gives}]
+        grid:
+          style: table
+          columns: ["= 'early'", "= 'late'"]
+          from: {each: "{{given.tests}}", pick: ["[0]", "[1]"], tones: &truth [{is: "true", tone: good}, {is: "false", tone: muted}, {is: "NULL", tone: muted}, {is: not run, tone: muted}]}
+      - id: fresh
+        form: grid
+        title: CASE gives
+        reveal: [{id: new-value, role: answer, label: the value of the first true test}]
+        grid:
+          style: table
+          columns: [new]
+          from: {each: "{{given.no_else}}", pick: ["[0]"], tones: *shifts}
+    rows: [[code], [stored, tests, fresh]]
+
+  - id: keep-rest
+    title: Rows that pass neither test
+    look: sketch
+    say:
+      stages:
+        lost: "A CASE with no true test and no ELSE gives NULL. {{given.odd_one}}'s {{given.odd_shift}} is lost. {{given.unset}} looks right only because NULL was stored."
+        kept: "ELSE runs when no test is true, and here it gives back the stored shift. {{given.odd_one}} keeps {{given.odd_shift}} and {{given.unset}} keeps NULL."
+    figures:
+      - id: old
+        form: grid
+        title: the rota
+        reveal: [{id: lost, role: setup, label: the CASE with two tests and nothing else}]
+        grid:
+          style: table
+          columns: [name, stored]
+          from: {each: "{{given.held}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: bare
+        form: grid
+        title: no ELSE
+        reveal: [{id: lost, role: setup, label: the CASE with two tests and nothing else}]
+        grid:
+          style: table
+          columns: [new]
+          from: {each: "{{given.no_else}}", pick: ["[0]"], tones: *shifts}
+      - id: full
+        form: grid
+        title: ELSE shift_slot
+        reveal: [{id: kept, role: answer, label: the same CASE with an ELSE}]
+        grid:
+          style: table
+          columns: [new]
+          from: {each: "{{given.result}}", pick: ["[2]"], tones: *shifts}
+    rows: [[old, bare, full]]
+    marks:
+      - {id: off-lost, kind: highlight, at: ["bare:1/*"], tone: bad, reveal: lost}
+      - {id: off-kept, kind: highlight, at: ["full:1/*"], tone: good, reveal: kept}
+
+  - id: one-word
+    title: Looking the other word up in the table
+    look: sketch
+    say:
+      stages:
+        same: "Another rota, where everyone holds {{given.only_shift}}. Could we avoid typing the words, and look the other one up?"
+        both-ends: "With both words in the table, MIN gives early, first in the alphabet, and MAX gives late. Here there is no late to find, so both give {{given.only_shift}}."
+        lookup: "The lookup swaps MIN for MAX. Both are {{given.only_shift}}, so everyone stays on {{given.only_shift}} and nobody is swapped."
+        typed: "The CASE has 'late' written in it. It needs nothing from other rows, so everyone gets late."
+    figures:
+      - id: same
+        form: grid
+        title: the rota
+        reveal: [{id: same, role: setup, label: a rota with one kind of shift}]
+        grid:
+          style: table
+          columns: [name, stored]
+          from: {each: "{{given.one_kind}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: extremes
+        form: grid
+        title: whole table
+        reveal: [{id: both-ends, role: setup, label: the smallest and largest shift in the table}]
+        grid:
+          style: table
+          columns: [MIN, MAX]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: looked
+        form: grid
+        title: looked up
+        reveal: [{id: lookup, role: answer, label: the shift the lookup gives}]
+        grid:
+          style: table
+          columns: [new]
+          from: {each: "{{given.looked_up}}", pick: ["[0]"], tones: [{is: early, tone: bad}]}
+      - id: spelled
+        form: grid
+        title: our CASE
+        reveal: [{id: typed, role: answer, label: the shift the CASE gives}]
+        grid:
+          style: table
+          columns: [new]
+          from: {each: "{{given.written}}", pick: ["[0]"], tones: *shifts}
+    rows: [[same, looked, spelled], [extremes]]
+
+  - id: answer
+    title: The rota and the rows the query returns
+    look: sketch
+    say:
+      stages:
+        source: "FROM crew_rota reads every row. There is no WHERE, so no member can go missing."
+        returned: "One row out for each row in. {{given.was_early}} and {{given.was_late}} traded, {{given.odd_one}} and {{given.unset}} kept theirs. ORDER BY crew_id makes this order certain, however the rows are stored."
+    figures:
+      - id: source
+        form: grid
+        title: crew_rota
+        reveal: [{id: source, role: setup, label: the rows the query reads}]
+        grid:
+          style: table
+          columns: [crew_id, shift_slot]
+          from: {each: "{{given.rota}}", pick: ["[0]", "[2]"], tones: *shifts}
+      - id: returned
+        form: grid
+        title: the answer
+        reveal: [{id: returned, role: answer, label: the rows it returns}]
+        grid:
+          style: table
+          columns: [crew_id, member_name, shift_slot]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"], tones: *shifts}
+    joins: [{from: source, to: returned, "on": {from: crew_id, to: crew_id}}]
+    rows: [[source, returned]]
+
+  - id: copies
+    title: Three copies, stacked
+    look: sketch
+    say:
+      stages:
+        whole: "Another way: split the rows by the shift they hold, and give each part its new value."
+        swapped-parts: "The first copy takes the rows stored as early and writes late. The second takes those stored as late and writes early. Both read crew_rota itself, so no row flips twice."
+        rest-part: "The third copy takes every other row with its shift unchanged. Now each member is in exactly one copy."
+        together: "UNION ALL puts the copies one under another. ORDER BY crew_id then sorts them all, so {{given.was_late}} moves back to the end."
+    figures:
+      - id: whole
+        form: grid
+        title: crew_rota
+        reveal: [{id: whole, role: setup, label: the rota as stored}]
+        grid:
+          style: table
+          columns: [crew_id, member_name, shift_slot]
+          from: {each: "{{given.rota}}", pick: ["[0]", "[1]", "[2]"], tones: *shifts}
+      - id: swapped-two
+        form: grid
+        title: two copies that swap
+        reveal: [{id: swapped-parts, role: answer, label: the two copies that swap}]
+        grid:
+          style: table
+          columns: [copy, member, new shift]
+          from: {each: "{{given.copy_swapped}}", pick: ["[0]", "[1]", "[2]"], tones: *shifts}
+      - id: from-rest
+        form: grid
+        title: the rest
+        reveal: [{id: rest-part, role: answer, label: the copy that keeps its shifts}]
+        grid:
+          style: table
+          columns: [copy, member, same shift]
+          from: {each: "{{given.copy_rest}}", pick: ["[0]", "[1]", "[2]"], tones: *shifts}
+      - id: together
+        form: grid
+        title: stacked and sorted
+        reveal: [{id: together, role: answer, label: the three copies in one table}]
+        grid:
+          style: table
+          columns: [crew_id, member_name, shift_slot]
+          from: {each: "{{given.stacked}}", pick: ["[0]", "[1]", "[2]"], tones: *shifts}
+    rows: [[whole], [swapped-two, from-rest], [together]]
+
+  - id: third-filter
+    title: Which rows the third copy keeps
+    look: sketch
+    say:
+      stages:
+        all-rows: "The third copy must keep {{given.odd_one}} and {{given.unset}}. A WHERE keeps a row only when its test is true."
+        in-list: "NOT IN is true for {{given.odd_one}}. For {{given.unset}} it compares NULL with each word and gives NULL, which is not true, so {{given.unset}} would vanish."
+        null-too: "The filter becomes IS NULL OR NOT IN. IS NULL is true for {{given.unset}}, and OR needs only one true side, so both members stay."
+    figures:
+      - id: all-rows
+        form: grid
+        title: the rota
+        reveal: [{id: all-rows, role: setup, label: the rota as stored}]
+        grid:
+          style: table
+          columns: [name, stored]
+          from: {each: "{{given.held}}", pick: ["[0]", "[1]"], tones: *shifts}
+      - id: in-list
+        form: grid
+        title: NOT IN
+        reveal: [{id: in-list, role: setup, label: the test with NOT IN alone}]
+        grid:
+          style: table
+          columns: ["is it true?"]
+          from: {each: "{{given.not_in}}", pick: ["[0]"], tones: [{is: "true", tone: good}, {is: "false", tone: muted}, {is: "NULL", tone: bad}]}
+      - id: null-too
+        form: grid
+        title: with IS NULL
+        reveal: [{id: null-too, role: answer, label: the test with IS NULL added}]
+        grid:
+          style: table
+          columns: ["is it true?"]
+          from: {each: "{{given.not_in_or_null}}", pick: ["[0]"], tones: *truth}
+    rows: [[all-rows, in-list, null-too]]
