@@ -13,8 +13,9 @@ public:
             int groupsHere = it->second;
             if (groupsHere == 0) continue;
             for (int value = start; value < start + groupSize; value++) {
-                if (counts[value] < groupsHere) return false;
-                counts[value] -= groupsHere;
+                int left = counts[value];
+                if (left < groupsHere) return false;
+                counts[value] = left - groupsHere;
             }
         }
         return true;

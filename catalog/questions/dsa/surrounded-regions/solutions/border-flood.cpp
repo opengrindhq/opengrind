@@ -17,20 +17,21 @@ public:
                 }
             }
         }
-        int dr[] = {1, -1, 0, 0};
-        int dc[] = {0, 0, 1, -1};
+        int dy[] = {1, -1, 0, 0};
+        int dx[] = {0, 0, 1, -1};
         while (!stack.empty()) {
-            pair<int, int> cell = stack.back();
+            auto [y, x] = stack.back();
             stack.pop_back();
+            // An O on one of its four sides with no mark yet can reach the edge through this cell.
             for (int k = 0; k < 4; k++) {
-                int nr = cell.first + dr[k], nc = cell.second + dc[k];
-                if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] == 'O') {
-                    board[nr][nc] = '#';
-                    stack.push_back({nr, nc});
+                int ny = y + dy[k], nx = x + dx[k];
+                if (ny >= 0 && ny < m && nx >= 0 && nx < n && board[ny][nx] == 'O') {
+                    board[ny][nx] = '#';
+                    stack.push_back({ny, nx});
                 }
             }
         }
-        // Unmarked O cells are enclosed; marked ones touch the edge and go back to O.
+        // Unmarked O cells are enclosed; marked ones can reach the edge and go back to O.
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
                 if (board[r][c] == 'O') {
