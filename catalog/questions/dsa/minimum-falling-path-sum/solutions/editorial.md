@@ -14,7 +14,7 @@ Step through the picture, which uses a small grid of two rows. Each tree holds e
 
 This is correct, because every falling path is one route down one of the trees. It is also slow. Each row can multiply the number of paths by three, so 100 rows give far too many.
 
-That is O(3ⁿ) time. The recursion goes one call deep per row, so it takes O(n) space.
+There are `n` cells to start from, so that is O(n · 3ⁿ) time. The recursion goes one call deep per row, so it takes O(n) space.
 
 ## Best sum to each cell, row by row
 
