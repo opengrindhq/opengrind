@@ -1,6 +1,10 @@
-A list is sorted when every value is at least as big as the one before it. Take a sorted list and shift it: move some number of values from the front to the back, keeping their order. A shift by zero changes nothing.
+A list is sorted when no value is smaller than the one before it. To shift a list, move some of its first values to the back, keeping their order. A shift may also move nothing.
 
-Given `nums`, return `true` if it could have been made this way from a sorted list, and `false` otherwise. The list may contain repeated values.
+You are given a list of integers, `nums`. Return `true` if shifting some sorted list gives `nums`, and `false` if not. Values may repeat.
+
+The picture shows a sorted list and the first example, which is that list shifted.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
