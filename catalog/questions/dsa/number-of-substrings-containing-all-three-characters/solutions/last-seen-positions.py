@@ -4,7 +4,8 @@ def number_of_substrings(s: str) -> int:
     for i, ch in enumerate(s):
         last[ch] = i
         earliest = min(last.values())
-        # Any start at or before the earliest of the three latest positions gives a valid substring ending here.
+        # Any start from 0 to earliest gives a substring ending at i that holds all three letters.
         if earliest >= 0:
-            total += earliest + 1
+            starts = earliest + 1
+            total += starts
     return total

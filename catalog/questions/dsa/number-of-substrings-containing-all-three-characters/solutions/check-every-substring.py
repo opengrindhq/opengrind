@@ -3,8 +3,10 @@ def number_of_substrings(s: str) -> int:
     n = len(s)
     for start in range(n):
         seen = set()
+        found = 0
         for end in range(start, n):
             seen.add(s[end])
             if len(seen) == 3:
-                total += 1
+                found += 1
+        total += found
     return total
