@@ -1,12 +1,12 @@
 class Solution {
 public:
     int fib(int n) {
-        int a = 0, b = 1;
-        for (int i = 0; i < n; i++) {
-            int next = a + b;
-            a = b;
-            b = next;
+        int older = 0, newer = 1;  // the values at positions 0 and 1
+        for (int position = 0; position < n; position++) {  // older stands on this position
+            int total = older + newer;
+            older = newer;
+            newer = total;
         }
-        return a;
+        return older;
     }
 };

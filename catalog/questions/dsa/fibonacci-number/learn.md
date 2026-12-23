@@ -1,26 +1,29 @@
 ## Pattern
 
-A sequence where each value is built from the values just before it, so the work can be done in order without remembering everything.
+Build each value from the values just before it, in order, and keep only what the next one needs. This is dynamic programming along a line.
 
 ## Key insight
 
-Each value depends only on the two before it. Walking forward and keeping just those two values gives the answer without a recursion that repeats itself.
+Each value needs only the two before it. Start from the two known values and move up, holding just those two, and every value is worked out once.
 
 ## Questions that lead there
 
-1. What does the value at position two depend on? What about position five?
-2. If you worked out position five by recursing, how many times would position two be worked out?
-3. Which values do you actually need to keep as you move forward?
-4. After `n` steps, which of your two values is the answer?
-5. What should position zero hold, and where does that come from in the definition?
+1. Show `question`. What goes in box 2? Which boxes did you read to fill it?
+2. If a function had to find the value at position 4, what would it need first? Where could it stop asking?
+3. Show `calls`, then step through it. Which two values does each sum add? Which position is worked out twice?
+4. What would that do to the work at position 30? What was thrown away that we could have used?
+5. Which two values do you know before doing any work? What can you work out from them?
+6. Show `keep-two`, then step through it. Which two boxes does each new box read? Why can the older one be crossed out?
+7. After `n` steps, which of the two values stands on position `n`? Why has the other gone further?
+8. When both names move up one box, what has to be saved first?
 
 ## Traps
 
-- **Starting the sequence in the wrong place.** Ask what position zero holds in the definition. Let them run `zero-position`.
-- **Returning the wrong value of the pair.** Ask which of the two kept values holds the answer after n steps. Returning the second one is one position too far, and fails `position-six`.
+- **Starting the sequence at 1 and 1.** Ask what position 0 holds. Let them run `zero-position`.
+- **Returning the newer value.** Ask which box each name stands on when the loop ends. Let them run `position-six`, which gives the value one position too far.
+- **Moving older before the sum is made.** Ask what the sum adds once older has changed. Let them run `example-1`, which gives 16.
 
 ## Prerequisites
 
-- Simple loops over integers.
-- Recursion and its base cases.
-- Why a value worked out once can be reused.
+- A function that calls itself, and where it stops.
+- A loop that carries two values from one pass to the next.

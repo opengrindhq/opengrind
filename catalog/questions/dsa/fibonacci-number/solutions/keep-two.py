@@ -1,5 +1,7 @@
 def fib(n: int) -> int:
-    a, b = 0, 1
-    for _ in range(n):
-        a, b = b, a + b
-    return a
+    older, newer = 0, 1  # the values at positions 0 and 1
+    for position in range(n):  # older stands on this position
+        total = older + newer
+        older = newer
+        newer = total
+    return older
