@@ -1,11 +1,47 @@
 ## Scan the whole history on each read
 
-Keep every post in one list in the order it was published. For a read, walk the list from the newest post back, keep the posts written by the reader or by someone they follow, and stop once ten are found. This is easy to write and correct. The trouble is a reader whose accounts are quiet: the walk can pass through every post ever written before it finds ten. That makes each read O(P), where P is the number of posts so far.
+A feed is only ten posts long, but any of the posts ever written might belong in it. Who the reader follows can change between two reads.
+
+The simplest way is to keep every post in one list, in the order they were published. To read a feed, walk back from the newest post. Keep each post written by the reader or by someone they follow, and stop at ten.
+
+The picture below runs the first example, one call per step. Watch the last read: after the unfollow, it still has to walk past post 30 to reach post 20.
+
+<figure data-figure="scan"></figure>
+
+It is correct, because the walk meets the newest posts first. The trouble is a quiet reader. Someone who follows nobody and never posts makes the walk pass every post ever written, on every read. With P posts so far, that is O(P) steps for one feed. With 9,000 posts and 20,000 reads, it adds up to 180 million.
 
 ## Each account's last ten posts, merged on read
 
-Give every post a clock value that rises with each publish, and keep each account's posts in order. Only the newest ten of each account can appear in any feed, so a read takes the last ten posts of the reader and of each account they follow. Those candidates are sorted newest first, and the first ten are returned.
+The scan is slow because it reads posts by people the reader doesn't follow. So give each user a list of their own posts, and open only the lists that matter: the reader's, and one for each user they follow.
 
-On the first example, user 4 posts 20 at clock 1, and user 9 posts 30 at clock 2. After user 4 follows user 9, the candidates for a read by user 4 are (1, 20) and (2, 30). Sorted newest first they are 30, then 20, so the feed is [30, 20].
+Split up like this, the lists no longer say which of two users posted first. A clock fixes that. It goes up by one with each publish, and every post is stored with its value.
 
-A publish costs O(1), and follow and unfollow cost O(1) each. A read costs O(f log f), where f is the number of accounts it reads, and it never touches posts beyond the last ten of each account.
+The picture below runs the same calls. Watch what follow and unfollow change: only the set, never a post.
+
+<figure data-figure="own-lists"></figure>
+
+One list can still be very long. But a feed shows ten posts, so **no list can ever give more than its own last ten.** Any older post already has ten newer ones ahead of it, from that user alone.
+
+So a read takes the last ten posts of each list as candidates. It sorts them by clock, newest first, and keeps the first ten.
+
+The picture below shows that read on the fourth example, one list at a time. Watch the long list: its two oldest posts are crossed out before anything is sorted.
+
+<figure data-figure="last-ten"></figure>
+
+### Why nothing is missed
+
+A post in the true feed has at most nine newer posts among all the lists the reader sees. So it has at most nine newer ones in its own list, which puts it in that list's last ten. Every post of the true feed is therefore a candidate, and the sort puts them at the front.
+
+### Two traps
+
+The first is cutting at the wrong end. Sort oldest first, keep the first ten, and the newest posts are the ones thrown away. The picture below shows it on a user with eleven posts.
+
+<figure data-figure="oldest-ten-trap"></figure>
+
+The second is forgetting the reader. A feed holds their own posts too, so the reader's id joins the set of lists to open. If user 3 follows user 4, and each has posted once, user 3's feed has two posts.
+
+### Cost
+
+Publish, follow and unfollow each take O(1) time on average: one append, or one change to a set. A read of f lists gathers at most 10 × f candidates and sorts them, which is O(f log f). It no longer matters how many posts exist.
+
+Each post and each follow is stored once. With P posts and E follows, the space is O(P + E).

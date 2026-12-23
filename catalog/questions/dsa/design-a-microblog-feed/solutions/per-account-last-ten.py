@@ -12,9 +12,12 @@ class Microblog:
         sources = self.follows.get(user_id, set()) | {user_id}
         candidates = []
         for source in sources:
-            candidates.extend(self.posts.get(source, [])[-10:])
+            own = self.posts.get(source, [])
+            start = max(0, len(own) - 10)  # nothing before an account's last ten can be shown
+            candidates.extend(own[start:])
         candidates.sort(reverse=True)
-        return [post_id for _, post_id in candidates[:10]]
+        feed = [post_id for _, post_id in candidates[:10]]
+        return feed
 
     def follow(self, follower_id, followee_id):
         self.follows.setdefault(follower_id, set()).add(followee_id)

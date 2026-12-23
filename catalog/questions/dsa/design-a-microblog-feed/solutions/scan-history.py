@@ -9,7 +9,8 @@ class Microblog:
     def get_feed(self, user_id):
         wanted = self.follows.get(user_id, set()) | {user_id}
         feed = []
-        for post_id, author in reversed(self.history):
+        for i in range(len(self.history) - 1, -1, -1):  # from the newest post back
+            post_id, author = self.history[i]
             if author in wanted:
                 feed.append(post_id)
                 if len(feed) == 10:
