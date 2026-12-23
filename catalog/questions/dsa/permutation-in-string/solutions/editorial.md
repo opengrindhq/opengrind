@@ -20,7 +20,7 @@ Order doesn't matter, so counts say everything about a block. Keep two tallies o
 
 At each step, add one for the letter that comes in on the right. Once the block would be longer than `m`, take one off for the letter just before its start. When the block has `m` letters and `have` equals `need`, return `true`.
 
-In the picture below, watch the grid. Sorting tinted all 15 of its letters. Here each step reads one letter, in blue, and carries over the rest, in grey.
+In the picture below, watch the grid. Sorting tinted all 15 of its letters. Here each step takes in one letter, in blue, and carries over the rest, in grey.
 
 <figure data-figure="slide"></figure>
 
