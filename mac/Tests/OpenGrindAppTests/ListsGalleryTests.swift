@@ -182,7 +182,7 @@ struct ListsGalleryTests {
         #expect(ListsView.line([pick]) == "One list for each of your rounds")
         #expect(ListsView.line([mine, pick]) == "Your lists first, then our picks for your rounds")
         #expect(ListsView.line([goal, mine, pick]) == "Your goal first, then pinned lists, then lists you made")
-        #expect(ListsView.cardColumns(width: 899) == 2 && ListsView.cardColumns(width: 900) == 3)
+        #expect(ListsView.cardColumns(width: 719) == 2 && ListsView.cardColumns(width: 720) == 3)
     }
 
     @Test func squaresRunOverSeveralLinesAndNeverPastFour() {
@@ -191,7 +191,7 @@ struct ListsGalleryTests {
         #expect(grid.height(count: 75, width: 333) == CGFloat(33), "three squares and the two gaps between them")
         #expect(ListCard.grid(count: 50).size == 13 && ListCard.grid(count: 51).size == 9)
         for count in [0, 1, 112, 113, 500, 1_000, 5_000] {
-            #expect(ListCard.grid(count: count).lines(count: count, width: 333) <= 4, "\(count) questions")
+            #expect(ListCard.grid(count: count).lines(count: count, width: 333) <= 5, "\(count) questions")
         }
         #expect(grid.height(count: 0, width: 333) == 0)
         #expect(SquareGrid().questionsPerSquare(count: 1_000, width: 100) == 1, "only a card has a limit")

@@ -23,14 +23,14 @@ struct ListsView: View {
                     Spacer()
                     newListButton
                 }
-                PreparingLine(app: app).padding(.top, 4)
+                PreparingLine(app: app).padding(.top, 5)
                 if !cards.isEmpty {
                     HomeHeading("For you", Self.line(cards)) {
                         if cards.count > HomeFile.cardsShown {
                             HomeLink(showsAll ? "Show fewer" : "See all \(cards.count.formatted())") { app.setMemo(Self.allCardsMemo, showsAll ? nil : "1") }
                         }
                     }
-                    .padding(.top, 24)
+                    .padding(.top, 25)
                     self.cards(shown).padding(.top, 12)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -74,7 +74,7 @@ struct ListsView: View {
     }
 
     /// How many cards stand side by side.
-    static func cardColumns(width: CGFloat) -> Int { width < 900 ? 2 : 3 }
+    static func cardColumns(width: CGFloat) -> Int { width < 720 ? 2 : 3 }
 
     /// Rows of equal cards, not a grid: every card in a row is as tall as its tallest.
     private func cards(_ cards: [HomeFile.Card]) -> some View {
@@ -100,7 +100,7 @@ struct ListsView: View {
                 .accessibilityAddTraits(.isHeader)
             rows(group.lists)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 6.5)
         .overlay(alignment: .top) { Hairline() }
     }
 
@@ -181,8 +181,8 @@ struct ListCard: View {
         Button { app.open(.list(list.id)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 heading
-                Text(name).font(.ui(19, .semibold)).tracking(-0.49).foregroundStyle(Palette.label).lineLimit(2).padding(.top, 3)
-                Text(line).font(.ui(13)).foregroundStyle(Palette.label2).lineLimit(2).padding(.top, 2)
+                Text(name).font(.ui(19, .semibold)).tracking(-0.49).foregroundStyle(Palette.label).lineLimit(2).padding(.top, 4)
+                Text(line).font(.ui(13)).foregroundStyle(Palette.label2).lineLimit(2).padding(.top, 3.5)
                 Spacer(minLength: 16)
                 ListSquares(marks: marks, grid: Self.grid(count: marks.count))
                 HStack {
@@ -195,7 +195,7 @@ struct ListCard: View {
             }
             .multilineTextAlignment(.leading)
             .padding(.init(top: 16, leading: 18, bottom: 15, trailing: 18))
-            .frame(maxWidth: .infinity, minHeight: 168, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 171, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 shape.fill(kind == .goal ? Palette.panel : Palette.card).shadow(color: Palette.panelShadow, radius: 1, y: 1)
                 if kind == .goal { shape.fill(Palette.accentTint) }
@@ -213,8 +213,8 @@ struct ListCard: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Small squares for a long list, larger ones for a short one, and never more than four lines.
-    static func grid(count: Int) -> SquareGrid { SquareGrid(size: count <= 50 ? 13 : 9, gap: 3, maxLines: 4) }
+    /// Small squares for a long list, larger ones for a short one, and never more than five lines.
+    static func grid(count: Int) -> SquareGrid { SquareGrid(size: count <= 50 ? 13 : 9, gap: 3, maxLines: 5) }
 
     private var heading: some View {
         HStack(spacing: 6) {
