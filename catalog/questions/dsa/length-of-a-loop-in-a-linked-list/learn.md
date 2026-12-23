@@ -22,7 +22,7 @@ Once both pointers are in the loop, fast comes one link nearer to slow each step
 ## Traps
 
 - **Returning the steps to the meeting.** Ask: "Which of slow's steps were spent before it reached the loop?" Let them run `long-tail-trap`.
-- **Comparing values.** Ask: "Can two different nodes hold the same value?" Let them run `repeated-values-trap`.
+- **Storing values in the table.** Ask: "Can two different nodes hold the same value?" Let them run `repeated-values-trap`.
 - **Counting one too few.** Ask which node the count should end on, and what it gives when a node links to itself. Let them run `one-node-loop`.
 - **Following an empty link.** Ask what fast does when it is on the last node. Let them run `one-node-no-loop`.
 
