@@ -6,17 +6,20 @@ using namespace std;
 class Solution {
 public:
     vector<int> arrayRankTransform(vector<int>& arr) {
-        vector<int> sorted = arr;
-        sort(sorted.begin(), sorted.end());
+        vector<int> ordered = arr;
+        sort(ordered.begin(), ordered.end());
         unordered_map<int, int> ranks;
-        for (int value : sorted) {
-            if (!ranks.count(value)) {
-                int next = (int)ranks.size() + 1;
-                ranks[value] = next;
+        for (int value : ordered) {
+            if (!ranks.count(value)) {  // a repeat already has its rank
+                int numbered = (int)ranks.size();  // exactly the values smaller than this one
+                int rank = 1 + numbered;
+                ranks[value] = rank;
             }
         }
         vector<int> result;
-        for (int value : arr) result.push_back(ranks[value]);
+        for (int number : arr) {
+            result.push_back(ranks[number]);
+        }
         return result;
     }
 };
