@@ -31,7 +31,7 @@ To test the customer, we first need to know who bought in each half. That takes 
 
 The dates are text, but year, month and day are written in that order with fixed widths. So comparing them as text also puts them in date order, and `BETWEEN` works.
 
-Each list now holds names, so we can compare one customer with another list of customers.
+Each list now holds names only, so we can compare the customers of one half with those of the other.
 
 ### Take the second list away from the first
 
@@ -84,7 +84,7 @@ Test it on small tables:
 
 Without an index, the query scans the table twice, once for each half. An index on `bakery_sales(sold_on, buyer)` lets the database read only the dates of each half, and it holds the names too. The database must then match the two lists and drop repeats, usually by sorting or hashing the names.
 
-A mid-level answer tests the customer, not the sale, and returns each name once. A senior answer also knows that some databases call this operator `MINUS`. It also says why `EXCEPT ALL` would be wrong: it takes away one copy for each match, so a customer with two sales before July and one after would stay.
+A mid-level answer tests the customer, not the sale, and returns each name once. A senior answer also knows that some databases call this operator `MINUS`. It also says why `EXCEPT ALL` would be wrong: it takes away one copy for each match, so a customer with two first-half sales and one second-half sale would stay.
 
 ### Check yourself
 
@@ -113,6 +113,6 @@ WHERE h1.sold_on BETWEEN '2026-01-01' AND '2026-06-30'
   );
 ```
 
-The inner query looks at other rows, which the plain `WHERE` could not do. An index on `bakery_sales(buyer, sold_on)` makes each look-up quick.
+The inner query looks at other rows, which the plain `WHERE` could not do. An index on `bakery_sales(buyer, sold_on)` makes each look-up quick. Without one, the database may read the whole table again for each first-half sale.
 
 Choose this one when the answer needs more columns, such as the date of each first-half sale. `EXCEPT` would compare those columns too. For names alone, `EXCEPT` is shorter and removes the repeats for you.
