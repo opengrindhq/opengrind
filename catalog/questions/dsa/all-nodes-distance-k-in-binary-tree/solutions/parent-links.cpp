@@ -10,11 +10,11 @@ public:
         parent[root] = nullptr;
         vector<TreeNode*> stack = {root};
         while (!stack.empty()) {
-            TreeNode* node = stack.back();
+            TreeNode* current = stack.back();
             stack.pop_back();
-            for (TreeNode* child : {node->left, node->right}) {
+            for (TreeNode* child : {current->left, current->right}) {
                 if (child) {
-                    parent[child] = node;
+                    parent[child] = current;
                     stack.push_back(child);
                 }
             }
@@ -22,10 +22,11 @@ public:
 
         unordered_set<TreeNode*> seen = {target};
         vector<TreeNode*> layer = {target};
-        for (int step = 0; step < k; step++) {
+        for (int steps = 1; steps <= k; steps++) {
             vector<TreeNode*> next;
             for (TreeNode* node : layer) {
-                for (TreeNode* near : {node->left, node->right, parent[node]}) {
+                TreeNode* above = parent[node];
+                for (TreeNode* near : {node->left, node->right, above}) {
                     if (near && !seen.count(near)) {
                         seen.insert(near);
                         next.push_back(near);

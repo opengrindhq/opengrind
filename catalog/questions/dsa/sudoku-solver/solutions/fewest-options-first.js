@@ -39,8 +39,7 @@ function solveSudoku(board) {
                 best = i;
             }
         }
-        [left[best], left[left.length - 1]] = [left[left.length - 1], left[best]];
-        const [r, c] = left.pop();
+        const [[r, c]] = left.splice(best, 1);
         const mask = options(r, c);
         const b = boxOf(r, c);
         for (let d = 1; d <= 9; d++) {
