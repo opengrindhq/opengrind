@@ -7,5 +7,6 @@ def longest_substring_at_most_k(s: str, k: int) -> int:
         while len(counts) > k and left <= right:
             counts[s[left]] -= 1
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best
