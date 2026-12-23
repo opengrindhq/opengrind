@@ -1,27 +1,33 @@
 ## Pattern
 
-Match two strings from the left, where a star gives a choice: skip its piece, or let it take one more letter.
+Match two strings from the left, where a star gives a choice: skip it, or take one more letter and stay. Then keep each answer in a table (dynamic programming).
 
 ## Key insight
 
-At a star, the pattern piece in front of it can match zero letters or one more. Both choices lead to a smaller question about the rest of the text and the rest of the pattern. Because many paths of choices reach the same pair of positions, remembering each pair's answer keeps the work small.
+You never need to guess how many letters a star takes. It can only stop now or take one more letter, and either way the same question is left, on less text or less pattern. Only what is left matters, not the choices that led there, so each pair of positions is worked out once.
 
 ## Questions that lead there
 
-1. Take the pattern `a*b` and the text `b`. What can the star do?
-2. Now take `a*a` and the text `aaa`. How many letters can the star take, and must it take all of them?
-3. How many different pairs of positions, one in the text and one in the pattern, can you reach?
-4. If two paths of choices reach the same pair, do they need to be worked out twice?
-5. Which pairs does a cell depend on? Can you fill them before the cell?
+1. Show `question`. What can each kind of character in the pattern match?
+2. For the pattern `a*a` and the text `aaa`, what if the star takes all it can? Show `greedy`, then step through it.
+3. Standing at a star, what are the only two things it can do next?
+4. After each of those, what is left of the text, and what is left of the pattern?
+5. Show `every-choice`, then step through it. Why does skipping fail the first two times and work the third?
+6. Both strings have run out. What is the answer? What if only the pattern has?
+7. For the pattern `a*a*` and the text `ab`, find two ways to reach the same pair of positions. Does the answer depend on the way?
+8. How many different pairs of positions are there?
+9. Which cells must be filled before this one? Show `table`, then step through it.
+10. Why does the last row, with no text left, still need filling?
 
 ## Traps
 
-- **Star that must match nothing.** Ask: "What if the letter before the star never appears in the text?" Let them run `star-zero-copies`.
-- **Greedy star.** Ask: "If the star eats every a, what is left for the last a in the pattern?" Let them run `star-needs-backtrack`.
+- **Greedy star.** Ask: "If the star takes every a, what is left for the last a in the pattern?" Let them run `star-needs-backtrack`.
+- **Star that must match nothing.** Ask: "What if the letter before the star is not in the text at all?" Let them run `star-zero-copies`.
 - **Stopping at the end of the pattern.** Ask: "The pattern is used up. Is the text?" Let them run `text-left-over`.
+- **Same letter for a dot and star.** Ask: "Must `.*` match the same letter each time?" Let them run `dot-star-all`.
 
 ## Prerequisites
 
-- Recursion and the idea of a subproblem.
-- Two-dimensional arrays of booleans.
-- Reasoning about the cost of repeated work.
+- Recursion, and the idea of a smaller version of the same question.
+- A grid of true and false values.
+- Counting how often the same work repeats.

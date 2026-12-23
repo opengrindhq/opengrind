@@ -2,13 +2,15 @@ You are given a text `s` and a pattern `p`. Decide whether the pattern matches t
 
 The pattern is made of these pieces:
 
-- A lowercase letter matches that same letter in the text.
+- A lowercase letter matches that same letter.
 - A `.` matches any one letter.
-- A letter or a `.` followed by `*` matches zero or more letters in a row, where each of those letters is matched by the letter or `.` in front of the star.
+- A `*` belongs to the letter or `.` just before it. Together they match zero or more letters in a row, each of which that letter or `.` matches. So `.*` can match any run of letters, even different ones.
 
-Every `*` in the pattern comes right after a letter or a `.`. The whole text has to be used up. A match that stops early does not count.
+The picture below shows the text and the pattern of the first example.
 
-Return `true` if the pattern matches the whole text, otherwise `false`.
+<figure data-figure="question"></figure>
+
+Return `true` if the pattern matches the text from its first letter to its last, and `false` if any letter is left over.
 
 ## Constraints
 
@@ -16,4 +18,4 @@ Return `true` if the pattern matches the whole text, otherwise `false`.
 - `1 <= p.length <= 20`
 - `s` contains only lowercase letters.
 - `p` contains only lowercase letters, `.` and `*`.
-- Every `*` follows a letter or a `.`.
+- Every `*` comes right after a letter or a `.`.
