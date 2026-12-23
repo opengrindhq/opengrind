@@ -1,49 +1,52 @@
+import java.util.*;
+
 class Solution {
-    public int countLongestIncreasing(int[] nums) {
-        int[] sorted = nums.clone();
-        Arrays.sort(sorted);
-        int[] values = new int[sorted.length];
-        int m = 0;
-        for (int v : sorted) {
-            if (m == 0 || values[m - 1] != v) values[m++] = v;
+    private int m;
+    // Block i covers the last (i & -i) of the ranks 1..i. It keeps the longest length there, and its ways.
+    private int[] bestLen;
+    private long[] bestCnt;
+
+    // The longest length over ranks 1..i, and its ways.
+    private long[] query(int i) {
+        long length = 0, count = 0;
+        for (; i > 0; i -= i & -i) {
+            if (bestLen[i] > length) {
+                length = bestLen[i];
+                count = bestCnt[i];
+            } else if (bestLen[i] == length) {
+                count += bestCnt[i];
+            }
         }
-        int[] bestLen = new int[m + 1];
-        long[] bestCount = new long[m + 1];
+        return new long[] {length, count};
+    }
+
+    // Tell every block that covers rank i.
+    private void update(int i, int length, long count) {
+        for (; i <= m; i += i & -i) {
+            if (length > bestLen[i]) {
+                bestLen[i] = length;
+                bestCnt[i] = count;
+            } else if (length == bestLen[i]) {
+                bestCnt[i] += count;
+            }
+        }
+    }
+
+    public int countLongestIncreasing(int[] nums) {
+        int[] values = Arrays.stream(nums).sorted().distinct().toArray();
+        m = values.length;
+        bestLen = new int[m + 1];
+        bestCnt = new long[m + 1];
 
         for (int x : nums) {
-            int rank = Arrays.binarySearch(values, 0, m, x) + 1;
-            int len = 0;
-            long cnt = 0;
-            for (int i = rank - 1; i > 0; i -= i & -i) {
-                if (bestLen[i] > len) {
-                    len = bestLen[i];
-                    cnt = bestCount[i];
-                } else if (bestLen[i] == len) {
-                    cnt += bestCount[i];
-                }
-            }
-            int newLen = len == 0 ? 1 : len + 1;
-            long newCnt = len == 0 ? 1 : cnt;
-            for (int i = rank; i <= m; i += i & -i) {
-                if (newLen > bestLen[i]) {
-                    bestLen[i] = newLen;
-                    bestCount[i] = newCnt;
-                } else if (newLen == bestLen[i]) {
-                    bestCount[i] += newCnt;
-                }
-            }
+            int r = Arrays.binarySearch(values, x) + 1;
+            long[] prev = query(r - 1); // smaller values only
+            int prevLen = (int) prev[0];
+            long prevCnt = prev[1];
+            int newLen = prevLen == 0 ? 1 : prevLen + 1;
+            long newCnt = prevLen == 0 ? 1 : prevCnt;
+            update(r, newLen, newCnt);
         }
-
-        int len = 0;
-        long cnt = 0;
-        for (int i = m; i > 0; i -= i & -i) {
-            if (bestLen[i] > len) {
-                len = bestLen[i];
-                cnt = bestCount[i];
-            } else if (bestLen[i] == len) {
-                cnt += bestCount[i];
-            }
-        }
-        return (int) cnt;
+        return (int) query(m)[1];
     }
 }
