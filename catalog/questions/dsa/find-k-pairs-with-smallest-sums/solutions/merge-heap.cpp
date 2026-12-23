@@ -9,8 +9,11 @@ public:
     vector<vector<int>> kSmallestPairs(vector<int>& nums1, vector<int>& nums2, int k) {
         using Entry = tuple<long long, int, int>;
         priority_queue<Entry, vector<Entry>, greater<Entry>> heap;
+        // Each row i pairs nums1[i] with nums2 in order. Only the front of each row competes.
+        vector<long long> firsts;
         for (int i = 0; i < (int)nums1.size() && i < k; i++) {
-            heap.emplace((long long)nums1[i] + nums2[0], i, 0);
+            firsts.push_back((long long)nums1[i] + nums2[0]);
+            heap.emplace(firsts[i], i, 0);
         }
         vector<vector<int>> result;
         while (!heap.empty() && (int)result.size() < k) {
@@ -19,7 +22,8 @@ public:
             int i = get<1>(top), j = get<2>(top);
             result.push_back({nums1[i], nums2[j]});
             if (j + 1 < (int)nums2.size()) {
-                heap.emplace((long long)nums1[i] + nums2[j + 1], i, j + 1);
+                long long following = (long long)nums1[i] + nums2[j + 1];
+                heap.emplace(following, i, j + 1);
             }
         }
         return result;

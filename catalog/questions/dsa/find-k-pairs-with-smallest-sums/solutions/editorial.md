@@ -1,22 +1,41 @@
 ## Try every pair among the first k
 
-Only the first k values of each list can appear in the answer. If a value sits at position k or later in its list, every pair it forms has at least k other pairs with a sum no larger (swap it for each of the first k values of its own list), so the answer can always avoid it.
+Two lists of 100,000 values make 10 billion pairs. We want at most 10,000 of them, so most pairs should never be looked at.
 
-Make all k times k pairs from those prefixes, keep the k smallest sums, and return them. This is correct, but with k = 10,000 it looks at 100 million pairs: O(k² log k) time and O(k) space.
+Picture the pairs as a grid. Each value of `nums1` gets a row, and each value of `nums2` gets a column. A cell holds the sum of the two.
+
+The first `k` rows are enough. Any cell below them has `k` cells above it in its column, and those sums are no larger. So we can always fill the answer without it. The same holds for the first `k` columns.
+
+The simplest method works out every sum that is left and keeps the `k` smallest seen so far. The picture below does this for `k = 5`, one row at a time.
+
+<figure data-figure="every-sum"></figure>
+
+The green cells settle after two rows, yet the other three rows still have to be worked out. In code, the kept sums sit in a heap with the largest in front. When a new sum makes one too many, the largest leaves.
+
+With `k = 10,000` that is 100 million sums. The time is O(k² log k), since each sum goes through a heap of `k`. The heap holds at most `k` sums and we keep one row at a time, so the space is O(k).
 
 ## Merge the rows with a heap
 
-Think of the pairs as a grid. Row i holds nums1[i] paired with each value of nums2, in order. Along a row the sums only grow, so the smallest pair not yet taken is always the front pair of some row.
+Both lists are sorted, so the sums never fall as you read along a row. Whatever is left of a row, its first cell is its smallest. Call that cell the row's front.
 
-Put the front pair of each of the first k rows into a min-heap, keyed by the sum. Each step pops the smallest entry, records it, and pushes the next pair from the same row. After k steps the recorded pairs are the answer: O(k log min(n, k)) time, where n is the length of nums1.
+So the smallest sum not yet taken is always at one of the fronts. No other cell needs a look.
 
-Walk through the first example, `nums1 = [1, 4, 9]` and `nums2 = [2, 3, 8]`, with k = 4. The heap starts with the fronts [1, 2] = 3, [4, 2] = 6 and [9, 2] = 11.
+A min-heap is a structure that hands back its smallest entry quickly. Put the front of each of the first `k` rows in one. Then take the smallest, and put in the next sum of the same row. Repeat until `k` pairs are taken. This is a k-way merge: many sorted lists merged by comparing only their fronts.
 
-| Step | Pop (sum) | Record | Push next in row |
-|---|---|---|---|
-| 1 | [1, 2] (3) | [1, 2] | [1, 3] (4) |
-| 2 | [1, 3] (4) | [1, 3] | [1, 8] (9) |
-| 3 | [4, 2] (6) | [4, 2] | [4, 3] (7) |
-| 4 | [4, 3] (7) | [4, 3] | [4, 8] (12) |
+The picture below runs it on the same grid. Watch which row each sum comes from, and how much of the grid stays blank.
 
-The four recorded pairs are the answer.
+<figure data-figure="fronts"></figure>
+
+### Why nothing is missed
+
+Each cell still untaken is either a front or comes after one in its row. Its sum is no smaller than that front, and the heap gives the smallest front of all. So no cell left behind can beat the one we take.
+
+The row can change at any step. Following only the first row misses this. On `nums1 = [1, 2]`, `nums2 = [1, 50]` and `k = 2`, that mistake takes `[1, 1]` and then `[1, 50]`. The second pair should be `[2, 1]`.
+
+Repeated values make separate pairs. On `nums1 = [2, 2]`, `nums2 = [3]` and `k = 2`, the answer is `[2, 3]` twice. So each heap entry holds the two positions, not only the values.
+
+A sum lies between -2 billion and 2 billion, which just fits in 32 bits. In the first approach, two sums in the heap can be 4 billion apart, which doesn't. So compare sums there directly, and never by subtracting in 32 bits. The code here keeps sums in 64 bits, which is safe either way.
+
+### Cost
+
+Let `n` be the length of `nums1`. The heap holds one front for each of the first `k` rows, so at most `min(n, k)` entries. We take `k` pairs, and each one costs one removal and at most one insertion. That is O(k log min(n, k)) time, however long `nums2` is. The space is O(min(n, k)) besides the answer.

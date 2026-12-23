@@ -1,27 +1,32 @@
 ## Pattern
 
-Several sorted lists merged together, taking one item at a time from whichever front is smallest.
+A k-way merge: many sorted rows, one candidate from each, and a min-heap that gives the smallest.
 
 ## Key insight
 
-Within one row the sums only grow, so the smallest pair not yet taken is always at the front of some row. A small structure that hands back the smallest of those fronts gives the answers in order.
+Along a row the sums never fall. So the smallest pair not yet taken is always at the front of some row, and nothing behind a front needs a look.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many pairs is that for 100,000 values in each list?
-2. Fix one value of nums1. As you walk nums2 upward, what happens to the sums?
-3. Once you have taken a pair from a row, which pair in that row could be next?
-4. How many rows can be candidates at the same time?
-5. What structure gives you the smallest of several candidates quickly, and lets you add one more?
+1. Show `question`. Which pair has the smallest sum of all? How do you know without trying others?
+2. With 100,000 values in each list, how many pairs are there? How many do we want?
+3. Show `every-sum` at its start. Each cell is a pair. Why is the row of 12 already crossed out?
+4. Step through it. After which row did the green cells stop changing? What was the rest of the work for?
+5. Pick one row. What happens to its sums as you read right?
+6. So before any pair is taken, which cell of each row could be the smallest? Show `fronts` at its start.
+7. Step once. The pair at the front of a row was taken. Which pair stands at the front now?
+8. Before the third step, ask: "Do we stay in this row or change?" Then step.
+9. What happens when a row runs out? Step to where the heap gets shorter.
+10. Look at the last step. Why is it safe to stop with so many blank cells?
 
 ## Traps
 
-- **Starting from one row.** Ask: "Could a pair in a later row beat the end of this row?" Let them run `row-trap`.
+- **Following only the first row.** Ask: "Which fronts did you never look at?" Let them run `row-trap`.
 - **Dropping repeats.** Ask whether a value that appears twice in a list makes two pairs. Let them run `repeated-pair`.
-- **Forgetting the next pair.** Ask what happens to a row after its front pair is taken. Let them run `single-row`.
+- **Forgetting the next pair.** Ask what stands at the front of a row once its front is taken. Let them run `single-row`.
+- **Starting every row.** It is right, but wasteful. Ask how many rows can matter when k is small.
 
 ## Prerequisites
 
-- Sorted lists, and why sorting lets you stop early.
-- Min-heaps: push a value, pop the smallest.
-- Counting pairs in a grid of two lists.
+- Sorted lists, and what sorting tells you about the values further along.
+- Min-heaps: put a value in, take the smallest out.
