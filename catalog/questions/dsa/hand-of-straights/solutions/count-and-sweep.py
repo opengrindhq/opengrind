@@ -10,7 +10,8 @@ def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
         if groups_here == 0:
             continue
         for value in range(start, start + group_size):
-            if counts[value] < groups_here:
+            left = counts[value]
+            if left < groups_here:
                 return False
-            counts[value] -= groups_here
+            counts[value] = left - groups_here
     return True
