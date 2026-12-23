@@ -26,8 +26,8 @@ Ask before you design. These answers shape everything after.
 | You ask | They say |
 |---|---|
 | How many things have features, and how many models read them? | About {{entities}}: users, items and merchants. Each keeps about {{values_each}} at hand for live requests. Hundreds of models read them. |
-| How many live predictions, and how long may a lookup take? | {{peak_predictions}} at the peak. One prediction scores one item for one user. It reads {{rows_each}}: four for the user, four for the item and four for its merchant. All within {{budget_ms}}, for 99 lookups in 100. |
-| How fresh must a value be? | Nightly features change once a day. A count from the event stream must be readable within {{fresh_target}} of the event reaching us. |
+| How many live predictions, and how long may a lookup take? | {{peak_predictions}} at the peak. One prediction scores one item for one user. Its lookup, the read of all its features, takes {{rows_each}}: four for the user, four for the item and four for its merchant. All within {{budget_ms}}, for 99 lookups in 100. |
+| How fresh must a value be? | Nightly features change once a day. A count from the event stream, a log of events as they arrive, must be readable within {{fresh_target}} of the event reaching us. |
 | Can an event come twice, or late? | Both. Each has its own id, the time it happened and the time it reached us. A phone in a lift can be minutes late. |
 | What does a training job bring? | A table of labels. A label names a user and an item, the moment the model was asked, and what happened after. It may reach back two years. |
 | Can we go back to the source data? | Raw events are kept for {{raw_days}}. Each night's tables are kept for two years, as they were, with the time they arrived. |
@@ -128,13 +128,13 @@ The latest values for everyone come to {{values_bytes}}. One machine has room fo
 
 Cut the store into parts. Each part is a **shard**, and holds some of the users, items and merchants. All of one user's rows sit on one shard, so one call gets them all.
 
-Each shard has three copies on three machines. A write goes to all three, and is confirmed once two of them have it. If a machine is lost, no values are lost with it, and the other two copies take over its reads.
+Each shard has three copies on three machines. A write goes to all three, and is confirmed once two of them have it. If a machine is lost, the other two copies hold the same values and take over its reads.
 
 How many shards? Count two ways, and take the larger. To hold the values, we need {{shards_memory}}. To serve the reads at the peak, even with one copy lost, we need only {{shards_reads}}.
 
 {{figure: two-counts}}
 
-So memory decides. Counting reads alone would give us machines that hold little more than half of the values.
+So memory decides. The machines the reads need would hold little more than half of the values.
 
 | Option | Verdict |
 |---|---|
@@ -144,7 +144,7 @@ So memory decides. Counting reads alone would give us machines that hold little 
 
 Since memory sets the bill, each feature has a price: the space it takes, times three copies. One nightly value such as `orders_90d`, kept online for everyone, costs {{feature_cost}}, whether one model reads it or fifty do. Kept only in files, two years of it costs {{feature_cost_files}}.
 
-So the cost of this design is memory that is mostly not being read. A feature that no live model reads stays offline only.
+So we pay for memory that is mostly not being read. A feature that no live model reads stays offline only.
 
 Mira is on one shard, the kettle on another, and its merchant on a third. The ranker needs all three.
 
@@ -154,11 +154,11 @@ Now and then a machine pauses. Say 1 read in 100 takes {{slow_read_ms}} or more.
 
 {{figure: three-calls@slow}}
 
-> Think first: One read in a hundred is slow. Why isn't one lookup in a hundred slow, and what do we do about it?
+> Think first: One read in a hundred is slow. How many lookups does that slow, and what do we do about it?
 
 First, one place to ask. A **feature server** stands in front of the store. The ranker sends it Mira, the kettle and the merchant, and gets back one list of values.
 
-The server asks all three shards at the same moment, one call each. Read one after another, {{rows_each}} at a millisecond each would already pass {{budget_ms}}. All at once, the calls take about as long as the slowest.
+The server asks all three shards at the same moment, one call each. Read one after another, {{rows_each}} at a millisecond a round trip would already pass {{budget_ms}}. All at once, the calls take about as long as the slowest.
 
 That still leaves the slow one. 99 reads in 100 are back within {{ask_again_ms}}. If one isn't, the server asks another copy of that shard, and takes whichever answers first. This is a **hedged read**: asking a second copy when the first is late.
 
@@ -188,7 +188,7 @@ The window is the last {{slices_kept}}, this minute included. When a request com
 
 {{figure: minutes@window}}
 
-At 1:00 the window runs from the 12:31 slice to the 1:00 slice. Mira has a 1 in three of them, so the sum is 3. The rug click isn't there: it's still on its way.
+At 1:00 the window runs from the 12:31 slice to the 1:00 slice. Mira has one click in each of three slices, so the sum is 3. The rug click isn't there: it's still on its way.
 
 {{figure: minutes}}
 
@@ -229,7 +229,7 @@ If the worker dies, another loads that save and reads the same clicks again. It 
 
 The cost is a gap. While the next worker catches up, its users' counts stand still. At the peak that lasts up to {{stale_s}}, well past our {{fresh_target}}. Saving more often shortens the gap, and writes more.
 
-Ids can't be kept for ever either. A minute closes once the stream has moved {{late_allow}} past it. Stream systems call that line the **watermark**. A click for a closed minute is dropped in both stores and counted as late, so we can see how many we lose.
+Ids can't be kept for ever. A minute closes once the stream has moved {{late_allow}} past it. Stream systems call that line the **watermark**. A click for a closed minute is dropped in both stores and counted as late.
 
 The live side now gives 3 clicks and 5 orders at 1:00. Weeks later, Omar builds the training row for the same moment.
 
@@ -243,7 +243,7 @@ The live request read 3 and 5. The ranker would learn from values it can never h
 
 > Think first: Which clicks and which order count belong in the training row for Mira at 1:00?
 
-Store one more time with every offline record: when it became readable. For a slice, that is when the online store confirmed the write. For a nightly value, it's the time of the switch.
+Store one more time with every offline record, slice or nightly row: when it became readable. For a slice, that is when the online store confirmed the write. For a nightly value, it's the time of the switch.
 
 Now take each label, and find the latest record that was readable at the label's moment. This is a **point-in-time join**. For `clicks_30m`, take each minute's latest such record, and add them up with the feature server's own library. If nothing was readable yet, the row gets the default, as live did.
 
@@ -255,7 +255,7 @@ The run that says 6 became readable at 3:00 on Tuesday. So the row takes the run
 
 The label's moment is when the ranker was asked, not when Mira bought. By 1:06 she had clicked the kettle again, because the page showed it. A row with that click would give the answer away.
 
-How is it done for millions of labels? Sort the labels and the records by user and by time. One pass through both fills every row.
+How is it done for millions of labels? Sort the labels and the records by user and by time. One pass through both fills in every user's values. Items and merchants each get a pass of their own, sorted by their own key.
 
 | Option | Verdict |
 |---|---|
@@ -286,7 +286,7 @@ Now stamp each record with the time live would have had it. That's when the late
 
 Mira put the kettle in her cart at 12:59:57, and it reached us at 12:59:59. Stamped with the time it happened, the row for 1:00 says 1. But live would have had it only by 1:00:04. So we stamp 1:00:04, and the row says 0.
 
-A nightly feature works the same way. Take the run's usual start, or the time its table really arrived, whichever is later. Then add the longest a run has taken.
+A nightly feature works the same way. Take the run's usual start, or the time its table really arrived, whichever is later. Then add the longest a run has ever taken to finish.
 
 | Option | Verdict |
 |---|---|
@@ -294,9 +294,7 @@ A nightly feature works the same way. Take the run's usual start, or the time it
 | The time we rebuilt it | Breaks: later than every label, so no training row ever sees it |
 | The time it reached us, plus live's own delay | Our pick |
 
-The stamp isn't perfect. Live's reading time is {{ingest_s}} or less 99 times in 100. So a rebuilt value is usually a few seconds staler than live was, and 1 time in 100 it's a little early.
-
-Late is the safer mistake. A value from the future teaches the model to trust something it won't have.
+The stamp isn't perfect. Live's reading time is {{ingest_s}} or less 99 times in 100. So a rebuilt value is usually a few seconds staler than live was. That's the safer mistake: a value from the future teaches the model to trust something it won't have. About 1 time in 100 live was slower still, and the rebuilt value is a little early.
 
 Raw events go back only {{raw_days}}. For an older label, the feature gets its default, marked missing, or Omar leaves the row out.
 
@@ -322,9 +320,9 @@ Mira's own values agree: 3 and 5, twice. But the kettle's click count in that sa
 
 How many to check? A share of all traffic would hardly touch a small model. So we take {{check_rows}} a day from each model, or all of them if it makes fewer.
 
-A day with no miss says, with 95% confidence, that fewer than 1 in {{check_bound}} is wrong for that model.
+A day with no miss says, with 95% confidence, that fewer than 1 in {{check_bound}} is wrong for that model. If more were wrong, so clean a day would come less than 1 time in 20.
 
-Why not just watch how far each copy lags? We do that too. It catches a copy that knows it's behind. It misses one that reports itself healthy, and every fault that isn't lag, such as a wrong default.
+We also watch how far each copy lags. That misses a copy that reports itself healthy, and every fault that isn't lag, such as a wrong default.
 
 The cost: a sample bounds the difference, and never proves zero. And a definition that is wrong is wrong on both sides, so they agree. Its author still has to compare a few users with the raw events.
 
@@ -340,7 +338,7 @@ They must read what they read today. So never edit a definition. A change is a n
 
 {{figure: side-by-side@start}}
 
-Version 2 is rebuilt for the past, then written live for some days while no model uses it. On the sampled requests the feature server reads it too, for the checker only. So we know it agrees with training before anyone depends on it.
+Version 2 is rebuilt for the past, then written live for some days while no model uses it. On the sampled requests the feature server reads it too, for the checker only. So we know it agrees with training before anyone needs it.
 
 Which version does a model read? Every version of a model lists the exact feature versions it was trained on. That list is its **version pin**, and the feature server reads it. So a model gets version 2 only when its team trains on it and releases it.
 
@@ -368,15 +366,15 @@ The Payments team keeps `failed_payments_7d` for Fraud alone. The store holds ev
 
 Each feature has an owner, who grants it to teams. An **access grant** is checked at every way in.
 
-- **Saving a list.** The registry checks the grants when a model version's list is saved. It refuses a list that names anything else.
+- **Saving a list.** The registry checks the grants when a model version's list is saved. It refuses a list that names a feature the team wasn't granted.
 - **A live request.** It names a model version, never a feature. The caller proves who it is with its credentials, a signed proof. The feature server checks that this caller may use that version, and reads that version's list only.
 - **A training set.** The builder checks the same grants, and writes down which features went in.
 
 {{figure: private}}
 
-Omar adds `failed_payments_7d` to ranker 10's list, and the registry refuses to save it. If his service names Fraud's model version instead, the feature server refuses that too. A version named in the request proves nothing by itself.
+Omar adds `failed_payments_7d` to ranker 10's list, and the registry refuses to save it. If his service names Fraud's model version instead, the feature server refuses that too.
 
-Behind the doors, the jobs write the stores, and only the feature server, the builder and the checker may read them. The kept answers from step 9 hold private values too, so they are guarded the same way.
+Only the jobs may write to the stores, and only the feature server, the builder and the checker may read them. The kept answers from step 9 hold private values too, so they are guarded the same way.
 
 How do we show that it works? In three ways:
 
@@ -385,8 +383,6 @@ How do we show that it works? In three ways:
 - The stores' own access log names every reader, so it shows anyone who went around the feature server.
 
 The cost: a grant taken back needs a moment to reach every feature server. A model that still lists the feature then gets its default, marked missing, and its team is told. Training sets already built still hold the values. The record of what went into each says which to delete.
-
-That was the last gap. This is the final design.
 
 ## The final design {#final}
 
@@ -420,7 +416,7 @@ The hard part is time, not storage. Reach the training row with minutes to spare
 
 Pick one user and one moment early, and write their values on the board. Then every choice can be tested by asking what live read and what training says.
 
-Expect pushes on a worker that wakes up after it was replaced, an item in every request, one model's runaway traffic, longer windows, and the bill. Go deeper answers each.
+Expect pushes, harder follow-up questions, on a worker that wakes up after it was replaced, an item in every request, one model's runaway traffic, longer windows, and the bill. Go deeper answers each.
 
 What each level should show:
 
@@ -428,7 +424,7 @@ What each level should show:
 
 ## Recap {#recap}
 
-We fixed one moment, and removed one way after another for its two readers to differ.
+Each step fixed one problem.
 
 1. Two programs that disagree: one definition, turned into one job.
 2. Files too slow for a request: the latest in memory, the history in files.
@@ -448,19 +444,17 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These are the pushes that come after the core.
-
 ### A replaced worker that wakes up {#late-worker}
 
 A worker pauses for a minute. We take it for dead, and give its work to another. Then the first one wakes up and finishes an old write. The kettle's 12:58 slice goes back from 12 clicks to 9.
 
 {{figure: old-write}}
 
-So every write carries a number that starts with how many times this part of the stream has changed hands. This is a **fencing token**.
+So every write carries a number that goes up each time this part of the stream changes hands. This is a **fencing token**.
 
 The online store keeps the highest one it has seen for each slice, and refuses a lower one. The check and the write are one step, so nothing slips between them. A refused write gets no offline record.
 
-One gap remains. A worker that dies may have written counts online that it hadn't yet put in the files. The next worker writes them again, with a later time. So for a minute or two, training sees those counts a little later than live did. That's the safe direction.
+One gap remains. A worker may die after writing counts online and before putting them in the files. The next worker writes them again, with a later time. So training sees those counts a little later than live did, which is the safer mistake.
 
 ### One item in every request, or a page in one call {#busy-item}
 
@@ -470,64 +464,64 @@ Suppose every prediction reads the same item, because it's on every page. All th
 
 So the feature server keeps the rows of busy items in its own memory. Nightly rows can stay until the next switch. Slices may stay for a second or two, which still fits inside the freshness we promised.
 
-The home page is the other way round. It scores twenty items for Mira, and each lookup reads her rows again. Send the page as one call instead. The server then reads her rows once, and groups the items by shard.
+Those rows are shared by every model, so the grant check comes first, cached or not. From a cached row, the server hands a model only the features on its version's list.
+
+The home page is the other way round. Its twenty lookups each read Mira's rows again. Send the page as one call instead, and the server reads them once.
 
 That call waits for nearly every shard, so about {{wide_late}} meet a slow read. Asking another copy matters more here. With it, both copies are slow in only {{wide_both_late}}.
 
 ### One model's traffic runs away {#surge}
 
-A bug makes one model ask for ten times its usual rows. Without a limit, it slows the shards for everyone.
+A bug makes one model ask for ten times its usual rows, and the shards slow down for everyone.
 
 {{figure: row-limits}}
 
 Each model has a limit, counted in rows a second and not in lookups, since one lookup may read far more rows than another. The feature server refuses past the limit before it reads anything. That model falls back to its defaults, and its team is paged. The others don't notice.
 
-Large training jobs and backfills never touch the online store's machines. They run on their own, over the files. A backfill that has to fill the online store too does it slowly, within a limit of its own.
+Large training jobs never read the online store. They run over the files, on machines of their own. A backfill does too, and if it must also fill the online store, it writes slowly, within a limit of its own.
 
 ### All copies of a shard lost, or the stream job stops {#lost-parts}
 
-If all three copies of a shard are lost, lookups there return defaults, marked missing. Models still answer, with less to go on. Meanwhile, new copies are filled from the latest offline records.
+If all three copies of a shard are lost, lookups there return defaults, marked missing. Meanwhile, new copies are filled from the latest offline records.
 
 When the stream job stops, its slices stand still, and old ones leave the window. So counts sink towards 0, which looks like a quiet night.
 
-That's why each value carries its age. The feature server marks a count as stale when the job hasn't written for a while, and we're paged. After a restart, the job catches up in order.
+A slice's age can't tell the two apart, since a quiet user's slices are old too. So for each part of the stream, the job keeps writing the time it has read up to, even when no clicks come. When that falls behind the clock, the feature server marks those counts stale, and we're paged. After a restart, the job catches up in order.
 
-If the registry is down, live lookups don't notice. Feature servers hold the lists they last read. New models and new grants wait.
+If the registry is down, feature servers use the lists they last read. New models and grants wait, and so does taking a grant back. So once a server's lists are an hour old, it sends defaults for private features. Other lookups don't notice.
 
 ### Seven days, and other windows {#longer-windows}
 
-A week in one-minute slices is {{week_slices}} for every user and every count. That's far too many to keep, or to add up in a request.
+A week in one-minute slices is {{week_slices}} for every user and every count. That's far too many.
 
 {{figure: wider-slices}}
 
-Keep minutes for the last hour, hours for the last two days, and days beyond that. The far edge of a week then moves in bigger steps, and a model can't tell. The definition says how fine each window's edge must be.
+Keep minutes for the last hour, hours for the last two days, and days beyond that. The far edge of a week then moves a day at a time, so the count can be off by up to a day's clicks. Training adds the same slices, so both sides still agree. The definition says how far each window's edge may move.
 
 Some counts can't be added up. "Different items viewed" isn't the sum of each minute's different items, since one item may be in two minutes. For those, keep a small sketch in each slice, a summary that can be merged, and accept a small error.
 
 ### Features only the request knows {#from-the-request}
 
-How far is Mira from the shop? How long since her last click? Neither can be stored ahead, since the answer depends on the moment of asking. This is an **on-demand feature**: one worked out from the request itself.
+How far is Mira from the shop? How long since her last click? Neither can be stored ahead, since both change with the moment. Each is an **on-demand feature**: one worked out from the request itself.
 
-The definition says how to work it out, from the request's fields and stored values. The feature server does it live. The builder does it for a training row, with the same code.
+The definition says how to work it out, from the request's fields and stored values. The feature server does it live. The builder uses the same code for a training row.
 
-So the label must carry the same request fields, such as where she was. If the label's table didn't keep them, the feature can't be rebuilt.
+So the label must carry the same request fields, such as where she was. Without them, the feature can't be rebuilt.
 
 ### A source table that arrives late, or is corrected {#tables-late}
 
-One night the orders table arrives four hours late. The run waits, and live requests keep yesterday's values until the switch. Training gets the same, with no special case, because the join uses the time of the switch.
+One night the orders table arrives four hours late. The run waits, and live requests keep yesterday's values until the switch. Training gets the same, because the join uses the time of the switch.
 
 A rebuilt night uses the table's real arrival time too, not the usual one.
 
-A week later, the orders team finds a mistake and sends the table again. That's a new table, with its own arrival time. The old rows stay in the files, so a past training row still shows what live believed. Someone who wants the corrected history builds a new version of the feature.
+A week later, the orders team finds a mistake and sends the table again. That's a new table, with its own arrival time. The old rows stay, so a past training row still shows what live believed. For the corrected history, build a new version of the feature.
 
 ### What it all costs, and what to drop {#whole-cost}
 
-The online store is most of the bill. The stream job and two years of files are small beside it. The feature servers and the nightly run come on top, and depend more on the code than on this design.
+The online store is most of the bill. The stream job and two years of files are small beside it, and the feature servers and the nightly run come on top.
 
 {{figure: bill}}
 
-So savings come from memory. Keep features that no live model reads offline only. Retire old versions. Show every team the price of what its models list.
+So savings come from memory. Keep unread features offline only, retire old versions, and show each team its price.
 
-What about fast local disks? The values would fit on few machines. But a disk reads far fewer rows a second than memory, and the stream writes all day.
-
-The reads and writes alone could then need about as many machines as memory does now. So move only rarely read features there, and measure first.
+Fast local disks would hold the values on few machines. But a disk reads far fewer rows a second, so the reads and writes could need about as many machines as memory does now. Move only rarely read features there.
