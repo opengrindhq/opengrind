@@ -14,7 +14,7 @@ The picture below turns `an` into `nan`. Each box is one call, and each line nam
 
 <figure data-figure="every-move"></figure>
 
-This is correct, because every move is tried. But the same endings are solved again and again. With words of `n` and `m` letters, the time grows up to O(3^(n + m)). The space is O(n + m), for the calls still open.
+Every move is tried where the letters differ, and keeping a match never loses, so this is correct. But the same endings are solved again and again. With words of `n` and `m` letters, the time grows up to O(3^(n + m)). The space is O(n + m), for the calls still open.
 
 ## Fill a table of prefixes
 
@@ -27,11 +27,11 @@ Fill in a table of beginnings, also called prefixes. The cell in row `i` and col
 
 Row 0 is an empty beginning of `word1`, so it counts the letters to add: 0, 1, 2 and so on. Column 0 counts the letters to remove.
 
-The picture below fills the table for `flag` and `lap`, one cell a step. Watch the blue cells: they are the cheapest ways in. Two blue cells mean a tie, and either move will do. A green cell is a match, which costs nothing.
+The picture below fills the table for `flag` and `lap`, one cell a step. Watch the blue cells: they are the cheapest ways in. Two blue cells mean a tie, and either move will do. A green cell is a match, which costs nothing. The last cell turns green too: it is the answer.
 
 <figure data-figure="table"></figure>
 
-This is dynamic programming, and this count is often called the Levenshtein distance.
+This is dynamic programming, and the count is often called the Levenshtein distance.
 
 ### Why each cell is right
 
