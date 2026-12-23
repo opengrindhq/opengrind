@@ -17,7 +17,7 @@ After a sale you can't buy the next day, so "sold today" and "free to buy" are d
 7. Tonight, what do you need to know to list your choices for tomorrow? Show `situations` up to the three places.
 8. Which moves join them in one day? Show the moves, then the forbidden one.
 9. Two plans both end today at rest, one with more money. Do you need to remember both?
-10. Show `day-by-day`, then step through it. On day 2 the sold total is the largest. Why can't you buy from it?
+10. Show `day-by-day`, then step through it. On day 2, yesterday's sold total, 4, is the largest of yesterday's three. Why can't a purchase start from it?
 11. On the last day, which of the three totals can be the answer?
 
 ## Traps
