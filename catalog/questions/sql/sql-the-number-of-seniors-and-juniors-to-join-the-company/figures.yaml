@@ -69,6 +69,28 @@ tables:
         SELECT 'senior', (SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000)
         UNION ALL
         SELECT 'junior', (SELECT COUNT(*) FROM r WHERE grade = 'junior' AND running <= 100000 - (SELECT COALESCE(MAX(running), 0) FROM r WHERE grade = 'senior' AND running <= 100000))
+    juniors_alone:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        ), m AS (
+          SELECT SUM(salary) AS spent FROM r WHERE grade = 'senior' AND running <= 100000
+        )
+        SELECT 100000, spent, 100000 - spent, running,
+               CASE WHEN running <= 100000 - spent THEN 'hired' ELSE 'not hired' END
+        FROM r CROSS JOIN m WHERE grade = 'junior' ORDER BY running
+    juniors_safe:
+      dataset: senior-too-expensive
+      sql: |
+        WITH r AS (
+          SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
+        ), m AS (
+          SELECT COALESCE(SUM(salary), 0) AS spent FROM r WHERE grade = 'senior' AND running <= 100000
+        )
+        SELECT 100000, spent, 100000 - spent, running,
+               CASE WHEN running <= 100000 - spent THEN 'hired' ELSE 'not hired' END
+        FROM r CROSS JOIN m WHERE grade = 'junior' ORDER BY running
     everyone: |
       WITH r AS (
         SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants
@@ -107,8 +129,6 @@ tables:
     jun_out: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT applicant_id FROM r WHERE grade = 'junior' ORDER BY running DESC LIMIT 1"}
     tie_pay: {value: true, sql: "SELECT salary FROM applicants WHERE grade = 'junior' GROUP BY salary HAVING COUNT(*) > 1"}
     tie_a: {value: true, sql: "SELECT applicant_id FROM applicants WHERE grade = 'junior' ORDER BY salary DESC, applicant_id LIMIT 1"}
-    tie_b: {value: true, sql: "SELECT applicant_id FROM applicants WHERE grade = 'junior' ORDER BY salary DESC, applicant_id DESC LIMIT 1"}
-    exact: {dataset: exact-budget-hit, value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MAX(running) FROM r WHERE grade = 'senior'"}
     dear_low: {dataset: senior-too-expensive, value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT MIN(running) FROM r WHERE grade = 'senior'"}
     none: {dataset: senior-too-expensive, value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000"}
     sen_hired: {value: true, sql: "WITH r AS (SELECT applicant_id, grade, salary, SUM(salary) OVER (PARTITION BY grade ORDER BY salary, applicant_id) AS running FROM applicants) SELECT COUNT(*) FROM r WHERE grade = 'senior' AND running <= 100000"}
@@ -145,7 +165,7 @@ figures:
     look: sketch
     say:
       stages:
-        lists: "PARTITION BY grade gives each grade its own list. ORDER BY puts the cheapest first, the order we hire in."
+        lists: "PARTITION BY grade gives each grade its own list. ORDER BY puts it in hiring order: cheapest first, and the lower applicant_id first on a tie."
         sums: "Each total is that row's salary plus every salary above it in its list. {{given.sen_1}} plus {{given.sen_2}} is {{given.spent}}, the cost of the first two seniors."
     figures:
       - id: lists
@@ -247,9 +267,9 @@ figures:
     look: sketch
     say:
       stages:
-        pair: "Applicants {{given.tie_a}} and {{given.tie_b}} both cost {{given.tie_pay}}. The {{given.left}} left pays for applicant {{given.jun_first}} and only one of these two."
+        pair: "Applicants {{given.tie_a}} and {{given.jun_out}} both cost {{given.tie_pay}}. The {{given.left}} left pays for applicant {{given.jun_first}} and only one of these two."
         one-total: "ORDER BY salary alone treats them as one step, so both get {{given.jun_all}}. That is over {{given.left}}, and applicant {{given.tie_a}} is wrongly lost."
-        own-totals: "Adding applicant_id puts {{given.tie_a}} before {{given.tie_b}}. Now applicant {{given.tie_a}} has a total of {{given.jun_fit}}, which fits."
+        own-totals: "Adding applicant_id puts {{given.tie_a}} before {{given.jun_out}}. Now applicant {{given.tie_a}} has a total of {{given.jun_fit}}, which fits."
     figures:
       - id: pair
         form: grid
@@ -286,8 +306,8 @@ figures:
     look: sketch
     say:
       stages:
-        pair-cost: "In another table, two seniors together cost exactly {{given.exact}}, the whole budget."
-        strict: "With <, the second senior is turned away, because {{given.exact}} is not less than {{given.budget}}. Yet the money is there."
+        pair-cost: "In another table, two seniors together cost exactly {{given.budget}}, the whole budget."
+        strict: "With <, the second senior is turned away, because {{given.budget}} is not less than {{given.budget}}. Yet the money is there."
         at-most: "With <=, a total equal to the budget fits, so both are hired."
     figures:
       - id: two
@@ -316,19 +336,56 @@ figures:
           from: {each: "{{given.touching}}", pick: ["[4]"], tones: *verdict}
     rows: [[two, less, most]]
 
+  - id: empty-sum
+    title: The money left when no senior is hired
+    look: sketch
+    say:
+      stages:
+        nobody: "In another table, even the cheapest senior costs {{given.dear_low}}, over the budget of {{given.budget}}. No senior is hired, so there are no salaries to add up."
+        sum-alone: "SUM over no rows gives NULL, not {{given.none}}, and {{given.budget}} minus NULL is NULL. A test against NULL is never true, so both juniors are wrongly lost."
+        coalesce: "COALESCE swaps that NULL for {{given.none}}, so the whole {{given.budget}} is left. Both juniors' totals are under it, so both are hired."
+    figures:
+      - id: nobody
+        form: grid
+        title: candidates and their totals
+        reveal: [{id: nobody, role: setup, label: a table where no senior fits}]
+        grid:
+          style: table
+          columns: [grade, salary, running]
+          from: {each: "{{given.dear}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[4]}}", tones: *grade}
+      - id: alone
+        form: grid
+        title: the juniors, with SUM on its own
+        reveal: [{id: sum-alone, role: answer, label: the juniors tested against NULL}]
+        grid:
+          style: table
+          columns: [budget, spent, amount, running, result]
+          from: {each: "{{given.juniors_alone}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: [{is: "NULL", tone: bad}, {is: not hired, tone: bad}]}
+      - id: safe
+        form: grid
+        title: the juniors, with COALESCE
+        reveal: [{id: coalesce, role: answer, label: the juniors tested against the full budget}]
+        grid:
+          style: table
+          columns: [budget, spent, amount, running, result]
+          from: {each: "{{given.juniors_safe}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *verdict}
+    rows: [[nobody], [alone], [safe]]
+    marks:
+      - {id: none-hired, kind: highlight, at: ["nobody:0/*", "nobody:1/*"], tone: muted, reveal: sum-alone}
+
   - id: no-seniors
     title: A grade that hires nobody
     look: sketch
     say:
       stages:
-        too-dear: "In another table, even the cheapest senior costs {{given.dear_low}}, over the budget of {{given.budget}}. No senior is hired, so the juniors have all of it."
+        too-dear: "The same table: no senior is hired, and both juniors are. The result still needs a line for each grade."
         by-group: "GROUP BY makes groups from the hired rows only. No senior row is left, so the result wrongly has no line for seniors."
-        by-grade: "One SELECT for each grade always gives a row. COUNT over no rows is {{given.none}}, so senior shows {{given.none}}."
+        by-grade: "One SELECT for each grade always gives a row, and UNION ALL stacks the two. COUNT over no rows is {{given.none}}, where SUM gave NULL."
     figures:
       - id: dear
         form: grid
         title: candidates and their totals
-        reveal: [{id: too-dear, role: setup, label: a table where no senior fits}]
+        reveal: [{id: too-dear, role: setup, label: who is hired in that table}]
         grid:
           style: table
           columns: [grade, salary, running, result]

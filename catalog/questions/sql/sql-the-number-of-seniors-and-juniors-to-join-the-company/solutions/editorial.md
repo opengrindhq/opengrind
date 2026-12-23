@@ -22,8 +22,6 @@ A senior is hired when their total is at most 100000. This test also handles the
 
 A `WHERE` can't see a window function in the same `SELECT`, because the database applies `WHERE` first. So we compute the total in a `WITH`, a named step, and filter in the step that reads it.
 
-If no senior is hired, `SUM` over no rows gives `NULL`, not 0. Then the money left would be `NULL` too, and no junior would pass the test. `COALESCE(..., 0)` turns that `NULL` into 0.
-
 ### Test the juniors against what is left
 
 The tempting query reuses the same limit for both grades. It spends the seniors' money twice.
@@ -46,9 +44,17 @@ The rule says "at most", so the test is `<=`. A `<` loses the candidate who uses
 
 <figure data-figure="exact-fit"></figure>
 
+### Turn an empty sum into 0
+
+The money left is the budget minus the `SUM` of the hired seniors' salaries. When no senior is hired, that `SUM` has no rows to add. It gives `NULL`, SQL's mark for a missing value, and every junior is lost.
+
+<figure data-figure="empty-sum"></figure>
+
+`COALESCE` returns its first value that isn't `NULL`. So `COALESCE(..., 0)` keeps a real sum as it is and turns an empty one into 0.
+
 ### Always return two rows
 
-The last step counts the hires. A `GROUP BY grade` looks natural, but it can only make groups from rows it has.
+The last step counts the hires. A `GROUP BY grade` looks natural, but it can only make groups from rows it has. In the same table, it has no senior row.
 
 <figure data-figure="no-seniors"></figure>
 
@@ -97,9 +103,10 @@ The query sorts the candidates once by grade, salary and `applicant_id`, then re
 
 - What does each row's running total stand for?
 - Why does nobody after the first senior who is over the budget pass the test?
-- Which limit do the juniors get, and what happens if no senior was hired?
+- Which limit do the juniors get?
 - What total do two candidates on the same salary get when the window is ordered by salary alone?
 - When would `<` and `<=` give different counts?
+- What does `SUM` give when no senior is hired, and what would that do to the juniors?
 - Why does `GROUP BY grade` lose a grade with no hires?
 
 ## Total up to each candidate, for each candidate
