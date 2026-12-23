@@ -3,7 +3,7 @@ from collections import deque
 
 class MyStack:
     def __init__(self):
-        self.queue = deque()
+        self.queue = deque()  # the newest value is at the front
 
     def push(self, x):
         self.queue.append(x)
