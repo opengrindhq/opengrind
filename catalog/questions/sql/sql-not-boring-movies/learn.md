@@ -19,7 +19,7 @@ Comparing a missing blurb with a word gives NULL, not true or false, and `WHERE`
 
 - **Dropping films with no blurb.** They write only the word test, which gives NULL for a missing blurb. Ask: "What does your test give when there is no blurb, and does `WHERE` keep that row?" Let them run `null-blurb`.
 - **Leaving out the brackets.** The odd-id test then covers only the films with no blurb. Ask: "Which test is an even film with a good blurb passing?" Let them run `even-ids-only`.
-- **Ignoring capitals.** A `LIKE` test takes Boring for boring. Ask: "Is Boring the same word as boring under the rules here?" Let them run `case-variant`.
+- **Ignoring capitals.** In SQLite, a `LIKE` test takes Boring for boring. Ask: "Is Boring the same word as boring under the rules here?" Let them run `case-variant`.
 - **Forgetting the odd-id rule.** Films with even ids come back too. Ask: "Is there an even id in your result, and should it be there?" Let them run `even-ids-only`.
 - **Breaking ties the wrong way.** They put `DESC` on both sort columns. Ask: "When two films share a rating, which one should come first?" Let them run `tied-ratings`.
 

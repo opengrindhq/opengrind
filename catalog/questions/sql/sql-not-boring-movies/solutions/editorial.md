@@ -34,11 +34,11 @@ Nothing warns you about the lost film. The query runs, and the result is one row
 
 ### Put brackets round the blurb tests
 
-Now we join the odd-id test to the two blurb tests. In the picture, "odd" stands for `film_id % 2 = 1`.
+Now we join the odd-id test to the two blurb tests. `AND` needs both of its sides to be true, and `OR` needs only one.
 
 <figure data-figure="brackets"></figure>
 
-When a `WHERE` holds both `AND` and `OR`, write the brackets, so nobody has to remember which goes first.
+Here the brackets change the result. When a `WHERE` holds both `AND` and `OR`, always write them, so a reader can see which tests go together.
 
 ### Sort, and settle the ties
 
