@@ -11,8 +11,9 @@ def max_events(events: list[list[int]]) -> int:
             day = up
         return root
 
+    by_end = sorted(events, key=lambda event: event[1])
     attended = 0
-    for start, end in sorted(events, key=lambda event: event[1]):
+    for start, end in by_end:
         day = first_free(start)
         if day <= end:
             next_free[day] = day + 1

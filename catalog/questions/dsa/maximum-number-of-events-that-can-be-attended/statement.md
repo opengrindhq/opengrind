@@ -1,8 +1,12 @@
-You have a list of events. Event `i` runs from day `start` to day `end`, both included, and is written as the pair `[start, end]`.
+You have a list of events. Event `i` is a pair `[start, end]`: it runs on every day from `start` to `end`, both included.
 
-You can attend an event on any one day that falls inside its range. You can attend at most one event on any given day.
+To attend an event, you go on any one day in its range. You can attend at most one event a day.
 
 Return the largest number of events you can attend.
+
+The events come in no particular order, and two events can be identical. The picture shows the fourth example: a row for each event, with the days it runs on tinted.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
