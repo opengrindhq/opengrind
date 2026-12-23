@@ -640,6 +640,8 @@ struct OptionalDateField: View {
                     HStack(spacing: 6) {
                         PlainDateField(date: Binding(get: { current }, set: { date = $0 }), earliest: Self.floor(earliest, holding: current))
                             .fixedSize()
+                            // AppKit keeps this much before the first figure.
+                            .padding(.leading, -2)
                         Spacer(minLength: 0)
                         Button { date = nil } label: {
                             Image(systemName: "xmark.circle.fill").font(.ui(13)).foregroundStyle(Palette.label3)
