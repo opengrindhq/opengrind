@@ -43,8 +43,8 @@ public sealed partial class ListSideColumn : UserControl
         }), handledEventsToo: true);
     }
 
-    /// `sections` are the tab's, whatever the filters hide; `open` those with a row on the page.
-    public void Show(int done, int total, List<ListOutline.Section> sections, HashSet<string> open, ListLayout layout)
+    /// `tiers` is a list with Stretch questions' count of each. `sections` are the tab's, whatever the filters hide; `open` those with a row on the page.
+    public void Show(int done, int total, string? tiers, List<ListOutline.Section> sections, HashSet<string> open, ListPageLayout layout)
     {
         column.Children.Clear();
         lines.Clear();
@@ -58,9 +58,15 @@ public sealed partial class ListSideColumn : UserControl
         rest.Margin = new Thickness(0, 0, 0, 4);
         foreach (var text in new[] { number, rest }) Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
         var sum = Ui.Row(7, number, rest);
-        sum.Margin = new Thickness(Overhang, 6, 0, 16);
+        sum.Margin = new Thickness(Overhang, 6, 0, tiers is null ? 16 : 4);
         AutomationProperties.SetName(sum, $"{done} of {total} done");
         column.Children.Add(sum);
+        if (tiers is not null)
+        {
+            var apart = Ui.Text(tiers, 11, Palette.Label3, mono: true);
+            apart.Margin = new Thickness(Overhang, 0, 0, 16);
+            column.Children.Add(apart);
+        }
         if (sections.Any(s => s.Title is not null))
         {
             foreach (var section in sections)

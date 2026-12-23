@@ -187,7 +187,7 @@ public sealed record ListsPageData(Dictionary<string, string> Rounds, List<strin
         var byId = curated.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First());
         var (open, folded) = file.GroupsOf([.. curated.Select(l => (l.Id, app.Category(l)))], tabs, (list, other) =>
             byId.TryGetValue(list, out var a) && byId.TryGetValue(other, out var b) && a.Items.Select(i => i.Id).ToHashSet().SetEquals(b.Items.Select(i => i.Id)));
-        return new ListsPageData(app.Repo?.QuestionRounds() ?? [], [.. HomeFile.PicksFor(tabs).Where(byId.ContainsKey)], open, folded);
+        return new ListsPageData(app.RoundsOfCatalog, [.. HomeFile.PicksFor(tabs).Where(byId.ContainsKey)], open, folded);
     }
 }
 

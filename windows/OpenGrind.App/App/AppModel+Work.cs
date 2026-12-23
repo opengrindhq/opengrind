@@ -95,6 +95,21 @@ public sealed partial class AppModel
         }
     }
 
+    private (int Revision, Dictionary<string, string> Rounds)? questionRoundsMemo;
+
+    /// The round of `HomeFile` each catalog question belongs to, read once per catalog as the kinds are.
+    public Dictionary<string, string> RoundsOfCatalog
+    {
+        get
+        {
+            if (questionRoundsMemo is { } memo && memo.Revision == CatalogRevision) return memo.Rounds;
+            if (Repo is not { } repo) return [];
+            var rounds = repo.QuestionRounds();
+            questionRoundsMemo = (CatalogRevision, rounds);
+            return rounds;
+        }
+    }
+
     private (int Revision, Dictionary<string, CatalogRepository.QuestionTraitsType> Traits)? questionTraitsMemo;
 
     /// Every catalog question's difficulty and whether it can be the interview, read once per catalog as the kinds are.

@@ -65,17 +65,40 @@ public class ListOutlineTests
     [InlineData(400, 0, 400, 0, 0)]
     public void AListSharesItsPageByItsWidth(double width, double side, double column, double topic, double companies)
     {
-        var layout = new ListLayout(width, isMine: false);
+        var layout = new ListPageLayout(1152, width, isMine: false);
         Assert.Equal((side, column, topic, companies), (layout.Side, layout.Column, layout.TopicWidth, layout.CompanyWidth));
     }
 
     [Fact]
     public void ToolsGiveUpWordsBeforeTheyWouldBeCut()
     {
-        Assert.Equal(ListLayout.ToolsType.Whole, new ListLayout(1152, isMine: true).Tools);
-        Assert.Equal(ListLayout.ToolsType.Whole, new ListLayout(812, isMine: false).Tools);
-        Assert.Equal(ListLayout.ToolsType.Short, new ListLayout(812, isMine: true).Tools);
-        Assert.Equal(ListLayout.ToolsType.Glyphs, new ListLayout(380, isMine: true).Tools);
+        Assert.Equal(ListPageLayout.ToolsType.Whole, Tools(1152, isMine: true));
+        Assert.Equal(ListPageLayout.ToolsType.Whole, Tools(812, isMine: false));
+        Assert.Equal(ListPageLayout.ToolsType.Short, Tools(812, isMine: true));
+        Assert.Equal(ListPageLayout.ToolsType.Glyphs, Tools(380, isMine: true));
+        // The chips only some lists have take their width from the tools.
+        Assert.Equal(ListPageLayout.ToolsType.Glyphs, Tools(812, isMine: false, more: 134));
+        static ListPageLayout.ToolsType Tools(double room, bool isMine, double more = 0) => new ListPageLayout(room, room, isMine).Tools(more);
+    }
+
+    [Fact]
+    public void TheCountGoesUnderTheNameOnlyOnANarrowPage()
+    {
+        Assert.False(new ListPageLayout(1152, 1152, isMine: false).ShowsTotals);
+        Assert.True(new ListPageLayout(740, 740, isMine: false).ShowsTotals);
+        // A card opening puts no new line over the rows.
+        Assert.False(new ListPageLayout(1152, 640, isMine: false).ShowsTotals);
+        // A list of cards has no companies to name, and its topics have their room.
+        var cards = new ListPageLayout(1152, 1152, isMine: false, showsCompanies: false);
+        Assert.Equal((230, 0), (cards.TopicWidth, cards.CompanyWidth));
+    }
+
+    [Fact]
+    public void AListWithNoHeadingsCountsItsPlaces()
+    {
+        var flat = new[] { Placed("a"), Placed("b"), Placed("a"), Placed("c") };
+        Assert.Equal(new() { ["a"] = 1, ["b"] = 2, ["c"] = 4 }, ListOutline.Numbers(flat));
+        Assert.Empty(ListOutline.Numbers([Placed("t"), Placed("a", "Arrays")]));
     }
 
     /// Hard with stories among the rows: a story has no level, and pages of them aren't hard.
