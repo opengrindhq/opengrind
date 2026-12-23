@@ -1,30 +1,30 @@
 ## Pattern
 
-Moving a value to a nearby row, with a special case at the end of the list.
+Reading a value from the row before or after, when which one you need depends on the row, and the last row may have no neighbour.
 
 ## Key insight
 
-Each seat takes the singer of its partner seat. An odd seat takes from the seat after it, and an even seat takes from the seat before it. The last seat, when the count is odd, has no partner, so its own singer stays.
+Each seat takes its partner's singer. An odd seat comes first in its pair, so it takes the next seat's singer. An even seat takes the previous seat's singer. "Next" and "previous" go by seat number, never by the order the rows were typed. A last odd seat has no partner, so it keeps its own singer.
 
 ## Questions that lead there
 
-1. In the example, which seat does the singer of seat 1 end up in, and which seat does the singer of seat 2 end up in?
-2. For seat 4, which seat is its partner, and is that seat before it or after it?
-3. How can you tell from the seat number alone whether a seat is odd or even?
-4. Suppose there are five seats. What should seat 5 hold after the swaps, and why?
-5. To see the next seat's singer on the same row as this seat's, what must the seats be sorted by first?
-6. If the rows were typed in a jumbled order, would the partner of seat 3 still be the seat numbered 4?
-7. What does your answer look like when the table holds only one seat?
+1. Look at the rows as they were typed. Which seat is on the first row, and who is Ava's partner? (picture: seats)
+2. Seat 1 needs Ben's name, but Ben is on another row. What could we add to each row so that seat 1 can see it? (picture: neighbours)
+3. The last seat asks for the singer after it. What does it get, and why? (picture: neighbours)
+4. Each row now has a next and a previous singer. Which one does seat 3 take, and which one does seat 4 take? How does the seat number tell you? (picture: choose)
+5. Seat 5 is odd, so it takes the next singer. What does it get, and what should it hold? Why does an even seat never need a fallback? (picture: last-seat)
+6. Suppose the neighbours follow row_key. Whose row comes right after Ava's, and is that singer in seat 2? (picture: typing-order)
+7. How could you spot that this result is wrong without knowing the right one? How many times should each singer appear? (picture: typing-order)
+8. Another way is to work out the partner's number and join on it. Which number does Ezra look for, and what does an inner join do with that row? (picture: partner-number)
 
 ## Traps
 
-- **Dropping the last seat when the count is odd.** They pair seats with a join that needs a partner on both sides. Ask: 'How many rows does your answer have when there are five seats?' Let them run `odd-count`.
-- **Trusting the order the rows were typed in.** They pick neighbours by the order of entry. Ask: 'In the order the rows were typed, what seat number comes right after the first row?' Let them run `out-of-order-insert`.
-- **Forgetting the lone seat.** A single seat has no partner at all, so it must keep its singer. Ask: 'What should the one seat hold, and what does your query hold?' Let them run `single-seat`.
+- **Dropping the last seat when the count is odd.** The query joins each seat to its partner with an inner join, so a seat with no partner loses its row. Ask: "How many rows does your answer have when there are five seats?" Let them run `odd-count`.
+- **Trusting the order the rows were typed in.** The windows are ordered by `row_key`, so a neighbour is whoever was typed next. Ask: "In the order the rows were typed, which seat comes right after the first row?" Let them run `out-of-order-insert`.
 
 ## Prerequisites
 
-- Filtering and sorting rows by a number.
-- A CASE expression that picks one value out of two.
-- The idea of odd and even numbers, and the modulo operator.
-- Reading a result for an empty table and for a table with one row.
+- Sorting rows by a number.
+- Choosing between two values with a CASE expression.
+- Odd and even numbers, and the remainder operator.
+- What NULL means, and that a table with no rows is a valid input.

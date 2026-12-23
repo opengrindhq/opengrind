@@ -1,0 +1,326 @@
+format: 1
+tables:
+  dataset: odd-and-jumbled
+  queries:
+    typed: |
+      SELECT row_key, seat_no, singer FROM choir_seats ORDER BY row_key
+    by_seat: |
+      SELECT seat_no, singer,
+             LEAD(singer) OVER (ORDER BY seat_no),
+             LAG(singer) OVER (ORDER BY seat_no),
+             seat_no % 2
+      FROM choir_seats ORDER BY seat_no
+    by_typing: |
+      SELECT seat_no, singer,
+             LEAD(singer) OVER (ORDER BY row_key),
+             LAG(singer) OVER (ORDER BY row_key)
+      FROM choir_seats ORDER BY row_key
+    wrong_order: |
+      WITH paired AS (
+        SELECT seat_no, singer,
+               LEAD(singer) OVER (ORDER BY row_key) AS next_singer,
+               LAG(singer) OVER (ORDER BY row_key) AS prev_singer
+        FROM choir_seats
+      )
+      SELECT seat_no,
+             CASE WHEN seat_no % 2 = 1 THEN COALESCE(next_singer, singer) ELSE prev_singer END
+      FROM paired ORDER BY seat_no
+    no_fallback: |
+      WITH paired AS (
+        SELECT seat_no, singer,
+               LEAD(singer) OVER (ORDER BY seat_no) AS next_singer,
+               LAG(singer) OVER (ORDER BY seat_no) AS prev_singer
+        FROM choir_seats
+      )
+      SELECT seat_no, singer, CASE WHEN seat_no % 2 = 1 THEN next_singer ELSE prev_singer END
+      FROM paired ORDER BY seat_no
+    swapped: |
+      WITH paired AS (
+        SELECT seat_no, singer,
+               LEAD(singer) OVER (ORDER BY seat_no) AS next_singer,
+               LAG(singer) OVER (ORDER BY seat_no) AS prev_singer
+        FROM choir_seats
+      )
+      SELECT seat_no,
+             CASE WHEN seat_no % 2 = 1 THEN COALESCE(next_singer, singer) ELSE prev_singer END AS singer
+      FROM paired ORDER BY seat_no
+    seekers: |
+      SELECT singer, seat_no, CASE WHEN seat_no % 2 = 1 THEN seat_no + 1 ELSE seat_no - 1 END
+      FROM choir_seats ORDER BY seat_no
+    inner_rows: |
+      SELECT s.seat_no, COALESCE(t.singer, 'no row')
+      FROM choir_seats s LEFT JOIN choir_seats t
+        ON t.seat_no = CASE WHEN s.seat_no % 2 = 1 THEN s.seat_no + 1 ELSE s.seat_no - 1 END
+      ORDER BY s.seat_no
+    seat_count: {value: true, sql: "SELECT COUNT(*) FROM choir_seats"}
+    inner_count:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM choir_seats s JOIN choir_seats t
+          ON t.seat_no = CASE WHEN s.seat_no % 2 = 1 THEN s.seat_no + 1 ELSE s.seat_no - 1 END
+  answer: swapped
+figures:
+  - id: seats
+    title: The choir before and after the swaps
+    look: sketch
+    say:
+      stages:
+        typed: "One colour is one pair of seats. The rows are in the order they were typed, so partners can be far apart: {{given.typed[0][2]}} is first and {{given.typed[4][2]}} is last."
+        paired: "Sorted by seat_no, partners stand together. {{given.by_seat[4][1]}} is the only one with that colour, because there is no seat after {{given.by_seat[4][0]}}."
+        after: "Each pair trades seats, so {{given.by_seat[1][1]}} is now in seat {{given.by_seat[0][0]}} and {{given.by_seat[0][1]}} in seat {{given.by_seat[1][0]}}. {{given.by_seat[4][1]}} has nobody to trade with and stays."
+    figures:
+      - id: typed
+        form: grid
+        title: choir_seats
+        reveal: [{id: typed, role: setup, label: the rows as typed}]
+        grid:
+          style: table
+          columns: [row_key, seat_no, singer]
+          tones: &pair [{is: Ava, tone: c1}, {is: Ben, tone: c1}, {is: Cora, tone: c2}, {is: Dev, tone: c2}, {is: Ezra, tone: c5}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.typed}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: before
+        form: grid
+        title: before, by seat
+        reveal: [{id: paired, role: setup, label: the same rows in seat order}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[0]", "[1]"]}
+      - id: after
+        form: grid
+        title: after the swaps
+        reveal: [{id: after, role: answer, label: who sits in each seat afterwards}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.swapped}}", pick: ["[0]", "[1]"]}
+    rows: [[typed], [before, after]]
+
+  - id: neighbours
+    title: Each singer beside the seats around them
+    look: sketch
+    say:
+      stages:
+        in-order: "ORDER BY seat_no inside OVER lines the rows up by seat, whatever order they were typed in."
+        below: "LEAD copies the singer from the row below, so seat {{given.by_seat[0][0]}} gets {{given.by_seat[0][2]}}, its partner. The last seat has no row below and gets NULL."
+        above: "LAG copies the singer from the row above, so seat {{given.by_seat[1][0]}} gets {{given.by_seat[1][3]}}, its partner. Now each seat in a pair has its partner's name on its own row."
+    figures:
+      - id: ordered
+        form: grid
+        title: in seat order
+        reveal: [{id: in-order, role: setup, label: the rows in seat order}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[0]", "[1]"]}
+      - id: lead
+        form: grid
+        title: LEAD
+        reveal: [{id: below, role: answer, label: the singer one row down}]
+        grid:
+          style: table
+          columns: [next_singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[2]"]}
+      - id: lag
+        form: grid
+        title: LAG
+        reveal: [{id: above, role: answer, label: the singer one row up}]
+        grid:
+          style: table
+          columns: [prev_singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[3]"]}
+    rows: [[ordered, lead, lag]]
+
+  - id: choose
+    title: Which neighbour is the partner
+    look: sketch
+    say:
+      stages:
+        remainder: "Divide seat_no by two and look at the remainder. It is {{given.by_seat[0][4]}} for an odd seat and {{given.by_seat[1][4]}} for an even one."
+        used: "An odd seat comes first in its pair, so it uses next_singer. An even seat comes second, so it uses prev_singer. Each seat ignores its grey cell."
+        taken: "CASE writes the name in use into one new column. Seat {{given.no_fallback[4][0]}} is odd but nobody comes next, so it takes NULL."
+    figures:
+      - id: both
+        form: grid
+        title: each seat with its neighbours
+        reveal: [{id: remainder, role: setup, label: the remainder and both neighbours}]
+        grid:
+          style: table
+          columns: [seat_no, remainder, next_singer, prev_singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[0]", "[4]", "[2]", "[3]"]}
+      - id: rule
+        form: card
+        title: the rule
+        reveal: [{id: used, role: answer, label: the neighbour each seat uses}]
+        card:
+          lines:
+            - {text: "CASE WHEN remainder = {{given.by_seat[0][4]}} THEN next_singer"}
+            - {text: "ELSE prev_singer END"}
+      - id: taken
+        form: grid
+        title: CASE
+        reveal: [{id: taken, role: answer, label: the name each seat takes}]
+        grid:
+          style: table
+          columns: [taken]
+          tones: *pair
+          from: {each: "{{given.no_fallback}}", pick: ["[2]"]}
+    rows: [[both, taken], [rule]]
+    marks:
+      - {id: unused, kind: highlight, at: ["both:0/3", "both:1/2", "both:2/3", "both:3/2", "both:4/3"], tone: muted, reveal: used}
+      - {id: nobody, kind: highlight, at: ["both:4/2"], tone: bad, reveal: used}
+      - {id: nobody-taken, kind: highlight, at: ["taken:4/0"], tone: bad, reveal: taken}
+
+  - id: last-seat
+    title: The seat with nobody after it
+    look: sketch
+    say:
+      stages:
+        empty: "Seat {{given.no_fallback[4][0]}} took NULL, but {{given.no_fallback[4][1]}} had nobody to swap with and should stay. That name is still on the row."
+        fallback: "COALESCE returns the first value that is not NULL: next_singer, or else the seat's own singer. Only the odd side needs it, since an even seat always has a seat before it."
+        filled: "Seat {{given.swapped[4][0]}} has no next_singer, so it falls back to {{given.swapped[4][1]}}. All {{given.seat_count}} singers now have a seat."
+    figures:
+      - id: own
+        form: grid
+        title: before the fallback
+        reveal: [{id: empty, role: setup, label: each seat's own singer and the name it took}]
+        grid:
+          style: table
+          columns: [seat_no, singer, taken]
+          tones: *pair
+          from: {each: "{{given.no_fallback}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: own-rule
+        form: card
+        title: the rule with a fallback
+        reveal: [{id: fallback, role: answer, label: the rule with a fallback for odd seats}]
+        card:
+          lines:
+            - {text: "CASE WHEN remainder = {{given.by_seat[0][4]}} THEN COALESCE(next_singer, singer)"}
+            - {text: "ELSE prev_singer END"}
+      - id: result
+        form: grid
+        title: the answer
+        reveal: [{id: filled, role: answer, label: the answer}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.swapped}}", pick: ["[0]", "[1]"]}
+    rows: [[own, result], [own-rule]]
+    marks:
+      - {id: blank, kind: highlight, at: ["own:4/2"], tone: bad, reveal: empty}
+      - {id: kept, kind: highlight, at: ["own:4/1"], tone: good, reveal: fallback}
+      - {id: stays, kind: highlight, at: ["result:4/1"], tone: good, reveal: filled}
+
+  - id: typing-order
+    title: Neighbours by typing order
+    look: sketch
+    say:
+      stages:
+        typed-next: "Wrong: ORDER BY row_key. The row below {{given.by_typing[1][1]}} is now {{given.by_typing[1][2]}}, from seat {{given.by_typing[2][0]}}, only because it was typed next."
+        misplaced: "With these neighbours, {{given.wrong_order[0][1]}} lands in seat {{given.wrong_order[0][0]}} and in seat {{given.wrong_order[1][0]}}. {{given.by_typing[0][1]}} lands in no seat at all."
+        same-rule: "Odd seat {{given.wrong_order[2][0]}} has no row below, so COALESCE falls back to {{given.wrong_order[2][1]}}. Even seat {{given.wrong_order[3][0]}} has no row above, and the even side has no fallback, so it stays NULL."
+        placed: "Right: the same rule with ORDER BY seat_no in both windows. The rows above and below are then the seats before and after, so each singer lands in exactly one seat."
+    figures:
+      - id: jumbled
+        form: grid
+        title: in typing order
+        reveal: [{id: typed-next, role: setup, label: neighbours taken in typing order}]
+        grid:
+          style: table
+          columns: [seat_no, singer, next_singer, prev_singer]
+          tones: *pair
+          from: {each: "{{given.by_typing}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: misplaced
+        form: grid
+        title: "wrong: by row_key"
+        reveal: [{id: misplaced, role: answer, label: the seats this gives}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.wrong_order}}", pick: ["[0]", "[1]"]}
+      - id: typed-rule
+        form: card
+        title: the same rule
+        reveal: [{id: same-rule, role: answer, label: why one empty neighbour falls back and the other does not}]
+        card:
+          lines:
+            - {text: "CASE WHEN remainder = {{given.by_seat[0][4]}} THEN COALESCE(next_singer, singer)"}
+            - {text: "ELSE prev_singer END"}
+      - id: placed
+        form: grid
+        title: "right: by seat_no"
+        reveal: [{id: placed, role: answer, label: the seats in number order}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.swapped}}", pick: ["[0]", "[1]"]}
+    rows: [[jumbled], [misplaced, placed], [typed-rule]]
+    marks:
+      - {id: chance, kind: highlight, at: ["jumbled:1/2"], tone: bad, reveal: typed-next}
+      - {id: chance-too, kind: highlight, at: ["jumbled:3/3"], tone: bad, reveal: misplaced}
+      - {id: twice, kind: highlight, at: ["misplaced:0/1", "misplaced:1/1"], tone: bad, reveal: misplaced}
+      - {id: covered, kind: highlight, at: ["jumbled:4/2", "misplaced:2/1"], tone: bad, reveal: same-rule}
+      - {id: uncovered, kind: highlight, at: ["jumbled:0/3", "misplaced:3/1"], tone: bad, reveal: same-rule}
+
+  - id: partner-number
+    title: Finding the partner by its number
+    look: sketch
+    say:
+      stages:
+        wanted: "Each seat works out its partner's number: one more for an odd seat, one less for an even seat."
+        found: "An arrow means that seat exists, and the arrows cross because partners look for each other. {{given.seekers[4][0]}} looks for seat {{given.seekers[4][2]}}, which is not there."
+        dropped: "An inner join keeps only rows with an arrow, so {{given.seat_count}} seats give {{given.inner_count}} rows. The red line marks the missing one: seat {{given.inner_rows[4][0]}} is lost."
+        looked-up: "A lookup is a small SELECT run for each seat, so no seat is dropped. For seat {{given.inner_rows[4][0]}} it finds nothing, and COALESCE keeps {{given.swapped[4][1]}} there."
+    figures:
+      - id: seekers
+        form: grid
+        title: each seat
+        reveal: [{id: wanted, role: setup, label: each seat and the number it looks for}]
+        grid:
+          style: table
+          columns: [singer, seat_no, partner_no]
+          tones: *pair
+          from: {each: "{{given.seekers}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: partners
+        form: grid
+        title: the seats again
+        reveal: [{id: found, role: answer, label: the seats that exist}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.by_seat}}", pick: ["[0]", "[1]"]}
+      - id: inner
+        form: grid
+        title: "wrong: inner join"
+        reveal: [{id: dropped, role: answer, label: what an inner join keeps}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: [{is: Ava, tone: c1}, {is: Ben, tone: c1}, {is: Cora, tone: c2}, {is: Dev, tone: c2}, {is: "no row", tone: bad}]
+          from: {each: "{{given.inner_rows}}", pick: ["[0]", "[1]"]}
+      - id: looked-up
+        form: grid
+        title: "right: a lookup"
+        reveal: [{id: looked-up, role: answer, label: what the lookup keeps}]
+        grid:
+          style: table
+          columns: [seat_no, singer]
+          tones: *pair
+          from: {each: "{{given.swapped}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: seekers, to: partners, "on": {from: partner_no, to: seat_no}}
+    rows: [[seekers, partners], [inner, looked-up]]
+    marks:
+      - {id: no-seat, kind: highlight, at: ["seekers:4/2"], tone: bad, reveal: found}
+      - {id: gone, kind: highlight, at: ["inner:4/*"], tone: bad, reveal: dropped}
+      - {id: saved, kind: highlight, at: ["looked-up:4/0", "looked-up:4/1"], tone: good, reveal: looked-up}
