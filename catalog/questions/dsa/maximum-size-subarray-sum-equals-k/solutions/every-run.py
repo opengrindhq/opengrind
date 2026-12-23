@@ -3,7 +3,8 @@ def longest_subarray_with_sum(nums, k):
     for start in range(len(nums)):
         total = 0
         for end in range(start, len(nums)):
-            total += nums[end]
+            total += nums[end]  # the sum of the run from start to end
             if total == k:
-                best = max(best, end - start + 1)
+                length = end - start + 1
+                best = max(best, length)
     return best
