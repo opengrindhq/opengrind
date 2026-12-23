@@ -10,6 +10,7 @@ struct HomeScreen: View {
     @State private var data = HomeData()
     @State private var width: CGFloat = 1000
 
+    /// The tab that is open, in the page's memo. Drawn from `drawnMemo`, which sees a click.
     nonisolated static let roundMemo = "round"
 
     var body: some View {
