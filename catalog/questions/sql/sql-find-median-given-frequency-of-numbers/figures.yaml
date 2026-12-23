@@ -1,0 +1,489 @@
+format: 1
+tables:
+  dataset: mixed-tail             # the running example: out of order, an even total, a fare nobody paid
+  queries:
+    tallies: |
+      SELECT tally_id, fare_pence, riders FROM ferry_tallies ORDER BY tally_id
+    line: |
+      WITH RECURSIVE n(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM n WHERE k < (SELECT MAX(riders) FROM ferry_tallies))
+      SELECT ROW_NUMBER() OVER (ORDER BY fare_pence, k), fare_pence, CASE WHEN riders = 0 THEN 'muted' WHEN fare_pence = 15 THEN 'c1' WHEN fare_pence = 120 THEN 'c2' WHEN fare_pence = 200 THEN 'c3' ELSE 'c4' END
+      FROM ferry_tallies JOIN n ON n.k <= riders
+      ORDER BY fare_pence, k
+    placed: |
+      SELECT ROW_NUMBER() OVER (ORDER BY fare_pence), fare_pence, riders, CASE WHEN riders = 0 THEN 'muted' WHEN fare_pence = 15 THEN 'c1' WHEN fare_pence = 120 THEN 'c2' WHEN fare_pence = 200 THEN 'c3' ELSE 'c4' END FROM ferry_tallies ORDER BY fare_pence
+    row_result: |
+      WITH ranked AS (
+        SELECT fare_pence,
+               ROW_NUMBER() OVER (ORDER BY fare_pence) AS rn,
+               COUNT(*) OVER () AS cnt
+        FROM ferry_tallies
+      )
+      SELECT ROUND(AVG(fare_pence), 1) AS median_fare
+      FROM ranked
+      WHERE rn IN ((cnt + 1) / 2, (cnt + 2) / 2)
+    positions: |
+      SELECT 'low_pos', total || ' + 1 = ' || (total + 1), (total + 1) / 2.0, (total + 1) / 2
+      FROM (SELECT SUM(riders) AS total FROM ferry_tallies)
+      UNION ALL
+      SELECT 'high_pos', total || ' + 2 = ' || (total + 2), (total + 2) / 2.0, (total + 2) / 2
+      FROM (SELECT SUM(riders) AS total FROM ferry_tallies)
+      ORDER BY 4, 1 DESC
+    odd_positions:
+      dataset: example-1
+      sql: |
+        SELECT 'low_pos', total || ' + 1 = ' || (total + 1), (total + 1) / 2.0, (total + 1) / 2
+        FROM (SELECT SUM(riders) AS total FROM ferry_tallies)
+        UNION ALL
+        SELECT 'high_pos', total || ' + 2 = ' || (total + 2), (total + 2) / 2.0, (total + 2) / 2
+        FROM (SELECT SUM(riders) AS total FROM ferry_tallies)
+        ORDER BY 4, 1 DESC
+    blocks: |
+      WITH groups AS (SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to FROM ferry_tallies WHERE riders > 0)
+      SELECT t.fare_pence, t.riders,
+             CASE WHEN g.fare_pence IS NULL THEN 'dropped' WHEN g.riders_up_to = g.riders THEN '0 + ' || g.riders ELSE (g.riders_up_to - g.riders) || ' + ' || g.riders END,
+             CASE WHEN g.fare_pence IS NULL THEN '-' ELSE g.riders_up_to END,
+             CASE WHEN t.riders = 0 THEN 'muted' WHEN t.fare_pence = 15 THEN 'c1' WHEN t.fare_pence = 120 THEN 'c2' WHEN t.fare_pence = 200 THEN 'c3' ELSE 'c4' END
+      FROM ferry_tallies t LEFT JOIN groups g ON g.fare_pence = t.fare_pence
+      ORDER BY t.fare_pence
+    reached: |
+      WITH groups AS (SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to FROM ferry_tallies WHERE riders > 0), middle AS (SELECT (SUM(riders) + 1) / 2 AS low_pos, (SUM(riders) + 2) / 2 AS high_pos FROM ferry_tallies)
+      SELECT fare_pence, riders_up_to,
+             riders_up_to || CASE WHEN riders_up_to >= low_pos THEN ' >= ' ELSE ' < ' END || low_pos,
+             CASE WHEN fare_pence = (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= low_pos) THEN 'good' WHEN riders_up_to >= low_pos THEN 'plain' ELSE 'muted' END,
+             riders_up_to || CASE WHEN riders_up_to >= high_pos THEN ' >= ' ELSE ' < ' END || high_pos,
+             CASE WHEN fare_pence = (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= high_pos) THEN 'good' WHEN riders_up_to >= high_pos THEN 'plain' ELSE 'muted' END,
+             CASE WHEN riders = 0 THEN 'muted' WHEN fare_pence = 15 THEN 'c1' WHEN fare_pence = 120 THEN 'c2' WHEN fare_pence = 200 THEN 'c3' ELSE 'c4' END
+      FROM groups, middle ORDER BY fare_pence
+    middle_fares: |
+      WITH groups AS (SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to FROM ferry_tallies WHERE riders > 0), middle AS (SELECT (SUM(riders) + 1) / 2 AS low_pos, (SUM(riders) + 2) / 2 AS high_pos FROM ferry_tallies) SELECT (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= low_pos), (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= high_pos) FROM middle
+    lower_result: |
+      WITH groups AS (
+        SELECT fare_pence,
+               SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to
+        FROM ferry_tallies
+        WHERE riders > 0
+      ),
+      pos AS (
+        SELECT (SUM(riders) + 1) / 2 AS low_pos
+        FROM ferry_tallies
+        WHERE riders > 0
+      )
+      SELECT ROUND(MIN(g.fare_pence), 1) AS median_fare
+      FROM groups g, pos
+      WHERE g.riders_up_to >= pos.low_pos
+    median: |
+      WITH groups AS (
+        SELECT fare_pence,
+               riders,
+               SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to
+        FROM ferry_tallies
+        WHERE riders > 0
+      ),
+      middle AS (
+        SELECT (total + 1) / 2 AS low_pos, (total + 2) / 2 AS high_pos
+        FROM (SELECT SUM(riders) AS total FROM groups) tt
+        WHERE total > 0
+      )
+      SELECT ROUND(
+        ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.low_pos)
+       + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.high_pos)) / 2.0,
+        1) AS median_fare
+      FROM middle
+    half_fares:
+      dataset: half-fare
+      sql: |
+        WITH groups AS (SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to FROM ferry_tallies WHERE riders > 0), middle AS (SELECT (SUM(riders) + 1) / 2 AS low_pos, (SUM(riders) + 2) / 2 AS high_pos FROM ferry_tallies) SELECT (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= low_pos), (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= high_pos), ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= low_pos) + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= high_pos)) / 2, ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= low_pos) + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= high_pos)) / 2.0 FROM middle
+    tally_sums: |
+      SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY tally_id), CASE WHEN riders = 0 THEN 'muted' WHEN fare_pence = 15 THEN 'c1' WHEN fare_pence = 120 THEN 'c2' WHEN fare_pence = 200 THEN 'c3' ELSE 'c4' END FROM ferry_tallies WHERE riders > 0 ORDER BY tally_id
+    fare_sums: |
+      SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), CASE WHEN riders = 0 THEN 'muted' WHEN fare_pence = 15 THEN 'c1' WHEN fare_pence = 120 THEN 'c2' WHEN fare_pence = 200 THEN 'c3' ELSE 'c4' END FROM ferry_tallies WHERE riders > 0 ORDER BY fare_pence
+    tally_result: |
+      WITH groups AS (
+        SELECT fare_pence,
+               riders,
+               SUM(riders) OVER (ORDER BY tally_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to
+        FROM ferry_tallies
+        WHERE riders > 0
+      ),
+      middle AS (
+        SELECT (total + 1) / 2 AS low_pos, (total + 2) / 2 AS high_pos
+        FROM (SELECT SUM(riders) AS total FROM groups) tt
+        WHERE total > 0
+      )
+      SELECT ROUND(
+        ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.low_pos)
+       + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.high_pos)) / 2.0,
+        1) AS median_fare
+      FROM middle
+    nobody:
+      dataset: no-riders
+      sql: |
+        SELECT fare_pence, riders FROM ferry_tallies ORDER BY fare_pence
+    nobody_total:
+      dataset: no-riders
+      sql: |
+        SELECT SUM(riders) FROM ferry_tallies WHERE riders > 0
+    unchecked:
+      dataset: no-riders
+      sql: |
+        SELECT COUNT(*) OVER (), median_fare FROM (
+          WITH groups AS (
+            SELECT fare_pence,
+                   riders,
+                   SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to
+            FROM ferry_tallies
+            WHERE riders > 0
+          ),
+          middle AS (
+            SELECT (total + 1) / 2 AS low_pos, (total + 2) / 2 AS high_pos
+            FROM (SELECT SUM(riders) AS total FROM groups) tt
+          )
+          SELECT ROUND(
+            ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.low_pos)
+           + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.high_pos)) / 2.0,
+            1) AS median_fare
+          FROM middle
+        )
+    checked:
+      dataset: no-riders
+      sql: |
+        SELECT COUNT(*), 'none' FROM (
+          WITH groups AS (
+            SELECT fare_pence,
+                   riders,
+                   SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to
+            FROM ferry_tallies
+            WHERE riders > 0
+          ),
+          middle AS (
+            SELECT (total + 1) / 2 AS low_pos, (total + 2) / 2 AS high_pos
+            FROM (SELECT SUM(riders) AS total FROM groups) tt
+            WHERE total > 0
+          )
+          SELECT ROUND(
+            ((SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.low_pos)
+           + (SELECT MIN(fare_pence) FROM groups WHERE riders_up_to >= middle.high_pos)) / 2.0,
+            1) AS median_fare
+          FROM middle
+        )
+    total:
+      value: true
+      sql: |
+        SELECT SUM(riders) FROM ferry_tallies
+    mid_row:
+      value: true
+      sql: |
+        SELECT (COUNT(*) + 1) / 2 FROM ferry_tallies
+    odd_total:
+      value: true
+      dataset: example-1
+      sql: |
+        SELECT SUM(riders) FROM ferry_tallies
+    low_start:
+      value: true
+      sql: |
+        WITH groups AS (SELECT fare_pence, riders, SUM(riders) OVER (ORDER BY fare_pence ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS riders_up_to FROM ferry_tallies WHERE riders > 0) SELECT riders_up_to - riders + 1 FROM groups WHERE fare_pence = 120
+    divisor:
+      value: true
+      sql: |
+        SELECT 2
+    decimal_divisor:
+      value: true
+      sql: |
+        SELECT '2.0'
+  answer: median
+figures:
+  - id: tally-rows
+    title: The tally rows and the list they stand for
+    look: sketch
+    say:
+      stages:
+        rows-in: "Each row is one fare: {{given.fare_sums[2][1]}} riders paid {{given.fare_sums[2][0]}}, and nobody paid {{given.placed[0][1]}}. The fares are in no order."
+        riders-listed: "The median is about this list: one cell for each rider, lowest fare first. Fare {{given.fare_sums[2][0]}} fills {{given.fare_sums[2][1]}} cells, and {{given.placed[0][1]}} fills none."
+    figures:
+      - id: stored
+        form: grid
+        title: ferry_tallies
+        reveal: [{id: rows-in, role: setup, label: the rows of the table}]
+        grid:
+          style: table
+          columns: [tally_id, fare_pence, riders]
+          from: {each: "{{given.tallies}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.fare_sums[0][0]}}", tone: c1}, {is: "{{given.fare_sums[1][0]}}", tone: c2}, {is: "{{given.fare_sums[2][0]}}", tone: c3}, {is: "{{given.fare_sums[3][0]}}", tone: c4}]}
+      - id: listed
+        form: row
+        title: "one cell a rider: position, then fare paid"
+        reveal: [{id: riders-listed, role: setup, label: the riders in fare order}]
+        row: {strips: [{id: queue, from: {each: "{{given.line}}", label: "{{.[0]}}", value: "{{.[1]}}", tone: "{{.[2]}}", tones: &fare [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}, {is: c4, tone: c4}, {is: muted, tone: muted}]}}]}
+    rows: [[stored], [listed]]
+
+  - id: middle-row
+    title: The middle row against the middle riders
+    look: sketch
+    say:
+      stages:
+        by-rows: "Tempting: sort the rows and take the middle one, row {{given.mid_row}}. That gives {{given.row_result[0][0]}}, but it counts each fare once, even {{given.placed[0][1]}}, which nobody paid."
+        by-riders: "Count riders instead: of {{given.total}}, positions {{given.positions[0][3]}} and {{given.positions[1][3]}} share the middle. They paid {{given.middle_fares[0][0]}} and {{given.middle_fares[0][1]}}, so the median is the average, {{given.median[0][0]}}."
+    figures:
+      - id: rowed
+        form: grid
+        title: the rows, by fare
+        reveal: [{id: by-rows, role: setup, label: the middle of the rows}]
+        grid:
+          style: table
+          columns: [row, fare_pence, riders]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: rowed-result
+        form: grid
+        title: middle row
+        reveal: [{id: by-rows, role: setup, label: the middle of the rows}]
+        grid:
+          style: table
+          columns: [median_fare]
+          from: {each: "{{given.row_result}}", pick: ["[0]"], tones: [{is: "{{given.row_result[0][0]}}", tone: bad}]}
+      - id: ridden
+        form: row
+        title: "the riders, by fare: position, then fare paid"
+        reveal: [{id: by-riders, role: answer, label: the middle of the riders}]
+        row: {strips: [{id: queue-ridden, from: {each: "{{given.line}}", label: "{{.[0]}}", value: "{{.[1]}}"}}]}
+    rows: [[rowed, rowed-result], [ridden]]
+    marks:
+      - {id: wrong-row, kind: highlight, at: ["rowed:2/*"], tone: bad, reveal: by-rows}
+      - {id: right-riders, kind: highlight, at: ["ridden:4", "ridden:5"], tone: good, reveal: by-riders}
+
+  - id: middle-positions
+    title: The middle positions of an even and an odd total
+    look: sketch
+    say:
+      stages:
+        even-count: "The riders add up to {{given.total}}, so positions {{given.positions[0][3]}} and {{given.positions[1][3]}} share the middle. Dividing whole numbers drops the half: {{given.positions[0][2]}} becomes {{given.positions[0][3]}}."
+        odd-count: "In a table of {{given.odd_total}} riders, the same two sums both land on {{given.odd_positions[0][3]}}, the one middle position. So one rule serves both cases."
+    figures:
+      - id: even
+        form: grid
+        title: an even total
+        reveal: [{id: even-count, role: setup, label: two middle positions}]
+        grid:
+          style: table
+          columns: [name, add to total, half of it, position]
+          from: {each: "{{given.positions}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: odd
+        form: grid
+        title: an odd total, in another table
+        reveal: [{id: odd-count, role: answer, label: one middle position twice}]
+        grid:
+          style: table
+          columns: [name, add to total, half of it, position]
+          from: {each: "{{given.odd_positions}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[even], [odd]]
+    marks:
+      - {id: even-kept, kind: highlight, at: ["even:0/3", "even:1/3"], tone: good, reveal: even-count}
+      - {id: odd-kept, kind: highlight, at: ["odd:0/3", "odd:1/3"], tone: good, reveal: odd-count}
+
+  - id: rider-blocks
+    title: Each fare's riders added in fare order
+    look: sketch
+    say:
+      stages:
+        kept-fares: "Sort by fare. WHERE riders > {{given.placed[0][2]}} drops fare {{given.placed[0][1]}}: nobody paid it, so it takes no place among the riders."
+        added-up: "Add the riders going down. After {{given.middle_fares[0][0]}} the count is {{given.reached[1][1]}}: the riders who paid {{given.middle_fares[0][0]}} or less."
+        last-lines: "Each count is that fare's last position in the line of riders. {{given.fare_sums[0][0]}} ends at {{given.fare_sums[0][1]}}, so {{given.middle_fares[0][0]}} holds {{given.low_start}} to {{given.reached[1][1]}}."
+    figures:
+      - id: kept
+        form: grid
+        title: by fare
+        reveal: [{id: kept-fares, role: setup, label: the fares someone paid}]
+        grid:
+          style: table
+          columns: [fare_pence, riders]
+          from: {each: "{{given.blocks}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: *fare}
+      - id: summed
+        form: grid
+        title: SUM so far
+        reveal: [{id: added-up, role: answer, label: the riders added going down}]
+        grid:
+          style: table
+          columns: [adding, riders_up_to]
+          from: {each: "{{given.blocks}}", pick: ["[2]", "[3]"], tone: "{{.[4]}}", tones: *fare}
+      - id: lines
+        form: row
+        title: "one cell a rider: position, then fare paid"
+        reveal: [{id: last-lines, role: answer, label: the last position of each fare}]
+        row: {strips: [{id: queue-lines, from: {each: "{{given.line}}", label: "{{.[0]}}", value: "{{.[1]}}", tone: "{{.[2]}}", tones: *fare}}]}
+    rows: [[kept, summed], [lines]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["kept:0/*"], tone: bad, reveal: kept-fares}
+      - {id: end-one, kind: pointer, at: ["lines:1"], text: last, reveal: last-lines}
+      - {id: end-two, kind: pointer, at: ["lines:4"], text: last, reveal: last-lines}
+      - {id: end-three, kind: pointer, at: ["lines:8"], text: last, reveal: last-lines}
+      - {id: end-four, kind: pointer, at: ["lines:9"], text: last, reveal: last-lines}
+
+  - id: first-to-reach
+    title: Which fare holds each middle position
+    look: sketch
+    say:
+      stages:
+        counts: "Each count is the last position its fare holds. Now we look for positions {{given.positions[0][3]}} and {{given.positions[1][3]}}."
+        low-one: "{{given.fare_sums[0][0]}} stops at {{given.fare_sums[0][1]}}, before position {{given.positions[0][3]}}. {{given.middle_fares[0][0]}} is the first fare to reach it; dearer fares do too, so MIN takes the lowest."
+        high-one: "Position {{given.positions[1][3]}}: {{given.middle_fares[0][0]}} stops at {{given.reached[1][1]}}, one short. {{given.middle_fares[0][1]}} is the first to reach it, so that rider paid {{given.middle_fares[0][1]}}."
+    figures:
+      - id: grouped
+        form: grid
+        title: the fares
+        reveal: [{id: counts, role: setup, label: each fare's last position}]
+        grid:
+          style: table
+          columns: [fare_pence, riders_up_to]
+          from: {each: "{{given.reached}}", pick: ["[0]", "[1]"], tone: "{{.[6]}}", tones: *fare}
+      - id: low
+        form: grid
+        title: low_pos
+        reveal: [{id: low-one, role: answer, label: the fare at the low position}]
+        grid:
+          style: table
+          columns: ['reaches it?']
+          from: {each: "{{given.reached}}", pick: ["[2]"], tone: "{{.[3]}}", tones: &hit [{is: good, tone: good}, {is: muted, tone: muted}]}
+      - id: high
+        form: grid
+        title: high_pos
+        reveal: [{id: high-one, role: answer, label: the fare at the high position}]
+        grid:
+          style: table
+          columns: ['reaches it?']
+          from: {each: "{{given.reached}}", pick: ["[4]"], tone: "{{.[5]}}", tones: *hit}
+    rows: [[grouped, low, high]]
+
+  - id: average-two
+    title: From two middle fares to one median
+    look: sketch
+    say:
+      stages:
+        lower-only: "With an even total, taking only the lower middle fare gives {{given.middle_fares[0][0]}}. It ignores the other middle rider, who paid {{given.middle_fares[0][1]}}."
+        both-fares: "Average the two: {{given.middle_fares[0][0]}} and {{given.middle_fares[0][1]}} give {{given.median[0][0]}}. With an odd total both fares are the same, so the average changes nothing."
+        kept-half: "In another table the middle fares are {{given.half_fares[0][0]}} and {{given.half_fares[0][1]}}. Dividing by a whole {{given.divisor}} gives {{given.half_fares[0][2]}} and loses the half; {{given.decimal_divisor}} keeps it: {{given.half_fares[0][3]}}."
+    figures:
+      - id: pair
+        form: grid
+        title: the middle fares
+        reveal: [{id: lower-only, role: setup, label: the lower fare alone}]
+        grid:
+          style: table
+          columns: [low_fare, high_fare]
+          from: {each: "{{given.middle_fares}}", pick: ["[0]", "[1]"]}
+      - id: one
+        form: grid
+        title: lower one only
+        reveal: [{id: lower-only, role: setup, label: the lower fare alone}]
+        grid:
+          style: table
+          columns: [median_fare]
+          from: {each: "{{given.lower_result}}", pick: ["[0]"], tones: [{is: "{{given.middle_fares[0][0]}}", tone: bad}]}
+      - id: two
+        form: grid
+        title: both, averaged
+        reveal: [{id: both-fares, role: answer, label: the average of both}]
+        grid:
+          style: table
+          columns: [median_fare]
+          from: {each: "{{given.median}}", pick: ["[0]"], tones: [{is: "{{given.median[0][0]}}", tone: good}]}
+      - id: halves
+        form: grid
+        title: another table
+        reveal: [{id: kept-half, role: answer, label: an average that ends in a half}]
+        grid:
+          style: table
+          columns: [low_fare, high_fare, whole divide, decimal divide]
+          from:
+            each: "{{given.half_fares}}"
+            pick: ["[0]", "[1]", "[2]", "[3]"]
+            tones: [{is: "{{given.half_fares[0][2]}}", tone: bad}, {is: "{{given.half_fares[0][3]}}", tone: good}]
+    rows: [[pair], [one, two], [halves]]
+
+  - id: adding-order
+    title: The same sums in two orders
+    look: sketch
+    say:
+      stages:
+        by-tally: "Fare {{given.placed[0][1]}} is already dropped. Added in tally_id order, {{given.fare_sums[0][0]}} gets {{given.tally_sums[2][2]}}. But only {{given.fare_sums[0][1]}} riders paid {{given.fare_sums[0][0]}} or less, so {{given.tally_sums[2][2]}} is not its last position."
+        wrong-pick: "Now {{given.fare_sums[0][0]}} seems to reach positions {{given.positions[0][3]}} and {{given.positions[1][3]}}. It is the lowest fare that does, so the median comes out as {{given.tally_result[0][0]}}."
+        by-fare: "ORDER BY fare_pence inside OVER adds the cheapest fare first. {{given.fare_sums[0][0]}} stops at {{given.fare_sums[0][1]}}, and the median is {{given.median[0][0]}}."
+    figures:
+      - id: tallied
+        form: grid
+        title: added by tally_id
+        reveal: [{id: by-tally, role: setup, label: the sums in stored order}]
+        grid:
+          style: table
+          columns: [fare, riders, up_to]
+          from: {each: "{{given.tally_sums}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *fare}
+      - id: tallied-result
+        form: grid
+        title: its median
+        reveal: [{id: wrong-pick, role: answer, label: the median it gives}]
+        grid:
+          style: table
+          columns: [median_fare]
+          from: {each: "{{given.tally_result}}", pick: ["[0]"], tones: [{is: "{{given.tally_result[0][0]}}", tone: bad}]}
+      - id: fared
+        form: grid
+        title: added by fare_pence
+        reveal: [{id: by-fare, role: answer, label: the sums in fare order}]
+        grid:
+          style: table
+          columns: [fare, riders, up_to]
+          from: {each: "{{given.fare_sums}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *fare}
+      - id: fared-result
+        form: grid
+        title: the right median
+        reveal: [{id: by-fare, role: answer, label: the sums in fare order}]
+        grid:
+          style: table
+          columns: [median_fare]
+          from: {each: "{{given.median}}", pick: ["[0]"], tones: [{is: "{{given.median[0][0]}}", tone: good}]}
+    rows: [[tallied, fared], [tallied-result, fared-result]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["tallied:2/2"], tone: bad, reveal: by-tally}
+
+  - id: nobody-rode
+    title: A table where nobody paid any fare
+    look: sketch
+    say:
+      stages:
+        no-one: "In this table every fare has {{given.nobody[0][1]}} riders, so WHERE drops every row. SUM over no rows is still one row, and it holds NULL."
+        null-row: "Without a check, that one row goes through the query. It gives {{given.unchecked[0][0]}} row with a NULL median, but the task wants no rows."
+        no-row: "WHERE total > {{given.nobody[0][1]}} keeps a row only when that is true, and for NULL it never is. Now {{given.checked[0][0]}} rows come back, as asked."
+    figures:
+      - id: idle
+        form: grid
+        title: ferry_tallies
+        reveal: [{id: no-one, role: setup, label: fares with no riders}]
+        grid:
+          style: table
+          columns: [fare_pence, riders]
+          from: {each: "{{given.nobody}}", pick: ["[0]", "[1]"]}
+      - id: summed-none
+        form: grid
+        title: SUM of the rest
+        reveal: [{id: no-one, role: setup, label: fares with no riders}]
+        grid:
+          style: table
+          columns: [total]
+          from: {each: "{{given.nobody_total}}", pick: ["[0]"]}
+      - id: unguarded
+        form: grid
+        title: without the check
+        reveal: [{id: null-row, role: answer, label: a row that should not be there}]
+        grid:
+          style: table
+          columns: [rows, median_fare]
+          from: {each: "{{given.unchecked}}", pick: ["[0]", "[1]"], tones: [{is: "NULL", tone: bad}]}
+      - id: guarded
+        form: grid
+        title: with the check
+        reveal: [{id: no-row, role: answer, label: no row at all}]
+        grid:
+          style: table
+          columns: [rows, median_fare]
+          from: {each: "{{given.checked}}", pick: ["[0]", "[1]"], tones: [{is: none, tone: muted}]}
+    rows: [[idle, summed-none], [unguarded, guarded]]
+    marks:
+      - {id: idle-rows, kind: highlight, at: ["idle:0/*", "idle:1/*"], tone: bad, reveal: no-one}
