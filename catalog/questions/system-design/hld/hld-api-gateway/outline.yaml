@@ -1,20 +1,6 @@
-# API Gateway: the story's spine, written before any other file, from the question alone.
-# Every other file of the question names these step ids. A number is an id in
-# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
-# stage for that step; <figure>:<group> is a staged figure shown up to that group).
-#
-# The numbers meant here. Given: peak_rps 400,000 requests a second; budget_ms 2;
-# node_rps 25,000 requests a second (a comfortable load, with room above it);
-# node_open 10,000 open requests; zones 3; token_life 15 minutes; drop_s 6 seconds;
-# kite_limit 6,000 requests a minute; settle_s 1 second; catalog_rps 80,000 requests a
-# second; answer_ms 50; catalog_timeout 5 seconds; error_ms 2; publishes_day 300;
-# release_min 60 minutes; canary_nodes 2; canary_min 300 requests; routes 2,000;
-# route_bytes 2,000.
-# Worked out: nodes_peak 16; nodes 24 (8 a zone); node_16_down 40,000 (16 machines as
-# 6, 5 and 5, the 6 lost); limit_alone 144,000; limit_split 250; open_normal about 833;
-# open_hung about 17,333 (3,333 x 5 + 667); fill_s about 2.8 seconds; catalog_cap 500
-# (twice 80,000 / 16 x 0.05, a zone down); open_capped about 1,167; error_rate about 3,333 a second a
-# node; release_carries about 13 changes; table_bytes 4 MB; canary_share about 8%.
+# API Gateway: the story's spine. Every other file of the question names these step ids.
+# A number is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the
+# growing map's stage for that step; <figure>:<group> a staged figure up to that group).
 outline: 1
 question: hld-api-gateway
 
@@ -63,8 +49,8 @@ example:
     new_route: 'GET /v1/orders/search'
     billing_route: 'GET /v1/orders/{id}/invoice'
     slow_service: catalog
-    kite_connections: 4
-    bad_change: 'the search route''s timeout typed as 50 milliseconds, not 500'
+    kite_connections: 'a few hundred, spread unevenly over every node'
+    bad_change: 'the search route''s timeout, meant to go from 300 milliseconds to 500, typed as 50'
     search_answer: '80 milliseconds'
 
 scope:
@@ -78,9 +64,9 @@ scope:
     - you: Does the gateway build a screen by calling several services?
       them: No. One request goes to one service. A screen that needs several has its own service behind the gateway.
     - you: How much time may the gateway add?
-      them: '{{budget_ms}} of its own, not counting the service''s time.'
+      them: '{{budget_ms}} of its own, even for the slowest request in a hundred. The service''s time doesn''t count.'
     - you: What may fail without people noticing?
-      them: Any machine of ours, and any one of our three data centers, even at peak. A few seconds of errors while traffic moves is fine.
+      them: Any machine of ours, and any one of our three data centers, even at peak. About ten seconds of errors while traffic moves is fine.
   must:
     - Send each request to the one service that handles it, by its method and path.
     - Check who is calling, and whether they may, before anything is forwarded.
@@ -88,9 +74,9 @@ scope:
     - Keep one slow or failing service from hurting the others.
     - Let teams publish and undo their own routes without a gateway release.
   well:
-    - '{{peak_rps}} at peak, with {{budget_ms}} added at most, even for a slow request.'
-    - Losing one data center at peak costs a few seconds of errors, then nothing.
-    - A new route is live within minutes, and a bad one is undone in seconds.
+    - '{{peak_rps}} at peak, with at most {{budget_ms}} added to 99 requests in 100.'
+    - Losing one data center at peak costs about ten seconds of errors, then nothing.
+    - A new route is live in about ten minutes, and a bad one is undone in seconds.
   not_now:
     - Combining answers from several services, and business rules of any kind.
     - Signing people in. The identity service does that.
@@ -157,7 +143,7 @@ steps:
         why: 'dozens of teams add routes, and one put in the wrong place takes another''s requests with no error'
       - try: 'The longest fixed beginning wins'
         verdict: breaks
-        why: '/v1/orders/812/invoice starts like every other order path, so billing never gets it'
+        why: 'the orders and billing routes both begin /v1/orders/, so nothing says which wins, and billing may never get an invoice'
       - try: 'A tree by path part, fixed words before parameters'
         verdict: 'our pick'
     worked: >-
@@ -175,7 +161,7 @@ steps:
       - says: 'The one that was added first'
         breaks: 'the orders route is older, so it takes every search'
       - says: 'The route with the longest fixed beginning'
-        breaks: 'it gets search right, but /v1/orders/812/invoice has nothing fixed after "orders" to tell it from an order'
+        breaks: 'it gets search right, but the orders and invoice routes begin with the same /v1/orders/, so it''s a tie'
     exit: 'Why does /v1/orders/search reach the search service whichever route was added first?'
 
   - id: identity
@@ -190,7 +176,7 @@ steps:
       the signature. So the gateway fetches the public keys ahead of time, every few
       minutes, and keeps them in memory. On each request it checks the signature, the end
       time, and that the token allows this route. That is well under a
-      millisecond, with no call to anyone. A bad token gets a 401, "sign in again". A
+      millisecond, with no call to anyone. Each route is marked public or signed-in, and signed-in is the default, so forgetting the mark locks a route rather than opens it. A bad or missing token gets a 401, "sign in again". A
       good one that doesn't cover the route gets a 403. Then the gateway passes Meera's user id to
       orders in a header, a named line sent along with the request.
     moves: [options-with-verdicts, know-first]
@@ -227,9 +213,7 @@ steps:
     idea: >-
       Anything a client writes may be made up. So the gateway removes every identity
       header that came from outside, then writes its own from the checked token.
-      That only helps if requests can't go around the gateway. So the two sides use mutual TLS:
-      each proves who it is with a certificate, and orders believes X-User-Id only on a
-      connection from the gateway. One check stays with orders: the token says this is
+      What makes that safe is that nothing else can write the header: orders takes calls from outside only over mutual TLS, where each side proves who it is with a certificate, and believes X-User-Id only from the gateway. One check stays with orders: the token says this is
       Meera, but only orders knows whether order 812 is hers.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
@@ -248,6 +232,8 @@ steps:
         breaks: 'the token proves Meera, and the header the service reads says Ravi'
       - says: 'Add our own header and leave theirs'
         breaks: 'orders gets two X-User-Id lines, and may read the wrong one'
+      - says: 'Rewrite the header, and let orders believe it from anyone on our network'
+        breaks: 'any program inside the company can call orders directly, and write the header itself'
     exit: Why isn't checking the token enough, if the client's own headers are passed on?
 
   - id: copies
@@ -299,8 +285,7 @@ steps:
       Run many gateway machines, called nodes from here on. Any node can take any
       request, since each holds the routes, the keys and the addresses in memory. Load
       balancers spread connections over them, check each node every couple of seconds, and
-      drop one that stops answering in about {{drop_s}}. The nodes sit in three zones,
-      separate data centers in one region, with a load balancer in each. The peak needs
+      drop one that stops answering in about {{drop_s}}. The nodes sit in three zones, separate data centers in one region, with a load balancer in each. All three balancers answer to one address, which each zone announces to the network. When a zone goes, its announcement stops, and the network sends new connections to the other two within {{move_s}}. The peak needs
       {{nodes_peak}}. But if a whole zone goes, the other two must carry the peak alone, so we put that many in
       any two zones: {{nodes}} in all.
     moves: [breaking-number, options-with-verdicts]
@@ -314,10 +299,9 @@ steps:
       - try: 'Three zones, sized so any two carry the peak'
         verdict: 'our pick'
     cost: >-
-      Half as many machines again as the peak needs. When a zone goes, requests on its nodes
-      fail, and so do new ones sent there for about {{drop_s}}. The app tries its reads again.
+      Half as many machines again as the peak needs. When a zone goes, open connections to it break, and some requests fail for up to {{move_s}}. The app connects again after a short random wait, and tries its reads again.
     leaves_open: Each node decides alone, from its own memory. That works for routes and keys. Does it work for counting?
-    numbers: [peak_rps, node_rps, nodes_peak, node_16_down, nodes, drop_s]
+    numbers: [peak_rps, node_rps, nodes_peak, node_16_down, nodes, drop_s, move_s]
     term: availability-zone
     pictures: ['zone-loss:evening', 'zone-loss:lost', map:fleet]
     ask: 'One node comfortably takes {{node_rps}}, and the peak is {{peak_rps}}. How many nodes do we run, and where?'
@@ -335,32 +319,29 @@ steps:
       n: limit_alone
       against: kite_limit
       says: >-
-        Kite, our partner, may send {{kite_limit}}. Its servers connect to every node. If each
-        node counts on its own, each allows the full limit, and Kite can send
-        {{limit_alone}}.
+        Kite, our partner, may send {{kite_limit}}. Its servers hold a few hundred connections, and every node gets some. If each node counts on its own, each allows the full limit, and Kite can send up to {{limit_alone}}.
     idea: >-
       A rate limit is the most requests a client may send in a set time. Each node counts
       Kite's requests in its own memory, and once every {{settle_s}} it swaps counts with a small shared
       in-memory store, such as Redis. It sends what it has
-      added since the last swap, and gets back the total for the whole fleet. It decides each
-      request from that total plus its own count since. So no request waits. Past the
+      added since the last swap, and gets back the total for the whole fleet. It decides each request from that total plus its own count since. So no request waits. A node that has let through {{limit_split}} since its last swap swaps early, which keeps a flood in bounds. Past the
       limit, Kite gets a 429, "too many requests", with the time to try again.
     moves: [breaking-number, options-with-verdicts, tiny-example]
     options:
       - try: 'Give each node an equal share of the limit, {{limit_split}}'
         verdict: breaks
-        why: 'a client''s connections aren''t spread evenly, so it is refused long before its limit'
+        why: 'Kite''s connections aren''t spread evenly: a node with twice its share refuses when Kite has sent only half its limit'
       - try: 'Add to one shared count on every request'
         verdict: 'works at a cost'
         why: 'exact, but every request waits for a round trip out of {{budget_ms}}, and a slow store slows every service'
       - try: 'Count on the node, and swap counts every second'
         verdict: 'our pick'
     worked: >-
-      Two nodes, and one second of Kite. Both last heard a total of 5,900. Node 1 allows 40
-      more and node 2 allows 30. At the swap the store adds both, and each node hears 5,970. Only 30
-      are left in this minute. For that second neither node knew about the other's requests, which is where a
-      client can slip a little over.
-    cost: A client can go over its limit by about what it sends between two swaps. A sudden flood gets the most out of that.
+      Two nodes, and one second of Kite. Both last heard a total of 5,900. Node one lets 40
+      more through and node two lets 30. Node one swaps first, and hears 5,940. Then node two swaps, and hears
+      5,970. Node one learns of node two's 30 at its next swap. Until then neither knows all of the other's requests, which is
+      where a client can slip a little over.
+    cost: A client can go over its limit by about what it sends between two swaps. A sudden flood on every node at once can get about twice the limit, for that minute.
     leaves_open: Meera's request has passed every check. Now the gateway waits for the service to answer. What if it doesn't?
     numbers: [kite_limit, limit_alone, limit_split, settle_s, budget_ms]
     term: rate-limit
@@ -370,7 +351,7 @@ steps:
       - says: 'Each node counts on its own'
         breaks: 'every node allows the full limit, {{limit_alone}} between them'
       - says: 'Give each node an equal share'
-        breaks: 'if Kite holds four connections, to four nodes, it is refused at a sixth of its limit'
+        breaks: 'connections aren''t spread evenly, and a node that gets twice its share refuses Kite at half its limit'
     exit: Why can Kite go slightly over its limit, and by how much?
 
   - id: caps
@@ -386,8 +367,7 @@ steps:
         then Meera's request for her order is turned away too.
     idea: >-
       Cap how many requests a node may have open to each service. This is called a
-      bulkhead, after the walls that keep a leak in one part of a ship. The
-      cap is part of the route: twice what the service has open at peak with a zone down. For the
+      bulkhead, after the walls that keep a leak in one part of a ship. The cap belongs to the service, whichever of its routes a request came by, and never to one route: twice what the service has open at peak with a zone down, and never under {{cap_floor}}. For the
       catalog that's {{catalog_cap}} a node. When it hangs, its cap fills, and the next catalog call
       is refused at once with a 503, "try again later". Meera's order page has its own places, so
       it opens. The node holds {{open_capped}}, far below what it can.
@@ -395,26 +375,23 @@ steps:
     options:
       - try: 'Shorten the catalog''s timeout to one second'
         verdict: 'works at a cost'
-        why: 'the node then holds 4,000 and survives, but slow, honest answers are cut off, and several big services slowing down together, on a shared database say, still fill it'
+        why: 'the node then holds {{open_short}} and survives, but slow, honest answers are cut off, and several big services slowing down together, on a shared database say, still fill it'
       - try: 'Add nodes until the waiting requests fit'
         verdict: 'works at a cost'
-        why: 'about 42 nodes instead of 24, only to hold calls that will fail'
+        why: 'about {{hold_nodes}} instead of {{nodes}}, only to hold calls that will fail'
       - try: 'A cap on open requests for each service'
         verdict: 'our pick'
     worked: >-
       Know first: requests open at once is the rate times how long each one stays. A healthy service answers in
-      {{answer_ms}}, so the catalog's 3,333 requests a second on each node keep only about 167 open. While the
-      catalog hangs, each of them stays five seconds: 16,667 open. The other
-      services add 667. With a zone down the catalog sends each node 5,000 a second, 250 open when healthy, so
-      its cap is twice that.
+      {{answer_ms}}, so the catalog's {{catalog_node}} on each node keep only about {{catalog_open}}. While the catalog hangs, each of them stays {{catalog_timeout}}, a hundred times as long. With a zone down each node gets half as many again, {{catalog_down_open}} when healthy, so the cap is twice that.
     why_enough: >-
-      Set every service's cap the same way and they add up to 2,500 a node. So even every
+      Set every service's cap the same way, and with the floors they add up to at most {{caps_total}} a node. So even every
       service hanging at once, with a zone down, leaves the node with room.
     cost: >-
       Some honest catalog requests are refused if the cap is too low, so it must be raised
       as traffic grows. Each team sees its cap's use, with an alarm before it's reached. While the catalog hangs, its pages show an error.
     leaves_open: The cap protects everyone else. The catalog itself still gets every call the cap lets through.
-    numbers: [catalog_rps, catalog_timeout, node_open, open_hung, fill_s, answer_ms, catalog_cap, open_capped]
+    numbers: [catalog_timeout, node_open, open_hung, fill_s, answer_ms, catalog_cap, open_capped, cap_floor]
     term: bulkhead
     pictures: [open-requests, 'node-slots:shared', 'node-slots:walled', map:caps]
     ask: 'The catalog hangs, and each call to it waits {{catalog_timeout}}. How do we keep Meera''s order page working?'
@@ -431,14 +408,14 @@ steps:
     title: Stop calling a service that keeps failing
     reason:
       kind: number
-      n: error_rate
+      n: catalog_node
       says: >-
         Now the catalog's database is down, and each copy answers with an error in
-        {{error_ms}}. Nothing waits, so the cap never fills. Every node sends the catalog {{error_rate}}, all
+        {{error_ms}}. Nothing waits, so the cap never fills. Every node sends the catalog {{catalog_node}}, all
         of them failing, while it tries to start again.
     idea: >-
       Each node watches the answers it gets from each service. If half of the last ten
-      seconds' calls failed or timed out, and there were at least a hundred, the node stops calling
+      seconds' calls failed or timed out, and there were at least twenty, the node stops calling
       that service for ten seconds and refuses at once with a 503. Then it lets five trial calls through. If all
       five work, calls resume, a growing share at a time. If one fails, it waits
       again. This is a circuit breaker. Only the service's own failures count. The node's refusals at the cap don't,
@@ -456,10 +433,10 @@ steps:
       five more all work. The node lets a tenth of the calls through, then a fifth, and is back at full rate
       within half a minute.
     cost: >-
-      While it's stopped, even calls that would have worked are refused. Nodes don't talk to each other, so each
+      While it's stopped, even calls that would have worked are refused. A service with under twenty calls in ten seconds on a node never trips it, and has only its cap. Nodes don't talk to each other, so each
       finds out on its own. Each stretches its ten seconds by a random bit, so they don't all come back at once.
-    leaves_open: Nothing in a request's way now. But every route, timeout and cap is still in a file on the nodes. Who changes it?
-    numbers: [error_ms, error_rate, catalog_timeout]
+    leaves_open: Nothing in a request's way now. But every route, every timeout and every cap is still in a file on the nodes. Who changes it?
+    numbers: [error_ms, catalog_node, catalog_timeout]
     term: circuit-breaker
     pictures: [breaker-states, breaker-evening]
     ask: 'The catalog now fails every call in {{error_ms}}, so its cap never fills. Should we keep calling it?'
@@ -482,7 +459,7 @@ steps:
         would hold up all of them.
     idea: >-
       Make routes data, not part of the program. A route publisher takes a team's change and
-      checks it: the team owns that part of the path, no route has the same shape, the service exists, the timeout and cap are sane. Then
+      checks it: the team owns that part of the path, no route has the same shape, the service exists, the route's timeout is sane. A service's cap is an entry of its own in the same table, set by the team that owns the service. Then
       it saves the whole table as a new numbered version, and never edits an old one. Nodes check for a
       new number every few seconds, load the whole table, build the tree beside the old one, and swap it in at
       once. A request sees all of one version, never half. This side, which changes the rules, is called the control plane. The
@@ -503,7 +480,7 @@ steps:
     leaves_open: The publisher checks that a change is allowed, not that it's right. A wrong one reaches every node within seconds.
     numbers: [publishes_day, release_min, release_carries, table_bytes]
     term: control-plane
-    pictures: [publish-route, 'versions:publish', map:publish]
+    pictures: [swap-table, 'versions:publish', map:publish]
     ask: 'Teams make {{publishes_day}} a day, and a gateway release takes {{release_min}}. How does the search team get a route live tonight?'
     wrong:
       - says: 'Release the gateway more often'
@@ -517,27 +494,21 @@ steps:
     reason:
       kind: example
       says: >-
-        The search team means to set its timeout to 500 milliseconds, and types 50. It passes every check.
-        Search usually answers in 80, so nearly every search now fails, on every node, seconds after the publish.
+        Long searches need more time, so the search team raises its timeout from 300 milliseconds to 500, and types 50. It passes every check. Search usually answers in 80, so nearly every search now fails, on every node, seconds after the publish.
     idea: >-
       Send a new version to {{canary_nodes}} first, about {{canary_share}} of the traffic. This is a canary
-      release. The publisher compares the routes that changed on those nodes with the same routes on the
-      others: errors, timeouts and speed. Once each has had {{canary_min}} there and looks the same, the other nodes are told to load it. If not, the
-      first nodes go back to the version before, which is still in their memory. That takes seconds.
+      release. The publisher compares each changed route there with the same route on the other nodes: errors, timeouts and speed. A new route has nothing to compare with, so it must pass a fixed bar: fewer than one request in a hundred failing. Each changed route needs {{canary_min}} on those nodes, and test requests from its team make up what's missing. A trial lasts {{trial_min}}. Changes sent meanwhile wait and go together into the next one, about {{batch}} in working hours. If a route fails, the first nodes go back to the version before, still in their memory, and the publisher drops only that route's change and tries the rest again.
     moves: [wrong-answer-failing, options-with-verdicts]
     worked: >-
       Version 41 is live. Version 42 has the 50 millisecond timeout, and goes to two nodes. Nearly all
-      searches there fail, and on the other nodes nearly none do. The publisher sends the two back to 41. The fix is
-      version 43, built from 41, and number 42 is never used again. Changes other teams sent meanwhile wait, and go into 43 too.
+      searches there fail, and on the other nodes nearly none do. The publisher sends the two back to 41 and tells the search team. The changes that were in 42 with it, and those sent meanwhile, go into version 43 without it. Number 42 is never used again.
     why_enough: >-
       With {{canary_min}}, a route that breaks for most people can't be missed. One that
       goes from one failure in a thousand to two can: it takes many more requests to see that.
     cost: >-
-      A few minutes before a route is live everywhere, and longer for one that's rarely called: a route with one request a second would
-      need about an hour, so the publisher sends it test requests. And a cap that's too low only at peak looks fine all afternoon, so going back one
-      version must stay one command.
+      A change waits up to {{trial_min}} for the trial before it and as long for its own, and a failure beside it adds one more. A route with less than {{quiet_rps}} across all nodes is judged partly on test requests. And a cap that's too low only at peak looks fine all afternoon, so going back one version must stay one command, with no trial.
     leaves_open: Nothing. This is the final design.
-    numbers: [canary_nodes, canary_share, canary_min]
+    numbers: [canary_nodes, canary_share, canary_min, trial_min, batch, quiet_rps]
     term: canary-release
     pictures: [bad-version, 'versions:canary', map:canary]
     ask: 'A change passes every check and still breaks search. How do we keep it from breaking search for everyone?'
@@ -564,19 +535,19 @@ final:
     - id: flow-publish
       title: A route, from the search team to every node
       lines:
-        - The search team sends GET /v1/orders/search, with its service, timeout and cap, to the route publisher.
+        - The search team sends its new route, GET /v1/orders/search, with its service and timeout, to the route publisher.
         - The publisher checks who owns the path, that no route has the same shape, and that the service exists.
-        - It saves the whole table as the next version.
+        - It saves the whole table as version 41.
         - '{{canary_nodes}} load it, build their tree, and swap it in.'
-        - The publisher compares the search route on those nodes with the others.
-        - It looks right, so the version goes to every node.
+        - The route is new, so the team's test requests join the real ones, and the publisher checks that fewer than one in a hundred fail.
+        - It passes, so version 41 goes to every node.
     - id: flow-hang
       title: The catalog hangs at peak
       lines:
         - Calls to the catalog stop coming back. Its places on each node fill in under a second.
         - The node refuses more catalog calls at once. Catalog pages show an error, and Meera's order still opens.
-        - The calls that got in reach their timeout and count as failures, and the breaker stops all calls to the catalog.
-        - Every ten seconds or so, each node sends five trial calls.
+        - The calls that got in reach their timeout and count as failures, and after about ten seconds the breaker stops all calls to the catalog.
+        - Each node waits ten seconds, then sends five trial calls. While the catalog hangs, those take {{catalog_timeout}} to fail, and the wait starts again.
         - The catalog recovers, five trials work, and calls come back a growing share at a time.
   stored: node-memory
 
@@ -607,7 +578,7 @@ go_deeper:
     pictures: [own-release]
   - id: side-systems-down
     title: 'Everything beside the gateway is down'
-    covers: 'the publisher, the identity service and the registry stop for an hour: what each node goes on with, what goes stale first, why people start being refused as their tokens end, and where a node that starts fresh reads its table'
+    covers: 'the publisher, the identity service and the registry stop for an hour: what each node goes on with, what goes stale first, why people start being refused as their tokens end, a registry that comes back half empty, and where a node that starts fresh reads its table'
   - id: odd-requests
     title: 'Odd paths, big uploads and long connections'
     covers: 'cleaning a path such as /v1/orders/../admin before matching and forwarding the cleaned one; stepping back in the tree for /v1/orders/search/invoice; size limits, slow uploads that must not hold a service''s place, and live connections with a cap of their own'
@@ -693,9 +664,9 @@ pictures:
     kind: timeline
     look: clean
     where: breaker
-  - id: publish-route
-    shows: 'The search team''s route through the publisher''s checks into the next version, and onto a node'
-    kind: 'numbered flow'
+  - id: swap-table
+    shows: 'One node: the table in use, the new one built beside it, then swapped in'
+    kind: 'hand-made drawing, staged'
     look: sketch
     where: publish
   - id: versions
@@ -706,9 +677,14 @@ pictures:
     stages: [publish, canary]
   - id: bad-version
     shows: 'Searches that fail on the two first nodes and on the others, while version 42 is tried'
-    kind: 'two lines on a time axis'
+    kind: 'dots on a time axis'
     look: clean
     where: canary
+  - id: budget
+    shows: 'The gateway''s own work on one slow request, part by part, against what it may add'
+    kind: 'bar chart to scale'
+    look: clean
+    where: final
   - id: flow-request
     shows: 'Meera''s order, end to end'
     kind: 'numbered flow, animated'

@@ -1,0 +1,158 @@
+# API Gateway's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - {id: peak_rps, label: Requests at the evening peak, value: 400000, unit: requests a second}
+  - {id: budget_ms, label: The most the gateway may add to 99 requests in 100, value: 2, unit: milliseconds}
+  - {id: node_rps, label: 'What one gateway node takes comfortably, with room above it', value: 25000, unit: requests a second}
+  - {id: node_open, label: Requests one node can hold open, value: 10000, unit: open requests}
+  - {id: zones, label: Data centers in the region, value: 3, unit: zones}
+  - {id: drop_s, label: How long a load balancer takes to drop a dead node, value: 6, unit: seconds}
+  - {id: move_s, label: How long new connections take to leave a lost zone, value: 10, unit: seconds}
+  - {id: token_life, label: How long a token is good for, value: 15, unit: minutes}
+  - {id: kite_limit, label: 'What Kite, a partner, may send', value: 6000, unit: requests a minute}
+  - {id: settle_s, label: How often a node swaps counts with the shared store, value: 1, unit: seconds}
+  - {id: catalog_rps, label: Catalog requests at peak, value: 80000, unit: requests a second}
+  - {id: answer_ms, label: How long a healthy service takes to answer, value: 50, unit: milliseconds}
+  - {id: catalog_timeout, label: How long the gateway waits for the catalog, value: 5, unit: seconds}
+  - {id: error_ms, label: How fast the catalog answers with an error, value: 2, unit: milliseconds}
+  - {id: services, label: Services behind the gateway, value: 60, unit: services}
+  - {id: cap_floor, label: The lowest cap any service gets on a node, value: 20, unit: open requests}
+  - {id: publishes_day, label: Route changes in a day, value: 300, unit: changes}
+  - {id: workday_h, label: Hours in a day when most changes are sent, value: 8, unit: hours}
+  - {id: release_min, label: How long a careful gateway release takes, value: 60, unit: minutes}
+  - {id: routes, label: Routes in the table, value: 2000, unit: routes}
+  - {id: route_bytes, label: Bytes for one route, value: 2000, unit: bytes}
+  - {id: canary_nodes, label: Nodes that try a new version first, value: 2, unit: nodes}
+  - {id: canary_min, label: Requests a changed route needs on those nodes, value: 300, unit: requests}
+  - {id: trial_min, label: How long one trial lasts, value: 5, unit: minutes}
+  - {id: lookup_ms, label: 'A slow request''s lookups and counts, all in memory', value: 0.1, unit: milliseconds}
+  - {id: sign_ms, label: A slow request's signature check, value: 0.2, unit: milliseconds}
+  - {id: copy_ms, label: 'Reading and writing its bytes, both ways', value: 0.3, unit: milliseconds}
+  - {id: wait_ms, label: Its wait for a free processor, value: 0.6, unit: milliseconds}
+
+sums:
+  - id: nodes_peak
+    label: Nodes for the peak
+    formula: ceil(peak_rps / node_rps)
+    unit: nodes
+    how: 'The peak, {{peak_rps}}, over what one node takes, {{node_rps}}'
+  - id: nodes_zone
+    label: Nodes in each zone
+    formula: ceil(nodes_peak / (zones - 1))
+    unit: nodes
+    how: '{{nodes_peak}}, shared by the two zones that are left when one goes'
+  - id: nodes
+    label: Nodes in all
+    formula: nodes_zone * zones
+    unit: nodes
+    how: '{{nodes_zone}} in each of {{zones}}'
+  - id: node_evening
+    label: Load on each node on a normal evening peak
+    formula: peak_rps / nodes
+    unit: requests a second
+    how: '{{peak_rps}} over {{nodes}}'
+  - id: node_16_down
+    label: Load on each node left, if only the peak's nodes were run
+    formula: peak_rps / (nodes_peak - ceil(nodes_peak / zones))
+    unit: requests a second
+    how: '{{nodes_peak}} split 6, 5 and 5 lose the 6, and the ten left share {{peak_rps}}'
+  - id: limit_alone
+    label: What Kite can send if each node counts alone
+    formula: nodes * kite_limit
+    unit: requests a minute
+    how: 'The full limit, {{kite_limit}}, on each of {{nodes}}'
+  - id: limit_split
+    label: An equal share of Kite's limit
+    formula: kite_limit / nodes
+    unit: requests
+    how: 'The limit, {{kite_limit}}, over {{nodes}}'
+  - id: catalog_node
+    label: Catalog requests on one node
+    formula: catalog_rps / nodes
+    unit: requests a second
+    how: '{{catalog_rps}} over {{nodes}}'
+  - id: catalog_open
+    label: 'Catalog requests one node has open, healthy'
+    formula: catalog_node * answer_ms / 1000
+    unit: open requests
+    how: '{{catalog_node}}, each open for {{answer_ms}}'
+  - id: other_open
+    label: Every other service's open requests on one node
+    formula: (peak_rps - catalog_rps) / nodes * answer_ms / 1000
+    unit: open requests
+    how: 'The rest of the peak, over {{nodes}}, each open for {{answer_ms}}'
+  - id: open_normal
+    label: Open requests on one node on a normal evening
+    formula: catalog_open + other_open
+    unit: open requests
+    how: 'The catalog''s {{catalog_open}} and the others'' {{other_open}}'
+  - id: open_hung
+    label: Open requests one node would need while the catalog hangs
+    formula: catalog_node * catalog_timeout + other_open
+    unit: open requests
+    how: '{{catalog_node}}, each open for {{catalog_timeout}}, and the others'' {{other_open}}'
+  - id: fill_s
+    label: How long until a node is full
+    formula: (node_open - open_normal) / catalog_node
+    unit: seconds
+    how: 'The room left, {{node_open}} less {{open_normal}}, filling at {{catalog_node}}'
+  - id: hold_nodes
+    label: Nodes it takes to hold every hung request
+    formula: ceil(nodes * open_hung / node_open)
+    unit: nodes
+    how: '{{open_hung}} on each of {{nodes}}, at {{node_open}} a node'
+  - id: open_short
+    label: Open requests on one node with a one-second timeout
+    formula: catalog_node * 1 + other_open
+    unit: open requests
+    how: '{{catalog_node}}, each open for one second, and the others'' {{other_open}}'
+  - id: catalog_down_open
+    label: 'Catalog requests one node has open with a zone down, healthy'
+    formula: catalog_rps / nodes_peak * answer_ms / 1000
+    unit: open requests
+    how: '{{catalog_rps}} over the {{nodes_peak}} left, each open for {{answer_ms}}'
+  - id: catalog_cap
+    label: The catalog's cap on one node
+    formula: 2 * catalog_down_open
+    unit: open requests
+    how: 'Twice {{catalog_down_open}}'
+  - id: open_capped
+    label: 'Open requests on one node, the catalog hung at its cap'
+    formula: catalog_cap + other_open
+    unit: open requests
+    how: 'The catalog''s cap, {{catalog_cap}}, and the others'' {{other_open}}'
+  - id: caps_total
+    label: 'Every service''s cap on one node, added up, at most'
+    formula: 2 * peak_rps / nodes_peak * answer_ms / 1000 + services * cap_floor
+    unit: open requests
+    how: 'Twice what the whole peak has open on one of {{nodes_peak}}, and a floor of {{cap_floor}} for each of {{services}}'
+  - id: release_carries
+    label: Changes in each release
+    formula: ceil(publishes_day / (24 * 60 / release_min))
+    unit: changes
+    how: '{{publishes_day}} over a day of releases, one every {{release_min}}'
+  - id: table_bytes
+    label: The whole route table
+    formula: routes * route_bytes
+    unit: bytes
+    how: '{{routes}} of {{route_bytes}} each'
+  - id: canary_share
+    label: Share of traffic on the first nodes
+    formula: 100 * canary_nodes / nodes
+    unit: '%'
+    how: '{{canary_nodes}} out of {{nodes}}'
+  - id: batch
+    label: Changes that share a trial in working hours
+    formula: round(publishes_day / (workday_h * 60) * trial_min)
+    unit: changes
+    how: '{{publishes_day}} over {{workday_h}}, in stretches of {{trial_min}}'
+  - id: quiet_rps
+    label: 'What a route needs across all nodes, to be judged on real requests alone'
+    formula: canary_min / (trial_min * 60) / (canary_share / 100)
+    unit: requests a second
+    how: '{{canary_min}} in {{trial_min}}, from {{canary_share}} of the traffic'
+  - id: own_ms
+    label: The gateway's own work on a slow request
+    formula: lookup_ms + sign_ms + copy_ms + wait_ms
+    unit: milliseconds
+    how: '{{lookup_ms}}, {{sign_ms}}, {{copy_ms}} and {{wait_ms}}, one after another'
