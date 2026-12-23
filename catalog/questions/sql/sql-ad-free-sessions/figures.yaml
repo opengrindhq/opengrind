@@ -1,0 +1,409 @@
+# Ad-Free Sessions: sessions and ads on a clock, the two tests for one ad, the join that sees one ad at a time, and the search that sees them all.
+format: 1
+tables:
+  dataset: four-sessions-one-evening
+  queries:
+    sessions: |
+      SELECT session_id, viewer_id, SUBSTR(started_at, 12, 5), SUBSTR(ended_at, 12, 5)
+      FROM playback_sessions ORDER BY session_id
+    ads: SELECT impression_id, viewer_id, SUBSTR(shown_at, 12, 5) FROM ad_impressions ORDER BY impression_id
+    first_line: |
+      SELECT 'session ' || session_id, SUBSTR(started_at, 12, 5) AS s, SUBSTR(ended_at, 12, 5), 0
+      FROM playback_sessions WHERE viewer_id = 10
+      UNION ALL
+      SELECT 'ad', SUBSTR(shown_at, 12, 5), SUBSTR(shown_at, 12, 5), 1 FROM ad_impressions WHERE viewer_id = 10
+      ORDER BY 4, 2
+    second_line: |
+      SELECT 'session ' || session_id, SUBSTR(started_at, 12, 5) AS s, SUBSTR(ended_at, 12, 5), 0
+      FROM playback_sessions WHERE viewer_id = 11
+      UNION ALL
+      SELECT 'ad', SUBSTR(shown_at, 12, 5), SUBSTR(shown_at, 12, 5), 1 FROM ad_impressions WHERE viewer_id = 11
+      ORDER BY 4, 2
+    third_line: |
+      SELECT 'session ' || session_id, SUBSTR(started_at, 12, 5) AS s, SUBSTR(ended_at, 12, 5), 0
+      FROM playback_sessions WHERE viewer_id = 12
+      UNION ALL
+      SELECT 'ad', SUBSTR(shown_at, 12, 5), SUBSTR(shown_at, 12, 5), 1 FROM ad_impressions WHERE viewer_id = 12
+      ORDER BY 4, 2
+    by_hand: |
+      SELECT s.session_id, s.viewer_id,
+             (SELECT COUNT(*) FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at),
+             CASE WHEN EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at)
+                  THEN 'leave out' ELSE 'keep' END
+      FROM playback_sessions s ORDER BY s.session_id
+    picked_line: |
+      SELECT 'session ' || session_id || ', ' || SUBSTR(started_at, 12, 5) || ' to ' || SUBSTR(ended_at, 12, 5), SUBSTR(started_at, 12, 5), SUBSTR(ended_at, 12, 5)
+      FROM playback_sessions WHERE session_id = 3
+    other_ads: SELECT SUBSTR(shown_at, 12, 5), SUBSTR(shown_at, 12, 5) FROM ad_impressions WHERE viewer_id = 10 ORDER BY impression_id
+    own_ads: SELECT SUBSTR(shown_at, 12, 5), SUBSTR(shown_at, 12, 5) FROM ad_impressions WHERE viewer_id = 11 ORDER BY impression_id
+    tested: |
+      SELECT SUBSTR(a.shown_at, 12, 5), a.viewer_id,
+             CASE WHEN a.viewer_id = s.viewer_id THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.shown_at BETWEEN s.started_at AND s.ended_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at THEN 'yes' ELSE 'no' END
+      FROM ad_impressions a JOIN playback_sessions s ON s.session_id = 3
+      ORDER BY a.impression_id
+    joined: |
+      SELECT s.session_id, SUBSTR(s.started_at, 12, 5), SUBSTR(s.ended_at, 12, 5), SUBSTR(a.shown_at, 12, 5),
+             CASE WHEN a.shown_at NOT BETWEEN s.started_at AND s.ended_at THEN 'yes' ELSE 'no' END
+      FROM playback_sessions s JOIN ad_impressions a ON a.viewer_id = s.viewer_id
+      ORDER BY s.session_id, a.impression_id
+    unjoined: |
+      SELECT s.session_id, s.viewer_id FROM playback_sessions s
+      WHERE s.session_id NOT IN (SELECT j.session_id FROM playback_sessions j JOIN ad_impressions a ON a.viewer_id = j.viewer_id)
+      ORDER BY s.session_id
+    join_got: |
+      WITH wrong AS (
+        SELECT DISTINCT s.session_id AS id FROM playback_sessions s JOIN ad_impressions a ON a.viewer_id = s.viewer_id
+        WHERE a.shown_at NOT BETWEEN s.started_at AND s.ended_at
+      )
+      SELECT s.session_id,
+             (SELECT COUNT(*) FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at NOT BETWEEN s.started_at AND s.ended_at),
+             CASE WHEN s.session_id IN (SELECT id FROM wrong) THEN 'keep' ELSE 'leave out' END,
+             CASE WHEN EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at)
+                  THEN 'leave out' ELSE 'keep' END
+      FROM playback_sessions s ORDER BY s.session_id
+    found: |
+      SELECT s.session_id, s.viewer_id, SUBSTR(s.started_at, 12, 5), SUBSTR(s.ended_at, 12, 5),
+             COALESCE((SELECT GROUP_CONCAT(t, ', ') FROM (
+               SELECT SUBSTR(a.shown_at, 12, 5) AS t FROM ad_impressions a
+               WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at ORDER BY a.shown_at)), 'none'),
+             CASE WHEN NOT EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at)
+                  THEN 'true' ELSE 'false' END,
+             CASE WHEN NOT EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at)
+                  THEN 'keep' ELSE 'leave out' END
+      FROM playback_sessions s ORDER BY s.session_id
+    kept: |
+      SELECT s.session_id FROM playback_sessions s
+      WHERE NOT EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at)
+      ORDER BY s.session_id
+    any_viewer: |
+      SELECT s.session_id,
+             COALESCE((SELECT GROUP_CONCAT(t, ', ') FROM (
+               SELECT SUBSTR(a.shown_at, 12, 5) AS t FROM ad_impressions a
+               WHERE a.shown_at BETWEEN s.started_at AND s.ended_at ORDER BY a.shown_at)), 'none'),
+             CASE WHEN NOT EXISTS (SELECT 1 FROM ad_impressions a WHERE a.shown_at BETWEEN s.started_at AND s.ended_at)
+                  THEN 'keep' ELSE 'leave out' END
+      FROM playback_sessions s ORDER BY s.session_id
+    strict: |
+      SELECT s.session_id,
+             COALESCE((SELECT GROUP_CONCAT(t, ', ') FROM (
+               SELECT SUBSTR(a.shown_at, 12, 5) AS t FROM ad_impressions a
+               WHERE a.viewer_id = s.viewer_id AND a.shown_at > s.started_at AND a.shown_at < s.ended_at ORDER BY a.shown_at)), 'none'),
+             CASE WHEN NOT EXISTS (SELECT 1 FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at > s.started_at AND a.shown_at < s.ended_at)
+                  THEN 'keep' ELSE 'leave out' END
+      FROM playback_sessions s ORDER BY s.session_id
+    attached: |
+      SELECT s.session_id, a.impression_id, SUBSTR(a.shown_at, 12, 5)
+      FROM playback_sessions s LEFT JOIN ad_impressions a
+        ON a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at
+      ORDER BY s.session_id, a.impression_id
+    empties: |
+      SELECT s.session_id
+      FROM playback_sessions s LEFT JOIN ad_impressions a
+        ON a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at
+      WHERE a.impression_id IS NULL ORDER BY s.session_id
+    moved: |
+      SELECT s.session_id, a.impression_id, SUBSTR(a.shown_at, 12, 5),
+             CASE WHEN a.impression_id IS NULL OR a.shown_at NOT BETWEEN s.started_at AND s.ended_at THEN 'yes' ELSE 'no' END
+      FROM playback_sessions s LEFT JOIN ad_impressions a ON a.viewer_id = s.viewer_id
+      ORDER BY s.session_id, a.impression_id
+    moved_got: |
+      SELECT s.session_id
+      FROM playback_sessions s LEFT JOIN ad_impressions a ON a.viewer_id = s.viewer_id
+      WHERE a.impression_id IS NULL OR a.shown_at NOT BETWEEN s.started_at AND s.ended_at
+      ORDER BY s.session_id
+    busy: {value: true, sql: "SELECT session_id FROM playback_sessions s WHERE (SELECT COUNT(*) FROM ad_impressions a WHERE a.viewer_id = s.viewer_id AND a.shown_at BETWEEN s.started_at AND s.ended_at) > 1"}
+    calm: {value: true, sql: "SELECT MAX(session_id) FROM playback_sessions WHERE viewer_id = 10"}
+    edge: {value: true, sql: "SELECT s.session_id FROM playback_sessions s JOIN ad_impressions a ON a.viewer_id = s.viewer_id AND a.shown_at = s.ended_at"}
+    silent: {value: true, sql: "SELECT session_id FROM playback_sessions WHERE viewer_id NOT IN (SELECT viewer_id FROM ad_impressions)"}
+    v_busy: {value: true, sql: "SELECT DISTINCT viewer_id FROM playback_sessions WHERE viewer_id = 10"}
+    v_edge: {value: true, sql: "SELECT viewer_id FROM playback_sessions WHERE session_id = 3"}
+    v_silent: {value: true, sql: "SELECT viewer_id FROM playback_sessions WHERE viewer_id NOT IN (SELECT viewer_id FROM ad_impressions)"}
+    ad_two: {value: true, sql: "SELECT SUBSTR(shown_at, 12, 5) FROM ad_impressions WHERE impression_id = 2"}
+    ad_edge: {value: true, sql: "SELECT SUBSTR(shown_at, 12, 5) FROM ad_impressions WHERE viewer_id = 11"}
+    ad_late: {value: true, sql: "SELECT SUBSTR(MAX(shown_at), 12, 5) FROM ad_impressions"}
+    n_calm: {value: true, sql: "SELECT COUNT(*) FROM ad_impressions a JOIN playback_sessions s ON s.session_id = 2 AND a.viewer_id = s.viewer_id AND a.shown_at NOT BETWEEN s.started_at AND s.ended_at"}
+  answer: kept
+figures:
+  - id: evening
+    title: Sessions, ads, and the answer by hand
+    look: sketch
+    say:
+      stages:
+        rows: "Each session belongs to one viewer, and so does each ad. We want the sessions in which that viewer saw no ad, not even at the exact start or end."
+        clock: "The same rows on a clock, a colour for each viewer. A line from start to end is a session. A solid dot on its own is an ad shown to that viewer."
+        by-hand: "Session {{given.busy}} has ads inside it, and session {{given.edge}} has one at its exact end, so both go. Session {{given.calm}}'s viewer saw ads only before and after it, and session {{given.silent}}'s viewer saw none, so both stay."
+    figures:
+      - id: sessions
+        form: grid
+        title: playback_sessions
+        reveal: [{id: rows, role: setup, label: the sessions and the ads}]
+        grid:
+          style: table
+          columns: [session_id, viewer_id, started_at, ended_at]
+          tones: &viewer [{is: '10', tone: c1}, {is: '11', tone: c2}, {is: '12', tone: c3}]
+          from: {each: "{{given.sessions}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: ads
+        form: grid
+        title: ad_impressions
+        reveal: [{id: rows, role: setup, label: the sessions and the ads}]
+        grid:
+          style: table
+          columns: [impression_id, viewer_id, shown_at]
+          tones: *viewer
+          from: {each: "{{given.ads}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: clock
+        form: chart
+        title: the evening
+        reveal: [{id: clock, role: setup, label: the same rows on a clock}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: one, label: "viewer {{given.v_busy}}", tone: c1, from: {each: "{{given.first_line}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: [{is: ad, tone: ink}]}}
+            - {id: two, label: "viewer {{given.v_edge}}", tone: c2, from: {each: "{{given.second_line}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: [{is: ad, tone: ink}]}}
+            - {id: three, label: "viewer {{given.v_silent}}", tone: c3, from: {each: "{{given.third_line}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: [{is: ad, tone: ink}]}}
+      - id: by-hand
+        form: grid
+        title: Each session, judged by hand
+        reveal: [{id: by-hand, role: answer, label: which sessions belong in the answer}]
+        grid:
+          style: table
+          columns: [session, viewer, own ads inside, verdict]
+          tones: &tones [{is: "NULL", tone: muted}, {is: keep, tone: good}, {is: leave out, tone: bad}]
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[sessions, ads], [clock], [by-hand]]
+
+  - id: one-session
+    title: Which ads count against one session?
+    look: sketch
+    say:
+      stages:
+        picked: "Take session {{given.edge}}, watched by viewer {{given.v_edge}}, and look at every ad of the evening."
+        same: "First test: was the ad shown to viewer {{given.v_edge}}? Only the {{given.ad_edge}} ad was."
+        inside: "Second test: is shown_at BETWEEN started_at AND ended_at? The {{given.ad_two}} ad is, but another viewer saw it. The {{given.ad_edge}} ad is at the exact end, and BETWEEN counts both ends."
+        both: "An ad counts only when both answers are yes. The {{given.ad_edge}} ad passes both, so session {{given.edge}} is not ad-free."
+    figures:
+      - id: clock
+        form: chart
+        title: one session and all the ads
+        reveal: [{id: picked, role: setup, label: one session and every ad}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: watched, label: "viewer {{given.v_edge}}", from: {each: "{{given.picked_line}}", pick: ["[1]", "[2]"], label: "{{.[0]}}"}}
+            - {id: own, label: "viewer {{given.v_edge}}'s ads", tone: c2, from: {each: "{{given.own_ads}}", pick: ["[0]", "[1]"], label: "{{.[0]}}"}}
+            - {id: others, label: "viewer {{given.v_busy}}'s ads", tone: c1, from: {each: "{{given.other_ads}}", pick: ["[0]", "[1]"], label: "{{.[0]}}"}}
+      - id: same
+        form: grid
+        title: test one
+        reveal: [{id: same, role: answer, label: is it the same viewer}]
+        grid:
+          style: table
+          columns: [shown_at, viewer_id, "same viewer?"]
+          tones: &yesno [{is: 'no', tone: bad}, {is: '10', tone: c1}, {is: '11', tone: c2}]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: inside
+        form: grid
+        title: test two
+        reveal: [{id: inside, role: answer, label: is the time inside the session}]
+        grid:
+          style: table
+          columns: ["inside?"]
+          tones: *yesno
+          from: {each: "{{given.tested}}", pick: ["[3]"]}
+      - id: both
+        form: grid
+        title: both
+        reveal: [{id: both, role: answer, label: does the ad count}]
+        grid:
+          style: table
+          columns: [shown_at, "counts?"]
+          tones: [{is: 'yes', tone: good}, {is: 'no', tone: muted}]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[4]"]}
+    rows: [[clock], [same, inside], [both]]
+
+  - id: row-by-row
+    title: Join, then keep the ads outside
+    look: sketch
+    say:
+      stages:
+        joined: "Try a join: each session beside each ad of its viewer. Viewer {{given.v_silent}} has no ads, so session {{given.silent}} gets no row at all."
+        outside: "Then keep the rows whose ad is outside the session. Session {{given.busy}} has ads inside, but its {{given.ad_late}} row still passes."
+        got: "Session {{given.busy}} is kept by mistake, and session {{given.silent}} is missing. DISTINCT would turn session {{given.calm}}'s {{given.n_calm}} rows into one, but fix neither: one row holds one ad, so it can't show there were none."
+    figures:
+      - id: joined
+        form: grid
+        title: after JOIN
+        reveal: [{id: joined, role: setup, label: each session beside its viewer's ads}]
+        grid:
+          style: table
+          columns: [session, start, end, ad]
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: unjoined
+        form: grid
+        title: in no row
+        reveal: [{id: joined, role: setup, label: each session beside its viewer's ads}]
+        grid:
+          style: table
+          columns: [session_id, viewer_id]
+          from: {each: "{{given.unjoined}}", pick: ["[0]", "[1]"]}
+      - id: outside
+        form: grid
+        title: the test
+        reveal: [{id: outside, role: answer, label: is the ad outside the session}]
+        grid:
+          style: table
+          columns: ["outside?"]
+          from: {each: "{{given.joined}}", pick: ["[4]"]}
+      - id: got
+        form: grid
+        title: what comes back
+        reveal: [{id: got, role: answer, label: what the query returns beside the right verdict}]
+        grid:
+          style: table
+          columns: [session, rows kept, this query, should be]
+          from: {each: "{{given.join_got}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[joined, outside], [unjoined], [got]]
+    marks:
+      - {id: lost, kind: highlight, at: ["unjoined:0/*"], tone: bad, reveal: joined}
+      - {id: cut-one, kind: highlight, at: ["joined:0/*", "joined:1/*", "joined:6/*", "outside:0/*", "outside:1/*", "outside:6/*"], tone: muted, reveal: outside}
+      - {id: slips, kind: highlight, at: ["joined:2/*", "outside:2/*"], tone: warn, reveal: outside}
+      - {id: wrong-in, kind: highlight, at: ["got:0/*"], tone: bad, reveal: got}
+      - {id: wrong-out, kind: highlight, at: ["got:3/*"], tone: bad, reveal: got}
+
+  - id: nothing-found
+    title: Search the ads once for each session
+    look: sketch
+    say:
+      stages:
+        asked: "Go session by session instead. For each one we will search all the ads for one of the same viewer, inside its times."
+        found: "Sessions {{given.busy}} and {{given.edge}} find ads. Session {{given.calm}} finds none because its viewer's ads all fall outside it, and session {{given.silent}} because viewer {{given.v_silent}} has no ads."
+        verdict: "NOT EXISTS is true when the search finds no row. How many ads it finds doesn't matter: one is enough to make it false."
+        outcome: "WHERE keeps the sessions with true. Session {{given.silent}} needs no special rule: with no ads for viewer {{given.v_silent}}, there is nothing to find."
+    figures:
+      - id: asked
+        form: grid
+        title: playback_sessions
+        reveal: [{id: asked, role: setup, label: the sessions}]
+        grid:
+          style: table
+          columns: [session_id, viewer_id, started_at, ended_at]
+          from: {each: "{{given.found}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: found
+        form: grid
+        title: the search
+        reveal: [{id: found, role: answer, label: the ads each session finds}]
+        grid:
+          style: table
+          columns: [session, ads found]
+          tones: [{is: none, tone: muted}]
+          from: {each: "{{given.found}}", pick: ["[0]", "[4]"]}
+      - id: verdict
+        form: grid
+        title: the test
+        reveal: [{id: verdict, role: answer, label: is nothing found}]
+        grid:
+          style: table
+          columns: [NOT EXISTS]
+          tones: [{is: 'true', tone: good}, {is: 'false', tone: bad}]
+          from: {each: "{{given.found}}", pick: ["[5]"]}
+      - id: outcome
+        form: grid
+        title: the answer
+        reveal: [{id: outcome, role: answer, label: the sessions kept}]
+        grid:
+          style: table
+          columns: [session_id]
+          from: {each: "{{given.kept}}", pick: ["[0]"]}
+    rows: [[asked], [found, verdict], [outcome]]
+
+  - id: missing-test
+    title: The same search with one test changed
+    look: sketch
+    say:
+      stages:
+        right: "The search with both tests, as before. It keeps sessions {{given.calm}} and {{given.silent}}."
+        any-viewer: "Leave out the viewer test, and session {{given.silent}} finds viewer {{given.v_busy}}'s ads. Viewer {{given.v_silent}} never saw them, so session {{given.silent}} is lost by mistake."
+        strict: "Put the viewer test back, but test the time with > and < instead of BETWEEN. The {{given.ad_edge}} ad at the exact end is missed, so session {{given.edge}} is kept by mistake."
+    figures:
+      - id: right
+        form: grid
+        title: both tests
+        reveal: [{id: right, role: setup, label: the right search}]
+        grid:
+          style: table
+          columns: [session, ads found, verdict]
+          from: {each: "{{given.found}}", pick: ["[0]", "[4]", "[6]"]}
+      - id: any-viewer
+        form: grid
+        title: any viewer's ads
+        reveal: [{id: any-viewer, role: answer, label: the search without the viewer test}]
+        grid:
+          style: table
+          columns: [session, ads found, verdict]
+          from: {each: "{{given.any_viewer}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: strict
+        form: grid
+        title: "same viewer, with > and <"
+        reveal: [{id: strict, role: answer, label: the search with the ends left out}]
+        grid:
+          style: table
+          columns: [session, ads found, verdict]
+          from: {each: "{{given.strict}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[right], [any-viewer], [strict]]
+    marks:
+      - {id: lost, kind: highlight, at: ["any-viewer:3/*"], tone: bad, reveal: any-viewer}
+      - {id: let-in, kind: highlight, at: ["strict:2/*"], tone: bad, reveal: strict}
+
+  - id: empty-ads
+    title: Attach the ads, then keep the empty rows
+    look: sketch
+    say:
+      stages:
+        attached: "LEFT JOIN keeps every session, and ON attaches only ads that pass both tests. Sessions {{given.calm}} and {{given.silent}} get none, so their ad columns are NULL."
+        empties: "WHERE impression_id IS NULL keeps those empty rows. A real ad always has an impression_id, so NULL means no ad was attached."
+        moved: "Now ON tests only the viewer, and WHERE keeps a row with no ad or an ad outside the session. Session {{given.busy}}'s {{given.ad_late}} ad is outside, so that row passes."
+        moved-got: "Session {{given.busy}} is back by mistake, and session {{given.calm}} comes back once for each of its viewer's ads. The time test belongs in ON."
+    figures:
+      - id: attached
+        form: grid
+        title: both tests in ON
+        reveal: [{id: attached, role: setup, label: each session with the ads inside it}]
+        grid:
+          style: table
+          columns: [session_id, impression_id, shown_at]
+          tones: *tones
+          from: {each: "{{given.attached}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: empties
+        form: grid
+        title: the answer
+        reveal: [{id: empties, role: answer, label: the sessions with no ad attached}]
+        grid:
+          style: table
+          columns: [session_id]
+          from: {each: "{{given.empties}}", pick: ["[0]"]}
+      - id: moved
+        form: grid
+        title: time test in WHERE
+        reveal: [{id: moved, role: answer, label: the same join with the time test in WHERE}]
+        grid:
+          style: table
+          columns: [session_id, impression_id, shown_at, "passes?"]
+          tones: *tones
+          from: {each: "{{given.moved}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: moved-got
+        form: grid
+        title: comes back
+        reveal: [{id: moved-got, role: answer, label: what that query returns}]
+        grid:
+          style: table
+          columns: [session_id]
+          from: {each: "{{given.moved_got}}", pick: ["[0]"]}
+    rows: [[attached, empties], [moved, moved-got]]
+    marks:
+      - {id: has-ad, kind: highlight, at: ["attached:0/*", "attached:1/*", "attached:3/*"], tone: bad, reveal: empties}
+      - {id: empty-one, kind: highlight, at: ["attached:2/*", "attached:4/*"], tone: good, reveal: empties}
+      - {id: slips, kind: highlight, at: ["moved:2/*"], tone: bad, reveal: moved}
+      - {id: wrong-in, kind: highlight, at: ["moved-got:0/*"], tone: bad, reveal: moved-got}
+      - {id: twice, kind: highlight, at: ["moved-got:2/*", "moved-got:3/*"], tone: warn, reveal: moved-got}
