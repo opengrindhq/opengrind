@@ -7,8 +7,10 @@ class Solution {
             for (int x : nums) {
                 ones += (x >> bit) & 1;
             }
+            int zeros = n - ones;
             // A pair differs in this column when one number has a 1 there and the other has a 0.
-            total += ones * (n - ones);
+            int differ = ones * zeros;
+            total += differ;
         }
         return total;
     }
