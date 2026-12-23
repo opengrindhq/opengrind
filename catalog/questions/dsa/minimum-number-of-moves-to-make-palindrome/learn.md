@@ -1,28 +1,32 @@
 ## Pattern
 
-Pairing the two ends of a string, fixing one outside pair at a time and counting the adjacent swaps each pair costs.
+Settling a string from its two ends inward: match the first letter with its last copy, count the letters crossed, take the pair off and repeat.
 
 ## Key insight
 
-The first letter needs a mirror: some other copy of the same letter. Bring the last copy to the far end, since it is the cheapest one to move. Once that pair is in place both ends are settled, so the problem shrinks to the middle. A letter with no other copy is the odd one, and it belongs at the centre.
+The two ends of a palindrome match, so the first letter needs a copy at the far end. Its last copy crosses the fewest letters to get there. Putting any other pair outside instead never saves a swap. A letter with no copy must take the centre, so it crosses half of the other letters left.
 
 ## Questions that lead there
 
-1. If you may only swap neighbouring letters, how many swaps does it take to move the first letter to the very end?
-2. The first letter must mirror another copy of itself. Which copies could do that, and how far is each from the far end?
-3. Which of those copies is cheapest to bring over? Does spending swaps on it hurt the letters you leave behind?
-4. Once that outside pair sits in place, what is left? Does it look like the same problem, only shorter?
-5. What if the first letter has no other copy? Where must it finish, and how many swaps is that from where it stands?
-6. Without moving any letter by hand, how could you total the swaps for the whole run?
+1. Show `question`. Which two letters could you swap first, and what does the string become?
+2. In a finished palindrome, what do you know about the first and last letters?
+3. If the first letter stays where it is, which of its copies should go to the far end? How many swaps does each copy need?
+4. Show `settle-ends` and take one step. Why is the number of blue letters the number of swaps?
+5. Could a blue letter's pair go outside instead and save swaps? Try `abab` and `aabb` by hand.
+6. Both ends now match. What is left to solve?
+7. The next first letter has no copy. Where must it end up, and how many of the others does it cross? Take the next step.
+8. Finish the steps. Which pairs cost nothing, and why?
+9. What if the first letter has four copies? Show `nearest-copy`, then step through it.
 
 ## Traps
 
-- **Pairing with the nearest copy.** The nearest copy is the easiest to reach, so it looks cheapest. Ask: what does the nearest copy cost to bring out, and what does that do to the letters that remain? Let them run `far-partner-trap`.
-- **Walking the odd letter to the far end.** Ask: in a palindrome, where does a letter with no partner sit? Let them run `lone-letter-front`.
-- **Stopping after one pair.** Ask: once the outside pair is fixed, what is still unmatched? Let them run `three-pairs`.
+- **Taking the nearest copy.** Ask: "How far is that copy from the end it must reach?" Let them run `far-partner-trap`, then step through the picture of it.
+- **Sending the letter without a copy to the far end.** Ask: "What would have to match it there?" Let them run `lone-letter-front`.
+- **Moving that letter to the centre too early.** Later pairs could then have to cross it. Ask what changes if it waits until the others are arranged. It then crosses exactly half of them, whatever their order was.
+- **Counting after the removal.** The string is shorter by then, so the count is wrong. Ask what the length was when the letter moved.
 
 ## Prerequisites
 
-- Moving one item past its neighbours, one swap at a time, and counting the swaps.
-- What a palindrome is, and where its centre sits for odd and even lengths.
-- Removing items from both ends of a list and tracking what remains.
+- What a palindrome is, and where its centre is when the length is odd.
+- Moving one letter past its neighbours, one swap at a time.
+- Finding and removing an item in a list, and what each costs.

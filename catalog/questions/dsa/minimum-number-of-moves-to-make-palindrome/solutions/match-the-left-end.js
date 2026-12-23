@@ -8,15 +8,17 @@ function minMovesToMakePalindrome(s) {
     while (chars.length > 1) {
         const c = chars[0];
         const j = chars.lastIndexOf(c);
+        let swaps;
         if (j === 0) {
             // The only copy of c is at the front, so it has to go to the centre.
-            moves += Math.floor(chars.length / 2);
+            swaps = Math.floor(chars.length / 2);
             chars.shift();
         } else {
-            moves += chars.length - 1 - j;
+            swaps = chars.length - 1 - j;
             chars.splice(j, 1);
             chars.shift();
         }
+        moves += swaps;
     }
     return moves;
 }

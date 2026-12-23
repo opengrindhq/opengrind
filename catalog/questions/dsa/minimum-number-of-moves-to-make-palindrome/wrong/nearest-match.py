@@ -4,12 +4,13 @@ def min_moves_to_make_palindrome(s: str) -> int:
     moves = 0
     while len(chars) > 1:
         c = chars[0]
-        if c in chars[1:]:
-            j = chars.index(c, 1)
-            moves += len(chars) - 1 - j
+        j = chars.index(c, 1) if c in chars[1:] else 0
+        if j > 0:
+            swaps = len(chars) - 1 - j
             chars.pop(j)
             chars.pop(0)
         else:
-            moves += len(chars) // 2
+            swaps = len(chars) // 2
             chars.pop(0)
+        moves += swaps
     return moves
