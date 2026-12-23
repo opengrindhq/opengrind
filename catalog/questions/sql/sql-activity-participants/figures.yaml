@@ -1,0 +1,369 @@
+format: 1
+tables:
+  dataset: empty-and-tied-top
+  queries:
+    circles: SELECT circle_name FROM reading_circles ORDER BY circle_name
+    joins: SELECT reader, circle_name FROM circle_joins ORDER BY join_id
+    result: |
+      WITH counts AS (
+        SELECT c.circle_name AS circle_name, COUNT(*) AS n
+        FROM reading_circles c JOIN circle_joins j ON j.circle_name = c.circle_name
+        GROUP BY c.circle_name
+      )
+      SELECT circle_name FROM counts
+      WHERE n > (SELECT MIN(n) FROM counts) AND n < (SELECT MAX(n) FROM counts)
+      ORDER BY circle_name
+    joined: |
+      SELECT c.circle_name, COALESCE(j.reader, 'no match')
+      FROM reading_circles c LEFT JOIN circle_joins j ON j.circle_name = c.circle_name
+      ORDER BY c.circle_name, j.join_id
+    counts: |
+      SELECT c.circle_name, COUNT(*)
+      FROM reading_circles c JOIN circle_joins j ON j.circle_name = c.circle_name
+      GROUP BY c.circle_name ORDER BY c.circle_name
+    empty: |
+      SELECT c.circle_name FROM reading_circles c
+      WHERE NOT EXISTS (SELECT 1 FROM circle_joins j WHERE j.circle_name = c.circle_name)
+      ORDER BY c.circle_name
+    ends: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name)
+      SELECT MIN(n), MAX(n), (
+        SELECT GROUP_CONCAT(circle_name, ', ') FROM (
+          SELECT circle_name FROM counts
+          WHERE n > (SELECT MIN(n) FROM counts) AND n < (SELECT MAX(n) FROM counts) ORDER BY circle_name))
+      FROM counts
+    zero_counts: |
+      SELECT c.circle_name, COUNT(j.join_id)
+      FROM reading_circles c LEFT JOIN circle_joins j ON j.circle_name = c.circle_name
+      GROUP BY c.circle_name ORDER BY c.circle_name
+    zero_ends: |
+      WITH counts AS (
+        SELECT c.circle_name AS circle_name, COUNT(j.join_id) AS n
+        FROM reading_circles c LEFT JOIN circle_joins j ON j.circle_name = c.circle_name
+        GROUP BY c.circle_name
+      )
+      SELECT MIN(n), MAX(n), (
+        SELECT GROUP_CONCAT(circle_name, ', ') FROM (
+          SELECT circle_name FROM counts
+          WHERE n > (SELECT MIN(n) FROM counts) AND n < (SELECT MAX(n) FROM counts) ORDER BY circle_name))
+      FROM counts
+    strict: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      e AS (SELECT MIN(n) AS lo, MAX(n) AS hi FROM counts)
+      SELECT circle_name,
+             n || ' > ' || lo || CASE WHEN n > lo THEN ' yes' ELSE ' no' END,
+             n || ' < ' || hi || CASE WHEN n < hi THEN ' yes' ELSE ' no' END,
+             CASE WHEN n > lo AND n < hi THEN 'kept' ELSE 'out' END
+      FROM counts CROSS JOIN e ORDER BY circle_name
+    loose: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      e AS (SELECT MIN(n) AS lo, MAX(n) AS hi FROM counts)
+      SELECT circle_name,
+             n || ' >= ' || lo || CASE WHEN n >= lo THEN ' yes' ELSE ' no' END,
+             n || ' <= ' || hi || CASE WHEN n <= hi THEN ' yes' ELSE ' no' END,
+             CASE WHEN n >= lo AND n <= hi THEN 'kept' ELSE 'out' END
+      FROM counts CROSS JOIN e ORDER BY circle_name
+    trimmed: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      r AS (
+        SELECT circle_name, n, ROW_NUMBER() OVER (ORDER BY n, circle_name) AS place,
+               COUNT(*) OVER () AS total
+        FROM counts
+      )
+      SELECT circle_name, n,
+             CASE WHEN place = 1 THEN 'out, first row' WHEN place = total THEN 'out, last row' ELSE 'kept' END
+      FROM r ORDER BY place
+    by_number: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      e AS (SELECT MIN(n) AS lo, MAX(n) AS hi FROM counts)
+      SELECT circle_name, n,
+             CASE WHEN n = lo THEN 'out, n = ' || lo WHEN n = hi THEN 'out, n = ' || hi ELSE 'kept' END
+      FROM counts CROSS JOIN e ORDER BY n, circle_name
+    alike:
+      dataset: all-equal
+      sql: |
+        WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+        e AS (SELECT MIN(n) AS lo, MAX(n) AS hi FROM counts)
+        SELECT circle_name, n, lo, hi, CASE WHEN n > lo AND n < hi THEN 'kept' ELSE 'out' END
+        FROM counts CROSS JOIN e ORDER BY circle_name
+    numbered:
+      dataset: all-equal
+      sql: |
+        WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+        r AS (
+          SELECT circle_name, n,
+                 ROW_NUMBER() OVER (ORDER BY n, circle_name) AS from_low,
+                 ROW_NUMBER() OVER (ORDER BY n DESC, circle_name DESC) AS from_high
+          FROM counts
+        )
+        SELECT circle_name, n, from_low, from_high,
+               CASE WHEN from_low > 1 AND from_high > 1 THEN 'kept' ELSE 'out' END
+        FROM r ORDER BY from_low
+    attached: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      b AS (SELECT circle_name, n, MIN(n) OVER () AS lowest, MAX(n) OVER () AS highest FROM counts)
+      SELECT circle_name, n, lowest, highest, CASE WHEN n > lowest AND n < highest THEN 'kept' ELSE 'out' END
+      FROM b ORDER BY circle_name
+    running: |
+      WITH counts AS (SELECT circle_name, COUNT(*) AS n FROM circle_joins GROUP BY circle_name),
+      b AS (SELECT circle_name, n, MIN(n) OVER (ORDER BY n) AS lowest, MAX(n) OVER (ORDER BY n) AS highest FROM counts)
+      SELECT circle_name, n, lowest, highest, CASE WHEN n > lowest AND n < highest THEN 'kept' ELSE 'out' END
+      FROM b ORDER BY n, circle_name
+  answer: result
+figures:
+  - id: meet
+    title: Which circles sit between the two ends?
+    look: sketch
+    say:
+      stages:
+        circles: "A library offers these reading circles. A circle can be offered before anyone has joined it."
+        joins: "Each row is one reader joining one circle, so a circle's count is its number of arrows. {{given.empty[0][0]}} has none: nobody has joined it, so it is left out of the counting."
+        wanted: "Among circles with readers, the lowest count is {{given.ends[0][0]}} ({{given.counts[0][0]}}) and the highest is {{given.ends[0][1]}} ({{given.counts[2][0]}} and {{given.counts[3][0]}}). We want the circles above one and below the other: only {{given.result[0][0]}}, with {{given.counts[1][1]}}."
+    figures:
+      - id: circles
+        form: grid
+        title: reading_circles
+        reveal: [{id: circles, role: setup, label: the circles on offer}]
+        grid:
+          style: table
+          columns: [circle_name]
+          tones: &tones
+            - {is: Acorn, tone: c1}
+            - {is: Birch, tone: c2}
+            - {is: Cedar, tone: muted}
+            - {is: Dune, tone: c3}
+            - {is: Ember, tone: c4}
+            - {is: no match, tone: muted}
+            - {is: kept, tone: good}
+            - {is: out, tone: muted}
+            - {is: "out, first row", tone: muted}
+            - {is: "out, last row", tone: muted}
+            - {is: "out, n = 1", tone: muted}
+          from: {each: "{{given.circles}}", pick: ["[0]"]}
+      - id: joins
+        form: grid
+        title: circle_joins
+        reveal: [{id: joins, role: setup, label: the joins and the circle each one belongs to}]
+        grid:
+          style: table
+          columns: [circle_name, reader]
+          tones: *tones
+          from: {each: "{{given.joins}}", pick: ["[1]", "[0]"]}
+      - id: wanted
+        form: grid
+        title: What we want back
+        reveal: [{id: wanted, role: answer, label: the circle that belongs in the answer}]
+        grid:
+          style: table
+          columns: [circle_name]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    joins:
+      - {from: circles, to: joins, "on": {from: circle_name, to: circle_name}}
+    rows: [[circles, joins], [wanted]]
+
+  - id: count-each
+    title: One row and one count for each circle
+    look: sketch
+    say:
+      stages:
+        matched: "JOIN gives one row for each reader in a circle. {{given.empty[0][0]}} matches no reader, so JOIN makes no row for it: the red row only shows what is lost."
+        counted: "GROUP BY gathers the rows of one circle into one row, and COUNT(*) counts them as n, the circle's readers. {{given.empty[0][0]}} had no row, so it gets no count at all."
+    figures:
+      - id: matched
+        form: grid
+        title: After JOIN
+        reveal: [{id: matched, role: setup, label: "a row for each reader in a circle, and the circle that is lost"}]
+        grid:
+          style: table
+          columns: [circle_name, reader]
+          tones: *tones
+          from: {each: "{{given.joined}}", pick: ["[0]", "[1]"]}
+      - id: counted
+        form: grid
+        title: After GROUP BY
+        reveal: [{id: counted, role: answer, label: one row for each circle with readers}]
+        grid:
+          style: table
+          columns: [circle_name, "n"]
+          tones: *tones
+          from: {each: "{{given.counts}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: matched, to: counted, "on": {from: circle_name, to: circle_name}}
+    rows: [[matched, counted]]
+    marks:
+      - {id: lost-circle, kind: highlight, at: ["matched:3/*"], tone: bad, reveal: matched}
+
+  - id: two-ends
+    title: Which counts may set the ends?
+    look: sketch
+    say:
+      stages:
+        real: "The two ends are the lowest and the highest count. They must come from circles that have readers, so from this n column and nothing else."
+        ends: "MIN takes the smallest n, {{given.ends[0][0]}}, and MAX takes the largest, {{given.ends[0][1]}}. Only {{given.ends[0][2]}} lies between them."
+        padded: "The wrong turn is a LEFT JOIN, which keeps every circle, matched or not. {{given.empty[0][0]}} now gets a row, and with no reader to count its n is {{given.zero_counts[2][1]}}."
+        shifted: "MIN now finds {{given.zero_ends[0][0]}}. {{given.counts[0][0]}}'s {{given.counts[0][1]}} is no longer the lowest, so {{given.counts[0][0]}} comes back when it should not."
+    figures:
+      - id: real
+        form: grid
+        title: Counts after JOIN
+        reveal: [{id: real, role: setup, label: the counts of circles with readers}]
+        grid:
+          style: table
+          columns: [circle_name, "n"]
+          tones: *tones
+          from: {each: "{{given.counts}}", pick: ["[0]", "[1]"]}
+      - id: ends
+        form: grid
+        title: The right ends
+        reveal: [{id: ends, role: answer, label: the lowest and the highest count}]
+        grid:
+          style: table
+          columns: [lowest, highest, between]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: padded
+        form: grid
+        title: After LEFT JOIN
+        reveal: [{id: padded, role: answer, label: the counts with the empty circle in}]
+        grid:
+          style: table
+          columns: [circle_name, "n"]
+          tones: *tones
+          from: {each: "{{given.zero_counts}}", pick: ["[0]", "[1]"]}
+      - id: shifted
+        form: grid
+        title: The wrong ends
+        reveal: [{id: shifted, role: answer, label: the ends once an empty circle counts}]
+        grid:
+          style: table
+          columns: [lowest, highest, between]
+          from: {each: "{{given.zero_ends}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[real, ends], [padded, shifted]]
+    marks:
+      - {id: right-low, kind: highlight, at: ["real:0/1", "ends:0/0"], tone: accent, reveal: ends}
+      - {id: right-high, kind: highlight, at: ["real:2/1", "real:3/1", "ends:0/1"], tone: good, reveal: ends}
+      - {id: zero-row, kind: highlight, at: ["padded:2/1"], tone: bad, reveal: padded}
+      - {id: wrong-low, kind: highlight, at: ["shifted:0/0", "shifted:0/2"], tone: bad, reveal: shifted}
+
+  - id: strict-tests
+    title: Two tests for every circle
+    look: sketch
+    say:
+      stages:
+        tested: "WHERE compares each n with the same two numbers and keeps a row only when both answers are yes. {{given.counts[0][0]}} is level with the lowest, {{given.counts[2][0]}} and {{given.counts[3][0]}} with the highest, so all three go."
+        loose: "With >= and <= a circle level with an end passes too. No count can be below the lowest or above the highest, so nothing is ever dropped."
+    figures:
+      - id: tested
+        form: grid
+        title: "Strict: > and <"
+        reveal: [{id: tested, role: answer, label: the two tests the question asks for}]
+        grid:
+          style: table
+          columns: [circle_name, n > lowest, n < highest, result]
+          tones: *tones
+          from: {each: "{{given.strict}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: loose
+        form: grid
+        title: "Too loose: >= and <="
+        reveal: [{id: loose, role: answer, label: the tests that let every circle in}]
+        grid:
+          style: table
+          columns: [circle_name, n >= lowest, n <= highest, result]
+          tones: *tones
+          from: {each: "{{given.loose}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[tested], [loose]]
+    marks:
+      - {id: fails, kind: highlight, at: ["tested:0/1", "tested:2/2", "tested:3/2"], tone: bad, reveal: tested}
+      - {id: let-in, kind: highlight, at: ["loose:0/3", "loose:2/3", "loose:3/3"], tone: bad, reveal: loose}
+
+  - id: tied-end
+    title: An end is a number, not one circle
+    look: sketch
+    say:
+      stages:
+        trimmed: "A tempting shortcut sorts the circles by n and drops the first row and the last. {{given.trimmed[3][0]}} goes, but {{given.trimmed[2][0]}} has the same highest count, {{given.trimmed[2][1]}}, and stays, which is wrong."
+        numbers: "Comparing n with the highest count itself drops every circle that has it, so {{given.by_number[2][0]}} and {{given.by_number[3][0]}} go together."
+    figures:
+      - id: trimmed
+        form: grid
+        title: Drop one row at each end
+        reveal: [{id: trimmed, role: setup, label: the sorted circles without the first and last row}]
+        grid:
+          style: table
+          columns: [circle_name, "n", result]
+          tones: *tones
+          from: {each: "{{given.trimmed}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbers
+        form: grid
+        title: Drop every match
+        reveal: [{id: numbers, role: answer, label: every circle level with an end goes}]
+        grid:
+          style: table
+          columns: [circle_name, "n", result]
+          tones: *tones
+          from: {each: "{{given.by_number}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[trimmed, numbers]]
+    marks:
+      - {id: survivor, kind: highlight, at: ["trimmed:2/2"], tone: bad, reveal: trimmed}
+      - {id: both-go, kind: highlight, at: ["numbers:2/2", "numbers:3/2"], tone: accent, reveal: numbers}
+
+  - id: nothing-between
+    title: When every count is the same
+    look: sketch
+    say:
+      stages:
+        alike: "In another table every circle has {{given.alike[0][1]}} readers, so the lowest and the highest are the same number. No n lies between them, and no rows come back, which is right."
+        numbered: "A wrong turn: number the rows from each end and drop those that come first. Rows with equal counts still get different numbers, so {{given.numbered[1][0]}} is first in neither column and is wrongly kept."
+    figures:
+      - id: alike
+        form: grid
+        title: Compare the counts
+        reveal: [{id: alike, role: answer, label: a table where no circle passes}]
+        grid:
+          style: table
+          columns: [circle_name, "n", lowest, highest, result]
+          tones: *tones
+          from: {each: "{{given.alike}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: numbered
+        form: grid
+        title: Compare row numbers
+        reveal: [{id: numbered, role: answer, label: the same table judged by position}]
+        grid:
+          style: table
+          columns: [circle_name, "n", from low, from high, result]
+          tones: *tones
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    rows: [[alike], [numbered]]
+    marks:
+      - {id: middle-row, kind: highlight, at: ["numbered:1/4"], tone: bad, reveal: numbered}
+
+  - id: ends-on-each-row
+    title: The two ends written on every row
+    look: sketch
+    say:
+      stages:
+        attached: "Another way: MIN(n) OVER () and MAX(n) OVER () look at all the rows and write the result on each one. Each row now holds all three numbers, so the same two tests need nothing else."
+        running: "ORDER BY inside OVER changes the meaning: each row sees only the rows up to its own n. The highest so far is always n itself, so n is never below it and nothing is kept."
+    figures:
+      - id: attached
+        form: grid
+        title: OVER ()
+        reveal: [{id: attached, role: answer, label: the lowest and highest beside each count}]
+        grid:
+          style: table
+          columns: [circle_name, "n", lowest, highest, result]
+          tones: *tones
+          from: {each: "{{given.attached}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: running
+        form: grid
+        title: OVER (ORDER BY n)
+        reveal: [{id: running, role: answer, label: the lowest and highest so far}]
+        grid:
+          style: table
+          columns: [circle_name, "n", lowest, highest, result]
+          tones: *tones
+          from: {each: "{{given.running}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    rows: [[attached], [running]]
+    marks:
+      - {id: over-kept, kind: highlight, at: ["attached:1/4"], tone: good, reveal: attached}
+      - {id: running-high, kind: highlight, at: ["running:0/3", "running:1/3"], tone: bad, reveal: running}
