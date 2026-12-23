@@ -1,8 +1,10 @@
-You are given the daily prices of one stock as a list. Entry `i` is the price on day `i`.
+You are given the daily prices of one stock as a list, `prices`. Entry `i` is the price on day `i`.
 
-You may make as many trades as you like, but you can hold at most one share at a time, so you must sell before you buy again. A sale comes with a cooldown: you cannot buy on the day right after you sell.
+You may buy and sell as many times as you like, but you can hold at most one share at a time. Every sale is followed by a one-day cooldown: you can't buy on the day right after it.
 
-Return the largest profit you can make. If no profit is possible, return 0.
+<figure data-figure="question"></figure>
+
+Return the largest total profit you can make. If no trade makes money, return 0.
 
 ## Constraints
 

@@ -8,9 +8,9 @@ public:
     string reverseWords(string s) {
         istringstream in(s);
         vector<string> words;
-        string w;
-        while (in >> w) {
-            words.push_back(w);
+        string word;
+        while (in >> word) {
+            words.push_back(word);
         }
         string out;
         for (int i = (int)words.size() - 1; i >= 0; i--) {
