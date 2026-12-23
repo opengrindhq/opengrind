@@ -10,43 +10,44 @@ public:
         text = s;
         words = unordered_set<string>(wordDict.begin(), wordDict.end());
         memo.clear();
-        vector<string> out;
-        for (const auto& pieces : fromIndex(0)) {
+        vector<string> sentences;
+        for (const auto& pieces : waysFrom(0)) {
             string sentence;
             for (size_t i = 0; i < pieces.size(); i++) {
                 if (i > 0) sentence += " ";
                 sentence += pieces[i];
             }
-            out.push_back(sentence);
+            sentences.push_back(sentence);
         }
-        return out;
+        return sentences;
     }
 
 private:
     string text;
     unordered_set<string> words;
     unordered_map<int, vector<vector<string>>> memo;
+    const vector<vector<string>> atEnd = {{}};  // nothing left: one way, with no pieces
 
-    // Every way to cut the rest of the text from this position, each as a list of pieces.
-    const vector<vector<string>>& fromIndex(int start) {
-        auto hit = memo.find(start);
-        if (hit != memo.end()) return hit->second;
-        vector<vector<string>> found;
-        if (start == (int)text.size()) {
-            found.push_back({});
-        } else {
+    // Every way to cut the letters from start to the end, each as a list of pieces.
+    const vector<vector<string>>& waysFrom(int start) {
+        if (start == (int)text.size()) return atEnd;
+        if (!memo.count(start)) {
+            vector<vector<string>> found;
             for (int end = start + 1; end <= (int)text.size(); end++) {
                 string piece = text.substr(start, end - start);
                 if (words.count(piece)) {
-                    for (const auto& rest : fromIndex(end)) {
-                        vector<string> sentence = {piece};
-                        sentence.insert(sentence.end(), rest.begin(), rest.end());
-                        found.push_back(sentence);
+                    const auto& rests = waysFrom(end);
+                    vector<vector<string>> joined;
+                    for (const auto& rest : rests) {
+                        vector<string> way = {piece};
+                        way.insert(way.end(), rest.begin(), rest.end());
+                        joined.push_back(way);
                     }
+                    found.insert(found.end(), joined.begin(), joined.end());
                 }
             }
+            memo[start] = found;
         }
-        memo[start] = found;
         return memo[start];
     }
 };

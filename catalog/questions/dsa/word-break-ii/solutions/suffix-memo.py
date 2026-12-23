@@ -2,18 +2,20 @@ def word_break(s: str, word_dict: list[str]) -> list[str]:
     words = set(word_dict)
     memo = {}
 
-    def sentences_from(start):
-        # Every way to cut the rest of s from this position, each as a list of pieces.
+    # Every way to cut the letters from start to the end, each as a list of pieces.
+    def ways_from(start):
         if start == len(s):
-            return [[]]
+            return [[]]  # nothing left: one way, with no pieces
         if start not in memo:
             found = []
             for end in range(start + 1, len(s) + 1):
                 piece = s[start:end]
                 if piece in words:
-                    for rest in sentences_from(end):
-                        found.append([piece] + rest)
+                    rests = ways_from(end)
+                    joined = [[piece] + rest for rest in rests]
+                    found += joined
             memo[start] = found
         return memo[start]
 
-    return [" ".join(pieces) for pieces in sentences_from(0)]
+    sentences = [" ".join(pieces) for pieces in ways_from(0)]
+    return sentences
