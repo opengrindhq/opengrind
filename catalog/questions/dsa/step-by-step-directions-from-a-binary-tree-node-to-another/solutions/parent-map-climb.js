@@ -40,5 +40,6 @@ function getDirections(root, startValue, destValue) {
         value = parentOf.get(value);
         ups++;
     }
-    return "U".repeat(ups) + down.split("").reverse().join("");
+    const walk = "U".repeat(ups) + down.split("").reverse().join("");
+    return walk;
 }
