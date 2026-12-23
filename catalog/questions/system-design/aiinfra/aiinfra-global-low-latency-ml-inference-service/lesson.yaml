@@ -1,0 +1,358 @@
+# Sam's lesson for Global Low-Latency ML Inference Service: one entry per outline step, in its order, written ahead
+# for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: near
+  frame: Shops all over the world ask our models for scores. We'll follow Ines, in Nantes, who is buying tickets from a
+    shop called Loge. When she pays, Loge's server asks us whether the payment looks odd, and waits {{target_ms}} at most.
+    The simplest design is one data centre, say in Virginia.
+  ask: The model answers in a few milliseconds. Why can't one data centre serve the world?
+  answers:
+    right:
+    - Distance. The trip across the ocean and back is longer than the whole time allowed, before any work is done.
+    - The network counts too, so the models have to run in regions near the callers.
+    wrong:
+    - says: Put faster machines in the one data centre
+      breaks: The round trip alone is past the target. A model that took no time at all would still be late.
+    - says: Run the models in Paris, and leave the inputs we look up in Virginia
+      breaks: Each request still waits for a trip across the ocean, now for its inputs.
+    - says: Remember the answers near the callers
+      breaks: Each payment is new, so there's no old answer to give back.
+  hint: How long is the trip there and back, before any work starts?
+  beats:
+  - say: Here's the picture. Shops send requests, and each gets a score back. The clock runs from the shop's server and
+      back to it, so the network counts.
+    board: question
+  - say: From France to Virginia and back takes {{far_rtt_ms}}. Loge waits {{target_ms}}. She's late before any work starts.
+    board: budget@virginia
+  - say: So we run the whole service in {{regions}}, three to a continent, and answer each caller from the nearest. Hers is
+      Paris. The models are there, and so are the inputs we look up, such as how often her card was used today.
+  - say: Now lay out the time. The trip to Paris and back, {{rtt_near_ms}}. A wait in a queue, the line at a busy server,
+      up to {{queue_ms}}. Looking up the inputs, {{feature_ms}}. Running the model, {{model_ms}}.
+    board: budget
+    note: 'latency budget: the time, part by part'
+  - say: That's a latency budget. She has her answer in {{near_ms}}, with {{near_spare_ms}} to spare. Everything we add later is
+      paid from that spare time.
+  - say: A gateway is each region's front door. It takes the request, looks up the inputs and hands them to a model server.
+    board: map@near
+  term: latency-budget
+- step: edge
+  frame: Loge's server knows one name for our service. The usual way to turn a name into an address is DNS, the internet's
+    phone book. Loge looks us up and gets the address of Paris. Then Paris goes dark, and Loge keeps that address until it
+    expires, a minute later here.
+  ask: Paris goes dark at 20:06. How soon is Loge's next payment answered somewhere else, and who decides that?
+  answers:
+    right:
+    - Something of ours near the caller decides, for each request. It checks the regions all the time and drops Paris within seconds.
+    - Small sites in many cities take the requests and send each to the nearest healthy region.
+    wrong:
+    - says: One central router that knows every region and picks for everybody
+      breaks: The router is somewhere, so distant callers cross an ocean to reach it. And it can be lost too.
+    - says: Give the DNS answer a life of one second
+      breaks: Many requests now wait for a lookup first, and some callers keep an answer longer whatever it says. It helps most
+        callers, but not all.
+    - says: Loge should keep a list of our regions and try the next one itself
+      breaks: Every shop would have to write that code and get it right, and a shop can't see how full a region is.
+  hint: Who is close to Loge, and could know about Paris right now?
+  beats:
+  - say: With an old address, Loge's requests go on being lost until it expires.
+    board: dark@old-address
+  - say: So we put small edge sites in dozens of cities, all answering at one shared address. The internet's own routing takes each
+      caller to a site close by. That's called anycast.
+    board: dark
+    note: 'anycast: one address, many sites'
+  - say: A site holds no models. It keeps connections open to the regions of its continent, measures how long each takes, and picks the
+      nearest healthy one for every request.
+    board: map@edge
+  - say: It checks each region once a second. Three missed checks take a region out, so by {{detect_s}} Loge's requests go to
+      Amsterdam. A site can also notice sooner, from its own requests that get no answer.
+  - say: What if Ines's request was inside Paris at that moment? It's lost. Loge hears nothing in time, and uses a simple rule of its
+      own for her. That's the cost of those seconds.
+  term: anycast
+- step: room
+  frame: Paris is lost at its evening peak, and all its callers go to Amsterdam and Frankfurt. Say each region was built to be just
+    full in its own evening. Then each neighbour is asked for {{no_room_load}} of what it can take, and the callers of all three go late.
+  ask: Paris is lost at its evening peak. How full may its two neighbours have been a minute earlier?
+  answers:
+    right:
+    - About two thirds full. Each needs room for half of Paris on top of its own evening.
+    - Each is built for one and a half of its own evenings, so half a neighbour fits.
+    wrong:
+    - says: Send all of its callers to the nearest neighbour
+      breaks: Even with the room we keep, that one is asked for {{one_neighbour_load}} of what it can take, while the other has room left.
+    - says: Start more servers in Amsterdam when Paris goes dark
+      breaks: A new server takes minutes to start and load its models. Amsterdam is over full from the first seconds.
+    - says: Use the idle regions where it is night
+      breaks: They're on another continent, so an answer ends at {{cross_total_ms}}. The trip alone is past the target.
+  hint: Paris's callers split in two. How much must each neighbour take on top of its own?
+  beats:
+  - say: Here are the three regions with no room kept. Paris's load is poured into the other two, and it doesn't fit.
+    board: lost@no-room
+  - say: The room must be running already, and it must be next door. So all three serve all the time, and each keeps room for half
+      a neighbour. That's called active-active.
+    board: lost
+    note: 'active-active: all serve, all keep room'
+  - say: So each region is built for {{room_factor}} its own evening, and it's {{own_load}} full with everybody up. When Paris is lost, both
+      neighbours land exactly full, and nobody queues too long.
+    board: map@room
+  - say: Say Ines presses Pay just after. Her request goes to Amsterdam and ends at {{moved_ms}}. She has {{moved_spare_ms}} to spare. Remember
+      that number.
+  - say: The cost is a third of every region standing spare, even at its evening peak. Pairs of regions would be worse. They'd keep half.
+  term: active-active
+- step: spill
+  frame: Nobody is lost tonight, but at 20:00 Loge's tickets go on sale, and Paris gets twice its usual evening. It's asked for
+    {{sale_load}} of what it can take. Every second adds about {{sale_wait_ms}} to the wait.
+  ask: Paris is asked for a third more than it can take, and its neighbours have room. Which requests move, and how many?
+  answers:
+    right:
+    - Only the part above full, a quarter of the requests. The rest stay in Paris.
+    - Each edge works out the excess share from the same loads, and sends just that share next door.
+    wrong:
+    - says: Send every new request to Amsterdam until Paris has calmed down
+      breaks: Amsterdam then carries two regions' evenings and is far over full. A second later every edge sends them all back, and
+        the load swings to and fro.
+      shows: excess@all-swing
+    - says: Always share every request evenly over the three regions
+      breaks: Two in three requests pay {{sibling_extra_ms}} more on a quiet evening too, when Paris had room for all of them. Nobody is
+        over full, but everybody is slower.
+    - says: Refuse what Paris can't take
+      breaks: The neighbours have room for it. We refuse only when they don't, and we'll get there in a few steps.
+  hint: Paris is a third over full. What share of its requests is that?
+  beats:
+  - say: If everybody moves at once, the load swings. All to Amsterdam, then all back.
+    board: excess@all-swing
+  - say: So keep a small table of how full each region is, renewed every second. Every edge reads it and does the same sum, so they
+      move about the same share without asking each other.
+    board: map@spill
+  - say: Paris moves {{spill_share}}, and it's back at full. The neighbours take half each and go to {{after_spill_load}}. Sending on only
+      the part above full is called spillover.
+    board: excess
+    note: 'spillover: only the part above full'
+  - say: Two details keep it calm. The share changes a few points at a time. And the table counts what Paris's callers ask for, moved
+      or not. Otherwise Paris would look fine a second later, and everything would come back.
+  - say: A dark region is different. All its callers move at once.
+  - say: A moved request pays {{sibling_extra_ms}} more, and ends at {{moved_ms}}. So it has only {{moved_spare_ms}} left. Whatever we add inside a
+      region now comes out of that.
+  term: spillover
+- step: window
+  frame: Now look inside Paris, at Risk, the model that scores how odd a payment looks. It's a neural network, and Paris needs
+    {{risk_cores}} for it, at {{risk_cores_cost}}. A core is one worker in an ordinary processor. An accelerator is a chip built for a model's
+    sums. It's much faster, but one payment at a time Paris would need {{solo_accs}}, at {{solo_cost}}.
+  ask: Several payments can share one run on an accelerator. If a payment waits a little for company, what tells us when to stop waiting?
+  answers:
+    right:
+    - The time a request has left. The one moved next door has the least, so it sets how long anyone may wait.
+    - A clock. Wait a couple of milliseconds, take what came, and run.
+    wrong:
+    - says: Wait until 30 payments have come, however long it takes
+      breaks: At night 30 take far longer to come, so the first one waits past its time.
+    - says: Pick the wait that costs least
+      breaks: A payment moved next door runs out of time long before the cost stops falling.
+      shows: window-cost
+    - says: Put Risk back on cores and skip the wait
+      breaks: That costs half as much again as the accelerators do with a short wait. It would work, but we'd pay for it in every region.
+  hint: Which request has the least time to spare, and how much is it?
+  beats:
+  - say: One run on the accelerator is a pass. It has a fixed cost of {{pass_fixed_ms}}, and each payment in it adds only a fiftieth of
+      that. So a pass for one payment is nearly all waste.
+    board: window@alone
+  - say: So hold the first payment for a moment, and take those that arrive meanwhile into the same pass. That moment is the
+      batching window.
+    board: window
+    note: 'batching window: the wait for company'
+  - say: How long? A moved payment has {{moved_spare_ms}}. Wait {{wide_window_ms}} and it has nothing left. Wait {{window_ms}} and it ends at
+      {{moved_window_ms}}.
+    board: window-cost
+  - say: With {{window_ms}}, one accelerator scores {{acc_rate}}. So {{risk_accs}} carry Risk in Paris, with room for half a neighbour, for a
+      third less than the cores cost.
+    board: map@window
+  - say: And if one of the four fails on an ordinary evening, the other three still carry it. The cost is that every payment may wait
+      {{window_ms}}, even at home.
+  term: batching-window
+- step: place
+  frame: Accelerators saved a third on Risk. We also have {{quiet_models}} that are neural networks too, but quiet. Somebody asks to move
+    those as well. On two accelerators each they'd cost {{quiet_accs_cost}} in one region. On cores they cost {{quiet_cores_cost}}.
+  ask: Risk was cheaper on accelerators. How do you decide for the next model?
+  answers:
+    right:
+    - By its traffic. Cores cost in proportion to it, and accelerators come whole, so only a busy model fills them.
+    - Work out the rate of requests where the two cost the same, and see which side the model is on.
+    wrong:
+    - says: Put several quiet models on one accelerator
+      breaks: A pass runs one model, and a quiet one puts only about seven requests in it. Even packed with no waste, they'd cost
+        {{packed_cost}}, twice what the cores do.
+    - says: Everything on accelerators, since they are faster
+      breaks: The quiet networks already answer within {{model_ms}} on cores. We'd pay several times more for time we don't need.
+    - says: Everything on cores, to keep one kind of server
+      breaks: Risk costs half as much again there, and there are four busy models like it, in every region. One kind of server is simpler, but we'd pay for
+        it every hour.
+  hint: What does half the traffic save you on cores, and what does it save on two accelerators?
+  beats:
+  - say: Here are the four bills. Quiet networks are far cheaper on cores, and Risk is cheaper on accelerators.
+    board: cheaper
+  - say: Cores follow the traffic. Accelerators come whole, and a model needs two in a region, so that one can fail. Two accelerators cost the same as cores at {{breakeven_rps}}. Risk gets three times that.
+  - say: So each busy network gets accelerators of its own. The quiet ones share one group of core servers, and all the small trees share
+      another. Every server in a group holds all of its models.
+    board: map@place
+  - say: That changes the load table. It now has a row for each group of servers in each region, each busy network's accelerators among them, since one can be full while another is idle. A
+      request counts as the fullest group it needs.
+  - say: The cost is two kinds of servers, and a sum to do again when traffic or prices move.
+- step: stamp
+  frame: Risk works with a second model, Cutoff. Risk gives a score, and Cutoff says how high a score Loge should accept. They're trained
+    together, and tonight version 8 of both goes live. They run on different servers, and each server switches when it's ready.
+  ask: Risk and Cutoff run on different servers. What makes sure Ines gets both from the same release?
+  answers:
+    right:
+    - Decide the versions once, before anything runs, and write them on the request. Every server uses what the request names.
+    - One number for the whole set of versions, stamped at the edge, and sent back with the next request of the checkout.
+    wrong:
+    - says: Put Risk and Cutoff on the same servers, and switch them together
+      breaks: Her Pay check can still reach a server that has switched when her card check did not. And the two need different hardware.
+    - says: Let each shop name the versions it wants
+      breaks: Every shop would have to change its code at each release, and one that forgets asks for versions we've removed.
+    - says: Switch every server at the same second
+      breaks: A server that isn't ready must guess, and a checkout that straddles that second still sees both releases.
+  hint: Who sees her request before either model does?
+  beats:
+  - say: Here's the trouble. Risk 8 gives her 0.63, and Cutoff 7 accepts up to 0.60. Refused. But the sevens together accept her, and so do
+      the eights. Only the mix refuses.
+    board: mix@ready-first
+  - say: So an epoch is a number that names one version of every model. 41 names the sevens, and 42 the eights. The edge stamps it on the
+      request, and every server uses the version it names.
+    board: mix
+    note: 'epoch: one version of every model'
+  - say: If a server doesn't hold that version, it says so, and the gateway tries one that does. It never answers with another.
+    board: map@stamp
+  - say: A checkout is two requests. The first answer carries the number, and Loge sends it back with the second. So Ines's Pay check gets
+      the sevens too, even if it's moved to Amsterdam.
+  - say: A checkout keeps its number for half an hour at most. The edge signs it with the time it was first stamped, so a shop can't change it or stretch it. Until the last one is over, both versions stay loaded side by side.
+  term: epoch
+- step: switch
+  frame: Regions don't load at the same pace. Paris has the eights in one minute, and Frankfurt takes nine minutes. Say the edges start stamping 42
+    when Paris is ready. Paris is lost, and its checkouts arrive in Frankfurt, which has never heard of 42.
+  ask: Regions finish loading at different times. When may the first request be stamped 42?
+  answers:
+    right:
+    - When every region has loaded it. Then one switch for everybody.
+    - Load it everywhere beside the old one first, and only then change the current number.
+    wrong:
+    - says: As soon as the nearest region is ready
+      breaks: A checkout stamped 42 that is moved next door may find a region that can't answer it.
+    - says: Unload the sevens once 42 is current, to free the memory
+      breaks: Checkouts on 41 can't finish. And going back means loading files again, minutes with the bad version answering.
+    - says: One region after another, to be careful
+      breaks: Until the last is done, a moved checkout meets a region without its number. To be careful we'll give a new release to a few
+        checkouts, in every region.
+  hint: Where might a checkout stamped 42 end up a minute later?
+  beats:
+  - say: First, prepare. Every region loads the eights beside the sevens, runs saved requests through them so the first real one isn't slow, and reports ready. Frankfurt is last,
+      at 20:05.
+    board: switch@prepare
+  - say: Then commit. One write to a small store says, make 42 current, if 41 still is. A release job does that.
+    board: switch@commit
+    note: 'prepare everywhere, commit once'
+  - say: Edges read the store every two seconds. For a moment some stamp 41 and some 42. That's fine, since every region holds both.
+    board: map@switch
+  - say: Say 42 turns out bad. The way back is the same write. Epoch 43 names the sevens, still loaded, and 42 is marked bad, so checkouts that
+      hold it get a new number.
+    board: switch
+  - say: Does it fit? A server for the quiet networks holds {{quiet_models}}, and two versions of each, with room to load one more file, come to {{two_versions_gb}} of its {{server_gb}}. The small trees take only a few megabytes each.
+      Three would need {{three_versions_gb}}. So two at most, and the oldest goes before the next one loads.
+  - say: The cost. The slowest region holds up every release, so there's a deadline. Past it the release is dropped, and nobody switches. A dark region isn't waited for. Before it takes callers again, it loads both sets the others hold.
+  term: prepare-commit
+- step: second-copy
+  frame: Now and then a server stops for {{stall_ms}}, to clean up its memory for example. {{stall_share}} of requests meet that, and end near
+    {{stalled_ms}}. The target lets only 1 in 100 be late.
+  ask: One request in fifty is caught by a server that has stopped for a moment. How do you save it inside the budget?
+  answers:
+    right:
+    - If the answer hasn't come after a few milliseconds, send the same request to another server and take whichever comes first.
+    - Notice early that it's slower than nearly all requests are, and try a second server while there's still time.
+    wrong:
+    - says: Try again once the request has timed out
+      breaks: If we wait for the slowest a region should be, a second try as slow as that ends at {{retry_ms}}.
+    - says: Send every request to two servers from the start
+      breaks: It doubles the work. A region that is {{own_load}} full in its evening is asked for a third more than it can take.
+    - says: Let health checks take the server out
+      breaks: The check runs once a second, and the stop is over long before.
+  hint: Nearly every request is through a region in a few milliseconds. What do you know when one isn't?
+  beats:
+  - say: Here's Ines's request on a server that has just stopped. She'd hear back far too late.
+    board: second@one
+  - say: But 95 requests in 100 are through a region within {{hedge_delay_ms}}. So when one takes longer, the gateway sends a copy to another server, and
+      takes the first answer.
+    board: second
+    note: 'hedged request: a second copy, first answer wins'
+  - say: That's a hedged request. She's back in {{rescued_ms}}, and even a slow copy makes it in {{rescued_slow_ms}}. Scoring only reads, so doing it twice is safe.
+    board: map@second-copy
+  - say: Only about 5 in 100 wait that long, so the copies add about that much work. And we make it a hard limit. In a sale far more than that can be slow, and without a limit we could copy nearly all of them and double the load.
+  - say: So copies save you from one slow server. When the whole region is slow, they don't.
+  term: hedged-request
+- step: refuse
+  frame: Now the worst evening. Frankfurt is lost, and then Loge's sale starts. Paris is asked for {{worst_load}} of what it can take, and Amsterdam is
+    full. In one second the wait in Paris grows by {{worst_wait_ms}}.
+  ask: There is more work than this region and its neighbour can do. Who is answered, who isn't, and when do they find out?
+  answers:
+    right:
+    - Refuse at the door what can't be answered in time, at once, so the shop can use its own rule. Lists go before payments.
+    - Compare the wait with the time each request has left, and let in only what will make it.
+    wrong:
+    - says: Queue everything. The sale ends in a few minutes
+      breaks: The wait passes the whole budget within the first second, so everyone gets a late answer that no shop can use.
+    - says: Limit each shop to a number of requests a second
+      breaks: One request can cost {{cost_ratio}} as much as another, so a shop inside its number can still fill the servers. And room sits unused
+        while a shop is refused.
+    - says: Start more servers
+      breaks: They take minutes to load their models, and the wait is past the budget in under a second.
+  hint: What use is an answer that comes after the shop has stopped waiting?
+  beats:
+  - say: If everybody joins the queue, everybody is late. The servers work hard on answers nobody will read.
+    board: door@everyone
+  - say: So each request carries how much time it has left, with the trip back already taken off. The gateway knows its wait. If the wait and the work don't fit, it says "busy" at
+      once, and the shop uses its own rule in time.
+    board: door
+    note: 'load shedding: refuse early, so the rest is in time'
+  - say: That's load shedding. Shops mark each request critical or best-effort, and best-effort goes first. Loge's page has a best-effort list of other concerts, "people also booked". Tonight it's missing, and Ines's payment is scored.
+    board: map@refuse
+  - say: Paris refuses {{refused_share}}. {{best_effort_share}} are best-effort if the sale keeps the usual mix, so the critical ones fit.
+  - say: What if a shop marks everything critical? Each has an agreed amount of critical work, counted in server time. Past it, its requests count as
+      best-effort. If the whole sale were payments, some payments would hear "busy" too.
+  term: load-shedding
+- step: isolation
+  frame: Ines's payment shares a pass with customers of Brume, a perfume shop. And one of her two copies may answer after the other already has. Each is a
+    place where a score could reach the wrong shop.
+  ask: Where could Brume be handed Ines's score, and how would you find out?
+  answers:
+    right:
+    - In the shared pass, in a late second answer, or in the inputs looked up. Carry ids and the shop's name with every row, and send test payments with
+      known scores.
+    - Check names at every hand-over, and compare planted payments all day.
+    wrong:
+    - says: Give every shop its own servers
+      breaks: Most shops are small, so their servers stand idle and no pass is ever shared. That suits only a shop that pays for it.
+    - says: Every request has an id, so answers can't be mixed up
+      breaks: The id is right and the score is wrong when rows are swapped inside a pass.
+  hint: Where do two shops' requests ever touch the same thing?
+  beats:
+  - say: Here are three places. A pass they share, a copy that answers late, and inputs looked up by name.
+    board: crossings@places
+  - say: 'Guard each one. The edge knows the shop from its API key, the secret it sends with each request, and writes its name on the request. Inputs are read under that name only. Id, copy and
+      shop travel through the pass, row by row.'
+  - say: And the gateway passes on only an answer it still waits for. So when the copy on the stopped server answers at last, it's dropped.
+    board: crossings
+  - say: But say a bug hands out scores one row off. The names are right, the scores are wrong. So we plant test payments from a made-up shop, in every region all day. Its stored inputs never change, so we know what each version should score.
+    board: map@isolation
+  - say: One should score 0.12 and comes back 0.57. The alarm rings, and those servers are taken out. An older epoch wouldn't help, since the fault is in
+      the server's own code.
+  - say: One request in 1,000 is a test. So this finds a bug that keeps happening. It can't rule out a single rare mix-up.
+recap:
+- say: Here's the whole system. We followed one payment against the clock.
+  board: map
+- say: The service runs near each caller, an edge picks the region, and each region keeps room for half a neighbour. In a sale only the part above full
+    moves.
+- say: The moved payment has the least time left, so it decides how long anyone waits for company in a pass. Busy models get accelerators, and the rest share
+    cores.
+- say: One number names the versions for a whole checkout. It goes live with one write, after every region has loaded them, and goes back the same way.
+  board: flow-release
+- say: A slow request gets a second copy, within a limit. What can't be in time is refused at once. And planted payments look for mix-ups.
+  board: flow-pay
+- say: If you remember one thing, make it this. Write the budget down first, and ask of every design what it leaves for the request that has the least.
