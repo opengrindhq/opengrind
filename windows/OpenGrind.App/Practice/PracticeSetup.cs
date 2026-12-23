@@ -297,7 +297,15 @@ public sealed partial class SessionStartStrip : UserControl
             if (rimmed) face.Children.Add(new Border { CornerRadius = new CornerRadius(SessionTileContent.Radius), BorderBrush = Palette.AccentColor, BorderThickness = new Thickness(1.5) });
             face.Children.Add(content);
             Content = face;
-            Click += (_, _) => action();
+            // Under the pointer when a row's double-click has just opened the page: only the pointer's click can be that second one, never a key's.
+            var pressed = false;
+            AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => pressed = true), handledEventsToo: true);
+            Click += (_, _) =>
+            {
+                var byPointer = pressed;
+                pressed = false;
+                if (byPointer) RowClick.OnFirst(action); else action();
+            };
             ToolTipService.SetToolTip(this, help ?? detail);
             AutomationProperties.SetName(this, StartTile.Spoken(title, hasAI));
             AutomationProperties.SetHelpText(this, detail);
