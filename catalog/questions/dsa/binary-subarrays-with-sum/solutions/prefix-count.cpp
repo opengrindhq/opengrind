@@ -11,10 +11,10 @@ public:
         long long answer = 0;
         for (int x : nums) {
             prefix += x;
-            auto it = seen.find(prefix - goal);
-            if (it != seen.end()) {
-                answer += it->second;
-            }
+            int need = prefix - goal;  // the total just before a stretch that ends here and sums to goal
+            auto it = seen.find(need);
+            int found = it == seen.end() ? 0 : it->second;
+            answer += found;
             seen[prefix]++;
         }
         return (int)answer;
