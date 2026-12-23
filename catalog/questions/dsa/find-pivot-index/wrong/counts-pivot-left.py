@@ -4,6 +4,7 @@ def pivot_index(nums: list[int]) -> int:
     left = 0
     for i, x in enumerate(nums):
         left += x
-        if left == total - left:
+        right = total - left
+        if left == right:
             return i
     return -1
