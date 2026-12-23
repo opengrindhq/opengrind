@@ -1,6 +1,11 @@
-Write a function that reads a whole number out loud in English.
+Given an integer `num`, return the words you would say for it in English, as one string.
 
-Given `num`, return its spoken English form. Every word starts with a capital letter, words are separated by single spaces, and no hyphens are used. Leave out the word "And". The number zero is written "Zero". Large numbers use the scale words Thousand, Million and Billion.
+<figure data-figure="question"></figure>
+
+- Every word starts with a capital letter, and single spaces separate the words.
+- Use no hyphens and no "And": 105 is "One Hundred Five".
+- Large numbers use the scale words Thousand, Million and Billion.
+- Zero is written "Zero".
 
 ## Constraints
 
