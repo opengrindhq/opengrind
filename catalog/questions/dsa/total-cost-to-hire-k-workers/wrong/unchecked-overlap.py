@@ -11,9 +11,9 @@ def total_cost(costs: list[int], k: int, candidates: int) -> int:
     next_left = min(candidates, n)
     next_right = n - min(candidates, n)
     total = 0
-    for _ in range(k):
+    for session in range(k):
         side = right if right and (not left or right[0] < left[0]) else left
-        cost, _ = heapq.heappop(side)
+        cost, i = heapq.heappop(side)
         total += cost
         if side is left and next_left < n:
             heapq.heappush(left, (costs[next_left], next_left))
