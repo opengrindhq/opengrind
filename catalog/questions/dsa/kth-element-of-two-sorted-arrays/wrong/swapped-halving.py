@@ -1,5 +1,5 @@
 def kth_element(a: list[int], b: list[int], k: int) -> int:
-    # Wrong on purpose: throw away the front half of the array whose middle value is larger.
+    # Wrong on purpose: throw away the front that ends in the larger value.
     while True:
         if not a:
             return b[k - 1]

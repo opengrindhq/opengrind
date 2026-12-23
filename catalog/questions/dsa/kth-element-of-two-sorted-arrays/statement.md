@@ -1,4 +1,8 @@
-Two arrays `a` and `b` are given. Each is sorted in non-decreasing order. Merge them in your head into one sorted array, and find its `k`th element. Count from 1, so `k` = 1 is the smallest element.
+You are given two arrays of integers, `a` and `b`, and an integer `k`. Each array is sorted from smallest to largest, and values can repeat.
+
+Imagine merging the two arrays into one sorted array. Return its `k`th element, counting from 1. So `k` = 1 asks for the smallest value. A value that appears more than once is counted each time.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
