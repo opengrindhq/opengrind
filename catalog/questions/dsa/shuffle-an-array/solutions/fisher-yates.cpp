@@ -14,8 +14,9 @@ public:
 
     vector<int> shuffle() {
         for (int i = (int)current.size() - 1; i > 0; i--) {
-            uniform_int_distribution<int> pick(0, i);
-            swap(current[i], current[pick(rng)]);
+            int free = i + 1;  // positions 0 to i hold the values not placed yet
+            int j = uniform_int_distribution<int>(0, free - 1)(rng);
+            swap(current[i], current[j]);
         }
         return current;
     }
