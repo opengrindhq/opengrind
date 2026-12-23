@@ -1,31 +1,30 @@
 ## Pattern
 
-Filtering rows to one year and one amount test, then listing the member ids that pass.
+Filtering rows on two facts at once: the row is from the right year, and its amount is above zero.
 
 ## Key insight
 
-Each member has at most one row for 2025. A row counts only when its year is 2025 and its amount is strictly above zero, so both tests go on the same row in one WHERE clause.
+WHERE looks at one row at a time, so one row must pass both tests by itself. A member with the right year on one row and a good amount on another does not count. "Positive" means above zero, so an exact zero fails, and so does a refund.
 
 ## Questions that lead there
 
-1. In the example, which members should be listed? Name one and say which row shows it.
-2. Member 2 had 60 in 2024 and minus 15 in 2025. Which of those two rows decides whether member 2 is listed?
-3. Is minus 15 more than zero? What does that say about member 2?
-4. Member 3 earned 300 in 2023 only. Does any row for member 3 fall in 2025?
-5. Suppose a member has exactly zero in 2025. Should that member appear, and why?
-6. What must one single row satisfy before its member can go into the answer?
-7. How would you write those two checks so that one row must pass both at once? What is left to do before the output is right?
+1. What does one row of this table stand for, and which of these five members should be in the result? (picture: wanted)
+2. Suppose we keep every row with revenue above zero. Who gets in by mistake, and which row let each of them in? (picture: amount-alone)
+3. Now keep only the 2025 rows. Who is gone, and who still has to go? (picture: year-alone)
+4. Could any member be in those rows twice? What in the table rules it out? (picture: year-alone)
+5. Suppose we ask only that the revenue is not zero. Which member is wrongly kept? (picture: which-sign)
+6. Suppose we ask for zero or more instead. Which member is wrongly kept now, and what must the test say? (picture: which-sign)
+7. Member 3 passes the year test on one row and the amount test on another. Should either row be kept? (picture: same-row)
+8. In what order do the kept rows come, and what does the question ask for? (picture: same-row)
 
 ## Traps
 
-- **Zero counted as positive.** They keep a member whose 2025 amount is exactly zero, using a test that allows zero. Ask: 'Member 1 has exactly zero in 2025. Should they appear in the answer?' Run `zero-in-target`.
-- **Year forgotten.** They test the amount but not the year, so a positive 2024 or 2026 row brings a member in. Ask: 'Member 1 earned in 2024 only. Which year does your filter read?' Run `other-year-only`.
-- **Refunds treated as revenue.** They keep a member whose 2025 amount is negative because it is not zero. Ask: 'Is a negative total positive revenue?' Run `negative-in-target`.
-- **Tiny amounts.** They test only that the amount is not zero, so a tiny negative amount slips in. Ask: 'What happens to an amount of minus 0.001 in your filter?' Run `boundary-value`.
+- **Leaving out the year.** A good amount from 2024 or 2026 brings a member in. Ask: "Which year is that amount from?" Let them run `other-year-only`.
+- **Testing for not zero.** A refund bigger than the sales is not zero, so it gets in. Ask: "Is a total below zero positive?" Let them run `negative-in-target`.
+- **Testing for zero or more.** A member with exactly zero gets in. Ask: "Is zero strictly greater than zero?" Let them run `zero-in-target`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE.
-- Comparison operators, including strictly greater than and greater than or equal.
-- Combining two conditions with AND.
-- Sorting a result with ORDER BY.
+- Filtering rows with WHERE, which keeps a row only when its test is true.
+- Comparing numbers: equal, not equal, greater than, and greater than or equal.
+- Joining two tests with AND, and sorting a result with ORDER BY.

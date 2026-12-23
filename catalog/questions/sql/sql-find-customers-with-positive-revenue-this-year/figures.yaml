@@ -1,0 +1,227 @@
+format: 1
+tables:
+  dataset: every-kind-of-member
+  queries:
+    spend: |
+      SELECT member_id, spend_year, revenue FROM club_yearly_spend ORDER BY rowid
+    by_hand: |
+      SELECT m.member_id, COALESCE(t.revenue, 'no row'),
+             CASE WHEN t.revenue > 0 THEN 'in' ELSE 'out' END
+      FROM (SELECT DISTINCT member_id FROM club_yearly_spend) m
+      LEFT JOIN club_yearly_spend t ON t.member_id = m.member_id AND t.spend_year = 2025
+      ORDER BY m.member_id
+    amount_only: |
+      SELECT member_id, spend_year, revenue, CASE WHEN revenue > 0 THEN 'true' ELSE 'false' END
+      FROM club_yearly_spend ORDER BY rowid
+    any_year: |
+      SELECT DISTINCT member_id,
+             CASE WHEN member_id IN (SELECT member_id FROM club_yearly_spend WHERE spend_year = 2025 AND revenue > 0)
+                  THEN 'right' ELSE 'wrong' END
+      FROM club_yearly_spend WHERE revenue > 0 ORDER BY member_id
+    year_only: |
+      SELECT member_id, spend_year, revenue, CASE WHEN spend_year = 2025 THEN 'true' ELSE 'false' END
+      FROM club_yearly_spend ORDER BY rowid
+    this_year: |
+      SELECT member_id, revenue FROM club_yearly_spend WHERE spend_year = 2025 ORDER BY rowid
+    not_zero: |
+      SELECT CASE WHEN revenue <> 0 THEN CASE WHEN revenue > 0 THEN 'kept' ELSE 'wrongly kept' END ELSE 'left out' END
+      FROM club_yearly_spend WHERE spend_year = 2025 ORDER BY rowid
+    zero_or_more: |
+      SELECT CASE WHEN revenue >= 0 THEN CASE WHEN revenue > 0 THEN 'kept' ELSE 'wrongly kept' END ELSE 'left out' END
+      FROM club_yearly_spend WHERE spend_year = 2025 ORDER BY rowid
+    above_zero: |
+      SELECT member_id, revenue, CASE WHEN revenue > 0 THEN 'kept' ELSE 'left out' END
+      FROM club_yearly_spend WHERE spend_year = 2025 ORDER BY rowid
+    both_tests: |
+      SELECT member_id, spend_year, revenue,
+             CASE WHEN spend_year = 2025 THEN 'true' ELSE 'false' END,
+             CASE WHEN revenue > 0 THEN 'true' ELSE 'false' END,
+             CASE WHEN spend_year = 2025 AND revenue > 0 THEN 'keep' ELSE 'drop' END
+      FROM club_yearly_spend ORDER BY rowid
+    unsorted: |
+      SELECT member_id FROM club_yearly_spend WHERE spend_year = 2025 AND revenue > 0 ORDER BY rowid
+    result: |
+      SELECT member_id FROM club_yearly_spend WHERE spend_year = 2025 AND revenue > 0 ORDER BY member_id
+    year: {value: true, sql: "SELECT DISTINCT spend_year FROM club_yearly_spend WHERE spend_year = 2025"}
+    zero: {value: true, sql: "SELECT CAST(revenue AS INTEGER) FROM club_yearly_spend WHERE revenue = 0"}
+    low: {value: true, sql: "SELECT MIN(member_id) FROM club_yearly_spend WHERE spend_year = 2025 AND revenue > 0"}
+    high: {value: true, sql: "SELECT MAX(member_id) FROM club_yearly_spend WHERE spend_year = 2025 AND revenue > 0"}
+    refunded: {value: true, sql: "SELECT member_id FROM club_yearly_spend WHERE revenue < 0"}
+    refund: {value: true, sql: "SELECT revenue FROM club_yearly_spend WHERE revenue < 0"}
+    earlier: {value: true, sql: "SELECT spend_year FROM club_yearly_spend WHERE spend_year < 2025"}
+    earlier_sum: {value: true, sql: "SELECT revenue FROM club_yearly_spend WHERE spend_year < 2025"}
+    even: {value: true, sql: "SELECT member_id FROM club_yearly_spend WHERE revenue = 0"}
+    absent: {value: true, sql: "SELECT member_id FROM club_yearly_spend WHERE spend_year > 2025"}
+    later: {value: true, sql: "SELECT spend_year FROM club_yearly_spend WHERE spend_year > 2025"}
+    later_sum: {value: true, sql: "SELECT revenue FROM club_yearly_spend WHERE spend_year > 2025"}
+  answer: result
+figures:
+  - id: wanted
+    title: The members, their years, and who belongs in the result
+    look: sketch
+    say:
+      stages:
+        ledger: "Each row is what one member brought in during one year. We want the members whose {{given.year}} revenue is above zero."
+        by-hand: "Only members {{given.low}} and {{given.high}} are above zero in {{given.year}}. Member {{given.refunded}} is below zero, member {{given.even}} is exactly zero, and member {{given.absent}} has no {{given.year}} row at all."
+    figures:
+      - id: ledger-table
+        form: grid
+        title: club_yearly_spend
+        reveal: [{id: ledger, role: setup, label: the revenue rows}]
+        grid:
+          style: table
+          columns: [member_id, spend_year, revenue]
+          from: {each: "{{given.spend}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: hand-check
+        form: grid
+        title: each member, by hand
+        reveal: [{id: by-hand, role: answer, label: who should be in the result}]
+        grid:
+          style: table
+          columns: [member_id, "{{given.year}} revenue", result]
+          tones: [{is: in, tone: good}, {is: out, tone: muted}, {is: no row, tone: muted}]
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[ledger-table, hand-check]]
+
+  - id: amount-alone
+    title: Testing the amount and nothing else
+    look: sketch
+    say:
+      stages:
+        positive-rows: "This test asks only whether the revenue is above zero. It is true for the {{given.later}} row and the {{given.earlier}} row too, because it never looks at the year."
+        wrong-members: "So member {{given.absent}} gets in on {{given.later_sum}} from {{given.later}}, and member {{given.refunded}} on {{given.earlier_sum}} from {{given.earlier}}. Neither was above zero in {{given.year}}."
+    figures:
+      - id: amount-rows
+        form: grid
+        title: "revenue > {{given.zero}}"
+        reveal: [{id: positive-rows, role: setup, label: the amount test on every row}]
+        grid:
+          style: table
+          columns: [member_id, spend_year, revenue, test]
+          tones: [{is: "true", tone: good}, {is: "false", tone: muted}]
+          from: {each: "{{given.amount_only}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: any-year-ids
+        form: grid
+        title: who comes back
+        reveal: [{id: wrong-members, role: answer, label: the members this test returns}]
+        grid:
+          style: table
+          columns: [member_id, result]
+          tones: [{is: right, tone: good}, {is: wrong, tone: bad}]
+          from: {each: "{{given.any_year}}", pick: ["[0]", "[1]"]}
+    rows: [[amount-rows, any-year-ids]]
+    marks:
+      - {id: misled, kind: highlight, at: ["amount-rows:1/*", "amount-rows:3/*"], tone: bad, reveal: wrong-members}
+
+  - id: year-alone
+    title: Testing the year instead
+    look: sketch
+    say:
+      stages:
+        year-rows: "Now each row is asked for its year. The {{given.earlier}} and {{given.later}} rows give false, however large their revenue is."
+        rows-left: "WHERE drops the false rows, and member {{given.absent}} is gone. A member has one row a year at most, so nobody is left twice. Members {{given.refunded}} and {{given.even}} still have to go."
+    figures:
+      - id: year-table
+        form: grid
+        title: "spend_year = {{given.year}}"
+        reveal: [{id: year-rows, role: setup, label: the year test on every row}]
+        grid:
+          style: table
+          columns: [member_id, spend_year, revenue, test]
+          tones: [{is: "true", tone: good}, {is: "false", tone: muted}]
+          from: {each: "{{given.year_only}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: year-left
+        form: grid
+        title: what is left
+        reveal: [{id: rows-left, role: answer, label: the rows of the right year}]
+        grid:
+          style: table
+          columns: [member_id, revenue]
+          from: {each: "{{given.this_year}}", pick: ["[0]", "[1]"]}
+    rows: [[year-table, year-left]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["year-table:1/*", "year-table:3/*"], tone: muted, reveal: rows-left}
+
+  - id: which-sign
+    title: Three ways to write the amount test
+    look: sketch
+    say:
+      stages:
+        not-zero: "<> means not equal. {{given.refund}} is not equal to zero, so member {{given.refunded}} is wrongly kept."
+        zero-or-more: ">= means greater than or equal. The refund is out now, but zero is equal to zero, so member {{given.even}} is wrongly kept."
+        above-zero: "> is true only above zero. The refund and the exact zero both fail, and members {{given.high}} and {{given.low}} are kept."
+    figures:
+      - id: year-slice
+        form: grid
+        title: "the {{given.year}} rows"
+        reveal: [{id: not-zero, role: setup, label: the rows left and the test for not zero}]
+        grid:
+          style: table
+          columns: [member_id, revenue]
+          from: {each: "{{given.this_year}}", pick: ["[0]", "[1]"]}
+      - id: test-not
+        form: grid
+        title: not zero
+        reveal: [{id: not-zero, role: setup, label: the rows left and the test for not zero}]
+        grid:
+          style: table
+          columns: ["<> {{given.zero}}"]
+          tones: &fate [{is: kept, tone: good}, {is: left out, tone: muted}, {is: wrongly kept, tone: bad}]
+          from: {each: "{{given.not_zero}}", pick: ["[0]"]}
+      - id: test-least
+        form: grid
+        title: zero or more
+        reveal: [{id: zero-or-more, role: setup, label: the test for zero or more}]
+        grid:
+          style: table
+          columns: [">= {{given.zero}}"]
+          tones: *fate
+          from: {each: "{{given.zero_or_more}}", pick: ["[0]"]}
+      - id: test-above
+        form: grid
+        title: above zero
+        reveal: [{id: above-zero, role: answer, label: the test for above zero}]
+        grid:
+          style: table
+          columns: [member_id, revenue, "> {{given.zero}}"]
+          tones: *fate
+          from: {each: "{{given.above_zero}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[year-slice, test-not, test-least], [test-above]]
+
+  - id: same-row
+    title: Both tests on every row, then the order
+    look: sketch
+    say:
+      stages:
+        together: "AND keeps a row only when both tests are true on that row. Member {{given.refunded}} passes each test, but on two different rows, so neither row is kept."
+        as-found: "SELECT takes the id from each kept row. They come in the order the rows are stored here, with {{given.high}} before {{given.low}}."
+        in-order: "ORDER BY member_id puts {{given.low}} first. These are the same members we found by hand."
+    figures:
+      - id: verdicts
+        form: grid
+        title: both tests, row by row
+        reveal: [{id: together, role: setup, label: both tests on every row}]
+        grid:
+          style: table
+          columns: [member_id, spend_year, revenue, "= {{given.year}}", "> {{given.zero}}", AND]
+          tones: [{is: keep, tone: good}, {is: drop, tone: muted}, {is: "false", tone: muted}]
+          from: {each: "{{given.both_tests}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"]}
+      - id: found
+        form: grid
+        title: as stored
+        reveal: [{id: as-found, role: setup, label: the ids of the kept rows}]
+        grid:
+          style: table
+          columns: [member_id]
+          from: {each: "{{given.unsorted}}", pick: ["[0]"]}
+      - id: sorted
+        form: grid
+        title: ORDER BY member_id
+        reveal: [{id: in-order, role: answer, label: the ids in order}]
+        grid:
+          style: table
+          columns: [member_id]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[verdicts], [found, sorted]]
+    marks:
+      - {id: passed, kind: highlight, at: ["verdicts:0/*", "verdicts:5/*"], tone: good, reveal: as-found}
