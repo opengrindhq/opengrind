@@ -1,0 +1,283 @@
+# Batch Inference API's numbers. Each one shows in the story only where a decision turns on it; the outline names which
+# step shows which. The rest are read in the closed "All the numbers" section, so every sum says how it is worked out.
+# The hardware is a round, current accelerator; the model is an 8-billion-parameter model with grouped attention heads.
+given:
+  - {id: params, label: Parameters of the model, value: 8000000000, unit: parameters}
+  - {id: value_bytes, label: 'Bytes for one number at 16 bits, a weight or a cached key or value', value: 2, unit: bytes}
+  - {id: layers, label: Layers of the model, value: 32, unit: layers}
+  - {id: kv_width, label: Numbers one layer keeps for a token, value: 2048, unit: numbers}
+  - {id: accel_mem, label: Memory of one accelerator, value: 80000000000, unit: bytes}
+  - {id: accel_read, label: How fast one accelerator reads its memory, value: 3350000000000, unit: bytes/s}
+  - {id: accel_math, label: 'Sums one accelerator does a second, at 16 bits', value: 990000000000000, unit: sums a second}
+  - {id: math_eff, label: Share of that sum speed this work really reaches, value: 50, unit: '%'}
+  - {id: runtime_bytes, label: Memory each accelerator keeps for its own working space, value: 8000000000, unit: bytes}
+  - {id: prompt_tokens, label: Tokens in an average prompt, value: 400, unit: tokens}
+  - {id: output_tokens, label: Tokens in an average answer, value: 50, unit: tokens}
+  - {id: max_prompt_tokens, label: Longest prompt a row may have, value: 2000, unit: tokens}
+  - {id: max_output_tokens, label: Longest answer a row may get, value: 1000, unit: tokens}
+  - {id: batch, label: Rows that share each step, value: 128, unit: rows}
+  - {id: big_job_rows, label: Rows in Halima's job, value: 1000000000, unit: rows}
+  - {id: small_job_rows, label: Rows in Dov's job, value: 20000000, unit: rows}
+  - {id: huge_job_rows, label: Rows Rui asks for on Tuesday, value: 1200000000, unit: rows}
+  - {id: ads_job_rows, label: Rows in each of Rui's twelve jobs on Wednesday, value: 180000000, unit: rows}
+  - {id: daily_rows, label: 'Rows a day, from every team', value: 4000000000, unit: rows a day}
+  - {id: trough_accels, label: Accelerators we are lent from 01:00 to 17:00, value: 1536, unit: accelerators}
+  - {id: peak_accels, label: Accelerators we are lent from 17:00 to 01:00, value: 512, unit: accelerators}
+  - {id: accels_per_machine, label: Accelerators in one machine, value: 8, unit: accelerators}
+  - {id: machine_hours, label: 'Hours one machine runs, on average, between failures', value: 1000, unit: hours}
+  - {id: notice_s, label: Warning before live serving takes a machine back, value: 120, unit: seconds}
+  - {id: lease_s, label: How long a lease lasts without a renewal, value: 30, unit: seconds}
+  - {id: renew_s, label: Time between a worker's renewals, value: 10, unit: seconds}
+  - {id: shard_s, label: Work we aim to put in one shard, value: 60, unit: seconds}
+  - {id: busy_pct, label: Share of an accelerator's time we plan to spend on rows that count, value: 85, unit: '%'}
+  - {id: price, label: What one accelerator costs an hour, value: 2.5, unit: dollars}
+  - {id: sample_rows, label: 'Rows run first, picked at random, to learn how long a job''s rows take', value: 2000, unit: rows}
+  - {id: store_read, label: 'How fast the model store gives out weights, to all readers together', value: 40000000000, unit: bytes/s}
+  - {id: opening_tokens, label: Tokens of an opening that every row of a job may share, value: 300, unit: tokens}
+
+sums:
+  - id: weight_bytes
+    label: Memory for the weights at 16 bits
+    formula: params * value_bytes
+    unit: bytes
+    how: 'parameters, times two bytes each'
+  - id: weights_read_ms
+    label: Time to read every weight once
+    formula: 1000 * weight_bytes / accel_read
+    unit: ms
+    how: 'the weights, divided by how fast an accelerator reads its memory'
+  - id: token_sums_ms
+    label: Time for the sums of one token
+    formula: 1000 * 2 * params / (accel_math * math_eff / 100)
+    unit: ms
+    how: 'two sums a parameter, a multiply and an add, over the sums a second this work reaches'
+  - id: row_sums_ms
+    label: 'Time for one row''s sums, prompt and answer'
+    formula: (prompt_tokens + output_tokens) * token_sums_ms
+    unit: ms
+    how: 'the row''s tokens, times the time for one token''s sums'
+  - id: token_cache
+    label: Keys and values one token keeps
+    formula: layers * kv_width * value_bytes
+    unit: bytes
+    how: 'the numbers each layer keeps for a token, over every layer, at two bytes'
+  - id: cache_read_ms
+    label: Time one row spends reading its own keys and values
+    formula: 1000 * output_tokens * token_cache * (prompt_tokens + output_tokens) / accel_read
+    unit: ms
+    how: 'its keys and values at full length, read once for each token of the answer'
+  - id: free_bytes
+    label: Memory left beside the weights
+    formula: accel_mem - weight_bytes - runtime_bytes
+    unit: bytes
+    how: 'the accelerator''s memory, less the weights and its working space'
+  - id: longest_bytes
+    label: 'Keys and values of a full batch, if every row is at both limits'
+    formula: batch * (max_prompt_tokens + max_output_tokens) * token_cache
+    unit: bytes
+    how: 'rows in a batch, times the longest prompt and answer, times what one token keeps'
+  - id: row_alone_ms
+    label: 'Time for one row, run alone'
+    formula: row_sums_ms + output_tokens * weights_read_ms + cache_read_ms
+    unit: ms
+    how: 'its sums, a read of the weights for each token of its answer, and its own keys and values'
+  - id: row_64_ms
+    label: Time a row costs when 64 share each step
+    formula: row_sums_ms + output_tokens * weights_read_ms / 64 + cache_read_ms
+    unit: ms
+    aside: true
+    how: 'the same, with each read of the weights shared by 64'
+  - id: row_ms
+    label: Time a row costs when a full batch shares each step
+    formula: row_sums_ms + output_tokens * weights_read_ms / batch + cache_read_ms
+    unit: ms
+    how: 'its sums, its share of the reads of the weights, and its own keys and values'
+  - id: row_double_ms
+    label: Time a row costs with twice the batch
+    formula: row_sums_ms + output_tokens * weights_read_ms / (2 * batch) + cache_read_ms
+    unit: ms
+    aside: true
+    how: 'the same, with each read of the weights shared by twice as many'
+  - id: alone_rows_per_s
+    label: Rows one accelerator finishes one at a time
+    formula: 1000 / row_alone_ms
+    unit: rows a second
+    how: 'a second, over the time for one row alone'
+  - id: alone_years
+    label: 'Time for Halima''s job on one accelerator, a row at a time'
+    formula: big_job_rows / (alone_rows_per_s * DAY * 365)
+    unit: years
+    how: 'her rows, over the rows a second, without a pause'
+  - id: alone_job_cost
+    label: Cost of Halima's job a row at a time
+    formula: big_job_rows / (alone_rows_per_s * HOUR * busy_pct / 100) * price
+    unit: dollars
+    how: 'accelerator hours for her rows, at the busy share we plan on, times the price'
+  - id: rows_per_s
+    label: Rows one accelerator finishes with a full batch
+    formula: 1000 / row_ms
+    unit: rows a second
+    how: 'a second, over the time a row costs in a full batch'
+  - id: double_gain_pct
+    label: What twice the batch would add in rows a second
+    formula: 100 * (row_ms / row_double_ms - 1)
+    unit: '%'
+    how: 'the time a row costs now, over its time with twice the batch, less one'
+  - id: group_rows_per_s
+    label: 'Rows a second when a group runs as a rectangle, with one row at each limit'
+    formula: 1000 * batch / (batch * (max_prompt_tokens + max_output_tokens) * token_sums_ms + max_output_tokens * (weight_bytes + longest_bytes) / accel_read * 1000)
+    unit: rows a second
+    how: 'every place does the sums and the reads of the longest prompt and the longest answer'
+  - id: one_accel_days
+    label: 'Time for Halima''s job on one accelerator, with a full batch'
+    formula: big_job_rows / (rows_per_s * DAY)
+    unit: days
+    how: 'her rows, over the rows a second, without a pause'
+  - id: planned_rows_per_s
+    label: Rows a second we plan on for each accelerator
+    formula: rows_per_s * busy_pct / 100
+    unit: rows a second
+    how: 'rows a second with a full batch, times the busy share'
+  - id: job_cost
+    label: Cost of Halima's job with full batches
+    formula: big_job_rows / (planned_rows_per_s * HOUR) * price
+    unit: dollars
+    how: 'accelerator hours for her rows at the planned speed, times the price'
+  - id: million_cost
+    label: Cost of a million rows at the planned speed
+    formula: 1000000 / (planned_rows_per_s * HOUR) * price
+    unit: dollars
+    how: 'accelerator hours for a million rows at the planned speed, times the price'
+  - id: hour_shards
+    label: 'Shards in Halima''s job, an hour of work each'
+    formula: big_job_rows / (rows_per_s * HOUR)
+    unit: shards
+    aside: true
+    how: 'her rows, over the rows one accelerator finishes in an hour'
+  - id: pool_failure_h
+    label: 'Time between machine failures, somewhere in the full pool'
+    formula: machine_hours / (trough_accels / accels_per_machine)
+    unit: hours
+    how: 'one machine''s hours between failures, over the machines in the pool'
+  - id: reclaimed_accels
+    label: Accelerators live serving takes back at 17:00
+    formula: trough_accels - peak_accels
+    unit: accelerators
+    how: 'what we have before 17:00, less what we have after'
+  - id: reclaim_loss_h
+    label: 'Work lost at 17:00 with shards of an hour'
+    formula: reclaimed_accels / 2
+    unit: accelerator hours
+    how: 'half an hour, on average, for each accelerator taken back'
+  - id: shard_rows
+    label: Rows in a shard of about a minute
+    formula: rows_per_s * shard_s
+    unit: rows
+    how: 'rows a second with a full batch, times the seconds in a shard'
+  - id: drain_s
+    label: 'Time to finish a shard on notice, at worst'
+    formula: shard_s + max_output_tokens * ((accel_mem - runtime_bytes) / accel_read + batch * token_sums_ms / 1000)
+    unit: seconds
+    how: 'a whole shard still to start, then the longest answer, each step reading a full memory and doing the sums of a full batch'
+  - id: minute_shards
+    label: 'Shards in Halima''s job, a minute of work each'
+    formula: big_job_rows / shard_rows
+    unit: shards
+    how: 'her rows, over the rows in a shard'
+  - id: commits_per_s
+    label: Shards the full pool marks done
+    formula: trough_accels / shard_s
+    unit: shards a second
+    how: 'accelerators in the full pool, over the seconds in a shard'
+  - id: free_every_ms
+    label: 'Time between one worker freeing up and the next, in the full pool'
+    formula: 1000 * shard_s / trough_accels
+    unit: ms
+    how: 'the seconds in a shard, over the accelerators in the pool'
+  - id: small_job_min
+    label: Time Dov's job needs on the full pool
+    formula: small_job_rows / (trough_accels * planned_rows_per_s * 60)
+    unit: minutes
+    how: 'his rows, over what the full pool finishes at the planned speed'
+  - id: evening_room_rows
+    label: Rows the pool can finish from 15:00 to 22:00
+    formula: (2 * trough_accels + 5 * peak_accels) * planned_rows_per_s * HOUR
+    unit: rows
+    how: 'two hours of the full pool and five of the small one, at the planned speed'
+  - id: late_by_h
+    label: 'Time after 22:00 that Rui''s job would need'
+    formula: (huge_job_rows - evening_room_rows) / (peak_accels * planned_rows_per_s * HOUR)
+    unit: hours
+    aside: true
+    how: 'the rows that don''t fit, over what the small pool finishes in an hour'
+  - id: wed_room_rows
+    label: 'Rows the pool can finish from 9:00 to 17:00'
+    formula: 8 * trough_accels * planned_rows_per_s * HOUR
+    unit: rows
+    aside: true
+    how: 'eight hours of the full pool, at the planned speed'
+  - id: wed_left_rows
+    label: 'Room left until 17:00 after Rui''s twelve jobs'
+    formula: wed_room_rows - 12 * ads_job_rows
+    unit: rows
+    aside: true
+    how: 'the room from 9:00 to 17:00, less his twelve jobs'
+  - id: ads_slice_rows
+    label: 'What a slice of three tenths holds from 9:00 to 17:00'
+    formula: wed_room_rows * 3 / 10
+    unit: rows
+    aside: true
+    how: 'three tenths of the room from 9:00 to 17:00'
+  - id: safety_slice_rows
+    label: 'What a slice of one tenth holds from 10:00 to 13:00'
+    formula: 3 * trough_accels * planned_rows_per_s * HOUR / 10
+    unit: rows
+    aside: true
+    how: 'a tenth of three hours of the full pool'
+  - id: long_row_ratio
+    label: Time of a row with a prompt of 1,600 tokens against an average one
+    formula: ((1600 + output_tokens) * (token_sums_ms + cache_read_ms / (prompt_tokens + output_tokens)) + output_tokens * weights_read_ms / batch) / row_ms
+    unit: times
+    aside: true
+    how: 'the same sum for a longer prompt, over the time an average row costs'
+  - id: pool_load_pct
+    label: The day's rows against what the pool can finish in a day
+    formula: 100 * daily_rows / ((16 * trough_accels + 8 * peak_accels) * planned_rows_per_s * HOUR)
+    unit: '%'
+    aside: true
+    how: 'rows a day, over sixteen hours of the full pool and eight of the small one'
+  - id: full_cost
+    label: 'Cost of a million rows, with every accelerator full'
+    formula: 1000000 / (rows_per_s * HOUR) * price
+    unit: dollars
+    aside: true
+    how: 'accelerator hours for a million rows at full speed, times the price'
+  - id: alone_cost
+    label: 'Cost of a million rows, one at a time'
+    formula: 1000000 / (alone_rows_per_s * HOUR * busy_pct / 100) * price
+    unit: dollars
+    aside: true
+    how: 'accelerator hours for a million rows a row at a time, at the busy share, times the price'
+  - id: real_cost
+    label: 'Cost of a million rows, with the idle hours paid for'
+    formula: million_cost * 100 / pool_load_pct
+    unit: dollars
+    aside: true
+    how: 'the planned cost, over the share of the pool the day''s rows use'
+  - id: load_each_s
+    label: Time to load the model if every returning accelerator reads its own copy
+    formula: reclaimed_accels * weight_bytes / store_read
+    unit: seconds
+    aside: true
+    how: 'the weights for each accelerator, over what the model store gives out'
+  - id: load_machine_s
+    label: Time to load the model with one read for each machine
+    formula: load_each_s / accels_per_machine
+    unit: seconds
+    aside: true
+    how: 'the same, with one read for every eight accelerators'
+  - id: opening_gain
+    label: 'Rows a second with a shared opening read once, against now'
+    formula: row_ms / (row_ms - opening_tokens * token_sums_ms)
+    unit: times
+    how: 'the time a row costs, over its time without the sums of the shared opening'
