@@ -22,7 +22,7 @@ Cleo is lost because we picked the cart before we knew the view time. So we work
 
 ### Step 1: the first view
 
-A visitor can view the shop many times but counts once. We keep the view events, group them by visitor and take the earliest time.
+A visitor can view the shop many times but counts once. We keep the view events, group them by visitor and take the earliest time. The earliest one is safe to keep, because any cart after a later view is also after the first.
 
 <figure data-figure="first-views"></figure>
 
@@ -36,7 +36,7 @@ Now join `firsts` back to the events. The join asks for the same visitor, a `car
 
 The order of work matters here. The time test runs in the join, before `MIN`, so Cleo's early cart is gone when `MIN` looks. The test is `>` and not `>=`, because an event at the same time is not later.
 
-Why the earliest cart, and not any later one? It leaves the most time for a purchase to follow.
+The earliest cart that passes is safe for the same reason as the earliest view. Any purchase after a later cart also comes after this one.
 
 ### Step 3: the first purchase after that cart
 
@@ -48,19 +48,23 @@ If we started from `firsts` instead, a visitor who viewed and bought with no car
 
 ### Step 4: a row for every step
 
-We have three results, and the number of rows in each is the `users` of its step. The output needs one row for each step, even when a step has no visitors. Other visitors show why `GROUP BY step` is a poor fit.
+We have three results, and the number of rows in each is the `users` of its step. We write one `SELECT` for each count and stack them with `UNION ALL`. Each one also carries `step_no`, a number that keeps the steps in order.
+
+<figure data-figure="count-rows"></figure>
+
+A shorter idea is to list the visitors under each step and use `GROUP BY step`. It fails when nobody reaches a step, as on this other day.
 
 <figure data-figure="empty-step"></figure>
 
-So we write one `SELECT` for each step and stack them with `UNION ALL`. Each one also carries `step_no`, a number that keeps the steps in order.
+The output must have three rows on every day, so we keep the three separate counts.
 
 ### Step 5: the conversion
 
-The conversion divides a step's users by the users of the step before. That number is on another row. `LAG`, a window function, reads a value from the row before, in the order we give it.
+The conversion divides a step's users by the users of the step before. That number is on another row. `LAG`, a window function, reads a value from the row before. We give it the order with `ORDER BY step_no`.
 
 <figure data-figure="share"></figure>
 
-Two rows need NULL. The `view` row has no step before it. A step after one with 0 users has nothing to divide by, and a `CASE` tests for that first. SQLite gives NULL when it divides by zero, but some databases stop with an error.
+The conversion is NULL in two cases. The `view` row has no step before it. A step after one with 0 users has nothing to divide by, so a `CASE` tests for both before dividing. SQLite gives NULL when it divides by zero, but some databases stop with an error.
 
 ### The whole query
 
@@ -121,7 +125,7 @@ At mid level, get the chain, the strict `>` and the NULLs right. At senior level
 
 ### Check yourself
 
-1. In step 1, why does Ama have two view events but one row?
+1. In step 1, why does Ama have two view events but one row, and why is the earlier one safe to keep?
 2. In step 2, what happens to Cleo if `MIN` runs before the time test?
 3. In step 3, why does the join start from `carts` and not from `firsts`?
 4. In step 4, which row goes missing with `GROUP BY step`, and when?

@@ -13,13 +13,14 @@ Each step is measured from the one before it, so find them in a chain. Take each
 3. Suppose we count the visitors who have each kind of event. Which two visitors are counted at a step they never reached? (picture: alone)
 4. Now we compare each visitor's earliest times. Who is judged wrongly, and which event did we throw away? (picture: first-times)
 5. What has to be known before we can choose the right cart? So which step do we find first? (picture: first-views)
-6. Ama has two view events. How do they become one row, and which time do we keep? (picture: first-views)
+6. Ama has two view events. Which time do we keep, and could dropping the other one ever lose a visitor? (picture: first-views)
 7. Each cart event now sits beside its visitor's view time. Which carts fail the test, and why does Dev's fail? (picture: carts-after)
 8. When should we pick the earliest cart: before the time test or after it? (picture: carts-after)
 9. What should the purchase be compared with, and which visitors should that search start from? (picture: buys-after)
-10. On a day when nobody buys, what should the buy row show? What does grouping by step give? (picture: empty-step)
-11. The conversion needs the count from the row above. How do we bring it onto the same row, and what does the first row get? (picture: share)
-12. What does the database give for the two counts divided as they are, and how do we keep the fraction? (picture: share)
+10. We now have three results. What in each one gives the users of its step? (picture: count-rows)
+11. On a day when nobody buys, what should the buy row show? What does grouping by step give? (picture: empty-step)
+12. The conversion needs the count from the row above. How do we bring it onto the same row, and what does the first row get? (picture: share)
+13. What does the database give for the two counts divided as they are, and how do we keep the fraction? (picture: share)
 
 ## Traps
 

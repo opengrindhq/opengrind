@@ -1,4 +1,4 @@
-An online pottery shop logs what its visitors do. Each row of `kiln_shop_events` is one event. `visitor` is the visitor's name, `step` is 'view', 'cart' or 'buy', and `at` is the time as text, in the form 'YYYY-MM-DD HH:MM:SS'. No column is NULL. A visitor can have any number of events of each kind, in any order.
+An online pottery shop logs what its visitors do. Each row of `kiln_shop_events` is one event, with its own `event_id`. `visitor` is the visitor's name, `step` is 'view', 'cart' or 'buy', and `at` is the time as text, in the form 'YYYY-MM-DD HH:MM:SS'. No column is NULL. A visitor can have any number of events of each kind, in any order.
 
 Count the visitors who reach each step of the checkout, in time order:
 
