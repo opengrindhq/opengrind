@@ -1,10 +1,12 @@
-A binary tree has a root, and every node has at most a left child and a right child. A node with no children is a leaf.
+You are given the root of a binary tree. A **leaf** is a node with no children.
 
-A route from the root down to a leaf is a path. Write a path as the node values along it, in order, joined by arrows. For example, the values 7, 4 and 9 along one route are written `7->4->9`.
+Return every path from the root down to a leaf. Write a path as the values of its nodes, from the root to the leaf, joined by `->`. A tree with one node has one path: that node's value.
 
-Return every path from the root to a leaf. The paths may come back in any order. Two different routes can read the same, for example when values repeat; return each route separately.
+The paths may be in any order. Values can repeat, so two paths may read the same. Return both.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The tree has between 1 and 100 nodes.
-- Every node value is between -100 and 100.
+- Every node value is an integer between -100 and 100.
