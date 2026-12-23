@@ -1,26 +1,32 @@
 ## Pattern
 
-One depth-first walk that carries a small number up the tree. Each server reports how far back up its subtree can reach, and a link is critical when nothing below it can reach past its upper end.
+One depth-first walk in which each server reports how far back up its part of the walk can get. A link is critical when the part below it has no other way back.
 
 ## Key insight
 
-Number the servers in the order the walk first reaches them. A link from a server to a child is critical exactly when the child's subtree has no link back above that server, except the link the child came in on. Track the lowest number each subtree can reach and compare it with the server's own number.
+A link is critical exactly when it is in no loop. Number the servers in the order the walk reaches them, and keep for each the smallest number its part can get back to, its low. The link from a server down to a child is critical when the child's low is more than the server's number.
 
 ## Questions that lead there
 
-1. How would you test one link? Remove it and check whether every server is still reachable from server 0. Why is doing that for every link slow?
-2. In a depth-first walk, what does each link from a server to a child lead to? Is every link either a child link or a link back to an ancestor?
-3. If a child can reach back to its parent through a different link, is the child link still critical?
-4. What is the highest number a child's subtree can reach that is still below its parent's number? What does that tell you about the link?
-5. Why must the comparison be strict? What happens to a link in a ring of servers when the comparison allows equality?
+1. Show `question`. Which links could you lose here, and what do they have in common?
+2. How would you test one link with no cleverness at all? Show `cut-each`, then step through it. Before each step, ask which servers the search will miss.
+3. Why is a search from server 0 alone enough to tell?
+4. How much work is that for 100,000 servers and 100,000 links?
+5. The purple links were safe to cut. What gives each of them a second way round?
+6. Now walk the network once, going deeper first. You cross a link down to a new server. What would have to exist below for that link to be safe?
+7. Suppose each server gets a number when it is first reached. What single number could a server report to say how far back up its part can get?
+8. Show `one-walk`, then step through it. At each new server, ask what its low starts as. At each finished server, ask which two numbers to compare, and what they say about the link.
+9. Server 1 finishes with a low equal to the number of server 0. Is link 0–1 critical? Why not?
+10. Server 4 has a link to server 1. Why doesn't that count as a way back?
 
 ## Traps
 
-- **Not skipping the parent link.** Ask: "When a child reaches back to its parent, is that a second route?" Let them run `tree-branch`.
-- **Using >= instead of >.** Ask what the start server's number is, and whether a ring has a critical link. Let them run `square-cycle`.
-- **A recursive walk on a long line.** Ask how deep the walk goes on a line of 100,000 servers. Let them run `long-line`.
+- **Counting the link you came in on.** Ask: "A server can always go back the way it came. Does that prove there is a loop?" Let them run `tree-branch`.
+- **Using >= instead of >.** Ask what it means when the low equals the number of the server above, and whether a ring has a critical link. Let them run `square-cycle`.
+- **A walk that calls itself on a long line.** Ask how many calls are open at once on a line of 100,000 servers. Let them run `long-line`.
 
 ## Prerequisites
 
-- Graphs as adjacency lists and depth-first search.
-- Keeping a minimum over the results of child calls.
+- Networks stored as a list of neighbours for each server.
+- Depth-first search, with calls or with a stack.
+- Keeping a minimum over the results from below.
