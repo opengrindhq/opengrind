@@ -1,2 +1,4 @@
 def reverse_string(s):
-    s[:] = s[::-1]
+    backwards = s[::-1]
+    for i in range(len(s)):
+        s[i] = backwards[i]
