@@ -12,10 +12,11 @@ public:
         iota(parent.begin(), parent.end(), 0);
         int total = 0, joined = 0;
         for (const vector<int>& road : roads) {
-            int a = find(parent, road[0]), b = find(parent, road[1]);
-            if (a != b) {
-                parent[a] = b;
-                total += road[2];
+            int u = road[0], v = road[1], cost = road[2];
+            int rootU = find(parent, u), rootV = find(parent, v);
+            if (rootU != rootV) {
+                parent[rootU] = rootV;
+                total += cost;
                 joined++;
             }
         }

@@ -7,12 +7,13 @@ def minimum_cost(n, edges):
             x = parent[x]
         return x
 
+    roads = sorted(edges, key=lambda road: road[2])
     total = 0
     joined = 0
-    for u, v, cost in sorted(edges, key=lambda road: road[2]):
-        a, b = find(u), find(v)
-        if a != b:
-            parent[a] = b
+    for u, v, cost in roads:
+        root_u, root_v = find(u), find(v)
+        if root_u != root_v:
+            parent[root_u] = root_v
             total += cost
             joined += 1
             if joined == n - 1:
