@@ -30,7 +30,7 @@ Say start `i` is the best so far and start `j` is the challenger. Their first `k
 
 So `i` can jump past that letter. When the challenger has the smaller letter, `j` jumps in the same way. This is two pointers that only move forward.
 
-The picture below runs the race. At each mismatch, two rows are crossed out after one comparison: the loser, and the start that sits on the losing letter.
+The picture below runs the race. At a mismatch after one equal letter, one comparison crosses out two rows: the loser, and the start that sits on the losing letter. After `k` equal letters it would be `k + 1` rows.
 
 <figure data-figure="race"></figure>
 
@@ -40,7 +40,7 @@ A start is crossed out only when some other tail sorts after it. So the last tai
 
 The race ends when the challenger's row runs out of letters. Then `j`'s tail is only the beginning of `i`'s, so it sorts earlier. Every start after `j` loses the same way, and `i` is the only one left.
 
-After a long match, `i` can jump past `j`, as it does in the picture. Then `j` stands on a start that is already out. It loses again and catches up. If both land on the same start, `j` moves on by one.
+After a long match, `i` can jump past `j`, as it does in the picture. Then `j` stands on a start that is already out. Comparing it is wasted work at worst, never harm. It may lose and catch up, or beat the new `i`, which only shows that `i` is out too. If both land on the same start, `j` moves on by one.
 
 The jump must go past the losing letter, not onto it. On `bababb`, a jump one place short never ends: the two starts repeat the same comparisons forever.
 
