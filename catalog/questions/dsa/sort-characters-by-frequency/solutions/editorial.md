@@ -10,7 +10,7 @@ The picture below runs this on the fourth example, `s = "bananas"`. Its table ge
 
 It is correct, because each round writes the biggest block still left. But every round reads the rest of the string again. With `n` characters, `k` of them different, that is up to `k` passes, or O(k × n) time. The string that is left and the output take O(n) space.
 
-There are at most 62 different characters, so this does finish. The passes are still wasted work, as the table shows.
+There are at most 62 different characters, so there are at most 62 rounds. The passes are still wasted work, as the table shows.
 
 ## Count once, then sort the counts
 
