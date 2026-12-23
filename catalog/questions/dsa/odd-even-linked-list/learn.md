@@ -1,26 +1,31 @@
 ## Pattern
 
-Splitting one list into two chains that jump over each other, then joining them back at the end.
+Two pointers that split one list into two chains in place, then join them with one link.
 
 ## Key insight
 
-Each node only has to point past the next node of the other group. The two chains never need to be stored in arrays. One join at the end completes the list.
+Odd and even positions take turns, so the next node of the same group is always two links away. Link each node past its neighbour and two chains grow, with nothing stored. One join at the end puts the even chain after the odd one.
 
 ## Questions that lead there
 
-1. In the answer, which nodes come first, and which come after them? Which links would change?
-2. Could you walk the list once and keep two groups of nodes, one for each parity of position?
-3. If the odd chain links past an even node, what does the even chain need next?
-4. When the walk ends, which two nodes need to be connected?
-5. What does the code have to check so it doesn't follow a missing link on an odd-length list?
+1. Show `question`. What decides whether a node is blue or orange: its value or its position?
+2. You know the new order. How would you reach each of its nodes with no cleverness at all? Show `rewalk`, then step through it.
+3. What do the grey nodes cost for a list of 10,000 nodes?
+4. What could you store so that no walk is repeated? Show `pick`, then step through it. What does that cost?
+5. Show `chains` at its start. From an odd node, how many links away is the next odd node?
+6. So which link would you write first, and what value do you already have for it? Step once past the start.
+7. The link into the first even node has just been overwritten. Who still knows where that node is? Step on to the end of the loop.
+8. Now you have two chains. Which one link finishes the list, and what did you have to save for it? Show the last step.
+9. When does the loop stop for six nodes? And for five?
 
 ## Traps
 
-- **Dropping the even chain.** Ask where the even nodes are after the walk. Let them run `trap-join`.
-- **Grouping by value.** Ask whether a node's value decides its position in the answer. Let them run `trap-value-parity`.
+- **Dropping the even chain.** Ask which nodes can be reached from head after the loop. Let them run `trap-join`, then show the picture dropped and step through it.
+- **Grouping by value.** Ask whether a node's value decides its place in the answer. Let them run `trap-value-parity`.
+- **Reading a link of nothing.** With an odd count, the even pointer ends on nothing. Let them run `three-nodes` with a loop that tests only the node after it.
+- **Leaving an old link on the last node of the array version.** Let them run `three-nodes`. Ask what 6 still points at.
 
 ## Prerequisites
 
-- Walking and relinking a singly linked list safely.
-- Keeping track of the head of a chain.
-- Reasoning about which links must be saved before they change.
+- Walking and relinking a singly linked list.
+- Knowing that a node can be reached only through a link or a variable that points at it.

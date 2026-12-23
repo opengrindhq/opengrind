@@ -6,7 +6,7 @@ class Solution {
 public:
     int numDistinct(string s, string t) {
         int m = (int)t.size();
-        vector<long long> ways(m + 1, 0);
+        vector<unsigned long long> ways(m + 1, 0);
         ways[0] = 1;
         for (char c : s) {
             for (int j = m; j >= 1; j--) {
