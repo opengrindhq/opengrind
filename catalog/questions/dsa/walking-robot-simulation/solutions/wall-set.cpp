@@ -25,7 +25,8 @@ public:
                     if (walls.count({nx, ny})) break;
                     x = nx;
                     y = ny;
-                    best = max(best, x * x + y * y);
+                    long long dist = x * x + y * y;
+                    best = max(best, dist);
                 }
             }
         }

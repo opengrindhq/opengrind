@@ -19,7 +19,8 @@ class Solution {
                     if (walls.contains(key(nx, ny))) break;
                     x = nx;
                     y = ny;
-                    best = Math.max(best, x * x + y * y);
+                    long dist = x * x + y * y;
+                    best = Math.max(best, dist);
                 }
             }
         }
