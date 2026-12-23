@@ -1,27 +1,31 @@
 ## Pattern
 
-Building the best answer for each prefix of a sorted list, where each answer extends an earlier one.
+Dynamic programming on a sorted list: the best answer ending at each value extends the best answer ending at an earlier one, with a link kept to rebuild it.
 
 ## Key insight
 
-Divisibility passes along a chain: if a divides b and b divides c, then a divides c. Sorting first means a number can only be divided by smaller ones, so the best set ending at each number is built from the best sets ending at smaller numbers.
+Divisibility passes along: if a divides b and b divides c, then a divides c. So a bigger value can join a valid set exactly when the set's biggest value divides it. Sort, and the largest set ending at each value comes from the sets to its left.
 
 ## Questions that lead there
 
-1. When do two numbers belong together in the same set?
-2. If the numbers are sorted, which numbers can divide a given one?
-3. For a given number, what is the largest set that ends with it? What does that set depend on?
-4. How do you find the answer once every number has its size?
-5. How do you get the set itself, not just its size?
+1. Show `question`. Which numbers can go with 40? Can 4 and 5 be in the same set?
+2. With no cleverness, how would you find the largest valid set? How many subsets do 1,000 numbers have?
+3. 2 divides 4, and 4 divides 20. Do you need to check 2 against 20?
+4. So if a valid set's biggest value is 4, what must be true of a bigger number for it to join?
+5. What order would you put the numbers in, so everything that can divide a value has already been seen?
+6. What is the largest set that ends at a given value? Which earlier answers does it need?
+7. Show `ending-here`, then step through it. Before each step, ask which smaller values divide the purple one, and which of their sets it should join. Why does 20 join 4 and not 5?
+8. Where does the answer end? Is it at the biggest value?
+9. The sizes give only a count. What did we keep that gives the set back? Show `walk-back`, then step through it.
 
 ## Traps
 
-- **Forgetting to sort.** Ask what happens when a small number that divides a large one shows up later in the list. Let them run `halving-chain`.
-- **Ending at the biggest value.** Ask whether the best set has to contain the largest number. Let them run `largest-left-out`.
-- **Taking each value that fits.** Ask whether taking a small value early can block a longer chain. Let them run `mixed-chains`.
+- **Taking each value that fits.** Ask whether taking a small value early can shut out a larger set. Show greedy and step through it. Let them run `mixed-chains`.
+- **Forgetting to sort.** Ask what happens when a number's divisors come after it in the list. Let them run `halving-chain`.
+- **Ending at the biggest value.** Ask whether the best set has to hold the biggest number. Let them run `largest-left-out`.
+- **Joining the closest divisor.** Ask whether the biggest divisor always has the largest set. Let them run `example-4`.
 
 ## Prerequisites
 
-- Divisibility, and that divisibility passes along a chain.
-- Sorting a list and reading it from left to right.
-- Remembering the best choice for each position, and where it came from.
+- Division with remainder, and what it means for one number to divide another.
+- Sorting a list, and nested loops over it.

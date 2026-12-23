@@ -1,28 +1,40 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 class Solution {
     public int[] largestDivisibleSubset(int[] nums) {
-        int[] sorted = nums.clone();
-        Arrays.sort(sorted);
-        int n = sorted.length;
+        int[] values = nums.clone();
+        Arrays.sort(values);
+        int n = values.length;
+        // size[i] is how many values the largest set ending at values[i] holds.
+        // prev[i] is the position of the value just before it in that set, or -1.
         int[] size = new int[n];
         int[] prev = new int[n];
-        int best = 0;
+        int best = 0, bestSize = 0;
         for (int i = 0; i < n; i++) {
-            size[i] = 1;
-            prev[i] = -1;
-            // A smaller value can only divide a larger one, so only earlier values are candidates.
+            // Only a smaller value can divide values[i]. Find the one whose set is largest.
+            int before = -1, beforeSize = 0;
             for (int j = 0; j < i; j++) {
-                if (sorted[i] % sorted[j] == 0 && size[j] + 1 > size[i]) {
-                    size[i] = size[j] + 1;
-                    prev[i] = j;
+                if (values[i] % values[j] == 0) {
+                    if (size[j] > beforeSize) {
+                        before = j;
+                        beforeSize = size[j];
+                    }
                 }
             }
-            if (size[i] > size[best]) {
+            size[i] = beforeSize + 1;
+            prev[i] = before;
+            if (size[i] > bestSize) {
                 best = i;
+                bestSize = size[i];
             }
         }
+        // Walk back from the end of the largest set.
         List<Integer> chain = new ArrayList<>();
-        for (int i = best; i != -1; i = prev[i]) {
-            chain.add(sorted[i]);
+        for (int at = best; at != -1; at = prev[at]) {
+            chain.add(values[at]);
         }
         Collections.reverse(chain);
         return chain.stream().mapToInt(Integer::intValue).toArray();
