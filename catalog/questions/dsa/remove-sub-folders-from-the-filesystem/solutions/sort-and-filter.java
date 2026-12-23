@@ -1,12 +1,16 @@
 class Solution {
     public List<String> removeSubfolders(String[] folder) {
         Arrays.sort(folder);
-        List<String> res = new ArrayList<>();
-        for (String f : folder) {
-            if (res.isEmpty() || !f.startsWith(res.get(res.size() - 1) + "/")) {
-                res.add(f);
+        List<String> kept = new ArrayList<>();
+        for (String path : folder) {
+            if (!kept.isEmpty()) {
+                String parent = kept.get(kept.size() - 1) + "/";  // the slash keeps /apple out of /app
+                if (path.startsWith(parent)) {
+                    continue;
+                }
             }
+            kept.add(path);
         }
-        return res;
+        return kept;
     }
 }
