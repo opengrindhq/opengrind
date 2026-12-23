@@ -3,11 +3,11 @@ using namespace std;
 
 class BSTIterator {
     // Nodes still waiting to be returned; the top is the next value.
-    vector<TreeNode*> pending;
+    vector<TreeNode*> stack;
 
     void pushLeft(TreeNode* node) {
         while (node != nullptr) {
-            pending.push_back(node);
+            stack.push_back(node);
             node = node->left;
         }
     }
@@ -18,13 +18,13 @@ public:
     }
 
     int next() {
-        TreeNode* node = pending.back();
-        pending.pop_back();
+        TreeNode* node = stack.back();
+        stack.pop_back();
         pushLeft(node->right);
         return node->val;
     }
 
     bool hasNext() {
-        return !pending.empty();
+        return !stack.empty();
     }
 };
