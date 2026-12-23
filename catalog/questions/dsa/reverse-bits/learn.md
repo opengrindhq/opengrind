@@ -12,7 +12,7 @@ The width is always 32, leading zeros included, so bit p has one mirror place: 3
 2. How would you do it with text? What goes wrong for 13 if you forget the padding?
 3. How can code read the lowest bit of `n`, then the next, without turning `n` into text?
 4. If each bit goes in at the end of `result`, what happens to the bits already there?
-5. When can the loop stop? Show `stops-early`, then step through it. Ask before the last step: is this the answer?
+5. When can the loop stop? Show `stops-early`, then step through it. At the last step, ask: `n` is 0, so is `result` the answer?
 6. How many more passes do the four bits need? So how many does the loop make in all?
 7. Take bit p. Which pass reads it, and how many passes push it up after that? Where does it end?
 8. Now move many bits at once. Show `swap-groups` up to the first swap. Which bits moved left, and how far?

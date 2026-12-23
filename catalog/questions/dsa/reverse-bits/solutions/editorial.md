@@ -32,7 +32,7 @@ There are always 32 passes of a few operations, so this is O(1) time. It keeps a
 
 ## Swap neighbours, then bigger blocks
 
-The loop moves one bit a pass. One line of code can move all 32 at once, if every bit moves the same distance as its block.
+The loop moves one bit a pass. One line of code can move all 32 at once, if each swap moves every bit by the same distance, the width of its block.
 
 If two blocks are each backwards inside, swapping them makes the double block backwards. A single bit is already backwards. So swap single bits, then pairs, then blocks of 4, 8 and 16, and the whole number is reversed. The picture below follows the first three swaps inside one byte, which is 8 bits, and the last two on the four bytes.
 
@@ -42,6 +42,6 @@ Each swap uses a mask, a number whose 1s pick the bits to keep. `0x55555555` has
 
 For 13, the five lines give 14, 11, 176, 45056 and then 2952790016. Leave out the last swap and the answer stops at 45056, with every 1 in the wrong half.
 
-In JavaScript, use `>>>` and end with `>>> 0`. Its bit operators give signed 32-bit values, so a 1 in bit 31 would read as a negative number.
+In JavaScript, use `>>>` and end with `>>> 0`. Its other bit operators give signed 32-bit values, so a 1 in bit 31 would read as a negative number.
 
 This is five swaps where the loop made 32 passes. Both are O(1) time and O(1) space, but the swaps do far less work on each call.
