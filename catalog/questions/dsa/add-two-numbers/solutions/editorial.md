@@ -1,16 +1,39 @@
 ## Add digit pairs in one pass
 
-The digits run from the ones place upward, which is the order the addition needs. Walk both lists together from their heads. At each step, add the digit from each list that is still present, plus the carry from the step before. Write the ones digit of the total as a new node, and keep the tens digit as the carry.
+The numbers can be far bigger than an integer type can hold. A list may have 100 digits, and a 64-bit integer stops at about 19. So turning each list into an integer, adding, and turning the sum back overflows in most languages. We have to add digit by digit.
 
-Keep going while either list has a node left, or the carry is not zero. The second condition matters: two lists that run out with a carry still in hand need one more node. A dummy node at the front of the answer keeps the first node easy to link.
+You already know how, from adding on paper. Start at the ones column and add its digits. If the total is ten or more, write its ones digit and carry the tens digit into the next column. Then move on to the tens, and so on.
 
-Take `[1, 8]` and `[7, 1]`, which stand for 81 and 17:
+Paper addition has to start at the right-hand end. These lists already start there: the first node is the ones digit. So both lists can be walked from their heads, and each carry is known just before the column that needs it.
 
-| step | digits | carry in | total | node written | carry out |
-|---|---|---|---|---|---|
-| 1 | 1 + 7 | 0 | 8 | 8 | 0 |
-| 2 | 8 + 1 | 0 | 9 | 9 | 0 |
+At each step, add up to three things: the digit from `l1`, the digit from `l2`, and the `carry`. A list that has ended adds nothing. Write the ones digit of `total` as a new node, and keep its tens digit as the next `carry`.
 
-The answer is `[8, 9]`, which is 98.
+The picture below adds 976 and 81, one column at a time. Watch two places. In the hundreds column `l2` has already ended. In the thousands column both lists have, and only the carry is left.
 
-Each node is visited once, so the time is O(max(m, n)) for lists of lengths m and n. The answer itself takes O(max(m, n)) space, and nothing else is needed beyond a few variables.
+<figure data-figure="columns"></figure>
+
+New nodes go on the end of the answer, so the code keeps a pointer, `tail`, on its last node. At first there is no last node. A spare node, `dummy`, stands in front so that the first digit is linked like every other. The answer starts at `dummy.next`.
+
+### Why it is right
+
+Every column gets both its digits and the carry from the column below. Its total is written as one digit, and the ten left over moves up as 1 in the next column, where it is worth the same. So no part of the sum is lost.
+
+The carry is never more than 1. The largest total is 9 + 9 + 1 = 19.
+
+### The traps
+
+The loop must run while `l1` has a node, or `l2` has a node, or `carry` is not zero. Leaving out any part loses digits.
+
+Leave out the carry, and the last digit can go missing. The picture below shows it on the hidden test `final-carry-trap`, 99 plus 99.
+
+<figure data-figure="carry-lost"></figure>
+
+Stop when the shorter list ends, and the rest of the longer one is lost. On `uneven-trap`, 1 plus 999 gives 10 when the answer is 1000.
+
+Forget to add the carry into the next column, and `carry-chain-trap` fails: 99 plus 1 gives 90.
+
+### The cost
+
+Say the lists have m and n nodes. Each step moves past one node of every list that still has one, and a last carry adds at most one more step. So the time is O(max(m, n)).
+
+The answer has at most max(m, n) + 1 nodes, which is O(max(m, n)) space. Beyond the answer there are only the spare node and a few variables, so the extra space is O(1).
