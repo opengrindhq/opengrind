@@ -1,6 +1,10 @@
-You are given two strings, `s` and `t`, made only of lowercase letters.
+You are given two strings, `s` and `t`.
 
-Decide whether `s` can be obtained from `t` by deleting some letters, possibly none, and leaving the rest in their original order. Return `true` if it can, and `false` otherwise.
+Return `true` if you can turn `t` into `s` by deleting letters, and `false` if you can't. You may delete any number of letters, or none. The letters you keep must stay in their order.
+
+<figure data-figure="question"></figure>
+
+A letter may appear more than once in either string. An empty `s` always gives `true`, because you can delete every letter of `t`.
 
 ## Constraints
 
