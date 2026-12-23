@@ -34,11 +34,11 @@ We compare `date(checked_in_at)` instead. Both sides are then a date alone.
 
 ### Step 4: count each member once a day
 
-`GROUP BY date(checked_in_at)` makes one group for each day. What we count inside the group decides the answer.
+`GROUP BY date(checked_in_at)` makes one group for each day. What we count inside the group decides the answer: `COUNT(*)` counts its rows, and `COUNT(DISTINCT member_id)` counts its different members.
 
 <figure data-figure="each-once"></figure>
 
-Member 8 came on both days and counts on both, because each group is counted on its own.
+Member 7 came twice on 2 May, so `COUNT(*)` is too big there and `COUNT(DISTINCT member_id)` is right. Member 8 came on both days and counts on both, because each group is counted on its own.
 
 The days from 3 May to 30 May have no check-ins here. `GROUP BY` makes groups only from rows that exist, so those days are left out, as the statement asks.
 
@@ -93,6 +93,6 @@ GROUP BY checkin_day
 ORDER BY checkin_day;
 ```
 
-The pairs must hold the day, not the full time. With the time left in, two visits by one member are two different rows, and `DISTINCT` keeps both.
+The pairs must hold the day, not the full time. With the time left in, a morning visit and an evening visit by one member are two different rows, and `DISTINCT` keeps both.
 
 For this question the first query is shorter and does the same work. This one is better when a later step needs the list itself, such as finding the members who came on two days in a row.

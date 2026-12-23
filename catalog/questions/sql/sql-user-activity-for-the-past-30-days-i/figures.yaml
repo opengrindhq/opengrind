@@ -10,9 +10,9 @@ tables:
                   ELSE 'yes' END
       FROM studio_checkins ORDER BY checkin_id
     starts: |
-      SELECT step, date('2026-05-31', step),
+      SELECT name, step, date('2026-05-31', step),
              CAST(julianday('2026-05-31') - julianday(date('2026-05-31', step)) AS INTEGER) + 1
-      FROM (SELECT 1 AS n, '-30 day' AS step UNION ALL SELECT 2, '-29 day')
+      FROM (SELECT 1 AS n, 'too long' AS name, '-30 day' AS step UNION ALL SELECT 2, 'right', '-29 day')
       ORDER BY n
     start_effect: |
       SELECT member_id, date(checked_in_at),
@@ -27,7 +27,10 @@ tables:
       SELECT date(checked_in_at),
              CASE WHEN date(checked_in_at) BETWEEN '2026-05-02' AND '2026-05-31' THEN 'kept' ELSE 'dropped' END
       FROM studio_checkins ORDER BY checkin_id
-    day_member: SELECT date(checked_in_at), member_id FROM studio_checkins ORDER BY checkin_id
+    day_member: |
+      SELECT date(checked_in_at), member_id,
+             CASE WHEN date(checked_in_at) BETWEEN date('2026-05-31', '-29 day') AND '2026-05-31' THEN 'kept' ELSE 'dropped' END
+      FROM studio_checkins ORDER BY checkin_id
     visits: |
       SELECT day, GROUP_CONCAT(member_id, ', '), COUNT(*)
       FROM (SELECT date(checked_in_at) AS day, member_id FROM studio_checkins
@@ -75,7 +78,7 @@ figures:
     say:
       stages:
         log: "Each row is one check-in. We want one row a day, from {{given.first_day}} to {{given.last_day}}, with the number of different members who came."
-        placed: "Without its time, each check-in is just a day, and we can see which ones count. {{given.day_before}} is one day too early and {{given.day_after}} is one day too late."
+        placed: "date() cuts off the time, so each check-in is just a day, and we can see which ones count. {{given.day_before}} is one day too early and {{given.day_after}} is one day too late."
     figures:
       - id: log
         form: grid
@@ -103,7 +106,7 @@ figures:
     say:
       stages:
         starts: "The window has {{given.window_days}} days, and {{given.last_day}} is one of them. So we go back only {{given.right_step}} more. Going back {{given.window_days}} makes a window of {{given.long_days}} days."
-        effect: "The extra day is {{given.day_before}}. The long window keeps member {{given.early_member}}'s check-in there, which must not count. The right one drops it."
+        effect: "The extra day is {{given.day_before}}. The window that is too long keeps member {{given.early_member}}'s check-in there, which must not count. The right one drops it."
     figures:
       - id: starts
         form: grid
@@ -111,8 +114,8 @@ figures:
         reveal: [{id: starts, role: setup, label: "two ways to count back, and the days each window holds"}]
         grid:
           style: table
-          columns: [go back, first day, days in window]
-          from: {each: "{{given.starts}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [window, go back, first day, days]
+          from: {each: "{{given.starts}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
       - id: effect
         form: grid
         title: What each window keeps
@@ -126,8 +129,8 @@ figures:
             tones: [{is: "{{given.first_day}}", tone: c1}, {is: "{{given.last_day}}", tone: c2}, {is: "{{given.day_before}}", tone: muted}, {is: "{{given.day_after}}", tone: muted}, {is: dropped, tone: muted}]
     rows: [[starts], [effect]]
     marks:
-      - {id: long-window, kind: highlight, at: ["starts:0/2"], tone: bad, reveal: starts}
-      - {id: right-window, kind: highlight, at: ["starts:1/2"], tone: good, reveal: starts}
+      - {id: long-window, kind: highlight, at: ["starts:0/3"], tone: bad, reveal: starts}
+      - {id: right-window, kind: highlight, at: ["starts:1/3"], tone: good, reveal: starts}
       - {id: let-in, kind: highlight, at: ["effect:0/2"], tone: bad, reveal: effect}
       - {id: kept-out, kind: highlight, at: ["effect:0/3"], tone: good, reveal: effect}
   - id: last-day
@@ -169,20 +172,20 @@ figures:
     look: sketch
     say:
       stages:
-        days: "The two grey rows are outside the window, so WHERE has dropped them. GROUP BY puts the rows of one day together: {{given.first_visits}} on {{given.first_day}}."
+        days: "WHERE drops the grey rows, which are outside the window. GROUP BY then puts the kept rows of one day together: {{given.first_visits}} on {{given.first_day}}."
         visits: "COUNT(*) counts rows. Member {{given.repeat_member}} came twice on {{given.first_day}}, so that day shows {{given.first_visits}}, one too many."
         members: "COUNT(DISTINCT member_id) counts member {{given.repeat_member}} once, so the day shows {{given.first_members}}. A day with no check-in has no rows to group, so it isn't listed."
     figures:
       - id: days
         form: grid
-        title: Check-ins by day
+        title: Each check-in and the filter
         reveal: [{id: days, role: setup, label: "the check-ins coloured by day, the dropped ones grey"}]
         grid:
           style: table
-          columns: [day, member_id]
+          columns: [day, member_id, filter]
           from:
             each: "{{given.day_member}}"
-            pick: ["[0]", "[1]"]
+            pick: ["[0]", "[1]", "[2]"]
             tones: [{is: "{{given.first_day}}", tone: c1}, {is: "{{given.last_day}}", tone: c2}, {is: "{{given.day_before}}", tone: muted}, {is: "{{given.day_after}}", tone: muted}]
       - id: visits
         form: grid
@@ -208,7 +211,7 @@ figures:
             tones: [{is: "{{given.first_day}}", tone: c1}, {is: "{{given.last_day}}", tone: c2}]
     rows: [[days], [visits], [members]]
     marks:
-      - {id: out-early, kind: highlight, at: ["days:0/*", "days:5/*"], tone: muted, reveal: days}
+      - {id: outside, kind: highlight, at: ["days:0/*", "days:5/*"], tone: muted, reveal: days}
       - {id: came-twice, kind: highlight, at: ["days:1/1", "days:3/1"], tone: accent, reveal: visits}
       - {id: too-many, kind: highlight, at: ["visits:0/2"], tone: bad, reveal: visits}
       - {id: just-right, kind: highlight, at: ["members:0/2"], tone: good, reveal: members}
@@ -219,7 +222,7 @@ figures:
       stages:
         kept: "Another way to the same answer: start from the rows inside the window, each cut to its day and member. Member {{given.repeat_member}} has two equal rows on {{given.first_day}}."
         pairs: "SELECT DISTINCT keeps one of each equal pair, so member {{given.repeat_member}} has one row that day. Member {{given.late_member}}'s two rows are on different days, so both stay."
-        counted: "Now each row is one member on one day, so a plain COUNT(*) is right: {{given.first_members}} on {{given.first_day}}."
+        counted: "GROUP BY puts the pairs of one day together. Each row is now one member on one day, so a plain COUNT(*) is right: {{given.first_members}} on {{given.first_day}}."
     figures:
       - id: kept
         form: grid
@@ -245,7 +248,7 @@ figures:
             tones: [{is: "{{given.first_day}}", tone: c1}, {is: "{{given.last_day}}", tone: c2}]
       - id: counted
         form: grid
-        title: Then COUNT(*)
+        title: COUNT(*) for each day
         reveal: [{id: counted, role: answer, label: the pairs counted for each day}]
         grid:
           style: table
