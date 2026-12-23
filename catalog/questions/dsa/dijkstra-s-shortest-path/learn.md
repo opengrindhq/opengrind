@@ -10,7 +10,7 @@ The unfinished town with the smallest known time is final. Any other way in come
 
 1. Show `question`. How long does the direct road from town 0 to town 1 take? Is there a quicker way?
 2. So can you trust the first time you find for a town? When may you write a smaller one?
-3. Show `scan` at its start and take the first step. Three towns now have a time. Which of those times can never fall, and why?
+3. Show `scan` at its start and take the first step. Three more towns now have a time. Which of those times can never fall, and why?
 4. What would a road of negative time do to that argument?
 5. Step through `scan`. Why does town 1 fall from 7 to 5, and why does town 3 keep its 8?
 6. Look at the grid of reads. How much does each round read to pick one town? What is that for 10,000 towns?
