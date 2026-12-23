@@ -34,13 +34,13 @@ Every tie is now a single row. The bakers' names are gone, and that is fine, bec
 
 ### Number what is left
 
-The last step numbers these rows, highest first.
+The last step numbers these rows, highest first. Each place should be one more than the number of different totals above it, so we check that too.
 
 <figure data-figure="places"></figure>
 
 No two rows tie any more, so `ROW_NUMBER` or `RANK` would give the same places here. We still write `DENSE_RANK`. It states the rule, and its places stay right if someone later removes the `DISTINCT`.
 
-The `ORDER BY` inside `OVER` only decides the numbers. The one at the end of the query sorts the rows we return, so we need both.
+The `ORDER BY` inside `OVER` only decides the numbers. The one at the end of the query sorts the rows we return. The rows may come out sorted without it, but nothing promises that, so we write both.
 
 ```sql
 WITH distinct_points AS (
@@ -56,7 +56,7 @@ A shorter form also works: `SELECT DISTINCT points, DENSE_RANK() OVER (ORDER BY 
 
 ### In the interview
 
-Say the rule before you write anything: a place counts different totals, and each total gets one row. Then name `DENSE_RANK`, and say what `RANK` and `ROW_NUMBER` would do to a tie.
+Say the rule before you write anything: a place counts different totals, and each total gets one row. Then name `DENSE_RANK`, and say what `RANK` and `ROW_NUMBER` would do with a tie.
 
 Test it on small tables. Try a tie at the top, a tie of three, every entry on one total, a single entry and an empty table. No total is `NULL` here. If one could be, `NULL` would get a place of its own, so ask whether to filter it out.
 
@@ -71,7 +71,7 @@ The query reads the table once, removes the repeats and sorts the totals that ar
 
 ## Count the distinct totals above each total
 
-A place can also be counted directly. For each total, count the different totals above it and add one. The picture works it out for the lowest total.
+A place can also be counted directly. For each total, count the different totals above it and add one. Counting the entries above, with `COUNT(*)`, is the tempting mistake: it counts a tied total more than once. The picture shows both.
 
 <figure data-figure="counting"></figure>
 

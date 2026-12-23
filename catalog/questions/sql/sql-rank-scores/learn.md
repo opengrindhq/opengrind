@@ -22,7 +22,7 @@ A place counts the different totals above, not the entries above. So keep each t
 - **Numbering entries.** Each tied entry gets its own number, so one total has several rows and several places. Ask: "Three entries share a total. How many rows does your query give for it?" Let them run `several-ties`.
 - **Skipping numbers after a tie.** RANK gives the tie one place and then jumps, and a DISTINCT in the same SELECT doesn't repair it. Ask: "After two entries tie for first, what place does the next total get?" Let them run `ties-at-top`.
 - **Counting entries above.** In the counting version, COUNT(*) counts a tied total more than once, which brings the gap back. Ask: "How many different totals are above the lowest one, and how many entries?" Let them run `ties-at-bottom`.
-- **Trusting the stored order.** The rows happen to come out sorted when the entries were stored that way. Ask: "What in your query puts the highest total first?" Let them run `out-of-order`.
+- **Leaving out the final ORDER BY.** The one inside OVER only sets the numbers. A numbering query often comes out sorted anyway, so it can pass by luck; the counting version fails. Ask: "What in your query puts the highest total first?" Let them run the counting version on `out-of-order`.
 
 ## Prerequisites
 
