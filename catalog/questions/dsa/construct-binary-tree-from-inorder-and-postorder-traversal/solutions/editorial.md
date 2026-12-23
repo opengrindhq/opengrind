@@ -1,22 +1,46 @@
 ## Split with a search
 
-The last value in postorder is always the root. Find it in the inorder list. The values before it in inorder form the left subtree, and the values after it form the right subtree. Postorder keeps the same split: the left subtree's values come first, then the right subtree's, then the root.
+Neither list shows the tree's shape on its own. Read together, they do.
 
-So the same rule applies to each side. Pick the root of the side, split again, and repeat. This is correct, but every root needs a search through the inorder list. For 3,000 values that is O(n²) time, and the recursion goes as deep as the tree is tall.
+Inorder lists a node's whole left side, then the node, then its whole right side. Postorder lists the left side, then the right side, then the node. So the last postorder value is always the root.
+
+Find the root in the inorder list. Every value before it is on its left side, and every value after it is on its right. Say `left_size` values come before it. Postorder lists the left side first, so its first `left_size` values are that same side. The rest, up to the root, are the right side.
+
+Each side now has its own piece of both lists. That is the same question again, on fewer values, so a function can call itself on each side. An empty piece means there is no child there.
+
+The picture below runs this on the fourth example. Each step takes one piece and cuts it. Watch the braces: a side holds the same values in both lists, only in a different order.
+
+<figure data-figure="split"></figure>
+
+It is correct because each piece holds one whole subtree, so the last postorder value of a piece is always that subtree's root.
+
+The slow part is the search. When every node has only a left child, each root sits at the far end of its piece. The searches then look at n values, then n − 1, then n − 2: about n²/2 in all. So the time is O(n²). The calls go as deep as the tree is tall, so the space is O(n) on such a chain.
 
 ## One backward pass with a stack
 
-Read both lists from the end. Postorder then gives the root, then the right side, then the left side. Walk the inorder list from its end too, and keep a stack of nodes that still wait for children.
+We can drop the search by reading both lists from the end.
 
-For each new postorder value, compare the top of the stack with the current inorder value. While they match, that subtree is complete: pop it and move the inorder pointer on. If anything was popped, the new node is the left child of the last one popped. Otherwise it is the right child of the top. Then push the new node.
+Backwards, postorder gives a node, then its right side, then its left side. So each new value is a new node, and the only question is which earlier node it hangs from.
 
-Take `inorder = [4, 2, 5, 1, 3]` and `postorder = [4, 5, 2, 3, 1]`. The root is 1. Here is each step:
+The inorder list answers that. Read backwards, it gives a node's right side, then the node, then its left side. Let `i` mark the current place in it, starting at the end. Look at the node just added:
 
-| Postorder value | Stack before | Inorder pointer | What happens |
-|---|---|---|---|
-| 3 | [1] | 3 | 3 is the right child of 1. Stack: [1, 3] |
-| 2 | [1, 3] | 3 | Pop 3 and move to 1. Pop 1 and move to 5. 2 is the left child of 1. Stack: [2] |
-| 5 | [2] | 5 | 5 is the right child of 2. Stack: [2, 5] |
-| 4 | [2, 5] | 5 | Pop 5 and move to 2. Pop 2 and move to 4. 4 is the left child of 2. Stack: [4] |
+- **`i` is somewhere else.** That value is still on the node's right. So the node has a right side, and the next postorder value is its root.
+- **`i` is on the node.** Nothing is left on its right, so that side is finished or was never there. Move `i` left and look again.
 
-Each node is pushed once and popped at most once, so the time is O(n). The stack and the nodes take O(n) space.
+In the second case we may have to climb. If `i` now lands on a node added earlier, that node's right side is finished too, so move on past it. Stop when `i` is on a value we haven't added. That value is on the left of the last node we passed, so the new node is its left child.
+
+The nodes we climb through are the newest ones first. A stack, a pile where the last one put on comes off first, keeps them in that order. Each new node goes on top. A node comes off when `i` reaches it.
+
+The picture below runs this on the same example. Watch the crossed values: each one is a node whose right side is finished.
+
+<figure data-figure="backward"></figure>
+
+### Why the left side can't come first
+
+The common slip is to read postorder from the end but build the left side first. On `balanced-seven`, the root is 50 and the next value from the end is 80. That value is on the right of 50, but the slip hangs it on the left. Whenever a node has both sides, the values from the end are its right side's.
+
+Another slip is to move `i` on every pass. It moves only when a node comes off the stack.
+
+### Cost
+
+Each node goes on the stack once and comes off at most once. So all the pops together are at most n, and the time is O(n). The stack can hold every node when the tree is one chain to the right, so the space is O(n). There are no nested calls, so a chain of 3,000 nodes can't overflow the call stack.
