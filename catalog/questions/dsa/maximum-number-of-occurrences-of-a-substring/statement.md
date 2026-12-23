@@ -1,10 +1,15 @@
-You are given a string `s` made of lowercase English letters.
+You are given a string `s` of lowercase English letters, and three integers: `max_letters`, `min_size` and `max_size`.
 
-Pick a piece of `s`, meaning a run of consecutive characters. The piece must use at most `max_letters` different letters, and its length must be between `min_size` and `max_size`, inclusive.
+A piece of `s` is a run of consecutive characters. A piece is allowed when both of these hold:
 
-Count how many times the chosen piece appears in `s`. Occurrences may overlap: in `xxx`, the piece `xx` appears twice.
+- It uses at most `max_letters` different letters.
+- Its length is from `min_size` to `max_size`, both included.
 
-Return the largest count that any one piece reaches.
+Return how many times the most frequent allowed piece appears in `s`. If no piece is allowed, return `0`.
+
+Copies of a piece may overlap: in `xxx`, the piece `xx` appears twice.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

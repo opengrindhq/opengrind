@@ -1,6 +1,8 @@
-You are given two lists of whole numbers, `nums1` and `nums2`. Return the values that appear in both lists.
+You are given two lists of integers, `nums1` and `nums2`. Return the values that appear in both lists.
 
-Each value goes in the answer once, however many times it shows up in either list. The answer may be in any order.
+A value can repeat within a list, but it goes in the answer only once. The answer can be in any order. If the lists share no value, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

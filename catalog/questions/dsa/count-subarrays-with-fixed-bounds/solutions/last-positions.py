@@ -11,5 +11,7 @@ def count_subarrays(nums, min_k, max_k):
         if x == max_k:
             last_max = r
         # Runs ending at r start after bad, and no later than the earlier of the two bound positions.
-        total += max(0, min(last_min, last_max) - bad)
+        earliest = min(last_min, last_max)
+        starts = max(0, earliest - bad)
+        total += starts
     return total

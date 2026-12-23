@@ -8,4 +8,6 @@ class NumArray:
             self.running.append(total)
 
     def sum_range(self, left: int, right: int) -> int:
-        return self.running[right] - self.running[left - 1]
+        up_to_right = self.running[right]
+        before = self.running[left - 1]
+        return up_to_right - before

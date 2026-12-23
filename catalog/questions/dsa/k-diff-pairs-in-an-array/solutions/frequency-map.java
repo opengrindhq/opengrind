@@ -5,13 +5,19 @@ class Solution {
             counts.merge(x, 1, Integer::sum);
         }
         int pairs = 0;
-        for (Map.Entry<Integer, Integer> e : counts.entrySet()) {
+        for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
+            int value = entry.getKey();
+            int count = entry.getValue();
             if (k == 0) {
-                if (e.getValue() > 1) {
+                // The partner is the same value, so it has to appear twice.
+                if (count > 1) {
                     pairs++;
                 }
-            } else if (counts.containsKey(e.getKey() + k)) {
-                pairs++;
+            } else {
+                int partner = value + k;
+                if (counts.containsKey(partner)) {
+                    pairs++;
+                }
             }
         }
         return pairs;

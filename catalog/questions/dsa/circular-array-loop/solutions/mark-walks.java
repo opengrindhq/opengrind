@@ -7,14 +7,14 @@ class Solution {
         for (int start = 0; start < n; start++) {
             if (owner[start] != -1) continue;
             boolean forward = nums[start] > 0;
-            int cur = start;
+            int nxt = start;
             while (true) {
+                int cur = nxt;
                 if (owner[cur] == start) return true;
                 if (owner[cur] != -1 || (nums[cur] > 0) != forward) break;
                 owner[cur] = start;
-                int nxt = Math.floorMod(cur + nums[cur], n);
+                nxt = Math.floorMod(cur + nums[cur], n);
                 if (nxt == cur) break;
-                cur = nxt;
             }
         }
         return false;

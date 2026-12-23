@@ -15,7 +15,9 @@ public:
             if (x == minK) lastMin = r;
             if (x == maxK) lastMax = r;
             // Runs ending at r start after bad, and no later than the earlier of the two bound positions.
-            total += max(0LL, min(lastMin, lastMax) - bad);
+            long long earliest = min(lastMin, lastMax);
+            long long starts = max(0LL, earliest - bad);
+            total += starts;
         }
         return total;
     }

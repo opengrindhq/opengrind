@@ -1,26 +1,29 @@
 ## Pattern
 
-One pass that sorts each value into a bucket, then the buckets joined in order. The buckets keep the order values arrive in, and that order is what the statement asks you to keep.
+A stable partition: one pass that puts each value in a list for its kind, then a join. Stable means values of one kind keep the order they had.
 
 ## Key insight
 
-Each value only needs to know which of three kinds it is. If you append each value to its kind's list as you meet it, the order inside each kind is already right. No swapping is needed.
+Only the order inside each kind matters. Add each value to the end of its kind's list as you read it, and that order is already right. Nothing has to be swapped or sorted.
 
 ## Questions that lead there
 
-1. Name the kinds a value can be, compared with the pivot. Which kind must come first in the output?
-2. Does the statement let you reorder values inside one kind? What must stay the same?
-3. If you swap two values to fix the layout, what happens to the values between them?
-4. What if you collected each kind in its own list as you walked the array?
-5. How would you join those lists so the kinds come out in the right order?
+1. Show `question`. Compared with the pivot, what kinds of value are there, and which kind comes first?
+2. In the list to return, why does 9 come before 8?
+3. How would you pick out only the smaller values, in their order?
+4. You could do that once for each kind. How many times does that read the list?
+5. When you read one value, what tells you which block it belongs to? So how many reads do you need?
+6. Where in its list should a new value go, so the order holds? Show `three-lists`, then step through it.
+7. All the values are read. What is left to do?
+8. Could you save the extra lists by swapping values within `nums`? Show `swap-trap`, then step through it. What happened to the 8?
 
 ## Traps
 
-- **Swapping values into place.** Ask: "Where does a larger value land after the swap, compared with the other larger values?" Let them run `swap-trap`.
-- **Lumping the equal values with the larger ones.** Ask where a copy of the pivot may sit. Let them run `equal-in-middle`.
-- **Sorting the whole list.** Ask whether the statement wants the values sorted, or only grouped. Let them run `falling`.
+- **Swapping values into place.** Ask: "Where does the first larger value land, compared with the next one you find?" Let them run `swap-trap`.
+- **Putting the equal values with the larger ones.** Ask where a copy of the pivot may sit. Let them run `equal-in-middle`.
+- **Sorting the whole list.** Ask whether the values must be sorted, or only grouped. Let them run `falling`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Lists you can append to and join.
+- Lists you can add to at the end, and join.

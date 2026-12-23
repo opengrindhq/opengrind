@@ -1,8 +1,15 @@
-You have a circular array `nums` of integers, none of them zero. Each value says how far to jump from its index. A positive value jumps that many steps forward, and a negative value jumps that many steps backward. Going past the last index wraps round to the first, and going before the first wraps round to the last.
+You are given a circular array `nums` of nonzero integers. Each value says how far to jump from its index. A positive value jumps that many places forward, and a negative value jumps that many places backward.
 
-Start at any index and keep jumping. Once you land on an index you have already been on, the indices you visited from your first visit there until you are back on it form a loop. A loop counts only if every index in it jumps the same way, all forward or all backward, and the loop has more than one index.
+The array wraps round. The place after the last index is the first index, and the place before the first is the last. A jump longer than the array keeps going round.
 
-Return `true` if the array has such a loop, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+A **loop** is a set of indices whose jumps lead round and back to where they began. It counts only if both rules hold:
+
+- Every index in it jumps the same way: all forward or all backward.
+- It has more than one index.
+
+Return `true` if the array has a loop that counts, and `false` otherwise.
 
 ## Constraints
 

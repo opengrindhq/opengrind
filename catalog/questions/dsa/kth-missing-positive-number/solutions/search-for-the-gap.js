@@ -7,13 +7,17 @@ function findKthPositive(arr, k) {
     let lo = 0, hi = arr.length;
     while (lo < hi) {
         const mid = Math.floor((lo + hi) / 2);
-        // Missing numbers below arr[mid]: its value, minus the positions at or below it.
-        if (arr[mid] - (mid + 1) < k) {
+        // From 1 to value there are value numbers, and listed of them are in arr.
+        const value = arr[mid];
+        const listed = mid + 1;
+        const missing = value - listed;
+        if (missing < k) {
             lo = mid + 1;
         } else {
             hi = mid;
         }
     }
-    // The lo entries before the answer are all listed, so the answer sits k numbers past them.
-    return k + lo;
+    // Up to the answer there are k missing numbers and lo listed ones.
+    const answer = k + lo;
+    return answer;
 }

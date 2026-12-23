@@ -1,9 +1,13 @@
 class Solution {
     public int minNumberOperations(int[] target) {
-        int total = 0, previous = 0;
-        for (int value : target) {
-            if (value > previous) {
-                total += value - previous;
+        int total = 0;
+        int previous = 0; // nothing stands before the first column
+        for (int i = 0; i < target.length; i++) {
+            int value = target[i];
+            int rise = value - previous;
+            // At most `previous` operations can carry on from the left, so the rest must start here.
+            if (rise > 0) {
+                total += rise;
             }
             previous = value;
         }

@@ -1,15 +1,39 @@
 ## Check every allowed length
 
-Try each length from `min_size` to `max_size`. For each length, slide a window across the string, and for each window with at most `max_letters` different letters, add one to its count. The answer is the largest count seen.
+A piece can start anywhere and have any allowed length, so there are many pieces to compare. We don't know which length wins.
 
-This is correct. But it makes a full pass for every length, and each window costs time proportional to its length. With a wide range of lengths, that is up to 26 times the work of the method below.
+The simplest way is to try them all. Take one length and slide a window of that size along the string. Skip any window with more than `max_letters` different letters. Count the rest in a hash map, a table from each piece to its count. Then do the same for the next length.
 
-## Check only the smallest allowed length
+The picture below runs this on `s = "cabababa"`, with at most 2 different letters and lengths 3 to 5. Each step is one length, and fills one row of the grid. Watch the best count: the first row finds it, and the longer rows never beat it.
 
-Take any piece that qualifies and is longer than `min_size`. Its first `min_size` letters form a shorter piece. That shorter piece uses no more different letters than the long one, so it qualifies too. Every place the long piece starts is also a place where the shorter piece starts, so the shorter piece appears at least as often.
+<figure data-figure="every-size"></figure>
 
-So the best piece is always found among pieces of length `min_size`. Slide one window of that length across the string. Count the pieces that have at most `max_letters` different letters, and keep the largest count.
+This is correct, because every allowed piece is counted. But each length costs a full pass over the string, and each window is read letter by letter. With `k = max_size - min_size + 1` lengths, that is O(n × k × max_size) time. The table holds up to `n` pieces of up to `max_size` letters, so it takes O(n × max_size) space.
 
-On the first example, `s = "abcabcab"` with `min_size = 2`: the windows are `ab`, `bc`, `ca`, `ab`, `bc`, `ca`, `ab`. The piece `ab` appears three times, and it has two letters, so it qualifies. The answer is 3.
+## Check only the shortest length
 
-This takes O(n * min_size) time, since each window is at most 26 letters long, and it uses O(n * min_size) space for the table of pieces.
+The longer rows found nothing better, and that was no accident. Take a longer piece, such as `abab`, and look at its first three letters, `aba`. The picture below marks every copy of each.
+
+<figure data-figure="first-letters"></figure>
+
+Every copy of `abab` has a copy of `aba` inside it, at the same start. So `aba` appears at least as often. Here it appears once more, at the end, where `abab` has no room.
+
+The short piece is also allowed whenever the long one is. Its letters are some of the long piece's letters, so it can't have more different ones.
+
+So only pieces of length `min_size` need counting. This is a fixed-size sliding window with a hash map of counts. In the picture below, each step counts one short piece. The longer pieces under it begin with that piece, so they are crossed out without being built.
+
+<figure data-figure="shortest-size"></figure>
+
+### Why nothing is missed
+
+Suppose a longer piece had the best count. Its first `min_size` letters are allowed too, and appear at least as often. So the pass over the shortest length already finds a count that high. `max_size` is never needed.
+
+Three slips give a wrong count:
+
+- **Checking `max_size` instead.** On `ababab` with lengths 1 to 3, the longest pieces reach only 2. The single letter `a` reaches 3.
+- **Refusing a piece exactly at the limit.** On `abcabc` with 2 letters allowed and length 2, every piece has 2 different letters. A strict less-than returns 0, but the answer is 2.
+- **Skipping overlapping copies.** In `bbbbb`, the piece `bb` starts at four places, so its count is 4.
+
+### Cost
+
+There are at most `n` windows. Copying, hashing and checking each one reads its `min_size` letters, so this is O(n × min_size) time. The table can hold a different piece for every window, so it takes O(n × min_size) space.

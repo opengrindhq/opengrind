@@ -1,9 +1,13 @@
-You have two strings. `jewels` lists the letters that stand for jewel types. `stones` lists the stones you own, one letter per stone, where each letter names that stone's type.
+You get two strings, `jewels` and `stones`. Each letter of `jewels` is a type of stone that is a jewel. Each letter of `stones` is one stone you own, and the letter is its type.
 
-Count the stones that are jewels. An upper-case letter and the same letter in lower case are different types.
+Return how many of your stones are jewels. Every stone counts, even when several have the same type. Upper and lower case are different types: `a` is not `A`.
+
+<figure data-figure="question"></figure>
+
+If none of your stones is a jewel, return `0`.
 
 ## Constraints
 
 - `1 <= jewels.length, stones.length <= 50`
-- `jewels` and `stones` contain only English letters.
-- Every letter in `jewels` is different from the others.
+- `jewels` and `stones` contain only English letters, upper or lower case.
+- No letter appears twice in `jewels`.

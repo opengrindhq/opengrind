@@ -1,8 +1,9 @@
 def minimize_array_value(nums):
     best = 0
     total = 0
-    for i, value in enumerate(nums):
+    for size, value in enumerate(nums, 1):
         total += value
-        # The first i + 1 values hold this many units between them, so their average, rounded up, is a floor.
-        best = max(best, (total + i) // (i + 1))
+        # The first `size` values keep this many units between them, so one must reach their average, rounded up.
+        needed = (total + size - 1) // size
+        best = max(best, needed)
     return best

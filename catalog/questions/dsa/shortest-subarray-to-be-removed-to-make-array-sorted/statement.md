@@ -1,6 +1,10 @@
-You are given a row of whole numbers. Cut out one block of neighbouring values, possibly none at all, so that what remains reads from smallest to largest. Equal neighbours are allowed. Once the block is gone, the values on either side of it sit next to each other.
+You are given a list of integers, `arr`. Remove one block of neighbouring values so that the values left, in their original order, never go down. Equal neighbours are fine.
 
-Removing every value is allowed, and a row with one value or none is in order. Return the number of values in the shortest block that does the job.
+<figure data-figure="question"></figure>
+
+The block can be empty: if `arr` is already in order, the answer is 0. Once the block is out, the values on either side of it become neighbours.
+
+Return the length of the shortest block that works.
 
 ## Constraints
 

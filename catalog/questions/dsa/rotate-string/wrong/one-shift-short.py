@@ -1,5 +1,5 @@
 def rotate_string(s: str, goal: str) -> bool:
-    # Wrong on purpose: tries the shifts from 0 up to one less than the length, missing the last one.
+    # Wrong on purpose: stops at shift n - 2, so it never tries shift n - 1, the last one.
     n = len(s)
     if len(goal) != n:
         return False

@@ -7,9 +7,11 @@ public:
         int left = 0, right = (int)values.size() - 1;
         vector<vector<int>> result;
         while (left < right) {
-            int total = values[left] + values[right];
+            int low = values[left];
+            int high = values[right];
+            int total = low + high;
             if (total == k) {
-                result.push_back({values[left], values[right]});
+                result.push_back({low, high});
                 left++;
                 right--;
             } else if (total < k) {

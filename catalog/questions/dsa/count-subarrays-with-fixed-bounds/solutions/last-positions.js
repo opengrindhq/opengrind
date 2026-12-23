@@ -9,7 +9,9 @@ function countSubarrays(nums, minK, maxK) {
         if (x === minK) lastMin = r;
         if (x === maxK) lastMax = r;
         // Runs ending at r start after bad, and no later than the earlier of the two bound positions.
-        total += Math.max(0, Math.min(lastMin, lastMax) - bad);
+        const earliest = Math.min(lastMin, lastMax);
+        const starts = Math.max(0, earliest - bad);
+        total += starts;
     }
     return total;
 }

@@ -3,8 +3,10 @@ def min_swaps_to_group(data: list[int]) -> int:
     t = sum(data)
     best = t
     for start in range(len(data) - t + 1):
+        end = start + t - 1
         ones = 0
-        for i in range(start, start + t):
+        for i in range(start, end + 1):
             ones += data[i]
-        best = min(best, t - ones)
+        swaps = t - ones
+        best = min(best, swaps)
     return best

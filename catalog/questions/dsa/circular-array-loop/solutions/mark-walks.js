@@ -9,14 +9,14 @@ function circularArrayLoop(nums) {
     for (let start = 0; start < n; start++) {
         if (owner[start] !== -1) continue;
         const forward = nums[start] > 0;
-        let cur = start;
+        let nxt = start;
         while (true) {
+            const cur = nxt;
             if (owner[cur] === start) return true;
             if (owner[cur] !== -1 || (nums[cur] > 0) !== forward) break;
             owner[cur] = start;
-            const nxt = (((cur + nums[cur]) % n) + n) % n;
+            nxt = (((cur + nums[cur]) % n) + n) % n;
             if (nxt === cur) break;
-            cur = nxt;
         }
     }
     return false;

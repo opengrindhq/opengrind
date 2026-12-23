@@ -14,8 +14,9 @@ public:
                 larger.push_back(x);
             }
         }
-        smaller.insert(smaller.end(), equal.begin(), equal.end());
-        smaller.insert(smaller.end(), larger.begin(), larger.end());
-        return smaller;
+        vector<int> result = smaller;
+        result.insert(result.end(), equal.begin(), equal.end());
+        result.insert(result.end(), larger.begin(), larger.end());
+        return result;
     }
 };

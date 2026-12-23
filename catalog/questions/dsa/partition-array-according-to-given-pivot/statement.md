@@ -1,15 +1,17 @@
-You get a list `nums` of integers and a number `pivot` that appears somewhere in `nums`.
+You get a list `nums` of integers and an integer `pivot`. Rearrange the list into three blocks, in this order:
 
-Rearrange the list so that:
+1. the values smaller than `pivot`,
+2. the values equal to `pivot`,
+3. the values larger than `pivot`.
 
-- every value smaller than `pivot` comes before every value larger than `pivot`,
-- every value equal to `pivot` sits between those two blocks,
-- the values inside each block keep the order they had in the original list.
+Inside each block, the values keep the order they had in `nums`. Values may repeat, and a block may be empty, except the equal one.
 
 Return the rearranged list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
 - `-10^6 <= nums[i] <= 10^6`
-- `pivot` is equal to one of the values in `nums`.
+- `pivot` is equal to at least one of the values in `nums`.

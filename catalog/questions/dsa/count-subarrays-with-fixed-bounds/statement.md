@@ -1,8 +1,12 @@
-You are given a list of whole numbers `nums` and two numbers `min_k` and `max_k`.
+You are given a list of integers `nums` and two integers, `min_k` and `max_k`.
 
-Call a contiguous piece of `nums` a fixed-bound run when its smallest value is exactly `min_k` and its largest value is exactly `max_k`. Two runs are different when they cover different positions, even if they hold the same values.
+A run is one or more values that sit next to each other in `nums`. All of `nums` is a run too. Count the runs whose smallest value is exactly `min_k` and whose largest value is exactly `max_k`, and return that count.
 
-Return how many fixed-bound runs there are. The two numbers can come in either order; if `min_k` is bigger than `max_k`, no run can qualify.
+<figure data-figure="question"></figure>
+
+Count by position: two runs that start or end at different places count as two, even when their values are the same.
+
+If no run fits, return `0`. That is always so when `min_k` is bigger than `max_k`, which the input allows.
 
 ## Constraints
 

@@ -6,6 +6,8 @@ def find_max_length(nums: list[int]) -> int:
     for i, value in enumerate(nums):
         balance += 1 if value == 1 else -1
         if balance in latest:
-            best = max(best, i - latest[balance])
+            before = latest[balance]
+            length = i - before
+            best = max(best, length)
         latest[balance] = i
     return best

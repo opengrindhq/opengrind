@@ -2,10 +2,14 @@ def find_kth_positive(arr: list[int], k: int) -> int:
     lo, hi = 0, len(arr)
     while lo < hi:
         mid = (lo + hi) // 2
-        # Missing numbers below arr[mid]: its value, minus the positions at or below it.
-        if arr[mid] - (mid + 1) < k:
+        # From 1 to value there are value numbers, and listed of them are in arr.
+        value = arr[mid]
+        listed = mid + 1
+        missing = value - listed
+        if missing < k:
             lo = mid + 1
         else:
             hi = mid
-    # The lo entries before the answer are all listed, so the answer sits k numbers past them.
-    return k + lo
+    # Up to the answer there are k missing numbers and lo listed ones.
+    answer = k + lo
+    return answer
