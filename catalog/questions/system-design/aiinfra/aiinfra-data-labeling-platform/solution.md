@@ -1,6 +1,6 @@
 ## The question {#question}
 
-A machine learning group needs thousands of examples labelled by people before a model can learn from them. Build the platform where staff and outside contractors label text and photos, where a manager hands out the work and checks it, and where the finished labels feed training. We have to say when a label can be trusted, how a batch is checked before release, and how each person's quality is followed over time.
+A machine learning group needs thousands of examples labelled by people before a model can learn from them. Build the platform where staff and outside contractors label text and photos, a manager hands out and checks the work, and the finished labels feed training. We have to say when a label can be trusted, how a batch is checked, and how each person's quality is followed over time.
 
 {{figure: question}}
 
@@ -8,7 +8,7 @@ We'll follow one comment. Nadia runs a project called Comments. Her team needs a
 
 Ben and Mei are contractors from two outside firms. Ines is on the staff, and is one of the steadiest people there. One of the comments reads "Nice work, genius". Is that praise, or an insult?
 
-Ben will say fine and Mei will say toxic. We'll see how the platform decides, what happens when Ben has a bad week, and what Nadia can promise about her batch.
+Ben will say fine and Mei will say toxic.
 
 ## What we're building {#scope}
 
@@ -25,7 +25,7 @@ Ask before you design. These answers shape everything after.
 
 A **label** is the answer we settle on for an item, such as toxic or fine. A **batch** is a set of items a manager uploads and later releases together.
 
-So we build a platform that does four things:
+The platform does four things:
 
 - It cuts a batch into small pieces of work, hands them to the right people, and takes the answers back.
 - It decides when the answers on an item are enough to trust its label.
@@ -60,11 +60,9 @@ The simplest design is a table of comments, and each person takes the next free 
 
 > Think first: Ben takes a comment and closes his laptop. How does the comment get labelled, and what if his answer arrives later?
 
-Call each piece of work a **task**: one item shown to one person. A *task service* hands tasks out, and a database called the *task store* remembers who has what. The comments and photos themselves sit in cheap file storage, the *item store*.
+Call each piece of work a **task**: one item shown to one person, about {{judge_s}} of work. A *task service* hands tasks out, and a database called the *task store* remembers who has what. The comments and photos themselves sit in cheap file storage, the *item store*.
 
-Ben shouldn't own a task. He should borrow it. A **lease** is a loan that runs out by itself unless it is renewed. While the task is open on his screen, his app renews the lease every few seconds. When he closes the laptop the renewals stop, and {{lease_s}} later anyone may take the task.
-
-{{figure: loan@first}}
+Ben shouldn't own a task, he should borrow it. A **lease** is a loan that runs out by itself unless it is renewed. While the task is open on his screen, his app renews the lease every few seconds. When he closes the laptop the renewals stop, and {{lease_s}} later anyone may take the task.
 
 Two people may ask for work at the same moment. So finding a free task and putting a name on it is one atomic update in the task store: it happens whole or not at all, and only one of them gets the task.
 
@@ -128,7 +126,7 @@ Suppose one of the three voters is careless, and right only {{careless_right}} o
 
 > Think first: One of your voters may be careless. How do you find out who, without them knowing they are tested?
 
-Counting who disagrees most doesn't answer it. It says two people differ, never which one is right.
+Counting who disagrees most only says that two people differ, never which one is right.
 
 So ask experts to label some of the project's comments with care, and mix those in with the live work. Each is a **gold item**: a task whose right answer we already know. It comes through the same screen, pays the same, and nothing marks it. So people work on it as they work on everything else.
 
@@ -178,7 +176,7 @@ Try it on what we've seen:
 
 When the steadiest people settle the splits, typical pairs end up wrong on {{routed_err}} of comments, for the same number of answers as before.
 
-Could we keep only people with good scores? Their answers are worth more, but most people are typical, and most of the workforce would sit idle. A weaker answer still counts for something.
+We don't drop everyone but the best. Most people are typical, so most of the workforce would sit idle, and a weaker answer still counts for something.
 
 The cost: about one answer in twelve must now come from the steadiest people, so split comments wait when they're busy. And "81 to 1" is harder to explain to a manager than "two said fine".
 
@@ -204,7 +202,7 @@ Now ask how often they'd match by luck. Each of them says toxic {{says_toxic}} o
 
 On the first batch, half toxic and half fine, luck explained only half the matches. The lower match rate gave a kappa of {{first_kappa}}. So the labels got worse, not better.
 
-What went wrong? Look at the 80 comments they differ on. They're jokes, like "Nice work, genius". The written rules people label by, called the **guideline**, say nothing about sarcasm.
+The 80 comments they differ on are jokes, like "Nice work, genius". The written rules people label by, called the **guideline**, say nothing about sarcasm.
 
 So the platform works out kappa for each project and each version of its guideline. Where it's low tells us who has to act:
 
@@ -213,7 +211,7 @@ So the platform works out kappa for each project and each version of its guideli
 
 Nadia's project has set its bar for kappa at {{kappa_bar}}. The new batch is under it, so the batch stops. Nadia writes version 2, with a rule for sarcasm. The comments that rule touches are asked again. Experts make new gold items from the live site too, since the old ones held no such jokes.
 
-Is a thousand comments enough to say this? It puts kappa within about 0.1 either way, nine times in ten, so this one is under the bar and not just unlucky. A class seen only a few dozen times gives no verdict yet.
+A thousand comments put kappa within about 0.1 either way, nine times in ten, so this one is under the bar and not just unlucky. A class seen only a few dozen times gives no verdict yet.
 
 The cost: asking again under new rules throws away answers we paid for. And where one answer is rare, the odds of step 4 must also start from how common each answer is. Go deeper works that out.
 
@@ -245,9 +243,9 @@ This is a **CUSUM**, a running sum that resets at zero. We ran it many times on 
 | The score from step 3, once its whole range is under the bar | Works at a cost: it forgets the past, but notices about two days later, and doesn't say when the trouble began |
 | A running count that never goes below zero | Our pick |
 
-Watching how fast people answer helps too. A sudden rush is a good early hint, so it earns someone more gold items. But quick isn't wrong, and a slow person can be careless.
+A sudden rush in how fast someone answers is a good early hint, so it earns them more gold items. But quick isn't wrong, and a slow person can be careless.
 
-Is {{flag_points}} the right line? An honest typical person reaches it by bad luck about once in {{honest_gap}}. That's more than a thousand working days. But we have hundreds of people, so on most days somebody honest is flagged.
+An honest typical person reaches {{flag_points}} by bad luck about once in {{honest_gap}}. That's more than a thousand working days. But we have hundreds of people, so on most days somebody honest is flagged.
 
 So a flag must never cost a person their place by itself. A flagged person stops getting live work, and gets only gold items until their score says where they really are. If it clears the bar they come back. If it doesn't, they leave the project.
 
@@ -261,13 +259,13 @@ While his count climbed, Ben gave {{suspect_answers}} on live comments. Each was
 
 > Think first: Ben slipped on Monday and was flagged on Wednesday. What do you do with the comments in between?
 
-Throwing all his answers away would be simple. It's the right move when they're worthless, say from a script. But Ben is still right three times in four, and most of those labels would come out the same.
+Throwing all his answers away is right when they're worthless, say from a script. But Ben is still right three times in four, and most of those labels would come out the same.
 
 So weigh them again. The day his count last stood at zero says roughly when the slip began, and we start from that morning. The scorer works out his score from only the gold items since then. The decider takes each comment he answered in that stretch, and works out its confidence with the new score.
 
-{{figure: touched@all}}
+{{figure: touched@since}}
 
-His answer now counts 3 to 1 instead of 9 to 1:
+Right {{slip_right}} of the time, his answer now counts 3 to 1 instead of 9 to 1:
 
 1. **He and Mei agreed.** 27 to 1 is still over the line, so the label stays.
 2. **Mei and Ines outvoted him.** His vote against them now counts for less, so the label is safer than before.
@@ -277,7 +275,7 @@ His answer now counts 3 to 1 instead of 9 to 1:
 
 Only the third kind is asked again, {{reopen_share}} of what he touched. That's {{reopened}}, and they go out ahead of new ones.
 
-It's this few only because he fell to three in four. At two in three, even a pair that agreed comes to 18 to 1, just under the line. Then about seven in ten of what he touched is asked again. The same rule covers both.
+It's this few only because he fell to three in four. At two in three, even a pair that agreed comes to 18 to 1, just under the line, so about seven in ten of what he touched is asked again.
 
 This works because of what we keep. An answer is never overwritten. And every label has its **lineage**, the record of what it rests on: which answers, whose, when, and under which guideline version. That's how the decider finds every comment Ben touched.
 
@@ -293,7 +291,7 @@ Today Nadia looks at {{glance}}, finds nothing wrong and says yes. A batch with 
 
 {{figure: sample@glance}}
 
-Can't we skip the check, since every label is past the confidence line? That confidence trusts the scores, and assumes separate mistakes. Nothing so far has tested it on these labels.
+Being past the confidence line isn't enough. That confidence trusts the scores, and assumes separate mistakes. Nothing so far has tested it on these labels.
 
 So freeze the batch's labels, draw a random sample, and have reviewers check each label in it. A reviewer is a steady person who didn't answer that comment. They see it as an ordinary task.
 
@@ -305,7 +303,7 @@ Nadia's batch has {{batch_items}}, and typical pairs should leave {{routed_err}}
 
 {{figure: gate-chances}}
 
-A batch as good as we expect passes about nine times in ten. A batch right at the limit passes at most one try in forty. We allow a batch two tries, so that risk is at most one in twenty. That's the honest promise Nadia can make.
+A batch as good as we expect passes about nine times in ten. A batch right at the limit passes at most one try in forty. We allow a batch two tries, so that risk is at most one in twenty. That's the promise Nadia can make.
 
 | Option | Verdict |
 |---|---|
@@ -316,7 +314,7 @@ A batch as good as we expect passes about nine times in ten. A batch right at th
 
 The sample costs {{review_share}} of the time the labelling took.
 
-What happens to a batch that fails? Its errors show where to look. One kind of comment means the guideline. One person means their score. A thin spread means the least sure comments are asked once more. Then the gate draws a new sample, because the old one's comments were just fixed. After two failures, the batch goes back to the project to find the cause.
+When a batch fails, its errors show where to look. One kind of comment means the guideline. One person means their score. A thin spread means the least sure comments are asked once more. Then the gate draws a new sample, because the old one's comments were just fixed. After two failures, the batch goes back to the project to find the cause.
 
 The expected error assumes that people make mistakes separately. On hard comments they make the same ones, so the real figure is higher. If Nadia's batches really run at {{hard_err}} wrong, this sample passes them only about half the time. The right one is then {{stress_sample}}. So each project's sample is sized from the error its last batches showed.
 
@@ -362,7 +360,7 @@ Count what is scarce: people's hours. Each project is given a share of them. Whe
 
 {{figure: turns}}
 
-Say both projects have half the hours. Mei is free, and she has passed both tests. Over the last few hours, photos used 60 of every 100 hours worked and comments 40. So she gets a comment.
+Say both projects have half the hours. Mei is free, and has passed both tests. Lately photos used 60 of every 100 hours worked and comments 40, so she gets a comment.
 
 While both have work waiting, five comments go out for every photo, and the hours come out even. If a project has no work, its hours go to the other until it does.
 
@@ -373,7 +371,7 @@ While both have work waiting, five comments go out for every photo, and the hour
 | Turns, one task each | Breaks: a photo takes five times as long as a comment |
 | Shares counted in hours, with unused hours passed on | Our pick |
 
-What does the manager still decide? She sets who may work on her project, by a test or by name. She agrees her share with the other managers. She doesn't deal out single tasks, but she can send one comment to one person when she has a reason.
+The manager still decides who may work on her project, by a test or by name, and agrees her share with the others. She doesn't deal out single tasks, but she can send one comment to one person when she has a reason.
 
 Photos keep the rest of the design. Only "the same answer" changes: two boxes match when they overlap enough, and then each box is a yes or no, like a comment. Go deeper shows how much is enough.
 
@@ -440,7 +438,7 @@ Say early that people's time is the scarce thing, not machines. Then spend your 
 | 8 | Steps 6 and 7: someone who gets worse, and what they touched |
 | 10 | Steps 8 to 11: the sample, versions, sharing people, private items |
 
-Work out two sums on the board: how often a vote of three is wrong, and how often a batch at the limit passes a look at 20. Both take a minute, and both change the design.
+Work out two sums on the board: how often a vote of three is wrong, and how often a batch at the limit passes a look at 20. Both change the design.
 
 Expect pushes on contractors who share answers, on rare classes, on images, on using a model to suggest labels, and on who checks the reviewers. Go deeper answers each.
 
@@ -486,7 +484,7 @@ How would we notice? A firm that shares answers looks brilliant on gold items an
 
 On the live site, nine comments in ten are fine. Before anyone answers, the odds are already 9 to 1 for fine. Say Ben and Mei both say toxic. Their 81 to 1 has to be divided by that 9, which leaves 9 to 1. That's under the line, so a third person is asked.
 
-This is right. Among so many fine comments, a double mistake is no longer so unlikely beside a truly toxic one.
+This is right: among so many fine comments, a double mistake is no longer so rare beside a truly toxic one.
 
 A single score also hides something. Someone may call too many things toxic, and be right nearly always when they say fine. So keep a score for each class, and use the one that fits the answer they gave. That needs more gold items of the rare class than chance would bring.
 
@@ -500,15 +498,15 @@ Two people never draw the same box to the pixel. So compare the area both boxes 
 
 Then each box is a yes or no question, and everything from the core works on it. A box that only one person drew becomes a small task for someone else: is there a car here? The final box is the middle of the matched ones. Projects that need tight boxes ask for more than half.
 
-Marked text, such as every name in a letter, works the same way, with shared words in place of shared area. Long documents are cut into parts of a few minutes each, with a little overlap at the edges so that nothing is lost where they join.
+Marked text, such as every name in a letter, works the same way, with shared words in place of shared area. Long documents are cut into parts, which share a few lines at the edges so that nothing is lost where they join.
 
 ### Learning scores from live answers too {#learn-scores}
 
 Gold items are only a twentieth of what people do. The other answers say something about them as well. Someone who keeps disagreeing with people we trust is probably wrong.
 
-So work everything out together. Guess the labels from the scores, then the scores from those labels, and go round until they stop changing. The gold answers stay fixed throughout. This is **expectation-maximization**: working out the scores from the labels and the labels from the scores, back and forth, until they settle. A nightly job is enough.
+So a nightly job works everything out together. This is **expectation-maximization**: working out the scores from the labels and the labels from the scores, back and forth, until they settle. The gold answers stay fixed throughout.
 
-It learns a person's score sooner than gold items alone. But it can be fooled. A group that copies each other agrees perfectly, and looks excellent. That's why the first two answers on a comment come from different firms where possible, and why gold items never go away.
+It learns a person's score sooner than gold items alone. But it can be fooled: a group that copies each other agrees perfectly, and looks excellent. That's why the first two answers on a comment come from different firms where possible, and why gold items never go away.
 
 ### Who checks the reviewers {#reviewers}
 
@@ -516,28 +514,28 @@ A reviewer who waves everything through makes every batch look perfect. So plant
 
 Say they catch eight in ten. Then 16 errors found in the sample means about 20 were there. So divide the errors found by the share caught, before comparing them with the limit. The sample is sized for that weaker eye too, which makes it larger.
 
-If too many planted ones were missed, the gate refuses the review and gives the sample to others. And three batches in a row with almost no errors is a warning, not good news. Look at the reviewers first.
+If too many planted ones were missed, the gate gives the sample to others. And three batches in a row with almost no errors is a warning, not good news. Look at the reviewers first.
 
 ### When the task store goes down {#store-fails}
 
 Everything about who holds what sits in one database, so it has a **standby**, a second machine that holds the same data. The standby confirms every write before the answer counts as stored. So a crash loses no stored answer.
 
-While it's down, people can finish the task on their screen, but can't get a new one. Their apps keep the answer and send it again until it's accepted. Each is stored once, because it carries its loan number.
+In between, people can finish the task on their screen, but can't get a new one. Their apps keep the answer and send it again until it's accepted. Each is stored once, because it carries its loan number.
 
 There is one trap. No renewal could land during the gap, so when the standby takes over, every lease looks run out. It would hand every open task to a second person. So it first adds one full lease to each open loan, and only then lends anything.
 
 ### What a label costs, and letting a model suggest {#label-cost}
 
-One finished comment takes about {{item_secs}} of people's time, with gold items and review included. At {{pay_hour}} an hour that's {{item_cents}}. The machines cost a tiny part of that. So every real saving is a saving of answers.
+One finished comment takes about {{item_secs}} of people's time, with gold items and review included. At {{pay_hour}} an hour that's {{item_cents}}. The machines cost a tiny part of that, so every real saving is a saving of answers.
 
 The biggest one is a model trained on the labels we have. Treat its guess as one more answer, with a score measured on gold items like anybody's. Where it's sure and one person agrees, the comment closes with one human answer instead of two.
 
-But don't show its guess to people first. Someone who sees a suggestion tends to accept it, and their answer is no longer separate from the model's. If a project does show suggestions, as for boxes, some gold items carry a wrong one on purpose. That measures who accepts without looking. And some comments still go to people alone, so we can see where the model drifts.
+But don't show its guess to people first. Someone who sees a suggestion tends to accept it, and their answer is no longer separate from the model's. If a project does show suggestions, as for boxes, some gold items carry a wrong one on purpose, to catch who accepts without looking.
 
 ### Pairs of answers people prefer {#preferences}
 
 Language models are tuned on another kind of label: two answers side by side, and which one is better. Loans, shares, running counts and versions carry over as they are.
 
-What changes is the idea of a right answer. For many pairs, sensible people differ, and neither is wrong. So gold items come only from clear pairs, such as one with a plain mistake in it.
+But for many pairs, sensible people differ, and neither is wrong. So gold items come only from clear pairs, such as one with a plain mistake in it.
 
 A split is kept too, not voted away. "Six of ten preferred the first" is a better label for training than "the first is better". Low agreement on a pair can be the finding.
