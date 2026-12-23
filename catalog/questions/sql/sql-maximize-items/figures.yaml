@@ -28,7 +28,7 @@ tables:
       p AS (SELECT area, kinds, floor / area AS n FROM sizes, w WHERE category = 'prime'),
       q AS (SELECT s.area, s.kinds, w.floor - p.n * p.area AS room, (w.floor - p.n * p.area) / s.area AS n
             FROM sizes s, w, p WHERE s.category = 'non-prime')
-      SELECT p.n * p.area, (p.n + 1) * p.area, p.n + 1 FROM p
+      SELECT p.n * p.area, (p.n + 1) * p.area FROM p
     prime_sum: |
       WITH w AS (SELECT total_area AS floor FROM warehouse),
       sizes AS (SELECT category, SUM(unit_area) AS area, COUNT(*) AS kinds FROM item_types GROUP BY category),
@@ -61,19 +61,17 @@ tables:
             FROM sizes s, w, p WHERE s.category = 'non-prime')
       SELECT 0, p.n * p.area, p.n || ' batches' FROM p
     whole_block: |
-      WITH w AS (SELECT total_area AS floor FROM warehouse),
-      sizes AS (SELECT category, SUM(unit_area) AS area, COUNT(*) AS kinds FROM item_types GROUP BY category),
-      p AS (SELECT area, kinds, floor / area AS n FROM sizes, w WHERE category = 'prime'),
-      q AS (SELECT s.area, s.kinds, w.floor - p.n * p.area AS room, (w.floor - p.n * p.area) / s.area AS n
-            FROM sizes s, w, p WHERE s.category = 'non-prime')
-      SELECT 0, w.floor / q.area * q.area, (w.floor / q.area) || ' batches' FROM w, q
+      WITH RECURSIVE one AS (SELECT SUM(unit_area) AS area FROM item_types WHERE category = 'non-prime'),
+      placed(k, area) AS (SELECT 1, area FROM one
+        UNION ALL SELECT k + 1, area FROM placed WHERE (k + 1) * area <= (SELECT total_area FROM warehouse))
+      SELECT (k - 1) * area, k * area, k FROM placed ORDER BY k
     left_block: |
       WITH w AS (SELECT total_area AS floor FROM warehouse),
       sizes AS (SELECT category, SUM(unit_area) AS area, COUNT(*) AS kinds FROM item_types GROUP BY category),
       p AS (SELECT area, kinds, floor / area AS n FROM sizes, w WHERE category = 'prime'),
       q AS (SELECT s.area, s.kinds, w.floor - p.n * p.area AS room, (w.floor - p.n * p.area) / s.area AS n
             FROM sizes s, w, p WHERE s.category = 'non-prime')
-      SELECT p.n * p.area, p.n * p.area + q.n * q.area, q.n || ' batch' FROM p, q
+      SELECT p.n * p.area, p.n * p.area + q.n * q.area, q.n FROM p, q
     from_whole: |
       WITH w AS (SELECT total_area AS floor FROM warehouse),
       sizes AS (SELECT category, SUM(unit_area) AS area, COUNT(*) AS kinds FROM item_types GROUP BY category),
@@ -163,12 +161,12 @@ tables:
         p AS (SELECT area, kinds, floor / area AS n FROM sizes, w WHERE category = 'prime'),
         q AS (SELECT s.area, s.kinds, w.floor - p.n * p.area AS room, (w.floor - p.n * p.area) / s.area AS n
               FROM sizes s, w, p WHERE s.category = 'non-prime')
-        SELECT 'prime', w.floor, p.area, p.n, p.n * p.area FROM w, p
-        UNION ALL SELECT 'non-prime', q.room, q.area, q.n, q.n * q.area FROM q
+        SELECT 'prime', w.floor, p.area, p.n, p.kinds FROM w, p
+        UNION ALL SELECT 'non-prime', q.room, q.area, q.n, q.kinds FROM q
     dropped:
       dataset: nonprime-no-batch
       sql: |
-        SELECT s.category, COALESCE(d.items_stocked, 'no row') FROM (SELECT DISTINCT category FROM item_types) s LEFT JOIN (WITH sizes AS (
+        SELECT s.category, COALESCE(d.items_stocked, 'dropped') FROM (SELECT DISTINCT category FROM item_types) s LEFT JOIN (WITH sizes AS (
           SELECT category, SUM(unit_area) AS batch_area, COUNT(*) AS kinds
           FROM item_types
           GROUP BY category
@@ -239,7 +237,7 @@ figures:
     say:
       stages:
         floor: "The warehouse is one row: {{given.floor[0][0]}} square metres of floor. Everything we stock has to share it."
-        types: "Each row here is a type of item, not an item in stock. One {{given.types[3][0]}} takes {{given.types[3][2]}} square metres, and its category says when it is stocked."
+        types: "Each row is a type of item: one {{given.types[3][0]}} takes {{given.types[3][2]}} square metres. Prime goes first, as much as fits, and non-prime gets the floor that is left."
     figures:
       - id: floor
         form: grid
@@ -266,7 +264,7 @@ figures:
     say:
       stages:
         members: "One batch holds one item of every type in its category. So the blue rows together are one prime batch, and the orange rows are one non-prime batch."
-        sizes: "Grouping by category gives one row for each kind of batch. A prime batch takes {{given.one_batch[0][3]}} = {{given.one_batch[0][1]}} square metres and holds {{given.one_batch[0][2]}} items."
+        sizes: "Group by category. A prime batch takes {{given.one_batch[0][3]}} = {{given.one_batch[0][1]}} square metres and holds {{given.one_batch[0][2]}} items. A non-prime batch takes {{given.one_batch[1][3]}} = {{given.one_batch[1][1]}} and holds {{given.one_batch[1][2]}}."
     figures:
       - id: members
         form: grid
@@ -294,8 +292,8 @@ figures:
     look: sketch
     say:
       stages:
-        line: "Lay prime batches along the floor, end to end. Batch {{given.next_span[0][2]}} would end at {{given.next_span[0][1]}}, past the {{given.floor[0][0]}} we have, so it is not stocked."
-        sum: "One division gives the same count: {{given.prime_sum[0][0]}} / {{given.prime_sum[0][1]}} keeps the whole part, {{given.prime_sum[0][2]}}. Those batches use {{given.prime_sum[0][3]}}, so {{given.prime_sum[0][4]}} is left."
+        line: "Prime goes first, as many whole batches as fit. One more would end at {{given.next_span[0][1]}}, past the {{given.floor[0][0]}} we have, so it is not stocked."
+        sum: "Divide the warehouse's area by one batch's: {{given.prime_sum[0][0]}} / {{given.prime_sum[0][1]}}, keeping the whole part, {{given.prime_sum[0][2]}}. Those batches use {{given.prime_sum[0][3]}}, so {{given.prime_sum[0][4]}} is left."
     figures:
       - id: line
         form: chart
@@ -313,7 +311,7 @@ figures:
         reveal: [{id: sum, role: answer, label: "the prime batches, the area they use and the area left"}]
         grid:
           style: table
-          columns: [floor, batch_area, batches, used, left over]
+          columns: [total_area, batch_area, batches, used, left over]
           from: {each: "{{given.prime_sum}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
         marks:
           - {id: rest, kind: highlight, at: ["0/4"], tone: good}
@@ -386,8 +384,8 @@ figures:
     look: sketch
     say:
       stages:
-        counted: "We have whole batches for each category. The question asks for items, and a batch is several items."
-        bare: "Stopping here would report {{given.only_batches[0][1]}} prime items. But each of those batches holds {{given.batches[0][2]}} items, one of every prime type."
+        counted: "Here are the batches we counted, and the number of types in one batch, from the grouping. The question asks for items, and a batch holds one of every type."
+        bare: "Stopping here would report {{given.only_batches[0][1]}} prime items. But each of those batches holds {{given.batches[0][2]}} items."
         times: "Multiply batches by types: {{given.batches[0][1]}} x {{given.batches[0][2]}} = {{given.result[0][1]}} prime items, and {{given.batches[1][1]}} x {{given.batches[1][2]}} = {{given.result[1][1]}} non-prime items."
     figures:
       - id: counted
@@ -429,8 +427,8 @@ figures:
     say:
       stages:
         full: "Another warehouse, with other item types and a floor of {{given.full_floor[0][1]}}. The prime batches use all of it, so non-prime has {{given.full_floor[1][1]}} left and gets {{given.full_floor[1][3]}} batches."
-        dropped: "Keeping only a category with a batch loses the non-prime row. The reader can't tell whether nothing fitted or the row was forgotten."
-        kept: "The question wants a row for each category. {{given.full_floor[1][3]}} batches times the types is {{given.kept[1][1]}}, so the plain multiplication already gives the right row."
+        dropped: "Prime has {{given.full_floor[0][3]}} batches x {{given.full_floor[0][4]}} types = {{given.dropped[0][1]}} items. Keeping only categories with a batch drops the whole red row, so the result has nothing for non-prime."
+        kept: "The question wants a row for each category. For non-prime, {{given.full_floor[1][3]}} batches x {{given.full_floor[1][4]}} types = {{given.kept[1][1]}}, so multiplying already gives the right row."
     figures:
       - id: full
         form: grid
@@ -438,9 +436,9 @@ figures:
         reveal: [{id: full, role: setup, label: the batches when prime fills the floor}]
         grid:
           style: table
-          columns: [category, floor for it, batch_area, batches]
+          columns: [category, floor for it, batch_area, batches, types]
           tones: [{is: prime, tone: c1}, {is: non-prime, tone: c2}]
-          from: {each: "{{given.full_floor}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+          from: {each: "{{given.full_floor}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
       - id: dropped
         form: grid
         title: only where a batch fits
@@ -448,8 +446,10 @@ figures:
         grid:
           style: table
           columns: [category, items_stocked]
-          tones: [{is: prime, tone: c1}, {is: non-prime, tone: muted}, {is: "no row", tone: bad}]
+          tones: [{is: prime, tone: c1}]
           from: {each: "{{given.dropped}}", pick: ["[0]", "[1]"]}
+        marks:
+          - {id: gone, kind: highlight, at: ["1/*"], tone: bad}
       - id: kept
         form: grid
         title: always both rows

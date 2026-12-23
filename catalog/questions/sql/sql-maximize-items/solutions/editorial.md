@@ -94,7 +94,7 @@ FROM stocked
 ORDER BY sort_key;
 ```
 
-A `SELECT` in brackets, such as `(SELECT total_area FROM warehouse)`, stands for one value. That works because `warehouse` has one row, and so does each step after `sizes`.
+A `SELECT` in brackets, such as `(SELECT total_area FROM warehouse)`, stands for one value. That works because `warehouse` has one row, and so does each step between `sizes` and `stocked`.
 
 ### In the interview
 
