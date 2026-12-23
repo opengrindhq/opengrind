@@ -1,39 +1,51 @@
 class Solution {
+    private static final String[] ONES = {"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"};
+    private static final String[] TEENS = {"Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen",
+                                           "Sixteen", "Seventeen", "Eighteen", "Nineteen"};
+    private static final String[] TENS = {"", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"};
+    private static final int[] VALUES = {1000000000, 1000000, 1000};
+    private static final String[] SCALES = {"Billion", "Million", "Thousand"};
+
     public String numberToWords(int num) {
         if (num == 0) return "Zero";
-        long[] values = {1000000000L, 1000000L, 1000L};
-        String[] scales = {"Billion", "Million", "Thousand"};
-        List<String> words = new ArrayList<>();
-        long rest = num;
-        for (int i = 0; i < 3; i++) {
-            long group = rest / values[i];
-            if (group > 0) {
-                addBelowThousand((int) group, words);
-                words.add(scales[i]);
+        List<String> parts = new ArrayList<>();
+        int rest = num;
+        for (int i = 0; i < SCALES.length; i++) {
+            int block = rest / VALUES[i];
+            rest %= VALUES[i];
+            if (block > 0) {
+                String spelled = belowThousand(block);
+                String said = spelled + " " + SCALES[i];
+                parts.add(said);
             }
-            rest %= values[i];
         }
-        if (rest > 0) addBelowThousand((int) rest, words);
-        return String.join(" ", words);
+        int block = rest;
+        if (block > 0) {
+            String last = belowThousand(block); // no scale word
+            parts.add(last);
+        }
+        return String.join(" ", parts);
     }
 
-    private void addBelowThousand(int n, List<String> words) {
-        String[] ones = {"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"};
-        String[] teens = {"Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen",
-                          "Sixteen", "Seventeen", "Eighteen", "Nineteen"};
-        String[] tens = {"", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"};
-        if (n >= 100) {
-            words.add(ones[n / 100]);
+    private String belowThousand(int n) {
+        int hundreds = n / 100;
+        int tail = n % 100;
+        int tens = tail / 10;
+        int ones = tail % 10;
+        List<String> words = new ArrayList<>();
+        if (hundreds > 0) {
+            words.add(ONES[hundreds]);
             words.add("Hundred");
         }
-        int rest = n % 100;
-        if (rest >= 20) {
-            words.add(tens[rest / 10]);
-            if (rest % 10 != 0) words.add(ones[rest % 10]);
-        } else if (rest >= 10) {
-            words.add(teens[rest - 10]);
-        } else if (rest > 0) {
-            words.add(ones[rest]);
+        if (tail >= 20) {
+            words.add(TENS[tens]);
+            if (ones > 0) words.add(ONES[ones]);
+        } else if (tail >= 10) {
+            words.add(TEENS[ones]);
+        } else if (tail > 0) {
+            words.add(ONES[ones]);
         }
+        String text = String.join(" ", words);
+        return text;
     }
 }

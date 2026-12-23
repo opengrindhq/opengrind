@@ -4,14 +4,14 @@ def critical_connections(n, connections):
         graph[a].append(b)
         graph[b].append(a)
     disc = [-1] * n          # discovery order; -1 means not reached yet
-    low = [0] * n            # smallest discovery order reachable from the subtree
     parent = [-1] * n
     next_index = [0] * n     # next neighbour of each server to look at
     bridges = []
     clock = 0
-    disc[0] = low[0] = clock
+    disc[0] = clock
     clock += 1
     stack = [0]
+    low = disc[:]            # smallest discovery order the subtree can get back to; starts as its own
     while stack:
         u = stack[-1]
         if next_index[u] < len(graph[u]):
@@ -19,17 +19,17 @@ def critical_connections(n, connections):
             next_index[u] += 1
             if disc[v] == -1:
                 parent[v] = u
+                stack.append(v)
                 disc[v] = low[v] = clock
                 clock += 1
-                stack.append(v)
             elif v != parent[u]:
                 low[u] = min(low[u], disc[v])
         else:
-            # Every neighbour of u is done: hand its low value up to the parent.
+            # Every neighbour of u is done: judge the link to its parent, then hand its low value up.
             stack.pop()
             p = parent[u]
             if p != -1:
-                low[p] = min(low[p], low[u])
                 if low[u] > disc[p]:
                     bridges.append([p, u])
+                low[p] = min(low[p], low[u])
     return bridges
