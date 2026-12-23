@@ -61,8 +61,9 @@ def written_kind(fig):
     if fig["form"] in ("picture", "card"):
         return fig["form"]
     style = qf.body(fig).get("style") if fig["form"] == "network" else None
-    # A ring of places took the place of the cells that drew a ring.
-    return {"system": "main", "flow": "graph", "states": "states", "classes": "classes", "tables": "schema", "ring": "cells"}[style]
+    # Dots placed freely had no old kind: they are counted as themselves. A ring of places took the place of the cells that drew
+    # a ring.
+    return {"free": "free", "system": "main", "flow": "graph", "states": "states", "classes": "classes", "tables": "schema", "ring": "cells"}[style]
 
 
 def old_texts(node, key=None):
