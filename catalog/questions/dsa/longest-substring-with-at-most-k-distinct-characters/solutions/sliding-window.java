@@ -3,13 +3,15 @@ class Solution {
         Map<Character, Integer> counts = new HashMap<>();
         int left = 0, best = 0;
         for (int right = 0; right < s.length(); right++) {
-            counts.merge(s.charAt(right), 1, Integer::sum);
+            char ch = s.charAt(right);
+            counts.merge(ch, 1, Integer::sum);
             while (counts.size() > k) {
                 char out = s.charAt(left);
                 if (counts.merge(out, -1, Integer::sum) == 0) counts.remove(out);
                 left++;
             }
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         return best;
     }
