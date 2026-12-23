@@ -28,7 +28,7 @@ Comparing text is safe here because the year, month and day come in that order, 
 
 ### Step 3: add up each product
 
-`GROUP BY` puts each product's sales in one group, and `SUM` adds the units. The last table shows what happens if we forget step 1.
+`GROUP BY` puts each product's sales in one group, and `SUM` adds the units. The last table shows what happens if we forget to keep only February.
 
 <figure data-figure="totals"></figure>
 
@@ -72,7 +72,7 @@ Test it on small tables:
 - a product that sold only in other months, and one with no sales;
 - no product over the limit, which must return no rows.
 
-No column is `NULL` here. If `units` could be, `SUM` would skip that sale. If `sold_at` could be, the date test would not be true and the sale would drop out.
+No column is `NULL` here. If `units` could be, `SUM` would skip that sale, and a product with only `NULL` units would have a `NULL` total and be left out. If `sold_at` could be, the date test would not be true and the sale would drop out.
 
 Without an index, the database reads every sale once. An index on `nursery_sales(sold_at)` lets it jump to 1 February and stop at 1 March. Adding `product_id` and `units` to the index means it never opens the table. This works because the query compares `sold_at` itself. A test such as `strftime('%Y-%m', sold_at) = '2020-02'` gives the same rows, but the function hides the column from the index.
 
