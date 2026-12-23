@@ -1,8 +1,10 @@
-Given an array `nums` of integers, count its inversions. A pair of positions `i < j` is an inversion when `nums[i] > nums[j]`. Two equal values never form an inversion.
+Given an array `nums` of integers, count its inversions. An inversion is a pair of positions `i < j` where `nums[i] > nums[j]`: the earlier value is greater than the later one. Return the number of inversions.
 
-A sorted array has no inversions. An array sorted in descending order has the most. The count can be larger than a 32-bit integer can hold.
+Values can repeat. Two equal values never form an inversion. The two positions don't have to be next to each other.
 
-Return the number of inversions.
+<figure data-figure="question"></figure>
+
+The count can be larger than a 32-bit integer can hold.
 
 ## Constraints
 
