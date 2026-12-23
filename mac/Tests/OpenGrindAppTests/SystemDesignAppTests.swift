@@ -17,7 +17,7 @@ struct SystemDesignAppTests {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
         try await eventually { app.repo != nil && app.systemDesign.total > 0 }
-        let id = "hld-distributed-lock-service"   // one with a lesson: a story opens Practice only
+        let id = "hld-distributed-lock-service"
         app.go(.explore)
         app.openQuestion(id)
         #expect(app.section == .explore && app.path == [.systemDesignQuestion(id)])
@@ -40,12 +40,12 @@ struct SystemDesignAppTests {
         let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-distributed-lock-service")
         let chapter = try #require(q.chapter)
         let third = SystemDesignChapter.solutionPage(chapter, step: 3)
-        #expect(third.contains("High-Level Design") && !third.contains("Deep Dive and Bottlenecks"))
+        #expect(third.contains("The numbers that matter") && !third.contains("Let one worker in at a time"))
         let all = SystemDesignChapter.solutionPage(chapter, step: nil)
-        for step in chapter.steps { #expect(all.contains(step.title)) }
+        for step in chapter.steps { #expect(all.contains(step.html), "missing \(step.title)") }
         let question = SystemDesignChapter.questionPage(q)
         #expect(question.contains("never be granted to two holders at the same time"))
-        #expect(!question.contains("High-Level Design") && !question.contains("<svg"))
+        #expect(!question.contains("The numbers that matter") && !question.contains("<svg"))
         for page in [third, all, question] {
             #expect(page.contains(StatementHTML.contentSecurityPolicy), "the page stays inert")
             #expect(!page.contains("<script"))
@@ -95,11 +95,11 @@ struct SystemDesignAppTests {
     func richChapter() throws {
         let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-distributed-lock-service")
         let html = try #require(q.chapter).steps.map(\.html).joined()
-        for piece in ["class=\"actor\"", "class=\"bar-on\"", "class=\"frame\"", "schema-table", "class=\"strips\"", "class=\"bars\"", "class=\"box decision", "numbers worked"] {
+        for piece in ["class=\"sd sketch\"", "class=\"think", "class=\"numbers", "class=\"levels", "class=\"check-yourself", "<table"] {
             #expect(html.contains(piece), "missing \(piece)")
         }
         #expect(!html.contains("{{"))
-        #expect(html.contains("410K commands/s"), "a computed number")
+        #expect(html.contains("1 million locks"), "a number filled in by the build")
     }
 
     @Test("Nothing starts over a System Design practice", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
@@ -137,7 +137,7 @@ struct SystemDesignAppTests {
         #expect(practice.question?.statement.isEmpty == false)
         #expect(practice.chapter != nil)
         #expect(!practice.solutionOpen)
-        #expect(practice.chapter?.steps.count == 5)
+        #expect(practice.chapter?.steps.count == 26)
         #expect(app.practice == nil && app.interview == nil, "no DSA room, no interview, no model")
         await app.closeSystemDesign()
         #expect(app.systemDesignPractice == nil)
