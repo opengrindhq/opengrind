@@ -3,10 +3,13 @@ class Solution {
         int n = s.length(), m = p.length();
         int i = 0, j = 0, starJ = -1, starI = 0;
         while (i < n) {
-            if (j < m && (p.charAt(j) == '?' || p.charAt(j) == s.charAt(i))) {
+            char letter = s.charAt(i);
+            // Nothing is wanted once the pattern has run out, so the text left over counts as a mismatch.
+            char want = j < m ? p.charAt(j) : '\0';
+            if (want == '?' || want == letter) {
                 i++;
                 j++;
-            } else if (j < m && p.charAt(j) == '*') {
+            } else if (want == '*') {
                 starJ = j;
                 starI = i;
                 j++;
