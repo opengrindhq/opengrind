@@ -2,18 +2,19 @@ def distance_k(root, target, k):
     parent = {root: None}
     stack = [root]
     while stack:
-        node = stack.pop()
-        for child in (node.left, node.right):
+        current = stack.pop()
+        for child in (current.left, current.right):
             if child is not None:
-                parent[child] = node
+                parent[child] = current
                 stack.append(child)
 
     seen = {target}
     layer = [target]
-    for _ in range(k):
+    for steps in range(1, k + 1):
         nxt = []
         for node in layer:
-            for near in (node.left, node.right, parent[node]):
+            above = parent[node]
+            for near in (node.left, node.right, above):
                 if near is not None and near not in seen:
                     seen.add(near)
                     nxt.append(near)
