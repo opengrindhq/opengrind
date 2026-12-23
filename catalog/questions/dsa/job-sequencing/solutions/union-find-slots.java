@@ -5,15 +5,18 @@ class Solution {
         int n = jobs.length;
         int[][] ordered = jobs.clone();
         Arrays.sort(ordered, (x, y) -> y[2] - x[2]);
+        // parent[s] is s while slot s is free. A taken slot points to an earlier slot, and every slot between is taken.
+        // Slot 0 stands for "no slot".
         int[] parent = new int[n + 1];
         for (int i = 0; i <= n; i++) parent[i] = i;
         int count = 0, total = 0;
         for (int[] job : ordered) {
-            int slot = find(parent, Math.min(job[1], n));
+            int deadline = job[1], profit = job[2];
+            int slot = find(parent, Math.min(deadline, n));
             if (slot > 0) {
                 parent[slot] = slot - 1;
                 count++;
-                total += job[2];
+                total += profit;
             }
         }
         return new int[] {count, total};
