@@ -1,30 +1,34 @@
 ## Pattern
 
-Pairing rows that belong to the same person, then keeping the pairs whose dates sit close together.
+Compare two rows of the same table: join the table to itself, then test the gap between the two rows.
 
 ## Key insight
 
-Two tickets form a match when they are at most seven days apart. A ticket must never be paired with itself, and zero days apart still counts. Once a rider has one matching pair, list that rider once.
+A pair is two different tickets of one rider. The self-join puts both days on one row, and the ticket ids keep a ticket from meeting itself. The gap has no direction, so its sign must go before the limit is tested. Zero and seven are both inside the limit.
 
 ## Questions that lead there
 
-1. Take Ada in the example. Which two tickets would you compare, and how many days lie between them?
-2. Bo has two tickets. How many days apart are they, and would a limit of seven days keep Bo?
-3. Ed also has two tickets. Would the same limit keep Ed, and what does that tell you about the limit?
-4. Cy has one ticket. What happens if a ticket is compared with itself, and how would you stop it?
-5. Suppose two of Di's tickets were bought on the same day. Is zero days within seven days?
-6. If Di had three tickets, how many pairs would you have to check, and how often should Di appear in the answer?
-7. Which riders belong in the answer for the example, and what gap puts each of them there?
+1. Look at the tickets (picture: tickets). Which rider can you rule out without looking at any date, and why?
+2. The two days to compare are on two rows. How can one query put both on the same row? (picture: meet-itself)
+3. We match the table to itself on the rider alone. What does a rider with one ticket join to, and how many days apart are those two? (picture: meet-itself)
+4. Which column tells two different tickets apart, even when the rider and the day are the same? (picture: meet-itself)
+5. The days are text. What do we need before a subtraction can count days? (picture: days-between)
+6. Each pair is there both ways round. What does the subtraction give for Uma each way, and which of the two would pass the limit? (picture: days-between)
+7. After the limit, how many rows does each kept rider have? What makes that one? (picture: cut)
+8. Try a limit that stops just under seven, one that goes up to eight, and a test for a strictly earlier ticket. Which rider does each get wrong? (picture: limits)
+9. Now sort one rider's tickets by day. Why is it enough to compare each ticket with the one just before it? (picture: neighbours)
 
 ## Traps
 
-- **Counting the boundary wrong.** They keep only gaps under seven days, so a gap of exactly seven drops out. Ask: Is a gap of exactly seven days within seven days? Run `exact-seven-days`.
-- **Going one day over.** They allow gaps up to eight days. Ask: Gus's two tickets are eight days apart. Is eight within seven? Run `eight-days`.
-- **Dropping same-day pairs.** They require the first ticket to be strictly earlier than the second. Ask: What does your test say for two tickets bought on the same day? Run `same-day-pair`.
+- **A ticket meeting itself.** The candidate joins on the rider alone. Ask: "Max has one ticket. Which rows does it join to?" Let them run `single-purchase`.
+- **A gap with a sign.** The candidate subtracts one day from the other and tests the result as it is. Ask: "Gus's tickets are eight days apart. What does your subtraction give when the later ticket comes first?" Let them run `eight-days`.
+- **Leaving out exactly seven.** The candidate keeps only gaps under seven days. Ask: "Is a gap of exactly seven days at most seven?" Let them run `exact-seven-days`.
+- **Going one day over.** The candidate lets gaps of eight days in. Ask: "Is eight days within seven?" Let them run `eight-days`.
+- **Losing the same day.** The candidate asks for a strictly earlier ticket, to stop a ticket meeting itself. Ask: "Jo bought two tickets on one day. Which of them is earlier?" Let them run `same-day-pair`.
 
 ## Prerequisites
 
-- Comparing dates stored as text.
-- Joining a table to itself on a shared column.
-- Counting the days between two dates.
-- Removing repeated rows with DISTINCT.
+- Joining two tables on a shared column.
+- Giving a table a short name with `AS`.
+- Dates stored as text, and counting the days between two of them.
+- Removing repeated rows with `DISTINCT`.
