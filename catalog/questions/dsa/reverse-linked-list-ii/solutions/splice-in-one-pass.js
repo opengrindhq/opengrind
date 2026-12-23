@@ -13,7 +13,8 @@ function reverseBetween(head, left, right) {
     }
     const current = before.next;
     // Pull each node after the range's first node to the front of the range, one at a time.
-    for (let i = 0; i < right - left; i++) {
+    const lifts = right - left;
+    for (let i = 0; i < lifts; i++) {
         const following = current.next;
         current.next = following.next;
         following.next = before.next;
