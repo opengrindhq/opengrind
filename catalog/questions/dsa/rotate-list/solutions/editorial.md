@@ -38,7 +38,7 @@ The new list starts with the last `shift` nodes, in their old order. The other n
 
 **Taking `n` away only once.** On the test `big-shift-trap`, the list has 3 nodes and `k = 7`. One subtraction leaves 4, which is still more than a lap. Use `%`, which drops every full lap.
 
-An empty list has no nodes, and `k % 0` is an error. So check for an empty list before dividing. A list of one node can return at once too, since no shift changes it.
+An empty list has no nodes, and `k % 0` has no answer. So check for an empty list before dividing. A list of one node can return at once too, since no shift changes it.
 
 ### Cost
 

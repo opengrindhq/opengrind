@@ -6,7 +6,7 @@ Shift the list `k` places to the right. One shift moves the last node to the fro
 
 Return the first node of the shifted list. An empty list stays empty.
 
-`k` can be larger than the number of nodes.
+`k` can be larger than the number of nodes, and values can repeat.
 
 ## Constraints
 
