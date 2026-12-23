@@ -42,7 +42,7 @@ struct ExploreScreen: View {
         CardPanelSplit(app: app, keysEnabled: !searching && !choosingCompany, ruleAboveCard: false, eyebrow: .subject,
                        cardSet: { model.cardSet() }, changed: { model.panelMoved(to: $0) }) {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 2) {
                         ScreenTitle(title: "Explore")
                             .fixedSize()
@@ -57,7 +57,7 @@ struct ExploreScreen: View {
                 .pageMargins()
                 .padding(.top, Metrics.pageTop)
                 ExploreColumns(app: app, model: model, choosingCompany: $choosingCompany)
-                    .padding(.top, 22)
+                    .padding(.top, 18)
             }
         }
     }
@@ -126,7 +126,7 @@ private struct ExploreColumns: View {
         }
         .frame(height: 28)
         .padding(.top, 3)
-        .padding(.bottom, 13)
+        .padding(.bottom, 18)
     }
 
     private var filters: some View {
@@ -150,8 +150,7 @@ private struct ExploreColumns: View {
                 }
             }
             if model.offersLessonFilter {
-                FilterMenu(title: "Includes", value: model.withLessonsOnly ? ExploreText.withLessons : "Any", quiet: true,
-                           sizedFor: ["Any", ExploreText.withLessons]) {
+                FilterMenu(title: "Includes", value: model.withLessonsOnly ? ExploreText.withLessons : "Any", quiet: true) {
                     Button("Any") { model.withLessonsOnly = false }
                     Divider()
                     Button(ExploreText.withLessons) { model.withLessonsOnly = true }
@@ -949,6 +948,7 @@ struct SearchWell: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.ui(12)).foregroundStyle(Palette.label3).accessibilityHidden(true)
             PromptedField(prompt, text: $text, prompt: prompt, well: false)
                 .font(.ui(13))
                 .focused($focused)
