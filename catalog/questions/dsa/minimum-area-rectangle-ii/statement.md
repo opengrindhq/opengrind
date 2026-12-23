@@ -1,9 +1,13 @@
-Each point is a pair `[x, y]`, and the list `points` holds distinct points. Four of these points can be the corners of a rectangle with a positive area. A square counts. The sides of that rectangle may be tilted at any angle; they need not run parallel to the axes.
+You are given `points`, a list of distinct points on a plane. Each point is a pair of integers `[x, y]`.
 
-Find the smallest area of any such rectangle. If the points give no rectangle, the answer is `0`. A result within `0.00001` of the true area is accepted.
+Choose four of the points that are the corners of a rectangle. Its sides may run at any angle, and a square counts. The area must be more than 0.
+
+Return the smallest area such a rectangle can have. If no four points form a rectangle, return `0`. An answer within `0.00001` of the true area is accepted.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `points` has at least 1 and at most 50 entries, each holding exactly 2 integers.
-- Each coordinate is at least 0 and at most 40000.
+- `points` has 1 to 50 entries.
+- Each coordinate is from 0 to 40000.
 - No two points are the same.

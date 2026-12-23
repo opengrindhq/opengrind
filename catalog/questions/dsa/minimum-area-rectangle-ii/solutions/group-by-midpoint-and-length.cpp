@@ -7,20 +7,23 @@ using namespace std;
 class Solution {
 public:
     double minAreaFreeRect(vector<vector<int>>& points) {
-        // Each pair of points is a candidate diagonal, grouped by its midpoint sum and squared length.
+        // Each pair of points is a possible diagonal, stored under its coordinate sums and squared length.
         map<tuple<long long, long long, long long>, vector<pair<long long, long long>>> groups;
         double best = -1;
         int n = points.size();
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
-                long long x1 = points[i][0], y1 = points[i][1];
-                long long x2 = points[j][0], y2 = points[j][1];
-                auto key = make_tuple(x1 + x2, y1 + y2, (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2));
-                for (auto [dx, dy] : groups[key]) {
-                    double area = llabs((x2 - x1) * dy - (y2 - y1) * dx) / 2.0;
+                auto &p = points[i], &q = points[j];
+                long long dx = q[0] - p[0], dy = q[1] - p[1];
+                long long sumX = p[0] + q[0], sumY = p[1] + q[1];
+                long long length2 = dx * dx + dy * dy;
+                auto key = make_tuple(sumX, sumY, length2);
+                for (auto [ex, ey] : groups[key]) {
+                    // Two diagonals in one group form a rectangle; its area is half their cross product.
+                    double area = llabs(dx * ey - dy * ex) / 2.0;
                     if (best < 0 || area < best) best = area;
                 }
-                groups[key].push_back({x2 - x1, y2 - y1});
+                groups[key].push_back({dx, dy});
             }
         }
         return best < 0 ? 0.0 : best;
