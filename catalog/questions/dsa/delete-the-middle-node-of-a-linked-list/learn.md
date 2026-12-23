@@ -25,7 +25,7 @@ Fast and slow pointers. Two pointers walk the same list, one at twice the speed 
 - **The first of the two centre nodes on an even count.** Ask which position is the middle of four nodes. Let them run `even-four-trap`. Ending the loop a pass early makes the same mistake.
 - **Checking only one way to stop.** The fast pointer can be on the last node or past it. Ask what reading its next node does once it is past the end. Let them run `example-4`.
 - **Forgetting the one-node list.** No node is before the middle, so there is no link to change. Let them run `single-node`.
-- **Going by value.** Equal values say nothing about position. Let them run `all-ones`.
+- **Going by value.** Removing every node with the middle value takes too many, because values can repeat. Let them run `all-ones`.
 
 ## Prerequisites
 
