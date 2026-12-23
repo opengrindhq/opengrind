@@ -186,7 +186,7 @@ struct ListsGalleryTests {
         #expect(ListsView.cardColumns(width: 719) == 2 && ListsView.cardColumns(width: 720) == 3)
     }
 
-    @Test func squaresRunOverSeveralLinesAndNeverPastFour() {
+    @Test func squaresRunOverSeveralLinesAndNeverPastFive() {
         let grid = ListCard.grid(count: 75)
         #expect(grid.perLine(width: 333) == 28 && grid.lines(count: 75, width: 333) == 3)
         #expect(grid.height(count: 75, width: 333) == CGFloat(33), "three squares and the two gaps between them")
