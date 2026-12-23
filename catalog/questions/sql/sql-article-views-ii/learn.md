@@ -22,7 +22,7 @@ One group is one visitor on one day. Inside it, count the different stops, not t
 
 - **Grouping by visitor alone.** All of a visitor's days fall into one group, so stops from different days are counted together. Ask: "Visitor 5 played A1 one day and B2 the next. Did they play two stops on one day?" Let them run `cross-day-mix`.
 - **Counting plays, not stops.** The rows of each group are counted, so a stop played three times counts as three. Ask: "Visitor 1 played the same stop three times on one day. How many different stops is that?" Let them run `repeat-same-stop`.
-- **One row for each good day.** The days with two or more different stops are listed as they are, so a visitor with several of them is repeated. Ask: "Visitor 7 has three good days. How many rows should they get?" Let them run `many-qualifying-days`.
+- **One row for each day that passes.** The days with two or more different stops are listed as they are, so a visitor with several of them is repeated. Ask: "Visitor 7 played two different stops on each of three days. How many rows should they get?" Let them run `many-qualifying-days`.
 
 ## Prerequisites
 

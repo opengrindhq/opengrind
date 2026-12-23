@@ -32,7 +32,7 @@ Call a visitor's day good if it has two or more different stops. That test uses 
 
 <figure data-figure="once-each"></figure>
 
-`HAVING` leaves one row for each good day, so a visitor with two good days is there twice. The outer query groups those rows by visitor, which gives one row each.
+`HAVING` leaves one row for each good day, so a visitor with two good days is there twice. An outer query, one that reads another query's result, groups those rows by visitor. That gives one row each. Dropping the day is safe now, because every day left has already passed the test.
 
 ### The whole query
 
