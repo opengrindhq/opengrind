@@ -10,17 +10,18 @@ public:
         int high = *max_element(bloomDay.begin(), bloomDay.end());
         while (low < high) {
             int mid = low + (high - low) / 2;
-            if (canMake(bloomDay, m, k, mid)) {
-                high = mid;
+            int bouquets = countBouquets(bloomDay, m, k, mid);
+            if (bouquets == m) {
+                high = mid;  // every later day has enough too; mid may still be the earliest
             } else {
-                low = mid + 1;
+                low = mid + 1;  // mid is too early, so every earlier day is too
             }
         }
         return low;
     }
 
 private:
-    bool canMake(const vector<int>& bloomDay, int m, int k, int day) {
+    int countBouquets(const vector<int>& bloomDay, int m, int k, int day) {
         int bouquets = 0;
         int run = 0;
         for (int bloom : bloomDay) {
@@ -28,9 +29,9 @@ private:
             if (run == k) {
                 bouquets++;
                 run = 0;
-                if (bouquets == m) return true;
+                if (bouquets == m) break;  // enough: no need to read the rest of the row
             }
         }
-        return false;
+        return bouquets;
     }
 };

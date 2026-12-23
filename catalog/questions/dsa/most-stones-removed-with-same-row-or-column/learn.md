@@ -1,25 +1,32 @@
 ## Pattern
 
-Find the groups that stones form when they are linked by a shared row or column, then count the groups.
+Link things that share a property, then count the separate groups. Here stones are linked through the rows and columns they lie on, and union-find counts the groups.
 
 ## Key insight
 
-Inside one group of linked stones, you can remove every stone but one, since the last stone to go has no partner left. Each separate group keeps exactly one stone. So the answer is the number of stones minus the number of groups.
+A group of linked stones can always be cleared down to one stone, and never further. So the answer is the number of stones minus the number of groups. Each stone joins one row to one column, so the groups can be counted without comparing stones.
 
 ## Questions that lead there
 
-1. If stone A shares a row with stone B, and B shares a column with stone C, can all three be removed except one?
-2. How many stones in a group must stay?
-3. How would you find out which stones are linked, without checking every pair by eye?
-4. Could a row and a column be thought of as places that stones connect through?
+1. Show `question`. Which stones could go first, and which one can never go?
+2. On `[[3, 1], [3, 4], [7, 4]]`, what happens if you take the middle stone first? What if you take an end first?
+3. Start at one stone and go from partner to partner. Which stones can you reach? Show `walk`, then step through it.
+4. Each blue stone points at the one that found it. In what order can you take the blue stones off, so that each still has a partner?
+5. Why can't the last stone of a group go?
+6. So how many stones stay, over the whole plane?
+7. The walk compares every stone with every other. Where do two partners always meet?
+8. If rows and columns are the boxes, what does one stone do to them? Show `join`, then step through it.
+9. At `(0, 1)`, two groups become one. At `(2, 0)`, nothing changes. Why?
 
 ## Traps
 
 - **Checking only rows.** Ask: "What about two stones in the same column?" Let them run `column-pair`.
-- **Giving row 3 and column 3 the same node.** Ask: "Are a row and a column with the same number the same place?" Let them run `row-column-mixup`.
 - **Counting every stone that has a partner.** Ask: "How many stones are left in a pair?" Let them run `row-pair`.
+- **Giving row 0 and column 0 the same node.** Ask: "Are a row and a column with the same number the same place?" Let them run `row-column-mixup`.
+- **Removing stones in any order.** Ask what is left of the first example, `example-1`, when the middle stone goes first.
 
 ## Prerequisites
 
-- Sets and maps keyed by a row or column number.
-- The idea of a group of linked things, and of joining two groups.
+- Sets and maps.
+- Walking a graph from one node to everything it reaches.
+- A group of linked things, and joining two groups into one.
