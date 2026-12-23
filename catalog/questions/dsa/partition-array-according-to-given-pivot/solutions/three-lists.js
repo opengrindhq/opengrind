@@ -14,5 +14,6 @@ function pivotArray(nums, pivot) {
             larger.push(x);
         }
     }
-    return [...smaller, ...equal, ...larger];
+    const result = [...smaller, ...equal, ...larger];
+    return result;
 }
