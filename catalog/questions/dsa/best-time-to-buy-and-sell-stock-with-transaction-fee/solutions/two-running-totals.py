@@ -1,7 +1,10 @@
 def max_profit(prices: list[int], fee: int) -> int:
-    cash = 0                 # best profit so far, holding no share
-    holding = -prices[0]     # best profit so far, holding one share
+    cash = 0                 # best total so far, holding no share
+    holding = -prices[0]     # best total so far, holding one share
     for price in prices[1:]:
-        # Both updates use the totals from the day before. The fee is paid when selling.
-        cash, holding = max(cash, holding + price - fee), max(holding, cash - price)
+        # Work out both moves from the totals of the day before, then update.
+        sell = holding + price - fee  # the fee is paid here, once for each trade
+        buy = cash - price
+        cash = max(cash, sell)
+        holding = max(holding, buy)
     return cash
