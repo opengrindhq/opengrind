@@ -1,8 +1,8 @@
 ## Collect the digits, then convert
 
-The number may be hidden among spaces, a sign and stray characters, and it may be too big for the answer to hold. Take the reading first.
+The number may have spaces and a sign before it and other characters after it, and it may be too big for the answer to hold. Take the reading first.
 
-A number here comes in a fixed order: spaces, then at most one sign, then digits. So the code is three stages in a row, sharing one position `i`. Each stage takes the characters it knows and leaves `i` on the first one it doesn't. Nothing is read twice.
+A number here comes in a fixed order: spaces, then at most one sign, then digits. So the code is three stages in a row, sharing one position `i`. Each stage takes the characters it knows and leaves `i` on the first one it doesn't. The reader never goes back.
 
 The picture below runs this on `"  +17 apples"`. The digits go into a list, one at a time. Watch the pointer `i`: every stage picks up where the one before stopped.
 
