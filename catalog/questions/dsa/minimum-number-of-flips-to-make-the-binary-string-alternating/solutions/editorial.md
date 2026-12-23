@@ -1,25 +1,45 @@
 ## Try every rotation
 
-The string has `n` rotations. For each one, count the characters that differ from the alternating string starting with 0. Then keep the smaller of that count and `n` minus it, because the other alternating string differs at exactly the remaining positions. Keep the smallest answer seen.
+Rotating is free, so the string can start at any of its characters. We don't know which start leaves the fewest flips.
 
-This is correct, because every rotation is checked against both targets. But each rotation costs a full pass and builds a new string, so the total is `O(n^2)` time with `O(n)` space. It is too slow for the largest inputs.
+First, forget rotation. Only two strings of length `n` alternate: `0101…`, which starts with 0, and `1010…`, which starts with 1. The flips needed to reach one of them are the places where our string differs from it.
+
+So take each rotation, count the differences from both strings, and keep the smallest count.
+
+The picture below does this for `s = "00011"`. Red cells are flips. Watch the two rows of targets: in every column, exactly one of them is red.
+
+<figure data-figure="every-rotation"></figure>
+
+That is no accident. The two targets are opposite in every place, so each character matches one and differs from the other. **If a rotation differs from one target in `c` places, it differs from the other in `n - c`.** One count gives both.
+
+This is correct, because every rotation meets both targets. But each of the `n` rotations is built and read in full. That is O(n²) time and O(n) space for the rotated copy. At 100,000 characters it is 10 billion comparisons, which is too slow.
 
 ## Slide a window over the doubled string
 
-Write the string twice in a row. Each rotation of the original is a window of length `n` in this doubled string. Keep a running count of the window's mismatches with the alternating pattern that has 0 at even positions. When the window moves one step, add the character that enters and remove the one that leaves.
+Look at the grid above again. Each rotation has the same characters as the one before, except that one left the front and joined the end.
 
-The other alternating string disagrees with the window at exactly the positions where this one agrees. So its count is `n` minus the running count. At every full window, take the smaller of the two. Every rotation is covered, and each step does constant work, so the total is `O(n)` time with `O(1)` extra space.
+Write `s` twice in a row, and every rotation is `n` characters side by side in it. Moving to the next rotation moves this stretch one place right. That is a sliding window of fixed size.
 
-## Walkthrough of Example 1
+Now write one long pattern `0101…` under the doubled string, and never move it. A character differs from the pattern or it doesn't, whichever window it is in. So when the window moves, only two characters can change the count: the one that enters and the one that leaves.
 
-The input is `1001`, so `n` is 4 and the doubled string is `10011001`. The pattern with 0 at even positions is `0101`. The first full window starts at position 0, and each later window moves one step right.
+The picture below runs this on the same string. Watch the red cells inside the bracket.
 
-| Window (positions) | Characters | Mismatches | Other target | Best so far |
-|---|---|---|---|---|
-| 0 to 3 | 1001 | 2 | 2 | 2 |
-| 1 to 4 | 0011 | 2 | 2 | 2 |
-| 2 to 5 | 0110 | 2 | 2 | 2 |
-| 3 to 6 | 1100 | 2 | 2 | 2 |
-| 4 to 7 | 1001 | 2 | 2 | 2 |
+<figure data-figure="slide"></figure>
 
-The first window has 2 mismatches, so the best is 2. Moving to positions 1 to 4, the character `1` at position 0 leaves, a mismatch, so the count drops by one. The character `1` at position 4 enters, also a mismatch, so it rises again. The count stays at 2. Every window gives 2, and the answer is 2, matching Example 1.
+The answer comes from the window `10001`. It has 4 red cells out of 5, so it is one flip from the opposite pattern, `10101`.
+
+### Why nothing is missed
+
+Every rotation is one of the windows. A window that starts at an odd position sees the pattern begin with 1, not 0. That does no harm: the count is then for `1010…`, and `n` minus the count is for `0101…`. Both targets are checked either way.
+
+### The traps
+
+**Keeping only the count.** A high count is good news for the opposite pattern. On `"10"` the count is 2 in every window, but the string already alternates, so the answer is 0.
+
+**Not rotating.** On `"0010110"`, the string as given needs 3 flips. A rotation needs only 1.
+
+Rotation helps only when `n` is odd. With an even length, rotating `0101` gives `1010`, so the two targets just swap places and the best count stays the same. In the first example, `1001`, every rotation needs 2 flips. The code doesn't need to treat this case apart.
+
+### Cost
+
+The window's end takes `2n` steps, and each does constant work, so the time is O(n). The doubled string is never built: position `k` in it is `s[k % n]`. Only a few numbers are kept, so the space is O(1).

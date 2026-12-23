@@ -1,5 +1,5 @@
 def min_flips(s: str) -> int:
-    # Wrong on purpose: each window is compared only with the alternating string that starts with 0.
+    # Wrong on purpose: each window is compared only with the pattern that has 0 at even positions.
     n = len(s)
     count = 0
     best = n
