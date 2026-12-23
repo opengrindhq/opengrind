@@ -19,7 +19,8 @@ public:
             done[u] = true;
             for (auto& e : adj[u]) {
                 int v = e.first, w = e.second;
-                if (best[u] + w < best[v]) best[v] = best[u] + w;
+                int arrival = best[u] + w;
+                if (arrival < best[v]) best[v] = arrival;
             }
         }
         int worst = 0;

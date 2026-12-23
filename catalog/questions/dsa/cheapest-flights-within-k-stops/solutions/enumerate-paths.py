@@ -3,6 +3,7 @@ def find_cheapest_price(n, flights, src, dst, k):
     for a, b, price in flights:
         graph[a].append((b, price))
 
+    max_flights = k + 1  # k stops on the way, then the flight that lands at dst
     on_path = [False] * n
     on_path[src] = True
     best = None
@@ -13,7 +14,7 @@ def find_cheapest_price(n, flights, src, dst, k):
             if best is None or cost < best:
                 best = cost
             return
-        if used == k + 1:
+        if used == max_flights:
             return
         for nxt, price in graph[node]:
             if not on_path[nxt]:
