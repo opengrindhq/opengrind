@@ -9,8 +9,9 @@ public:
             int lo = 0, hi = size;
             while (lo < hi) {
                 int mid = lo + (hi - lo) / 2;
-                if (nums[mid] < x) lo = mid + 1;
-                else hi = mid;
+                int value = nums[mid];
+                if (value < x) lo = mid + 1;  // mid and everything before it are below x
+                else hi = mid;  // mid and everything after it are at least x
             }
             return lo;
         };
@@ -18,6 +19,7 @@ public:
         if (start == size || nums[start] != target) {
             return {-1, -1};
         }
-        return {start, firstAtLeast(target + 1) - 1};
+        int end = firstAtLeast(target + 1) - 1;
+        return {start, end};
     }
 };

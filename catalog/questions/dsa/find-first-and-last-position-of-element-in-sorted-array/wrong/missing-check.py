@@ -10,4 +10,6 @@ def search_range(nums: list[int], target: int) -> list[int]:
                 hi = mid
         return lo
 
-    return [first_at_least(target), first_at_least(target + 1) - 1]
+    start = first_at_least(target)
+    end = first_at_least(target + 1) - 1
+    return [start, end]

@@ -34,7 +34,7 @@ struct LoadingSkeleton: View {
         case text
         /// A page's title, then rows: a list, Companies, the feed, History.
         case rows
-        /// A page's title, then a row of cards and a line of chips: Home, Lists.
+        /// A title and the line under it, two rows of three cards, then a list's rows: Lists.
         case cards
         /// A page's title, tabs, then a table's rows: Explore.
         case table
@@ -102,25 +102,16 @@ struct LoadingSkeleton: View {
                 VStack(spacing: 0) { ForEach(0..<9, id: \.self) { row($0) } }.padding(.top, 26)
             }
         case .cards:
-            // Home's shape: a large tile beside two rows of three, the chips under them, a band and a line.
             VStack(alignment: .leading, spacing: 0) {
-                Bar(height: 26).frame(width: 110)
-                Bar(height: 14).frame(width: 340).padding(.top, 26)
-                GeometryReader { geometry in
-                    HStack(spacing: 14) {
-                        Tile().frame(width: (geometry.size.width - 14) * 0.34)
-                        VStack(spacing: 14) {
-                            ForEach(0..<2, id: \.self) { _ in HStack(spacing: 14) { ForEach(0..<3, id: \.self) { _ in Tile() } } }
-                        }
-                    }
+                Bar(height: 26).frame(width: 80)
+                Bar(height: 12).frame(width: 340).padding(.top, 12)
+                Bar(height: 15).frame(width: 70).padding(.top, 30)
+                VStack(spacing: 14) {
+                    ForEach(0..<2, id: \.self) { _ in HStack(spacing: 14) { ForEach(0..<3, id: \.self) { _ in Tile() } }.frame(height: 150) }
                 }
-                .frame(minHeight: 240, maxHeight: .infinity)
                 .padding(.top, 14)
-                HStack(spacing: 8) { ForEach([56.0, 44, 50, 62, 70, 58], id: \.self) { Capsule().frame(width: $0, height: 26) } }.padding(.top, 16)
-                RoundedRectangle(cornerRadius: 12, style: .continuous).frame(height: 78).padding(.top, 22)
-                Bar(height: 12).frame(width: 420).padding(.top, 24)
+                VStack(spacing: 0) { ForEach(0..<4, id: \.self) { row($0) } }.padding(.top, 26)
             }
-            .padding(.bottom, Metrics.pageMargin)
         case .table:
             VStack(alignment: .leading, spacing: 0) {
                 Bar(height: 26).frame(width: 130)

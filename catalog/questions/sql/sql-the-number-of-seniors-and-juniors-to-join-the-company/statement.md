@@ -1,13 +1,11 @@
-A company is filling a fixed budget of 100000 pounds for new hires. Each row of `applicants` is one candidate. `grade` is either 'senior' or 'junior'. `salary` is the whole number of pounds the candidate would cost, and it is never NULL. `applicant_id` is unique. Two candidates can have the same salary.
+A company has 100000 pounds to spend on new hires. Each row of `applicants` is one candidate. `applicant_id` is unique, and `grade` is 'senior' or 'junior'. `salary` is what the candidate would cost, a whole number of pounds above 0. Two candidates can have the same salary. No column can hold NULL.
 
-Hiring works in two rounds.
+Seniors are hired first. Take them from the lowest salary to the highest, and on equal salaries take the lower `applicant_id` first. Hire each one while the total salary of the hired seniors, this one included, is at most 100000. Stop at the first senior who would take the total above 100000.
 
-Round one: seniors. Sort the senior candidates from the cheapest salary to the most expensive. Ties in salary are broken by the lower `applicant_id` first. Go down that list and hire each candidate while the total salary of the seniors hired so far, including this candidate, is at most 100000. Stop at the first candidate whose hire would take the total above 100000. Do not skip over that candidate to hire a cheaper one further down the list. A total exactly equal to 100000 is within budget.
+Juniors are hired next, in the same order and by the same rule. Their limit is the money the hired seniors left: 100000 minus the total salary of those seniors.
 
-Round two: juniors. The money left is 100000 minus the total salary of the seniors hired in round one. Use the same rule on the junior candidates, sorted the same way, with that money left in place of 100000. Stop at the first junior whose hire would take the junior total above the money left.
-
-Return how many seniors and how many juniors were hired. Both grades always appear, even when a grade has no hires. If the table is empty, both counts are 0.
+Return how many seniors and how many juniors are hired. A grade with no hires shows 0, even when the table has no candidates of that grade or no rows at all.
 
 ## Output
 
-Two columns: `grade` and `hired`. Exactly two rows: one with `grade` 'senior' and its count in `hired`, and one with `grade` 'junior' and its count in `hired`. The rows can come in any order.
+Two columns: `grade` and `hired`, the number of candidates hired. Always two rows, one for 'senior' and one for 'junior', in any order.
