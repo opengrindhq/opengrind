@@ -1,31 +1,28 @@
 ## Pattern
 
-Turning several columns that hold the same kind of value into one row for each value, leaving out the empty ones.
+Turning several columns that hold the same kind of value into one row for each value, an unpivot. The running example is a price list with one price column for each shop. Rye is free at Mill, two different loaves are both called Plain, and Bagel is sold nowhere.
 
 ## Key insight
 
-Each shop has its own price column, so a loaf needs one result row for each shop where it has a price. An empty price gives no row. A zero price is a real price and stays.
+Each filled price becomes a row, not each loaf. The shop's name is only a column heading, so the query has to write it. One select turns one shop's column into rows and drops its NULLs, and the three selects are stacked with every row kept. A price of zero is a value and stays. Two loaves that read the same are still two rows.
 
 ## Questions that lead there
 
-1. Look at Bagel in the example. How many result rows should it give, and why?
-2. How many shops have a price for Rye? How many rows should Rye give?
-3. Each price sits in its own column. How would you name the shop for each column in the answer?
-4. Sourdough has prices at two shops. Where does each of its two rows come from?
-5. What would a test that keeps only prices above zero do to a price of 0.00?
-6. Two loaves with different ids can share a name and a price at one shop. Should both appear?
-7. Put the pieces together. How many rows does the example give, and what are they?
+1. Look at the price list (picture: price-list). How many rows should each loaf give, and what decides it?
+2. Take Harbour alone (picture: one-shop). Which column do you read, where does the word Harbour come from, and which loaf must go?
+3. Mill has a price, a free loaf and two empty prices (picture: blank-or-free). What does each test do to the free loaf and to the empty prices?
+4. You have a block that works for Harbour (picture: stack). What changes for Hill and for Mill, and how do the three blocks become one result?
+5. Two loaves called Plain cost the same at Harbour (picture: same-rows). What happens to them if the database removes repeated rows?
+6. Suppose you pair every loaf with every shop's name first (picture: pairs). How would each row find its price, and which rows go at the end?
 
 ## Traps
 
-- **Dropping the zero price.** They keep only prices above zero and lose a free loaf. Ask: "Is a price of 0.00 the same as a missing price?" Run `zero-price`.
-- **Merging equal rows.** Two loaves with one name and one price look like one row. Ask: "Are these two rows the same loaf?" Run `duplicate-rows`.
-- **Keeping the blanks.** They let empty prices through as zeros. Ask: "What does Bagel show at Harbour, a price or nothing?" Run `all-prices-null`.
-- **Assuming three shops.** They build for all three shops, even when only one has a price. Ask: "What if only one shop prices a loaf?" Run `one-store-only`.
+- **Dropping the free loaf.** They keep only prices above zero. Ask: "Rye costs nothing at Mill. Does Mill sell Rye?" Let them run `zero-price`.
+- **Merging two loaves.** They stack the blocks in the way that removes repeated rows. Ask: "Two loaves are called Plain and cost the same at Harbour. How many rows should there be?" Let them run `duplicate-rows`.
+- **Showing blanks as free.** They turn each NULL into zero and keep every row. Ask: "Bagel is sold nowhere. What does your result say it costs?" Let them run `all-prices-null`.
 
 ## Prerequisites
 
-- Selecting columns and giving them new names.
-- Combining the results of several queries that share the same columns.
-- Testing whether a column holds an empty value.
-- Reading a table where a column can be empty.
+- Choosing columns in a `SELECT` and giving them new names.
+- Filtering rows with `WHERE`.
+- Knowing that NULL means no value, and that comparing with NULL never gives true.
