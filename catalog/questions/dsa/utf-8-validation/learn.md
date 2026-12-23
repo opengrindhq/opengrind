@@ -4,7 +4,7 @@ One pass that keeps a single number, the bytes still owed. That number is the st
 
 ## Key insight
 
-The first byte of a character says how many more bytes follow. So one count tells you what every later byte must look like: `10` while bytes are owed, a new start when none are.
+The first byte of a character says how many more bytes follow. So one count tells you what every later byte must look like: `10` while bytes are owed (a continuation byte), a new start when none are.
 
 ## Questions that lead there
 
@@ -23,7 +23,7 @@ The first byte of a character says how many more bytes follow. So one count tell
 
 - **Returning true when the loop ends.** Ask: "After the last byte, is any character still waiting?" Let them run `truncated-tail`.
 - **Using the count of leading ones as the length.** Ask: "What does the statement say about a byte that starts with five ones?" Let them run `five-byte-leader`.
-- **Letting a later byte start a character.** A byte that starts with a one and a zero is never a start. Let them run `stray-continuation`.
+- **Letting a continuation byte start a character.** A byte that starts with a one and a zero is never a start. Let them run `stray-continuation`.
 - **Judging the character, not the pattern.** Only the leading bits count here. Let them run `overlong-pattern`, which is valid.
 
 ## Prerequisites
