@@ -16,7 +16,7 @@ In sorted order, a sum below the target already uses the largest partner left fo
 6. So which triples can you cross out without adding them? What does a sum above the target rule out?
 7. Step through the rest of `sweep`. How many triples were really added? When is the best compared, before the move or after it?
 8. The pointers are side by side. Is there still a pair to measure? What is the last position worth fixing? Show `last-triple`, then step through it.
-9. That last sum landed on the target. Why would it be safe to stop there even with cells left?
+9. That last sum landed on the target. If it had come earlier, why could the code still return it at once?
 
 ## Traps
 

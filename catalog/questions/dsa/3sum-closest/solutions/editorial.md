@@ -20,9 +20,9 @@ Fix one value. Put a pointer called left on the smallest value after it, and one
 - **Above the target:** right already has the smallest partner it can have. Any other partner gives a sum no lower, so no closer. Right is finished, so move it down.
 - **On the target:** the gap is zero, and nothing beats that. Return the sum.
 
-Compare each sum's gap with the best before moving. When the pointers meet, fix the next value. Walking two ends toward each other like this is called two pointers.
+The first best is the sum of the first three sorted values, so there is always a real sum to beat. Compare each sum's gap with the best before moving. When the pointers meet, fix the next value. Walking two ends toward each other like this is called two pointers.
 
-The picture below runs this on the same list. The chart shows each sum against the target, a green line, with the gap tinted blue. Watch a sum below the line cross out the rest of its row, and one above it the rest of its column. Brute force added ten triples; here six are enough.
+The picture below runs this on the same list. The chart shows each sum against the target, a green line, with the gap tinted blue. Watch a sum below the line cross out the rest of its row, and one above it the rest of its column for that fixed value. Brute force added ten triples; after the first best, this loop adds only six.
 
 <figure data-figure="sweep"></figure>
 
