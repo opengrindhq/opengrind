@@ -1,2 +1,7 @@
 def search_matrix(matrix, target):
-    return any(value == target for row in matrix for value in row)
+    for row in range(len(matrix)):
+        for col in range(len(matrix[row])):
+            value = matrix[row][col]
+            if value == target:
+                return True
+    return False
