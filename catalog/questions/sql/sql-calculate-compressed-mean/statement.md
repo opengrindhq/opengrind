@@ -2,7 +2,7 @@ A canteen stores its orders as patterns. Each row of `canteen_tallies` is one pa
 
 `items_in_order` can be 0, and `times_placed` is at least 1. Neither column is ever NULL. The table can be empty.
 
-Find the average number of items per order over all orders. Every order counts once, including the ones with no items. Round the average to two decimal places, with halves rounded away from zero. If the table is empty, the average is NULL.
+Find the average number of items per order over all orders. Every order counts once, including the ones with no items. Round the average to two decimal places. If the table is empty, the average is NULL.
 
 ## Output
 

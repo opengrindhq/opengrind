@@ -14,7 +14,7 @@ The obvious first try is `AVG(items_in_order)`. It averages the rows, but the st
 
 <figure data-figure="plain"></figure>
 
-A plain average is right only when every pattern was placed equally often. Here they weren't, so each row has to count `times_placed` times. That is a weighted average: an average where some values count more than others.
+A plain average is safe only when every pattern was placed equally often. Here they weren't, so each row has to count `times_placed` times. That is a weighted average: an average where some values count more than others.
 
 ### Step 2: weigh each row
 
@@ -46,7 +46,7 @@ The table can have no rows. We don't need extra code for that.
 
 <figure data-figure="nothing"></figure>
 
-Don't wrap the sums in a default of 0. The statement asks for NULL, because an average over no orders has no value.
+Don't wrap the result in a default of 0. The statement asks for NULL, because an average over no orders has no value.
 
 ### The whole query
 
