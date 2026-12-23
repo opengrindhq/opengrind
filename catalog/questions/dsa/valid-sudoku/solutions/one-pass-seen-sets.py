@@ -3,10 +3,8 @@ def is_valid_sudoku(board):
     cols = [set() for _ in range(9)]
     boxes = [set() for _ in range(9)]
     for r in range(9):
-        for c in range(9):
-            value = board[r][c]
-            if value == ".":
-                continue
+        for c, value in enumerate(board[r]):
+            if value == ".": continue
             box = (r // 3) * 3 + c // 3
             if value in rows[r] or value in cols[c] or value in boxes[box]:
                 return False
