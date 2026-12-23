@@ -1,15 +1,13 @@
-A choir splits its singers into sections, and a section can sit inside another section. Each row of `sections` is one section. `sits_under` holds the `section_id` of the section this one sits directly inside. It is NULL when nothing is above this section. A section has at most one `sits_under`. Every value that is not NULL names a row of `sections`. No section sits inside itself, directly or through other sections. The table may be empty.
+A choir is split into sections, and a section can sit inside another section. Each row of `sections` is one section. `sits_under` holds the `section_id` of the section directly above it, or NULL when nothing is above it.
 
-Label every section with one of three kinds:
+Every `sits_under` that is not NULL is the `section_id` of a row in `sections`. No section sits inside itself, directly or through other sections. The table may be empty.
 
-Root: nothing is above the section, so `sits_under` is NULL. This holds even when the section holds no other section.
+Label each section with one of three kinds:
 
-Inner: something is above the section, and at least one section sits inside it.
-
-Leaf: something is above the section, and no section sits inside it.
-
-Return every section with its `section_id`, its `section_name` and its kind.
+- `Root`: nothing is above it, even when nothing is inside it.
+- `Inner`: something is above it, and at least one section sits inside it.
+- `Leaf`: something is above it, and nothing sits inside it.
 
 ## Output
 
-Three columns: `section_id`, `section_name`, `node_type`. `node_type` is `Root`, `Inner` or `Leaf`. One row for each section, in ascending order of `section_id`. Each section appears once.
+Three columns: `section_id`, `section_name`, `node_type`, where `node_type` is the kind. One row for each section, in ascending order of `section_id`.
