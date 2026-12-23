@@ -34,7 +34,7 @@ example:
   small: >-
     One request from Mei carries {{prompt_tokens}} of context, {{new_tokens}} of them new since her last pause, and
     gets {{output_tokens}} back. Its cache on the accelerator is {{ctx_bytes}}. Her first token is due within
-    {{ttft_target}}.
+    {{ttft_ms}}.
   values:
     developer: Mei, at Alder
     file: payments.py
@@ -52,9 +52,9 @@ scope:
     - you: What must the customer be able to check?
       them: That their code was not read or kept. They have a security team that reads source and runs checks. They will not accept a promise.
     - you: How many customers, and how much traffic?
-      them: 'About {{tenants}}. At its busiest hour each has about {{active_devs}} typing, each sending {{dev_req_hour}}. They are spread over time zones, so the fleet''s busiest hour carries about {{overlap}} of all their peaks added.'
+      them: 'About {{tenants}}. At its busiest hour each has about {{active_devs}} typing, each sending {{dev_req_hour}}, and {{hit_pct}} of those come while the last context is still held. They are spread over time zones, so the fleet''s busiest hour carries about half of all their peaks added.'
     - you: How fast must a suggestion start?
-      them: 'The first token within {{ttft_target}} of the request leaving the editor. After it, one every {{tpot_s}}.'
+      them: 'The first token within {{ttft_ms}} of the request leaving the editor. After it, one every {{tpot_ms}}.'
     - you: Which model, and what hardware?
       them: 'One code model of {{params}}, stored at 8 bits. Machines of eight accelerators with {{acc_memory}} each. The processors and the accelerators both have a protected mode.'
     - you: May two customers share hardware?
@@ -68,7 +68,7 @@ scope:
     - Let a customer check all of this from its own side.
     - 'Keep one customer''s code away from every other customer.'
   well:
-    - 'The first token within {{ttft_target}} at the median, and at the tail too when the developer''s context is still held.'
+    - 'The first token within {{ttft_ms}} at the median, and at the tail too when the developer''s context is still held.'
     - 'Code held in memory for at most {{idle_limit}} after a developer stops.'
     - A stated price for each guarantee, in time and in accelerators.
     - 'Copies planned to run at {{planned_load}} of what they can do at the busiest hour, which leaves room for a surge.'
@@ -78,11 +78,11 @@ scope:
     - 'Attacks that wire a probe into a server or open a chip. The chips'' makers promise nothing there; Go deeper says what we would do.'
 
 numbers_that_matter:
-  - n: ttft_target
+  - n: ttft_ms
     decides: 'What every guard has to fit inside. A check that takes a large part of it can''t run while Mei waits.'
   - n: weight_bytes
     decides: 'The whole model fits on one accelerator, so one protected machine needs only one, with no traffic between accelerators to protect.'
-  - n: tpot_s
+  - n: tpot_ms
     decides: 'How long one step of the accelerator lasts. Any time the protected mode takes comes out of this.'
   - n: tenant_peak_req
     decides: 'How many accelerators one customer needs, and so what keeping customers apart costs.'
@@ -93,26 +93,23 @@ steps:
     reason:
       kind: number
       n: nocache_factor
-      says: 'Start with an ordinary service: a front door, a router, and copies of the model. Mei pauses every few seconds, and nearly all of each request repeats the last. Reading everything every time makes {{nocache_factor}} the work.'
+      says: 'Start with an ordinary service: a router, which is our front door, and copies of the model. Mei pauses every few seconds, and nearly all of each request repeats the last. Holding the last one serves {{hit_pct}} of requests; holding none makes {{nocache_factor}} the work.'
     idea: >-
       The model fits on one accelerator, so one accelerator is one copy. As the model reads, it leaves a key and a value,
-      two short lists of numbers, for each token. Keep those on the accelerator after the answer. When Mei's next
-      request starts with the same tokens, the copy reads only what comes after the first one that differs. The router
-      sends her requests to the same copy, by a random session id her editor makes up. The held context is filed under
-      Mei and Alder, and is never looked up for anyone else.
+      two short lists of numbers, for each token. Keep those on the accelerator after the answer. When Mei's next request starts with the same tokens, the copy reads only what comes after the first one that differs. So her editor puts the steady code first, and the code around her cursor, before it and after it, last. The router, our front door, sends her requests to the same copy, by a random session id her editor makes up. The held context is filed under Mei, and is never looked up for anyone else.
     moves: [deciding-number, tiny-example]
     worked: >-
       Mei's request has {{prompt_tokens}}. The copy already holds all but the last {{new_tokens}}, so it reads a tenth.
       Her context takes {{ctx_bytes}} on the accelerator, and there is room for {{contexts_per_copy}} like it.
     cost: 'Something made from Mei''s code now stays on our accelerator after her answer ends. Speed has asked us to keep what we promised not to keep; step 8 puts a clock on it.'
     leaves_open: 'It is fast, and wide open. Omar has full control of the host, and Mei''s code is plain text in its memory.'
-    numbers: [nocache_factor, prompt_tokens, new_tokens, ctx_bytes, contexts_per_copy]
+    numbers: [hit_pct, nocache_factor, prompt_tokens, new_tokens, ctx_bytes, contexts_per_copy]
     term: kv-cache
     pictures: ['pause:first', 'pause:next', map:context]
     ask: Mei pauses again after typing one line. What does the copy have to read?
     wrong:
       - says: 'Keep nothing, since the code is secret'
-        works_at_a_cost: 'it is the simplest promise, but the fleet does {{nocache_factor}} the work, and we were allowed a few minutes in protected memory'
+        works_at_a_cost: 'it is the simplest promise, but the fleet does {{nocache_factor}} the work, and we were allowed to hold it for a few minutes'
       - says: Cache finished suggestions and reuse them
         breaks: 'the text around her cursor changes at every pause, so the same request almost never comes twice'
     exit: What stays on the accelerator after Mei's answer, and what does her next request read?
@@ -157,18 +154,18 @@ steps:
     title: Seal the request past our front door
     reason:
       kind: example
-      says: 'Mei''s editor uses an encrypted connection, but it ends at our load balancer, the front door that spreads requests over machines. There her code is plain text again, on an ordinary machine Omar runs.'
+      says: 'Mei''s editor uses an encrypted connection, but it ends at the router, our front door. There her code is plain text again, on an ordinary machine Omar runs.'
     idea: >-
       Encrypt from the editor to the inside of the copy. When the confidential machine starts, it makes a key pair in
       its own memory; the private half never leaves. Mei's editor encrypts each request to the public half, with a
-      fresh one-time secret, and only that copy can open it. The answer comes back sealed the same way, token by token.
-      The front door and router see an account, a session id and a rounded size, enough to pass the request on.
+      fresh one-time secret, and only that copy can open it. The answer comes back sealed the same way, token by token. Anyone can encrypt to a public key, so the envelope also holds a pass: a short note naming Mei, signed by Alder's own sign-in service. The copy checks it, and files her context under that name, never under what the router says.
+      The router sees an account, a session id and a rounded size, enough to pass the request on.
     moves: [numbered-flow]
     worked: >-
       Mei pauses. Her editor seals payments.py's {{prompt_tokens}} to the copy's public key. The router reads the
       session id and passes on bytes it can't open. The copy opens them in its own memory and seals each token of the
       answer for her editor alone.
-    cost: 'The router can''t look inside, so it can''t filter, inspect or fix a request. Sizes are rounded up to a few fixed ones, which sends some empty bytes.'
+    cost: 'The router can''t look inside, so it can''t filter, inspect or fix a request. Sizes are rounded up to a few fixed ones, which sends some empty bytes. Alder has to run the sign-in that names its developers.'
     leaves_open: 'Mei''s editor was handed a public key by our service. Omar could hand it one he made on his laptop.'
     numbers: [prompt_tokens]
     term: end-to-end-encryption
@@ -189,15 +186,14 @@ steps:
     idea: >-
       Make the machine prove itself before the editor seals anything. The chips can sign a report with a key their
       maker put in them. It says that protected mode is on and debugging is off, which firmware runs, and gives the hash, a short
-      fingerprint, of the software image that was loaded. The copy puts its public key in the report too, so the key
+      fingerprint, of the software image that was loaded. The processor signs for the machine and the accelerator signs for itself, and the two reports name each other. The copy puts its public key in the report too, so the key
       and the machine can't be swapped apart. The editor sends a fresh random number that must come back inside, checks
       the maker's signature, and seals only if the image is on Alder's approved list. Ines makes that list: the
       image's source is open to her, and building it again gives the same hash.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
       Omar's laptop has no key from the chips' maker, so it can't sign a report. A real machine running his changed
-      image signs an honest one, with a hash that isn't on Ines's list. An old report carries the wrong random
-      number. In all three cases Mei's editor sends nothing.
+      image signs an honest one, with a hash that isn't on Ines's list. An old report, from an image Ines has since withdrawn, carries the wrong random number. In all three cases Mei's editor sends nothing.
     cost: 'Ines''s team has to read and approve each new image, so our fixes wait for customers. We now trust the chips'' maker, as the question allows.'
     leaves_open: 'Every editor checks every copy it meets, while its developer waits.'
     numbers: []
@@ -215,31 +211,33 @@ steps:
     title: Check once an hour, not while Mei waits
     reason:
       kind: number
-      n: check_s
-      against: ttft_target
-      says: 'A check is a trip to the copy and a stack of signatures: {{check_s}}, about {{check_share}} of the {{ttft_target}} Mei has. A request sealed to one copy also opens nowhere else, so whenever her copy goes away, she waits for a new check.'
+      n: check_ms
+      against: ttft_ms
+      says: 'A check is a trip to the copy and a stack of signatures: {{check_ms}}, about a third of the {{ttft_ms}} Mei has. A request sealed to one copy also opens nowhere else, so whenever her copy goes away, she waits for a new check.'
     idea: >-
       Give Alder one key pair for the hour, and hand its private half only to copies that pass. A key service does the
       checking. It asks each copy for its report and compares it with Alder's approved list, which only Alder can sign.
       If all is well, it sends Alder's key, sealed to the key pair that copy made inside itself. The key service is ours, so it runs in
-      a confidential machine too, from an image on the same list. Mei's editor checks its report once an hour, in the background, before
-      the old key runs out. For now, one copy may hold the keys of several customers.
+      a confidential machine too, from an image on the same list. Mei's editor checks its report once an hour, in the background, before the old key runs out. It also checks that the list the service follows is signed by Alder's key, which came with the editor. When the hour ends, every copy erases that hour's private key. For now, one copy may hold the keys of several customers.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: Check the copy's report on every request
         verdict: works at a cost
-        why: 'spends {{check_share}} of the wait on every pause, to learn the same thing again'
+        why: 'spends about a third of the wait on every pause, to learn the same thing again'
       - try: Check once per connection to a copy
         verdict: works at a cost
         why: 'fine while the copy lives; when it stops, or work moves, a developer waits for a new check'
+      - try: 'Check every Alder copy ahead of time, and lock each request to all their keys'
+        verdict: works at a cost
+        why: 'no key service to trust, but {{editor_checks}} at Alder''s peak where one a copy would do, again at every copy that joins; and a request locked to every copy opens on every copy, so a broken one exposes no less'
       - try: 'One key an hour, given only to checked copies'
         verdict: our pick
     worked: >-
       At 8:50 Mei's editor fetches the key for 9:00 and checks it while she reads. At 9:20 her copy stops. Her next
       request, sealed to Alder's key, opens on any other copy that holds it, with no new check.
-    cost: 'One private key now opens all of Alder''s requests for the hour, so one broken copy exposes that hour, where a key per copy exposed one copy''s requests. If the key service is down when the hour ends, suggestions stop.'
+    cost: 'One private key now opens all of Alder''s requests for the hour, so one broken copy exposes that hour. The key service is one more part to trust, and it holds every key. If the key service is down when the hour ends, suggestions stop.'
     leaves_open: 'The key service decides who can read Alder''s code. Ines will ask who it gave the key to.'
-    numbers: [check_s, check_share, ttft_target]
+    numbers: [check_ms, ttft_ms, editor_checks]
     term: key-release
     pictures: ['hour:each-copy', 'hour:once', map:key-service]
     ask: Checking a report takes a large part of Mei's wait. How do we stop paying for it at each new copy?
@@ -290,7 +288,7 @@ steps:
     idea: >-
       Leave the image no way to put code anywhere. Its logging call accepts an event code from a fixed list and some
       numbers, with no place for text. It has no writable disk and no swap, so memory is never paged out. It
-      writes no crash dump, a copy of memory saved when a program dies. Its only ways out are the sealed answer, the key service and the counts: requests, tokens,
+      writes no crash dump, a copy of memory saved when a program dies. It has no shell, no remote login, no console and no debug port, so support staff can't step inside. Its only ways out are the sealed answer, the key service and the counts: requests, tokens,
       errors and waits. All this is in the source Ines reads, and it is also why nothing reaches training.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -324,18 +322,17 @@ steps:
       kind: requirement
       says: 'Mei goes to lunch. Her context stays on the accelerator from step 1, and nothing says when it ends. We were allowed {{idle_limit}} at most, if we can say how it is erased.'
     idea: >-
-      Give each place the code sits its own clock, and wipe it when time is up. The request's text in the machine's
-      memory is zeroed when the answer ends. The held context gets {{idle_limit}} from Mei's last request, and goes sooner
-      if the room is needed. Freeing it isn't enough: the numbers stay in memory until something overwrites them. So
+      Give each place the code sits its own clock, and wipe it when time is up. Alder's key for the hour has one too, since it opens recorded requests. The request's text in the machine's
+      memory is zeroed when the answer ends. The held context gets {{idle_limit}} from Mei's last request, and goes sooner if the room is needed. At the busiest hour that comes first: an idle context is pushed out after about {{idle_life_s}}. The limit is for the quiet hours. Freeing it isn't enough: the numbers stay in memory until something overwrites them. So
       the accelerator writes zeros over the space before anyone reuses it.
     moves: [deciding-number, tiny-example]
     worked: >-
-      Mei's text is in the machine for about {{text_s}}, while her answer is written. Her context is {{ctx_bytes}}.
+      Mei's text is in the machine for about {{text_ms}}, while her answer is written. Her context is {{ctx_bytes}}.
       Zeroing it writes about {{wipe_share}} of the bytes the accelerator reads for the weights in one step, so we
       wipe every time.
     cost: 'After lunch, or when space ran short, Mei''s first request reads her whole context again and starts later.'
     leaves_open: 'Every place the code sits now has an end. Now we look at what these guards do to Mei''s wait.'
-    numbers: [idle_limit, text_s, ctx_bytes, wipe_share]
+    numbers: [idle_limit, idle_life_s, text_ms, ctx_bytes, wipe_share]
     term: memory-scrubbing
     pictures: [clocks, map:clock]
     ask: Mei stops typing at noon. When does the last trace of payments.py leave our hardware, and how?
@@ -351,7 +348,7 @@ steps:
     reason:
       kind: number
       n: naive_share
-      says: 'The accelerator writes tokens in steps of {{tpot_s}}. An ordinary engine sends it about {{naive_crossings}} small pieces a step. Each is now encrypted and copied, at {{crossing_s}} apiece, and that takes {{naive_share}} of the step.'
+      says: 'The accelerator writes tokens in steps of {{tpot_ms}}. An ordinary engine sends it about {{naive_crossings}} small pieces a step. Each is now encrypted and copied, at {{crossing_ms}} apiece, and that takes {{naive_share}} of the step.'
     idea: >-
       Cross less often. The accelerator can't read the machine's private memory, so each transfer is encrypted into a
       shared area, a bounce buffer, and opened on the other side. For small pieces nearly all the time is setting up,
@@ -359,12 +356,11 @@ steps:
       new tokens coming out. Everything else a step uses, the weights and the held contexts, stays on the accelerator.
     moves: [deciding-number, cost-split]
     worked: >-
-      Two crossings take {{channel_share}} of a step. Then add up Mei's wait. The network, the step under way and her new
-      tokens come to {{hit_ttft}}. If her context was wiped, she queues behind other whole reads, and gets it after {{miss_ttft}} on
-      average. Both are inside {{ttft_target}}.
-    cost: 'The engine has to be changed to plan each step as one block. {{channel_share}} of every accelerator is still gone. In the slowest one in twenty of the wiped cases, the first token misses the target; Go deeper weighs it.'
+      Two crossings take {{channel_share}} of a step. Then add up Mei's wait. The network takes {{net_ms}}. With the step under way and her new tokens it comes to {{hit_ms}}. If her context was wiped, she queues behind other whole reads, and gets it after {{miss_ms}} on
+      average. Both are inside {{ttft_ms}}.
+    cost: 'The engine has to be changed to plan each step as one block. {{channel_share}} of every accelerator is still gone. If a wiped request waits at its own copy, about one in seven misses the target, {{late_all_pct}} of all requests. So the router sends it to Alder''s shortest queue, and it isn''t refused; Go deeper weighs it.'
     leaves_open: 'Mei''s code is guarded from us, and quick enough. It still shares a copy with Brook''s.'
-    numbers: [tpot_s, naive_crossings, crossing_s, naive_share, channel_share, hit_ttft, miss_ttft, ttft_target]
+    numbers: [naive_crossings, crossing_ms, naive_share, channel_share, net_ms, hit_ms, miss_ms, late_all_pct]
     term: bounce-buffer
     pictures: ['crossings:many', 'crossings:two', wait, map:channel]
     ask: Each hand-off to the accelerator now costs a fixed time. How do we keep that from eating the step?
@@ -396,15 +392,15 @@ steps:
         why: '{{dedicated_copies}}, each set sized for its own peak and idle through its night'
       - try: 'One customer at a time, moved by the hour'
         verdict: our pick
-        why: '{{moved_copies}}, with the same hardware line as a fixed set'
+        why: '{{moved_copies}} in use, with the same hardware line as a fixed set'
     worked: >-
-      At its own peak Alder needs {{alder_peak_copies}} copies. In the fleet's busiest hour an average customer is at half its peak: it
+      A copy works on {{step_tokens}} a step, which is {{copy_rps}}; we plan for {{plan_rps}}. Alder's peak is {{tenant_peak_req}}, so it needs {{alder_peak_copies}}. In the fleet's busiest hour an average customer is at half its peak: it
       needs a little over six, and gets {{hour_copies}}, since copies come whole. Over {{tenants}} that is
       {{moved_copies}}. If half were at their peak and half asleep with two copies each, it would be {{uneven_copies}}.
       A move takes an accelerator out for about {{move_s}}, a few times a day.
-    cost: 'More accelerators than sharing, most of it rounding up to whole copies. A customer can''t borrow a neighbour''s room in a surge, so we keep a few machines started and waiting, with no customer''s key. A small customer still pays for two copies.'
+    cost: 'More accelerators than sharing, most of it rounding up to whole copies. A customer can''t borrow a neighbour''s room in a surge, so we keep {{spares}} started and waiting, with the model loaded and no customer''s key. With them, a million tokens costs {{cost_moved}}, against {{cost_shared}} if all shared. A small customer still pays for two copies.'
     leaves_open: 'Alder now depends on a handful of copies of its own. One of them will die at a bad moment.'
-    numbers: [shared_copies, dedicated_copies, moved_copies, alder_peak_copies, hour_copies, tenants, uneven_copies, move_s]
+    numbers: [step_tokens, plan_rps, tenant_peak_req, alder_peak_copies, moved_copies, dedicated_copies, shared_copies, move_s]
     term: single-tenancy
     pictures: ['line:together', 'line:apart', day, fleet-size, map:tenants]
     ask: Alder and Brook are both safe from us. What keeps them safe from each other?
@@ -425,8 +421,7 @@ steps:
       Rebuild from the editors, and spread the work. Mei's editor still has payments.py, so it seals the whole request
       again and sends it. The router spreads the lost copy's sessions across all of Alder's other copies. Each has
       Alder's key already, so nothing new is checked. Meanwhile a waiting machine asks the key service for Alder's key, is
-      checked, is written in the log, and joins. When a copy's queue would push a request past {{ttft_target}}, the router says "busy"
-      at once, and the editor shows no suggestion until the next pause.
+      checked, is written in the log, and joins. When every Alder queue would hold a request longer than {{busy_ms}}, the router says "busy" at once, and the editor shows no suggestion until the next pause.
     moves: [numbered-flow, deciding-number]
     worked: >-
       Alder has {{hour_copies}} copies this hour, and one dies with the contexts of {{lost_devs}}. Spread over the other
@@ -434,7 +429,7 @@ steps:
       one of those contexts is read again.
     cost: 'Each of those developers loses the suggestion being written, and gets one slower first token. The waiting machines cost money while they wait.'
     leaves_open: Nothing. This is the final design.
-    numbers: [neighbour_load, hour_copies, lost_devs, spread_load, burst_load, ttft_target]
+    numbers: [neighbour_load, hour_copies, lost_devs, spread_load, burst_load, busy_ms]
     term: warm-spare
     pictures: ['lost:one-neighbour', 'lost:spread', map:failure]
     ask: Mei's copy dies, and nothing of it can be read. Where does her context come from?
@@ -455,7 +450,7 @@ final:
         - 'Mei pauses in payments.py. Her editor already holds Alder''s key for this hour, checked in the background.'
         - 'It seals the code around her cursor to that key, and rounds up the size.'
         - 'The router reads the account and the session id, and passes the bytes to the Alder copy that holds her context.'
-        - 'The copy opens the request in its own memory, and finds the first token that differs from last time.'
+        - 'The copy opens the request in its own memory, checks the pass that names Mei, and finds the first token that differs from last time.'
         - 'One block goes to the accelerator. It reads the new tokens beside other Alder answers, and one block comes back.'
         - 'Each token goes back sealed for Mei''s editor alone.'
         - 'The answer ends. The text is zeroed, her context starts its clock, and only counts leave.'
@@ -468,22 +463,6 @@ final:
         - 'The key service checks the reports against Alder''s signed list, and writes the handover in the log.'
         - 'It sends Alder''s key for the hour, sealed to this copy.'
         - 'The router starts sending it Alder''s sessions. Ines''s own checker sees the new entry.'
-
-interview:
-  minutes: 45
-  path: [context, machine, seal, report, key-service, log, counts, clock, channel, tenants, failure]
-  pushes:
-    - {ask: 'An operator with full control of the host decides to look. What stops them, and how would the customer know?', answered_in: [machine, report, log]}
-    - {ask: 'The key service is yours. Why should the customer believe what it does?', answered_in: [key-service, log]}
-    - {ask: 'A lawyer writes that nobody could have read their code. Would you sign that sentence?', answered_in: [log, broken-chip]}
-    - {ask: 'An exception is thrown while a request is being parsed. Where does the message go?', answered_in: [counts]}
-    - {ask: 'One copy keeps crashing on one customer''s requests. The engineer on call wants the request. What do they get?', answered_in: [debugging]}
-    - {ask: 'Two customers share a protected machine, and your cache code has a bug. Whose code goes where?', answered_in: [tenants]}
-    - {ask: 'Can one developer learn what a colleague has open by timing the first token?', answered_in: [timing]}
-    - {ask: 'Add up the first token''s path when the context isn''t held. Where does it land at the tail?', answered_in: [channel, slow-first]}
-    - {ask: 'A flaw is announced in the chips you rely on. What do you do in the next hour?', answered_in: [broken-chip]}
-    - {ask: 'You have an urgent fix, and a customer hasn''t approved the new image. What now?', answered_in: [urgent-fix]}
-    - {ask: 'A customer comes back from a holiday at twice the load you planned. What do they see, and what do the others see?', answered_in: [surge]}
 
 recap:
   picture: map:final
@@ -507,7 +486,7 @@ go_deeper:
     pictures: [colleague]
   - id: slow-first
     title: The slow first request in a new file
-    covers: 'the queue is most of the tail: about 180 ms on average, near 350 ms for the slowest one in twenty; held contexts are read first, so they aren''t delayed; at the busiest hour an idle context is pushed out in well under a minute, long before its clock; planning copies less full, or a shorter window on a first request, brings the tail in, at a price'
+    covers: 'a wiped context waits in a queue, usually short but now and then long, so about one in seven would miss the target at its own copy; held contexts go first; the router sends a wiped one to the shortest queue; past half a second the router says busy; copies planned less full, or a shorter window on a first request, bring the tail in, at a price'
   - id: long-file
     title: A long generated file
     covers: '32,000 tokens, about 3 GB of cache; reading it again takes seconds at the peak; from the machine''s memory over the encrypted channel, about a third of a second, five times a plain link and past the target alone, and a second place to wipe; so hold it on the accelerator, a few per copy; typing at its top reads it all again, so the editor sends a window'
