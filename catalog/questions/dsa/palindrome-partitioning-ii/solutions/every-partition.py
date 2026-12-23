@@ -1,13 +1,18 @@
 def min_cut(s: str) -> int:
+    n = len(s)
+
     def pieces(start):
-        # Fewest pieces that cover s[start:], trying every palindrome that could come first.
-        if start == len(s):
+        # Fewest palindromes that s[start:] can be cut into, trying every one that could come first.
+        if start == n:
             return 0
-        best = len(s)
-        for end in range(start + 1, len(s) + 1):
+        best = n
+        for end in range(start + 1, n + 1):
             piece = s[start:end]
             if piece == piece[::-1]:
-                best = min(best, 1 + pieces(end))
+                rest = pieces(end)
+                count = 1 + rest
+                best = min(best, count)
         return best
 
-    return pieces(0) - 1
+    cuts = pieces(0) - 1  # a cut falls between two pieces, so there is one fewer
+    return cuts
