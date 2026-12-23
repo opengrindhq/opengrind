@@ -3,14 +3,14 @@ def nth_root(n: int, m: int) -> int:
     while low <= high:
         mid = (low + high) // 2
         power = 1
-        for _ in range(n):
+        for times in range(1, n + 1):
             power *= mid
             if power > m:
-                break
+                break  # already too big, and more multiplying can't bring it back
         if power == m:
             return mid
         if power < m:
-            low = mid + 1
+            low = mid + 1  # mid is too small, so every smaller guess is too
         else:
-            high = mid - 1
+            high = mid - 1  # mid is too big, so every bigger guess is too
     return -1
