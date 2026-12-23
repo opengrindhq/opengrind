@@ -1,27 +1,32 @@
 ## Pattern
 
-A window that moves forward with two ends, where the window keeps the largest and smallest values up to date as it changes.
+A sliding window, with two monotonic deques that keep its largest and smallest numbers ready.
 
 ## Key insight
 
-A value that is both older and smaller than a newer value can never be the largest of a run that includes the newer value. So the largest values can be kept in a queue that only drops from the back, and its front is always the answer. The same holds for the smallest values.
+Adding a number never narrows a run, so the left end only moves right. And once a later number is at least as big, an earlier one is never needed as the largest again, because it leaves the run first. The smallest works the same way.
 
 ## Questions that lead there
 
-1. Take one run of values. What tells you it is too wide?
-2. If you add one value on the right, which of the run's extremes can change?
-3. Does checking only the neighbouring pairs tell you the whole run is narrow?
-4. When the left end moves, what happens to the largest value it passes?
-5. Could a value that is smaller and older than a new value ever be the largest later on?
-6. So what do you need to remember about the run, and in what order?
+1. Show `question`. Which two numbers in a run decide whether it fits?
+2. How would you find the longest run with no cleverness? Show `every-start`, then step through it.
+3. A run just broke the limit. Why is there no point stretching it further?
+4. Now fix the right end and take in one more number. Could a start that was already too wide fit again?
+5. So which way can the left end move? Show `window`, then step through it.
+6. The largest number just dropped out at the left. How do you find the new largest without searching the run?
+7. A bigger number arrives after a smaller one. Can the smaller one ever be the largest again?
+8. What does that leave waiting, and in what order? Show `fronts`, then step through it.
+9. When the 2 arrives, why does dropping the 6 not help?
+10. One arrival can cause many removals. Why is the total still linear?
 
 ## Traps
 
 - **Checking neighbours only.** Ask whether small steps always mean a narrow run. Let them run `steady-climb`.
-- **Checking the two ends only.** Ask whether a value in the middle can be out of range. Let them run `ends-trap`.
+- **Checking the two ends only.** Ask whether a number in the middle can be the smallest. Let them run `ends-trap`.
+- **Storing values and dropping equal ones.** Ask what happens when the older of two equal numbers leaves the run. Trace `[1, 1, 2, 2]` with a limit of 0 by hand: the answer is 2.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Queues and the front and back of a deque.
-- Keeping a running maximum and minimum.
+- Arrays and positions.
+- Keeping a running largest and smallest.
+- A deque: adding and removing at both ends.

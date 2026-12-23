@@ -6,27 +6,36 @@ using namespace std;
 class Solution {
 public:
     int longestSubarray(vector<int>& nums, int limit) {
-        deque<int> largest, smallest;
+        deque<int> largest;   // positions whose values fall from front to back
+        deque<int> smallest;  // positions whose values rise from front to back
         int left = 0, best = 0;
         for (int right = 0; right < (int)nums.size(); right++) {
-            while (!largest.empty() && nums[largest.back()] <= nums[right]) {
-                largest.pop_back();
+            int value = nums[right];
+            while (!largest.empty() && nums[largest.back()] <= value) {
+                largest.pop_back();  // no larger than value, and it leaves sooner
             }
             largest.push_back(right);
-            while (!smallest.empty() && nums[smallest.back()] >= nums[right]) {
-                smallest.pop_back();
+            while (!smallest.empty() && nums[smallest.back()] >= value) {
+                smallest.pop_back();  // no smaller than value, and it leaves sooner
             }
             smallest.push_back(right);
-            while (nums[largest.front()] - nums[smallest.front()] > limit) {
+            int high = nums[largest.front()], low = nums[smallest.front()];
+            int spread = high - low;
+            while (spread > limit) {
+                int gone = left;  // the leftmost value leaves the run
                 left++;
-                if (largest.front() < left) {
+                if (largest.front() == gone) {
                     largest.pop_front();
                 }
-                if (smallest.front() < left) {
+                if (smallest.front() == gone) {
                     smallest.pop_front();
                 }
+                high = nums[largest.front()];
+                low = nums[smallest.front()];
+                spread = high - low;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }
