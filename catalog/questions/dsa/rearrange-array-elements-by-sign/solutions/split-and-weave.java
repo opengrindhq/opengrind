@@ -1,18 +1,22 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     public int[] rearrangeArray(int[] nums) {
-        int n = nums.length;
-        int[] result = new int[n];
-        // Positives fill the even slots in order, negatives fill the odd slots in order.
-        int nextPositive = 0;
-        int nextNegative = 1;
-        for (int x : nums) {
-            if (x > 0) {
-                result[nextPositive] = x;
-                nextPositive += 2;
+        List<Integer> positives = new ArrayList<>();
+        List<Integer> negatives = new ArrayList<>();
+        for (int i = 0; i < nums.length; i++) {
+            if (nums[i] > 0) {
+                positives.add(nums[i]);
             } else {
-                result[nextNegative] = x;
-                nextNegative += 2;
+                negatives.add(nums[i]);
             }
+        }
+        // The counts are equal, so both lists run out together, and the positive always comes first.
+        int[] result = new int[nums.length];
+        for (int k = 0; k < positives.size(); k++) {
+            result[2 * k] = positives.get(k);
+            result[2 * k + 1] = negatives.get(k);
         }
         return result;
     }

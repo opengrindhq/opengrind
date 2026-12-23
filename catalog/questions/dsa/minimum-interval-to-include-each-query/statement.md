@@ -1,8 +1,12 @@
-You are given a list of intervals, where each interval `[left, right]` covers every whole number from `left` to `right`, both included. The size of an interval is `right - left + 1`.
+You are given a list `intervals` and a list `queries`. Each interval `[left, right]` covers every integer from `left` to `right`, both ends included. Its size is `right - left + 1`.
 
-You are also given a list of query values. For each query, find the smallest interval that contains the query value, and report its size. If no interval contains the query, report -1.
+For each query, find the smallest interval that contains it, and report the size of that interval. If no interval contains the query, report `-1`.
 
-Return the answers in the same order as the queries.
+Return one answer per query, in the order the queries were given. The intervals and the queries come in any order, and both may hold repeats.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
