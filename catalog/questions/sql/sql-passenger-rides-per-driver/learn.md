@@ -10,7 +10,7 @@ Listing everyone who appears in one role, with a count of how often they appear 
 
 1. Look at the six lifts. Who drove, how many lifts did each driver take, and why is 60 not in the answer? (picture: meet)
 2. Member 21 drove three lifts and took two. If each lift driven is matched to each lift taken, how many rows come back? (picture: multiplied)
-3. The same match gives 47 the right count. Why, and what should be true of each side before we match? (picture: multiplied)
+3. The same match gives 47 the right count. Why, and what should be true of each driver before we match? (picture: multiplied)
 4. How do you list each driver once, and which column do you read? (picture: who-drove)
 5. How do you count the lifts each member took, without looking at who drove? Does lift 106 count for 47? (picture: count-seats)
 6. Match the counts to the drivers. Which driver has no arrow, and what does a plain join do with that driver? (picture: attach)

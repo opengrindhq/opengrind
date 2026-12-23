@@ -14,7 +14,7 @@ Both columns are in one table, so many people join the table to itself. They mat
 
 <figure data-figure="multiplied"></figure>
 
-The query runs without an error, and small tests often pass. The repair is to count before we match. We build two short lists, one of drivers and one of counts, each with one row per member.
+The query runs without an error, and small tests often pass. The cause is the repeated driver: each extra row for a driver repeats every lift that driver took. So each driver needs one row before we match. We also count the lifts first, so the match only has to look up a finished count.
 
 ### Step 1: list the drivers once
 
@@ -64,7 +64,7 @@ LEFT JOIN seat_counts s ON s.person_id = d.person_id;
 
 ### In the interview
 
-Say first that `driver_member` decides who is listed and `passenger_member` decides the count. Then say that you will count before you join, and why.
+Say first that `driver_member` decides who is listed and `passenger_member` decides the count. Then say that you will list each driver once and count the lifts before you join, and why.
 
 Test it on small tables:
 
@@ -82,7 +82,7 @@ A mid-level answer lists the drivers once, keeps them all and shows 0. A senior 
 
 ### Check yourself
 
-1. Why does matching lifts to lifts give 21 a count of 6, and why does 47 still come out right?
+1. Why does matching lifts to lifts count too many for 21, and why does 47 still come out right?
 2. In step 1, which member is already out, and what decided it?
 3. In step 2, what would 47 get if we left out self-lifts?
 4. In step 3, which two members have no arrow, and which of them should be in the answer?
