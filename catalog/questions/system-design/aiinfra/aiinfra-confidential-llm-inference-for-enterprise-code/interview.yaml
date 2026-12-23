@@ -1,0 +1,221 @@
+# The interviewer's notes for Confidential LLM Inference, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Large companies with very secret source code want a code assistant, and we run it for them. Take Mei, a developer at Alder, a bank.
+  She pauses while typing in payments.py, and her editor sends us the code around her cursor and gets a suggestion back. Nobody who works here may see
+  that code, it may not be stored, and it may not be used for training. Design the service, and show me how Alder could check.
+clarifications:
+- ask: Who exactly must not see the code?
+  answer: Anyone at the provider, including people with full control of the hosts, the network and the front door, and support staff. You may trust the
+    chips' maker, its hardware, and the keys it signs with.
+  shows: question
+- ask: Does "never stored" rule out holding anything between requests?
+  answer: Nothing may reach a disk, a log, or anything that outlives the machine. Holding code in protected memory for up to {{idle_limit}} while a developer types is
+    fine, if you say how long and how it's erased.
+- ask: What must the customer be able to check?
+  answer: That its code was not read or kept. It has a security team that reads source and runs checks. It won't accept a promise.
+- ask: How many customers, and how much traffic?
+  answer: About {{tenants}}. At its busiest hour each has about {{active_devs}} typing, each sending {{dev_req_hour}}. They're in different time zones, so the fleet's
+    busiest hour carries about {{overlap}} of all their peaks added. Over a whole day a customer averages {{day_share}} of its peak.
+- ask: How fast must a suggestion start?
+  answer: The first token within {{ttft_ms}} of the request leaving the editor. After it, one every {{tpot_ms}}. The network takes {{net_ms}} of that, both ways.
+- ask: What does a request look like?
+  answer: About {{prompt_tokens}} of code in, and {{output_tokens}} back. Most of it repeats the developer's last request, and about {{new_tokens}} are new. If you hold something
+    from the last request, {{hit_pct}} of requests find it still there.  The editor always sends a window of about that size, even from a very long file.
+- ask: Which model, and what hardware?
+  answer: One code model of {{params}} at 8 bits, with {{layers}}, and {{kv_heads}} a layer for keys and values, {{head_size}} each. Accelerators of {{acc_memory}}, {{runtime_bytes}} of it for their own work, doing
+    about {{acc_math}} in practice. An accelerator costs {{price}} an hour.
+- ask: What does the hardware's protected mode do?
+  answer: The processor can encrypt a virtual machine's memory with a key the host never sees. The accelerator can refuse the host access to its memory. Both can sign a statement about
+    their state. One small encrypted transfer between them takes about {{crossing_ms}}, and large blocks move at {{enc_bw}}.
+- ask: May two customers share hardware?
+  answer: They want to be kept apart from each other as well as from us. Where the line goes is yours to choose, and to price.
+- ask: Do we ship the editor plugin?
+  answer: Yes. Each customer reads its source and installs it through its own software channel. It also runs its own sign-in for its developers.
+- ask: What is left out?
+  answer: Which files go into a request, how good a suggestion is, training the model, and attacks that open a chip or wire a probe to a server.
+path:
+- phase: Scope, whom to trust, and what "stored" means
+  minutes: 5
+  steps: []
+- phase: One request, from the editor into a copy nobody can read
+  minutes: 14
+  steps: [context, machine, seal, report]
+- phase: Keys, records, and what may leave
+  minutes: 10
+  steps: [key-service, log, counts]
+- phase: How long code stays, and what the guards cost in time
+  minutes: 7
+  steps: [clock, channel]
+- phase: Customers apart, and a lost copy
+  minutes: 9
+  steps: [tenants, failure]
+probes:
+- step: context
+  first: Mei pauses every few seconds, and most of each request repeats the last. What do you do with that?
+  push:
+  - You just told me you store nothing. What is that, then?
+  - She edits near the top of the file. What does the copy read now?
+  good: Keeps the keys and values of her context on the accelerator, and its tokens to compare with, and reads only what follows the first changed token, so the editor puts steady code first. {{ctx_bytes}} a context, room for
+    {{contexts_per_copy}}. Holding none makes {{nocache_factor}} the work. Admits it is code-derived, held in memory only, and needs a limit. Files it per developer.
+- step: machine
+  first: An operator with full control of the host decides to look at Mei's code. What stops them?
+  push:
+  - What can that operator still do?
+  - Is the accelerator's memory covered too?
+  good: Runs each copy in a virtual machine whose memory the processor encrypts with a key the host never gets, with an accelerator that refuses the host. The accelerator's memory is walled off, not encrypted, and
+    traffic between them is encrypted. The operator can still switch it off, and sees timing. Rules and audits don't stop anyone.
+- step: seal
+  first: Follow Mei's request in from the network. Where is it first in plain text?
+  push:
+  - Anyone can encrypt to your public key. How does the copy know it is Mei?
+  - What does your front door still learn?
+  good: Only inside the copy. The editor encrypts to a public key made in the copy's memory, and answers come back the same way. A pass signed by Alder's own sign-in travels inside the envelope, and held contexts are filed under that name, never under the
+    router's word. Otherwise someone could seal a guess, claim to be Mei, and time the answer. The router sees an account, a session id and a rounded size.
+- step: report
+  first: Mei's editor is handed a public key by your service. Why should it believe that key?
+  push:
+  - Someone runs a changed image on genuine hardware. What happens?
+  - Who decides which image is the right one?
+  good: Asks the chips for a signed statement holding the mode, debugging off, the image's hash, the public key and a fresh random number. Processor and accelerator both sign, and the approved image checks its accelerator's report and binds it into its own. Alder's team reads the source, rebuilds it to the same hash and keeps the approved list. A changed
+    image signs honestly with a hash that isn't listed.
+- step: key-service
+  first: Your check takes {{check_ms}}, and Mei has {{ttft_ms}}. When do you run it?
+  push:
+  - Why not have the editor check every copy ahead of time, and lock each request to all of them?
+  - The key service is yours. Why should Alder believe what it does?
+  - How long is a recorded request at risk, if a copy is broken?
+  good: 'Off the typing path. One key pair an hour for Alder, the private half given only to checked copies, by a service that is itself protected, on Alder''s list, and checked hourly by editors ahead of time. The list is signed by Alder''s own key, which came with the editor. Checking every copy is a fair rival: {{editor_checks}} at the peak, again at each join. Locking to one checked copy and resending if it dies loses less to a broken copy. Everyone erases
+    the key at the hour''s end.'
+- step: log
+  first: Alder asks which machines could read its code last Tuesday. What do you send?
+  push:
+  - How do they know you didn't leave one out?
+  - A lawyer writes that nobody could have read their code. Would you sign that sentence?
+  good: A public record that only grows, each entry's hash covering the last, signed by outsiders including Alder. Images, lists and handovers go in, the handover before the key is sent. It's complete only because the approved program writes first. Would sign "only approved programs, on chips that reported protected mode, were given your
+    key", not "nobody could".
+- step: counts
+  first: An exception is thrown while a request is being parsed. Where does the message go?
+  push:
+  - The process crashes outright. What is left behind?
+  - How do your support staff log in to that machine?
+  good: Nowhere as text. The logger accepts an event code and numbers. No writable disk, no swap, no memory saved at a crash, no shell, console or debug port. Only sealed answers, keys and counts leave. A filter over ordinary logs misses a field sooner or later. That is also why nothing can reach training.
+- step: clock
+  first: Mei stops typing at noon. What of hers is still on your hardware at one o'clock?
+  push:
+  - You freed the memory. Is the code gone?
+  - What about a request someone recorded this morning?
+  good: Nothing. Her opened request is zeroed when the answer ends, after about {{text_ms}}. Her context and the list of its tokens, which turn back into code, go {{idle_limit}} after her last request, or sooner when room runs short, about {{idle_life_s}} at the busiest hour. Freed memory still holds the numbers, so it's overwritten with zeros, which costs {{wipe_share}} of a step's reading. The
+    hour's key is erased too.
+- step: channel
+  first: What does the protected mode cost you in each step of the accelerator?
+  push:
+  - Add up the first token's path when the context isn't held. Where does it land at the tail?
+  good: '{{naive_crossings}} at {{crossing_ms}} take {{naive_share}} of a {{tpot_ms}} step. Packs a step into one block in and one out, {{channel_share}}. Weights and contexts never cross. First token {{hit_ms}} when held. When wiped, {{miss_ms}} on average with the queue, and {{late_pct}} of those late at their own copy, {{late_all_pct}} of all, so sends
+    them to the shortest queue.'
+- step: tenants
+  first: Two customers share a protected machine, and your cache code has a bug. Whose code goes where?
+  push:
+  - What does your answer cost in accelerators?
+  - What if whoever moves the machines skips the wipe?
+  good: One customer to a machine, one key in its life. A copy finishes {{copy_rps}}, planned at {{planned_load}}, so Alder's peak of {{tenant_peak_req}} needs {{alder_peak_copies}}. Fixed sets take {{dedicated_copies}}, moving by the hour {{moved_copies}}, sharing {{shared_copies}}. A move takes {{move_s}}. The approved image clears the accelerator itself before it asks for a key, so an image that skips it has another hash and gets none. Keeps {{spares}} waiting.
+- step: failure
+  first: Mei's copy dies in the busiest hour. What does she see, and what happens to her context?
+  push:
+  - Where do all its other developers go?
+  - There's more work than Alder's copies can do. What does Mei see?
+  good: She loses the suggestion being written, and gets one slower first token. Her editor sends everything again, sealed to the same hourly key, so nothing new is checked. The {{lost_devs}} spread over the {{left_copies}} left, at {{spread_load}} each and {{burst_load}} for a few seconds. One neighbour would face {{neighbour_load}}. A waiting machine joins.
+    Past a queue of {{busy_ms}}, "busy" at once.
+- step: broken-chip
+  first: A flaw is announced in the chips you rely on. What do you do in the next hour?
+  good: Refuses those chips at the key service, replaces every key, and finds in the log every handover to that kind of chip, so each customer hears which hours may have been open. Raises the lowest firmware allowed. Beforehand, one customer to a machine, a list of known chips and locked racks keep the loss small. A broken machine is handed a new key every hour until it's found. The hourly key only limits a key stolen once.
+- step: urgent-fix
+  first: You have an urgent fix, and a customer hasn't approved the new image. What now?
+  good: Can't run it for them, since an unapproved image gets no key. Keeps old-image copies until they sign. The customer may withdraw the old image and go without. They may choose to approve images that sat in the log for a set time. Lists are numbered, so an old one can't come back.
+- step: debugging
+  first: One copy keeps crashing on one customer's requests. The engineer on call wants the request. What do they get?
+  good: Counts only, with the image, copy, time, error code and rough size. Replays with made-up code of that size on a debug image that can never get a key. Then asks the customer for an example. Marked test requests, searched for in every outside store, find common leaks, not rare ones.
+- step: timing
+  first: Can one developer learn what a colleague has open by timing the first token?
+  good: Yes, if contexts were shared across Alder. So they're filed per developer, under the name in the signed pass. It costs no room, since a copy holds more contexts than it has typing developers. A copy refuses an envelope it has seen, and another copy doesn't hold her context. The router still sees when Mei types. Answers go out in equal frames.
+- step: surge
+  first: A customer comes back from a holiday at twice the load you planned. What do they see, and what do the others see?
+  good: Their copies are asked for slightly more than they can do, with no contexts held, so some pauses get "busy" and no suggestion. Waiting machines join after one check, then moves from quiet customers, within minutes. Others see nothing, except that the waiting machines are used up for a while.
+wrong_roads:
+- says: Ends encryption at the front door and relies on access rules
+  exposes: Her code is in plain text on an ordinary machine the operator runs.
+  shows: path@door
+- says: Says "use protected hardware" and stops there
+  exposes: The editor still can't tell a protected copy's key from one made on a laptop.
+  shows: proof@laptop
+- says: Checks the signed statement on every request
+  exposes: It takes about a third of the wait at each pause, to learn the same thing again.
+  shows: hour@each-copy
+- says: Proves handovers with a table in our own database
+  exposes: The provider can edit it, and nothing shows.
+  shows: history@table
+- says: Keeps ordinary logs, or crash files, for debugging
+  exposes: An error message can quote the line that failed, and now the code is on a disk.
+  shows: exits@usual
+- says: Batches every customer together on each copy
+  exposes: One bug in our own cache code shows one customer's code to another. It saves accelerators, so ask them to price it before you let it go.
+  shows: line@together
+- says: Claims the record proves nobody read the code
+  exposes: It proves which program was given the key, not that the program has no bugs or that the chips are sound.
+levels:
+  mid: Encrypts the request past the front door and runs the model where the host can't read memory. Keeps code out of logs and disks, and keeps customers' caches apart. Knows the chips can sign a
+    statement of what runs.
+  senior: Builds the whole chain, a signed report, a list the customer owns, and keys given only to checked copies, off the typing path. Says where code sits and what ends it. Adds up the first token, queue included, and prices
+    one customer to a machine.
+  staff: Says exactly what the customer can prove and what it can't. Asks who can rewrite each record and who names the caller. Handles broken chips, urgent fixes and bugs nobody can look at, and weighs the key service against checking each copy
+    directly.
+rubric:
+- dimension: requirements
+  strong: Pins down who must not see the code, what may be trusted, what "stored" allows, and what the customer must be able to check.
+  weak: Treats it as an ordinary service with encryption switched on.
+  level:
+    mid: Asks who the code must be hidden from.
+    senior: Asks whether anything may be held between requests, and for how long.
+    staff: Turns "never read" into statements that can be checked, and says what is out of reach.
+- dimension: estimation
+  strong: Works out the held context, the cost of each guard in a step, the first token with its queue, and the accelerators each way of keeping customers apart needs.
+  weak: Says protection is free, or far too slow, with no number.
+  level:
+    mid: Knows holding context saves most of the reading.
+    senior: Adds up the first token both ways, and sizes one customer's copies.
+    staff: Looks at the tail and the uneven hour, not just averages.
+- dimension: architecture
+  strong: Sealed requests from the editor into protected copies, a key service that checks them, a public record, copies of one customer, and only counts coming out.
+  weak: A load balancer, a model server and a policy document.
+  level:
+    mid: Draws where the request is in plain text.
+    senior: Connects the report, the list and the key into one chain.
+    staff: Leaves no part of our own that the customer must take on trust without a check.
+- dimension: deepDive
+  strong: Explains what the signed report holds and why each line is there, and why a record needs outsiders to sign it.
+  weak: Names the hardware feature without saying what it proves.
+  level:
+    mid: Says why the public key must be in the report.
+    senior: Closes the swapped key, the old report and the changed image.
+    staff: Finds what is still open, such as timing, a chip flaw or a bug in the approved image.
+- dimension: tradeoffs
+  strong: Prices each guard, slower debugging, fixes that wait for approval, more accelerators, one key service to trust.
+  weak: Presents every guard as free.
+  level:
+    mid: Names one cost per guard.
+    senior: Weighs fixed sets, moved copies and shared copies by number.
+    staff: Weighs one hourly key against checking every copy, and can argue both.
+- dimension: communication
+  strong: Follows Mei's code from stop to stop, and at each one says who could read it.
+  weak: Lists security features with no path and no attacker.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Omar and Ines to test each step.
+    staff: States claims a customer's lawyer could rely on, and no more.
+notes: 'Let them close the front door before you ask about the public key. Many stop at "protected hardware". Then ask why the editor should believe the key, and wait.
+
+
+  Checking each copy in the background, and locking a request to all of them or to one with a resend, is a sound design, not a mistake. If they choose it, ask for the count of checks, what happens when a copy joins, and what one broken copy can read. Accept it if they
+  defend it.
+
+
+  If they never say who names the caller, use the push about anyone encrypting to a public key. It tells senior from staff.'
