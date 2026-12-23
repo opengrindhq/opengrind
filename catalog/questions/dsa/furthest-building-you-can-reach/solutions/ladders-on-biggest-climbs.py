@@ -10,7 +10,8 @@ def furthest_building(heights: list[int], bricks: int, ladders: int) -> int:
             continue
         heapq.heappush(covered, climb)
         if len(covered) > ladders:
-            bricks -= heapq.heappop(covered)
+            smallest = heapq.heappop(covered)
+            bricks -= smallest  # it gives up its ladder
             if bricks < 0:
                 return i
     return len(heights) - 1

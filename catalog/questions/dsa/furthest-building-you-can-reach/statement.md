@@ -1,13 +1,15 @@
-You walk along a row of buildings, numbered from 0. Building `i` is `heights[i]` metres tall. You start on building 0 and move one building at a time to the right.
+You walk along a row of buildings, numbered from 0. Building `i` is `heights[i]` metres tall. You start on building 0 and always move to the next building on the right.
 
-Moving to a building that is not taller than the one you stand on costs nothing. Moving to a taller building is a climb, and you must pay for it in one of two ways:
+<figure data-figure="question"></figure>
 
-- Use one ladder. A ladder covers a climb of any height, but one ladder covers one climb only.
-- Use bricks. A climb of `d` metres costs exactly `d` bricks.
+Moving to a building of the same height or lower is free. Moving to a taller one is a climb, and you pay for each climb in one of two ways:
 
-You cannot split one climb between a ladder and bricks, and you cannot skip a climb you cannot pay for.
+- **One ladder.** It covers a climb of any height, but only one climb.
+- **Bricks.** A climb of `d` metres costs exactly `d` bricks.
 
-You have `bricks` bricks and `ladders` ladders. Spend them as well as you can, and return the index of the furthest building you can reach.
+You can't split one climb between a ladder and bricks. You also can't skip a climb: if you can't pay for it, you stop where you are.
+
+You have `bricks` bricks and `ladders` ladders. Return the index of the furthest building you can reach if you spend them as well as possible.
 
 ## Constraints
 

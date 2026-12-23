@@ -41,7 +41,8 @@ function furthestBuilding(heights, bricks, ladders) {
         if (climb <= 0) continue;
         push(climb);
         if (covered.length > ladders) {
-            bricks -= pop();
+            const smallest = pop();
+            bricks -= smallest; // it gives up its ladder
             if (bricks < 0) return i;
         }
     }

@@ -7,7 +7,8 @@ class Solution {
             if (climb <= 0) continue;
             covered.add(climb);
             if (covered.size() > ladders) {
-                bricks -= covered.poll();
+                int smallest = covered.poll();
+                bricks -= smallest; // it gives up its ladder
                 if (bricks < 0) return i;
             }
         }
