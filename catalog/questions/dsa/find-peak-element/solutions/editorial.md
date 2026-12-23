@@ -43,7 +43,7 @@ So the range is always a small list with the same rule as the whole one, and it 
 
 ### The trap: dropping the middle
 
-On a fall, `hi` must move onto `mid`, not one before it. The middle may be the peak. In `sharp-middle`, the first middle is 9, the only peak. The picture below runs the version that skips it.
+On a fall, `hi` must move onto `mid`, not one before it. The middle may be the peak. Take 1, 3, 9, 4, 2, 1. The first middle is 9, the only peak. The picture below runs the version that skips it.
 
 <figure data-figure="skip-trap"></figure>
 
