@@ -18,7 +18,7 @@ Settle the events one at a time instead of the days. Sort them by last day, and 
 
 ### Why the soonest end goes first
 
-Take any plan that gives some event a later day than its first free one, because an event that ends later sits there. The picture below swaps the two.
+Look at the event that ends soonest. Take any plan that gives it a later day than its first free one, because an event that ends later sits there. The picture below swaps the two.
 
 <figure data-figure="swap"></figure>
 
