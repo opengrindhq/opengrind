@@ -8,4 +8,8 @@ def candy(ratings: list[int]) -> int:
     for i in range(n - 2, -1, -1):
         if ratings[i] > ratings[i + 1]:
             right[i] = right[i + 1] + 1
-    return sum(max(a, b) for a, b in zip(left, right))
+    total = 0
+    for i in range(n):
+        need = max(left[i], right[i])
+        total += need
+    return total
