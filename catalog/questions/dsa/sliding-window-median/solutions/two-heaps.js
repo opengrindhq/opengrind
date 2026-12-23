@@ -49,13 +49,15 @@ function medianSlidingWindow(nums, k) {
     // Entries are [value, index]. low holds the smaller half (max on top), high the larger half (min on top).
     const low = new Heap((p, q) => p[0] > q[0]);
     const high = new Heap((p, q) => p[0] < q[0]);
-    const side = new Array(nums.length).fill(0);
-    let lowLive = 0;
+    const side = new Array(nums.length).fill(0); // which heap each index is in: 0 = low, 1 = high
+    let lowLive = 0; // how many numbers of the window are in low
     const out = [];
     for (let i = 0; i < nums.length; i++) {
         const x = nums[i];
-        const left = i - k + 1;
-        if (i >= k && side[i - k] === 0) lowLive--;
+        const left = Math.max(0, i - k + 1); // the window is left..i
+        const gone = i - k; // the index that just left the window
+        if (gone >= 0 && side[gone] === 0) lowLive--;
+        // An entry whose index has left the window stays buried until it reaches a top. Drop it there.
         while (low.size && low.top()[1] < left) low.pop();
         while (high.size && high.top()[1] < left) high.pop();
         if (lowLive > 0 && x <= low.top()[0]) {
@@ -66,26 +68,29 @@ function medianSlidingWindow(nums, k) {
             high.push([x, i]);
             side[i] = 1;
         }
-        const want = (Math.min(i + 1, k) + 1) >> 1;
+        const want = (Math.min(i + 1, k) + 1) >> 1; // low holds the extra number of an odd window
         for (;;) {
             while (low.size && low.top()[1] < left) low.pop();
             while (high.size && high.top()[1] < left) high.pop();
             if (lowLive > want) {
-                const e = low.pop();
+                const entry = low.pop();
                 lowLive--;
-                high.push(e);
-                side[e[1]] = 1;
+                high.push(entry);
+                const moved = entry[1];
+                side[moved] = 1;
             } else if (lowLive < want) {
-                const e = high.pop();
-                low.push(e);
+                const entry = high.pop();
+                low.push(entry);
                 lowLive++;
-                side[e[1]] = 0;
+                const moved = entry[1];
+                side[moved] = 0;
             } else {
                 break;
             }
         }
         if (i >= k - 1) {
-            out.push(k % 2 === 1 ? low.top()[0] : (low.top()[0] + high.top()[0]) / 2);
+            const median = k % 2 === 1 ? low.top()[0] : (low.top()[0] + high.top()[0]) / 2;
+            out.push(median);
         }
     }
     return out;
