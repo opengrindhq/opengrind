@@ -1,6 +1,6 @@
 ## Try every plan of trades
 
-Selling at 5 looks good until the price reaches 8. With a limit on trades, taking one now may cost you a better one later.
+With prices 1, 5, 2 and 8, selling at 5 looks good until the price reaches 8. With a limit on trades, taking one now may cost you a better one later.
 
 The simplest way to be sure is to try every plan. Pick a day to buy and a later day to sell at a higher price. Then plan the rest from the day after the sale, with one trade fewer.
 
