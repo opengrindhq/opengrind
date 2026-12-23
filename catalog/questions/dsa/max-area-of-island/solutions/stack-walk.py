@@ -4,7 +4,8 @@ def max_area_of_island(grid: list[list[int]]) -> int:
     best = 0
     for r in range(m):
         for c in range(n):
-            if grid[r][c] == 0 or seen[r][c]:
+            fresh = grid[r][c] == 1 and not seen[r][c]  # land that no walk has reached yet
+            if not fresh:
                 continue
             seen[r][c] = True
             stack = [(r, c)]

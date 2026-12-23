@@ -1,11 +1,41 @@
 ## Spell each group of three digits
 
-Split the number into blocks of three digits from the right: the ones block, the thousands block, the millions block and the billions block. Spell each block that is not zero, followed by its scale word. A zero block adds nothing, so `1000000` never picks up a stray "Thousand".
+Small numbers are easy to say. A number with ten digits is harder, and a separate case for every length means a lot of code. So look for the part that repeats.
 
-Spelling one block from 0 to 999 takes three parts. The hundreds digit gives "One" to "Nine" and then "Hundred". The last two digits are a teen (10 to 19, each with its own word), a ten (20, 30 and so on, then a units word if the units are not zero), or a single unit.
+Write `1013000245` with commas: 1,013,000,245. Now read it aloud. You say One, then Billion. You say Thirteen, then Million. Every block between commas is spelled as if it stood alone, and its place only decides the scale word after it.
 
-Walk through `1005`. Its blocks are 1 (thousands) and 005 (ones). The thousands block is 1, so it gives "One Thousand". The ones block is 5, so it gives "Five". Joined: "One Thousand Five".
+So we need two things: a helper that spells any block below a thousand, and a loop over the blocks.
 
-The number `580` has one block. The hundreds digit 5 gives "Five Hundred", and the last two digits 80 give "Eighty", so the answer is "Five Hundred Eighty". Zero is the one special case, and it is spelled "Zero".
+### Spell one block
 
-Time is O(1) and space is O(1). The input has at most ten digits, so there are at most three scale words and a fixed amount of work for each block. A brute force does not exist here; the whole job is the fixed set of blocks.
+A block has at most three digits. The hundreds digit gives its word and then "Hundred". The last two digits need more care:
+
+- **20 or more:** a word for the tens, such as "Forty", then a word for the ones digit if it isn't zero.
+- **10 to 19:** one word for the whole pair, such as "Thirteen".
+- **Below 10:** one word for the ones digit, or nothing if it is zero.
+
+The picture below spells the three blocks of our number that aren't zero. Watch the middle column of the tables: only a tens digit of 1 sends us there.
+
+<figure data-figure="one-block"></figure>
+
+Without that column, 15 comes out as "Ten Five" instead of "Fifteen".
+
+### Walk over the blocks
+
+Now cut the blocks off from the left. Divide by a billion: the quotient is the first block, and the remainder is what is left. Then divide the remainder by a million, and then by a thousand. What remains at the end is the last block, which has no scale word.
+
+The picture below runs this on the same number. Watch the thousands block.
+
+<figure data-figure="by-blocks"></figure>
+
+### Why it's correct
+
+The remainder keeps every digit not yet spelled, so each digit lands in exactly one block. The blocks come off from left to right, which is the order we say them in.
+
+A block of zeros must add nothing, not even its scale word. If the code adds the scale word every time, `1000000` starts with a stray "Billion" and ends with a stray "Thousand". The loop checks for a zero block before it adds anything.
+
+That rule has one gap. When `num` is 0, every block is silent and the string would be empty. So we return "Zero" before the loop starts.
+
+### Cost
+
+The input has at most ten digits, so there are at most four blocks, with a few steps for each. That is O(1) time. The word tables have a fixed size and the answer has a limited length, so it is O(1) space.

@@ -1,10 +1,11 @@
 def jump(nums: list[int]) -> int:
     jumps = 0
-    reach = 0  # furthest cell reachable with `jumps` jumps
-    edge = 0   # furthest cell reachable with one more jump, from the cells scanned so far
+    end = 0    # last cell of the block reached with `jumps` jumps
+    reach = 0  # furthest cell one more jump can get to, from the cells scanned so far
     for i in range(len(nums) - 1):
-        edge = max(edge, i + nums[i])
-        if i == reach:
+        far = i + nums[i]  # where the longest jump from here lands
+        reach = max(reach, far)
+        if i == end:
             jumps += 1
-            reach = edge
+            end = reach
     return jumps

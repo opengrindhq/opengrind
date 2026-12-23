@@ -12,7 +12,8 @@ public:
         const int dc[] = {0, 0, -1, 1};
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
-                if (grid[r][c] == 0 || seen[r][c]) continue;
+                bool fresh = grid[r][c] == 1 && !seen[r][c];  // land that no walk has reached yet
+                if (!fresh) continue;
                 seen[r][c] = true;
                 vector<pair<int, int>> stack = {{r, c}};
                 int area = 0;

@@ -39,8 +39,7 @@ class Solution {
                 best = i;
             }
         }
-        Collections.swap(left, best, left.size() - 1);
-        int[] cell = left.remove(left.size() - 1);
+        int[] cell = left.remove(best);
         int r = cell[0], c = cell[1];
         int mask = options(r, c);
         int b = 3 * (r / 3) + c / 3;

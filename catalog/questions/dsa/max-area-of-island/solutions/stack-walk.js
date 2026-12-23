@@ -4,7 +4,8 @@ function maxAreaOfIsland(grid) {
   let best = 0;
   for (let r = 0; r < m; r++) {
     for (let c = 0; c < n; c++) {
-      if (grid[r][c] === 0 || seen[r][c]) continue;
+      const fresh = grid[r][c] === 1 && !seen[r][c]; // land that no walk has reached yet
+      if (!fresh) continue;
       seen[r][c] = true;
       const stack = [[r, c]];
       let area = 0;
