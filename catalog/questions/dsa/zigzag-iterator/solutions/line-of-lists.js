@@ -1,20 +1,22 @@
 class ZigzagIterator {
   constructor(v1, v2) {
-    this.src = [v1, v2];
-    this.line = [];
-    this.head = 0;
-    for (let w = 0; w < 2; w++) {
-      if (this.src[w].length > 0) this.line.push([w, 0]);
+    this.lists = [v1, v2];
+    this.line = []; // [which list, position of its next value]
+    for (let which = 0; which < 2; which++) {
+      if (this.lists[which].length > 0) this.line.push([which, 0]);
     }
   }
 
   hasNext() {
-    return this.head < this.line.length;
+    return this.line.length > 0;
   }
 
   next() {
-    const [w, pos] = this.line[this.head++];
-    if (pos + 1 < this.src[w].length) this.line.push([w, pos + 1]);
-    return this.src[w][pos];
+    // The line never holds more than two entries, so shift is constant work.
+    const [which, pos] = this.line.shift();
+    const value = this.lists[which][pos];
+    // Back in line only if the list still has a value to give.
+    if (pos + 1 < this.lists[which].length) this.line.push([which, pos + 1]);
+    return value;
   }
 }

@@ -1,13 +1,11 @@
 class ZigzagIterator {
-    private final int[][] src;
-    private final Deque<int[]> line = new ArrayDeque<>();
+    private final int[][] lists;
+    private final Deque<int[]> line = new ArrayDeque<>();  // {which list, position of its next value}
 
     public ZigzagIterator(int[] v1, int[] v2) {
-        src = new int[][]{v1, v2};
-        for (int w = 0; w < 2; w++) {
-            if (src[w].length > 0) {
-                line.add(new int[]{w, 0});
-            }
+        lists = new int[][]{v1, v2};
+        for (int which = 0; which < 2; which++) {
+            if (lists[which].length > 0) line.add(new int[]{which, 0});
         }
     }
 
@@ -16,11 +14,11 @@ class ZigzagIterator {
     }
 
     public int next() {
-        int[] cur = line.poll();
-        int[] arr = src[cur[0]];
-        if (cur[1] + 1 < arr.length) {
-            line.add(new int[]{cur[0], cur[1] + 1});
-        }
-        return arr[cur[1]];
+        int[] front = line.poll();
+        int which = front[0], pos = front[1];
+        int value = lists[which][pos];
+        // Back in line only if the list still has a value to give.
+        if (pos + 1 < lists[which].length) line.add(new int[]{which, pos + 1});
+        return value;
     }
 }
