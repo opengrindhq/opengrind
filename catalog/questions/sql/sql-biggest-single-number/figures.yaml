@@ -1,0 +1,293 @@
+format: 1
+tables:
+  dataset: top-repeats
+  queries:
+    loaves: |
+      SELECT loaf_id, weight_grams
+      FROM loaf_weights ORDER BY loaf_id
+    max_all: SELECT MAX(weight_grams) FROM loaf_weights
+    groups: |
+      SELECT weight_grams, COUNT(*)
+      FROM loaf_weights GROUP BY weight_grams ORDER BY weight_grams DESC
+    # each weight, and whether each test on its count keeps it
+    tests: |
+      SELECT weight_grams, COUNT(*),
+             CASE WHEN COUNT(*) <= 2 THEN 'kept' ELSE 'dropped' END,
+             CASE WHEN COUNT(*) = 1 THEN 'kept' ELSE 'dropped' END
+      FROM loaf_weights GROUP BY weight_grams ORDER BY weight_grams DESC
+    kept: |
+      SELECT weight_grams FROM loaf_weights
+      GROUP BY weight_grams HAVING COUNT(*) = 1 ORDER BY weight_grams DESC
+    # MAX at the wrong level: one row for each kept weight
+    max_inside: |
+      SELECT MAX(weight_grams) FROM loaf_weights
+      GROUP BY weight_grams HAVING COUNT(*) = 1 ORDER BY weight_grams DESC
+    result: |
+      SELECT MAX(weight_grams) AS weight_grams
+      FROM (
+        SELECT weight_grams FROM loaf_weights
+        GROUP BY weight_grams HAVING COUNT(*) = 1
+      )
+    # the window way
+    beside: |
+      SELECT loaf_id, weight_grams, n, CASE WHEN n = 1 THEN weight_grams END
+      FROM (SELECT loaf_id, weight_grams, COUNT(*) OVER (PARTITION BY weight_grams) AS n FROM loaf_weights)
+      ORDER BY loaf_id
+    beside_max: |
+      SELECT MAX(CASE WHEN n = 1 THEN weight_grams END)
+      FROM (SELECT weight_grams, COUNT(*) OVER (PARTITION BY weight_grams) AS n FROM loaf_weights)
+    # the values the sentences quote
+    top: {value: true, sql: SELECT MAX(weight_grams) FROM loaf_weights}
+    top_a: {value: true, sql: SELECT MIN(loaf_id) FROM loaf_weights WHERE weight_grams = (SELECT MAX(weight_grams) FROM loaf_weights)}
+    top_b: {value: true, sql: SELECT MAX(loaf_id) FROM loaf_weights WHERE weight_grams = (SELECT MAX(weight_grams) FROM loaf_weights)}
+    pair_n: {value: true, sql: SELECT COUNT(*) FROM loaf_weights GROUP BY weight_grams ORDER BY weight_grams DESC LIMIT 1}
+    one: {value: true, sql: SELECT MIN(n) FROM (SELECT COUNT(*) AS n FROM loaf_weights GROUP BY weight_grams)}
+    best: {value: true, sql: SELECT MAX(weight_grams) FROM (SELECT weight_grams FROM loaf_weights GROUP BY weight_grams HAVING COUNT(*) = 1)}
+    next: {value: true, sql: SELECT MIN(weight_grams) FROM (SELECT weight_grams FROM loaf_weights GROUP BY weight_grams HAVING COUNT(*) = 1)}
+    # a table where every weight repeats
+    bare_groups:
+      dataset: all-repeat
+      sql: |
+        SELECT weight_grams, COUNT(*), CASE WHEN COUNT(*) = 1 THEN 'kept' ELSE 'dropped' END
+        FROM loaf_weights GROUP BY weight_grams ORDER BY weight_grams DESC
+    bare_limit:
+      dataset: all-repeat
+      sql: |
+        SELECT COALESCE((SELECT weight_grams FROM loaf_weights GROUP BY weight_grams
+                         HAVING COUNT(*) = 1 ORDER BY weight_grams DESC LIMIT 1), 'no row')
+    bare_max:
+      dataset: all-repeat
+      sql: |
+        SELECT MAX(weight_grams) FROM (
+          SELECT weight_grams FROM loaf_weights GROUP BY weight_grams HAVING COUNT(*) = 1)
+    bare_zero:
+      dataset: all-repeat
+      sql: |
+        SELECT COALESCE(MAX(weight_grams), 0) FROM (
+          SELECT weight_grams FROM loaf_weights GROUP BY weight_grams HAVING COUNT(*) = 1)
+    bare_hi: {dataset: all-repeat, value: true, sql: SELECT MAX(weight_grams) FROM loaf_weights}
+    bare_lo: {dataset: all-repeat, value: true, sql: SELECT MIN(weight_grams) FROM loaf_weights}
+    bare_n: {dataset: all-repeat, value: true, sql: SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM loaf_weights GROUP BY weight_grams)}
+    nought:
+      dataset: all-repeat
+      value: true
+      sql: |
+        SELECT COALESCE(MAX(weight_grams), 0) FROM (
+          SELECT weight_grams FROM loaf_weights GROUP BY weight_grams HAVING COUNT(*) = 1)
+  answer: result
+figures:
+  - id: heaviest
+    title: The loaves, and the heaviest weight
+    look: sketch
+    say:
+      stages:
+        rows: "Each row is one loaf. We want the largest weight that exactly one loaf has, or NULL if every weight repeats."
+        top: "Wrong: MAX over every loaf gives {{given.top}}. Loaves {{given.top_a}} and {{given.top_b}} both weigh {{given.top}}, so that weight repeats and can't be the answer."
+    figures:
+      - id: loaves
+        form: grid
+        title: loaf_weights
+        reveal: [{id: rows, role: setup, label: the loaves}]
+        grid:
+          style: table
+          columns: [loaf_id, weight_grams]
+          from: {each: "{{given.loaves}}", pick: ["[0]", "[1]"]}
+      - id: over-all
+        form: grid
+        title: MAX over every loaf
+        reveal: [{id: top, role: answer, label: the largest weight of all}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          from: {each: "{{given.max_all}}", pick: ["[0]"]}
+    rows: [[loaves, over-all]]
+    marks:
+      - {id: twins, kind: highlight, at: ["loaves:0/*", "loaves:1/*"], tone: bad, reveal: top}
+      - {id: picked, kind: highlight, at: ["over-all:0/*"], tone: bad, reveal: top}
+
+  - id: groups
+    title: How many loaves have each weight
+    look: sketch
+    say:
+      stages:
+        rows: "One row can't show whether its weight repeats: we must count the loaves of each weight. Each weight has its own colour here."
+        counted: "GROUP BY weight_grams folds the loaves of one weight into one row, and COUNT(*) says how many there were. {{given.top}} has {{given.pair_n}} loaves; {{given.best}} and {{given.next}} have {{given.one}} each."
+    figures:
+      - id: loaves
+        form: grid
+        title: loaf_weights
+        reveal: [{id: rows, role: setup, label: "the loaves, one colour for each weight"}]
+        grid:
+          style: table
+          columns: [loaf_id, weight_grams]
+          from: {each: "{{given.loaves}}", pick: ["[0]", "[1]"], tones: [{is: "{{given.top}}", tone: c1}, {is: "{{given.best}}", tone: c2}, {is: "{{given.next}}", tone: c3}]}
+      - id: counted
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: counted, role: answer, label: "one row for each weight, with its count"}]
+        grid:
+          style: table
+          columns: [weight_grams, COUNT(*)]
+          from: {each: "{{given.groups}}", pick: ["[0]", "[1]"], tones: [{is: "{{given.top}}", tone: c1}, {is: "{{given.best}}", tone: c2}, {is: "{{given.next}}", tone: c3}]}
+    joins:
+      - {from: loaves, to: counted, "on": {from: weight_grams, to: weight_grams}}
+    rows: [[loaves, counted]]
+
+  - id: which-stay
+    title: Which weights stay
+    look: sketch
+    say:
+      stages:
+        counts: "{{given.top}} is still in the list. HAVING can drop a whole group by its count, so we need a test that passes only the weights one loaf has."
+        loose: "Wrong: COUNT(*) <= {{given.pair_n}} keeps {{given.top}}, which has {{given.pair_n}} loaves. MAX would then pick {{given.top}} again."
+        strict: "Right: COUNT(*) = {{given.one}} keeps a weight only when one loaf has it. {{given.top}} is dropped before MAX can see it."
+    figures:
+      - id: counts
+        form: grid
+        title: after GROUP BY
+        reveal: [{id: counts, role: setup, label: each weight and its count}]
+        grid:
+          style: table
+          columns: [weight_grams, COUNT(*)]
+          from: {each: "{{given.tests}}", pick: ["[0]", "[1]"]}
+      - id: loose
+        form: grid
+        title: "<= {{given.pair_n}}"
+        reveal: [{id: loose, role: answer, label: a test that lets a pair through}]
+        grid:
+          style: table
+          columns: [at most two]
+          from: {each: "{{given.tests}}", pick: ["[2]"]}
+      - id: strict
+        form: grid
+        title: "= {{given.one}}"
+        reveal: [{id: strict, role: answer, label: a test for exactly one loaf}]
+        grid:
+          style: table
+          columns: [exactly one]
+          from: {each: "{{given.tests}}", pick: ["[3]"], tones: [{is: dropped, tone: muted}, {is: kept, tone: good}]}
+    rows: [[counts, loose, strict]]
+    marks:
+      - {id: let-in, kind: highlight, at: ["loose:0/*"], tone: bad, reveal: loose}
+      - {id: gone, kind: highlight, at: ["counts:0/*"], tone: muted, reveal: strict}
+
+  - id: outer-max
+    title: MAX needs a query of its own
+    look: sketch
+    say:
+      stages:
+        kept: "The grouped query with HAVING leaves two weights, {{given.best}} and {{given.next}}. We want one answer, so MAX must read both rows together."
+        same: "Wrong: MAX in the same SELECT as GROUP BY runs once for each group. A group holds one weight, so {{given.best}} and {{given.next}} both come back."
+        outer: "Right: the grouped query goes inside FROM as a subquery, so its rows act as a table. The outer SELECT MAX reads that table and gives one row: {{given.best}}."
+    figures:
+      - id: kept
+        form: grid
+        title: grouped query
+        reveal: [{id: kept, role: setup, label: the weights that HAVING keeps}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          from: {each: "{{given.kept}}", pick: ["[0]"], tones: [{is: "{{given.best}}", tone: c2}, {is: "{{given.next}}", tone: c3}]}
+      - id: same
+        form: grid
+        title: MAX inside it
+        reveal: [{id: same, role: answer, label: a maximum for each group}]
+        grid:
+          style: table
+          columns: [MAX]
+          from: {each: "{{given.max_inside}}", pick: ["[0]"]}
+      - id: outer
+        form: grid
+        title: outer MAX
+        reveal: [{id: outer, role: answer, label: one maximum over the subquery}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[kept, same, outer]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["same:0/*", "same:1/*"], tone: bad, reveal: same}
+      - {id: chosen, kind: highlight, at: ["outer:0/*"], tone: good, reveal: outer}
+
+  - id: none-left
+    title: When every weight repeats
+    look: sketch
+    say:
+      stages:
+        counts: "A new table, where {{given.bare_hi}} and {{given.bare_lo}} each have {{given.bare_n}} loaves. HAVING COUNT(*) = {{given.one}} drops both, so no weight is left. The question wants one row holding NULL."
+        sorted: "Wrong: ORDER BY with LIMIT takes the first of the weights that are left. There is none to take, so the result has no row at all."
+        largest: "Right: the outer MAX has no GROUP BY, so it always gives one row, even when the subquery gives it none. It found no weight, so the row holds NULL."
+        nought: "Wrong: COALESCE(MAX(weight_grams), {{given.nought}}) swaps that NULL for {{given.nought}}, which reads as a real weight. The question wants NULL, so we leave it alone."
+    figures:
+      - id: counts
+        form: grid
+        title: "each weight, tested by HAVING"
+        reveal: [{id: counts, role: setup, label: "a table where every weight repeats"}]
+        grid:
+          style: table
+          columns: [weight_grams, COUNT(*), HAVING]
+          from: {each: "{{given.bare_groups}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: dropped, tone: muted}]}
+      - id: sorted
+        form: grid
+        title: sort and LIMIT
+        reveal: [{id: sorted, role: answer, label: the first of nothing}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          tones: [{is: no row, tone: bad}]
+          from: {each: "{{given.bare_limit}}", pick: ["[0]"]}
+      - id: largest
+        form: grid
+        title: outer MAX
+        reveal: [{id: largest, role: answer, label: the maximum of nothing}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          tones: [{is: "NULL", tone: good}]
+          from: {each: "{{given.bare_max}}", pick: ["[0]"]}
+      - id: nought
+        form: grid
+        title: COALESCE
+        reveal: [{id: nought, role: answer, label: the NULL replaced}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          from: {each: "{{given.bare_zero}}", pick: ["[0]"], tones: [{is: "{{given.nought}}", tone: bad}]}
+    rows: [[counts], [sorted, largest, nought]]
+    marks:
+      - {id: gone, kind: highlight, at: ["counts:0/*", "counts:1/*"], tone: muted, reveal: counts}
+
+  - id: beside
+    title: The count beside every loaf
+    look: sketch
+    say:
+      stages:
+        numbered: "A second way, on the first table. COUNT(*) OVER (PARTITION BY weight_grams) writes each weight's count, n, beside every loaf. No rows are folded together."
+        tested: "For each loaf, CASE gives the weight if n is {{given.one}}, and NULL if not. Both loaves of {{given.top}} have n = {{given.pair_n}}, so they turn into NULL."
+        largest: "The outer MAX reads the CASE column and skips NULL, so {{given.top}} is out. Of {{given.best}} and {{given.next}}, it takes {{given.best}}."
+    figures:
+      - id: numbered
+        form: grid
+        title: with a window count
+        reveal: [{id: numbered, role: setup, label: "each loaf with its weight's count"}]
+        grid:
+          style: table
+          columns: [loaf_id, weight_grams, n]
+          from: {each: "{{given.beside}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.top}}", tone: c1}, {is: "{{given.best}}", tone: c2}, {is: "{{given.next}}", tone: c3}]}
+      - id: tested
+        form: grid
+        title: CASE
+        reveal: [{id: tested, role: answer, label: "the weight, or NULL if it repeats"}]
+        grid:
+          style: table
+          columns: [weight or NULL]
+          from: {each: "{{given.beside}}", pick: ["[3]"], tones: [{is: "NULL", tone: muted}, {is: "{{given.best}}", tone: c2}, {is: "{{given.next}}", tone: c3}]}
+      - id: largest
+        form: grid
+        title: outer MAX
+        reveal: [{id: largest, role: answer, label: the largest of them}]
+        grid:
+          style: table
+          columns: [weight_grams]
+          from: {each: "{{given.beside_max}}", pick: ["[0]"], tones: [{is: "{{given.best}}", tone: good}]}
+    rows: [[numbered, tested, largest]]
