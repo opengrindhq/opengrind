@@ -20,9 +20,8 @@ One sort moves whole rows, so it can't put two columns in two different orders. 
 ## Traps
 
 - **One sort for both columns.** The candidate orders the table by rain and then by sun downward. The example passes. Ask: "Does your sun column go down all the way?" Let them run `driest-not-sunniest`.
-- **Equal values sharing a place.** The candidate numbers with a rank, so some rows are doubled and others lost. Ask: "Three plots have a rain value of 4. Which slot does each one get?" Let them run `dup-in-both`.
+- **Equal values sharing a place.** The candidate numbers with a rank, so some values repeat and others are lost. Ask: "Three plots have a rain value of 4. Which slot does each one get?" Let them run `dup-in-both`.
 - **Dropping repeats.** The candidate takes the distinct values first and numbers those. Ask: "If all four plots have rain 5, how many values should the rain list hold?" Let them run `identical-rain`.
-- **Joining on the value.** The candidate matches rain to sun where the values are equal, not the slots. Ask: "Rain 9 and sun 9 are equal. Is that why they would share a slot?" Let them run `same-pair`.
 - **Keeping each plot's own pair.** The candidate lists the plots as they are. Ask: "Is the first row of your answer the smallest rain in the table?" Let them run `twelve-plots`.
 
 ## Prerequisites

@@ -26,7 +26,7 @@ We add `plot_id` as a second sort key, so the numbers are the same on every run.
 
 ### What goes wrong with shared places
 
-Suppose we number with `RANK` and join the lists where the places are equal.
+Suppose we number with `RANK`. Two rows can share its number, so we call it a place, not a slot. We join the lists where the places are equal.
 
 <figure data-figure="shared-places"></figure>
 
@@ -48,7 +48,9 @@ If ties cause trouble, it is tempting to remove them before numbering.
 
 The statement keeps every value, so each repeat needs its own slot.
 
-Here is the whole query. Each `WITH` part is a named query, one for each list. The `ORDER BY` inside `OVER` only decides the numbers, so the last `ORDER BY` is still needed to order the result.
+### The whole query
+
+Each `WITH` part is a named query, one for each list. The `ORDER BY` inside `OVER` only decides the numbers, so the last `ORDER BY` is still needed to order the result.
 
 ```sql
 WITH rain AS (
