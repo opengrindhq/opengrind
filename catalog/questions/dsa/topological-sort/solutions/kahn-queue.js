@@ -2,10 +2,11 @@ function topologicalOrder(adj) {
   const n = adj.length;
   const inCount = new Array(n).fill(0);
   for (const targets of adj) for (const v of targets) inCount[v]++;
-  const order = [];
+  const order = []; // the part from head on is the queue of free nodes
   for (let u = 0; u < n; u++) if (inCount[u] === 0) order.push(u);
   for (let head = 0; head < order.length; head++) {
-    for (const v of adj[order[head]]) if (--inCount[v] === 0) order.push(v);
+    const u = order[head];
+    for (const v of adj[u]) if (--inCount[v] === 0) order.push(v);
   }
   return order;
 }

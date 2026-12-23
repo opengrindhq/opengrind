@@ -1,12 +1,15 @@
-A directed graph has `V` nodes, numbered from `0` to `V - 1`. Node `i` has an arrow to each node listed in `adj[i]`. The graph has no cycles, so you can never follow arrows and come back to where you started.
+A directed graph has `V` nodes, numbered `0` to `V - 1`. Node `i` has an arrow to each node listed in `adj[i]`, and that list may be empty. The graph has no cycles: following arrows never brings you back to a node you left.
 
-Return an order of all the nodes so that every node comes before each node its arrows point to. If there is an arrow from `u` to `v`, then `u` must appear before `v` in your answer.
+Return all `V` nodes in an order that respects every arrow. If an arrow goes from `u` to `v`, then `u` must come before `v`. Each node appears exactly once.
 
-Many orders can be correct. Any one of them is accepted.
+More than one order can be correct, and any of them is accepted.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= V <= 10^4`
-- The total number of arrows is at most `10^4`.
-- The graph has no cycles.
-- Each node number appears once in your answer.
+- There are at most `10^4` arrows in total.
+- `adj[i]` can list the same node more than once.
