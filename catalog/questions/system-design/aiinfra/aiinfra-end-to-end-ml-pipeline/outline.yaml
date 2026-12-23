@@ -26,12 +26,12 @@ example:
   story: >-
     A marketplace has a model that reads each customer's message and picks the help desk that should answer. The live one
     is v12. Maya and Omar look after it. Every midnight a run trains a new model on the last 90 days, and it must be ready
-    by 6:00, before the day's messages arrive. We follow Monday's run, which loses its training machine at 3:20. On
+    by 6:00. We follow Monday's run, which starts at midnight as Monday ends and loses its training machine at 3:20. On
     Tuesday Maya reruns it with one change at a time, and one of her models goes live as v13. Months later Omar has to
-    make v13 again. The Fraud team uses the same pipeline system for its own models.
+    explain v13, and make it again. The Fraud team uses the same pipeline system for its own models.
   small: >-
     Monday's run starts at midnight. Features are ready at 1:24, training would end at 3:56, and the score would be in at 4:14.
-    Training's machine is lost at 3:20. On Tuesday, out of {{test_size}} test messages, Maya's first change gets 180 more
+    Training's machine is lost at 3:20. On Tuesday, on messages the team sets aside for testing, Maya's first change gets 180 more
     right than v12, and her second 640 more. Omar's own change gets 410 more.
   values:
     people: Maya and Omar, one team
@@ -88,7 +88,7 @@ steps:
     title: Cut the night's script into steps
     reason:
       kind: example
-      says: 'Today one script does everything. On Monday its machine is taken back at 3:20, deep in training. Started again from the top within minutes, it has a score at 7:38, long after 6:00. On an average night this happens to {{runs_hit}}.'
+      says: 'Today one script does everything. On Monday night its machine is taken back at 3:20, deep in training. Started again from the top within minutes, it has a score at 7:38, long after 6:00. On an average night this happens to {{runs_hit}}.'
     idea: >-
       Cut the script into steps: pull the data, build features, train, score, publish. Each step says what it reads, what it writes,
       its settings and the machine it needs. A step reads and writes only files in a shared store, never another step's
@@ -123,7 +123,7 @@ steps:
     idea: >-
       Make finishing one single write. The step writes its files first. Then it writes a manifest, a list of
       every file with its size and a hash, a short fingerprint worked out from the file's bytes. Last, it reports to the runner, which checks the
-      list and marks the step done in the run store, in one transaction with the list's name. Files with no done mark don't exist as far as anyone
+      list and marks the step done in the run store, in one transaction with the list's name. A list's name is its own hash, so the same files always have the same name. Files with no done mark don't exist as far as anyone
       else is concerned. Each try writes to a folder of its own, so half-written files never mix with the next try's. A sweep
       deletes abandoned folders a week later.
     moves: [wrong-answer-failing, numbered-flow]
@@ -179,8 +179,8 @@ steps:
     title: Save the training as it goes
     reason:
       kind: number
-      n: last_restart
-      says: 'Training takes {{train_h}}. A training that starts over must do so by {{last_restart}} to be scored by 6:00. Monday''s was lost at 3:20.'
+      n: last_start_h
+      says: 'Training takes {{train_h}}. A training that starts over must do so {{last_start_h}} before 6:00 to be scored in time, so by about 3:00. Monday''s was lost at 3:20.'
     idea: >-
       Every few minutes, save everything training needs to carry on: the weights, the optimizer's running averages (its memory of recent
       updates), the step number, the place in the shuffled data, and the random state. This is a checkpoint. It is written like
@@ -202,11 +202,11 @@ steps:
       The last save before 3:20 is a few minutes old. Attempt 2 loads it at 3:25, trains the last quarter, and ends
       at 4:07. The score is in at 4:25, ten minutes later than on a quiet night.
     why_enough: >-
-      One save takes {{ckpt_save_s}} to write, so saving takes about {{save_share}} of the training. A loss costs half a gap on average, plus
+      A save is quick to write, so saving takes about {{save_share}} of the training. A loss costs half a gap on average, plus
       the restart. The night has over an hour and a half to spare, enough for several losses in one training.
     cost: 'Saves take {{save_share}} of the time, and somebody must save every part of the state. The two halves add up in no fixed order, so the model is not bit for bit the one an unbroken training would give.'
     leaves_open: 'Monday''s model is scored before dawn. At 10:00 Maya wants to rerun it with one setting changed.'
-    numbers: [train_h, last_restart, save_gap_min, ckpt_save_s, save_share, steady_train_usd, restart_train_usd, cheap_train_usd]
+    numbers: [train_h, last_start_h, save_gap_min, save_share, steady_train_usd, restart_train_usd, cheap_train_usd]
     term: checkpoint
     pictures: ['night:step-retry', 'night:from-save', saved-state, map:checkpoint]
     ask: Training was three quarters done when its machine went. What must have been saved for attempt 2 to carry on?
@@ -225,9 +225,9 @@ steps:
     idea: >-
       Let one step read the live tables, and only once per run. It waits until the source marks the day complete, copies
       the day's files into the store, and writes a snapshot: a list of the exact files, each with its hash. The hash
-      of that list is the snapshot's name. Every later step reads the snapshot, never the live tables. A rerun names Monday's run as its parent and starts
-      from Monday's snapshot. Files are never changed: a corrected Saturday is a new file, listed by later
-      snapshots, and Monday's still lists the old one.
+      of that list is the snapshot's name. Every later step reads the snapshot, never the live tables. Maya's rerun has no list of its own: it names Monday's run
+      as its parent and reads Monday's snapshot. Files are never changed: a corrected Saturday is a new file, listed by the
+      runs that start later, and Monday's still lists the old one.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: Read the live tables with the same dates
@@ -235,16 +235,16 @@ steps:
         why: 'a past day can be corrected, so the same dates give different rows'
       - try: Copy all {{window_days}} for every run
         verdict: works at a cost
-        why: '{{snapshot_gb}} a night for each pipeline, and all but one day is already stored'
+        why: 'all but one of those days is already stored'
       - try: Store each day once, and list the files
         verdict: our pick
         why: '{{new_gb_day}} a night'
     worked: >-
-      Monday's list holds {{window_days}} of files. Tuesday's list shares all but the oldest day, adds one, and points at the
-      corrected Saturday. Kept for {{keep_days}}, one pipeline's data is {{listed_tb}} instead of {{copied_tb}}.
+      Monday's list holds {{window_days}} of files, and Maya's 10:00 rerun reads that same list. The next midnight, Tuesday's own
+      run writes a new one: it drops the oldest day, adds Tuesday, and points at the corrected Saturday.
     cost: Our store now holds its own copy of the source, and a file can go only when no kept snapshot lists it.
     leaves_open: 'Maya''s rerun reads the right data, but it rebuilds the same features again before it trains. She waits for hours to learn about one setting.'
-    numbers: [window_days, snapshot_gb, new_gb_day, keep_days, listed_tb, copied_tb]
+    numbers: [window_days, new_gb_day]
     term: snapshot
     pictures: ['two-lists:live', 'two-lists:frozen', map:snapshot]
     ask: Maya reruns Monday's run at 10:00 on Tuesday. What data should it read, and how is that data still there?
@@ -260,8 +260,8 @@ steps:
     reason:
       kind: number
       n: rerun_all_h
-      against: score_h
-      says: 'Omar changes only how a model is scored. Scoring takes {{score_h}}. With every step after the snapshot run again, he waits {{rerun_all_h}}.'
+      against: score_min
+      says: 'Omar changes only how a model is scored. Scoring takes {{score_min}}. With every step after the snapshot run again, he waits {{rerun_all_h}}.'
     idea: >-
       Before a step runs, work out its cache key: one hash of everything that can change its output. That is the names of its input files' lists,
       its own code, its settings, and the exact software image it runs in, named by hash. If a done step of an earlier run
@@ -280,10 +280,10 @@ steps:
         verdict: our pick
     worked: >-
       Three reruns of Monday's run. Maya lowers the learning rate: features match, so it trains and scores, {{retrain_h}}. Omar changes the
-      scoring code: training matches too, so only the scoring runs, {{score_h}}. Omar fixes the features code: the key differs from there on, so everything after the snapshot runs.
+      scoring code: training matches too, so only the scoring runs, {{score_min}}. Omar fixes the features code: the key differs from there on, so everything after the snapshot runs.
     cost: A shared helper file that every step uses is part of every key, so a changed comment in it reruns everything. That wastes time, and is never wrong.
     leaves_open: The key is only as good as the list of what a step reads. A step can still read something it never listed.
-    numbers: [rerun_all_h, score_h, retrain_h]
+    numbers: [rerun_all_h, score_min, retrain_h]
     term: cache-key
     pictures: [key-parts, 'three-reruns', map:reuse]
     ask: Maya lowers the learning rate. How does the runner know the features can be kept and the training can't?
@@ -340,10 +340,11 @@ steps:
       says: 'v12''s record says 91.2% right, scored on the day it was made, weeks ago. Maya''s model scores 91.5% on Monday''s messages. Monday may simply have been an easier day.'
     idea: >-
       Compare the two on one test. Pick one customer in a hundred by a hash of the customer's id. From the very first run, the features step leaves their messages out, so no model has trained on them. From the snapshot, a
-      new step takes {{test_size}} of their messages from the last four weeks: the held-out set. It is part of
-      the run, so it is frozen with it. Score the new model and the current one on the same messages, and keep each
+      new step takes {{test_size}} of theirs from the last four weeks, raw, each with the desk that solved it: the held-out set.
+      No features code touches it, so a change to features doesn't change the test. A model is kept with the features code it was trained on, and scoring turns the raw messages
+      into features with that code. Score the new model and the current one on the same messages, and keep each
       answer, right or wrong, not only the total. The runner looks up which version is current when the comparison starts, and records it as an
-      input. Scoring v12 is a step like any other, so a second rerun on this snapshot finds its answers by their key.
+      input. Scoring v12 is a step like any other, so a second rerun on this snapshot finds its answers by their key, even when Maya has changed the features code. A published version carries its features code too, so the server builds the same features.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       On Monday's held-out set, v12 gets 91.41% right and Maya's model 91.50%. Most of the difference between the two records was the day.
@@ -378,7 +379,7 @@ steps:
       Maya's first model wins 8,090 of the splits and loses 7,910, a lead of 180. The bar is {{luck_bar}}, so v12 stays. In the afternoon she adds the
       customer's earlier messages as a feature. That model wins 8,320 and loses 7,680, a lead of 640. It passes.
     why_enough: >-
-      A model no better than v12 passes about once in 40 tries, and a worse one less often. Passing by luck costs little, since the model is then about as good. Many tries on one test add up, though (Go deeper).
+      For two fixed models that are equally good, the new one passes about once in 40 tries. (Training moves the score a little too, which raises it: Go deeper.) Passing by luck costs little, since the model is then about as good. Many tries on one test add up, though (Go deeper).
     cost: A model that is truly a little better is refused until the test is larger than {{test_size}}. Halving the swing takes four times the messages.
     leaves_open: Maya's second model has earned its place. So, a minute later, has Omar's.
     numbers: [splits, swing, luck_bar, test_size]
@@ -402,13 +403,13 @@ steps:
       nothing can come between, a compare-and-swap. Maya's request finds v12 and succeeds: v13 is current. Omar's finds v13 and
       is refused, with v13's name. His run then compares again, against v13. Each request carries its run's id, and
       the registry logs the answer under it. So if the publish step dies before hearing back, its next attempt asks again and gets the same
-      answer, not a second try. The server loads v13 beside v12, then switches.
+      answer, not a second try. The server loads v13 beside v12, then switches. Old versions are kept, so going back is the same request the other way: make v12 current if v13 still is.
     moves: [numbered-flow, wrong-answer-failing]
     worked: >-
       Both runs used Monday's snapshot, so v13's answers on this test are already stored. Omar's run compares in seconds: his model gets 230 fewer right
       than v13. It is not published, and his run's record says why.
     cost: A refused run has to compare again, and scores the new current model first if their snapshots differ. A busy afternoon could send a run round more than once.
-    leaves_open: v13 is live. In the spring it does something odd, and Omar has to make it again.
+    leaves_open: v13 is live. In March it starts sending refund questions to the wrong desk, and someone asks Omar what is in it.
     numbers: []
     term: compare-and-swap
     pictures: ['two-winners:last-write', 'two-winners:swap', map:swap]
@@ -420,36 +421,62 @@ steps:
         works_at_a_cost: 'it is right, but a run that dies holding its turn blocks the others until its time runs out'
     exit: What does Omar's request say, and what happens after it is refused?
 
+  - id: record
+    title: Keep one record for every run
+    reason:
+      kind: example
+      says: 'In March, v13 starts sending refund questions to the wrong desk. Omar has a model file and a score. Neither says which data and code made it, or how that run differed from the forty around it.'
+    idea: >-
+      Keep one record for each run, and never edit it. Most of it is already written: the snapshot's name, and each step's key
+      with the code, settings and image that went into it. Add the random seeds, the machine type, every attempt, the scores, the
+      verdict and who started it. Each output names the step that made it, and each step names what it read. Following those
+      names back from v13 gives its lineage: the model, its training, its features, its snapshot, the raw files. To compare two runs, put their
+      records side by side and show only the lines that differ.
+    moves: [tiny-example]
+    worked: >-
+      Maya's two reruns share a snapshot and an image. Their records differ in two inputs, the learning rate and the features code, and in the result: 180 against 640.
+      So the gain didn't come from new data.
+    cost: 'Snapshots, images and published models stay for {{keep_days}}. Features and saves are bigger and can be made again, so they go {{cache_days}} after their last use.'
+    leaves_open: The record says what made v13. It hasn't been shown that the same inputs make it again.
+    numbers: [keep_days, cache_days]
+    term: lineage
+    pictures: [record, side-by-side, map:record]
+    ask: v13 misbehaves in March. What must have been written down last autumn for Omar to say what made it?
+    wrong:
+      - says: Let each team keep a page of notes about its runs
+        breaks: 'people write down what they think they changed; a rebuilt image or a corrected day is missing'
+      - says: Keep each model and its score
+        breaks: 'it says what was made, and not from what, so nothing can be compared or made again'
+    exit: How do you get from a live model back to the raw files, and how do you tell two runs apart?
+
   - id: repeat
     title: Make last autumn's model again
     reason:
       kind: requirement
       says: 'Every run must be repeatable for {{keep_days}}. Omar repeats v13''s run from the same inputs. The new model gets 110 fewer test messages right. Did the repeat fail?'
     idea: >-
-      Keep a record of the whole run, and say how close a repeat must come. The record is nearly written already: each step's key was
-      made from its inputs, code, settings and image. So a run keeps those lists, its snapshot, its random seeds, its machine type, every
-      attempt, and the verdict. That chain, from v13 back to the raw files, is its lineage. The same record feeds the page
-      where the team compares runs. A repeat skips nothing and runs every step again. The features must match hash for hash. Training can't:
+      Say how close a repeat must come. A repeat reads the old snapshot, never the live tables, and runs every step after it again, skipping
+      nothing and publishing nothing. The features must match hash for hash. Training can't:
       accelerators add numbers in no fixed order, so the same inputs give slightly different weights. So we measure how far repeats spread, and
       allow that much.
     moves: [options-with-verdicts, deciding-number]
     options:
-      - try: Keep each model and its score
+      - try: Ask for the same bytes everywhere
         verdict: breaks
-        why: 'it says what was made, and can''t make it again or change one thing'
+        why: 'training adds in no fixed order, so an honest repeat fails'
       - try: Force every training to add in a fixed order
         verdict: works at a cost
-        why: 'slower, from barely to twice the time or more by model, and still tied to the same machine type and software'
-      - try: Keep every input, and allow the spread that repeats show
+        why: 'slower, by how much depends on the model, and still tied to the same machine type and software'
+      - try: Match files exactly, and allow scores the spread that repeats show
         verdict: our pick
     worked: >-
-      The team trained one run 20 times over: a score usually sits within {{repeat_spread}} of their average. So two trainings of the same run
-      land within {{repeat_gap}} of each other 19 times in 20. Omar's features match the old hashes, and 110 is inside the gap. The run is repeated.
-    cost: 'Snapshots, images and published models stay for {{keep_days}}. Features and saves go {{cache_days}} after their last use, since a repeat makes them again. And 20 trainings must be paid for whenever the recipe changes a lot.'
+      The team trained one run 20 times over: about two scores in three sit within {{repeat_spread}} of the average. So two trainings of the same run
+      land within {{repeat_gap}} of each other about 19 times in 20. Omar's features match the old hashes, and 110 is inside the gap. The run is repeated.
+    cost: 'Twenty trainings must be paid for whenever the recipe changes a lot. And one repeat inside the gap can''t rule out a small mistake.'
     leaves_open: Nothing. This is the final design.
-    numbers: [keep_days, repeat_spread, repeat_gap, cache_days]
-    term: lineage
-    pictures: [record, repeat-check, map:repeat]
+    numbers: [keep_days, repeat_spread, repeat_gap]
+    term: reproducibility
+    pictures: [repeat-check, map:repeat]
     ask: Same data, same code, same settings, and a slightly different model. Is that a failed repeat?
     wrong:
       - says: 'Yes, the same inputs must give the same bytes'
@@ -465,7 +492,7 @@ final:
       title: A quiet night, end to end
       lines:
         - 'At midnight the runner starts a run. The snapshot step waits for the day to be complete, copies it and writes the list.'
-        - 'Features and the held-out set are built from the snapshot, each done once its list is recorded.'
+        - 'Features for training and the raw held-out set are made from the snapshot, each done once its list is recorded.'
         - 'Training runs on a cheap machine, renews its lease and records a save every few minutes.'
         - The new model and the current one are scored on the same held-out messages.
         - 'Compare counts the splits. Tonight''s lead is 60, under the bar, so the current model stays.'
@@ -481,33 +508,6 @@ final:
         - The server loads v13 beside v12, then switches.
   stored: stored
 
-interview:
-  pushes:
-    - push: The feature step's machine dies after most of its files are written. What does the next step read?
-      answered_in: commit
-    - push: A machine you gave up on comes back and says it finished. Now what?
-      answered_in: retry
-    - push: Training is lost ten minutes before the end. What exactly do you restart from?
-      answered_in: checkpoint
-    - push: Someone fixes a bug in the feature code and changes no setting. What runs again?
-      answered_in: reuse
-    - push: A step quietly reads a file nobody listed. How would you find out?
-      answered_in: declared
-    - push: The new model is right on a few more messages than the old one. Do you publish?
-      answered_in: luck
-    - push: The new model wins overall and is worse for new customers.
-      answered_in: groups
-    - push: A team reruns until something passes. Is your check still worth anything?
-      answered_in: many-tries
-    - push: Two runs pass within a minute of each other.
-      answered_in: swap
-    - push: The same run gives a different model a month later. Is it repeatable?
-      answered_in: repeat
-    - push: Last night's data arrived empty. What goes live in the morning?
-      answered_in: bad-data
-    - push: At midnight there are no cheap machines left.
-      answered_in: night-pool
-
 recap:
   picture: map:final
   check_yourself: from-exits
@@ -518,11 +518,11 @@ go_deeper:
     covers: 'a small check step after the snapshot: row counts, empty values, the mix of desks against the last snapshot; stops the run in minutes, before training is paid for; the day never marked complete: the runner waits, then tells the team once 6:00 can''t be met; either way the current model stays, a day older'
   - id: groups
     title: A winner that is worse for new customers
-    covers: 'new customers are 4,000 of the test; 320 split; 80 fewer right is over four times the swing of 18, so it is real; ten groups at the usual bar raise a false alarm about one time in five, so each group gets a stricter bar, about 5% over all ten; the price is that a drop under 46 in the smallest group goes unseen'
+    covers: 'new customers are 4,000 of the test; 320 split; 80 fewer right is over four times the swing of 18, so it is real; ten groups at the usual bar raise a false alarm about one time in five, so each group gets a stricter bar, about 5% over all ten; if a group fails, v12 stays and the record names the group; the price is that a smaller drop usually goes unseen'
     pictures: [groups]
   - id: many-tries
     title: 'Twenty tries, one lucky winner'
-    covers: 'twenty changes that do nothing: more than a one in three chance that one passes; teams choose with a second test set of their own; only a run marked to publish reaches the real one, a few a day; the record counts the tries; a small real gain is shown by several trainings on each side or a larger test'
+    covers: 'twenty changes that do nothing, each trained anew: training moves the score too, so one passes about 1 time in 16, and over twenty about 7 in 10 that one does; teams choose with a second test set of their own; only a run marked to publish reaches the real one, a few a day; the record counts the tries; a small real gain is shown by several trainings on each side or a larger test'
     pictures: [tries]
   - id: newer-test
     title: A test that flatters the newer model
@@ -532,7 +532,7 @@ go_deeper:
     covers: 'the first run claims the key with a lease; the second waits for its result, and takes over if the lease runs out; if both still finish, the key keeps the first output and the second run takes that one, so one key names one output'
   - id: night-pool
     title: When cheap machines run out at midnight
-    covers: '30 trainings want machines in the same hour; nightly runs go before reruns, and each team has a share; a training still waiting at 3:10 can only just make 6:00, so it moves to a steady machine before then; the worst night, all 30 on steady machines, is about $1,500 against $800'
+    covers: '30 trainings want machines in the same hour; nightly runs go before reruns, and each team has a share; a training must start {{last_start_h}} before 6:00, so one still waiting at 3:00 moves to a steady machine; the worst night, all 30 on steady machines, is about $1,500 against $800'
     pictures: [fallback]
   - id: delete-customer
     title: A customer asks to be deleted
@@ -553,7 +553,7 @@ pictures:
     kind: 'growing system map'
     look: sketch
     where: every step
-    stages: [graph, commit, retry, checkpoint, snapshot, reuse, declared, same-test, luck, swap, repeat]
+    stages: [graph, commit, retry, checkpoint, snapshot, reuse, declared, same-test, luck, swap, record, repeat]
   - id: night
     shows: 'Monday from midnight to the 6:00 line: the script again, one step again, on from the last save'
     kind: 'bands on a time axis, three stages'
@@ -583,7 +583,7 @@ pictures:
     look: sketch
     where: checkpoint
   - id: two-lists
-    shows: 'Monday''s run and Tuesday''s rerun on the live table, then each with its list of files'
+    shows: 'Monday''s run and Maya''s rerun on the live table; then one list for both, and a new list for Tuesday''s midnight run'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: snapshot
@@ -612,8 +612,8 @@ pictures:
     stages: [own, shared]
   - id: splits
     shows: 'The test messages: both right, both wrong, and the ones where only one is right'
-    kind: 'bands'
-    look: clean
+    kind: 'hand-made drawing'
+    look: sketch
     where: luck
   - id: bar
     shows: 'How far two equal models swing, with the first lead inside and the second outside'
@@ -631,7 +631,12 @@ pictures:
     shows: 'v13''s record, followed back from the model to the raw files'
     kind: 'hand-made drawing'
     look: sketch
-    where: repeat
+    where: record
+  - id: side-by-side
+    shows: 'The records of Maya''s two reruns, line by line, with the lines that differ'
+    kind: 'grid'
+    look: clean
+    where: record
   - id: repeat-check
     shows: 'The original and the repeat, step by step: hashes that match, and scores that are close'
     kind: 'grid'
@@ -653,8 +658,8 @@ pictures:
     look: sketch
     where: final
   - id: groups
-    shows: 'The lead overall and for ten groups, each against its own bar'
-    kind: 'bar chart'
+    shows: 'The lead overall and for two of the groups, each against its own bar'
+    kind: 'grid'
     look: clean
     where: groups
   - id: tries
