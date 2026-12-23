@@ -10,7 +10,9 @@ class Solution {
             if (x == minK) lastMin = r;
             if (x == maxK) lastMax = r;
             // Runs ending at r start after bad, and no later than the earlier of the two bound positions.
-            total += Math.max(0L, Math.min(lastMin, lastMax) - bad);
+            long earliest = Math.min(lastMin, lastMax);
+            long starts = Math.max(0L, earliest - bad);
+            total += starts;
         }
         return total;
     }
