@@ -4,8 +4,9 @@ class MinStack:
         self.mins = []  # mins[i] is the smallest of values[0..i]
 
     def push(self, val):
+        smallest = val if not self.mins else min(val, self.mins[-1])
         self.values.append(val)
-        self.mins.append(val if not self.mins else min(val, self.mins[-1]))
+        self.mins.append(smallest)
 
     def pop(self):
         self.values.pop()

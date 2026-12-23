@@ -11,8 +11,9 @@ public:
     MinStack() {}
 
     void push(int val) {
+        int smallest = mins.empty() ? val : min(val, mins.back());
         values.push_back(val);
-        mins.push_back(mins.empty() ? val : min(val, mins.back()));
+        mins.push_back(smallest);
     }
 
     void pop() {
