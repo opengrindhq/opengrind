@@ -3,16 +3,16 @@ def last_substring(s: str) -> str:
     # i is the best start so far, j is the challenger, and k is how many letters from them have matched.
     i, j, k = 0, 1, 0
     while j + k < n:
-        a, b = s[i + k], s[j + k]
-        if a == b:
+        p, q = i + k, j + k
+        if s[p] == s[q]:
             k += 1
             continue
-        if a < b:
-            # The challenger beats start i and every start up to i + k. Drop them, and never fall behind j.
-            i = max(i + k + 1, j)
+        if s[p] < s[q]:
+            # Starts i to p are beaten. Land past them, and never on a start before j: those are out already.
+            i = max(p + 1, j)
         else:
-            # Start i beats the challenger and every start up to j + k. Drop them.
-            j = j + k + 1
+            # Starts j to q are beaten.
+            j = q + 1
         if i == j:
             j += 1
         k = 0
