@@ -20,9 +20,9 @@ A run ends at every result that is not a win. So a running count of those result
 ## Traps
 
 - **Counting all the wins.** They add up every win of a player. Ask: "Vic wins two, loses one, then wins two more. How long is Vic's longest run?" Let them run `two-equal-streaks`.
+- **Sharing one count between players.** Another player's loss moves the count in the middle of a run. Ask: "Ben loses match 4. Can that end Asha's run?" Let them run `two-players`.
 - **Letting a draw pass.** Only a loss moves their count, so a draw joins two runs. Ask: "What does Rosa's draw do to the run before it?" Let them run `draws-in-middle`.
 - **Making the label from match numbers.** They subtract each win's place from its match number, so a missing number cuts a run. Ask: "Dee wins matches 2 and 5, and there is no row between them. Is that one run or two?" Let them run `gapped-numbers`.
-- **Sharing one count between players.** Another player's loss moves the count in the middle of a run. Ask: "Ben loses match 4. Can that end Asha's run?" Let them run `two-players`.
 - **Losing players with no wins.** Their answer starts from the runs, and a player who never wins has none. Ask: "Is Pia in your result? What should Pia's row say?" Let them run `no-wins`.
 
 ## Prerequisites

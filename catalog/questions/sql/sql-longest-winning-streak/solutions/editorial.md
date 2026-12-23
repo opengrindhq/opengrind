@@ -42,7 +42,7 @@ Testing `outcome <> 'W'` says exactly what the rule says: anything but a win end
 
 ### Use the match number only for order
 
-Another common label comes from the match numbers themselves. It works while they have no gaps.
+Another common label comes from the match numbers themselves. Number each player's wins, and subtract that from `match_no`. It works while no numbers are missing. The first table is Mira from the example, and the second is Asha.
 
 <figure data-figure="gap"></figure>
 
@@ -56,7 +56,7 @@ Now each win has its number, and the draws and losses can go. The filter must co
 
 ### Bring back the players with no wins
 
-A player with no wins has no run, so no row. The answer must start from a list of all the players instead.
+A player with no wins has no run, so no row. Taking the largest run straight from `runs` would lose that player. The answer must start from a list of all the players instead.
 
 <figure data-figure="everyone"></figure>
 
@@ -88,7 +88,7 @@ ORDER BY p.player;
 
 ### In the interview
 
-Say first what ends a run: a draw or a loss, and never a missing match number. Then say the plan in one line: number the runs, count each one, take the largest. Naming the label before writing any SQL shows that you see the problem.
+Say first what ends a run: a draw or a loss, and never a missing match number. Then say the plan in one line: number the runs, count each one, take the largest. This kind of problem is known as gaps and islands: each run is an island. Naming the label before writing any SQL shows that you see the problem.
 
 Test it on small tables. Try a player who never wins, a draw between two wins, a gap in the match numbers, two runs of equal length, and an empty table. `outcome` is never `NULL` here. If it could be, `NULL <> 'W'` is not true, so the count would not move, and you would have to ask what a missing outcome means.
 

@@ -18,6 +18,10 @@ tables:
       SELECT 'losses only', longest_win_streak FROM (WITH ordered AS (SELECT player, match_no, outcome, SUM(CASE WHEN outcome = 'L' THEN 1 ELSE 0 END) OVER (PARTITION BY player ORDER BY match_no) AS breaks FROM league_matches), runs AS (SELECT player, breaks, COUNT(*) AS len FROM ordered WHERE outcome = 'W' GROUP BY player, breaks), players AS (SELECT DISTINCT player FROM league_matches) SELECT p.player AS player, COALESCE(MAX(r.len), 0) AS longest_win_streak FROM players p LEFT JOIN runs r ON r.player = p.player GROUP BY p.player ORDER BY p.player) WHERE player IN (SELECT player FROM league_matches WHERE outcome = 'W') UNION ALL SELECT 'draws and losses', longest_win_streak FROM (WITH ordered AS (SELECT player, match_no, outcome, SUM(CASE WHEN outcome <> 'W' THEN 1 ELSE 0 END) OVER (PARTITION BY player ORDER BY match_no) AS breaks FROM league_matches), runs AS (SELECT player, breaks, COUNT(*) AS len FROM ordered WHERE outcome = 'W' GROUP BY player, breaks), players AS (SELECT DISTINCT player FROM league_matches) SELECT p.player AS player, COALESCE(MAX(r.len), 0) AS longest_win_streak FROM players p LEFT JOIN runs r ON r.player = p.player GROUP BY p.player ORDER BY p.player) WHERE player IN (SELECT player FROM league_matches WHERE outcome = 'W')
     gap_wins: |
       WITH ordered AS (SELECT player, match_no, outcome, SUM(CASE WHEN outcome <> 'W' THEN 1 ELSE 0 END) OVER (PARTITION BY player ORDER BY match_no) AS breaks FROM league_matches), runs AS (SELECT player, breaks, COUNT(*) AS len FROM ordered WHERE outcome = 'W' GROUP BY player, breaks), players AS (SELECT DISTINCT player FROM league_matches) SELECT match_no, n, match_no - n, breaks FROM (SELECT match_no, breaks, ROW_NUMBER() OVER (PARTITION BY player ORDER BY match_no) AS n FROM ordered WHERE outcome = 'W') ORDER BY match_no
+    steady_wins:
+      dataset: example-1
+      sql: |
+        SELECT match_no, n, match_no - n FROM (SELECT match_no, ROW_NUMBER() OVER (PARTITION BY player ORDER BY match_no) AS n FROM league_matches WHERE outcome = 'W' AND player = (SELECT player FROM league_matches WHERE outcome = 'W' GROUP BY player ORDER BY COUNT(*) DESC LIMIT 1)) ORDER BY match_no
     gap_sizes: |
       SELECT 'the difference', longest_win_streak FROM (WITH wins AS (SELECT player, match_no, ROW_NUMBER() OVER (PARTITION BY player ORDER BY match_no) AS n FROM league_matches WHERE outcome = 'W') , runs AS (SELECT player, match_no - n AS label, COUNT(*) AS len FROM wins GROUP BY player, match_no - n), players AS (SELECT DISTINCT player FROM league_matches) SELECT p.player AS player, COALESCE(MAX(r.len), 0) AS longest_win_streak FROM players p LEFT JOIN runs r ON r.player = p.player GROUP BY p.player ORDER BY p.player) WHERE player IN (SELECT player FROM league_matches WHERE outcome = 'W') UNION ALL SELECT 'our count', longest_win_streak FROM (WITH ordered AS (SELECT player, match_no, outcome, SUM(CASE WHEN outcome <> 'W' THEN 1 ELSE 0 END) OVER (PARTITION BY player ORDER BY match_no) AS breaks FROM league_matches), runs AS (SELECT player, breaks, COUNT(*) AS len FROM ordered WHERE outcome = 'W' GROUP BY player, breaks), players AS (SELECT DISTINCT player FROM league_matches) SELECT p.player AS player, COALESCE(MAX(r.len), 0) AS longest_win_streak FROM players p LEFT JOIN runs r ON r.player = p.player GROUP BY p.player ORDER BY p.player) WHERE player IN (SELECT player FROM league_matches WHERE outcome = 'W')
     runs_only: |
@@ -26,6 +30,11 @@ tables:
       SELECT DISTINCT player FROM league_matches ORDER BY player
     joined: |
       WITH ordered AS (SELECT player, match_no, outcome, SUM(CASE WHEN outcome <> 'W' THEN 1 ELSE 0 END) OVER (PARTITION BY player ORDER BY match_no) AS breaks FROM league_matches), runs AS (SELECT player, breaks, COUNT(*) AS len FROM ordered WHERE outcome = 'W' GROUP BY player, breaks), players AS (SELECT DISTINCT player FROM league_matches) SELECT p.player, r.breaks, r.len FROM players p LEFT JOIN runs r ON r.player = p.player ORDER BY p.player, r.breaks
+    steady:
+      value: true
+      dataset: example-1
+      sql: |
+        SELECT (SELECT player FROM league_matches WHERE outcome = 'W' GROUP BY player ORDER BY COUNT(*) DESC LIMIT 1)
     winner:
       value: true
       sql: |
@@ -178,8 +187,8 @@ figures:
     say:
       stages:
         flag: "A run ends at any result that is not a win. So CASE gives {{given.flag_end}} to each draw or loss, and {{given.flag_win}} to each win."
-        running: "SUM with OVER adds these up, from the player's first match to the current row. A win adds {{given.flag_win}}, so the total stays the same through a run and goes up only at a draw or loss."
-        alike: "So wins with the same total are one run: {{given.winner}}'s matches {{given.first}} and {{given.last}} both have {{given.label}}. The count starts again for {{given.loser}}."
+        running: "SUM with OVER and ORDER BY match_no adds these up, from the player's first match to the current row. A win adds {{given.flag_win}}, so the total stays the same through a run and goes up only at a draw or loss."
+        alike: "So a player's wins with the same total are one run: {{given.winner}}'s matches {{given.first}} and {{given.last}} both have {{given.label}}. The count starts again for {{given.loser}}."
     figures:
       - id: plain
         form: grid
@@ -319,14 +328,23 @@ figures:
     look: sketch
     say:
       stages:
-        minus: "Another idea: number {{given.winner}}'s wins, and take that away from match_no. Inside a run with no missing numbers both go up by one, so the difference stays the same."
-        same: "But match_no jumps from {{given.first}} to {{given.last}}, so the difference changes in the middle of a run. A missing match is not a draw or a loss, so our count stays at {{given.label}}."
+        works: "Another idea: number a player's wins, and take that away from match_no. {{given.steady}}, from another set of results, has no missing numbers, so both go up by one inside a run and the difference stays the same."
+        minus: "But {{given.winner}}'s match_no jumps from {{given.first}} to {{given.last}}. The difference changes there, in the middle of a run."
+        same: "A missing match is not a draw or a loss, so our count stays at {{given.label}} for both wins."
         sizes: "The difference cuts that run in two, so the longest comes out as {{given.too_short}}. Our count keeps it whole, with {{given.longest}} wins."
     figures:
+      - id: works
+        form: grid
+        title: "wins with no missing numbers"
+        reveal: [{id: works, role: setup, label: "a player with no missing numbers"}]
+        grid:
+          style: table
+          columns: ["match_no", "win_no", "difference"]
+          from: {each: "{{given.steady_wins}}", pick: ["[0]", "[1]", "[2]"]}
       - id: minus
         form: grid
-        title: "wins only"
-        reveal: [{id: minus, role: setup, label: "the wins, numbered, and the difference"}]
+        title: "wins with a missing number"
+        reveal: [{id: minus, role: answer, label: "a player with a missing number"}]
         grid:
           style: table
           columns: ["match_no", "win_no", "difference"]
@@ -347,12 +365,14 @@ figures:
           style: table
           columns: ["we use", "longest_win_streak"]
           from: {each: "{{given.gap_sizes}}", pick: ["[0]", "[1]"]}
-    rows: [[minus, same], [sizes]]
+    rows: [[works], [minus, same], [sizes]]
     marks:
-      - {id: m-1, kind: highlight, at: ["minus:1/*", "minus:2/*"], tone: bad, reveal: same}
-      - {id: m-2, kind: highlight, at: ["same:1/*", "same:2/*"], tone: good, reveal: same}
-      - {id: m-3, kind: highlight, at: ["sizes:0/*"], tone: bad, reveal: sizes}
-      - {id: m-4, kind: highlight, at: ["sizes:1/*"], tone: good, reveal: sizes}
+      - {id: m-1, kind: highlight, at: ["works:0/*", "works:1/*"], tone: c1, reveal: works}
+      - {id: m-2, kind: highlight, at: ["works:2/*", "works:3/*", "works:4/*"], tone: c2, reveal: works}
+      - {id: m-3, kind: highlight, at: ["minus:1/*", "minus:2/*"], tone: bad, reveal: minus}
+      - {id: m-4, kind: highlight, at: ["same:1/*", "same:2/*"], tone: good, reveal: same}
+      - {id: m-5, kind: highlight, at: ["sizes:0/*"], tone: bad, reveal: sizes}
+      - {id: m-6, kind: highlight, at: ["sizes:1/*"], tone: good, reveal: sizes}
   - id: runs
     title: "From numbered wins to one row for each run"
     look: sketch
@@ -360,7 +380,7 @@ figures:
       stages:
         kept: "With the counts in place, WHERE outcome = 'W' drops the grey rows. They have done their work: each win already has its number."
         grouped: "GROUP BY player, breaks folds each run into one row, and COUNT gives its length. The run where breaks is {{given.label}} has {{given.longest}} wins."
-        most: "MAX for each player picks {{given.longest}} for {{given.winner}}. But {{given.loser}} had no wins to keep, so {{given.loser}} is missing, and should be here with {{given.none}}."
+        most: "Taking MAX straight from runs would pick {{given.longest}} for {{given.winner}}, but lose {{given.loser}}, who had no wins to keep. {{given.loser}} should be in the answer with {{given.none}}."
     figures:
       - id: kept
         form: grid
@@ -380,7 +400,7 @@ figures:
           from: {each: "{{given.run_list}}", pick: ["[0]", "[1]", "[3]"]}
       - id: most
         form: grid
-        title: "longest in runs"
+        title: "MAX from runs alone"
         reveal: [{id: most, role: answer, label: "the longest run, from runs alone"}]
         grid:
           style: table
