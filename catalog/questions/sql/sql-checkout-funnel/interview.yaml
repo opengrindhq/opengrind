@@ -1,52 +1,58 @@
 # What the Interview room needs beyond the statement.
 clarifications:
-  - question: Does an event at the same time as the one before it count as later?
-    answer: No. The statement says strictly later, so a cart in the same second as the view does not count.
+  - question: Does an event at the same time as the step before it count as later?
+    answer: No. Later means strictly later, so a cart in the same second as the view does not count.
     volunteer: true
-  - question: Can visitor, step or at be empty?
-    answer: No. None of the three columns is ever NULL, and at is text holding a date and a time.
-    volunteer: false
-  - question: If a visitor views the shop three times, is that three in the view count?
-    answer: No. Each visitor counts once for each step.
+  - question: If a visitor views the shop three times, does that count three times?
+    answer: No. Each visitor counts once for each step they reach.
     volunteer: true
-  - question: What comes back when the table is empty?
-    answer: Each step still gets its row, with users 0 and conversion NULL.
+  - question: If a visitor adds to the cart before viewing and again after viewing, do they reach the cart step?
+    answer: Yes. The early cart does not count, but the later one does.
     volunteer: false
-  - question: Do the rows have to come in a particular order?
-    answer: Yes. The order is view, then cart, then buy, and each step appears once.
+  - question: Can a visitor buy without adding to the cart?
+    answer: Yes, the table can hold that. The purchase does not count, because the visitor never reached the cart step.
     volunteer: false
-  - question: Is the conversion rounded before or after the division?
-    answer: After. Divide the two counts exactly, then round the quotient to two decimals.
+  - question: What comes back when nobody reaches a step, or the table is empty?
+    answer: Every step still has its row, with users 0. The conversion is NULL when the step before has 0 users.
+    volunteer: false
+  - question: Can any column be NULL?
+    answer: No. Every event has a visitor, a step and a time.
+    volunteer: false
+  - question: Is the conversion rounded before or after dividing?
+    answer: After. Divide the two counts, then round the result to two decimals.
     volunteer: false
 
 followUps:
-  - question: Now a visitor's funnel must finish within one day of their first view. The cart and the purchase both have to come within a day of that view. What changes?
-    goodAnswer: Keep the first view time. Add a bound to the cart join so the cart falls no more than one day after that view, using julianday of the cart time minus julianday of the view time, at most 1. Carry the view time forward and add the same bound to the purchase join, measured from the view. A late cart then drops out of the cart count, and a late purchase drops out of the buy count. The conversions are divided the same way.
-  - question: Two events of one visitor fall in the same second. Does that change the counts?
-    goodAnswer: Only when the later event is in the same second as the one it follows. A cart in the same second as the view does not count, since the cart has to be strictly later, so that visitor drops out at that step and nothing after it counts.
-  - question: What happens on a table of a hundred million events? What would an index change?
-    goodAnswer: With no index, the view step scans the whole table, and each join looks up a visitor's later events by scanning the table too, though SQLite may build a temporary index for the join. An index on step, visitor and at covers the query. The view step reads only view rows in visitor order, and each join lookup seeks to one visitor's events of one kind after a given time. The work then follows the events in the funnel rather than a full scan per lookup.
+  - question: Now the cart and the purchase must both come within one day of the visitor's first view. What changes?
+    goodAnswer: >-
+      Keep the first view time and carry it through the carts result. Add an upper limit to each join, so the event must be later than the step before and no more than one day after the view, using julianday of the event minus julianday of the view, at most 1. Both limits are measured from the view, not from the cart. The counts and the division stay the same.
+  - question: Someone keeps each visitor's earliest view, earliest cart and earliest purchase in one row and compares the three times. When does that go wrong?
+    goodAnswer: >-
+      When a visitor has an early event that does not count and a later one that does. Someone who adds to the cart, then views, then adds again has an earliest cart before the view, so the comparison fails and that visitor is lost. The time test has to run before the earliest cart is picked.
+  - question: The table grows to a hundred million events. What does the query read, and what would an index change?
+    goodAnswer: >-
+      Each of the three steps reads the events once and matches each event to its visitor from the step before, so the work grows with the number of events. An index on visitor, step and at keeps one visitor's events of one kind together in time order, so a join can seek to the first one after a given time. That helps most when few visitors reached the step before. When most did, reading all the events once is about as good. For the first step alone, an index that starts with step reads only the view events.
 
 timePlan: {intro: 2, clarify: 3, approach: 7, coding: 8, testing: 5, followUps: 5, wrapUp: 2}
 
 rubric:
   - dimension: problemSolving
-    strong: Walks one visitor through the events in time order before writing any query, and names the order as the rule.
-    weak: Counts rows per step and treats every event as if it counted.
+    strong: Walks a few visitors through their events in time order before writing any query, and says that the right cart depends on the view time.
+    weak: Counts the visitors who have each kind of event and never looks at the times.
   - dimension: coding
-    strong: Chains the earliest view, the cart after it, and the purchase after that cart, then divides each count by the one before.
-    weak: Joins the three kinds of event on the visitor with no time condition at all.
+    strong: Chains the earliest view, the earliest cart after it and the earliest purchase after that cart, with the time test inside each join.
+    weak: Joins the three kinds of event on the visitor with no time test, or picks the earliest of each before testing.
   - dimension: communication
     strong: Says that a step needs the step before it in time, and asks whether same-time events count, before writing the query.
     weak: Writes the query in silence and explains the order only when the wrong counts appear.
   - dimension: testing
-    strong: Runs a visitor with three views, a purchase before the cart, and a cart and purchase in the same second on a small table by hand.
+    strong: Tries a small table by hand with a repeated view, a purchase before the cart, a cart in the same second as the view, and a step that nobody reaches.
     weak: Checks only the example, where every visitor follows the order, and calls it correct.
   - dimension: complexity
-    strong: Says each step scans the events of its kind, and that an index on visitor, step and at turns each lookup into a seek.
+    strong: Says that each step reads the events once, and that an index on visitor, step and at lets a join seek to one visitor's events after a given time.
     weak: Cannot say what the query scans or what an index would change.
 
 interviewerNotes: >-
-  Most candidates write the three counts as three separate lookups and forget the order, so the first thing to watch is whether they check time at all. The usual wrong turns are the one that counts each kind of event on its own, which lets a purchase before the cart through, the one that counts every view, which lets a visitor who views three times fill three places, and the one that counts purchases without a cart. Let them run the purchase-before-cart and repeated-views datasets rather than telling them what goes wrong. Strong candidates say what counts as later before writing the join. Save time for the change-of-requirement follow-up, since the one-day bound is the part candidates find hardest.
+  The story has five steps, and each has a picture the interviewer may talk through afterwards: the events read by hand (visits), the first view (first-views), the first cart after it (carts-after), the first purchase after that (buys-after), a row for every step (empty-step) and the conversion (share). Two wrong turns come first. Most candidates count the visitors who have each kind of event, which purchase-before-cart shows (picture: alone). The next idea is to keep the earliest time of each kind and compare them. It passes most tables and fails early-cart-then-again (picture: first-times). Let them run these datasets rather than telling them what goes wrong. Other slips are counting every view (repeated-views), finding the purchase with no cart (skipped-step), accepting equal times and losing a step with no visitors (both same-second-tie). Strong candidates say what later means before writing a join. Save time for the one-day follow-up, where the limit must be measured from the view.
 
 vocabulary: ['kiln_shop_events', 'visitor', 'step', 'at', 'users', 'conversion', 'firsts', 'carts', 'buys', 'MIN', 'GROUP BY', 'JOIN', 'LAG', 'ROUND', 'CASE']
