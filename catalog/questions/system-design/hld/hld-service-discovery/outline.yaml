@@ -46,7 +46,7 @@ scope:
     - you: How often do instances come and go?
       them: 'All day. An instance lives about {{life_h}}. Accounts has {{accounts_instances}}, and a rollout replaces all of them in {{rollout_min}}.'
     - you: How soon must a dead instance be off the list?
-      them: Within about half a minute. But a new call shouldn't fail because of it, even before that.
+      them: Within about half a minute, on a normal day. But a new call shouldn't fail because of it, even before that.
     - you: And how soon should a new one get calls?
       them: Within about two seconds of being ready, and never before it is ready.
     - you: If callers can't reach the registry, which matters more, a fresh list or calls that keep working?
@@ -228,7 +228,9 @@ steps:
       accounts, with 500 to pick from, the second try does nearly all the work. Setting aside matters
       for a small service, where a caller would meet the same dead instance every few calls.
     cost: >-
-      Each call that meets a dead instance waits {{connect_ms}} before its second try. The {{in_progress}} already
+      Each call that meets a dead instance waits {{connect_ms}} before its second try. Nearly every accounts
+      call pays for a ping, since a caller comes back to the same connection only every {{meet_again_s}}. That trip
+      is tiny beside the {{call_ms}} of the call. The {{in_progress}} already
       sent when the power went, and any written to an open connection just after, may have run. So each is
       repeated only if repeating is safe. Otherwise it fails.
     leaves_open: A new call gets past a crash now. But copies are still up to {{poll_s}} old, and that is too slow for good news.
@@ -249,10 +251,12 @@ steps:
       kind: requirement
       says: 'accounts is overloaded and 50 more instances are ready. We promised them calls within about {{hear_s}}, but copies refresh every {{poll_s}}.'
     idea: >-
-      Each instance keeps one connection open to the registry and names the services it calls. When
+      Each caller's library keeps one connection open to the registry and names the services it calls. When
       the accounts list changes, the registry sends the new list down the connections that asked for
       it. While lists change rarely, 99 in 100 callers have the change within {{hear_s}}, and when nothing
       changes, nothing is sent. For now, callers keep the ask every {{poll_s}} too, in case a message is lost.
+      The registry waits {{gather_ms}} after a change and sends what came in that time as one list, so the 50
+      go out together.
     moves: [options-with-verdicts]
     options:
       - try: 'Ask every second instead'
@@ -263,14 +267,14 @@ steps:
         why: 'as quick, and work only when something changes'
     cost: 'The registry holds an open connection for each of {{instances}}. And one change to accounts is the whole list to nearly everyone: {{one_push}}, over a second of its network card.'
     leaves_open: Good news is quick now, while lists change rarely. A rollout changes one again and again, and step 8 comes back to that. First, an instance that shuts down still leaves in the middle of its calls.
-    numbers: [hear_s, poll_s, fast_asks, instances, one_push]
+    numbers: [hear_s, poll_s, fast_asks, instances, one_push, gather_ms]
     term: watch
     pictures: [map:sooner, news-delay]
     ask: Fifty new accounts instances are ready, but callers won't look again for up to {{poll_s}}. How do they hear sooner?
     wrong:
       - says: 'Ask every second'
         works_at_a_cost: 'it fits one machine, but nearly all {{fast_asks}} hear "nothing new"'
-    exit: What does the registry send when no list has changed?
+    exit: The registry now sends each change. Why does a caller still keep its question on a timer?
 
   - id: planned-stop
     title: Stop an instance without losing a call
@@ -320,7 +324,7 @@ steps:
       is dead, so the ask on a timer can go.
     moves: [breaking-number, options-with-verdicts, tiny-example]
     options:
-      - try: 'Gather one second of changes, then send the whole list once'
+      - try: 'Gather for a whole second, then send the whole list once'
         verdict: breaks
         why: '{{gathered_push}}, still more than the card sends'
       - try: 'Share the sending between several registry machines'
@@ -339,7 +343,7 @@ steps:
     pictures: [map:big-rollout, rollout-bytes, missed-change]
     ask: A rollout of accounts would send {{full_push}}, more than the registry's network card can. What do we send instead?
     wrong:
-      - says: 'Gather a second of changes, then send the list once'
+      - says: 'Gather for a whole second, then send the list once'
         breaks: 'still {{gathered_push}}, more than the card sends'
       - says: 'Send just the changed rows'
         breaks: 'one lost message leaves a copy wrong, and nothing tells the caller'
@@ -356,7 +360,7 @@ steps:
       of the five have it, so any two machines, or any one zone, can be lost without losing a change.
       All five send changes to callers, so the open connections are shared out. If the leader dies, the
       others elect a new one in about {{election_s}}. Only the leader knew when each instance last
-      renewed, so the new one gives every lease a full {{lease_s}} again. Guessing the other way could
+      renewed, so the new one gives every lease a full {{lease_s}} again. Treating every lease as run out would
       remove every healthy instance at once.
     moves: [options-with-verdicts]
     options:
@@ -466,7 +470,7 @@ go_deeper:
     pictures: [two-choices]
   - id: fewer-connections
     title: A caller doesn't need every instance
-    covers: 'Nearly every instance calls accounts, so each accounts instance could hold 20,000 open connections. Give each caller a fixed 20 of the 500 and each holds about 800. How to share the 500 out evenly, and what a caller does when several of its 20 are gone.'
+    covers: 'Nearly every instance calls accounts, so each accounts instance could hold 20,000 open connections. Give each caller a fixed 20 of the 500 and each holds about 800. Most calls still ping first. How to share the 500 out evenly, and what a caller does when several of its 20 are gone.'
     pictures: [subset]
   - id: errors
     title: An instance that answers, but with errors
@@ -474,7 +478,7 @@ go_deeper:
     pictures: [error-counts]
   - id: old-process
     title: An old process wakes up
-    covers: 'A process frozen past its lease wakes after its replacement registered under the same name. Renewals and removals carry the lease id, so the old one is refused and stops taking calls. The same fault from the caller''s side: an address now used by another service, caught by a certificate that names the service, checked on connecting.'
+    covers: 'A process frozen past its lease wakes after its replacement registered under the same name. Renewals and removals carry the lease id, so the old one is refused, stops taking calls, finds its name taken and exits. The same fault from the caller''s side: an address now used by another service, caught by a certificate that names the service, checked on connecting.'
     pictures: [old-process]
   - id: cut-off-leader
     title: A leader that is cut off, or frozen
@@ -482,10 +486,10 @@ go_deeper:
     pictures: [cut-off-leader]
   - id: reconnect
     title: Thousands of callers reconnect at once
-    covers: 'A registry machine restarts and its 4,000 callers move to the other four. A random delay of a second or two, asking only for changes since their last number, a machine that is behind catching up before it answers, and a limit on whole lists sent at once.'
+    covers: 'A registry machine restarts and its 4,000 callers move to the other four. Whole accounts lists would be {{reconnect_bytes}} once, which is small; many lists or a wider fault are not. A random delay of a second or two, asking only for changes since their last number, a machine that is behind catching up before it answers, and a limit on whole lists sent at once.'
   - id: zone-gone
     title: This time the zone really died
-    covers: 'Its rows stay, marked unheard. A second try goes to an instance the registry can hear. After three unheard ones in a zone fail in a row, a caller skips that zone''s unheard rows: two views agree. What fails in the first seconds, before the marks arrive. Where to draw the 15 in 100 line, and a second line per service, for a bad library that stops renewing.'
+    covers: 'Its rows stay, marked unheard. A second try goes to an instance the registry can hear. After three unheard ones in a zone fail in a row, a caller skips that zone''s unheard rows: two views agree. What fails in the first seconds, while the marks arrive row by row. Accounts needs room to lose a zone. Where to draw the line, and a second one per service of ten instances or more, for a bad library.'
     pictures: [zone-gone]
   - id: other-callers
     title: Old services, and other regions

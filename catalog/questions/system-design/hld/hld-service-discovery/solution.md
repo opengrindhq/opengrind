@@ -18,7 +18,7 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | How many instances are there, and how much do they call each other? | {{services}} with {{instances}}, in one region of three zones. At peak they make {{calls}}. Accounts takes {{accounts_calls}} of those, and a call to it takes about {{call_ms}}. |
 | How often do instances come and go? | All day. An instance lives about {{life_h}}. A rollout, which puts out a new version, replaces every accounts instance in {{rollout_min}}. |
-| How soon must a dead instance be off the list? | Within about half a minute. But a new call shouldn't fail because of it, even before that. |
+| How soon must a dead instance be off the list? | Within about half a minute, on a normal day. But a new call shouldn't fail because of it, even before that. |
 | How soon should a new one get calls? | Within about {{hear_s}} of being ready, and never before. |
 | If callers can't reach the registry, which matters more: a fresh list, or calls that keep working? | Calls that keep working. A list that's a little old is fine. |
 | Can every service link a library we give them? | Nearly all. A few old ones need another way in. |
@@ -167,9 +167,11 @@ The caller is the first to know. orders-3 tries to connect to accounts-7, and no
 
 Setting an instance aside after it fails is called **outlier ejection**. It's one caller's opinion, so the caller tells nobody else. If it could take accounts-7 off the registry's list, one caller with a bad network card would remove healthy instances for everyone.
 
-A bad card causes trouble at home too: every instance looks dead to that caller. So the library never sets aside more than half of a list. When more than half fail, the fault is probably on its own side.
+A bad card misleads its own caller too: every instance looks dead to it. So the library never sets aside more than half of a list. When more than half fail, the fault is probably on its own side.
 
-One case is easy to miss. The library usually keeps connections open between calls, to save time. When the power goes, nobody closes them, so the connection to accounts-7 still looks fine. So before using one that has been idle for a second, the library sends a short ping, and waits {{connect_ms}} at most for the answer.
+One case is easy to miss. The library usually keeps connections open between calls, to save time. When the power goes, nobody closes them, so the connection to accounts-7 still looks fine. So before using one that has carried nothing for a second, the library sends a ping, a tiny test message. It waits {{connect_ms}} at most for the answer.
+
+That puts one more round trip on nearly every accounts call. A caller makes about {{caller_rate}} to accounts, spread over all its instances. So it comes back to the same connection only about every {{meet_again_s}}. The trip is tiny beside the {{call_ms}} the call takes, so we pay it.
 
 Some calls can still fail. About {{in_progress}} were already on accounts-7 when the power went, and a few more may be written to a busy connection just after. Any of them may have run.
 
@@ -187,17 +189,19 @@ It's a busy evening. accounts is overloaded, and 50 more instances are ready. We
 
 > Think first: Fifty new accounts instances are ready, but callers won't look again for up to {{poll_s}}. How do they hear sooner?
 
-Turn it round, and let the registry do the telling. Each instance keeps one connection open to the registry, and names the services it calls. When the accounts list changes, the registry sends the new list down every connection that asked for it. That's a **watch**: an open connection on which the registry sends each change as it happens.
+Turn it round, and let the registry do the telling. Each caller's library keeps one connection open to the registry, and names the services it calls. When the accounts list changes, the registry sends the new list down every connection that asked for it. That's a **watch**: an open connection on which the registry sends each change as it happens.
 
 {{figure: news-delay}}
 
-While lists change rarely, 99 in 100 callers now hear within {{hear_s}}, as {{fig:news-delay}} shows. When nothing changes, nothing is sent. For now, callers also keep their question on a timer, in case a message is lost.
+While lists change rarely, 99 in 100 callers now hear within {{hear_s}}, as {{fig:news-delay}} shows. When no list changes, nothing is sent. So a caller can't tell a quiet day from a lost message. For now, it also keeps its question on a timer, until step 8 finds something better.
 
 Asking every second would be nearly as quick. One machine can even answer it: {{fast_asks}}. But nearly every answer would be "nothing new".
 
-The registry now holds an open connection for each of {{instances}}, which one machine can do. The larger cost is the sending. Nearly every instance calls accounts, so one new list goes to nearly all of them. That's {{one_push}}, more than a second of work for one network card.
+Nearly every instance calls something, so the registry now holds {{instances}} worth of open connections. One machine can do that. The larger cost is the sending. Nearly every instance calls accounts, so one new list goes to nearly all of them. That's {{one_push}}, more than a second of work for one network card.
 
-For a change now and then, that's fine. The 50 new instances come up together, so they go out as one list. But a rollout changes the list again and again, and step 8 comes back to that.
+For a change now and then, that's fine. But 50 lists in a row would take a minute. So the registry waits {{gather_ms}} after a change, and sends whatever came in that time as one list. Our 50 are ready together, so they go out in one.
+
+A rollout is harder. It changes the list again and again, and step 8 comes back to that.
 
 First, there's a problem at the other end of an instance's life. One that shuts down still leaves in the middle of its calls.
 
@@ -212,7 +216,7 @@ It should tell people first, and leave last. **Draining** means taking no new wo
 {{figure: stop-order}}
 
 1. accounts-8 marks its row "draining", and callers stop picking it as they hear.
-2. It keeps answering for {{drain_s}}, since some callers haven't heard yet.
+2. It keeps answering for {{drain_s}}, since a late caller hasn't heard yet.
 3. Then it refuses new calls with a plain "not taken", and finishes the ones it has.
 4. Only then does it remove its row and exit.
 
@@ -228,7 +232,7 @@ There's a second cost. Each replacement now changes the list three times: one in
 
 ## Step 8: Send only what changed {#big-rollout}
 
-During a rollout of accounts, its list changes {{rollout_changes}}. Each time, nearly every instance gets every row again. That's {{full_push}}, and one machine's network card sends {{card_rate}}.
+During a rollout of accounts, its list changes {{rollout_changes}}. The changes come one by one, too far apart to share a list. Each time, nearly every instance gets every row again. That's {{full_push}}, and one machine's network card sends {{card_rate}}.
 
 > Think first: A rollout of accounts would send {{full_push}}, more than the registry's network card can. What do we send instead?
 
@@ -246,13 +250,13 @@ Next comes 44, so 43 is missing. It doesn't apply 44, because 43 may be about a 
 
 It asks the same way after a lost connection. The registry keeps the last hour of changes for this. A caller further behind than that gets the whole list.
 
-One gap is left. If the lost change was the last one, no later number shows it. So every few seconds, the registry also sends each caller the latest numbers, even when nothing changed.
+One gap is left. If the lost change was the last one, no later number shows it. So the registry now also sends each caller the latest numbers every few seconds, even when nothing changed.
 
 Those regular messages do a second job: a connection that goes quiet for longer than that is dead, and the caller opens a new one. So the question on a timer can go.
 
 | Option | Verdict |
 |---|---|
-| Gather a second of changes, then send the whole list once | Breaks: still {{gathered_push}}, more than the card sends |
+| Gather for a whole second, then send the whole list once | Breaks: still {{gathered_push}}, more than the card sends |
 | Share the sending between several registry machines | Works at a cost: five could carry it, but most of each card would send rows that didn't change |
 | Send each change without a number | Breaks: a caller that missed one stays wrong, and doesn't know it |
 | Send each change, numbered | Our pick |
@@ -277,7 +281,7 @@ All five send changes to callers, so the open connections are shared between the
 
 If the leader dies, the others elect a new one, in about {{election_s}}. But only the old leader knew when each instance last renewed. That was in its memory.
 
-So the new leader gives every lease a full {{lease_s}} again. Guessing the other way would be a disaster: it has heard from nobody yet, so it would remove every healthy instance at once.
+So the new leader gives every lease a full {{lease_s}} again. Treating every lease as run out would be a disaster. It has heard from nobody yet, so it would remove every healthy instance at once.
 
 | Option | Verdict |
 |---|---|
@@ -285,7 +289,7 @@ So the new leader gives every lease a full {{lease_s}} again. Guessing the other
 | Several machines that each take writes, and swap them later | Works at a cost: any machine still up can register an instance, but there's no one order, so our numbers stop working |
 | Five machines that agree on one log | Our pick |
 
-The second option is a real choice, and some registries work that way. We can afford to be strict because callers keep copies. Calls don't stop when the registry can't take a write.
+Letting several machines take writes is a real choice, and some registries work that way. We can afford one strict order because callers keep copies. Calls don't stop when the registry can't take a write.
 
 What it costs:
 
@@ -306,13 +310,13 @@ Someone changes a firewall rule by mistake. It blocks zone c's instances from ev
 
 > Think first: Every instance in zone c stops renewing at the same moment. What do you think happened, and what should the registry do?
 
-If the leader does nothing special, then in {{lease_s}} it removes a third of every list. Nothing is wrong with those instances. And the accounts instances left would each go from {{accounts_calls_each}} to {{accounts_calls_after}}, which may be more than they can take.
+If the leader does nothing special, then in {{lease_s}} it removes a third of every list. Nothing is wrong with those instances. And the accounts instances left would each go from {{accounts_calls_each}} to {{accounts_calls_after}}. That uses up the room they keep for a zone that really dies.
 
 Think about how things really fail. Crashes mostly come one at a time. A broken link silences thousands together. So when many go quiet at once, the likely fault is the link, and the leader should doubt its own hearing.
 
 The rule is this. An instance is quiet when its renewal is {{overdue_s}} late.
 
-When more than {{pause_line}} of a zone's instances are quiet at once, the leader stops removing that zone's rows. This is called **self-preservation**. It marks the quiet rows "unheard", and pages an operator, a person on call.
+When more than {{pause_line}} of a zone's instances are quiet at once, the leader stops removing that zone's rows. This is called **self-preservation**. It marks each quiet row "unheard", and pages an operator, a person on call.
 
 {{figure: quiet-line}}
 
@@ -441,7 +445,7 @@ So give each caller a fixed few, say {{subset_size}}. This is **subsetting**. Ea
 
 The few must be shared out evenly. Random picks would leave some accounts instances with far more callers than others. Instead, put the accounts instances in a shuffled order, and let callers take the next few in turn, by their own number.
 
-If several of a caller's few are gone, it takes the next ones in the order. And with fewer connections, each is used more often. So a dead one is noticed sooner, and fewer calls need the ping from step 5.
+If several of a caller's few are gone, it takes the next ones in the order. And with fewer connections, each is used more often, so a dead one is noticed sooner. Most calls still need the ping from step 5, since a few seconds pass between two calls on the same connection.
 
 ### An instance that answers, but with errors {#errors}
 
@@ -469,7 +473,7 @@ If it renewed "accounts-8", it would keep its replacement's row alive. Worse, if
 
 So each lease has an id of its own, and every renewal and removal carries it. The old process still sends k3, and the row now belongs to k9. The registry refuses it.
 
-Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls. Its name is taken now, so it exits.
+Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls, and tries to register again as in step 3. But its name is taken now, so it exits.
 
 The caller has the same problem the other way round. orders-3 may hold an old address that now belongs to a different service. So each instance has a certificate, a signed file that proves its service's name. The library checks it when it connects. If the name is wrong, it sends nothing, and tries another instance.
 
@@ -491,9 +495,9 @@ So a leader measures the gap between its own ticks. After a gap of more than a f
 
 ### Thousands of callers reconnect at once {#reconnect}
 
-A registry machine restarts, and its {{machine_callers}} move to the other four in the same second. If each asked for whole lists, the registry would send as much as a rollout did before step 8.
+A registry machine restarts, and its {{machine_callers}} move to the other four in the same second. If each asked for the whole accounts list, that's {{reconnect_bytes}}, once. One network card sends that in under a second, and four machines share it.
 
-Three things keep this small. Each library waits a random second or two before it reconnects. That's **jitter**: a small random delay, so thousands of machines don't act at the same moment.
+But callers follow many lists, and a wider fault can bring back all {{instances}} together. Three things keep even that small. Each library waits a random second or two before it reconnects. That's **jitter**: a small random delay, so thousands of machines don't act at the same moment.
 
 Then it asks only for changes since its last number, which is usually nothing. And each registry machine sends a limited number of whole lists at once. The rest wait, and use the copy they have.
 
@@ -505,17 +509,21 @@ Zone c loses power. The leader sees what it saw in step 10, a third of the insta
 
 {{figure: zone-gone}}
 
-Until the marks arrive, one pick in three is dead. A second try fails too for {{two_dead}} of calls. All three tries fail for {{three_dead}}, and those calls fail.
+At first, one pick in three is dead. A second try fails too for {{two_dead}} of calls. All three tries fail for {{three_dead}}, and those calls fail.
 
-After about {{marks_at_s}}, the caller knows which rows are unheard. Its first try may still pick one, but its second goes to an instance the registry can hear. So calls stop failing. If the leader was in zone c, this takes some seconds longer, since a new one has to be chosen and then listen for a while.
+The first marks reach the caller after about {{marks_at_s}}. The rest follow one by one, as each instance's renewal falls due and doesn't come. A first try may still pick a marked row, but a second try never does. So fewer calls fail each second, and by about {{all_marked_s}} every dead row is marked and calls stop failing.
 
-Then the caller goes one step further. When three unheard instances in a zone fail in a row, it skips all of that zone's unheard rows. For orders-3, that comes at about {{skip_at_s}}.
+If the leader was in zone c, this takes some seconds longer, since a new one has to be chosen and then listen for a while.
+
+The caller also goes one step further. When three unheard instances in a zone fail in a row, it skips all of that zone's unheard rows, and any marked later. Then even its first try is safe from them.
 
 Skipping them is safe because two separate views agree: the registry can't hear them, and the caller can't reach them. When only the registry's link is broken, as in step 10, the calls go through and nothing is skipped.
 
+The instances left now take {{accounts_calls_after}} each, up from {{accounts_calls_each}}. No registry can help with that. So accounts must always run with room to lose a zone.
+
 Where should the line be? {{pause_line}} of a zone is far above any normal day's crashes, and far below a whole zone.
 
-That line can miss a smaller fault. Say a bad library version makes every instance of one small service stop renewing. That's a tiny share of a zone. So the leader keeps a second line for each service, and stops removing when half of one goes quiet together.
+That line can miss a smaller fault. Say a bad library version makes every instance of one small service stop renewing. That's a tiny share of a zone. So the leader keeps a second line for each service, and stops removing when half of one goes quiet together. It applies only to a service with ten instances or more. In a smaller one, a crash or two could be half of it, and step 3 must still remove those.
 
 ### Old services, and other regions {#other-callers}
 
