@@ -140,7 +140,7 @@ struct ListDetailView: View {
                             questions(list, shape: shape, proxy: proxy)
                                 .onAppear { returnToPlaceLeft(proxy) }
                         } side: { width in
-                            ListSideColumn(app: app, list: list, tree: shape.tree, reachable: shape.sectionsShown, place: place, width: width) { section in
+                            ListSideColumn(app: app, list: list, tree: shape.tree, showsLevels: shape.showsDifficulty, reachable: shape.sectionsShown, place: place, width: width) { section in
                                 place.go(to: section)
                                 scroll(proxy, to: ListOutline.Line.sectionID(section))
                             }
@@ -194,9 +194,14 @@ struct ListDetailView: View {
                     ForEach(shape.lines) { line($0, list: list, shape: shape) }
                     if shape.lines.isEmpty {
                         let isAllDone = hideDone && shape.tree.allItems.allSatisfy { app.isDone($0.item.id) }
-                        Text(isAllDone ? "All done here." : "No questions match these filters.")
-                            .font(.ui(13)).foregroundStyle(Palette.label2)
-                            .padding(.top, 20)
+                        HStack(spacing: 12) {
+                            Text(isAllDone ? "All done here." : "No questions match these filters.").font(.ui(13)).foregroundStyle(Palette.label2)
+                            HomeLink(isAllDone ? "Show done" : "Clear filters") {
+                                hideDone = false
+                                if !isAllDone { (coreOnly, lessonsOnly, difficulty) = (false, false, .all) }
+                            }
+                        }
+                        .padding(.top, 20)
                     }
                     dropped(list, round: shape.round, first: shape.rounds.first?.round)
                 }
