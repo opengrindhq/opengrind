@@ -29,12 +29,13 @@ function numOfWays(nums) {
   const size = new Array(n + 1).fill(0);
   let ways = 1n;
   for (let idx = n - 1; idx >= 0; idx--) {
-    const v = nums[idx];
-    const a = left[v] ? size[left[v]] : 0;
-    const b = right[v] ? size[right[v]] : 0;
-    size[v] = a + b + 1;
+    const node = nums[idx];
+    const a = left[node] ? size[left[node]] : 0;
+    const b = right[node] ? size[right[node]] : 0;
+    size[node] = a + b + 1;
+    const mixes = C[a + b][a]; // choose which a of the a + b places the left values take
     // Products can pass 2^53, so multiply as BigInt.
-    ways = (ways * BigInt(C[a + b][a])) % MOD;
+    ways = (ways * BigInt(mixes)) % MOD;
   }
   return Number((ways - 1n + MOD) % MOD);
 }

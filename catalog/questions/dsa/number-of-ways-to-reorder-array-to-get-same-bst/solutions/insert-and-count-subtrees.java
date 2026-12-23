@@ -28,11 +28,12 @@ class Solution {
         int[] size = new int[n + 1];
         long ways = 1;
         for (int idx = n - 1; idx >= 0; idx--) {
-            int v = nums[idx];
-            int a = left[v] != 0 ? size[left[v]] : 0;
-            int b = right[v] != 0 ? size[right[v]] : 0;
-            size[v] = a + b + 1;
-            ways = ways * C[a + b][a] % MOD;
+            int node = nums[idx];
+            int a = left[node] != 0 ? size[left[node]] : 0;
+            int b = right[node] != 0 ? size[right[node]] : 0;
+            size[node] = a + b + 1;
+            long mixes = C[a + b][a]; // choose which a of the a + b places the left values take
+            ways = ways * mixes % MOD;
         }
         return (int) ((ways - 1 + MOD) % MOD);
     }
