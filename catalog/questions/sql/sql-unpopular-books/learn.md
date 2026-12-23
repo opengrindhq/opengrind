@@ -1,30 +1,35 @@
 ## Pattern
 
-Keeping every title and attaching matching sales from another table, then filtering on a total per title.
+A total for each row of one table, added up from another table over a range of dates, where a row with nothing to add must still come back with 0. The running example is a press with five titles: Paper Moths, Salt Choir, Blue Ferry, Tin Harvest and Wet Ink.
 
 ## Key insight
 
-Start from the titles, not the sales. Attach each title's sales inside the window, and a title with none still stays, with a total of zero. The date test belongs to the attaching step, so it limits which sales add up, not which titles remain.
+The titles decide the rows, so start from them and keep every one. A test on a sale only picks which sales attach, so it goes in `ON`. A test on the title itself removes titles, so it goes in `WHERE`. A title with nothing attached has a NULL total, which must become 0 before it is compared with 10.
 
 ## Questions that lead there
 
-1. Take Cold Pier from the no-sales case. Which rows of copy_sales belong to it, and what total would you report for it?
-2. If you build the list from the sales log alone, which titles could go missing?
-3. A title has three sales, one of them before 2025-07-01. Which of those rows should be added?
-4. Where in the query should the date test sit, so that it does not remove titles that have no sales in the window?
-5. Once every title has a total, what does the filter compare against, and is a total of exactly 10 kept?
-6. How would you order the output so titles with the same total come out by name?
+1. Look at the two tables. Which title has no arrow, and should it be in the answer? (picture: meet)
+2. A plain join makes a row for each match. Which title is missing from it, and how would you keep that title? (picture: kept-or-lost)
+3. Blue Ferry's only sale was on 2025-06-30. Is that inside the window, and what should Blue Ferry's total be? (picture: where-or-on)
+4. If `WHERE` tests the sale date after the join, what happens to Blue Ferry's row, and to Salt Choir's? (picture: where-or-on)
+5. What changes when the same test is part of the match in `ON`? (picture: where-or-on)
+6. Wet Ink is too new to judge. Do you want to ignore its sales or remove the title, and so where does that test go? (picture: totals)
+7. How do Paper Moths' two rows become one, and what does `SUM` give for a title with nothing to add? (picture: totals)
+8. Is NULL less than 10? What should the total be before you compare it, and what happens to a total of exactly 10? (picture: cut)
+9. Blue Ferry and Salt Choir have the same total. Which comes first, and what in the query decides it? (picture: result)
 
 ## Traps
 
-- **Dropping quiet titles.** They build the list from matching rows only, so a title with no sales vanishes. Ask: what happens to a title that has no sale rows at all? Run `no-sales`.
-- **Date test in the wrong place.** They filter the sales after attaching them, which removes titles whose only sales fall outside the window. Ask: if a title's only sale is dated after the reference date, does it still belong in the answer, and with what total? Harbour Hymns is that case. Run `window-edge`.
-- **Strict cut-off.** They keep a total of exactly 10. Ask: is a title with exactly 10 copies unpopular? Run `threshold-ten`.
-- **Cut-off day for first sale.** They keep a title first available a day after the cutoff, or drop the cutoff day itself. Ask: which titles were first available exactly one month before the reference date? Run `new-title-edge`.
+- **Dropping titles that never sold.** The query joins the plain way, so a title with no sale rows is lost. Ask: "What happens to a title that has no sales at all?" Let them run `no-sales`.
+- **The sale date tested in WHERE.** The join keeps every title, then `WHERE` removes the ones with no sale inside the window. Ask: "This title's only sale was a day before the window. Is it in your result?" Let them run `only-old-sales`.
+- **Comparing NULL with 10.** The total of a title with no sales is left as NULL, so the last filter drops it. Ask: "What does the sum give when there is nothing to add, and is that less than 10?" Let them run `single-row`.
+- **Keeping a total of exactly 10.** The last filter uses `<=`. Ask: "Is 10 copies fewer than 10?" Let them run `threshold-ten`.
+- **A window that ends a day late.** The range runs to 2026-07-01, so a sale after the reference date is counted. Ask: "Which is the last day whose sales count?" Let them run `window-edge`.
+- **Dropping the cutoff day.** The `first_on` test uses `<`, so a title from the cutoff day itself is lost. Ask: "A title went on sale on 2026-05-30. Is that a month ago?" Let them run `new-title-edge`.
 
 ## Prerequisites
 
-- Joins that keep every row of one table, even when the other table has no match.
-- Totalling rows within each group.
-- Filtering groups on their total with HAVING.
-- Replacing a missing total with zero.
+- Matching rows of two tables on a shared id, and what a join does with a row that has no match.
+- Grouping rows and adding up a column within each group.
+- The difference between `WHERE`, which filters rows, and `HAVING`, which filters groups.
+- NULL: a sum over nothing gives NULL, and a comparison with NULL is never true.
