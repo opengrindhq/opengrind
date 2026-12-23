@@ -78,11 +78,12 @@ Test it on small tables:
 - a rider with only a balance row, whom a query from the profiles never sees;
 - a rider in both tables with a NULL amount, who must stay out;
 - two tables with the same riders, which must return nothing;
-- one empty table, where every rider in the other is returned.
+- one empty table, where every rider in the other is returned;
+- a rider with only a profile whose id is larger than that of a rider with only a balance row, so a missing sort shows.
 
 The query reads each table once from start to end, and looks up one id in the other table for each row. `rider_id` is the primary key of both tables, the column that identifies each row, so it already has an index. Each lookup is short, and no new index is needed.
 
-A mid-level answer checks both directions and explains why a rider in both tables fails both tests. A senior answer also explains why `UNION ALL` is safe here. It then compares the query with a `FULL JOIN`, which keeps the unmatched rows of both tables in one pass. You keep the rows where either id is NULL, and take the id that is there with `COALESCE(p.rider_id, b.rider_id)`. It is shorter, but not every database has it.
+A mid-level answer checks both directions and explains why a rider in both tables fails both tests. A senior answer also explains why `UNION ALL` is safe here. It then compares the query with a `FULL JOIN`, which keeps every row of both tables, matched or not. You keep the rows where either id is NULL, and take the id that is there with `COALESCE(p.rider_id, b.rider_id)`. It is shorter, but not every database has it.
 
 ### Check yourself
 
@@ -94,7 +95,7 @@ A mid-level answer checks both directions and explains why a rider in both table
 
 ## Left join each way, then stack
 
-A `LEFT JOIN` keeps every row of the table named first. Where nothing matches, it fills the other table's columns with NULL. So a NULL can mark a missing row, if you test the right column.
+There is another way to write each search. A `LEFT JOIN` keeps every row of the table named first. Where nothing matches, it fills the other table's columns with NULL. So a NULL can mark a missing row, if you test the right column.
 
 <figure data-figure="blank-amount"></figure>
 
@@ -118,4 +119,4 @@ FROM (
 ORDER BY rider_id;
 ```
 
-This form is handy while you explore: drop a `WHERE` and you see every rider beside their match. The lookups are the same as before, so the speed is about the same. `NOT EXISTS` says what we mean more directly, and it has no column to get wrong.
+This form is handy while you explore: run one join without its `WHERE`, and you see each row beside its match. The lookups are the same as before, so the speed is about the same. `NOT EXISTS` says what we mean more directly, and it has no column to get wrong.
