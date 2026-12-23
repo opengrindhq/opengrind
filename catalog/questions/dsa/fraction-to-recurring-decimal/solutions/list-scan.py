@@ -3,11 +3,12 @@ def fraction_to_decimal(numerator: int, denominator: int) -> str:
         return "0"
     sign = "-" if (numerator < 0) != (denominator < 0) else ""
     num, den = abs(numerator), abs(denominator)
-    whole, leftover = divmod(num, den)
-    if leftover == 0:
+    whole, first = divmod(num, den)
+    if first == 0:
         return sign + str(whole)
     digits = []
     seen = []
+    leftover = first
     while leftover and leftover not in seen:
         seen.append(leftover)
         amount = leftover * 10

@@ -11,11 +11,12 @@ public:
         long long num = numerator < 0 ? -(long long)numerator : numerator;
         long long den = denominator < 0 ? -(long long)denominator : denominator;
         long long whole = num / den;
-        long long leftover = num % den;
+        long long first = num % den;
         string result = sign + to_string(whole);
-        if (leftover == 0) return result;
+        if (first == 0) return result;
         string digits;
         vector<long long> seen;
+        long long leftover = first;
         while (leftover != 0 && find(seen.begin(), seen.end(), leftover) == seen.end()) {
             seen.push_back(leftover);
             long long amount = leftover * 10;

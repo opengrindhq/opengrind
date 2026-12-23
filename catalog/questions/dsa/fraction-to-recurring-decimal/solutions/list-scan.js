@@ -9,10 +9,11 @@ function fractionToDecimal(numerator, denominator) {
   const num = Math.abs(numerator);
   const den = Math.abs(denominator);
   const whole = Math.floor(num / den);
-  let leftover = num % den;
-  if (leftover === 0) return sign + whole;
+  const first = num % den;
+  if (first === 0) return sign + whole;
   const digits = [];
   const seen = [];
+  let leftover = first;
   while (leftover !== 0 && !seen.includes(leftover)) {
     seen.push(leftover);
     const amount = leftover * 10;

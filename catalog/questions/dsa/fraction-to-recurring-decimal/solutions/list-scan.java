@@ -5,10 +5,11 @@ class Solution {
         long num = Math.abs((long) numerator);
         long den = Math.abs((long) denominator);
         long whole = num / den;
-        long leftover = num % den;
-        if (leftover == 0) return sign + whole;
+        long first = num % den;
+        if (first == 0) return sign + whole;
         StringBuilder digits = new StringBuilder();
         List<Long> seen = new ArrayList<>();
+        long leftover = first;
         while (leftover != 0 && !seen.contains(leftover)) {
             seen.add(leftover);
             long amount = leftover * 10;
