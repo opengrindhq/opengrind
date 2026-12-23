@@ -6,7 +6,7 @@ First give every node a place. The root is at column 0, row 0. A left child is o
 
 Then build the answer one column at a time, from the leftmost to the rightmost. For each column, check every node and keep the ones in that column. Sort those by row, and then by value for nodes in the same row.
 
-The picture below does this on the last example. The tinted nodes in the top row are the ones the step keeps.
+The picture below does this on the last example. The tinted nodes in the strip at the top are the ones the step keeps.
 
 <figure data-figure="scan"></figure>
 
