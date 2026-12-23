@@ -30,9 +30,9 @@ In the picture below, the top row is the list. The bottom row is the same walk l
 
 They meet on 50, but the loop begins at 30. Returning the meeting node is the usual mistake, and the hidden test `meeting-point-trap` catches it.
 
-What the meeting does give us is a distance. `fast` has followed more links than `slow`, yet both are on the same node. So the extra links are whole laps of the loop.
+What the meeting does give us is a distance. `fast` has followed more links than `slow`, yet both are on the same node. So the extra links are whole laps of the loop. `fast` took twice as many links as `slow`, so `slow` took as many links as those extra ones. That puts the meeting node whole laps of links from the head.
 
-Now put `slow` back at the head and leave `fast` where it is. `fast` is still whole laps ahead. Move both one link a step, and that lead never changes.
+Now put `slow` back at the head and leave `fast` where it is. So `fast` is still whole laps ahead. Move both one link a step, and that lead never changes.
 
 <figure data-figure="restart"></figure>
 
