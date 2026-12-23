@@ -4,6 +4,8 @@ def subarray_sum(nums: list[int], k: int) -> int:
     count = 0
     for x in nums:
         total += x
-        count += seen.get(total - k, 0)
+        need = total - k  # the total just before a piece that ends here and sums to k
+        found = seen.get(need, 0)
+        count += found
         seen[total] = seen.get(total, 0) + 1
     return count

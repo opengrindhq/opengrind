@@ -1,9 +1,9 @@
 def subarray_sum(nums: list[int], k: int) -> int:
     count = 0
-    for i in range(len(nums)):
+    for start in range(len(nums)):
         total = 0
-        for j in range(i, len(nums)):
-            total += nums[j]
+        for end in range(start, len(nums)):
+            total += nums[end]  # the sum of the piece from start to end
             if total == k:
                 count += 1
     return count
