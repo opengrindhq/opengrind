@@ -17,10 +17,12 @@ def largest_bst_size(root):
     for node in reversed(order):  # children are processed before their parent
         left = info[id(node.left)] if node.left is not None else empty
         right = info[id(node.right)] if node.right is not None else empty
-        if left[0] and right[0] and left[3] < node.val < right[2]:
+        ok = left[0] and right[0] and left[3] < node.val < right[2]
+        size, lo, hi = 0, 0, 0
+        if ok:
             size = left[1] + right[1] + 1
+            lo = min(left[2], node.val)
+            hi = max(right[3], node.val)
             best = max(best, size)
-            info[id(node)] = (True, size, min(left[2], node.val), max(right[3], node.val))
-        else:
-            info[id(node)] = (False, 0, 0, 0)
+        info[id(node)] = (ok, size, lo, hi)
     return best

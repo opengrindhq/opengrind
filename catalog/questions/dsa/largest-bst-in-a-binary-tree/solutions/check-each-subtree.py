@@ -21,6 +21,7 @@ def largest_bst_size(root):
             cur = path.pop()
             values.append(cur.val)
             cur = cur.right
-        if all(values[i] < values[i + 1] for i in range(len(values) - 1)):
+        rising = all(values[i] < values[i + 1] for i in range(len(values) - 1))
+        if rising:
             best = max(best, len(values))
     return best

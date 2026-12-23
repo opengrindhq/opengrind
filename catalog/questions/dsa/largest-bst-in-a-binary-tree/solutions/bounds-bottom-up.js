@@ -17,13 +17,17 @@ function largestBstSize(root) {
     const node = order[k];
     const left = node.left ? info.get(node.left) : empty;
     const right = node.right ? info.get(node.right) : empty;
-    if (left.ok && right.ok && left.hi < node.val && node.val < right.lo) {
-      const size = left.size + right.size + 1;
+    const ok = left.ok && right.ok && left.hi < node.val && node.val < right.lo;
+    let size = 0;
+    let lo = 0;
+    let hi = 0;
+    if (ok) {
+      size = left.size + right.size + 1;
+      lo = Math.min(left.lo, node.val);
+      hi = Math.max(right.hi, node.val);
       best = Math.max(best, size);
-      info.set(node, { ok: true, size, lo: Math.min(left.lo, node.val), hi: Math.max(right.hi, node.val) });
-    } else {
-      info.set(node, { ok: false, size: 0, lo: 0, hi: 0 });
     }
+    info.set(node, { ok, size, lo, hi });
   }
   return best;
 }

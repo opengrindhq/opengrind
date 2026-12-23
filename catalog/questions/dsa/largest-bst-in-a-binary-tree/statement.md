@@ -1,6 +1,10 @@
-Given the root of a binary tree, find the largest subtree that is also a binary search tree, and return its number of nodes.
+You are given the root of a binary tree. Find its largest subtree that is a binary search tree, and return the number of nodes in it.
 
-A subtree is a node together with everything below it. In a binary search tree, every value anywhere in the left subtree is strictly less than the node's value, and every value anywhere in the right subtree is strictly greater. Both sides must themselves be binary search trees.
+A subtree is a node together with everything below it. In a binary search tree, this holds at every node: all values in its left subtree are strictly smaller than its own, and all values in its right subtree are strictly larger.
+
+<figure data-figure="question"></figure>
+
+Values may repeat in the tree. A single node counts as a search tree, so the answer is at least 1.
 
 ## Constraints
 - `1 <= number of nodes <= 10^4`

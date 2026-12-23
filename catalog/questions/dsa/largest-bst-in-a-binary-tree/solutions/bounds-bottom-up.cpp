@@ -27,15 +27,16 @@ public:
             TreeNode* node = order[k];
             Info left = node->left ? info[node->left] : empty;
             Info right = node->right ? info[node->right] : empty;
-            if (left.ok && right.ok && left.hi < node->val && node->val < right.lo) {
-                int size = left.size + right.size + 1;
+            bool ok = left.ok && right.ok && left.hi < node->val && node->val < right.lo;
+            int size = 0, lo = 0, hi = 0;
+            if (ok) {
+                size = left.size + right.size + 1;
+                lo = min(left.lo, node->val);
+                hi = max(right.hi, node->val);
                 best = max(best, size);
-                Info mine = {true, size, min(left.lo, node->val), max(right.hi, node->val)};
-                info[node] = mine;
-            } else {
-                Info mine = {false, 0, 0, 0};
-                info[node] = mine;
             }
+            Info mine = {ok, size, lo, hi};
+            info[node] = mine;
         }
         return best;
     }
