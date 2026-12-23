@@ -14,7 +14,7 @@ Planting in the first plot that has room never costs a flower. Any plan that ski
 4. Look at a row of five empty plots. Show `plant-early` with only its first row. This plan skips plot 0. Can its first flower move there without touching another?
 5. Show the rest of `plant-early`. Did moving it cost anything? What did it open up?
 6. So what should the scan do at the first plot with room? Show `scan`, then step through it.
-7. Stop at plot 1. Which flower shuts it, and was that flower in the row we were given?
+7. Stop at plot 5. Which flower shuts it, and was that flower in the row we were given?
 8. So what must the scan remember about the plot it just passed?
 9. Is checking the plot before enough? Show `one-side`, then step through it.
 10. Once the scan ends, how does the count answer the question for `n`?
