@@ -1,4 +1,4 @@
-A studio sells class bookings. For each month we want two counts: the bookings that paid more than 15.00, and the different members who made them.
+A studio sells class bookings. For each month we want two counts: the bookings with a fee of more than 15.00, and the different members who made them.
 
 Take five bookings by three members. Each one answers two questions: which month is it in, and does its fee pass the test?
 
@@ -85,7 +85,7 @@ The other way is to build the list of months first, from every booking. The pass
 
 <figure data-figure="list-then-match"></figure>
 
-The list decides which months appear, so filtering the bookings can no longer lose one.
+The list decides which months appear, so filtering the bookings can no longer lose one. Count `member_ref`, not the rows: the join keeps one row for November, and `COUNT(*)` would count it.
 
 ```sql
 WITH months AS (
