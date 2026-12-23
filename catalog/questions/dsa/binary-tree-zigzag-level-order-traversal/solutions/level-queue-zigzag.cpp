@@ -20,16 +20,16 @@ public:
                 reverse(values.begin(), values.end());
             }
             result.push_back(values);
-            vector<TreeNode*> next;
+            vector<TreeNode*> nextLevel;
             for (TreeNode* node : level) {
                 if (node->left != nullptr) {
-                    next.push_back(node->left);
+                    nextLevel.push_back(node->left);
                 }
                 if (node->right != nullptr) {
-                    next.push_back(node->right);
+                    nextLevel.push_back(node->right);
                 }
             }
-            level = next;
+            level = nextLevel;
             leftToRight = !leftToRight;
         }
         return result;
