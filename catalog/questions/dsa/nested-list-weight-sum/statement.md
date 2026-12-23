@@ -1,10 +1,13 @@
-A nested list holds integers and other nested lists, to any depth. The depth of a number is how many lists enclose it. A number sitting directly in the outer list has depth 1, a number one list further in has depth 2, and so on.
+You get a nested list. Each item in it is either an integer or another list, which can hold integers and lists in the same way. In code, each item is an object that can tell you which of the two it is.
 
-Return the sum of every integer multiplied by its depth.
+The depth of an integer is the number of lists that enclose it. An integer directly in the outer list has depth 1. An integer in a list inside the outer list has depth 2, and so on.
+
+Multiply each integer by its depth, and return the sum of the results. An empty list adds nothing.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- Each element of `nested_list` is an integer or a nested list.
-- The whole structure holds at most `10^4` integers in total.
-- No list is nested more than `50` levels deep.
+- There are at most `10^4` integers in total.
 - `-100 <= value <= 100` for every integer.
+- Lists are nested at most `50` levels deep, counting the outer list.
