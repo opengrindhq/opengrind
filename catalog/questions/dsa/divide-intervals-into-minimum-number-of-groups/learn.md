@@ -1,27 +1,30 @@
 ## Pattern
 
-Interval event sweep with two pointers or min-heap (maximum concurrent overlap).
+Counting how many intervals overlap at once: sort the starts and the ends separately, and sweep along both with two pointers.
 
 ## Key insight
 
-The minimum number of independent groups is identical to the peak number of mutually overlapping intervals at any single point on the timeline. Sorting start and end points separately lets a two-pointer sweep determine the maximum overlap in O(n log n) time.
+The fewest groups is the most intervals that contain one same number. A start adds one and an end takes one away, and it makes no difference whose end it is. So the starts and the ends can be sorted apart and only counted.
 
 ## Questions that lead there
 
-1. If 4 intervals all cover the number 5, can any two of them share a group?
-2. What is the minimum number of groups needed if the maximum overlap at any single point is k?
-3. How does this problem relate to the classic Meeting Rooms II problem?
-4. How should touching endpoints like [1, 3] and [3, 5] be handled?
-5. Why is sorting starts and ends separately valid without losing track of paired intervals?
+1. What is being asked? Show `question`. Which of these intervals can share a group?
+2. Take the intervals in start order. How do you pick a group for the next one? Show `groups`, then step through it.
+3. Stop where a group is opened although others are open already. What is true of every other group at that number? Could a cleverer plan have managed with fewer?
+4. So what does the answer measure, if you forget about the groups?
+5. How much work is it to look down every group, when 100,000 intervals all overlap?
+6. When an interval ends, does it matter which one it was? Show `starts-and-ends`, then step through it.
+7. For one number, how do you get the count of intervals that contain it from the dots alone?
+8. Which dot should be taken next, and what does each kind do to the count? Show `sweep`, then step through it. Why can it stop before the last ends?
+9. What if a start and an end fall on the same number? Find that step in `sweep`. Then show `touch`, and let them say what went wrong.
 
 ## Traps
 
-- **Treating touching endpoints as disjoint.** Inclusive intervals sharing a single number intersect and fail `touching-endpoints-trap`.
-- **Counting every interval that touches the running span.** A long interval hides that the short ones inside it can share a group, so this fails `nested-intervals-trap`.
-- **Intervals with zero length.** Single-point intervals [x, x] are valid closed intervals, and two equal ones still clash; see `point-intervals`.
-- **Identical intervals.** Multiple duplicate intervals must each go into a distinct group, failing `all-identical`.
+- **Taking an end before a start on the same number.** Ask: "Does the first interval still contain that number?" Let them run `touching-endpoints-trap`.
+- **Counting a new group for every interval that touches the stretch covered so far.** A long interval hides that the short ones inside it can share a group. Let them run `nested-intervals-trap`.
+- **Forgetting intervals of one number.** `[5, 5]` is a real interval, and two of them still clash. Let them run `point-intervals`.
 
 ## Prerequisites
 
-- Sorting and two-pointer sweep lines.
-- Meeting Rooms II and interval partitioning concepts.
+- Sorting a list of numbers.
+- Walking two sorted lists together with two indices.
