@@ -4,24 +4,28 @@ Sort by one list, and keep the best k values of the other list in a bounded heap
 
 ## Key insight
 
-Fix the minimum by the nums2 value: as you walk from the largest nums2 value downwards, every position you have passed is allowed, and the current value is the smallest one that can appear. So the best score with this minimum is the sum of the k largest nums1 values seen so far, times the current nums2 value. A heap of size k keeps those k values, and it drops the smallest one each time a new value makes it too big.
+Walk from the largest nums2 value down and let the current one be the limit. Every position passed stays allowed, so the best sum is always the k largest nums1 values so far. A heap keeps those k by dropping its smallest.
 
 ## Questions that lead there
 
-1. If you fix the smallest nums2 value you will accept, which positions can you pick from?
-2. Among those positions, which k nums1 values give the biggest sum?
-3. Why is the current nums2 value a safe stand-in for the minimum of the chosen positions?
-4. If you walk the positions from the largest nums2 value down, what do you know about every position you have passed?
-5. When you have more than k values, which one should leave, and why is it always safe?
-6. What data structure gives you the smallest value in the set quickly?
+1. Show `question`. What two things decide a score, and how can they pull against each other?
+2. Suppose the smallest nums2 value you accept is fixed. Which positions may you choose from?
+3. Among those, which k nums1 values give the biggest sum? Show `each-limit`, then step through it.
+4. Why does the best choice always turn up when every position sets the limit once?
+5. What is done again and again there, and what does it cost for 100,000 positions?
+6. If the limit goes down, does any allowed position stop being allowed?
+7. So in what order would you take the positions? Show `falling-limit`, then step through it.
+8. When you hold one value too many, which one leaves, and why can it never be needed again?
+9. What if the value that leaves is the one that just joined? Is that step's score too high or too low?
 
 ## Traps
 
-- **Taking the largest nums1 values.** Ask: "What is the smallest nums2 value among them, and does it limit the score?" Let them run `single-pick`.
+- **Taking the largest nums1 values.** Ask: "What is the smallest nums2 value among them, and what does it do to the score?" Let them run `single-pick`.
 - **Scoring before k values are held.** Ask: "How many positions are you choosing when you score?" Let them run `zero-weight`.
+- **Forgetting the total.** When a value leaves the heap, it leaves the running total too. Ask what the total should be after each drop on `example-4`.
 
 ## Prerequisites
 
-- Sorting a list of indices by a key.
+- Sorting a list of positions by a key.
 - Heaps, in particular keeping the k largest values.
 - Running totals that go up and down as values enter and leave.

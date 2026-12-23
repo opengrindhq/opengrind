@@ -18,16 +18,20 @@ public:
         long long total = 0;
         long long best = 0;
         for (int i : order) {
-            heap.push(nums1[i]);
-            total += nums1[i];
+            long long limit = nums2[i];
+            long long value = nums1[i];
+            heap.push(value);
+            total += value;
             if ((int)heap.size() > k) {
                 // Keep only the k largest nums1 values seen so far.
-                total -= heap.top();
+                long long dropped = heap.top();
                 heap.pop();
+                total -= dropped;
             }
+            // Every value held has a nums2 value of at least the limit.
+            long long score = total * limit;
             if ((int)heap.size() == k) {
-                // nums2[i] is the smallest nums2 value in play, so it limits the score.
-                best = max(best, total * nums2[i]);
+                best = max(best, score);
             }
         }
         return best;
