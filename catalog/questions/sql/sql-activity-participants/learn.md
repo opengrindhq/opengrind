@@ -1,31 +1,32 @@
 ## Pattern
 
-Grouping rows to count them per group, then comparing each count with the highest and lowest counts from the same set of groups.
+Comparing each group with the ends of all the groups: a count for each group, the lowest and highest of those counts, then a strict test of every group against both.
 
 ## Key insight
 
-The two ends come only from circles that have at least one reader, and a circle counts only when its count is strictly between them. A circle with no readers is not counted at all, and a tie with either end leaves a circle out.
+The two ends are counts, and they come only from circles that have readers. So first make one row for each such circle, then take the lowest and the highest count from those same rows. A circle comes back only when its count is strictly between them, so every circle that shares an end is left out.
 
 ## Questions that lead there
 
-1. In the example, how many readers does Crime Club have, and how many does Sci-Fi Lab have? Which of the two sets the top count and which sets the bottom?
-2. Suppose a circle in the library list has no rows in circle_joins. Does it show up in circle_joins at all? Should it be given a count of zero?
-3. Look at Poetry Tuesday and Graphic Novels in the example. Why do they come back, while Crime Club and Sci-Fi Lab do not?
-4. Suppose two circles both have the highest count. Is either one still the top, and should either come back?
-5. Where would you read the highest and the lowest count from? Which circles should be in that set?
-6. Once you have both numbers, how would you test each circle's count against them in one filter?
-7. What should the answer be when every counted circle has the same count, or when only two circles have readers?
+1. How many readers does each of the five circles have, and which circles do we want back? (picture: meet)
+2. The joins table has a row for each reader. How do you get one row for each circle, with its count? (picture: count-each)
+3. Nobody has joined Cedar. What happens to it when the two tables are joined? (picture: count-each)
+4. Which counts should the lowest and the highest be taken from? (picture: two-ends)
+5. If Cedar gets a count of zero, which circle wrongly comes back? (picture: empty-circle)
+6. Acorn's count is level with the lowest. Which sign keeps it out? (picture: strict-tests)
+7. Dune and Ember share the highest count. What happens if you sort the circles and drop one from each end? (picture: tied-end)
+8. If every circle has the same count, which circles lie between the ends? (picture: nothing-between)
 
 ## Traps
 
-- **Empty circles as zero.** They use a left join, so a circle with no readers gets a count of zero and sets the lowest count. Ask: "What count does Quiet Corner get, and should that count be the lowest?" Run `zero-circle-minimum`.
-- **One circle dropped per end.** They drop a single circle at the top and a single one at the bottom. Ask: "If two circles share the highest count, how many does your query drop at the top?" Run `tied-maximum`.
-- **Ties at the bottom.** They make the same slip at the low end. Ask: "Kite Club and Lark Club both have two readers. Should either one come back?" Run `tied-minimum`.
-- **Positions instead of counts.** They number circles from each end and drop the first in each order. Ask: "When every count is the same, which circle comes first in the order?" Run `all-equal`.
+- **Counting an empty circle as zero.** A left join gives a circle with no readers a count of zero, and that becomes the lowest count. Ask: "What count does a circle with no readers get, and should that count be the lowest?" Let them run `zero-circle-minimum`.
+- **Dropping one circle at each end.** When two circles share the highest count, only one of them goes. Ask: "How many circles does your query drop at the top?" Let them run `tied-maximum`.
+- **Judging by position.** Numbered rows get different numbers even when their counts are equal, so a middle row comes back. Ask: "Which circle comes first when every count is equal?" Let them run `all-equal`.
+- **Letting the ends in.** With greater-or-equal and less-or-equal, every circle passes. Ask: "Can any count be below the lowest one?" Let them run `empty-and-tied-top`.
 
 ## Prerequisites
 
 - Grouping rows with `GROUP BY` and counting each group.
-- Joining two tables, and knowing what an outer join keeps that an inner join drops.
-- Scalar subqueries that return one value, such as `MIN` and `MAX`.
-- Comparing numbers with strict greater-than and less-than tests.
+- Joining two tables, and what a left join keeps that a plain join drops.
+- Reading a query's result as a table for the next query, with `WITH`.
+- A subquery that returns one value, such as a `MIN` or a `MAX`.

@@ -1,9 +1,9 @@
-A library runs reading circles. Each row of `reading_circles` is one circle the library offers. Each row of `circle_joins` is one reader joining one circle, and a reader joins a given circle at most once. Every `circle_name` in `circle_joins` is a circle in `reading_circles`. No column is ever NULL. A circle with no rows in `circle_joins` has no readers yet.
+A library runs reading circles. Each row of `reading_circles` is one circle, and circle names are unique. Each row of `circle_joins` is one reader joining one circle. A reader joins a given circle at most once, and every `circle_name` in `circle_joins` is also in `reading_circles`. No column is ever NULL.
 
-Count the readers of each circle that has at least one reader. Among those circles, find the highest count and the lowest count. A circle is returned only when its count is strictly between those two numbers. A circle whose count equals the highest count, or equals the lowest count, is not returned, even when several circles share that count. Circles with no readers are never counted, so they never set the lowest count. If the circles with readers all have the same count, or there are only one or two of them, nothing is returned.
+A circle's count is the number of readers who joined it. A circle that nobody has joined is not counted, so it is never returned and never sets the lowest count.
 
-Return the `circle_name` of every circle that is returned.
+Return every counted circle whose count is strictly between the lowest and the highest count of all counted circles. A circle level with either end is not returned, even when several circles share that count. If no circle qualifies, return no rows.
 
 ## Output
 
-One column, `circle_name`, with one row for each returned circle. The rows can come in any order. If no circle qualifies, there are no rows.
+One column, `circle_name`, with one row for each returned circle. The rows can come in any order.
