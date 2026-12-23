@@ -44,7 +44,8 @@ public sealed partial class ListSideColumn : UserControl
     }
 
     /// `tiers` is a list with Stretch questions' count of each. `sections` are the tab's, whatever the filters hide; `open` those with a row on the page.
-    public void Show(int done, int total, string? tiers, List<ListOutline.Section> sections, HashSet<string> open, ListPageLayout layout)
+    /// `showsDifficulty`: stories and cards have none to explain.
+    public void Show(int done, int total, string? tiers, List<ListOutline.Section> sections, HashSet<string> open, bool showsDifficulty, ListPageLayout layout)
     {
         column.Children.Clear();
         lines.Clear();
@@ -85,7 +86,7 @@ public sealed partial class ListSideColumn : UserControl
                 MaxWidth = marks.Count <= 60 ? 200 : 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(Overhang, 0, Overhang, 0),
             });
         }
-        column.Children.Add(Key());
+        column.Children.Add(Key(showsDifficulty));
         Light(current);
     }
 
@@ -97,11 +98,12 @@ public sealed partial class ListSideColumn : UserControl
         foreach (var (name, line) in lines) line.IsCurrent = name == title;
     }
 
-    private static StackPanel Key()
+    private static StackPanel Key(bool showsDifficulty)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 15, Margin = new Thickness(Overhang, 18, 0, 0) };
         foreach (var (word, ink) in new[] { ("Easy", Palette.SquareEasy), ("Medium", Palette.SquareMedium), ("Hard", Palette.SquareHard), ("Done", Palette.Positive) })
         {
+            if (!showsDifficulty && word != "Done") continue;
             var square = new Rectangle { Width = 9, Height = 9, RadiusX = 2.5, RadiusY = 2.5, Fill = ink, VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(Ui.Row(6, square, Ui.Text(word, 12, Palette.Label3)));
         }

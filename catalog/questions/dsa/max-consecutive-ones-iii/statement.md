@@ -1,4 +1,8 @@
-Given a list `nums` of 0s and 1s, and a whole number `k`, you may turn at most `k` of the 0s into 1s. Return the length of the longest stretch of neighbouring elements that is all 1s once those turns are made.
+You are given a list `nums` of 0s and 1s, and an integer `k`. You may turn at most `k` of the 0s into 1s.
+
+Return the length of the longest stretch of neighbouring 1s you can make. If there is no 1 and you may turn nothing, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,11 +1,15 @@
-Each node in a linked list holds a value, a next link to the following node, and a random link. The random link may point at any node in the list, or at nothing.
+Each node in a linked list holds a value, a next link to the following node, and a random link. The random link may go to any node in the list, even the node itself, or it may be empty.
 
-Build a complete copy of the list. Every node in the copy must be new: no link in the copy may point at an original node. The copy's next links follow the same order as the original, and each copy's random link must point at the copy of the node that the original's random link points at. Return the head of the copy.
+Return the head of a deep copy of the list: a new node for every node, in the same order, with the same values. If a node's random link goes to some node, its copy's random link goes to the copy of that node. An empty random link stays empty. No link in the copy may lead to an original node.
 
-Values can repeat, so tell nodes apart by identity, not by value.
+<figure data-figure="question"></figure>
+
+In the examples, each node is written as its value and its random link. The link is the position, counted from 0, of the node it goes to, or null if it is empty.
+
+Values can repeat. If the list is empty, return an empty list.
 
 ## Constraints
 
-- The list has at most 1000 nodes, and it may be empty.
-- Each value is between -10^4 and 10^4.
-- Each random link is either empty or points at a node in the list.
+- The list has between 0 and 1000 nodes.
+- Each value is an integer between -10^4 and 10^4.
+- Each random link is either empty or goes to a node in the list.

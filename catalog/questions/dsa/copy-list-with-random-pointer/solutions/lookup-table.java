@@ -1,14 +1,15 @@
 class Solution {
     public Node copyRandomList(Node head) {
-        Map<Node, Node> copies = new HashMap<>();
-        copies.put(null, null);
-        for (Node n = head; n != null; n = n.next) {
-            copies.put(n, new Node(n.val));
+        Map<Node, Node> copies = new HashMap<>();  // each original node -> its copy
+        for (Node node = head; node != null; node = node.next) {
+            Node copy = new Node(node.val);
+            copies.put(node, copy);
         }
-        for (Node n = head; n != null; n = n.next) {
-            Node copy = copies.get(n);
-            copy.next = copies.get(n.next);
-            copy.random = copies.get(n.random);
+        copies.put(null, null);  // an empty link is copied as an empty link
+        for (Node node = head; node != null; node = node.next) {
+            Node copy = copies.get(node);
+            copy.next = copies.get(node.next);
+            copy.random = copies.get(node.random);
         }
         return copies.get(head);
     }
