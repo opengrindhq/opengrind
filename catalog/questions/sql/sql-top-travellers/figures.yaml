@@ -1,0 +1,245 @@
+format: 1
+tables:
+  dataset: namesakes-and-idle
+  queries:
+    holders: SELECT holder_id, holder_name FROM pass_holders ORDER BY holder_id
+    trips: SELECT holder_id, km FROM journeys ORDER BY journey_id
+    plain_rows: |
+      SELECT holder_id, holder_name, km FROM (
+        SELECT h.holder_id AS holder_id, h.holder_name AS holder_name, j.km AS km, j.journey_id AS jid
+        FROM pass_holders h JOIN journeys j ON j.holder_id = h.holder_id
+        UNION ALL
+        SELECT h.holder_id, h.holder_name, 'no row', 0
+        FROM pass_holders h
+        WHERE NOT EXISTS (SELECT 1 FROM journeys j WHERE j.holder_id = h.holder_id)
+      ) ORDER BY holder_id, jid
+    left_rows: |
+      SELECT h.holder_id, h.holder_name, j.km
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      ORDER BY h.holder_id, j.journey_id
+    by_name: |
+      SELECT h.holder_name, SUM(j.km)
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      GROUP BY h.holder_name ORDER BY MIN(h.holder_id)
+    by_id: |
+      SELECT h.holder_id, h.holder_name, SUM(j.km)
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      GROUP BY h.holder_id, h.holder_name ORDER BY h.holder_id
+    filled: |
+      SELECT h.holder_id, h.holder_name, COALESCE(SUM(j.km), 0)
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      GROUP BY h.holder_id, h.holder_name ORDER BY h.holder_id
+    total_only: |
+      SELECT h.holder_id, h.holder_name, COALESCE(SUM(j.km), 0) AS total_km
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      GROUP BY h.holder_id, h.holder_name ORDER BY total_km DESC, h.holder_id
+    result: |
+      SELECT h.holder_name AS holder_name, COALESCE(SUM(j.km), 0) AS total_km
+      FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+      GROUP BY h.holder_id, h.holder_name
+      ORDER BY total_km DESC, h.holder_name ASC
+    idle:
+      value: true
+      sql: |
+        SELECT holder_name FROM pass_holders h
+        WHERE NOT EXISTS (SELECT 1 FROM journeys j WHERE j.holder_id = h.holder_id)
+    twin:
+      value: true
+      sql: SELECT holder_name FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1
+    twin_a:
+      value: true
+      sql: |
+        SELECT MIN(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1
+    twin_b:
+      value: true
+      sql: |
+        SELECT MAX(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1
+    twin_a_first:
+      value: true
+      sql: |
+        SELECT km FROM journeys
+        WHERE holder_id = (SELECT MIN(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1)
+        ORDER BY journey_id LIMIT 1
+    twin_a_second:
+      value: true
+      sql: |
+        SELECT km FROM journeys
+        WHERE holder_id = (SELECT MIN(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1)
+        ORDER BY journey_id LIMIT 1 OFFSET 1
+    twin_a_km:
+      value: true
+      sql: |
+        SELECT SUM(km) FROM journeys
+        WHERE holder_id = (SELECT MIN(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1)
+    twin_b_km:
+      value: true
+      sql: |
+        SELECT SUM(km) FROM journeys
+        WHERE holder_id = (SELECT MAX(holder_id) FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1)
+    merged_km:
+      value: true
+      sql: |
+        SELECT SUM(j.km) FROM pass_holders h JOIN journeys j ON j.holder_id = h.holder_id
+        GROUP BY h.holder_name HAVING COUNT(DISTINCT h.holder_id) > 1
+    idle_km:
+      value: true
+      sql: |
+        SELECT COALESCE(SUM(j.km), 0) FROM pass_holders h LEFT JOIN journeys j ON j.holder_id = h.holder_id
+        GROUP BY h.holder_id HAVING COUNT(j.journey_id) = 0
+    rival:
+      value: true
+      sql: |
+        SELECT h.holder_name FROM pass_holders h JOIN journeys j ON j.holder_id = h.holder_id
+        WHERE h.holder_name NOT IN (SELECT holder_name FROM pass_holders GROUP BY holder_name HAVING COUNT(*) > 1)
+        GROUP BY h.holder_id, h.holder_name ORDER BY h.holder_id LIMIT 1
+  answer: result
+figures:
+  - id: meet
+    title: Whose journeys are whose
+    look: sketch
+    say:
+      stages:
+        people: "Each row is one person, and each needs one row in the answer. Two of them are called {{given.twin}}: only holder_id tells them apart."
+        trips: "Each journey names its holder by holder_id, and an arrow joins the two. {{given.idle}} made no journeys, so no arrow starts there."
+    figures:
+      - id: people
+        form: grid
+        title: pass_holders
+        reveal: [{id: people, role: setup, label: the pass holders}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}]
+          from: {each: "{{given.holders}}", pick: ["[0]", "[1]"]}
+      - id: trips
+        form: grid
+        title: journeys
+        reveal: [{id: trips, role: setup, label: "the journeys, with an arrow where holder_id matches"}]
+        grid:
+          style: table
+          columns: [holder_id, km]
+          tones: [{is: "1", tone: c1}, {is: "3", tone: c3}, {is: "4", tone: c4}]
+          from: {each: "{{given.trips}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: people, to: trips, "on": {from: holder_id, to: holder_id}}
+    rows: [[people, trips]]
+  - id: kept-or-lost
+    title: The same join, plain and left
+    look: sketch
+    say:
+      stages:
+        inner: "A plain join gives a row only where a holder and a journey match. {{given.idle}} matches nothing, so the result does not have the red row."
+        outer: "A left join keeps every pass holder. {{given.idle}} stays, with NULL where a distance would be."
+    figures:
+      - id: inner
+        form: grid
+        title: Plain join
+        reveal: [{id: inner, role: setup, label: "a plain join: a row for each journey, and none for the holder with no journeys"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: muted}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "no row", tone: bad}]
+          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: outer
+        form: grid
+        title: Left join
+        reveal: [{id: outer, role: answer, label: "a left join: the holder with no journeys stays"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"]}
+    marks:
+      - {id: lost-row, kind: highlight, at: ["inner:2/*"], tone: bad, reveal: inner}
+    rows: [[inner, outer]]
+  - id: one-bucket-each
+    title: Add up by name, or by id
+    look: sketch
+    say:
+      stages:
+        rows: "Holder {{given.twin_a}} has two rows, one for each journey, but we want one row for each person. So we put the rows in groups and add up each group."
+        names: "Grouping by name puts both people called {{given.twin}} in one group: {{given.twin_a_first}} + {{given.twin_a_second}} + {{given.twin_b_km}} = {{given.merged_km}}. That is nobody's total."
+        ids: "Grouping by holder_id keeps them apart. Holder {{given.twin_a}} gets {{given.twin_a_first}} + {{given.twin_a_second}} = {{given.twin_a_km}}, and holder {{given.twin_b}} gets {{given.twin_b_km}}."
+    figures:
+      - id: rows
+        form: grid
+        title: Rows after the left join
+        reveal: [{id: rows, role: setup, label: the joined rows}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: names
+        form: grid
+        title: Grouped by name
+        reveal: [{id: names, role: answer, label: "grouped by name: two people merged into one row"}]
+        grid:
+          style: table
+          columns: [holder_name, sum of km]
+          tones: [{is: Priya Nair, tone: bad}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.by_name}}", pick: ["[0]", "[1]"]}
+      - id: ids
+        form: grid
+        title: Grouped by holder_id
+        reveal: [{id: ids, role: answer, label: "grouped by holder id: one row for each person"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, sum of km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.by_id}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[rows], [names, ids]]
+  - id: zero-for-none
+    title: A sum over nothing
+    look: sketch
+    say:
+      stages:
+        bare: "{{given.idle}}'s group holds no distance at all, only a NULL. SUM skips NULL and has nothing left to add, so it gives NULL, not a number."
+        checked: "COALESCE takes the first value that isn't NULL: the sum if there is one, otherwise {{given.idle_km}}. Only {{given.idle}}'s row changes."
+    figures:
+      - id: bare
+        form: grid
+        title: SUM alone
+        reveal: [{id: bare, role: setup, label: "the sum alone: NULL for the holder with no journeys"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, sum of km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "NULL", tone: bad}]
+          from: {each: "{{given.by_id}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: checked
+        form: grid
+        title: COALESCE to zero
+        reveal: [{id: checked, role: answer, label: "the same sum, with zero in place of NULL"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, total_km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "0", tone: good}]
+          from: {each: "{{given.filled}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[bare, checked]]
+  - id: settle-ties
+    title: Highest total first, then by name
+    look: sketch
+    say:
+      stages:
+        loose: "The largest total goes first. Two people tie on {{given.twin_a_km}}, and the total alone doesn't say who leads, so the database may return them either way round."
+        firm: "Equal totals now go by holder_name, so {{given.rival}} comes before {{given.twin}}. The answer shows only name and total: its two {{given.twin}} rows are still holders {{given.twin_b}} and {{given.twin_a}}."
+    figures:
+      - id: loose
+        form: grid
+        title: "Largest total first"
+        reveal: [{id: loose, role: setup, label: "sorted by total alone: a tie in no fixed order"}]
+        grid:
+          style: table
+          columns: [holder_id, holder_name, total_km]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: "6", tone: bad}]
+          from: {each: "{{given.total_only}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: firm
+        form: grid
+        title: "Then by name: the answer"
+        reveal: [{id: firm, role: answer, label: "sorted by total, then by name: the answer"}]
+        grid:
+          style: table
+          columns: [holder_name, total_km]
+          tones: [{is: "6", tone: good}]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[loose, firm]]
