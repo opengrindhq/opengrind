@@ -233,19 +233,21 @@ struct ListsGalleryTests {
     @Test func oneListIsNeverCalledAFewAndAddingCountsOnlyWhatIsNew() {
         let one = CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: false)
         #expect(one.lead == "75 questions." && one.rest == nil, "one list has nothing to appear twice in")
-        #expect(CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: true).lead == "75 questions to add.")
+        #expect(CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: true).lead == "75 to add.")
         #expect(CombineListsSheet.tallyWords(questions: 95, repeats: 0, picks: 2, adding: false).rest == "None appear twice.")
-        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 2, adding: false).rest == "3 repeats, each kept once.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 2, adding: false).rest == "3 appear twice and are kept once.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 1, picks: 2, adding: false).rest == "1 appears twice and is kept once.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 3, adding: false).rest == "3 repeats, each kept once.", "some may be there three times")
         #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 75, picks: 1, adding: true).lead == "Nothing new to add.")
         #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 0, picks: 0, adding: false).lead == "Nothing picked. It starts empty.")
         #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 0, picks: 0, adding: true).lead == "Pick at least one list.")
     }
 
     @Test func addingNeverCallsWhatTheListAlreadyHasARepeat() {
-        let overlap = CombineListsSheet.tallyWords(questions: 40, repeats: 35, picks: 1, adding: true)
-        #expect(overlap.lead == "40 questions to add." && overlap.rest == nil)
+        let overlap = CombineListsSheet.tallyWords(questions: 40, repeats: 35, picks: 1, adding: true, held: 35)
+        #expect(overlap.lead == "40 to add." && overlap.rest == "35 are there already.")
         let two = CombineListsSheet.tallyWords(questions: 12, repeats: 3, picks: 2, adding: true)
-        #expect(two.lead == "12 questions to add." && two.rest == nil)
+        #expect(two.lead == "12 to add." && two.rest == nil)
     }
 
     @Test func onlyATakenNameGetsANote() {
