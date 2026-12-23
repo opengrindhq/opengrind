@@ -1,0 +1,313 @@
+format: 1
+tables:
+  dataset: tie-at-the-cut
+  queries:
+    bookings: |
+      SELECT passenger_id, booking_id, booked_on, CASE passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY passenger_id ORDER BY booked_on DESC, booking_id DESC) <= 3
+                  THEN 'stays' ELSE 'goes' END
+      FROM ferry_bookings ORDER BY booking_id
+    whole: |
+      WITH ranked AS (
+        SELECT passenger_id, booking_id, booked_on,
+               ROW_NUMBER() OVER (ORDER BY booked_on DESC, booking_id DESC) AS overall_place,
+               ROW_NUMBER() OVER (PARTITION BY passenger_id ORDER BY booked_on DESC, booking_id DESC) AS newest
+        FROM ferry_bookings
+      )
+      SELECT passenger_id, booking_id, booked_on, CASE passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END,
+             CASE WHEN overall_place <= 3 THEN 'kept' WHEN newest <= 3 THEN 'lost' ELSE 'rightly out' END
+      FROM ranked ORDER BY overall_place
+    by_day: |
+      SELECT b.passenger_id, b.booking_id, b.booked_on, CASE b.passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END,
+             CASE WHEN COUNT(*) OVER (PARTITION BY b.passenger_id, b.booked_on) > 1 THEN '?'
+                  ELSE RANK() OVER (PARTITION BY b.passenger_id ORDER BY b.booked_on DESC) END
+      FROM ferry_bookings b
+      ORDER BY b.passenger_id, b.booked_on DESC, b.booking_id DESC
+    one_list: |
+      SELECT booking_id, booked_on,
+             RANK() OVER (ORDER BY booked_on DESC),
+             ROW_NUMBER() OVER (ORDER BY booked_on DESC, booking_id DESC),
+             CASE WHEN COUNT(*) OVER (PARTITION BY booked_on) > 1 THEN 'pair' ELSE 'single' END
+      FROM ferry_bookings WHERE passenger_id = 5
+      ORDER BY booked_on DESC, booking_id DESC
+    numbered: |
+      SELECT passenger_id, booking_id, booked_on, CASE passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END,
+             ROW_NUMBER() OVER (PARTITION BY passenger_id ORDER BY booked_on DESC, booking_id DESC)
+      FROM ferry_bookings
+      ORDER BY passenger_id, booked_on DESC, booking_id DESC
+    kept: |
+      WITH ranked AS (
+        SELECT passenger_id, booking_id, booked_on,
+               ROW_NUMBER() OVER (
+                 PARTITION BY passenger_id
+                 ORDER BY booked_on DESC, booking_id DESC) AS newest
+        FROM ferry_bookings
+      )
+      SELECT passenger_id, booking_id, booked_on
+      FROM ranked
+      WHERE newest <= 3
+      ORDER BY passenger_id, booked_on DESC, booking_id DESC
+    totals: |
+      SELECT passenger_id, COUNT(*), CASE passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END
+      FROM ferry_bookings GROUP BY passenger_id ORDER BY passenger_id
+    busy: |
+      WITH ranked AS (
+        SELECT passenger_id, booking_id,
+               ROW_NUMBER() OVER (PARTITION BY passenger_id ORDER BY booked_on DESC, booking_id DESC) AS newest,
+               COUNT(*) OVER (PARTITION BY passenger_id) AS bookings
+        FROM ferry_bookings
+      )
+      SELECT passenger_id, booking_id, CASE passenger_id WHEN 5 THEN 'c1' ELSE 'c2' END,
+             CASE WHEN bookings >= 3 THEN 'kept' ELSE 'lost' END
+      FROM ranked WHERE newest <= 3 ORDER BY passenger_id, newest
+    newer: |
+      SELECT booking_id, booked_on,
+             COALESCE(GROUP_CONCAT(booking_id, ', ') OVER newer_rows, 'none'),
+             COUNT(*) OVER newer_rows,
+             CASE WHEN COUNT(*) OVER (PARTITION BY booked_on) > 1 THEN 'pair' ELSE 'single' END
+      FROM ferry_bookings WHERE passenger_id = 5
+      WINDOW newer_rows AS (ORDER BY booked_on DESC, booking_id DESC
+                            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+      ORDER BY booked_on DESC, booking_id DESC
+    many: {value: true, sql: "SELECT passenger_id FROM ferry_bookings GROUP BY passenger_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    few: {value: true, sql: "SELECT passenger_id FROM ferry_bookings GROUP BY passenger_id ORDER BY COUNT(*) LIMIT 1"}
+    many_n: {value: true, sql: "SELECT COUNT(*) FROM ferry_bookings GROUP BY passenger_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    few_n: {value: true, sql: "SELECT COUNT(*) FROM ferry_bookings GROUP BY passenger_id ORDER BY COUNT(*) LIMIT 1"}
+    all_n: {value: true, sql: "SELECT COUNT(*) FROM ferry_bookings"}
+    cutoff: {value: true, sql: "SELECT 3"}
+    tie_high: {value: true, sql: "SELECT MAX(booking_id) FROM ferry_bookings GROUP BY passenger_id, booked_on HAVING COUNT(*) > 1"}
+    tie_low: {value: true, sql: "SELECT MIN(booking_id) FROM ferry_bookings GROUP BY passenger_id, booked_on HAVING COUNT(*) > 1"}
+    low_id: {value: true, sql: "SELECT MIN(booking_id) FROM ferry_bookings"}
+    second: {value: true, sql: "SELECT booking_id FROM ferry_bookings WHERE passenger_id = 5 ORDER BY booked_on DESC LIMIT 1 OFFSET 1"}
+    overall_many: {value: true, sql: "SELECT SUM(passenger_id = 5) FROM (SELECT passenger_id FROM ferry_bookings ORDER BY booked_on DESC, booking_id DESC LIMIT 3)"}
+    tie_place: {value: true, sql: "SELECT MAX(p) FROM (SELECT RANK() OVER (ORDER BY booked_on DESC) AS p FROM ferry_bookings WHERE passenger_id = 5)"}
+    rank_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT RANK() OVER (ORDER BY booked_on DESC) AS p FROM ferry_bookings WHERE passenger_id = 5) WHERE p <= 3"}
+    high_number: {value: true, sql: "SELECT n FROM (SELECT booking_id, ROW_NUMBER() OVER (ORDER BY booked_on DESC, booking_id DESC) AS n FROM ferry_bookings WHERE passenger_id = 5) WHERE booking_id = 44"}
+    low_number: {value: true, sql: "SELECT n FROM (SELECT booking_id, ROW_NUMBER() OVER (ORDER BY booked_on DESC, booking_id DESC) AS n FROM ferry_bookings WHERE passenger_id = 5) WHERE booking_id = 43"}
+    low_newer: {value: true, sql: "SELECT COUNT(*) FROM ferry_bookings n JOIN ferry_bookings b ON n.passenger_id = b.passenger_id WHERE b.booking_id = 43 AND (n.booked_on > b.booked_on OR (n.booked_on = b.booked_on AND n.booking_id > b.booking_id))"}
+    high_newer: {value: true, sql: "SELECT COUNT(*) FROM ferry_bookings n JOIN ferry_bookings b ON n.passenger_id = b.passenger_id WHERE b.booking_id = 44 AND (n.booked_on > b.booked_on OR (n.booked_on = b.booked_on AND n.booking_id > b.booking_id))"}
+  answer: kept
+figures:
+  - id: desk
+    title: Two passengers and their bookings
+    look: sketch
+    say:
+      stages:
+        rows-in: "Passenger {{given.many}} has {{given.many_n}} bookings, one more than the {{given.cutoff}} we want. Passenger {{given.few}} has only {{given.few_n}}, so both should stay."
+        worked-by-hand: "{{given.tie_low}} and {{given.tie_high}} share passenger {{given.many}}'s earliest day. The higher id counts as the more recent, so {{given.tie_low}} is the one to go."
+    figures:
+      - id: desk-rows
+        form: grid
+        title: ferry_bookings
+        reveal: [{id: rows-in, role: setup, label: the bookings}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, booked_on]
+          from: {each: "{{given.bookings}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &who [{is: c1, tone: c1}, {is: c2, tone: c2}]}
+      - id: wish
+        form: grid
+        title: wanted
+        reveal: [{id: worked-by-hand, role: answer, label: what should stay and what should go}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.bookings}}", pick: ["[4]"], tones: [{is: stays, tone: good}, {is: goes, tone: bad}]}
+    rows: [[desk-rows, wish]]
+
+  - id: overall
+    title: One cut across the whole table
+    look: sketch
+    say:
+      stages:
+        sorted-all: "All {{given.all_n}} bookings in one list: latest day first, then the higher id on a shared day. Passenger {{given.few}} fills the top."
+        first-rows: "LIMIT {{given.cutoff}} counts rows of the whole table. Passenger {{given.many}} gets only {{given.overall_many}} booking and wrongly loses {{given.second}} and {{given.tie_high}}."
+    figures:
+      - id: queue
+        form: grid
+        title: every booking, newest first
+        reveal: [{id: sorted-all, role: setup, label: the whole table sorted}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, booked_on]
+          from: {each: "{{given.whole}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *who}
+      - id: fate
+        form: grid
+        title: LIMIT
+        reveal: [{id: first-rows, role: answer, label: what one cut keeps and loses}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.whole}}", pick: ["[4]"], tones: [{is: kept, tone: good}, {is: lost, tone: bad}, {is: rightly out, tone: muted}]}
+    rows: [[queue, fate]]
+
+  - id: lists
+    title: One list for each passenger
+    look: sketch
+    say:
+      stages:
+        own-lists: "PARTITION BY gives each passenger a list, and ORDER BY booked_on DESC puts the latest day first. {{given.low_id}} leads with the lowest id; {{given.tie_high}} and {{given.tie_low}}, on one day, could still swap."
+        day-count: "The count restarts for passenger {{given.few}}. But the day alone can't say whether {{given.tie_high}} or {{given.tie_low}} comes third."
+    figures:
+      - id: split
+        form: grid
+        title: the bookings, one list each
+        reveal: [{id: own-lists, role: setup, label: "each passenger's list, latest day first"}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, booked_on]
+          from: {each: "{{given.by_day}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *who}
+      - id: counted
+        form: grid
+        title: by day only
+        reveal: [{id: day-count, role: answer, label: the count in each list}]
+        grid:
+          style: table
+          columns: [number]
+          from: {each: "{{given.by_day}}", pick: ["[4]"], tones: [{is: '?', tone: bad}]}
+    rows: [[split, counted]]
+
+  - id: same-day
+    title: Two bookings on one day, numbered two ways
+    look: sketch
+    say:
+      stages:
+        one-passenger: "Passenger {{given.many}}'s list. The coloured two, {{given.tie_high}} and {{given.tie_low}}, share a day. Only one of them can be third."
+        shared-place: "RANK by day gives both place {{given.tie_place}}. A cut at {{given.cutoff}} then keeps {{given.rank_n}} bookings, and {{given.tie_low}} is wrongly in."
+        own-number: "ROW_NUMBER with booking_id DESC as the second sort puts the higher id first. {{given.tie_high}} gets {{given.high_number}} and {{given.tie_low}} gets {{given.low_number}}, so a cut at {{given.cutoff}} drops only {{given.tie_low}}."
+    figures:
+      - id: single
+        form: grid
+        title: one passenger
+        reveal: [{id: one-passenger, role: setup, label: "one passenger's bookings, newest first"}]
+        grid:
+          style: table
+          columns: [booking_id, booked_on]
+          from: {each: "{{given.one_list}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: [{is: pair, tone: c3}]}
+      - id: placed
+        form: grid
+        title: RANK
+        reveal: [{id: shared-place, role: answer, label: a place for each day}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.one_list}}", pick: ["[2]"]}
+      - id: ordered
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: own-number, role: answer, label: a number for each booking}]
+        grid:
+          style: table
+          columns: [newest]
+          from: {each: "{{given.one_list}}", pick: ["[3]"]}
+    rows: [[single, placed, ordered]]
+    marks:
+      - {id: wrongly-in, kind: highlight, at: ["placed:3/*"], tone: bad, reveal: shared-place}
+      - {id: takes-third, kind: highlight, at: ["ordered:2/*"], tone: good, reveal: own-number}
+
+  - id: cut
+    title: The numbers, the filter and the result
+    look: sketch
+    say:
+      stages:
+        own-numbers: "A first query, named ranked, gives each booking its ROW_NUMBER in its passenger's list. WHERE can't see a number made in its own query, so the filter must wait."
+        filter-line: "A second query reads ranked, so its WHERE sees newest. It drops {{given.tie_low}}, number {{given.low_number}} in its list, and passenger {{given.few}}'s numbers stop at {{given.few_n}}, so both pass."
+        final-rows: "Passenger {{given.many}} keeps {{given.cutoff}} bookings and passenger {{given.few}} keeps {{given.few_n}}. The last ORDER BY sorts by passenger, newest first: without it, no order is promised."
+    figures:
+      - id: before
+        form: grid
+        title: ranked
+        reveal: [{id: own-numbers, role: setup, label: the numbered bookings}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, booked_on]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *who}
+      - id: before-number
+        form: grid
+        title: number
+        reveal: [{id: own-numbers, role: setup, label: the numbered bookings}]
+        grid:
+          style: table
+          columns: [newest]
+          from: {each: "{{given.numbered}}", pick: ["[4]"]}
+      - id: rule
+        form: card
+        title: the second query
+        reveal: [{id: filter-line, role: answer, label: the filter}]
+        card:
+          lines:
+            - {text: "FROM ranked"}
+            - {text: "WHERE newest <= {{given.cutoff}}"}
+      - id: after
+        form: grid
+        title: the result
+        reveal: [{id: final-rows, role: answer, label: the rows that stay}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, booked_on]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: [{is: "{{given.many}}", tone: c1}, {is: "{{given.few}}", tone: c2}]}
+    rows: [[before, before-number], [rule], [after]]
+    marks:
+      - {id: goes, kind: highlight, at: ["before:3/*", "before-number:3/*"], tone: bad, reveal: filter-line}
+
+  - id: busy
+    title: Keeping only passengers with three bookings
+    look: sketch
+    say:
+      stages:
+        how-many: "A tempting extra step: count each passenger's bookings, and keep only passengers with {{given.cutoff}} or more. Passenger {{given.few}} has {{given.few_n}}."
+        dropped: "HAVING COUNT(*) >= {{given.cutoff}} removes passenger {{given.few}}, so {{given.few_n}} bookings are wrongly lost. No such filter is needed: a short list passes the cut whole."
+    figures:
+      - id: sizes
+        form: grid
+        title: how many
+        reveal: [{id: how-many, role: setup, label: how many bookings each passenger has}]
+        grid:
+          style: table
+          columns: [passenger_id, bookings]
+          from: {each: "{{given.totals}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *who}
+      - id: lost-rows
+        form: grid
+        title: after the extra filter
+        reveal: [{id: dropped, role: answer, label: the bookings the extra filter loses}]
+        grid:
+          style: table
+          columns: [passenger_id, booking_id, result]
+          from: {each: "{{given.busy}}", pick: ["[0]", "[1]", "[3]"], tones: [{is: kept, tone: good}, {is: lost, tone: bad}]}
+    rows: [[sizes, lost-rows]]
+
+  - id: newer
+    title: How many bookings are newer than this one
+    look: sketch
+    say:
+      stages:
+        each-booking: "Passenger {{given.many}}'s bookings, newest first. For each one, a small query inside WHERE finds the same passenger's newer bookings."
+        beaten-by: "Newer means a later day, or the same day with a higher id. So {{given.tie_high}} is newer than {{given.tie_low}}, not the other way round."
+        fewer-than-three: "A booking stays when its count is below {{given.cutoff}}: {{given.tie_high}} has {{given.high_newer}} and stays, {{given.tie_low}} has {{given.low_newer}} and goes. Passenger {{given.few}} has only {{given.few_n}} bookings, so no count there can reach {{given.cutoff}}."
+    figures:
+      - id: asked
+        form: grid
+        title: this booking
+        reveal: [{id: each-booking, role: setup, label: the bookings of one passenger}]
+        grid:
+          style: table
+          columns: [booking_id, booked_on]
+          from: {each: "{{given.newer}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: [{is: pair, tone: c3}]}
+      - id: beaten
+        form: grid
+        title: newer ones
+        reveal: [{id: beaten-by, role: answer, label: the bookings newer than each}]
+        grid:
+          style: table
+          columns: [newer_ids]
+          from: {each: "{{given.newer}}", pick: ["[2]"]}
+      - id: tally
+        form: grid
+        title: COUNT
+        reveal: [{id: fewer-than-three, role: answer, label: the count and the cut}]
+        grid:
+          style: table
+          columns: [newer]
+          from: {each: "{{given.newer}}", pick: ["[3]"]}
+    rows: [[asked, beaten, tally]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["asked:3/*", "beaten:3/*", "tally:3/*"], tone: bad, reveal: fewer-than-three}
