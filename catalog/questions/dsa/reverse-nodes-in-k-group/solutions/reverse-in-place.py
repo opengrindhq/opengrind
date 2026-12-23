@@ -14,8 +14,6 @@ def reverse_k_group(head, k):
         while cur is not group_next:
             nxt = cur.next
             cur.next = prev
-            prev = cur
-            cur = nxt
+            prev, cur = cur, nxt
         first = group_prev.next
-        group_prev.next = kth
-        group_prev = first
+        group_prev.next, group_prev = kth, first

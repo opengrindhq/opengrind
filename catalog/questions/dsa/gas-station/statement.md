@@ -1,8 +1,12 @@
-A circular road has `n` fuel stops, numbered from `0` to `n - 1` in the direction of travel. Stop `i` has `gas[i]` units of fuel for sale. Driving from stop `i` to the next stop, which comes after the last stop back at stop `0`, uses `cost[i]` units.
+A circular road has `n` fuel stops, numbered `0` to `n - 1` in the direction of travel. After the last stop, the road leads back to stop `0`.
 
-A car starts at one stop with an empty tank. The tank holds any amount. At each stop the car may take all of that stop's fuel, and it must have enough fuel to reach the next stop without running dry on the way.
+Stop `i` has `gas[i]` units of fuel. The leg from stop `i` to the next stop uses `cost[i]` units.
 
-Find the stop to start from so the car can drive once all the way round the circle, and return its index. If more than one stop works, return the smallest such index. If no stop works, return `-1`.
+<figure data-figure="question"></figure>
+
+A car starts at one of the stops with an empty tank. At every stop, including the first, it takes all the fuel there. The tank can hold any amount. The car can drive a leg only if it has at least the fuel that leg uses.
+
+Return the index of a stop from which the car can drive once round the whole circle, back to where it began. If more than one stop works, return the smallest index. If none works, return `-1`.
 
 ## Constraints
 

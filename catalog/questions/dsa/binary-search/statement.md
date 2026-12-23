@@ -1,8 +1,10 @@
-You get a list of integers sorted from smallest to largest, with no value repeated, and one number to look for.
+You get `nums`, a list of integers sorted from smallest to largest, and an integer `target`. No value appears twice.
 
-Return the index of that number in the list. If it is not in the list, return `-1`.
+<figure data-figure="question"></figure>
 
-The answer must take O(log n) time, so a solution cannot check every position in the worst case.
+Return the index of `target` in `nums`, counting from 0. If it isn't in the list, return `-1`.
+
+Your solution must run in O(log n) time.
 
 ## Constraints
 
