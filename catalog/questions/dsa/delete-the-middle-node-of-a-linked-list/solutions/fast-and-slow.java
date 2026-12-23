@@ -1,14 +1,14 @@
 class Solution {
     public ListNode deleteMiddle(ListNode head) {
-        ListNode slow = head;
+        ListNode prev = null; // the node just before slow
         ListNode fast = head;
-        ListNode prev = null;
+        ListNode slow = head;
         while (fast != null && fast.next != null) {
             fast = fast.next.next;
             prev = slow;
             slow = slow.next;
         }
-        if (prev == null) {
+        if (prev == null) { // one node: the middle is the head itself
             return head.next;
         }
         prev.next = slow.next;
