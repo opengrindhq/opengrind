@@ -1,16 +1,16 @@
 def shortest_distances(vertex_count: int, edges: list[list[int]], source: int) -> list[int]:
     INF = 10**9
 
-    def one_pass(dist: list[int]) -> bool:
+    def one_pass(cost: list[int]) -> bool:
         changed = False
         for u, v, w in edges:
-            if dist[u] != INF and dist[u] + w < dist[v]:
-                dist[v] = dist[u] + w
+            if cost[u] != INF and cost[u] + w < cost[v]:
+                cost[v] = cost[u] + w
                 changed = True
         return changed
 
-    # Starting every city at 0 is like a free route into each one. If costs still fall after
-    # vertex_count passes, some loop of routes is negative.
+    # Starting every city at 0 is like a free route into each one. If costs still fall in
+    # pass number vertex_count, some loop of routes is negative.
     probe = [0] * vertex_count
     negative_loop = True
     for _ in range(vertex_count):
