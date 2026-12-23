@@ -184,13 +184,14 @@ public class SettingsTests
         Assert.Equal(1.5, Decode("""{"lessonSpeed": 1.5}""").LessonSpeed);
     }
 
-    /// The Appearance setting arrived on 30 Oct: older files have no key and follow the system;
+    /// The app is light until you choose, and a file that names an appearance keeps it, the system's included;
     /// the editor's `system` theme means "match the app" and resolves to the app's appearance.
     [Fact]
-    public void AppearanceDefaultsToTheSystemAndTheEditorMatchesTheApp()
+    public void AppearanceDefaultsToLightAndTheEditorMatchesTheApp()
     {
-        Assert.Equal(AppAppearance.System, new OpenGrindSettings().Appearance);
-        Assert.Equal(AppAppearance.System, Decode("""{"editor": {"theme": "system"}}""").Appearance);
+        Assert.Equal(AppAppearance.Light, new OpenGrindSettings().Appearance);
+        Assert.Equal(AppAppearance.Light, Decode("""{"editor": {"theme": "system"}}""").Appearance);
+        Assert.Equal(AppAppearance.System, Decode("""{"appearance": "system"}""").Appearance);
         Assert.Equal(AppAppearance.Dark, Decode("""{"appearance": "dark"}""").Appearance);
 
         Assert.Equal(EditorTheme.Dark, EditorTheme.System.Resolved(appIsDark: true));
