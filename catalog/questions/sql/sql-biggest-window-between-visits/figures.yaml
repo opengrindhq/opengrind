@@ -1,0 +1,422 @@
+# The rows come from tables' queries, run on the dataset below. docs/writing-sql.md says how.
+format: 1
+tables:
+  dataset: every-kind-of-gap
+  queries:
+    visits: |
+      SELECT session_id, member_id, visited_on FROM studio_sessions ORDER BY session_id
+    line_m: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT visited_on, until, gap || ' days' FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY visited_on
+    line_l: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT visited_on, until, gap || ' days' FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on
+    line_s: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT visited_on, until, gap || ' days' FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING COUNT(*) = 1 AND MAX(visited_on) <= '2026-06-30') ORDER BY visited_on
+    line_late: |
+      SELECT visited_on, visited_on, member_id FROM studio_sessions WHERE visited_on > '2026-06-30' ORDER BY visited_on
+    by_member: |
+      SELECT member_id, visited_on, session_id FROM studio_sessions ORDER BY member_id, visited_on, session_id
+    day_rows: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT member_id, visited_on, COALESCE(next_day, 'NULL'), until, gap FROM gaps ORDER BY member_id, visited_on
+    kept: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (
+        SELECT member_id, julianday(visited_on) AS day,
+               LEAD(julianday(visited_on)) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day
+        FROM days
+      ),
+      gaps AS (SELECT member_id, COALESCE(next_day, julianday('2026-06-30')) - day AS gap FROM steps)
+      SELECT member_id, CAST(MAX(gap) AS INTEGER) AS longest_gap_days
+      FROM gaps GROUP BY member_id ORDER BY member_id
+    no_end: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT member_id, visited_on, next_day, CAST(julianday(next_day) - julianday(visited_on) AS INTEGER)
+      FROM steps ORDER BY member_id, visited_on
+    pairs: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30')
+      SELECT a.member_id, a.visited_on, b.visited_on, CAST(julianday(b.visited_on) - julianday(a.visited_on) AS INTEGER)
+      FROM days a JOIN days b ON b.member_id = a.member_id AND b.visited_on > a.visited_on
+      WHERE NOT EXISTS (SELECT 1 FROM days c WHERE c.member_id = a.member_id AND c.visited_on > a.visited_on AND c.visited_on < b.visited_on)
+      ORDER BY a.member_id, a.visited_on
+    short_totals: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT g.member_id, MAX(g.gap),
+             MAX(CASE WHEN g.next_day IS NOT NULL THEN g.gap END),
+             COALESCE((SELECT MAX(p.gap) FROM gaps p WHERE p.member_id = g.member_id AND p.next_day IS NOT NULL), 'no row')
+      FROM gaps g GROUP BY g.member_id ORDER BY g.member_id
+    late_rows: |
+      WITH lsteps AS (SELECT DISTINCT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM (SELECT DISTINCT member_id, visited_on FROM studio_sessions)),
+      late AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM lsteps)
+      SELECT member_id, visited_on, CASE WHEN visited_on > '2026-06-30' THEN '' ELSE until END, CASE WHEN visited_on > '2026-06-30' THEN '' ELSE gap END FROM late WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on
+    early_rows: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+      steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+      gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+      SELECT member_id, visited_on, until, gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on
+    later_days: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30')
+      SELECT d.visited_on, COALESCE(e.visited_on, 'none')
+      FROM days d LEFT JOIN days e ON e.member_id = d.member_id AND e.visited_on > d.visited_on
+      WHERE d.member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY d.visited_on, e.visited_on
+    earliest: |
+      WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30')
+      SELECT d.visited_on, (SELECT MIN(e.visited_on) FROM days e WHERE e.member_id = d.member_id AND e.visited_on > d.visited_on),
+             CAST(julianday(COALESCE((SELECT MIN(e.visited_on) FROM days e WHERE e.member_id = d.member_id AND e.visited_on > d.visited_on), '2026-06-30')) - julianday(d.visited_on) AS INTEGER)
+      FROM days d WHERE d.member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY d.visited_on
+    twice:
+      value: true
+      sql: |
+        SELECT (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1)
+    late:
+      value: true
+      sql: |
+        SELECT (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30')
+    single:
+      value: true
+      sql: |
+        SELECT (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING COUNT(*) = 1 AND MAX(visited_on) <= '2026-06-30')
+    gone:
+      value: true
+      sql: |
+        SELECT (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) > '2026-06-30')
+    end_day:
+      value: true
+      sql: |
+        SELECT CAST(substr('2026-06-30', 9) AS INTEGER) || ' ' || CASE substr('2026-06-30', 6, 2) WHEN '05' THEN 'May' WHEN '06' THEN 'June' ELSE 'July' END
+    t_a:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT CAST(substr(visited_on, 9) AS INTEGER) || ' ' || CASE substr(visited_on, 6, 2) WHEN '05' THEN 'May' WHEN '06' THEN 'June' ELSE 'July' END FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY visited_on LIMIT 1 OFFSET 0
+    t_b:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT CAST(substr(visited_on, 9) AS INTEGER) || ' ' || CASE substr(visited_on, 6, 2) WHEN '05' THEN 'May' WHEN '06' THEN 'June' ELSE 'July' END FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY visited_on LIMIT 1 OFFSET 1
+    t_g1:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY visited_on LIMIT 1 OFFSET 0
+    t_g2:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id, visited_on HAVING COUNT(*) > 1) ORDER BY visited_on LIMIT 1 OFFSET 1
+    l_b:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT CAST(substr(visited_on, 9) AS INTEGER) || ' ' || CASE substr(visited_on, 6, 2) WHEN '05' THEN 'May' WHEN '06' THEN 'June' ELSE 'July' END FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on LIMIT 1 OFFSET 1
+    l_g1:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on LIMIT 1 OFFSET 0
+    l_g2:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') ORDER BY visited_on LIMIT 1 OFFSET 1
+    l_after:
+      value: true
+      sql: |
+        SELECT CAST(substr(MAX(visited_on), 9) AS INTEGER) || ' ' || CASE substr(MAX(visited_on), 6, 2) WHEN '05' THEN 'May' WHEN '06' THEN 'June' ELSE 'July' END FROM studio_sessions WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30')
+    l_wrong:
+      value: true
+      sql: |
+        WITH lsteps AS (SELECT DISTINCT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM (SELECT DISTINCT member_id, visited_on FROM studio_sessions)),
+        late AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM lsteps)
+        SELECT MAX(gap) FROM late WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING MIN(visited_on) <= '2026-06-30' AND MAX(visited_on) > '2026-06-30') AND visited_on <= '2026-06-30'
+    s_g:
+      value: true
+      sql: |
+        WITH days AS (SELECT DISTINCT member_id, visited_on FROM studio_sessions WHERE visited_on <= '2026-06-30'),
+        steps AS (SELECT member_id, visited_on, LEAD(visited_on) OVER (PARTITION BY member_id ORDER BY visited_on) AS next_day FROM days),
+        gaps AS (SELECT member_id, visited_on, next_day, COALESCE(next_day, '2026-06-30') AS until, CAST(julianday(COALESCE(next_day, '2026-06-30')) - julianday(visited_on) AS INTEGER) AS gap FROM steps)
+        SELECT gap FROM gaps WHERE member_id = (SELECT member_id FROM studio_sessions GROUP BY member_id HAVING COUNT(*) = 1 AND MAX(visited_on) <= '2026-06-30') ORDER BY visited_on LIMIT 1 OFFSET 0
+    stop_edge:
+      value: true
+      sql: |
+        SELECT date('2026-06-30', '+1 day')
+    end_text:
+      value: true
+      sql: |
+        SELECT '2026-06-30'
+  answer: kept
+figures:
+  - id: visits
+    title: Each member's visits, and the gaps between them
+    look: sketch
+    say:
+      stages:
+        log: "Each row is one visit, with a colour for each member. Member {{given.twice}} came in twice on {{given.t_a}}, but that is still one visit day."
+        line: "Here are the visits up to {{given.end_day}} on a calendar. Each line is a gap, from one visit day to the next. A member's last gap runs to the green line, not to a visit: {{given.end_day}} is where the count stops."
+        after: "The two grey visits, by members {{given.gone}} and {{given.late}}, came after {{given.end_day}}, so they don't count, and member {{given.gone}} has no gap. For each of the others we want the longest line: {{given.t_g2}}, {{given.l_g2}} and {{given.s_g}} days."
+    figures:
+      - id: log
+        form: grid
+        title: studio_sessions
+        reveal: [{id: log, role: setup, label: the visits as stored}]
+        grid:
+          style: table
+          columns: [session_id, member_id, visited_on]
+          from: {each: "{{given.visits}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[1]}}", tones: &who [{is: "{{given.twice}}", tone: c1}, {is: "{{given.late}}", tone: c2}, {is: "{{given.single}}", tone: c3}, {is: "{{given.gone}}", tone: c4}]}
+      - id: line
+        form: chart
+        title: the gaps, by date
+        reveal:
+          - {id: line, role: answer, label: each member's gaps}
+          - {id: after, role: answer, label: the visits after the end date}
+        chart:
+          x: {kind: time}
+          bands:
+            - {id: twice, label: "member {{given.twice}}", tone: c1, ends: half, from: {each: "{{given.line_m}}", pick: ["[0]", "[1]"], label: "{{.[2]}}"}}
+            - {id: late, label: "member {{given.late}}", tone: c2, ends: half, from: {each: "{{given.line_l}}", pick: ["[0]", "[1]"], label: "{{.[2]}}"}}
+            - {id: single, label: "member {{given.single}}", tone: c3, ends: half, from: {each: "{{given.line_s}}", pick: ["[0]", "[1]"], label: "{{.[2]}}"}}
+            - {id: too-late, label: too late, tone: muted, reveal: after, from: {each: "{{given.line_late}}", pick: ["[0]", "[1]"], label: "{{.[2]}}"}}
+        marks:
+          - {id: stop, kind: highlight, at: ["x={{given.end_text}}..{{given.stop_edge}}"], tone: good, reveal: line}
+    rows: [[log], [line]]
+
+  - id: counted-days
+    title: From visits to visit days
+    look: sketch
+    say:
+      stages:
+        sorted: "Here are the visits again, each member's together and in date order."
+        late-out: "WHERE drops the two visits after {{given.end_day}}, now grey. Member {{given.late}} loses one and keeps two, but member {{given.gone}} loses the only one and is out of the answer."
+        one-a-day: "DISTINCT keeps one row for each member and day, so the two rows of member {{given.twice}} on {{given.t_a}} become one. Now every row is a visit day that counts."
+    figures:
+      - id: sorted
+        form: grid
+        title: visits
+        reveal: [{id: sorted, role: setup, label: the visits in date order}]
+        grid:
+          style: table
+          columns: [member_id, visited_on]
+          from: {each: "{{given.by_member}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *who}
+      - id: date-filter
+        form: card
+        title: the filter
+        reveal: [{id: late-out, role: answer, label: the visits after the end date}]
+        card:
+          lines:
+            - {text: "WHERE visited_on <= '{{given.end_text}}'"}
+      - id: visit-days
+        form: grid
+        title: visit days
+        reveal: [{id: one-a-day, role: answer, label: one row for each day}]
+        grid:
+          style: table
+          columns: [member_id, visited_on]
+          from: {each: "{{given.day_rows}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *who}
+    rows: [[sorted, visit-days], [date-filter]]
+    marks:
+      - {id: late-a, kind: highlight, at: ["sorted:6/*", "sorted:8/*"], tone: muted, reveal: late-out}
+      - {id: twin, kind: highlight, at: ["sorted:0/*", "sorted:1/*"], tone: accent, reveal: one-a-day}
+
+  - id: next-days
+    title: The next visit day beside each one
+    look: sketch
+    say:
+      stages:
+        ordered: "These are the visit days we kept. PARTITION BY member_id makes a group for each member, and ORDER BY visited_on says which day comes next in it."
+        next-one: "LEAD copies the date from the row below, within the same member. A member's last day has no row below, so it gets NULL, and member {{given.single}}'s only day is a last day too."
+        stand-in: "The last gap runs to {{given.end_day}}, so COALESCE puts that date, in green, where LEAD gave NULL. Now every visit day has a date to count to."
+        subtract: "The gap is the second date minus the first: {{given.t_a}} to {{given.t_b}} is {{given.t_g1}} days. Member {{given.single}} gets {{given.s_g}}, from the only visit day to {{given.end_day}}."
+    figures:
+      - id: ordered
+        form: grid
+        title: visit days
+        reveal: [{id: ordered, role: setup, label: each member's visit days in date order}]
+        grid:
+          style: table
+          columns: [member_id, visited_on]
+          from: {each: "{{given.day_rows}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *who}
+      - id: next-one
+        form: grid
+        title: LEAD
+        reveal: [{id: next-one, role: answer, label: the next visit day}]
+        grid:
+          style: table
+          columns: [next day]
+          from: {each: "{{given.day_rows}}", pick: ["[2]"], tones: [{is: "NULL", tone: bad}]}
+      - id: stand-in
+        form: grid
+        title: COALESCE
+        reveal: [{id: stand-in, role: answer, label: the end date where there is no next day}]
+        grid:
+          style: table
+          columns: [member_id, visited_on, counts to]
+          from: {each: "{{given.day_rows}}", pick: ["[0]", "[1]", "[3]"], tones: [{is: "{{given.twice}}", tone: c1}, {is: "{{given.late}}", tone: c2}, {is: "{{given.single}}", tone: c3}, {is: "{{given.end_text}}", tone: good}]}
+      - id: subtract
+        form: grid
+        title: gap
+        reveal: [{id: subtract, role: answer, label: the days between the two dates}]
+        grid:
+          style: table
+          columns: [days]
+          from: {each: "{{given.day_rows}}", pick: ["[4]"]}
+    rows: [[ordered, next-one], [stand-in, subtract]]
+
+  - id: longest
+    title: From all the gaps to one per member
+    look: sketch
+    say:
+      stages:
+        all-gaps: "Each row is one gap. Member {{given.twice}} has three, member {{given.late}} two, and member {{given.single}} one."
+        one-each: "GROUP BY member_id gathers each member's gaps, and MAX keeps the largest, in green. Member {{given.twice}}'s is between two visits, but member {{given.late}}'s is the last one, {{given.l_b}} to {{given.end_day}}."
+    figures:
+      - id: all-gaps
+        form: grid
+        title: gaps
+        reveal: [{id: all-gaps, role: setup, label: every gap of every member}]
+        grid:
+          style: table
+          columns: [member_id, from, to, days]
+          from: {each: "{{given.day_rows}}", pick: ["[0]", "[1]", "[3]", "[4]"], tones: *who}
+      - id: one-each
+        form: grid
+        title: MAX, the answer
+        reveal: [{id: one-each, role: answer, label: the largest gap of each member}]
+        grid:
+          style: table
+          columns: [member_id, longest_gap_days]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"], tones: *who}
+    rows: [[all-gaps], [one-each]]
+    marks:
+      - {id: most, kind: highlight, at: ["all-gaps:1/3", "all-gaps:4/3", "all-gaps:5/3"], tone: good, reveal: one-each}
+
+  - id: no-last-gap
+    title: Two queries that lose the last gap
+    look: sketch
+    say:
+      stages:
+        no-end: "This query leaves out COALESCE. A date minus NULL is NULL, so every last gap is lost, and MAX skips NULL. Member {{given.late}}'s {{given.l_g2}} days are gone."
+        only-pairs: "This one joins each visit day to the member's next one. A last day has nothing to join to, so it gives no row, and member {{given.single}}, with only a last day, is gone."
+        short-totals: "Both report {{given.l_g1}} for member {{given.late}} instead of {{given.l_g2}}. Member {{given.single}}'s only gap is the last one, so one query has only NULL to give and the other has no row. Member {{given.twice}} is right only because the longest gap there isn't the last."
+    figures:
+      - id: no-end
+        form: grid
+        title: no end date
+        reveal: [{id: no-end, role: setup, label: the gaps with no end date}]
+        grid:
+          style: table
+          columns: [member_id, visited_on, next day, days]
+          from: {each: "{{given.no_end}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: &cells [{is: "{{given.twice}}", tone: c1}, {is: "{{given.late}}", tone: c2}, {is: "{{given.single}}", tone: c3}, {is: "NULL", tone: bad}]}
+      - id: only-pairs
+        form: grid
+        title: only pairs of days
+        reveal: [{id: only-pairs, role: answer, label: each day joined to the next}]
+        grid:
+          style: table
+          columns: [member_id, visited_on, next day, days]
+          from: {each: "{{given.pairs}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *cells}
+      - id: short-totals
+        form: grid
+        title: the longest gap each query reports
+        reveal: [{id: short-totals, role: answer, label: the answers side by side}]
+        grid:
+          style: table
+          columns: [member_id, right, no end date, only pairs]
+          from: {each: "{{given.short_totals}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: [{is: "{{given.twice}}", tone: c1}, {is: "{{given.late}}", tone: c2}, {is: "{{given.single}}", tone: c3}]}
+    rows: [[no-end], [only-pairs], [short-totals]]
+    marks:
+      - {id: wrong-late, kind: highlight, at: ["short-totals:1/2", "short-totals:1/3"], tone: bad, reveal: short-totals}
+      - {id: wrong-single, kind: highlight, at: ["short-totals:2/2", "short-totals:2/3"], tone: bad, reveal: short-totals}
+
+  - id: late-visit
+    title: The late visit dropped last, then first
+    look: sketch
+    say:
+      stages:
+        dropped-last: "Here LEAD runs before the late visit is dropped. So {{given.l_b}} counts to {{given.l_after}}, and that gap is {{given.l_wrong}} days, past the end date. WHERE then crosses out the {{given.l_after}} row, but the gap is already wrong."
+        dropped-first: "Drop the late visit first, and LEAD finds no next day for {{given.l_b}}. COALESCE then puts {{given.end_day}} there, in green, and the gap is the right {{given.l_g2}} days."
+    figures:
+      - id: dropped-last
+        form: grid
+        title: LEAD first, then WHERE
+        reveal: [{id: dropped-last, role: setup, label: the late visit dropped last}]
+        grid:
+          style: table
+          columns: [member_id, visited_on, counts to, days]
+          from: {each: "{{given.late_rows}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: [{is: "{{given.end_text}}", tone: good}]}
+      - id: dropped-first
+        form: grid
+        title: WHERE first, then LEAD
+        reveal: [{id: dropped-first, role: answer, label: the late visit dropped first}]
+        grid:
+          style: table
+          columns: [member_id, visited_on, counts to, days]
+          from: {each: "{{given.early_rows}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: [{is: "{{given.end_text}}", tone: good}]}
+    rows: [[dropped-last], [dropped-first]]
+    marks:
+      - {id: too-long, kind: highlight, at: ["dropped-last:1/2", "dropped-last:1/3"], tone: bad, reveal: dropped-last}
+      - {id: cut-row, kind: highlight, at: ["dropped-last:2/*"], tone: muted, reveal: dropped-last}
+      - {id: cut-line, kind: cross, at: ["dropped-last:2/0", "dropped-last:2/1"], tone: bad, reveal: dropped-last}
+      - {id: right-gap, kind: highlight, at: ["dropped-first:1/3"], tone: good, reveal: dropped-first}
+
+  - id: later-days
+    title: "Member {{given.twice}}'s next days, by lookup"
+    look: sketch
+    say:
+      stages:
+        all-later: "To find the next day without LEAD, a subquery looks at every later day, for each visit day of member {{given.twice}}. After {{given.t_a}} there are two, and after the last visit day there are none."
+        first-later: "MIN keeps the earliest of them, which is the next visit day. With no later day MIN gives NULL, just as LEAD does, so COALESCE is still needed."
+        same-gaps: "With {{given.end_day}} in place of the NULL, the gaps are the same as before, and the longest is still {{given.t_g2}}."
+    figures:
+      - id: all-later
+        form: grid
+        title: "member {{given.twice}}, every later day"
+        reveal: [{id: all-later, role: setup, label: each day with every later day}]
+        grid:
+          style: table
+          columns: [visited_on, later day]
+          from: {each: "{{given.later_days}}", pick: ["[0]", "[1]"], tones: [{is: none, tone: muted}]}
+      - id: first-later
+        form: grid
+        title: "member {{given.twice}}, MIN"
+        reveal: [{id: first-later, role: answer, label: the earliest later day}]
+        grid:
+          style: table
+          columns: [visited_on, earliest]
+          from: {each: "{{given.earliest}}", pick: ["[0]", "[1]"], tones: [{is: "NULL", tone: bad}]}
+      - id: same-gaps
+        form: grid
+        title: gap
+        reveal: [{id: same-gaps, role: answer, label: the gap from each day}]
+        grid:
+          style: table
+          columns: [days]
+          from: {each: "{{given.earliest}}", pick: ["[2]"]}
+    rows: [[all-later], [first-later, same-gaps]]
