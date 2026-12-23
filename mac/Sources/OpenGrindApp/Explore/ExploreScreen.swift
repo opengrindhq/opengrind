@@ -49,7 +49,7 @@ struct ExploreScreen: View {
                         Spacer(minLength: 16)
                         search
                             .layoutPriority(1)
-                            .padding(.trailing, 4)
+                            .padding(.trailing, 10)
                         RandomMenu(app: app, model: model)
                     }
                     ExploreTabs(categories: model.categories, selection: $model.category)
@@ -357,6 +357,27 @@ struct ExploreTabs: View {
     static func reserve(cardOpen: Bool, pageWidth: CGFloat, cardWidth: CGFloat) -> CGFloat {
         guard !cardOpen, pageWidth > 0 else { return 0 }
         return SidePanelWidth.cardPanel.resolve(cardWidth, available: pageWidth) + 1
+    }
+}
+
+/// Random, as tall as the search beside it.
+private struct RandomFace: View {
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        RandomLabel(title: "Random")
+            .font(.ui(13, .semibold))
+            .foregroundStyle(Palette.label)
+            .fixedSize()
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+            .background(SecondarySurface(shape: shape, hovering: hovering && isEnabled))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
@@ -1008,7 +1029,7 @@ struct RandomMenu: View {
         [DropdownItem(id: "open", kind: .action, title: ExploreText.openOneAtRandom(model.kind), subtitle: "Picked at random from the list below", systemImage: "arrow.up.forward.square")]
     }
 
-    private var face: some View { IconFace(systemImage: "shuffle", size: 34, iconSize: 15) }
+    private var face: some View { RandomFace() }
 
     // The same control in every category, so the header doesn't change as you move between them.
     var body: some View {
