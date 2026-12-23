@@ -110,6 +110,24 @@ struct HomeDataAppTests {
         #expect(app.randomRound == nil, "one you picked yourself offers no other")
     }
 
+    @Test("A choice Home or Lists draws from is seen when it changes, though no view observes the page's memo")
+    func aChosenTabIsSeen() async throws {
+        let temp = TemporaryDirectory()
+        let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
+        app.go(.home)
+        final class Seen { var changed = false }
+        let seen = Seen()
+        withObservationTracking { #expect(app.drawnMemo.isEmpty) } onChange: { seen.changed = true }
+        app.setMemo("scrollY.home", "10")
+        #expect(!seen.changed, "where the page is scrolled to redraws nothing")
+        app.setMemo(HomeScreen.roundMemo, "system-design")
+        #expect(seen.changed && app.drawnMemo[HomeScreen.roundMemo] == "system-design")
+        app.show(.explore)
+        #expect(app.drawnMemo.isEmpty, "another page's memo has none")
+        app.back()
+        #expect(app.drawnMemo[HomeScreen.roundMemo] == "system-design")
+    }
+
     @Test("The first screen keeps what was chosen, and Just looking around changes nothing")
     func firstScreen() {
         let temp = TemporaryDirectory()
@@ -249,5 +267,120 @@ struct GoalPageScreenTests {
         #expect(open.minX == shut.minX && open.maxY == shut.maxY, "the rows keep their place")
         #expect(open.maxX < width - 300, "the panel has taken the side")
         #expect(height - open.maxY < Metrics.toolbarHeight, "right under the top row")
+    }
+}
+
+/// Home and Lists drawn in a window and clicked: what a click chose is what the page then shows.
+@Suite("Home and Lists clicked", .serialized, .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+@MainActor
+struct HomeClickTests {
+    /// A page tall enough that nothing on it is scrolled away, in a window of its own that nobody sees.
+    @MainActor
+    private final class Page {
+        /// Takes clicks as the key window would, and stays where it is put: far off every screen.
+        private final class FarWindow: NSWindow {
+            override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+            override var canBecomeKey: Bool { true }
+            override var isKeyWindow: Bool { true }
+        }
+
+        let window: NSWindow
+        let view: NSView
+        static let size = CGSize(width: 1200, height: 1500)
+
+        init(_ page: some View) {
+            view = NSHostingView(rootView: page.frame(width: Self.size.width, height: Self.size.height))
+            window = FarWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: Self.size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            window.orderBack(nil)
+        }
+
+        func close() { window.close() }
+
+        /// The page once two looks in a row are the same: everything it had to load or move is in place.
+        func still() async throws -> Data {
+            var last: Data?
+            try await eventually("the page is still") {
+                view.layoutSubtreeIfNeeded()
+                let now = try? drawn()
+                defer { last = now }
+                return now != nil && now == last
+            }
+            return try #require(last)
+        }
+
+        func drawn() throws -> Data {
+            let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: picture)
+            return try #require(picture.representation(using: .png, properties: [:]))
+        }
+
+        /// Clicks down (or up) the page at `x` until something was chosen: a control is found where it is, not where a test says.
+        func click(x: CGFloat, y ys: StrideTo<CGFloat>, until chosen: () -> Bool) async throws {
+            let presses = ys.flatMap { y in [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { (y, $0) } }
+            var next = 0
+            try await eventually("a click reached it") {
+                if chosen() { return true }
+                let (y, kind) = presses[next % presses.count]
+                next += 1
+                if let event = NSEvent.mouseEvent(
+                    with: kind, location: CGPoint(x: x, y: Self.size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) {
+                    window.sendEvent(event)
+                }
+                return false
+            }
+        }
+
+        /// Waits until the page is drawn differently from `before`: what was chosen shows.
+        func redrawn(from before: Data) async throws {
+            try await eventually("the page shows what was chosen") {
+                view.layoutSubtreeIfNeeded()
+                return (try? drawn()).map { $0 != before } ?? false
+            }
+        }
+    }
+
+    private func app(_ temp: TemporaryDirectory) async throws -> AppModel {
+        let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
+        try await eventually { app.launchWorkDone && app.repo != nil }
+        app.settings.preparing = Preparing(choices: ["swe", "genai"], years: "6-9")
+        return app
+    }
+
+    @Test("A tab of Home clicked is the tab Home shows, before a goal and after one is cleared", arguments: [false, true])
+    func homesTabs(afterAGoal: Bool) async throws {
+        let temp = TemporaryDirectory()
+        let app = try await app(temp)
+        app.go(.home)
+        if afterAGoal {
+            app.setGoal(on: "blind-75", title: "Blind 75", date: nil)
+            app.clearGoal()
+            app.go(.home)
+        }
+        let page = Page(HomeScreen(app: app))
+        defer { page.close() }
+        let first = try await page.still()
+        try await page.click(x: 130, y: stride(from: 60, to: 160, by: 8)) { app.memo(HomeScreen.roundMemo) != nil }
+        try await page.redrawn(from: first)
+        #expect(app.path.isEmpty && app.section == .home)
+    }
+
+    @Test("See all on Lists shows the rest of the cards, and a word of Also here opens its lists")
+    func listsLinks() async throws {
+        let temp = TemporaryDirectory()
+        let app = try await app(temp)
+        for n in 1...7 { app.addToMyList(app.createList(named: "List \(n)"), question: "two-sum") }
+        app.go(.lists)
+        let page = Page(ListsView(app: app))
+        defer { page.close() }
+        var before = try await page.still()
+        try await page.click(x: Page.size.width - Metrics.pageMargin - 20, y: stride(from: 90, to: 170, by: 8)) { app.memo(ListsView.allCardsMemo) != nil }
+        try await page.redrawn(from: before)
+        before = try await page.still()
+        try await page.click(x: Metrics.pageMargin + 90, y: stride(from: Page.size.height - 8, to: 400, by: -8)) { app.memo(ListsView.foldedMemo) != nil }
+        try await page.redrawn(from: before)
+        #expect(app.path.isEmpty && app.listSheet == nil)
     }
 }
