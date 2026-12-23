@@ -4,7 +4,7 @@ A stack gives up only its top. But the largest value can sit anywhere, even at t
 
 The simplest way is to go and look. Keep the values in a list, with the newest at the end. `push`, `pop` and `top` use only the end. `peek_max` reads every value and returns the largest. `pop_max` does the same, then removes the copy nearest the top.
 
-The picture below steps through the first example, one call at a time. A brace marks the values a call had to read.
+The picture below steps through the first example, one call at a time. A brace marks a read of the whole stack.
 
 <figure data-figure="scan"></figure>
 
@@ -28,7 +28,7 @@ Watch id 2. `pop_max` takes it from the heap, and it stays in the stack under a 
 
 ### Why it is correct
 
-Every id that is still in the stack is in both structures, because a push adds to both and only a gone id is ever dropped. So once the end being read shows an id that is not gone, it is the right one: the newest left in the stack, or the largest left in the heap.
+Every id that is not gone is in both structures, because a push adds it to both and only a gone id is ever dropped. So once the end being read shows an id that is not gone, it is the right one: the newest left in the stack, or the largest left in the heap.
 
 Ties need care. The heap holds pairs of value and id, and between equal values the larger id goes in front. That id was pushed later, so it is nearer the top. Letting the older copy win fails the `tie-remove-top` test. After pushes of 5, 3 and 5, `pop_max` must take the newer 5, so that `top` returns 3.
 
