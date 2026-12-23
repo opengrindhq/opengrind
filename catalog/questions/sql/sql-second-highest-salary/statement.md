@@ -1,9 +1,9 @@
-A ferry company keeps one row for each deckhand. Each row of `deckhands` is one deckhand. `hourly_rate` is what that deckhand is paid per hour, in whole pounds. It is never NULL. Several deckhands can share the same rate, and the table can be empty.
+A ferry company keeps one row in `deckhands` for each deckhand. `hourly_rate` is what that deckhand is paid per hour, in whole pounds. No column is ever NULL. Several deckhands can have the same rate, and the table can be empty.
 
-Return the second-highest rate among the different amounts paid. Two deckhands on the top rate do not make a second place. The top amount counts once, so the second place is the next lower different amount.
+Return the second-highest of the different rates. Deckhands on the same rate count once, so if two share the top rate, the second-highest is the next lower rate.
 
-If there is no second different amount, because the table is empty or every deckhand is paid the same rate, return one row holding NULL. Never return zero rows.
+If there is no second different rate, return one row holding NULL, not zero rows. This happens when the table is empty or everyone is paid the same.
 
 ## Output
 
-One column, `second_rate`, with exactly one row. That row holds the second-highest different hourly rate, or NULL when there is none. The rows can come in any order.
+One row with one column, `second_rate`.
