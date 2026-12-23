@@ -7,8 +7,9 @@ public:
         // change[km] is how many people board at km minus how many get off at km.
         vector<int> change(1002, 0);
         for (const auto& trip : trips) {
-            change[trip[1]] += trip[0];
-            change[trip[2]] -= trip[0];
+            int passengers = trip[0], start = trip[1], end = trip[2];
+            change[start] += passengers;
+            change[end] -= passengers;
         }
         int load = 0;
         for (int km = 0; km <= 1000; km++) {

@@ -1,27 +1,32 @@
 ## Pattern
 
-Track one quantity that changes at a few known points, and check it at every point it can change.
+A difference array: record each change where it happens, then add the changes up along the road.
 
 ## Key insight
 
-Passengers only come on and go off at a trip's two ends. So the load changes only at those kilometres. Record each change where it happens, and one running total gives the load everywhere on the road.
+The number of people in the car changes only where a trip starts or ends. Record those changes once, and a running total gives the people on board at every kilometre.
 
 ## Questions that lead there
 
-1. Who is in the car at kilometre 2? How do you know?
-2. Which kilometres can the load change at? Do you need to look at the others?
-3. If someone gets off at kilometre 4 and another gets on there, is the car over capacity at that moment?
-4. How could you record every boarding and every drop-off in one pass over the trips?
-5. Once the changes are recorded, how do you get the load at each kilometre?
+1. Show `question`. Who is in the car at kilometre 2? How do you know?
+2. A trip ends at kilometre 3. Are its people still in the car there?
+3. How would you check the whole road with no cleverness at all? Show `count-each`, then step through it.
+4. In that run, what did we learn at kilometre 2 that we didn't know at kilometre 1? How many trips did we ask to learn it?
+5. At which kilometres can the number of people change?
+6. What two numbers would you write down for one trip, and where? Show `changes`, then step through it.
+7. Two groups meet at kilometre 3, one leaving and one getting on. What single number do you write down there?
+8. Now you have only the changes. How do you get the people on board at each kilometre? Work it out by hand up to kilometre 4.
+9. Why does the total still count the right people after a trip has ended?
+10. What if we took the people away one kilometre after their drop-off? Show `shared-stop`.
 
 ## Traps
 
-- **Overlapping trips.** Each trip fits alone, but the two together don't. Let them run `overlap-pair`.
-- **Counting seats as used forever.** Ask what happens to a seat after its passengers get off. Let them run `sum-only-trap`.
-- **Counting the drop-off too.** Ask whether someone who is getting off at a kilometre is still in the car there. Let them run `touching-stops`.
-- **Two trips that start at the same kilometre.** Both groups board together, so the seats must cover them both. Let them run `zero-start-over`.
+- **Checking each trip on its own.** Each one fits, but two together don't. Let them run `overlap-pair`.
+- **Adding up all the passengers.** Ask what happens to a seat after someone gets off. Let them run `sum-only-trap`.
+- **Counting people where they get off.** Ask who leaves and who gets on first at a shared stop. Let them run `touching-stops`.
+- **Keeping only one trip per box.** Two trips can start at the same kilometre, so a box is added to, never overwritten. Let them run `zero-start-over`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Running totals.
+- A running total.
