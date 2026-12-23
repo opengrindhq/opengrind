@@ -20,6 +20,8 @@ The rule goes into the two joins. `b` must come after `a`, and `c` must come aft
 
 <figure data-figure="build"></figure>
 
+`>` compares plain text, where every capital letter comes before every small one. That is the order the statement asks for.
+
 We need no third test to compare `a` with `c`. If `b` is after `a` and `c` is after `b`, then `c` is after `a` too.
 
 A menu with fewer than three toppings needs no special case. No row can find a third name, so the result is empty.
@@ -97,7 +99,7 @@ A mid-level answer gets each set once and in the right order. A senior answer al
 ### Check yourself
 
 - Why does `<>` return each set six times?
-- Which topping can never be `a` in a finished row, and why?
+- Which two toppings can never be `a` in a finished row, and why?
 - What does `>=` let in that `>` does not?
 - Comparing ids gives the right number of rows. What is wrong with them?
 - Why can two sets with equal totals fail to tie before rounding?
