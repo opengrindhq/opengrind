@@ -1,29 +1,31 @@
 ## Pattern
 
-Listing every row of one table, with values from a second table where a match may be missing.
+Listing rows of one table by a value in another, when the other table may have no row for them. The running example is a choir with five members. Anya has a stipend of 650, Bilal has exactly 1000 and Cora has 1400. Davi has a stipend row whose amount is not set yet, and Elsa has no stipend row.
 
 ## Key insight
 
-A member with no stipend row still belongs in the result. A missing match is not an error. It shows up as empty values on the other side, so you decide on purpose which of those rows stay. An empty amount is a different case. It is not known to be under 1000, so it does not qualify.
+After every member is kept, Davi and Elsa both show NULL as the amount. They are different cases. Elsa has no row, so even the stipend's own `member_id` is NULL. Davi's row exists, so its `member_id` is filled in. Test that column to bring back Elsa and not Davi.
 
 ## Questions that lead there
 
-1. Run your query on the example. Which members should be in the result, and which are missing?
-2. Ben has a stipend of 1500. Why is he left out, and is that the right outcome?
-3. Dev has no row in the stipends table. What does your query make of him?
-4. If a member has no row at all, which of your conditions can still be true for them?
-5. Suppose a member has a row, but the amount in it has not been set. Does that member belong in the result?
-6. Chloe has 800 and Aoife has 450. Is there any stipend value that sits on the line between in and out? What would you do with it?
-7. Write the result down by hand from the example. Does your query give the same set of members?
+1. Look at the two tables (picture: two-tables). Which members should come back? Why Elsa and not Davi?
+2. Suppose we keep only the members who match a stipend row (picture: plain-join). Who is missing, and could a later filter bring Elsa back?
+3. Now keep every member (picture: every-member). What do the two stipend columns hold for Davi, and what for Elsa?
+4. Test whether each amount is under 1000 (picture: amount-test). What does the test give when the amount is NULL? Who is kept? What would change for Bilal if the test were "at most 1000"?
+5. We need a second test that is true for Elsa (picture: which-null). Which column should it ask about, so that Davi stays out?
+6. Put the two tests together (picture: whole-test). Should a member pass both, or either one? Go through Davi's row: what does "false or NULL" give, and is Davi kept?
+7. Could you write one query for each kind of member and stack the results (picture: two-groups)? What happens to two members with the same name (picture: same-names)?
 
 ## Traps
 
-- **Dropping members with no row.** A plain match loses them. Ask: "Dev has no stipend row. What does matching him to one give?" Let them run `no-stipend-row`.
+- **Dropping members with no row.** They match the tables and keep only the pairs. Ask: "Elsa has no stipend row. Is Elsa in your joined rows?" Let them run `no-stipend-row`.
+- **Losing them again in the filter.** They keep every member in the join, then test only the amount. Ask: "What does the amount test give for a member with no stipend row?" Let them run `one-of-each`.
 - **Counting exactly 1000.** They write "at most 1000". Ask: "Is a stipend of exactly 1000 under 1000?" Let them run `exactly-1000`.
-- **Keeping an empty amount.** They keep any row with an empty amount, as if it were a missing member. Ask: "Has that amount been set, and is it known to be under 1000?" Let them run `null-amount`.
+- **Keeping an amount that is not set.** They keep every row where the amount is NULL. Ask: "Does this member have a stipend row? Do we know that its amount is under 1000?" Let them run `null-amount`.
+- **Merging members who share a name.** They combine two groups in a way that removes equal rows. Ask: "Two members have the same name and the same amount. How many rows should there be?" Let them run `same-names`.
 
 ## Prerequisites
 
-- Matching rows between two tables on a shared id.
-- Comparing a number with a limit, and noticing the edge of the range.
+- Matching rows of two tables on a shared column.
+- Knowing that a comparison with NULL gives NULL, and that `WHERE` keeps a row only when its test is true.
 - Knowing that a missing value is not the same as zero.
