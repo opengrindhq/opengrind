@@ -1,27 +1,32 @@
 ## Pattern
 
-Pair two lists to get as many wins as possible. Sort one list, then decide each position from the strongest opponent down, using the smallest number that can still do a job.
+Greedy on sorted lists. Settle the strongest opponent first, using only the largest or the smallest number left.
 
 ## Key insight
 
-If the largest unused number can't beat the strongest remaining opponent, nothing can. That opponent is lost, so spend the weakest number on it. If the largest unused number can beat it, use that number there: any number that beats the strongest opponent beats every other opponent too, so which winner you spend does not matter.
+If the largest number left can't beat the strongest opponent left, nothing can, so spend the smallest number there. If it can, it would beat any opponent left, so let it win the hardest one.
 
 ## Questions that lead there
 
-1. For one position, which numbers can win it? Which numbers can't win it at all?
-2. If a number can't win anywhere, where is it least costly to spend it?
-3. Which opponent is the hardest to beat? If nothing can beat it, what does that say about it?
-4. In what order should you handle the positions, so each decision is final when you make it?
-5. What happens if you spend the largest number on a position that a smaller number could also win?
+1. Show `question`. When does a position count as a win, and what about a tie?
+2. Take one weak opponent. Several numbers could beat it. Which would you use, and why?
+3. Show `scan`, then step through it. What does each opponent cost us in looks? How many is that for 100,000 positions?
+4. What if we sort both lists and pair them in order? Show `by-rank`, then step through it.
+5. The smallest number can't win anywhere. Which opponent should it have met?
+6. How can you tell that an opponent can't be beaten, with only one comparison?
+7. If the largest number can beat the strongest opponent, which other opponents could it beat?
+8. So what are the only two choices at each step? Show `strongest-first`, then step through it.
+9. How do you put each number back at the right position in the answer?
 
 ## Traps
 
-- **Pairing by rank.** Matching the k-th smallest with the k-th smallest misses a win. Let them run `rank-trap`.
-- **Going in the given order.** The largest number can be wasted on an early position. Let them run `order-trap`.
-- **Treating a tie as a win.** A number equal to the opponent loses, so it should not be spent as if it won. Let them run `tie-spends-largest`.
+- **Pairing by rank.** Ask which opponent the smallest number faces, and whether it could win. Let them run `rank-trap`.
+- **Going in the given order.** Ask whether a smaller number could have won that first position. Let them run `order-trap`.
+- **Treating a tie as a win.** Ask what the largest number gains from a tie. Let them run `tie-spends-largest`.
+- **Losing the positions.** Sorting the opponents alone forgets where each came from. Ask where the chosen number goes.
 
 ## Prerequisites
 
-- Sorting a list, and sorting positions by a key other than their index.
-- Two pointers moving in from both ends of a sorted list.
-- The exchange idea: swapping two choices and checking the result is no worse.
+- Sorting a list, and sorting positions by the value at each one.
+- Keeping two positions in a sorted list, one at each end.
+- Saying why swapping two choices leaves a result no worse.
