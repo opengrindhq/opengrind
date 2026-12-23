@@ -6,7 +6,7 @@ Look at what each loop does. It puts in one letter for one digit, then leaves th
 
 `choose(position, word)` tries each letter of the digit at `position`. It puts the letter in the word and calls itself for `position + 1`. When no digit is left, the word is finished, and it keeps a copy.
 
-The picture below runs this on `"43"`. Follow the lines down from the top: each one is a letter put in. A green box has a letter for both digits, so it is a word of the answer. Watch what happens after each green box. The search goes back up one level and tries the next letter there.
+The picture below runs this on `"43"`. Follow the lines down from the top: each one is a letter put in. A green box has a letter for both digits, so it is a word of the answer. Watch what happens after each green box. The search goes back up to the nearest box that still has a letter to try.
 
 <figure data-figure="one-letter-each"></figure>
 
