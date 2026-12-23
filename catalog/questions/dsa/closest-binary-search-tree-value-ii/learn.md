@@ -23,7 +23,7 @@ In sorted order, the `k` nearest values sit side by side. Moving that window one
 
 - **Only the search path.** Ask which nodes the search for the target never looks at. Let them run `path-only-trap`.
 - **Only values from the target upward.** Ask what happens when a value just below the target is nearer. Let them run `one-side-trap`.
-- **Comparing with the window's last value.** Ask which value the next window takes in. It is the one just after this window.
+- **Comparing with the window's last value.** Ask which value the next window takes in. It is the one just after this window. Let them run `single-nearest`.
 - **A target outside the tree's values.** Ask where the window ends up when the target is above every value. Let them run `far-above`.
 
 ## Prerequisites
