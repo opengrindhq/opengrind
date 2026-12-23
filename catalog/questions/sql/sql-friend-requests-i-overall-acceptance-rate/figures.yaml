@@ -1,0 +1,383 @@
+format: 1
+tables:
+  dataset: mixed-pairs
+  queries:
+    requests: SELECT request_id, sender_id, receiver_id FROM buddy_requests ORDER BY request_id
+    acceptances: SELECT accept_id, sender_id, receiver_id FROM buddy_acceptances ORDER BY accept_id
+    request_pairs: |
+      SELECT request_id, sender_id || '→' || receiver_id FROM buddy_requests ORDER BY request_id
+    acceptance_pairs: |
+      SELECT accept_id, sender_id || '→' || receiver_id FROM buddy_acceptances ORDER BY accept_id
+    row_rate: |
+      SELECT (SELECT COUNT(*) FROM buddy_acceptances), (SELECT COUNT(*) FROM buddy_requests),
+             ROUND(1.0 * (SELECT COUNT(*) FROM buddy_acceptances) / (SELECT COUNT(*) FROM buddy_requests), 2)
+    request_copies: |
+      SELECT sender_id || '→' || receiver_id,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY sender_id, receiver_id ORDER BY request_id) = 1 THEN 'first' ELSE 'repeat' END
+      FROM buddy_requests ORDER BY sender_id, receiver_id, request_id
+    acceptance_copies: |
+      SELECT sender_id || '→' || receiver_id,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY sender_id, receiver_id ORDER BY accept_id) = 1 THEN 'first' ELSE 'repeat' END
+      FROM buddy_acceptances ORDER BY sender_id, receiver_id, accept_id
+    asked: |
+      SELECT sender_id || '→' || receiver_id
+      FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) ORDER BY sender_id, receiver_id
+    answered: |
+      SELECT sender_id || '→' || receiver_id
+      FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) ORDER BY sender_id, receiver_id
+    size_rate: |
+      SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances)),
+             (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)),
+             ROUND(1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances))
+                   / (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)), 2)
+    matched: |
+      SELECT a.sender_id || '→' || a.receiver_id
+      FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+      JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+        ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id
+      ORDER BY a.sender_id, a.receiver_id
+    whole_rate: |
+      WITH counts AS (
+        SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)) AS n_asked,
+               (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+                JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+                  ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id) AS n_accepted
+      )
+      SELECT n_accepted, n_asked, n_accepted / n_asked FROM counts
+    decimal_rate: |
+      WITH counts AS (
+        SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)) AS n_asked,
+               (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+                JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+                  ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id) AS n_accepted
+      )
+      SELECT n_accepted, n_asked, 1.0 * n_accepted / n_asked FROM counts
+    result: |
+      WITH asked AS (
+        SELECT DISTINCT sender_id, receiver_id FROM buddy_requests
+      ),
+      answered AS (
+        SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances
+      ),
+      counts AS (
+        SELECT (SELECT COUNT(*) FROM asked) AS n_asked,
+               (SELECT COUNT(*) FROM asked a
+                JOIN answered t ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id) AS n_accepted
+      )
+      SELECT ROUND(CASE WHEN n_asked = 0 THEN 0.0 ELSE 1.0 * n_accepted / n_asked END, 2) AS accept_rate
+      FROM counts
+    empty_bare:
+      dataset: no-requests
+      sql: |
+        WITH counts AS (
+          SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)) AS n_asked,
+                 (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+                  JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+                    ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id) AS n_accepted
+        )
+        SELECT n_accepted, n_asked, ROUND(1.0 * n_accepted / n_asked, 2) FROM counts
+    empty_guarded:
+      dataset: no-requests
+      sql: |
+        WITH counts AS (
+          SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests)) AS n_asked,
+                 (SELECT COUNT(*) FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+                  JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+                    ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id) AS n_accepted
+        )
+        SELECT CASE WHEN n_asked = 0 THEN 'yes' ELSE 'no' END,
+               ROUND(CASE WHEN n_asked = 0 THEN 0.0 ELSE 1.0 * n_accepted / n_asked END, 2) FROM counts
+    flagged: |
+      SELECT a.sender_id || '→' || a.receiver_id, t.sender_id || '→' || t.receiver_id,
+             CASE WHEN t.sender_id IS NULL THEN 0 ELSE 1 END
+      FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+      LEFT JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+        ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id
+      ORDER BY a.sender_id, a.receiver_id
+    averaged: |
+      SELECT SUM(flag), COUNT(*), ROUND(AVG(flag), 2) FROM (
+        SELECT CASE WHEN t.sender_id IS NULL THEN 0.0 ELSE 1.0 END AS flag
+        FROM (SELECT DISTINCT sender_id, receiver_id FROM buddy_requests) a
+        LEFT JOIN (SELECT DISTINCT sender_id, receiver_id FROM buddy_acceptances) t
+          ON t.sender_id = a.sender_id AND t.receiver_id = a.receiver_id)
+    keen_from: {value: true, sql: "SELECT sender_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    keen_to: {value: true, sql: "SELECT receiver_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    keen: {value: true, sql: "SELECT sender_id || '→' || receiver_id FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    keen_n: {value: true, sql: "SELECT COUNT(*) FROM buddy_requests GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    keen_yes: {value: true, sql: "SELECT COUNT(*) FROM buddy_acceptances GROUP BY sender_id, receiver_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    silent: {value: true, sql: "SELECT r.sender_id || '→' || r.receiver_id FROM buddy_requests r WHERE NOT EXISTS (SELECT 1 FROM buddy_acceptances t WHERE t.sender_id = r.sender_id AND t.receiver_id = r.receiver_id)"}
+    stray: {value: true, sql: "SELECT t.sender_id || '→' || t.receiver_id FROM buddy_acceptances t WHERE NOT EXISTS (SELECT 1 FROM buddy_requests r WHERE t.sender_id = r.sender_id AND t.receiver_id = r.receiver_id)"}
+    stray_from: {value: true, sql: "SELECT t.sender_id FROM buddy_acceptances t WHERE NOT EXISTS (SELECT 1 FROM buddy_requests r WHERE t.sender_id = r.sender_id AND t.receiver_id = r.receiver_id)"}
+    stray_to: {value: true, sql: "SELECT t.receiver_id FROM buddy_acceptances t WHERE NOT EXISTS (SELECT 1 FROM buddy_requests r WHERE t.sender_id = r.sender_id AND t.receiver_id = r.receiver_id)"}
+  answer: result
+figures:
+  - id: meet
+    title: The requests and the acceptances
+    look: sketch
+    say:
+      stages:
+        requests: "Each row is one request, and one pair of riders shares one colour. Rider {{given.keen_from}} sent rider {{given.keen_to}} a request {{given.keen_n}} times."
+        acceptances: "Each row is one acceptance, and the sender is still the rider who asked. The same colour is the same pair. The last row says that rider {{given.stray_from}} was accepted by rider {{given.stray_to}}, but nobody sent that request."
+    figures:
+      - id: requests
+        form: grid
+        title: buddy_requests
+        reveal: [{id: requests, role: setup, label: the requests}]
+        grid:
+          style: table
+          columns: [request_id, sender_id, receiver_id]
+          from: {each: "{{given.requests}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: acceptances
+        form: grid
+        title: buddy_acceptances
+        reveal: [{id: acceptances, role: setup, label: the acceptances}]
+        grid:
+          style: table
+          columns: [accept_id, sender_id, receiver_id]
+          from: {each: "{{given.acceptances}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[requests, acceptances]]
+    marks:
+      - {id: r-keen, kind: highlight, at: ["requests:0/*", "requests:2/*", "requests:4/*"], tone: c1, reveal: requests}
+      - {id: r-silent, kind: highlight, at: ["requests:1/*"], tone: c2, reveal: requests}
+      - {id: r-third, kind: highlight, at: ["requests:3/*"], tone: c3, reveal: requests}
+      - {id: a-keen, kind: highlight, at: ["acceptances:0/*", "acceptances:2/*"], tone: c1, reveal: acceptances}
+      - {id: a-third, kind: highlight, at: ["acceptances:1/*"], tone: c3, reveal: acceptances}
+      - {id: a-stray, kind: highlight, at: ["acceptances:3/*"], tone: c4, reveal: acceptances}
+
+  - id: count-rows
+    title: "A first try: divide the row counts"
+    look: sketch
+    say:
+      stages:
+        asks: "Write each request as its pair, sender → receiver. {{given.keen}} fills {{given.keen_n}} of the {{given.row_rate[0][1]}} rows."
+        replies: "Do the same for the acceptances. {{given.keen}} fills {{given.keen_yes}} of these {{given.row_rate[0][0]}} rows."
+        tally: "{{given.row_rate[0][0]}} rows over {{given.row_rate[0][1]}} rows gives {{given.row_rate[0][2]}}, which is wrong. {{given.keen}} is one pair, yet it is counted {{given.keen_yes}} times on top and {{given.keen_n}} times below."
+    figures:
+      - id: asks
+        form: grid
+        title: request rows
+        reveal: [{id: asks, role: setup, label: "the requests, each written as a pair"}]
+        grid:
+          style: table
+          columns: [request_id, pair]
+          tones: [{is: "10→20", tone: c1}, {is: "10→30", tone: c2}, {is: "20→30", tone: c3}]
+          from: {each: "{{given.request_pairs}}", pick: ["[0]", "[1]"]}
+      - id: replies
+        form: grid
+        title: acceptance rows
+        reveal: [{id: replies, role: setup, label: "the acceptances, each written as a pair"}]
+        grid:
+          style: table
+          columns: [accept_id, pair]
+          tones: [{is: "10→20", tone: c1}, {is: "20→30", tone: c3}, {is: "30→10", tone: c4}]
+          from: {each: "{{given.acceptance_pairs}}", pick: ["[0]", "[1]"]}
+      - id: tally
+        form: grid
+        title: rows over rows
+        reveal: [{id: tally, role: answer, label: "the acceptance rows divided by the request rows"}]
+        grid:
+          style: table
+          columns: [acceptance rows, request rows, rate]
+          from: {each: "{{given.row_rate}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[asks, replies], [tally]]
+    marks:
+      - {id: row-rate-wrong, kind: highlight, at: ["tally:0/2"], tone: bad, reveal: tally}
+
+  - id: to-pairs
+    title: One row for each pair
+    look: sketch
+    say:
+      stages:
+        asks: "Sort the requests by pair. A row marked repeat holds a pair already seen, so it adds nothing new."
+        asked: "DISTINCT drops the grey repeats: {{given.row_rate[0][1]}} request rows become {{given.size_rate[0][1]}} requested pairs. We divide by this number."
+        replies: "The acceptances have a repeat too: {{given.keen}} was accepted {{given.keen_yes}} times."
+        answered: "DISTINCT leaves {{given.size_rate[0][0]}} pairs. {{given.keen}} now counts once in each list."
+    figures:
+      - id: asks
+        form: grid
+        title: request rows
+        reveal: [{id: asks, role: setup, label: "the requests sorted by pair, with repeats in grey"}]
+        grid:
+          style: table
+          columns: [pair, seen]
+          tones: [{is: "10→20", tone: c1}, {is: "10→30", tone: c2}, {is: "20→30", tone: c3}, {is: "repeat", tone: muted}]
+          from: {each: "{{given.request_copies}}", pick: ["[0]", "[1]"]}
+      - id: asked
+        form: grid
+        title: asked
+        reveal: [{id: asked, role: setup, label: "each requested pair once"}]
+        grid:
+          style: table
+          columns: [pair]
+          tones: [{is: "10→20", tone: c1}, {is: "10→30", tone: c2}, {is: "20→30", tone: c3}]
+          from: {each: "{{given.asked}}", pick: ["[0]"]}
+      - id: replies
+        form: grid
+        title: acceptance rows
+        reveal: [{id: replies, role: setup, label: "the acceptances sorted by pair, with the repeat in grey"}]
+        grid:
+          style: table
+          columns: [pair, seen]
+          tones: [{is: "10→20", tone: c1}, {is: "20→30", tone: c3}, {is: "30→10", tone: c4}, {is: "repeat", tone: muted}]
+          from: {each: "{{given.acceptance_copies}}", pick: ["[0]", "[1]"]}
+      - id: answered
+        form: grid
+        title: answered
+        reveal: [{id: answered, role: answer, label: "each accepted pair once"}]
+        grid:
+          style: table
+          columns: [pair]
+          tones: [{is: "10→20", tone: c1}, {is: "20→30", tone: c3}, {is: "30→10", tone: c4}]
+          from: {each: "{{given.answered}}", pick: ["[0]"]}
+    rows: [[asks, asked], [replies, answered]]
+    marks:
+      - {id: asks-again, kind: highlight, at: ["asks:1/*", "asks:2/*"], tone: muted, reveal: asked}
+      - {id: replies-again, kind: highlight, at: ["replies:1/*"], tone: muted, reveal: answered}
+
+  - id: match-pairs
+    title: Which requested pairs were accepted
+    look: sketch
+    say:
+      stages:
+        asked: "These are the {{given.size_rate[0][1]}} requested pairs. For each one we ask: is the same pair in the acceptances?"
+        answered: "An arrow joins equal pairs. {{given.stray}} gets none: rider {{given.stray_from}} never asked rider {{given.stray_to}}, and the opposite direction is another pair."
+        sizes: "Tempting: {{given.size_rate[0][0]}} answered pairs over {{given.size_rate[0][1]}} asked pairs gives {{given.size_rate[0][2]}}, as if every request was accepted. The unasked {{given.stray}} hides that {{given.silent}} got no answer."
+        kept: "An inner join keeps a pair only when both lists hold it: {{given.whole_rate[0][0]}} accepted pairs. {{given.silent}} is not accepted, but it was asked, so we still divide by {{given.size_rate[0][1]}}."
+    figures:
+      - id: asked
+        form: grid
+        title: asked
+        reveal: [{id: asked, role: setup, label: "each requested pair once"}]
+        grid:
+          style: table
+          columns: [pair]
+          tones: [{is: "10→20", tone: c1}, {is: "10→30", tone: c2}, {is: "20→30", tone: c3}]
+          from: {each: "{{given.asked}}", pick: ["[0]"]}
+      - id: answered
+        form: grid
+        title: answered
+        reveal: [{id: answered, role: setup, label: "each accepted pair once, with an arrow from the same requested pair"}]
+        grid:
+          style: table
+          columns: [pair]
+          tones: [{is: "10→20", tone: c1}, {is: "20→30", tone: c3}, {is: "30→10", tone: c4}]
+          from: {each: "{{given.answered}}", pick: ["[0]"]}
+      - id: sizes
+        form: grid
+        title: list over list
+        reveal: [{id: sizes, role: setup, label: "the wrong rate from the sizes of the two lists"}]
+        grid:
+          style: table
+          columns: [answered, asked, rate]
+          from: {each: "{{given.size_rate}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: kept
+        form: grid
+        title: in both lists
+        reveal: [{id: kept, role: answer, label: "the requested pairs that were accepted"}]
+        grid:
+          style: table
+          columns: [pair]
+          tones: [{is: "10→20", tone: c1}, {is: "20→30", tone: c3}]
+          from: {each: "{{given.matched}}", pick: ["[0]"]}
+    joins:
+      - {from: asked, to: answered, "on": {from: pair, to: pair}}
+    rows: [[asked, answered], [sizes, kept]]
+    marks:
+      - {id: size-rate-wrong, kind: highlight, at: ["sizes:0/2"], tone: bad, reveal: sizes}
+      - {id: stray-goes, kind: cross, at: ["answered:2/*"], tone: bad, reveal: kept}
+
+  - id: divide
+    title: Accepted pairs over requested pairs
+    look: sketch
+    say:
+      stages:
+        whole: "Both counts are whole numbers, so this database keeps only the whole part: {{given.whole_rate[0][0]}} over {{given.size_rate[0][1]}} gives {{given.whole_rate[0][2]}}."
+        decimal: "Turn the top into a decimal before dividing, and the fraction survives. It has far more digits than we want."
+        rounded: "ROUND keeps two places. The answer is {{given.result[0][0]}}: of {{given.size_rate[0][1]}} requested pairs, {{given.whole_rate[0][0]}} were accepted."
+    figures:
+      - id: whole
+        form: grid
+        title: whole numbers
+        reveal: [{id: whole, role: setup, label: "one count divided by the other, as they are"}]
+        grid:
+          style: table
+          columns: [accepted, asked, rate]
+          from: {each: "{{given.whole_rate}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: decimal
+        form: grid
+        title: as a decimal
+        reveal: [{id: decimal, role: setup, label: "the same division, as a decimal"}]
+        grid:
+          style: table
+          columns: [accepted, asked, rate]
+          from: {each: "{{given.decimal_rate}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: rounded
+        form: grid
+        title: rounded
+        reveal: [{id: rounded, role: answer, label: "the rate to two places"}]
+        grid:
+          style: table
+          columns: [accept_rate]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[whole], [decimal, rounded]]
+    marks:
+      - {id: whole-wrong, kind: highlight, at: ["whole:0/2"], tone: bad, reveal: whole}
+      - {id: rate-right, kind: highlight, at: ["rounded:0/0"], tone: good, reveal: rounded}
+
+  - id: nobody-asked
+    title: When nobody asked anyone
+    look: sketch
+    say:
+      stages:
+        bare: "Now both tables are empty, so there are {{given.empty_bare[0][1]}} requested pairs. Dividing by zero gives NULL here, and an error in some databases."
+        guarded: "A CASE looks at the bottom count before dividing. It is zero, so the query returns zero and never divides."
+    figures:
+      - id: bare
+        form: grid
+        title: divide at once
+        reveal: [{id: bare, role: setup, label: "the rate with no test for zero"}]
+        grid:
+          style: table
+          columns: [accepted, asked, rate]
+          tones: [{is: "NULL", tone: bad}]
+          from: {each: "{{given.empty_bare}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: guarded
+        form: grid
+        title: test for zero first
+        reveal: [{id: guarded, role: answer, label: "the rate with a test for zero"}]
+        grid:
+          style: table
+          columns: [asked is zero, accept_rate]
+          from: {each: "{{given.empty_guarded}}", pick: ["[0]", "[1]"]}
+    rows: [[bare, guarded]]
+    marks:
+      - {id: zero-right, kind: highlight, at: ["guarded:0/1"], tone: good, reveal: guarded}
+
+  - id: flags
+    title: "Another way: average a flag"
+    look: sketch
+    say:
+      stages:
+        rows: "A left join keeps every requested pair. {{given.silent}} finds no acceptance, so its flag is zero; a pair with a match gets one."
+        mean: "The flags add up to the accepted pairs, and there is one flag for each requested pair. So their average is the same rate, {{given.result[0][0]}}."
+    figures:
+      - id: rows
+        form: grid
+        title: asked, with its match
+        reveal: [{id: rows, role: setup, label: "each requested pair with its match and a flag"}]
+        grid:
+          style: table
+          columns: [asked, answered, flag]
+          tones: [{is: "10→20", tone: c1}, {is: "10→30", tone: c2}, {is: "20→30", tone: c3}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.flagged}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: mean
+        form: grid
+        title: the average
+        reveal: [{id: mean, role: answer, label: "the average of the flags"}]
+        grid:
+          style: table
+          columns: [flags added, pairs, average]
+          from: {each: "{{given.averaged}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[rows, mean]]
+    marks:
+      - {id: mean-right, kind: highlight, at: ["mean:0/2"], tone: good, reveal: mean}
