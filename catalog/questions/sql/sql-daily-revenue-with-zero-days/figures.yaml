@@ -1,0 +1,535 @@
+format: 1
+tables:
+  dataset: example-1
+  queries:
+    tickets: |
+      SELECT f.sold_on, f.price, CASE WHEN EXISTS (SELECT 1 FROM ferry_tickets x WHERE x.sold_on = f.sold_on) THEN 'd' || (SELECT COUNT(DISTINCT x.sold_on) FROM ferry_tickets x WHERE x.sold_on <= f.sold_on) ELSE 'quiet' END FROM ferry_tickets f ORDER BY ticket_id
+    totals: |
+      SELECT f.sold_on, SUM(f.price), CASE WHEN EXISTS (SELECT 1 FROM ferry_tickets x WHERE x.sold_on = f.sold_on) THEN 'd' || (SELECT COUNT(DISTINCT x.sold_on) FROM ferry_tickets x WHERE x.sold_on <= f.sold_on) ELSE 'quiet' END FROM ferry_tickets f GROUP BY f.sold_on ORDER BY sold_on
+    calendar: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      ),
+      takings AS (
+        SELECT sold_on AS sale_day, SUM(price) AS total FROM ferry_tickets GROUP BY sold_on
+      )
+      SELECT d.sale_day, COALESCE((SELECT group_concat(p, ' + ') FROM (SELECT rtrim(rtrim(printf('%.2f', price), '0'), '.') AS p FROM ferry_tickets x WHERE x.sold_on = d.sale_day ORDER BY ticket_id)), 'none'), CASE WHEN EXISTS (SELECT 1 FROM ferry_tickets x WHERE x.sold_on = d.sale_day) THEN 'd' || (SELECT COUNT(DISTINCT x.sold_on) FROM ferry_tickets x WHERE x.sold_on <= d.sale_day) ELSE 'quiet' END,
+        t.total, ROUND(COALESCE(t.total, 0), 2),
+        CASE WHEN d.sale_day = (SELECT MAX(sold_on) FROM ferry_tickets) THEN 'end' ELSE 'day' END
+      FROM days d LEFT JOIN takings t ON t.sale_day = d.sale_day ORDER BY d.sale_day
+    gaps: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      ),
+      takings AS (
+        SELECT sold_on AS sale_day, SUM(price) AS total FROM ferry_tickets GROUP BY sold_on
+      )
+      SELECT d.sale_day, CASE WHEN t.total IS NULL THEN 'missing' ELSE 'yes' END,
+        COALESCE(t.total, 'lost'), CASE WHEN t.total IS NULL THEN 'gone' ELSE 'kept' END
+      FROM days d LEFT JOIN takings t ON t.sale_day = d.sale_day ORDER BY d.sale_day
+    ends: |
+      SELECT MIN(sold_on), MAX(sold_on) FROM ferry_tickets
+    grown: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      )
+      SELECT sale_day, 'yes', date(sale_day, '+1 day') FROM days WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets) ORDER BY sale_day
+    stopped: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      )
+      SELECT sale_day, 'no', 'nothing' FROM days WHERE NOT sale_day < (SELECT MAX(sold_on) FROM ferry_tickets) ORDER BY sale_day
+    far_list: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE sale_day <= (SELECT MAX(sold_on) FROM ferry_tickets)
+      )
+      SELECT sale_day, CASE WHEN sale_day > (SELECT MAX(sold_on) FROM ferry_tickets) THEN 'extra' ELSE 'day' END FROM days ORDER BY sale_day
+    short_list: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM days
+        WHERE date(sale_day, '+1 day') < (SELECT MAX(sold_on) FROM ferry_tickets)
+      ),
+      wanted(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day') FROM wanted WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      )
+      SELECT sale_day, CASE WHEN sale_day IN (SELECT sale_day FROM days) THEN 'yes' ELSE 'missing' END FROM wanted ORDER BY sale_day
+    no_guard:
+      dataset: empty-table
+      sql: |
+        WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        ),
+        takings AS (
+          SELECT sold_on AS sale_day, SUM(price) AS total FROM ferry_tickets GROUP BY sold_on
+        )
+        SELECT d.sale_day, ROUND(COALESCE(t.total, 0), 2), (SELECT MIN(sold_on) FROM ferry_tickets), (SELECT MAX(sold_on) FROM ferry_tickets)
+        FROM days d LEFT JOIN takings t ON t.sale_day = d.sale_day ORDER BY d.sale_day
+    equal:
+      dataset: same-price-sales
+      sql: |
+        SELECT f.sold_on, f.price, CASE WHEN EXISTS (SELECT 1 FROM ferry_tickets x WHERE x.sold_on = f.sold_on) THEN 'd' || (SELECT COUNT(DISTINCT x.sold_on) FROM ferry_tickets x WHERE x.sold_on <= f.sold_on) ELSE 'quiet' END FROM ferry_tickets f ORDER BY ticket_id
+    two_sums:
+      dataset: same-price-sales
+      sql: |
+        SELECT sold_on, SUM(DISTINCT price), SUM(price) FROM ferry_tickets GROUP BY sold_on ORDER BY sold_on
+    n_tickets:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM ferry_tickets
+    n_sold:
+      value: true
+      sql: |
+        SELECT COUNT(DISTINCT sold_on) FROM ferry_tickets
+    n_days:
+      value: true
+      sql: |
+        WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        )
+        SELECT COUNT(*) FROM days
+    n_added:
+      value: true
+      sql: |
+        WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        )
+        SELECT COUNT(*) - 1 FROM days
+    first:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', (SELECT MIN(sold_on) FROM ferry_tickets)) AS INTEGER) || CASE strftime('%m', (SELECT MIN(sold_on) FROM ferry_tickets)) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END
+    last:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', (SELECT MAX(sold_on) FROM ferry_tickets)) AS INTEGER) || CASE strftime('%m', (SELECT MAX(sold_on) FROM ferry_tickets)) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END
+    after:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', date((SELECT MAX(sold_on) FROM ferry_tickets), '+1 day')) AS INTEGER) || CASE strftime('%m', date((SELECT MAX(sold_on) FROM ferry_tickets), '+1 day')) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END
+    before:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', date((SELECT MAX(sold_on) FROM ferry_tickets), '-1 day')) AS INTEGER) || CASE strftime('%m', date((SELECT MAX(sold_on) FROM ferry_tickets), '-1 day')) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END
+    quiet_one:
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', sale_day) AS INTEGER) || CASE strftime('%m', sale_day) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END FROM (WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        ) SELECT sale_day, ROW_NUMBER() OVER (ORDER BY sale_day) AS n FROM days WHERE sale_day NOT IN (SELECT sold_on FROM ferry_tickets)) WHERE n = 1
+    quiet_days:
+      value: true
+      sql: |
+        SELECT group_concat(w, '') FROM (SELECT CASE WHEN n = 1 THEN '' WHEN n = (SELECT COUNT(*) FROM (WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        ) SELECT sale_day, ROW_NUMBER() OVER (ORDER BY sale_day) AS n FROM days WHERE sale_day NOT IN (SELECT sold_on FROM ferry_tickets))) THEN ' and ' ELSE ', ' END || CAST(strftime('%d', sale_day) AS INTEGER) || CASE strftime('%m', sale_day) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END AS w FROM (WITH RECURSIVE days(sale_day) AS (
+          SELECT MIN(sold_on) FROM ferry_tickets
+          UNION ALL
+          SELECT date(sale_day, '+1 day') FROM days
+          WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+        ) SELECT sale_day, ROW_NUMBER() OVER (ORDER BY sale_day) AS n FROM days WHERE sale_day NOT IN (SELECT sold_on FROM ferry_tickets)) ORDER BY n)
+    first_sum:
+      value: true
+      sql: |
+        SELECT group_concat(p, ' + ') FROM (SELECT rtrim(rtrim(printf('%.2f', price), '0'), '.') AS p FROM ferry_tickets WHERE sold_on = (SELECT MIN(sold_on) FROM ferry_tickets) ORDER BY ticket_id)
+    first_total:
+      value: true
+      sql: |
+        SELECT rtrim(rtrim(printf('%.2f', SUM(price)), '0'), '.') FROM ferry_tickets WHERE sold_on = (SELECT MIN(sold_on) FROM ferry_tickets)
+    zero:
+      value: true
+      sql: |
+        SELECT COALESCE(SUM(price), 0) FROM ferry_tickets WHERE sold_on = date((SELECT MIN(sold_on) FROM ferry_tickets), '+1 day')
+    eq_day:
+      dataset: same-price-sales
+      value: true
+      sql: |
+        SELECT CAST(strftime('%d', (SELECT MIN(sold_on) FROM ferry_tickets)) AS INTEGER) || CASE strftime('%m', (SELECT MIN(sold_on) FROM ferry_tickets)) WHEN '05' THEN ' May' WHEN '06' THEN ' June' END
+    eq_n:
+      dataset: same-price-sales
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM ferry_tickets WHERE sold_on = (SELECT MIN(sold_on) FROM ferry_tickets)
+    eq_price:
+      dataset: same-price-sales
+      value: true
+      sql: |
+        SELECT rtrim(rtrim(printf('%.2f', MAX(price)), '0'), '.') FROM ferry_tickets WHERE sold_on = (SELECT MIN(sold_on) FROM ferry_tickets)
+    eq_right:
+      dataset: same-price-sales
+      value: true
+      sql: |
+        SELECT rtrim(rtrim(printf('%.2f', SUM(price)), '0'), '.') FROM ferry_tickets WHERE sold_on = (SELECT MIN(sold_on) FROM ferry_tickets)
+    result: |
+      WITH RECURSIVE days(sale_day) AS (
+        SELECT MIN(sold_on) FROM ferry_tickets
+        UNION ALL
+        SELECT date(sale_day, '+1 day')
+        FROM days
+        WHERE sale_day < (SELECT MAX(sold_on) FROM ferry_tickets)
+      ),
+      takings AS (
+        SELECT sold_on AS sale_day, SUM(price) AS total
+        FROM ferry_tickets
+        GROUP BY sold_on
+      )
+      SELECT days.sale_day AS sale_day,
+             ROUND(COALESCE(takings.total, 0), 2) AS revenue
+      FROM days
+      LEFT JOIN takings ON takings.sale_day = days.sale_day
+      WHERE days.sale_day IS NOT NULL
+      ORDER BY days.sale_day
+  answer: result
+figures:
+  - id: span
+    title: The tickets, and the days we want
+    look: sketch
+    say:
+      stages:
+        sold: "Each row is one ticket, and each day has its own colour. {{given.n_tickets}} tickets were sold, on {{given.n_sold}} different days."
+        wanted: "The answer needs {{given.n_days}} rows: every day from {{given.first}} to {{given.last}}. No arrow reaches {{given.quiet_days}}, because no ticket was sold then."
+    figures:
+      - id: sold
+        form: grid
+        title: ferry_tickets
+        reveal: [{id: sold, role: setup, label: the tickets}]
+        grid:
+          style: table
+          columns: [sold_on, price]
+          from: {each: "{{given.tickets}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: &days [{is: d1, tone: c1}, {is: d2, tone: c2}, {is: d3, tone: c3}, {is: quiet, tone: muted}]}
+      - id: wanted
+        form: grid
+        title: every day of the span
+        reveal: [{id: wanted, role: setup, label: "the days we want, with the tickets of each"}]
+        grid:
+          style: table
+          columns: [sale_day, tickets sold at]
+          from: {each: "{{given.calendar}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+    joins: [{from: sold, to: wanted, "on": {from: sold_on, to: sale_day}}]
+    rows: [[sold, wanted]]
+
+  - id: lost-days
+    title: One total for each day that had a sale
+    look: sketch
+    say:
+      stages:
+        rows: "GROUP BY sold_on puts tickets with the same day in one group. One colour is one group."
+        totals: "Each group becomes one row, and SUM adds its prices. For {{given.first}} that is {{given.first_sum}} = {{given.first_total}}."
+        gone: "A group needs at least one ticket, so {{given.quiet_days}} get no group and no row. The answer must have them."
+    figures:
+      - id: rows
+        form: grid
+        title: ferry_tickets
+        reveal: [{id: rows, role: setup, label: "the tickets, coloured by day"}]
+        grid:
+          style: table
+          columns: [sold_on, price]
+          from: {each: "{{given.tickets}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+      - id: totals
+        form: grid
+        title: GROUP BY sold_on
+        reveal: [{id: totals, role: answer, label: one total a group}]
+        grid:
+          style: table
+          columns: [sold_on, SUM]
+          from: {each: "{{given.totals}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+      - id: gone
+        form: grid
+        title: which days came back
+        reveal: [{id: gone, role: answer, label: the days with no group}]
+        grid:
+          style: table
+          columns: [day of the span, in the result]
+          from: {each: "{{given.gaps}}", pick: ["[0]", "[1]"], tone: "{{.[3]}}", tones: [{is: gone, tone: bad}]}
+    rows: [[rows, totals], [gone]]
+
+  - id: list-days
+    title: Making the days, one from another
+    look: sketch
+    say:
+      stages:
+        ends: "From the tickets we need only the two ends: the earliest day, {{given.first}}, and the latest, {{given.last}}."
+        base: "The list starts with one row, {{given.first}}, because the answer must begin on the day of the first sale."
+        grown: "Each round takes the newest day in the list and adds the day after it. {{given.quiet_one}} comes from {{given.first}}, not from a ticket, so a quiet day gets a row too."
+        stopped: "{{given.last}} is not earlier than the latest day, so it adds nothing and the list ends. The first day and the {{given.n_added}} added days make all {{given.n_days}}."
+    figures:
+      - id: ends
+        form: grid
+        title: the two ends
+        reveal: [{id: ends, role: setup, label: the earliest and latest day}]
+        grid:
+          style: table
+          columns: [MIN, MAX]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]"]}
+      - id: base
+        form: grid
+        title: the list starts
+        reveal: [{id: base, role: answer, label: the first day of the list}]
+        grid:
+          style: table
+          columns: [sale_day]
+          from: {each: "{{given.ends}}", pick: ["[0]"]}
+      - id: grown
+        form: grid
+        title: each round adds a day
+        reveal: [{id: grown, role: answer, label: each day adds the next one}]
+        grid:
+          style: table
+          columns: [newest day, before MAX, day added]
+          from: {each: "{{given.grown}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: stopped
+        form: grid
+        title: the last round
+        reveal: [{id: stopped, role: answer, label: the latest day adds nothing}]
+        grid:
+          style: table
+          columns: [newest day, before MAX, day added]
+          from: {each: "{{given.stopped}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[ends, base], [grown], [stopped]]
+    marks:
+      - {id: start, kind: highlight, at: ["ends:0/0", "base:0/0"], tone: accent, reveal: base}
+      - {id: new, kind: highlight, at: ["grown:0/2", "grown:1/2", "grown:2/2", "grown:3/2", "grown:4/2"], tone: good, reveal: grown}
+      - {id: halt, kind: highlight, at: ["stopped:0/*"], tone: accent, reveal: stopped}
+
+  - id: last-day
+    title: Where the list stops
+    look: sketch
+    say:
+      stages:
+        right: "The test looks at the newest day already in the list. {{given.before}} is earlier than {{given.last}}, so {{given.last}} is added, and then the list stops."
+        far: "With <= the test also passes on {{given.last}} itself. That adds {{given.after}}, a day after the last sale."
+        short: "Here the test looks at the day about to be added. {{given.last}} is not earlier than itself, so it is never added, and its sales are lost."
+    figures:
+      - id: right
+        form: grid
+        title: "newest day < MAX"
+        reveal: [{id: right, role: setup, label: the list that ends on the latest day}]
+        grid:
+          style: table
+          columns: [sale_day]
+          from: {each: "{{given.calendar}}", pick: ["[0]"], tone: "{{.[5]}}", tones: [{is: end, tone: good}]}
+      - id: far
+        form: grid
+        title: "newest day <= MAX"
+        reveal: [{id: far, role: answer, label: a list that runs one day too far}]
+        grid:
+          style: table
+          columns: [sale_day]
+          from: {each: "{{given.far_list}}", pick: ["[0]"], tone: "{{.[1]}}", tones: [{is: extra, tone: bad}]}
+      - id: short
+        form: grid
+        title: "next day < MAX"
+        reveal: [{id: short, role: answer, label: a list that stops one day early}]
+        grid:
+          style: table
+          columns: [sale_day, in the list]
+          from: {each: "{{given.short_list}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: missing, tone: bad}]}
+    rows: [[right, far, short]]
+
+  - id: attach
+    title: Giving each day its total
+    look: sketch
+    say:
+      stages:
+        days: "The list has a row for every day. The coloured days had sales, and the grey ones did not."
+        totals: "These are the totals from GROUP BY, with a row only for days with a sale. An arrow joins a day to its total, so the quiet days have none."
+        plain: "A plain JOIN keeps only days with an arrow. {{given.quiet_days}} are lost again."
+        outer: "A LEFT JOIN keeps every row of the list. A day with no total gets NULL, which means there is no value."
+    figures:
+      - id: days
+        form: grid
+        title: days
+        reveal: [{id: days, role: setup, label: the list of days}]
+        grid:
+          style: table
+          columns: [sale_day]
+          from: {each: "{{given.calendar}}", pick: ["[0]"], tone: "{{.[2]}}", tones: *days}
+      - id: totals
+        form: grid
+        title: takings
+        reveal: [{id: totals, role: setup, label: "the totals, with an arrow where the day matches"}]
+        grid:
+          style: table
+          columns: [sale_day, total]
+          from: {each: "{{given.totals}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+      - id: plain
+        form: grid
+        title: JOIN
+        reveal: [{id: plain, role: answer, label: a plain join loses the quiet days}]
+        grid:
+          style: table
+          columns: [sale_day, total]
+          from: {each: "{{given.gaps}}", pick: ["[0]", "[2]"], tone: "{{.[3]}}", tones: [{is: gone, tone: bad}]}
+      - id: outer
+        form: grid
+        title: LEFT JOIN
+        reveal: [{id: outer, role: answer, label: a left join keeps every day}]
+        grid:
+          style: table
+          columns: [sale_day, total]
+          from: {each: "{{given.calendar}}", pick: ["[0]", "[3]"], tone: "{{.[2]}}", tones: *days}
+    joins: [{from: days, to: totals, "on": {from: sale_day, to: sale_day}}]
+    rows: [[days, totals], [plain, outer]]
+
+  - id: zero
+    title: From no value to zero
+    look: sketch
+    say:
+      stages:
+        blanks: "Every day is here, but the quiet days show NULL. The company asked for {{given.zero}}."
+        filled: "COALESCE takes the first value that is not NULL: {{given.first}} keeps its {{given.first_total}}, and {{given.quiet_one}} falls back to {{given.zero}}. This is the answer."
+    figures:
+      - id: blanks
+        form: grid
+        title: after the LEFT JOIN
+        reveal: [{id: blanks, role: setup, label: the quiet days hold NULL}]
+        grid:
+          style: table
+          columns: [sale_day, total]
+          from: {each: "{{given.calendar}}", pick: ["[0]", "[3]"], tone: "{{.[2]}}", tones: *days}
+      - id: filled
+        form: grid
+        title: the answer
+        reveal: [{id: filled, role: answer, label: "the same rows, with zero for NULL"}]
+        grid:
+          style: table
+          columns: [sale_day, revenue]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[blanks, filled]]
+    marks:
+      - {id: turned, kind: highlight, at: ["filled:1/1", "filled:3/1", "filled:4/1"], tone: good, reveal: filled}
+
+  - id: no-tickets
+    title: A table with no tickets
+    look: sketch
+    say:
+      stages:
+        ends: "Now the table is empty. There is no earliest or latest day, so MIN and MAX both give NULL."
+        stray: "The list starts with MIN, so it has one NULL row, and no day comes after NULL. COALESCE gives that row {{given.zero}}, so the answer has a row for a day that does not exist."
+        clean: "WHERE sale_day IS NOT NULL removes that row. No tickets, no rows."
+    figures:
+      - id: ends
+        form: grid
+        title: the two ends
+        reveal: [{id: ends, role: setup, label: no earliest and no latest day}]
+        grid:
+          style: table
+          columns: [MIN, MAX]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.no_guard}}", pick: ["[2]", "[3]"]}
+      - id: stray
+        form: grid
+        title: the query so far
+        reveal: [{id: stray, role: answer, label: one false row}]
+        grid:
+          style: table
+          columns: [sale_day, revenue]
+          from: {each: "{{given.no_guard}}", pick: ["[0]", "[1]"]}
+      - id: clean
+        form: grid
+        title: with IS NOT NULL
+        reveal: [{id: clean, role: answer, label: no rows}]
+        grid:
+          style: table
+          columns: [sale_day, revenue]
+          cells: [["(none)", ""]]
+    rows: [[ends], [stray, clean]]
+    marks:
+      - {id: false-row, kind: highlight, at: ["stray:0/*"], tone: bad, reveal: stray}
+
+  - id: same-price
+    title: Tickets at the same price
+    look: sketch
+    say:
+      stages:
+        equal: "In another small table, {{given.eq_n}} tickets were sold on {{given.eq_day}} at {{given.eq_price}} pounds each. They are separate sales."
+        merged: "SUM(DISTINCT price) adds each different price once. The {{given.eq_n}} tickets count as one, so {{given.eq_day}} shows only {{given.eq_price}}."
+        summed: "SUM(price) adds every ticket, so {{given.eq_day}} gets its full {{given.eq_right}}."
+    figures:
+      - id: equal
+        form: grid
+        title: ferry_tickets
+        reveal: [{id: equal, role: setup, label: tickets that share a price}]
+        grid:
+          style: table
+          columns: [sold_on, price]
+          from: {each: "{{given.equal}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+      - id: merged
+        form: grid
+        title: SUM(DISTINCT price)
+        reveal: [{id: merged, role: answer, label: equal prices added once}]
+        grid:
+          style: table
+          columns: [sold_on, total]
+          from: {each: "{{given.two_sums}}", pick: ["[0]", "[1]"]}
+      - id: summed
+        form: grid
+        title: SUM(price)
+        reveal: [{id: summed, role: answer, label: every ticket added}]
+        grid:
+          style: table
+          columns: [sold_on, total]
+          from: {each: "{{given.two_sums}}", pick: ["[0]", "[2]"]}
+    rows: [[equal], [merged, summed]]
+    marks:
+      - {id: too-small, kind: highlight, at: ["merged:0/*"], tone: bad, reveal: merged}
+      - {id: full, kind: highlight, at: ["summed:0/*"], tone: good, reveal: summed}
+
+  - id: look-up
+    title: "Another way: ask for each day's tickets in turn"
+    look: sketch
+    say:
+      stages:
+        found: "Another way, with no join: for each day in the list, a small query finds that day's tickets. {{given.quiet_one}} finds none, but its row comes from the list, so it stays."
+        summed: "The small query adds what it found. A SUM over no rows is NULL, so COALESCE is still needed to show {{given.zero}}."
+    figures:
+      - id: found
+        form: grid
+        title: the list of days
+        reveal: [{id: found, role: setup, label: the tickets found for each day}]
+        grid:
+          style: table
+          columns: [sale_day, prices found]
+          from: {each: "{{given.calendar}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *days}
+      - id: summed
+        form: grid
+        title: its total
+        reveal: [{id: summed, role: answer, label: "the total, then zero for NULL"}]
+        grid:
+          style: table
+          columns: [SUM, revenue]
+          from: {each: "{{given.calendar}}", pick: ["[3]", "[4]"], tone: "{{.[2]}}", tones: *days}
+    rows: [[found, summed]]
