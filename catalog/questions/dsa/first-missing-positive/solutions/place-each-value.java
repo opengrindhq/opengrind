@@ -6,9 +6,9 @@ class Solution {
             int v = nums[i];
             // A value that belongs elsewhere goes to its own index; anything else is left alone.
             if (v >= 1 && v <= n && nums[v - 1] != v) {
-                int moved = nums[v - 1];
-                nums[v - 1] = v;
-                nums[i] = moved;
+                int home = v - 1;
+                nums[i] = nums[home];
+                nums[home] = v;
             } else {
                 i++;
             }

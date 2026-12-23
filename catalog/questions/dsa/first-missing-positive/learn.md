@@ -1,27 +1,35 @@
 ## Pattern
 
-Use the list's own positions as a place to remember which small values are present, so no extra storage is needed.
+Cyclic sort: when the values that matter are 1 to n, swap each one to its own index, so the list remembers what it holds.
 
 ## Key insight
 
-With n values, the answer is at most n + 1. So only values from 1 to n matter, and each one has a natural place: the index one less than itself.
+The answer is at most n + 1, so only the values 1 to n matter. The list has n positions, one for each of them: value v belongs at index v - 1.
 
 ## Questions that lead there
 
-1. If the answer is k, which values must be in the list, and how many values does that take?
-2. Which values in the list can you ignore, and why?
-3. If every value from 1 to n sat in its place, which place would be the first wrong one?
-4. A value you swap into a place might be out of place too. What should you do with it?
-5. When can you stop moving a value and move on to the next index?
+1. Show `question`. How would you find the answer by hand?
+2. Show `look-for-each`, then step through it. Which looks are made more than once?
+3. With six values, what is the largest the answer could be? Why?
+4. What does sorting save, and what does it cost? Show `sorted-walk` if they want to see it run.
+5. We only ask "is this number here?". What answers that in one lookup? Show `ask-the-set`. Which limit does it break?
+6. Which values are worth remembering, and how many positions does the list have?
+7. If each value had its own index, where would 1 go? Where would 5 go? What about 9 and -3?
+8. Show `send-home` and step once. A 5 came back in the swap. Should i move on yet?
+9. Step through the rest. When may i move on?
+10. Show `first-wrong-home`, then step through it. What does the wrong value at index 2 prove?
+11. What if we moved on right after a swap? Show `one-swap-only`, then step through it.
+12. The loop swaps many times at one index. Why is it still linear?
 
 ## Traps
 
-- **Swapping each index only once.** Ask: "The value you just moved, is it in its place now?" Let them run `one-pass-trap`.
-- **Stopping at n - 1.** Ask: "If the list holds 1, 2 and 3, what could the answer be?" Let them run `full-run-trap`.
-- **Repeats and out-of-range values.** Ask what happens to a second copy of a value that is already in place. Let them run `all-equal` and `overflow-edges`.
+- **Swapping once per index.** Ask: "The value that came back, did you look at it?" Let them run `one-pass-trap`.
+- **Forgetting the answer n + 1.** Ask: "If the list holds 1, 2 and 3, what is the answer?" Let them run `full-run-trap`.
+- **Two equal values swapping forever.** Ask what the swap does when a value's home already holds the same number. Let them run `all-equal`.
+- **Using a value as an index before checking its range.** Let them run `overflow-edges`.
 
 ## Prerequisites
 
 - Arrays, indices and swaps.
-- Why a loop that moves values can still finish in linear time.
-- Sorting and set lookup as simpler ways to solve the same problem.
+- Sorting and set lookups, for the simpler solutions.
+- Counting a loop's steps by what each step uses up.
