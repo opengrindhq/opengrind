@@ -13,7 +13,8 @@ public:
         priority_queue<int, vector<int>, greater<int>> freeRooms;
         for (int r = 0; r < n; r++) freeRooms.push(r);
         // (finish time, room) for rooms in use, earliest finish first.
-        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> busy;
+        // Waiting pushes finish times past 32 bits.
+        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> busy;
         vector<int> count(n, 0);
         for (auto& m : byStart) {
             int start = m[0], end = m[1];
@@ -22,7 +23,8 @@ public:
                 busy.pop();
             }
             int length = end - start;
-            int begins, room;
+            long long begins;
+            int room;
             if (!freeRooms.empty()) {
                 begins = start;
                 room = freeRooms.top();
@@ -33,7 +35,7 @@ public:
                 room = busy.top().second;
                 busy.pop();
             }
-            int finish = begins + length;
+            long long finish = begins + length;
             busy.push({finish, room});
             count[room]++;
         }
