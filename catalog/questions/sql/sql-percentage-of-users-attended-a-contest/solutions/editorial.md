@@ -28,7 +28,7 @@ Only `bakers` has a row for everyone. A scalar subquery, a query that returns a 
 
 ### Step 3: keep the fraction
 
-Those percentages were computed with `100.0`, not `100`. Here is what each one does.
+Those percentages were computed with `100.0`, not `100`. Here is the same calculation with each one.
 
 <figure data-figure="fraction"></figure>
 
@@ -60,7 +60,7 @@ Say the two counts before you write anything: different bakers in this contest, 
 
 Test four small tables by hand: a baker with several entries in one contest, a baker with none, two contests that tie, and one entrant out of three bakers. Then say what two empty tables give. Neither table has NULLs here. If `baker_id` could be NULL, `COUNT(DISTINCT baker_id)` would skip it.
 
-The query scans `contest_entries` once and counts `bakers` once. There is no join. An index on `contest_entries(contest_id, baker_id)` hands the rows over already grouped, with repeats next to each other, so the database doesn't have to sort them.
+The query scans `contest_entries` once and counts `bakers` once. There is no join. An index on `contest_entries(contest_id, baker_id)` hands the rows over already grouped, with repeats next to each other, so the database doesn't have to sort them. Only the final `ORDER BY` still sorts, and it has one row for each contest.
 
 At mid level, get both counts and the decimal division right. At senior level, also explain why the subquery runs once and not once for each contest, and what the index saves.
 
@@ -73,7 +73,7 @@ At mid level, get both counts and the decimal division right. At senior level, a
 
 ## Count entrants in a CTE, cross join the total
 
-The same two counts can each get a name first. A CTE is a named query written before the main one. One CTE counts each contest's bakers, and the other holds the total.
+The same two counts can each get a name first. A CTE is a named query written before the main one. Here `entrants` counts each contest's bakers, and `total` holds the number of all bakers.
 
 <figure data-figure="one-total"></figure>
 
