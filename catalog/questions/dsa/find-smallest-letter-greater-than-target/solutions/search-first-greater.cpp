@@ -7,7 +7,8 @@ public:
         int low = 0, high = (int)letters.size();
         while (low < high) {
             int mid = (low + high) / 2;
-            if (letters[mid] <= target) {
+            char letter = letters[mid];
+            if (letter <= target) {
                 low = mid + 1;
             } else {
                 high = mid;

@@ -1,5 +1,5 @@
 def next_greatest_letter(letters: list[str], target: str) -> str:
-    for letter in letters:
+    for i, letter in enumerate(letters):
         if letter > target:
             return letter
     return letters[0]
