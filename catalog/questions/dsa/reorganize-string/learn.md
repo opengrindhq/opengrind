@@ -1,27 +1,31 @@
 ## Pattern
 
-Spreading out copies of the same item so that no two sit next to each other, by filling the places in a fixed order.
+Spreading out equal items with a greedy order: the item with the most copies goes first.
 
 ## Key insight
 
-A letter can take at most half the places, rounded up. So the most common letter has to be placed first, into the spaced-out places, and the rest of the letters follow in order without ever meeting themselves.
+No letter can have more copies than half the places, rounded up. If the biggest pile fits, write the piles biggest first into every other place, then into the gaps. No letter can meet its own copy.
 
 ## Questions that lead there
 
-1. Which two letters must never be next to each other? Which letter is the hardest to keep apart?
-2. How many places can one letter use, at most, in a row of n places?
-3. If one letter has too many copies, what does that tell you about the answer?
-4. If the counts are fine, where should the most common letter's copies go first?
-5. Once the most common letter is placed, does the order of the other letters matter?
+1. Show `question`. Which letter is the hardest to keep apart from itself?
+2. What goes wrong if we always take the smallest letter allowed? Show `smallest-first`, then step through it. Which pile should worry us?
+3. So which letter should go first at each place? Show `most-left`, then step through it. Why does the grey pile have to wait?
+4. Can every string be arranged? Show `stuck`, then step through it. What is left at the end?
+5. How could you know that before placing anything? Cut the places into pairs. How many copies of one letter fit in one pair?
+6. What does that say about the most copies a letter may have? Show `limit`, then step through it.
+7. The common letter took every other place. Could the other letters carry on in the same order? Show `fill`, then step through it.
+8. When a letter goes past the end and back to place 1, why can't it touch its own copy?
 
 ## Traps
 
-- **Sorting and interleaving halves.** Ask what happens to letters that sit near the middle of the sorted string. Let them run `halves-trap`.
-- **Taking the smallest letter first.** Ask what the last copies of a common letter can still do. Let them run `alphabet-trap`.
-- **Forgetting the empty answer.** Ask what should come back when the most common letter is too common. Let them run `two-a`.
+- **Taking the smallest letter first.** Ask what the last copies of the most common letter will need. Let them run `alphabet-trap`.
+- **Weaving two sorted halves.** Ask which letter sits on both sides of the cut. Let them run `halves-trap`.
+- **Skipping the limit check.** Ask where the third a goes. Let them run `one-a-too-many`.
+- **Assuming a pile must stay below half.** A letter exactly at the limit still fits. Let them run `example-2`.
 
 ## Prerequisites
 
 - Counting letters with a table or a map.
-- Filling a list at positions with a step, such as every other position.
-- Why a greedy step that looks sensible can leave nothing for later.
+- Filling a list two places at a time.
+- What a greedy choice is: take the best-looking option now and never go back.
