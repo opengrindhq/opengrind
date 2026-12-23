@@ -1,0 +1,294 @@
+# Global Low-Latency ML Inference Service's numbers. A number shows in the story only where a decision turns on it;
+# the outline names which step shows which, and the closed "All the numbers" section holds the rest.
+# "Full" is the load at which a region's servers are max_util busy, the most our load tests allow.
+given:
+  - {id: target_ms, label: 'Time an answer may take, measured by the shop''s server', value: 50, unit: ms}
+  - {id: regions, label: 'Regions, three to a continent', value: 9, unit: regions}
+  - {id: rtt_near_ms, label: 'Round trip to the nearest region, through an edge, at its slow end', value: 17, unit: ms}
+  - {id: sibling_extra_ms, label: Extra round trip to another region on the same continent, value: 12, unit: ms}
+  - {id: cross_extra_ms, label: Extra round trip to a region on another continent, value: 85, unit: ms}
+  - {id: queue_ms, label: Longest time a request should queue, value: 5, unit: ms}
+  - {id: feature_ms, label: 'Looking up a request''s inputs, at its slow end', value: 4, unit: ms}
+  - {id: model_ms, label: 'Running the model, for the slowest kind', value: 8, unit: ms}
+  - {id: typical_ms, label: 'Time inside a region for half of all requests, or less', value: 4, unit: ms}
+  - {id: hedge_delay_ms, label: 'Time inside a region for 95 in 100 requests, or less', value: 6, unit: ms}
+  - {id: global_rps, label: 'Requests worldwide, on average', value: 3000000, unit: requests a second}
+  - {id: evening_peak, label: 'A region''s evening against its own average', value: 2.4, unit: times}
+  - {id: busy_models, label: 'Busy neural networks, Risk among them', value: 4, unit: networks}
+  - {id: risk_rps, label: 'Requests for one busy network in one region''s evening', value: 40000, unit: requests a second}
+  - {id: quiet_models, label: Quiet neural networks, value: 40, unit: networks}
+  - {id: quiet_rps, label: 'Requests for one quiet network in one region''s evening', value: 2000, unit: requests a second}
+  - {id: core_ms, label: Time one neural network's score takes a core, value: 6, unit: ms}
+  - {id: tree_ms, label: Time one small tree's score takes a core, value: 0.5, unit: ms}
+  - {id: pass_fixed_ms, label: 'Fixed time of one pass on an accelerator, whatever is in it', value: 1, unit: ms}
+  - {id: pass_item_ms, label: Time each payment adds to a pass, value: 0.02, unit: ms}
+  - {id: window_ms, label: 'The batching window, the wait for company before a pass', value: 2, unit: ms}
+  - {id: wide_window_ms, label: The longer window we compare, value: 4, unit: ms}
+  - {id: max_util, label: How busy a server can be and still keep its queue short, value: 80, unit: '%'}
+  - {id: core_price, label: Price of one processor core, value: 0.04, unit: dollars an hour}
+  - {id: acc_price, label: Price of one accelerator, value: 3, unit: dollars an hour}
+  - {id: net_gb, label: Memory one version of a neural network takes, value: 0.5, unit: GB}
+  - {id: server_gb, label: Memory of one core server, value: 64, unit: GB}
+  - {id: work_gb, label: Memory a core server keeps for itself and its requests, value: 8, unit: GB}
+  - {id: best_effort_share, label: Share of requests marked best-effort, value: 50, unit: '%'}
+  - {id: detect_s, label: 'Time for an edge to give up on a dark region, three missed checks', value: 3, unit: seconds}
+  - {id: stall_share, label: Share of requests that meet a server that has stopped, value: 2, unit: '%'}
+  - {id: stall_ms, label: How long such a stop lasts, value: 40, unit: ms}
+
+sums:
+  - id: inside_ms
+    label: Time a request may take inside a region
+    formula: queue_ms + feature_ms + model_ms
+    unit: ms
+    how: 'the queue, the lookup and the model, each at its slow end'
+  - id: near_ms
+    label: An answer from the nearest region
+    formula: rtt_near_ms + inside_ms
+    unit: ms
+    how: 'the nearest round trip, plus the time inside'
+  - id: near_spare_ms
+    label: What that leaves of the target
+    formula: target_ms - near_ms
+    unit: ms
+    how: 'the target, less the answer from the nearest region'
+  - id: far_rtt_ms
+    label: 'Round trip from France to one data centre in Virginia'
+    formula: rtt_near_ms + cross_extra_ms
+    unit: ms
+    how: 'the nearest round trip, plus what another continent adds'
+  - id: cross_total_ms
+    label: An answer from a region on another continent
+    formula: near_ms + cross_extra_ms
+    unit: ms
+    how: 'the answer from the nearest region, plus what another continent adds'
+  - id: moved_ms
+    label: An answer from the region next door
+    formula: near_ms + sibling_extra_ms
+    unit: ms
+    how: 'the answer from the nearest region, plus what the neighbour adds'
+  - id: moved_spare_ms
+    label: What a move next door leaves of the target
+    formula: target_ms - moved_ms
+    unit: ms
+    how: 'the target, less the answer from next door'
+  - id: room_factor
+    label: What each region is built for, against its own evening
+    formula: 1 + 1 / 2
+    unit: times
+    how: 'its own evening, and half of one lost neighbour''s'
+  - id: own_load
+    label: How full a region is in its own evening
+    formula: 100 / room_factor
+    unit: '%'
+    how: 'one evening, out of the one and a half it is built for'
+  - id: no_room_load
+    label: Load on each neighbour if every region were built just full
+    formula: 100 + 100 / 2
+    unit: '%'
+    how: 'its own full load, plus half of the lost region''s'
+  - id: one_neighbour_load
+    label: 'Load on one neighbour that takes all of a lost region, with our room'
+    formula: 2 * own_load
+    unit: '%'
+    aside: true
+    how: 'two evenings, out of the one and a half it is built for'
+  - id: sale_load
+    label: 'Load on Paris when a sale doubles its evening'
+    formula: own_load * 2
+    unit: '%'
+    how: 'its own evening''s load, doubled'
+  - id: sale_wait_ms
+    label: What each second of the sale adds to the wait in Paris
+    formula: round((sale_load * max_util / 10000 - 1) * 1000)
+    unit: ms
+    aside: true
+    how: 'the work that arrives in a second, less the second of work the servers can do'
+  - id: spill_share
+    label: Share of Paris's requests to move in the sale
+    formula: 100 * (sale_load - 100) / sale_load
+    unit: '%'
+    how: 'the part above full, out of all it is asked for'
+  - id: after_spill_load
+    label: 'Load on each neighbour, with half of what Paris moves'
+    formula: own_load + (sale_load - 100) / 2
+    unit: '%'
+    how: 'its own evening''s load, plus half the part above full'
+  - id: risk_cores
+    label: Cores for Risk in one region
+    formula: risk_rps * room_factor * core_ms / (10 * max_util)
+    unit: cores
+    how: 'Risk''s requests with room for a neighbour, times the core time of each, at the busiest we allow'
+  - id: risk_cores_cost
+    label: What those cores cost
+    formula: risk_cores * core_price
+    unit: dollars an hour
+    how: 'the cores, times the price of one'
+  - id: solo_accs
+    label: Accelerators for Risk with one payment in each pass
+    formula: ceil(risk_rps * room_factor * (pass_fixed_ms + pass_item_ms) / (10 * max_util))
+    unit: accelerators
+    how: 'the same requests, each a whole pass of its own, at the busiest we allow'
+  - id: solo_cost
+    label: What those accelerators cost
+    formula: solo_accs * acc_price
+    unit: dollars an hour
+    how: 'the accelerators, times the price of one'
+  - id: acc_rate
+    label: Payments one accelerator scores with our window
+    formula: (max_util / 100 - pass_fixed_ms / window_ms) * 1000 / pass_item_ms
+    unit: payments a second
+    how: 'one pass each window; the busy time left after the fixed part of each, over the time one payment adds'
+  - id: risk_accs
+    label: Accelerators for Risk in one region with our window
+    formula: ceil(risk_rps * room_factor / acc_rate)
+    unit: accelerators
+    how: 'Risk''s requests with room for a neighbour, over what one accelerator scores'
+  - id: wide_accs
+    label: Accelerators for Risk with the longer window
+    formula: ceil(risk_rps * room_factor * pass_item_ms / 1000 / (max_util / 100 - pass_fixed_ms / wide_window_ms))
+    unit: accelerators
+    aside: true
+    how: 'the same sum, with a pass each longer window'
+  - id: risk_accs_cost
+    label: What Risk's accelerators cost in one region
+    formula: risk_accs * acc_price
+    unit: dollars an hour
+    how: 'the accelerators, times the price of one'
+  - id: moved_window_ms
+    label: 'An answer from next door, with our window'
+    formula: moved_ms + window_ms
+    unit: ms
+    how: 'the answer from next door, plus the wait for company'
+  - id: window_spare_ms
+    label: 'What a moved payment has left, with our window'
+    formula: target_ms - moved_window_ms
+    unit: ms
+    aside: true
+    how: 'the target, less the answer from next door with the wait for company'
+  - id: quiet_cores_cost
+    label: 'All the quiet networks on cores, in one region'
+    formula: quiet_models * quiet_rps * room_factor * core_ms / (10 * max_util) * core_price
+    unit: dollars an hour
+    how: 'cores for each, worked out as Risk''s were, times the networks and the price of a core'
+  - id: quiet_accs_cost
+    label: 'All the quiet networks on two accelerators each'
+    formula: quiet_models * 2 * acc_price
+    unit: dollars an hour
+    how: 'two for each network, times the price of one'
+  - id: breakeven_rps
+    label: 'Requests at which two accelerators cost what cores do'
+    formula: 2 * acc_price * 10 * max_util / (core_price * core_ms * room_factor)
+    unit: requests a second
+    how: 'the price of two accelerators, over what one request a second costs in cores, room for a neighbour included'
+  - id: quiet_busy
+    label: 'How busy one quiet network keeps an accelerator'
+    formula: 100 * (pass_fixed_ms + pass_item_ms * (1 + quiet_rps * room_factor * window_ms / 1000)) / (window_ms + 1000 / (quiet_rps * room_factor))
+    unit: '%'
+    aside: true
+    how: 'the time of one pass with seven payments, over the time from one pass to the next'
+  - id: packed_cost
+    label: 'The quiet networks on accelerators, packed with no waste'
+    formula: ceil(quiet_models * quiet_busy / max_util) * acc_price
+    unit: dollars an hour
+    aside: true
+    how: 'the busy time of all of them, over the busiest we allow, times the price of one'
+  - id: two_versions_gb
+    label: 'A quiet-network server with two versions of each, while one loads'
+    formula: 2 * quiet_models * net_gb + net_gb + work_gb
+    unit: GB
+    how: 'two versions of every quiet network, the copy being loaded, and the server''s own needs'
+  - id: three_versions_gb
+    label: The same server with three versions of each
+    formula: 3 * quiet_models * net_gb + work_gb
+    unit: GB
+    how: 'three versions of every quiet network, and the server''s own needs'
+  - id: stalled_ms
+    label: 'An answer from a server that has stopped, with no second copy'
+    formula: rtt_near_ms + stall_ms + typical_ms
+    unit: ms
+    aside: true
+    how: 'the nearest round trip, the stop, then the usual time inside'
+  - id: rescued_ms
+    label: 'An answer saved by a second copy'
+    formula: rtt_near_ms + hedge_delay_ms + typical_ms
+    unit: ms
+    aside: true
+    how: 'the nearest round trip, the wait before the copy, then the usual time inside'
+  - id: rescued_slow_ms
+    label: 'The same, when the copy meets the slow end of every part'
+    formula: rtt_near_ms + hedge_delay_ms + window_ms + inside_ms
+    unit: ms
+    aside: true
+    how: 'the nearest round trip, the wait before the copy, the window, then the slow end inside'
+  - id: retry_ms
+    label: 'An answer when we wait out the slow end before trying again'
+    formula: rtt_near_ms + 2 * (window_ms + inside_ms)
+    unit: ms
+    aside: true
+    how: 'the nearest round trip, and the window and the slow end inside, twice'
+  - id: both_stall
+    label: 'Requests whose two copies both meet a stopped server'
+    formula: stall_share * stall_share / 100
+    unit: '%'
+    aside: true
+    how: 'the share that meet one, twice, if servers stop independently'
+  - id: worst_load
+    label: 'Load on Paris when a neighbour is lost and a sale starts'
+    formula: sale_load + own_load / 2
+    unit: '%'
+    how: 'the sale''s load, plus half of the lost neighbour''s'
+  - id: worst_wait_ms
+    label: 'What each second of that adds to the wait'
+    formula: (worst_load * max_util / 10000 - 1) * 1000
+    unit: ms
+    aside: true
+    how: 'the work that arrives in a second, less the second of work the servers can do'
+  - id: refused_share
+    label: Share of requests Paris refuses then
+    formula: 100 * (worst_load - 100 + 5 * worst_load * (100 - best_effort_share) / 10000) / worst_load
+    unit: '%'
+    how: 'the part above full, and room for second copies of 5 in 100 critical requests, out of all it is asked for'
+  - id: all_pay_load
+    label: 'Critical load alone, if all the sale''s extra requests were payments'
+    formula: worst_load - (own_load + own_load / 2) * best_effort_share / 100
+    unit: '%'
+    aside: true
+    how: 'the whole load, less the best-effort half of Paris''s own evening and of the neighbour''s'
+  - id: cost_ratio
+    label: 'A neural network''s score against a small tree''s, in core time'
+    formula: core_ms / tree_ms
+    unit: times
+    how: 'the core time of one, over the core time of the other'
+  - id: busy_cost
+    label: 'Accelerators for all the busy networks, in one region'
+    formula: busy_models * risk_accs_cost
+    unit: dollars an hour
+    aside: true
+    how: 'what Risk''s accelerators cost, times the busy networks'
+  - id: tree_cost
+    label: 'Cores for all the small trees, in one region'
+    formula: (global_rps / regions * evening_peak - busy_models * risk_rps - quiet_models * quiet_rps) * risk_cores_cost / risk_rps / cost_ratio
+    unit: dollars an hour
+    aside: true
+    how: 'the requests no neural network takes, each at a twelfth of what one of Risk''s would cost on cores'
+  - id: region_cost
+    label: 'One region''s model servers'
+    formula: busy_cost + quiet_cores_cost + tree_cost
+    unit: dollars an hour
+    how: 'accelerators for the busy networks, cores for the quiet ones, and cores for the small trees that answer the rest'
+  - id: fleet_year
+    label: 'All the regions'' model servers, for a year'
+    formula: region_cost * regions * 24 * 365
+    unit: dollars
+    how: 'one region''s, times the regions and the hours in a year'
+  - id: spare_year
+    label: The part of that kept spare at the evening peak
+    formula: fleet_year * (1 - own_load / 100)
+    unit: dollars
+    aside: true
+    how: 'the third of each region that its own evening never uses'
+  - id: cost_per_million
+    label: A million answers, at the average load
+    formula: 100 * region_cost * regions / (global_rps * 3600 / 1000000)
+    unit: cents
+    how: 'an hour of every region, over the millions of answers in an hour'

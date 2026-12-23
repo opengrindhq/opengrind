@@ -1,0 +1,169 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a system that takes raw data to a live model for a dozen small teams, with {{pipelines}} that each run every midnight and are due at
+  6:00. Machines are cheap and get taken back about every {{taken_back_h}}. Retry only what failed, skip what didn't change, publish only a model that beats the
+  current one, and make any run repeatable for {{keep_days}}.
+plan:
+- part: 'Scope: the deadline, lost machines, what beating the current model means'
+  minutes: 5
+- part: Steps, done, and lost machines
+  minutes: 14
+- part: Reruns that read the same data and skip old work
+  minutes: 10
+- part: Deciding which model goes live
+  minutes: 11
+- part: Tracking and repeating a run
+  minutes: 5
+checkpoints:
+- id: lost-at-three
+  case: Monday's machine is lost at 3:20, during training. The features were finished at 1:24. What runs again?
+  passes: Only the training. The features are files in the shared store, so a new machine reads them.
+  steps:
+  - graph
+  hints:
+  - Where do the finished features live?
+  - A machine's own disk goes away with the machine.
+  - Cut the run into steps that pass files through a shared store, and start only the lost step again.
+- id: sixty-files
+  case: The features step wrote 60 of its 100 files when its machine went. Does training start?
+  passes: No. There is no list and no done mark, so those files don't count. The next try writes into a folder of its own.
+  steps:
+  - commit
+  hints:
+  - What does a folder with files in it really tell you?
+  - Something has to be written last, once everything else is in.
+  - Files first, then a list with sizes and hashes, then one done mark that names the list.
+- id: late-report
+  case: Attempt 1 went quiet at 3:20, and attempt 2 took over. At 3:40 attempt 1 reports that it finished. Which result counts?
+  passes: Attempt 2's. The runner takes results only from the newest number, checked as it marks the step done, and tells the old machine to stop.
+  steps:
+  - retry
+  hints:
+  - How would the runner tell the two reports apart?
+  - Give each try a number.
+  - Accept only the newest number, and check it in the same transaction that marks done.
+- id: last-quarter
+  case: Training was three quarters done when its machine went. When is the score in, and what was loaded?
+  passes: About 4:25. Attempt 2 loads the last save, minutes old, with the weights, optimizer averages, step number, place in the data and random state.
+  steps:
+  - checkpoint
+  hints:
+  - How much of the work was already saved somewhere else?
+  - The weights alone aren't enough to carry on.
+  - Save all of the training's state every few minutes, about every {{save_gap_min}}.
+- id: corrected-saturday
+  case: Saturday's labels are corrected at 9:00 on Tuesday. Maya reruns Monday's run at 10:00. Which Saturday does she read?
+  passes: The old one. Her rerun reads Monday's list, which still names the old file. Tuesday's own run, at midnight, lists the corrected one.
+  steps:
+  - snapshot
+  hints:
+  - What would change if she read the live table again?
+  - A list of exact files stays true if files never change.
+  - Freeze the data as a list for each run, and store a correction as a new file.
+- id: silent-bug-fix
+  case: Omar fixes a bug in the features code. No setting changes. Which steps run on his next rerun?
+  passes: Features, training and scoring. The code is part of each step's key, and the new features have a new name, so training's key changes too.
+  steps:
+  - reuse
+  hints:
+  - What else besides settings can change a step's output?
+  - Put all of it into one hash.
+  - Hash the input lists, code, settings and image, and reuse a step only when the whole hash matches.
+- id: scoring-only
+  case: Omar changes only the scoring code. How long until he sees the new score?
+  passes: About {{score_min}}. The features and the training have the same keys as before, so their files are taken as they are.
+  steps:
+  - reuse
+  hints:
+  - Did anything the training reads change?
+  - Compare each step's inputs with those of the last run.
+  - Skip each step whose key matches a done one, and run only the scoring.
+- id: unlisted-desks
+  case: The features step downloads the list of desks from a shared drive, and nobody listed it. When do you find out?
+  passes: On its first run. The step's pass opens only what it listed, so the read fails and names the file.
+  steps:
+  - declared
+  hints:
+  - Why would reuse go wrong when a desk is added?
+  - Asking people to remember isn't enough.
+  - Seal the step off, and give it a pass that opens only its list and its own folder.
+- id: new-feature-test
+  case: Maya's model needs the customer's earlier messages, and v12 never used them. How do both take one test?
+  passes: The test is raw messages with their true desks. Each model is scored through the features code it was trained with, and v12's answers can be reused.
+  steps:
+  - same-test
+  hints:
+  - Does the test have to hold features at all?
+  - Which code turned messages into features when v12 was trained?
+  - Keep the test raw, and keep each model with its own features code.
+- id: one-eighty
+  case: A new model gets 180 more right than v12, out of 200,000. They differ on {{splits}}. Does it go live?
+  passes: No. Two equally good models would swing by up to {{luck_bar}}, 19 times in 20, so v12 stays.
+  steps:
+  - luck
+  hints:
+  - Which messages can tell the two models apart?
+  - If each of those were a coin toss, how far would the lead swing?
+  - Ask for a lead of twice the square root of the splits.
+- id: minute-apart
+  case: Maya's model beats v12 by 640, and Omar's by 410. He publishes a minute after her. Which is live?
+  passes: Maya's, as v13. Omar's request says "if v12 still is", so it's refused, and his run compares with v13 and loses.
+  steps:
+  - swap
+  hints:
+  - What did Omar's model actually beat?
+  - The request can name the model it beat.
+  - Let the registry check that name and write in one step.
+- id: what-made-v13
+  case: In March v13 sends refund questions to the wrong desk. How does Omar find the code and data that made it?
+  passes: He follows the run's record back from v13 to its training, features, snapshot and raw files, and puts it beside another run to see what differed.
+  steps:
+  - record
+  hints:
+  - What did the system already write down to decide what to skip?
+  - Each output can name the step that made it.
+  - Keep one unedited record a run, and link every output to what it was made from.
+- id: close-enough
+  case: A repeat of v13's run has the same features, hash for hash, and 110 fewer right answers. Is it a good repeat?
+  passes: Yes. Two trainings of one run land within {{repeat_gap}} about 19 times in 20. One repeat can't rule out a small mistake.
+  steps:
+  - repeat
+  hints:
+  - Would training twice in a row give the same weights?
+  - Train one run many times and look at the spread.
+  - Files must match exactly, and the score must be inside the measured gap.
+- id: empty-day
+  case: The source sends an empty day at midnight. Which model answers customers at 6:00?
+  passes: The current one, a day older. A check after the snapshot stops the run before training, and tells the team.
+  steps:
+  - bad-data
+  hints:
+  - What would training do with an empty day?
+  - Compare the new day with the last few.
+  - Check row counts, empty values and the mix of desks right after the snapshot.
+self_check:
+  mid:
+  - I cut the run into steps that pass files through a shared store.
+  - I retried only the step that failed.
+  - I saved the training as it went.
+  - I compared the new model with the current one before publishing.
+  senior:
+  - I said exactly when a step is done, and what an old machine may still do.
+  - I froze the data each run reads.
+  - I decided reuse from everything a step reads, code and image included.
+  - I tested both models on the same messages from customers neither had seen.
+  - I published only over the model that was beaten.
+  staff:
+  - I took the bar for a new model from the test's own splits.
+  - I made a forgotten input fail on the first run, and kept teams apart with the same pass.
+  - I said how close a repeat must come, and how I'd measure it.
+  - I tied saves and the choice of machine to the deadline and the price.
+variants:
+- id: hourly
+  title: A new model every hour
+  change: The team wants a fresh model each hour, not each night. What happens to the window of data, the training, and a test that must be strong enough?
+- id: big-model
+  title: A model too big for one machine
+  change: Training now needs many machines at once, and losing one stops them all. What changes in the saves, the leases and the choice of machines?
+- id: slow-truth
+  title: Labels that arrive weeks later
+  change: The right desk is known only two weeks after a message. What can the nightly run train on, and what can it test on?

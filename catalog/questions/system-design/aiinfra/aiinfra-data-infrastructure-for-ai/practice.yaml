@@ -1,0 +1,179 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system that takes in petabytes of photos, text and logs, cleans them, gives each dataset a version, and feeds {{accelerators}}
+  for {{run_days}}. The accelerators may wait for data less than {{wait_goal_pct}} of the run. A run must be repeatable months later, and a feed that turns out
+  wrong must be taken out, even from a run that is reading it.
+plan:
+- part: 'Scope: the pace, the store''s limits, what repeatable means'
+  minutes: 5
+- part: Getting samples to the accelerators, mixed
+  minutes: 10
+- part: A slow store, more runs, a lost machine
+  minutes: 10
+- part: Versions, broken batches and copies
+  minutes: 12
+- part: A feed found wrong, and who may read what
+  minutes: 8
+checkpoints:
+- id: the-pace
+  case: Each accelerator takes {{samples_per_acc}} every {{step_s}}, and an average sample is {{avg_sample}}. Can the store keep up on an ordinary day?
+  passes: Yes. The job takes {{job_bw}}, and the store gives {{store_bw}}. So samples are streamed while training runs.
+  steps:
+  - stream
+  hints:
+  - Start with one accelerator and one step.
+  - Samples times size, over the time of a step.
+  - Multiply by {{accelerators}}, and compare with what the store gives.
+- id: small-files
+  case: Every sample is a file. The job needs {{job_samples}}, and the store allows {{read_limit}}. What changes?
+  passes: Samples are packed into large files of {{shard_samples}}, read in ranges of {{range_bytes}}, so about {{range_reads}} are enough.
+  steps:
+  - pack
+  hints:
+  - Which of the store's two limits is broken?
+  - One read could bring back more than one sample.
+  - Join samples into shards with an index, and read long stretches.
+- id: one-harbour
+  case: A shard holds {{shard_samples}} photos of one harbour. Does an accelerator see a whole step of them?
+  passes: No. It draws from {{open_shards}} open at once into a window in memory, and shuffles the window.
+  steps:
+  - shuffle
+  hints:
+  - Shuffling the order of the shards doesn't change what's inside one.
+  - What if several shards were open at the same time?
+  - Fill a window from many open shards, then shuffle it.
+- id: slow-afternoon
+  case: The store drops to {{slow_bw}} for {{slow_min}}. Do the accelerators stop?
+  passes: No. An hour of data lies on each machine's disk. More than half of it is left when the store is back, and it's full again after {{refill_min}}.
+  steps:
+  - ahead
+  hints:
+  - How long do the windows in memory last?
+  - The order is fixed in advance, so the loader knows what comes next.
+  - Read about an hour ahead onto local disk.
+- id: three-runs
+  case: Three runs of this size read the same data. The store gives {{store_bw}}. Does it hold?
+  passes: Yes, if they start about {{pass_days}} apart. Each machine pins {{pin_pct}} of its shards, so three runs with pins take {{three_warm}}. On a first pass together they'd take {{three_cold}}.
+  steps:
+  - pin
+  hints:
+  - How often does one run read the same shard?
+  - Reading earlier doesn't mean reading less. What would?
+  - Keep a fixed set of shards on each disk, and stream only the rest.
+- id: which-to-keep
+  case: A disk holds three of five shards, and drops the one used longest ago. Pass one reads A, B, C, D, E, and pass two B, E, A, C, D. How many are found?
+  passes: One, E. With A, B and C pinned it would be three, on every pass.
+  steps:
+  - pin
+  hints:
+  - What is on the disk when pass one ends?
+  - Fetching B pushes something out. What?
+  - Follow the disk through pass two, one read at a time, then try it with a fixed set.
+- id: half-the-machines
+  case: The run goes back to step 400,000, on {{half_machines}} instead of {{machines}}. Does it read what it would have read?
+  passes: Yes. The {{partitions}} are fixed for the run, so each machine serves {{parts_half}} and works out every place from the seed and the step.
+  steps:
+  - resume
+  hints:
+  - What do you deal the shards to, and does it change when machines do?
+  - Each step takes the same number of samples from every part.
+  - Fix the number of partitions, and work the place out from the seed and the step.
+- id: repeat-in-spring
+  case: New photos have landed every week since Maren's run. In spring she repeats it. Does she get the same samples in the same order?
+  passes: Yes. The run's record names a version, a list of shards that never changes, and holds the seed, the loader's code version and every setting the order depends on.
+  steps:
+  - version
+  hints:
+  - What does the name of a version have to prove?
+  - A hash of a list can only mean that list.
+  - Keep the version's id, the seed, the code version, and the settings for partitions, windows and counts.
+- id: cut-off-batch
+  case: Batch 731 has 1,000,000 photos, and 200,000 don't open. Usually about 1 in 1,000 fail. What gets packed?
+  passes: Nothing from this batch. It is held whole until someone looks, its raw files are kept, and other batches go on.
+  steps:
+  - check
+  hints:
+  - Can you trust the photos that do open?
+  - Compare this batch with the feed's own past.
+  - Hold the whole batch before packing, and ask the feed for it again.
+- id: same-moment
+  case: Batches 88 and 91 carry the same photo and caption, and are packed at the same moment. How many copies are kept?
+  passes: One. Claiming the hash is a single step in the index, so one batch owns it and the other drops its copy.
+  steps:
+  - copies
+  hints:
+  - What if both look before either writes?
+  - Looking and writing have to be one step.
+  - Claim the hash in the index, and pack only what your own batch owns.
+- id: dead-worker
+  case: The worker on batch 732 claims 600,000 hashes and dies before packing. What does the next worker keep?
+  passes: All of them. The index says the hashes belong to batch 732, which is its own batch, and the same order gives the same shards.
+  steps:
+  - copies
+  hints:
+  - What does the index answer the second time?
+  - '"Seen" isn''t enough. Seen by whom?'
+  - Store the batch beside the hash, so a second try finds its own claims.
+- id: wrong-captions
+  case: At step 971,000 a feed is reported wrong, and the run saves every {{save_steps}}. From which step is it left out, and on which machines?
+  passes: On all of them from step 972,800. The next save, 971,200, writes that step into the run's record, since the windows starting there are already filled.
+  steps:
+  - exclude
+  hints:
+  - What goes wrong if each machine skips the feed when it hears?
+  - Pick a step that nobody has filled a window for yet.
+  - Ask at a save, write the save after it into the record, and tell every loader.
+- id: later-crash
+  case: Two days after the feed was left out, a machine dies and the run goes back to a save. Does Harrowgate come back?
+  passes: No. The line is in the run's record, with its step, so every loader leaves out the same shards from the same step.
+  steps:
+  - exclude
+  - resume
+  hints:
+  - What does a restarted loader read before it works out its place?
+  - Where was the change written down?
+  - The place follows from the seed, the step, the version and that one line.
+- id: next-tenant
+  case: A run that read customers' logs ends. A team that may not read them gets the same machine an hour later. What can it find?
+  passes: Nothing it can read. The disk was encrypted with the last run's key, and the new run's token opens only its own feeds.
+  steps:
+  - permission
+  hints:
+  - What did the last run leave behind?
+  - Deleting may fail or be late. What works even then?
+  - Encrypt each run's local data with a key of its own, and give each run a token for its own feeds.
+- id: healthy-store
+  case: Accelerators wait at every step on one machine, and its hour on disk is full. What is slow?
+  passes: The loader itself, not the store. Opening photos needs {{decode_cores}} a machine at this pace, so it is probably short of cores.
+  steps:
+  - decode
+  hints:
+  - If the disk is full, what is the store's part in this?
+  - What happens to a photo between the disk and the accelerator?
+  - Count the cores that opening photos takes, and give the loader more, or shrink photos at ingest.
+self_check:
+  mid:
+  - I worked out the bytes a second from one training step.
+  - I packed samples into large files.
+  - I shuffled more than the order of the files.
+  - I checked batches before they were packed.
+  - I gave a dataset a version that can't change.
+  senior:
+  - I read far enough ahead to ride out a slow store, and said why that far.
+  - I kept a fixed part of the data on each machine.
+  - I restarted at the right sample on fewer machines.
+  - I kept a crashed worker from losing its batch.
+  staff:
+  - I fixed the order in advance, and used it for reading ahead, restarting and repeating.
+  - I left a feed out of a running job from one recorded step.
+  - I wrote down every setting the order depends on.
+  - I closed each place private data rests, and checked it every day.
+variants:
+- id: video
+  title: Short video joins
+  change: One sample in twenty is now a short video a hundred times the size of a photo. What happens to the pace, the mix and the hour ahead?
+- id: fresh-data
+  title: A run that wants today's data
+  change: A team wants its run to take in new batches while it trains, and still be repeatable. What does its record have to hold?
+- id: far-store
+  title: Accelerators in another region
+  change: The accelerators are rented in a region where the store isn't, and every byte sent between regions is paid for. What do you copy, and when?
