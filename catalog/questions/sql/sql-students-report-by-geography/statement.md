@@ -1,9 +1,11 @@
-A music school keeps one row for each pupil in `pupils`. Each row is one pupil. `pupil_name` is unique across the table. `home_district` is one of `harbour`, `hillside` or `riverside`. Any of the three districts can have no pupils at all. No column is ever NULL.
+Each row of `pupils` is one pupil of a music school. No two pupils have the same `pupil_name`. `home_district` is always `harbour`, `hillside` or `riverside`, and a district can have no pupils. No column is ever NULL.
 
-Make one list for each district, using the names of its pupils. Sort each list by `pupil_name` in plain text order, as SQLite sorts text by default. Capital letters come before small letters, and a name that starts a longer name comes first.
+Make a report with one column for each district. Each column lists the names of that district's pupils, sorted by `pupil_name`. Row 1 holds the first name of each district, row 2 the second, and so on. The names on one row have nothing else in common.
 
-Line the lists up by position. Position 1 holds the first name of each list, position 2 the second, and so on. When a list has run out, its cell at that position is NULL. A district with no pupils still has its column, and every cell in it is NULL. Positions run from 1 up to the length of the longest list. If the table is empty, nothing is returned.
+When a district has no more names, its cell is NULL. A district with no pupils keeps its column, with NULL in every row. The report has as many rows as the longest list has names. If the table is empty, return no rows.
+
+Names sort as SQLite sorts text by default, with capital letters before small ones.
 
 ## Output
 
-Four columns: `position`, `harbour`, `hillside` and `riverside`. The value in `position` is the number 1, 2, 3 and so on. One row for each position, in ascending order of `position`. Each district column holds the name at that position in that district, or NULL when that district has run out.
+Four columns, in this order: `position`, `harbour`, `hillside` and `riverside`. `position` is the row's number, starting at 1. Order the rows by `position`, lowest first.

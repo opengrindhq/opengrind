@@ -1,0 +1,388 @@
+format: 1
+tables:
+  dataset: three-lengths
+  queries:
+    pupils: |
+      SELECT pupil_id, pupil_name, home_district,
+             CASE home_district WHEN 'harbour' THEN 'c1' WHEN 'hillside' THEN 'c2' ELSE 'c3' END
+      FROM pupils ORDER BY pupil_id
+    harbour_list: SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name
+    hillside_list: SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name
+    riverside_list: SELECT pupil_name FROM pupils WHERE home_district = 'riverside' ORDER BY pupil_name
+    ranked: |
+      SELECT home_district, pupil_name, pupil_id,
+             CASE home_district WHEN 'harbour' THEN 'c1' WHEN 'hillside' THEN 'c2' ELSE 'c3' END,
+             ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name),
+             ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_id)
+      FROM pupils ORDER BY home_district, pupil_name
+    sizes: |
+      SELECT home_district, COUNT(*),
+             CASE home_district WHEN 'harbour' THEN 'c1' WHEN 'hillside' THEN 'c2' ELSE 'c3' END
+      FROM pupils GROUP BY home_district ORDER BY home_district
+    counted: |
+      WITH RECURSIVE slots(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < (SELECT COUNT(*) FROM pupils)
+      )
+      SELECT n FROM slots ORDER BY n
+    waiting: |
+      WITH RECURSIVE slots(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < (SELECT COUNT(*) FROM pupils)
+      ), ranked AS (
+        SELECT ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos FROM pupils
+      )
+      SELECT slots.n, COUNT(ranked.pos) FROM slots LEFT JOIN ranked ON ranked.pos = slots.n
+      GROUP BY slots.n ORDER BY slots.n
+    kept_slots: |
+      WITH RECURSIVE slots(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < (SELECT COUNT(*) FROM pupils)
+      )
+      SELECT n FROM slots
+      WHERE n <= (SELECT MAX(c) FROM (SELECT COUNT(*) AS c FROM pupils GROUP BY home_district))
+      ORDER BY n
+    by_position: |
+      SELECT ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos,
+             home_district, pupil_name,
+             CASE home_district WHEN 'harbour' THEN 'c1' WHEN 'hillside' THEN 'c2' ELSE 'c3' END
+      FROM pupils ORDER BY pos, home_district
+    spread: |
+      SELECT ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos,
+             CASE WHEN home_district = 'harbour' THEN pupil_name END,
+             CASE WHEN home_district = 'hillside' THEN pupil_name END,
+             CASE WHEN home_district = 'riverside' THEN pupil_name END
+      FROM pupils ORDER BY pos, home_district
+    report: |
+      WITH RECURSIVE slots(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < (SELECT COUNT(*) FROM pupils)
+      ), ranked AS (
+        SELECT home_district AS district, pupil_name AS name,
+               ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos
+        FROM pupils
+      )
+      SELECT slots.n AS position,
+             MAX(CASE WHEN ranked.district = 'harbour' THEN ranked.name END) AS harbour,
+             MAX(CASE WHEN ranked.district = 'hillside' THEN ranked.name END) AS hillside,
+             MAX(CASE WHEN ranked.district = 'riverside' THEN ranked.name END) AS riverside
+      FROM slots LEFT JOIN ranked ON ranked.pos = slots.n
+      WHERE slots.n <= (SELECT MAX(c) FROM (SELECT COUNT(*) AS c FROM pupils GROUP BY home_district))
+      GROUP BY slots.n ORDER BY slots.n
+    harbour_limit: |
+      WITH RECURSIVE slots(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < (SELECT COUNT(*) FROM pupils)
+      ), ranked AS (
+        SELECT home_district AS district, pupil_name AS name,
+               ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos
+        FROM pupils
+      )
+      SELECT slots.n AS position,
+             MAX(CASE WHEN ranked.district = 'harbour' THEN ranked.name END) AS harbour,
+             MAX(CASE WHEN ranked.district = 'hillside' THEN ranked.name END) AS hillside,
+             MAX(CASE WHEN ranked.district = 'riverside' THEN ranked.name END) AS riverside
+      FROM slots LEFT JOIN ranked ON ranked.pos = slots.n
+      WHERE slots.n <= (SELECT COUNT(*) FROM pupils WHERE home_district = 'harbour')
+      GROUP BY slots.n ORDER BY slots.n
+    no_riverside:
+      dataset: riverside-empty
+      sql: |
+        SELECT home_district, pupil_name,
+               ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos,
+               CASE home_district WHEN 'harbour' THEN 'c1' ELSE 'c2' END
+        FROM pupils ORDER BY pos, home_district
+    empty_report:
+      dataset: riverside-empty
+      sql: |
+        WITH ranked AS (
+          SELECT home_district AS district, pupil_name AS name,
+                 ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos
+          FROM pupils
+        )
+        SELECT pos,
+               MAX(CASE WHEN district = 'harbour' THEN name END),
+               MAX(CASE WHEN district = 'hillside' THEN name END),
+               MAX(CASE WHEN district = 'riverside' THEN name END)
+        FROM ranked GROUP BY pos ORDER BY pos
+    before: |
+      SELECT p.pupil_name,
+             (SELECT COALESCE(GROUP_CONCAT(q.pupil_name, ', '), 'nobody') FROM (SELECT * FROM pupils ORDER BY pupil_name) q
+              WHERE q.home_district = 'hillside' AND q.pupil_name < p.pupil_name),
+             (SELECT COUNT(*) FROM pupils q
+              WHERE q.home_district = 'hillside' AND q.pupil_name < p.pupil_name),
+             (SELECT COUNT(*) FROM pupils q
+              WHERE q.home_district = 'hillside' AND q.pupil_name < p.pupil_name) + 1
+      FROM pupils p WHERE p.home_district = 'hillside' ORDER BY p.pupil_name
+    ha: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name LIMIT 1"}
+    hb: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name LIMIT 1 OFFSET 1"}
+    la: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name LIMIT 1"}
+    lb: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name LIMIT 1 OFFSET 1"}
+    lc: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name LIMIT 1 OFFSET 2"}
+    ra: {value: true, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'riverside' ORDER BY pupil_name LIMIT 1"}
+    first: {value: true, sql: "SELECT MIN(pos) FROM (SELECT ROW_NUMBER() OVER (PARTITION BY home_district ORDER BY pupil_name) AS pos FROM pupils)"}
+    everyone: {value: true, sql: "SELECT COUNT(*) FROM pupils"}
+    longest: {value: true, sql: "SELECT MAX(c) FROM (SELECT COUNT(*) AS c FROM pupils GROUP BY home_district)"}
+    harbour_size: {value: true, sql: "SELECT COUNT(*) FROM pupils WHERE home_district = 'harbour'"}
+    lc_before: {value: true, sql: "SELECT COUNT(*) FROM pupils WHERE home_district = 'hillside' AND pupil_name < (SELECT MAX(pupil_name) FROM pupils WHERE home_district = 'hillside')"}
+    ea: {value: true, dataset: riverside-empty, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name LIMIT 1"}
+    eb: {value: true, dataset: riverside-empty, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name LIMIT 1 OFFSET 1"}
+    ec: {value: true, dataset: riverside-empty, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'harbour' ORDER BY pupil_name LIMIT 1 OFFSET 2"}
+    fa: {value: true, dataset: riverside-empty, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name LIMIT 1"}
+    fb: {value: true, dataset: riverside-empty, sql: "SELECT pupil_name FROM pupils WHERE home_district = 'hillside' ORDER BY pupil_name LIMIT 1 OFFSET 1"}
+  answer: report
+figures:
+  - id: pupils
+    title: The pupils, and each district's list by hand
+    look: sketch
+    say:
+      stages:
+        rows: "One row for each pupil, in the order they were added. The report wants a column for each district instead."
+        lists: "By hand, write each district's names in name order. Line the lists up from the top: {{given.ha}}, {{given.la}} and {{given.ra}} share the first row of the report. No column stores that place."
+    figures:
+      - id: everybody
+        form: grid
+        title: pupils
+        reveal: [{id: rows, role: setup, label: the pupils}]
+        grid:
+          style: table
+          columns: [pupil_id, pupil_name, home_district]
+          from: {each: "{{given.pupils}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &district [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}]}
+      - id: harbour-names
+        form: grid
+        title: harbour's list
+        reveal: [{id: lists, role: setup, label: "each district's names, sorted"}]
+        grid:
+          style: table
+          columns: [harbour]
+          from: {each: "{{given.harbour_list}}", pick: ["[0]"], tones: &names [{is: harbour, tone: c1}, {is: hillside, tone: c2}, {is: riverside, tone: c3}, {is: "{{given.ha}}", tone: c1}, {is: "{{given.hb}}", tone: c1}, {is: "{{given.la}}", tone: c2}, {is: "{{given.lb}}", tone: c2}, {is: "{{given.lc}}", tone: c2}, {is: "{{given.ra}}", tone: c3}, {is: "NULL", tone: muted}]}
+      - id: hillside-names
+        form: grid
+        title: hillside's list
+        reveal: [{id: lists, role: setup, label: "each district's names, sorted"}]
+        grid:
+          style: table
+          columns: [hillside]
+          from: {each: "{{given.hillside_list}}", pick: ["[0]"], tones: *names}
+      - id: riverside-names
+        form: grid
+        title: riverside's list
+        reveal: [{id: lists, role: setup, label: "each district's names, sorted"}]
+        grid:
+          style: table
+          columns: [riverside]
+          from: {each: "{{given.riverside_list}}", pick: ["[0]"], tones: *names}
+    rows: [[everybody], [harbour-names, hillside-names, riverside-names]]
+
+  - id: numbering
+    title: A number for each name inside its district
+    look: sketch
+    say:
+      stages:
+        sorted: "PARTITION BY home_district makes one list for each district. ORDER BY pupil_name sorts each list."
+        numbered: "ROW_NUMBER counts down each list and starts again at {{given.first}} for the next. So pos is the row of the report that name belongs on."
+        by-id: "Ordering by pupil_id numbers pupils as they were added. {{given.hb}} was added before {{given.ha}}, so {{given.hb}} would wrongly come first."
+    figures:
+      - id: districts
+        form: grid
+        title: the lists
+        reveal: [{id: sorted, role: setup, label: one sorted list for each district}]
+        grid:
+          style: table
+          columns: [district, name, id]
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *district}
+      - id: name-order
+        form: grid
+        title: by name
+        reveal: [{id: numbered, role: answer, label: the numbers in name order}]
+        grid:
+          style: table
+          columns: [pos]
+          from: {each: "{{given.ranked}}", pick: ["[4]"]}
+      - id: id-order
+        form: grid
+        title: by id
+        reveal: [{id: by-id, role: answer, label: the wrong numbers from the ids}]
+        grid:
+          style: table
+          columns: [pos]
+          from: {each: "{{given.ranked}}", pick: ["[5]"]}
+    rows: [[districts, name-order, id-order]]
+    marks:
+      - {id: wrong-numbers, kind: highlight, at: ["id-order:0/*", "id-order:1/*", "id-order:2/*", "id-order:3/*", "id-order:4/*"], tone: bad, reveal: by-id}
+
+  - id: positions
+    title: How many rows the report needs
+    look: sketch
+    say:
+      stages:
+        count-up: "A recursive query starts n at {{given.first}} and keeps adding one, up to {{given.everyone}}, the number of pupils. No list can be longer than that."
+        waiting-names: "Now count the names whose pos is n. After {{given.longest}} there are none, so those rows of the report would be blank."
+        longest-list: "The longest list, hillside, has {{given.longest}} names, so no name has a higher pos. WHERE keeps n up to {{given.longest}} and drops the rest."
+    figures:
+      - id: slots
+        form: grid
+        title: slots
+        reveal: [{id: count-up, role: setup, label: a row for each number}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.counted}}", pick: ["[0]"]}
+      - id: names-here
+        form: grid
+        title: names with that pos
+        reveal: [{id: waiting-names, role: answer, label: how many names each number has}]
+        grid:
+          style: table
+          columns: [names]
+          from: {each: "{{given.waiting}}", pick: ["[1]"]}
+      - id: list-sizes
+        form: grid
+        title: length of each list
+        reveal: [{id: longest-list, role: answer, label: the longest list sets the cut}]
+        grid:
+          style: table
+          columns: [home_district, names]
+          from: {each: "{{given.sizes}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *district}
+    rows: [[slots, names-here, list-sizes]]
+    marks:
+      - {id: dropped-n, kind: cross, at: ["slots:3/*"], tone: bad, reveal: longest-list}
+      - {id: dropped-n2, kind: cross, at: ["slots:4/*"], tone: bad, reveal: longest-list}
+      - {id: dropped-n3, kind: cross, at: ["slots:5/*"], tone: bad, reveal: longest-list}
+
+  - id: match
+    title: Which names belong on each row
+    look: sketch
+    say:
+      stages:
+        kept-numbers: "One row for each position of the report. They have no names yet."
+        numbered-names: "The join gives each n every name whose pos equals it. {{given.ha}}, {{given.la}} and {{given.ra}} join n {{given.first}}. Only {{given.lc}} joins n {{given.longest}}."
+    figures:
+      - id: kept
+        form: grid
+        title: slots
+        reveal: [{id: kept-numbers, role: setup, label: the positions kept}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.kept_slots}}", pick: ["[0]"]}
+      - id: ranked-names
+        form: grid
+        title: numbered names
+        reveal: [{id: numbered-names, role: answer, label: the names that match each position}]
+        grid:
+          style: table
+          columns: [pos, district, name]
+          from: {each: "{{given.by_position}}", pick: ["[0]", "[1]", "[2]"], tones: *names}
+    joins: [{from: kept, to: ranked-names, "on": {from: n, to: pos}}]
+    rows: [[kept, ranked-names]]
+
+  - id: pivot
+    title: From one row a name to one row a position
+    look: sketch
+    say:
+      stages:
+        joined: "After the join there is still one row for each name, and the district is a value in a column."
+        spread-out: "One CASE for each district copies the name into its own column and leaves NULL in the others."
+        folded: "GROUP BY n makes one row for each n. MAX skips NULL and keeps the one name in each column. {{given.lc}} is alone at {{given.longest}}, so the other two cells stay NULL."
+    figures:
+      - id: joined-rows
+        form: grid
+        title: after the join
+        reveal: [{id: joined, role: setup, label: a row for each name}]
+        grid:
+          style: table
+          columns: [n, district, name]
+          from: {each: "{{given.by_position}}", pick: ["[0]", "[1]", "[2]"], tones: *names}
+      - id: spread
+        form: grid
+        title: one CASE a district
+        reveal: [{id: spread-out, role: answer, label: each name in its own column}]
+        grid:
+          style: table
+          columns: [harbour, hillside, riverside]
+          from: {each: "{{given.spread}}", pick: ["[1]", "[2]", "[3]"], tones: *names}
+      - id: folded-rows
+        form: grid
+        title: the report
+        reveal: [{id: folded, role: answer, label: a row for each position}]
+        grid:
+          style: table
+          columns: [position, harbour, hillside, riverside]
+          from: {each: "{{given.report}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *names}
+    rows: [[joined-rows, spread], [folded-rows]]
+
+  - id: short-limit
+    title: What if harbour decides the rows?
+    look: sketch
+    say:
+      stages:
+        right: "The limit is the longest list, whichever district has it. All {{given.everyone}} names are here."
+        harbour-stops: "Limited by harbour's {{given.harbour_size}} names, the rows stop after {{given.harbour_size}}. Row {{given.longest}} is lost, and {{given.lc}} with it."
+    figures:
+      - id: full
+        form: grid
+        title: limit from the longest list
+        reveal: [{id: right, role: setup, label: the right rows}]
+        grid:
+          style: table
+          columns: [position, harbour, hillside, riverside]
+          from: {each: "{{given.report}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *names}
+      - id: cut
+        form: grid
+        title: limit from harbour
+        reveal: [{id: harbour-stops, role: answer, label: the rows harbour allows}]
+        grid:
+          style: table
+          columns: [position, harbour, hillside, riverside]
+          from: {each: "{{given.harbour_limit}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *names}
+    rows: [[full], [cut]]
+    marks:
+      - {id: lost-row, kind: highlight, at: ["full:2/*"], tone: bad, reveal: harbour-stops}
+
+  - id: empty-district
+    title: Nobody lives in riverside
+    look: sketch
+    say:
+      stages:
+        no-names: "Another school. Harbour and hillside have numbered names, and riverside has no row at all."
+        all-null: "The query names the riverside column itself, so it is still there. Its CASE never finds a name, so MAX sees only NULL and returns NULL."
+    figures:
+      - id: two-lists
+        form: grid
+        title: numbered names
+        reveal: [{id: no-names, role: setup, label: names from two districts}]
+        grid:
+          style: table
+          columns: [pos, district, name]
+          from: {each: "{{given.no_riverside}}", pick: ["[2]", "[0]", "[1]"], tones: &school [{is: harbour, tone: c1}, {is: hillside, tone: c2}, {is: riverside, tone: c3}, {is: "{{given.ea}}", tone: c1}, {is: "{{given.eb}}", tone: c1}, {is: "{{given.ec}}", tone: c1}, {is: "{{given.fa}}", tone: c2}, {is: "{{given.fb}}", tone: c2}, {is: "NULL", tone: muted}]}
+      - id: null-column
+        form: grid
+        title: the report
+        reveal: [{id: all-null, role: answer, label: the column that stays}]
+        grid:
+          style: table
+          columns: [position, harbour, hillside, riverside]
+          from: {each: "{{given.empty_report}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *school}
+    rows: [[two-lists], [null-column]]
+
+  - id: counting
+    title: A place from a count, in hillside
+    look: sketch
+    say:
+      stages:
+        earlier: "For each hillside name, find the hillside names that sort before it. {{given.lc}} has {{given.lc_before}}: {{given.la}} and {{given.lb}}."
+        plus-one: "Its position is that count plus one. So the name for row n is the one with n minus one names before it."
+    figures:
+      - id: earlier-names
+        form: grid
+        title: names before it
+        reveal: [{id: earlier, role: setup, label: the names before each name}]
+        grid:
+          style: table
+          columns: [pupil_name, before_it, how_many]
+          from: {each: "{{given.before}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: place
+        form: grid
+        title: its row
+        reveal: [{id: plus-one, role: answer, label: the position it gives}]
+        grid:
+          style: table
+          columns: [position]
+          from: {each: "{{given.before}}", pick: ["[3]"]}
+    rows: [[earlier-names, place]]
