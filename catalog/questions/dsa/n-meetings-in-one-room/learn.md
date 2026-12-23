@@ -24,7 +24,7 @@ When meetings clash, give the room to the one that ends first. Whatever fits aft
 - **Taking the earliest start.** Ask: "What if the first meeting runs all day?" Let them run `long-first-trap`.
 - **Taking the shortest meeting.** Ask: "Can a short meeting sit across two others?" Let them run `short-middle-trap`.
 - **Letting touching meetings share the room.** Ask what the statement says about a meeting that starts as another ends. Let them run `touch-chain`.
-- **Moving the last end after skipping a meeting.** Ask which meeting is still in the room. Only a taken one closes the time.
+- **Moving the last end after skipping a meeting.** Ask which meeting is still in the room. Only a taken one closes the time. Let them run `touch-chain`.
 
 ## Prerequisites
 
