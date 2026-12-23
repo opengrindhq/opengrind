@@ -1,4 +1,5 @@
-// Ported in part: the Lists page's own rules. Missing: the gallery's order and the pickers, which need the app's list views.
+// Ported in part: the Lists page's own rules, what New list and Bring in another list offer and say, and what Set a goal's picker holds.
+using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App.Tests;
@@ -36,5 +37,147 @@ public class ListsGalleryTests
         // The harder on a tie, and green over the share that is done.
         Assert.Equal([new ListSquare(SquareMark.StrengthType.Hard, 0.5), new ListSquare(SquareMark.StrengthType.Hard, 0.5)], grid.Squares(marks, 21));
         Assert.Equal([1, 0, 1, 0], grid.Squares(marks, 60).Select(s => s.Done));
+    }
+}
+
+/// The lists a new list can start from, and what its sheet says of the ones picked.
+public class CombineListsSheetTests
+{
+    private static readonly HomeFile Home = HomeFile.Shared;
+
+    private static ListView List(string id, string name, CatalogLists.Kind kind, string? category = null, int size = 3) =>
+        new(new CatalogLists.List(id, name, kind, "", Items: [.. Enumerable.Range(0, size).Select(i => new CatalogLists.Item($"{id}-q{i}"))], Category: category), kind == CatalogLists.Kind.Mine);
+
+    private static List<ListPickGroup> Groups(List<ListView> lists, List<CatalogRepository.Track>? tracks = null, string? excluding = null, Preparing? preparing = null,
+        Func<CatalogRepository.Track, ListView, bool>? same = null) =>
+        ListsGallery.RoundPickGroups(lists, tracks ?? [], Home, Home.TabsFor(preparing ?? new Preparing()), l => l.List.Category, l => l.Name, l => l.Items.Count,
+            same ?? ((_, _) => false), excluding);
+
+    private static readonly List<ListView> Lists =
+    [
+        List("cs-core", "CS Core", CatalogLists.Kind.Classic, "fundamentals"), List("blind-75", "Blind 75", CatalogLists.Kind.Path, "dsa", 75),
+        List("system-design-hld-core", "HLD Core", CatalogLists.Kind.Path, "system-design", 20), List("sql-essential-50", "SQL Essential 50", CatalogLists.Kind.Path, "sql", 50),
+        List("company-x", "X", CatalogLists.Kind.Company, "dsa"), List("old", "Old", CatalogLists.Kind.Mine), List("empty", "Nothing in it", CatalogLists.Kind.Mine, size: 0),
+        List("new", "New", CatalogLists.Kind.Mine),
+    ];
+
+    [Fact]
+    public void YourListsComeFirstAndEveryOtherIsUnderItsRound()
+    {
+        var groups = Groups(Lists);
+        Assert.Equal(["Your lists", "Coding", "System design", "SQL and data", "CS basics"], groups.Select(g => g.Title));
+        // Newest first, and one with nothing in it brings nothing.
+        Assert.Equal(["New", "Old"], groups[0].Rows.Select(r => r.Name));
+        Assert.DoesNotContain(groups.SelectMany(g => g.Rows), r => r.ListID == "company-x");
+        // The list being added to can't be added to itself.
+        Assert.Equal(["Old"], Groups(Lists, excluding: "new")[0].Rows.Select(r => r.Name));
+        // Your own rounds lead, as on the Lists page.
+        Assert.Equal(["Your lists", "Coding", "SQL and data"], Groups(Lists, preparing: new Preparing { Choices = ["data"], Years = "0-2" }).Take(3).Select(g => g.Title));
+    }
+
+    [Fact]
+    public void NothingOnOfferIsLostForWantOfARound()
+    {
+        List<CatalogRepository.Track> tracks =
+            [new("mobile", "Mobile", "system-design", 9), new("hld", "HLD Core", "system-design", 20), new("ml", "Machine learning", "system-design", 75), new("none", "Empty", "sql", 0), new("x", "Unknown", "nothing", 4)];
+        var asked = new List<string>();
+        var groups = Groups([.. Lists, List("across", "Across", CatalogLists.Kind.Classic)], tracks, same: (track, list) => { asked.Add($"{track.Id} {list.Id}"); return track.Id == "ml"; });
+        // A round with only a track keeps its place, before the ones the Lists page folds.
+        Assert.Equal(["Your lists", "Coding", "System design", "SQL and data", "Frontend and mobile", "CS basics", "Across categories"], groups.Select(g => g.Title));
+        Assert.Equal(new ListSource.Track("mobile"), groups[4].Rows.Single().Source);
+        Assert.Equal(["Across", "Unknown"], groups[^1].Rows.Select(r => r.Name));
+        // A track with a list's name, or exactly its questions, is that list. Only a list of its size is read to find out.
+        Assert.Equal(["HLD Core"], groups[2].Rows.Select(r => r.Name));
+        Assert.Equal(["ml blind-75"], asked);
+    }
+
+    [Fact]
+    public void ARowIsFoundByItsNameAndItsRound()
+    {
+        var groups = Groups(Lists);
+        Assert.Equal(["HLD Core"], ListsGallery.Filtered(groups, "system hld").SelectMany(g => g.Rows).Select(r => r.ShownName));
+        Assert.Equal(["Blind 75"], ListsGallery.Filtered(groups, "coding").SelectMany(g => g.Rows).Select(r => r.ShownName));
+        Assert.Empty(ListsGallery.Filtered(groups, "zzz"));
+        Assert.Equal(groups.Count, ListsGallery.Filtered(groups, "  ").Count);
+    }
+
+    [Fact]
+    public void SetAGoalStillPicksByCategoryAndKeepsTheGoalsOwnList()
+    {
+        List<CatalogRepository.Category> categories = [new("dsa", "Coding", "code", 9), new("sql", "SQL", "query", 9)];
+        var groups = ListsGallery.PickGroups([List("empty", "Empty", CatalogLists.Kind.Mine, size: 0), List("a", "SQL: Joins", CatalogLists.Kind.Classic, "sql")], [], categories,
+            l => l.List.Category, l => l.Items.Count, keeping: "empty");
+        Assert.Equal(["Your lists", "SQL"], groups.Select(g => g.Title));
+        Assert.Equal("Joins", groups[1].Rows.Single().ShownName);
+    }
+
+    [Fact]
+    public void TheLineUnderTheListsCountsEachQuestionOnce()
+    {
+        Assert.Equal(("", "Nothing picked. It starts empty."), CombineListsSheet.TallyWords(0, 0, 0, adding: false));
+        Assert.Equal(("95 questions.", "None appear twice."), CombineListsSheet.TallyWords(95, 0, 2, adding: false));
+        Assert.Equal(("80 questions.", "3 appear twice and are kept once."), CombineListsSheet.TallyWords(80, 3, 2, adding: false));
+        Assert.Equal(("80 questions.", "1 appears twice and is kept once."), CombineListsSheet.TallyWords(80, 1, 2, adding: false));
+        // One question in three lists is two repeats, and there three times.
+        Assert.Equal(("80 questions.", "2 repeats, each kept once."), CombineListsSheet.TallyWords(80, 2, 3, adding: false));
+    }
+
+    [Fact]
+    public void AddingCountsWhatIsNewAndWhatIsThere()
+    {
+        Assert.Equal(("", "Pick at least one list."), CombineListsSheet.TallyWords(0, 0, 0, adding: true));
+        Assert.Equal(("40 to add.", "35 are there already."), CombineListsSheet.TallyWords(40, 35, 1, adding: true, held: 35));
+        Assert.Equal(("12 to add.", "1 is there already."), CombineListsSheet.TallyWords(12, 1, 1, adding: true, held: 1));
+        // Two picks that share questions: none of those is in your list.
+        Assert.Equal(("12 to add.", ""), CombineListsSheet.TallyWords(12, 3, 2, adding: true));
+        Assert.Equal(("Nothing new to add.", "Your list already has these."), CombineListsSheet.TallyWords(0, 75, 1, adding: true, held: 75));
+        Assert.Equal("Their questions are copied into Mine", CombineListsSheet.PicksHeading("Mine"));
+        Assert.Equal("Start from other lists", CombineListsSheet.PicksHeading(null));
+    }
+
+    [Fact]
+    public void TheCopyNoteIsAboutANewListOnly()
+    {
+        Assert.Equal("Later changes to DSA Essential 150 won't change your copy.", CombineListsSheet.CopyNote(["DSA Essential 150"], adding: false));
+        Assert.Equal("Later changes to these lists won't change your copy.", CombineListsSheet.CopyNote(["A", "B"], adding: false));
+        Assert.Null(CombineListsSheet.CopyNote([], adding: false));
+        Assert.Null(CombineListsSheet.CopyNote(["A"], adding: true));
+    }
+
+    [Fact]
+    public void TheSuggestedNameIsUsedUntilOneIsTyped()
+    {
+        var draft = new ListNameDraft();
+        Assert.Equal(("", "Name your list"), (draft.Name, draft.Prompt));
+        draft.Suggest("A copy");
+        Assert.Equal(("A copy", "A copy"), (draft.Name, draft.Prompt));
+        draft.Suggest("A + B");
+        Assert.Equal("A + B", draft.Name);
+        // Typed letter for letter, it is still the person's own.
+        draft.Type("A + B");
+        draft.Suggest("A + B + 1 more");
+        Assert.Equal("A + B", draft.Name);
+        // Emptied, or only spaces, it follows the picks again.
+        draft.Type("  ");
+        Assert.Equal("A + B + 1 more", draft.Name);
+        draft.Suggest("");
+        Assert.Equal(("", "Name your list"), (draft.Name, draft.Prompt));
+    }
+
+    [Fact]
+    public void OnlyATakenNameGetsANote()
+    {
+        Assert.Equal("Another list has this name.", ListNameWords.Note(isTaken: true));
+        // A space keeps the line's height.
+        Assert.Equal(" ", ListNameWords.Note(isTaken: false));
+    }
+
+    [Fact]
+    public void ReturnInASheetsSearchBoxConfirmsNothing()
+    {
+        Assert.False(SheetKeys.Confirm(searchHasFocus: true, "amazon", rowPicked: false));
+        Assert.True(SheetKeys.Confirm(searchHasFocus: true, "amazon", rowPicked: true));
+        Assert.True(SheetKeys.Confirm(searchHasFocus: false, "amazon", rowPicked: false));
+        Assert.True(SheetKeys.Confirm(searchHasFocus: true, " ", rowPicked: false));
     }
 }
