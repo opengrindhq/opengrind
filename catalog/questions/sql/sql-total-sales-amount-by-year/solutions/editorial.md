@@ -123,7 +123,7 @@ At mid level, get the pieces right at both ends, with the `+ 1`. At senior level
 
 1. Which year gets no row when each period goes to the year it starts in?
 2. Why can't the list of years come from `from_day` and `to_day` alone?
-3. How many rows does sale 1 become after the join, and why does Drill get none for 2027?
+3. How many rows does sale 1 become after the join, and how many does sale 2?
 4. Which two dates decide where a piece starts, and which one wins?
 5. How many days does a period from 9 May to 9 May hold, and what does the subtraction give?
 6. Which day is lost when a leap year's end is found by adding 365 days?
