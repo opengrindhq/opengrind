@@ -16,7 +16,11 @@ private:
         }
         int left = depth(node->left, best);
         int right = depth(node->right, best);
-        best = max(best, left + right);
-        return 1 + max(left, right);
+        // bend: the longest path whose highest node is this one.
+        int bend = left + right;
+        best = max(best, bend);
+        // up: what this node hands its parent, its taller side plus the edge to the parent.
+        int up = 1 + max(left, right);
+        return up;
     }
 };
