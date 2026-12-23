@@ -24,13 +24,13 @@ Keep the digits in a list. While removals are left and the last kept digit is bi
 
 We only touch the end of the list, so it is a stack. While removals are left, its digits never go down, which gives the technique its name: a monotonic stack.
 
-Removals can also run out early, as in the first example below. Then the rest of the digits join as they are.
+Removals can also run out early, as in the first example. Then the rest of the digits join as they are.
 
 <figure data-figure="removals-gone"></figure>
 
 ### Why it is correct
 
-Suppose a removal is left, and the top is bigger than the new digit. Any plan that keeps the top has a bigger digit at that place. Taking the top out, and saving one later removal, puts a smaller digit there. Every place before it stays the same, so the number is smaller.
+Suppose a removal is left, and the top is bigger than the new digit. Any plan that keeps the top has a bigger digit at that place. Spend one removal on the top now, instead of on some later digit. That puts a smaller digit there. Every place before it stays the same, so the number is smaller.
 
 If the two digits are equal, taking one out gains nothing at that place, so we save the removal.
 
