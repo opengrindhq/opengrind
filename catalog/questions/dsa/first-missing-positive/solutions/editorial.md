@@ -1,31 +1,61 @@
 ## Check 1, 2, 3 in turn
 
-Start at 1. While the value is in the list, try the next one. The first value that is not found is the answer. Each check scans the list, and the answer can be as large as n + 1, so there can be about n checks of n values each. Time is O(n²) and space is O(1).
+The answer is a number that isn't in the list, so no position points at it. The simplest way is to look for 1, then 2, then 3, and stop at the first number we can't find.
+
+The picture below has a row for each number and a column for each value of the list. Watch how each new number starts again from the left.
+
+<figure data-figure="look-for-each"></figure>
+
+The grid stops at 7 for a reason. A list of `n` values can't hold all `n + 1` numbers from 1 to `n + 1`, so one of them is missing. **The answer is never more than `n + 1`.**
+
+Each number can take a look at every value. That is O(n²) time and O(1) space. A list of 1 to 100,000 in order needs about 5 billion looks.
 
 ## Sort, then walk through the values
 
-Sort the list. Keep the next wanted value, starting at 1. A value equal to it moves the wanted value up by one. A value smaller than it is a repeat, a zero or a negative, so skip it. A value bigger than it is a gap, so the wanted value is missing. Time is O(n log n), plus the sort's own working space.
+The looks repeat because the list has no order. Sort it, and one walk is enough: the numbers we want now arrive in order.
+
+Wait for 1. When it comes, wait for 2, and so on. A smaller value is no help, so skip it. The first larger value proves that the number we are waiting for won't come.
+
+<figure data-figure="sorted-walk"></figure>
+
+If the values run out first, the number we are waiting for is still the answer. On `[3, 1, 2]` that is 4.
+
+Sorting takes O(n log n) time, more than the question allows. The walk needs O(1) space, on top of what the sort uses.
 
 ## Put the positives in a set
 
-Put every positive value in a set, then try 1, 2, 3 in turn until one is missing from the set. Time is O(n) and space is O(n). It is simple, but the question asks for O(1) extra space.
+We never needed the order, only a quick answer to "is this number here?". A set answers that in one lookup.
+
+<figure data-figure="ask-the-set"></figure>
+
+Building the set is one pass, and there are at most `n + 1` lookups. That is O(n) time. But the set can hold every value, so it takes O(n) space. The question allows only O(1).
 
 ## Place each value in its own place
 
-A value from 1 to n belongs at index value - 1. Work through the list from the left. If the value at the current index is in range and its own index holds something else, swap it into its place. Otherwise move on. Values out of range, zero and negatives are left where they are.
+Only the numbers from 1 to `n` need remembering, and the list has exactly `n` positions. So the list can be its own set: **keep each value `v` from 1 to `n` at index `v - 1`.** Call that index its home. Any other value has no home, and we leave it alone.
 
-Walk through `[2, -1, 4, 1]`, where n = 4:
+To send a value home, swap it with whatever is there. The value that comes back may have a home too, so look at it before moving on. Swapping values straight to their own index is called cyclic sort.
 
-| Index | Holds | Action | List after |
-|---|---|---|---|
-| 0 | 2 | 2 belongs at index 1, which holds -1: swap | [-1, 2, 4, 1] |
-| 0 | -1 | out of range: move on | [-1, 2, 4, 1] |
-| 1 | 2 | already in place: move on | [-1, 2, 4, 1] |
-| 2 | 4 | 4 belongs at index 3, which holds 1: swap | [-1, 2, 1, 4] |
-| 2 | 1 | 1 belongs at index 0, which holds -1: swap | [1, 2, -1, 4] |
-| 2 | -1 | out of range: move on | [1, 2, -1, 4] |
-| 3 | 4 | already in place: move on | [1, 2, -1, 4] |
+In the picture below, green marks the values that are home. Watch step 1: a swap brings back a 5, and step 2 sends that home too.
 
-The first index that does not hold its own number is index 2, so the answer is 3.
+<figure data-figure="send-home"></figure>
 
-Each swap puts one value in its own place for good, and each index is passed once. So the work is O(n) time and O(1) extra space.
+Now walk the list once more. The first index that doesn't hold its own value gives the answer.
+
+<figure data-figure="first-wrong-home"></figure>
+
+If every index is right, the list holds 1 to `n`, and the answer is `n + 1`.
+
+### Why it's correct
+
+We leave a value behind only when it has no home, or when its home already holds the same number. So after the first loop, every number from 1 to `n` that is in the list sits at its home. A wrong value at index `j` means `j + 1` isn't in the list at all.
+
+The second check, for a home that already holds the number, matters for repeats. Without it, two equal values would swap forever.
+
+The near-miss is to swap once at each index and always move on. The picture below runs it on `[4, 3, 1]`.
+
+<figure data-figure="one-swap-only"></figure>
+
+### Cost
+
+A loop inside a loop would worry us, but count the steps. Each one either moves `i` on or puts a value home for good. There are `n` of the first and at most `n` of the second. The last walk adds `n` more. That is O(n) time, and a few variables make O(1) extra space.

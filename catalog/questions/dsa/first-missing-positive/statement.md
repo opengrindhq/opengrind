@@ -1,8 +1,10 @@
-A list of integers is given, in any order. Its values can be zero, negative, repeated, or very large.
+You are given a list of integers in any order. Values can be negative or zero, and they can repeat.
 
-Find the smallest positive integer that is not in the list.
+Return the smallest positive integer that is not in the list. Zero is not positive, so the answer is at least 1.
 
-Your solution must run in O(n) time and use O(1) extra space, not counting the list itself. You may rearrange the values in the list while you work.
+<figure data-figure="question"></figure>
+
+Your solution must run in O(n) time and use O(1) extra space, not counting the list itself. You may change the list while you work.
 
 ## Constraints
 
