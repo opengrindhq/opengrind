@@ -1,9 +1,11 @@
-Two universities ran the same contest. Each university keeps its own table of results. Each row of `ferncliff_scores` or `marlow_scores` is one student's score on one exam. `student_id` names the student, and `score` is the points they got, from 0 to 100. A student can sit more than one exam, so a student can have several rows. The `student_id` numbers are separate in each table, so the same number in both tables means two different students. Neither column is ever NULL. A table can be empty.
+Two universities ran the same contest. The one with more students who scored 90 or more wins.
 
-For each university, count the students who scored at least 90 on at least one exam. Each such student counts once, however many qualifying rows they have. A score of exactly 90 counts.
+`ferncliff_scores` and `marlow_scores` hold each university's results. Each row is one exam: `student_id` is the student who sat it, and `score` is the points they got, from 0 to 100. A student can sit several exams. Each table has its own student ids, so the same number in both tables means two different students. Neither column is ever NULL, and a table can be empty.
 
-Then compare the two counts. If Ferncliff has more such students, return `Ferncliff`. If Marlow has more, return `Marlow`. If the two counts are equal, return `No Winner`. Equal includes the case where both counts are zero. An empty table counts as zero.
+For each university, count the students who scored at least 90 on at least one exam. A score of exactly 90 counts, and each student counts once. If nobody did, the count is 0.
+
+Return `Ferncliff` if its count is larger, `Marlow` if its count is larger, and `No Winner` if the two counts are equal, even when both are 0.
 
 ## Output
 
-One column, `winner`, with exactly one row holding the answer. The row can come in any order.
+One row with one column, `winner`.
