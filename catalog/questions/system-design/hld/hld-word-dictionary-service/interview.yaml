@@ -1,0 +1,207 @@
+# The interviewer's notes for Word Dictionary Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a dictionary service. An education app and a writing tool both call it to look up
+  a word's meaning, spelling and pronunciation. Replies should come back almost at once, misspelled words
+  should get a useful suggestion, and the dictionary changes a few times a year. How would you build it?
+clarifications:
+- ask: What does a lookup return?
+  answer: The word's spelling, its meanings, and its pronunciation, as text and as a link to a recording.
+- ask: How big is the dictionary?
+  answer: '{{entries}}, about {{entry_bytes}} each.'
+  shows: question
+- ask: How many lookups do we get?
+  answer: At peak, {{peak_lookups}}, from both apps together.
+- ask: How fast is almost at once?
+  answer: A common word within {{instant}}, wherever the reader is, on a connection that's already open. A rare word may take a little longer.
+- ask: Where are the readers?
+  answer: All over the world. You may start with servers in one place, such as Virginia. A trip from Mumbai to there and back takes {{far_trip}}.
+- ask: Are some words asked for far more than others?
+  answer: Yes. A few thousand common words make up most of the lookups.
+- ask: How many lookups find nothing?
+  answer: About {{typo_share}}, nearly all of them typos.
+- ask: How does the dictionary change?
+  answer: As a whole new edition, a few times a year. Editors prepare it in their own database.
+- ask: May two readers see different editions for a while?
+  answer: Yes, while an edition is going out. But one reply must never mix two.
+- ask: What can one machine do?
+  answer: One database answers about {{db_reads}}. A server has {{server_memory}} of memory and {{server_cores}}, and answers {{server_lookups}} from memory with room to spare.
+- ask: Do we need other languages, or search inside the definitions?
+  answer: Not now. English words only.
+- ask: Should we suggest words while someone types?
+  answer: No. Only for a finished word that finds nothing.
+path:
+- phase: 'What we''re building: a reply, the sizes, the changes'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, and the forms of a word'
+  minutes: 6
+  steps:
+  - look-up
+  - word-forms
+- phase: 'Carrying the peak, near and far'
+  minutes: 10
+  steps:
+  - in-memory
+  - copies
+  - near-readers
+- phase: 'Deep dive: misspellings'
+  minutes: 12
+  steps:
+  - closest-words
+  - shared-pieces
+  - known-first
+- phase: 'Deep dive: a new edition'
+  minutes: 12
+  steps:
+  - switch
+  - one-server-first
+  - old-copies
+probes:
+- step: word-forms
+  first: Someone taps "went" in a sentence. What do they get back?
+  push:
+  - And if they tap "left"?
+  good: Stores a list of spellings that lead to entries, in one standard shape, so "went" gives go. Sees that "left" leads to two entries, the side and leave, so a reply is a list. Knows that cutting endings can't find these.
+- step: in-memory
+  first: Walk me through where a lookup reads its answer from, at peak.
+  push:
+  - What does that part buy you, for data of this size?
+  - What happens to a rare word?
+  good: Works out {{entries_bytes}} against {{server_memory}}, and keeps the whole dictionary in each server's memory, loaded from a file built once for each edition. A cache of common words is acceptable if they say that rare words still wait.
+- step: copies
+  first: How many servers, and why that many?
+  push:
+  - A whole building loses its power at peak. Show me the sum.
+  good: 'Four servers carry the peak at {{server_lookups}} each. Runs six over three zones, so four are left with one zone down. Each holds every word, so any can stand in for any other.'
+- step: near-readers
+  first: A reader in Mumbai looks up a common word. Add up the wait for me.
+  push:
+  - Which readers does your answer not help?
+  - What do your servers see if all of that is lost?
+  good: 'Sees that {{far_trip}} of the {{far_wait}} is distance, and keeps copies of common replies near readers. Says that rare words still take the trip, and that the servers must still carry the whole peak when the copies are gone.'
+- step: closest-words
+  first: Someone types "recieve". What do they see, and why in that order?
+  push:
+  - Two words are equally close. Which comes first?
+  good: Counts small changes between words, adding, dropping, changing or swapping letters. Puts the fewest first and the more common word first among equals, so receive before relieve. Marks them as suggestions and never returns another word's entry as if it were typed.
+- step: shared-pieces
+  first: What does one typo cost you? And all of them at peak?
+  push:
+  - Comparing with one spelling takes about {{compare_ns}} of a core. Does your search fit on your servers?
+  - Does your shortcut still find "knowledge" from "nowledge"?
+  good: Works out {{spellings}} at {{compare_ns}} each, {{scan_ms}} a typo and {{scan_cores}} in all, against {{all_cores}}. Prepares the spellings so that a typo leads to a few words, by pieces with letters removed or a tree of letters, then checks those. Says what it costs in memory and what it misses.
+- step: known-first
+  first: One app has a bug, and sends {{flood_typos}} that match nothing. Who suffers first?
+  push:
+  - What exactly does the person with a real typo see during that time?
+  - And if the flood were ten times bigger?
+  good: Keeps lookups of known words apart from suggestions, with a bound on the suggestions' share and a short line. Answers "not found" without suggestions once the line is full, and keeps that reply out of any copies. Says that a far bigger flood, or this one with a zone down and no copies near readers, needs a limit for each app.
+- step: switch
+  first: A new edition is ready at noon. Take me through one server, second by second.
+  push:
+  - A lookup is halfway through when that happens. What does it return?
+  - Does it fit in memory?
+  good: 'Loads the new edition beside the old one, checks the file, then changes one reference. A lookup picks its edition once, at the start. Two editions are {{two_editions}} of {{server_memory}}. Restarting servers one at a time is also sound, if they say the others carry the load.'
+- step: one-server-first
+  first: The new file loads without an error, but it's missing some words. When do you find out?
+  push:
+  - Which kind of mistake would still get through?
+  - How do you go back, and how long does it take?
+  good: Compares old and new answers for the most common words, then gives one server a small share of real lookups for a while, against the others. Keeps the old edition loaded so that going back is quick. Admits that one rare word can slip through.
+- step: old-copies
+  first: Every server has the new edition. A reader still gets "not found" for a word that's in it. Why?
+  push:
+  - In what order do you do those two things, and what goes wrong the other way round?
+  good: A copy of the old reply is still kept near the reader. Tags replies with their edition, and drops the old edition's copies only after the last server has switched and running lookups have ended. Sees that a server still on the old edition would otherwise put them back.
+- step: sound-alikes
+  first: Someone types "rinoserus", the way it sounds. Do you find it?
+  good: Sees it's three edits from rhinoceros, so the two-edit search misses it. Adds a second list keyed by how words sound, feeding the same check, ranked after the close spellings.
+- step: urgent-fix
+  first: A definition is offensive, and must be gone today, not next quarter. What do you do?
+  good: 'Builds a small corrected edition and sends it down the same road with a shorter trial, then clears the old copies. Doesn''t edit entries on live servers. Adds up the time, including what the apps keep: about {{fix_min}} with our numbers.'
+- step: regions
+  first: All of Virginia is down. What does a reader see?
+  push:
+  - Rare words are slow in Mumbai, and now that matters. What would you add?
+  good: Common words keep working from the copies near readers for a while. Rare words and typos fail, and the app says the dictionary can't be reached, not "not found". A second region with the same file fixes both, if each region can carry the peak alone.
+- step: release-trouble
+  first: A server restarts halfway through a release. Which edition does it load?
+  push:
+  - You find a fault a week after the release. How do you go back?
+  good: A small record says which edition each server should run, and a restart reads it. Going back later takes the same road the other way, one server first and then the rest, and then the copies are cleared.
+- step: bigger-dictionary
+  first: The next edition is a third larger. Does your release still work?
+  good: 'Yes. Two editions become {{grown_two}}, still inside {{server_memory}}. Near two and a half times today''s size they no longer fit, and then loads one edition at a time on a server taken out of use.'
+wrong_roads:
+- says: Read every lookup from one database
+  exposes: The peak is five times what one database answers.
+  shows: read-choices@copies
+- says: Give each server a share of the alphabet
+  exposes: When a server stops, its letters stop too, for memory we didn't need to save.
+- says: Compare each typo with every spelling
+  exposes: It needs {{scan_cores}}, and six servers have {{all_cores}}.
+  shows: typo-cores@gap
+- says: Return the closest word's entry as if it had been typed
+  exposes: Receive and relieve are equally close, so a reader can get the wrong entry and not know.
+- says: Update entries in memory while the server answers
+  exposes: One lookup can read its list from the old edition and its entry from the new one.
+  shows: mixed-edition@mixed
+- says: Clear the copies near readers first, then switch the servers
+  exposes: A server still on the old edition fills them with old replies again.
+  shows: stale-copy
+levels:
+  mid: Reaches a working design, from a table to a full copy in memory on several servers. Suggests words by counting small changes, and loads a new edition without stopping, once asked how.
+  senior: Sizes the dictionary before choosing any storage. Works out what a typo costs, finds close words without comparing them all, and stops typos from slowing known words. Releases an edition with no mixed replies, and tries it on one server first.
+  staff: Orders the switch and the clearing of old copies, and says what goes wrong the other way. Sizes the servers for the day the copies near readers are gone. Says what each release check can't catch, what a bigger flood would need, and what they'd watch.
+rubric:
+- dimension: requirements
+  strong: Asks what a reply holds, how fast and for whom, how big the dictionary is, how it changes, and whether readers may see different editions.
+  weak: Starts drawing boxes without asking the size or how often it changes.
+  level:
+    mid: Asks about the reply and the traffic.
+    senior: Also asks where readers are, how many lookups find nothing, and how an edition arrives.
+    staff: Also asks whether one reply may mix editions, and what may be slower.
+- dimension: estimation
+  strong: Works out the dictionary's size first, then does each sum where it decides something, such as the cores that typos need.
+  weak: Never works out that the dictionary fits in memory, or does long sums that decide nothing.
+  level:
+    mid: Compares the peak with what one database answers.
+    senior: Sizes the dictionary against a server's memory, and a typo against the cores.
+    staff: Sizes for a lost zone, for lost copies and for two editions at once.
+- dimension: architecture
+  strong: Identical servers with the whole dictionary in memory, copies of common replies near readers, and files built once for each edition.
+  weak: A stack of usual parts, with a cache, a split and a queue that no number asks for.
+  level:
+    mid: Reaches several servers with the dictionary in memory, with some help.
+    senior: Gets there from the size, and keeps the database out of the lookup's way.
+    staff: Says what each part would need if the dictionary or the peak grew.
+- dimension: deepDive
+  strong: Finds a typo's close words from a few candidates, and says why the right word is among them. Explains why no reply can mix two editions.
+  weak: Says "fuzzy search" or "rolling update" without saying how either works.
+  level:
+    mid: Explains how to measure how close two words are.
+    senior: Cuts the search down to a few words, and switches editions between lookups.
+    staff: Says what the search misses, and orders the whole release down to the last old copy.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for speed, slow rare words, typos that get no help in a flood, an hour for a release.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names one cost once asked.
+    senior: Compares two ways for the main choices, with sizes.
+    staff: Names each cost unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with one word and one table, and says what breaks before adding each part.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and follows one word through it.
+    staff: Moves quickly past the easy half, and keeps time for typos and releases.
+notes: 'This question looks easy, and the lookup is. Judge the size sum, the typos and the release. Listen
+  for a candidate who adds a cache, a split and a queue without a size: ask how big the dictionary is, and
+  let them take parts away. Both a tree of letters and stored pieces are sound ways to find close words.
+  Judge whether they can say what each costs and misses, not which they chose. Taking servers out one at
+  a time is also a sound way to load an edition; ask how they''d go back. Comparing every spelling and matching
+  by first letter both fail, the first on cores and the second on a mistake in the first letter. Don''t
+  describe a mechanism or name one for them; the good answers are for judging, not for saying. When someone
+  is stuck, go back to one word: what does the person who typed "recieve" see? Keep to the phase minutes,
+  so the release gets its time. A step reached only after a nudge counts a level lower.'

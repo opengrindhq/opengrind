@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a dictionary service that an education app and a writing tool both call. It returns a word's
+  meaning, spelling and pronunciation almost at once, suggests words for a misspelling, and takes a new
+  edition a few times a year without stopping. It holds {{entries}}, and gets {{peak_lookups}} at peak.
+plan:
+- part: 'Scope: what a reply holds, how fast, how it changes'
+  minutes: 5
+- part: One table, and the forms of a word
+  minutes: 6
+- part: Carrying the peak, near and far
+  minutes: 10
+- part: Misspellings
+  minutes: 12
+- part: A new edition
+  minutes: 12
+checkpoints:
+- id: tapped-form
+  case: A reader taps "Children" at the start of a sentence. Your entry is called "child". What comes back?
+  passes: The entry for child. The word is put in small letters, and a list of spellings leads "children" to it.
+  steps: [word-forms]
+  hints:
+  - What two things make "Children" differ from "child"?
+  - A rule can fix the capital. No rule fixes every form.
+  - Put words in one standard shape, and keep a list of spellings that each lead to an entry.
+- id: two-entries
+  case: A reader taps "left" in "she left early". Does your reply hold the right entry?
+  passes: Yes. "left" leads to two entries, the side and the verb leave, and the reply holds both.
+  steps: [word-forms]
+  hints:
+  - How many entries can "left" belong to?
+  - A reply doesn't have to be one entry.
+  - Let a spelling lead to several entries, and return them all, with the exact name first.
+- id: rare-word
+  case: Someone looks up a word that nobody has asked for this month. How many machines does it wait for, past the server that takes it?
+  passes: None. Every server holds the whole dictionary, {{entries_bytes}}, in memory. Or you say what a rare word waits for, and why you accept it.
+  steps: [in-memory]
+  hints:
+  - How big is the whole dictionary?
+  - Compare that with the memory of one server.
+  - Keep all of it in each server's memory, loaded from a file when the server starts.
+- id: zone-down
+  case: A building loses its power at peak, with {{peak_lookups}} arriving. Can the servers that are left answer them?
+  passes: Yes. Six servers in three zones leave four, and four answer {{zone_lost_lookups}}.
+  steps: [copies]
+  hints:
+  - One server answers {{server_lookups}}. How many do you need for the peak?
+  - Now take away every server in one building.
+  - Run two servers in each of three zones, each with every word.
+- id: far-reader
+  case: A reader in Mumbai looks up "children", and your servers are in Virginia. Is it there within {{instant}}?
+  passes: Yes, for a common word. A copy of the reply is kept near Mumbai, {{near_trip}} away.
+  steps: [near-readers]
+  hints:
+  - The trip to Virginia and back takes {{far_trip}}. Can a faster server help?
+  - A word's reply is the same for everyone, and most lookups are for the same few thousand words.
+  - Put a CDN in front, and let it keep replies near readers.
+- id: tie
+  case: Someone types "recieve". Receive and relieve are both one change away. What does your reply look like?
+  passes: '"Not found", with suggestions, and receive first because more people look it up. Nobody''s entry is returned as if it had been typed.'
+  steps: [closest-words]
+  hints:
+  - What decides between two words that are equally close?
+  - You know how often each word is looked up.
+  - Sort by the number of changes, then by how common the word is, and mark them as suggestions.
+- id: first-letter
+  case: Someone types "nowledge". Does your search find knowledge?
+  passes: Yes. It doesn't depend on the first letter being right.
+  steps: [closest-words, shared-pieces]
+  hints:
+  - Does your shortcut skip words by how they begin?
+  - Take the k out of knowledge. What do you get?
+  - Store each spelling with letters taken out, so that a typo and its word meet at a shared piece.
+- id: typo-cost
+  case: At peak, {{typo_rate}} match nothing. Comparing a typo with one spelling takes {{compare_ns}} of a core. How many cores do your typos need?
+  passes: Far fewer than the {{all_cores}} you have, because each typo is compared with a few words only. Comparing all {{spellings}} would need {{scan_cores}}.
+  steps: [shared-pieces]
+  hints:
+  - Multiply one comparison by the number of spellings.
+  - Then multiply by the typos that arrive in a second.
+  - Prepare the spellings ahead of time, so that a typo leads straight to a few words worth comparing.
+- id: bug-flood
+  case: One app has a bug, and {{flood_typos}} match nothing. How long does a lookup of "children" take now?
+  passes: As long as before, with all six servers up. Suggestions have their own two cores and a short line, and give way when it's full.
+  steps: [known-first]
+  hints:
+  - Which work can you leave undone without breaking a promise?
+  - Do known words ever wait behind typos in your design?
+  - Give suggestions a fixed share of each server. When their line is full, answer "not found" without them.
+- id: mid-lookup
+  case: A lookup of "receive" is halfway through when the server moves to a new edition. Can it return another word's entry?
+  passes: No. It picked its edition at the start, and that edition stays whole in memory until it ends.
+  steps: [switch]
+  hints:
+  - What if the list of spellings is old and the entries are new?
+  - Does your server ever change an edition that's in use?
+  - Load the new edition beside the old one, then change one reference. Each lookup reads it once.
+- id: missing-forms
+  case: The new file loads without an error, but "children" no longer leads to child. How many readers find out before you do?
+  passes: None, or very few. One server loads it first, and its answers for common words are compared with the old edition's before any reader uses it.
+  steps: [one-server-first]
+  hints:
+  - A checksum says the file is what was written. Does it say the words are right?
+  - Do all six servers have to move at the same time?
+  - Compare both editions on the most common words, then try the new one on a small share of real lookups.
+- id: old-reply
+  case: 'A reader asked for "doomscroll" yesterday and got "not found". The new edition has it, and every server has switched. What does she get now?'
+  passes: The entry. Copies of the old edition's replies were dropped after the last server switched.
+  steps: [old-copies]
+  hints:
+  - Does her lookup reach your servers?
+  - A copy of yesterday's reply is still kept near her.
+  - Tag each reply with its edition, and drop the old edition's copies once every server has moved.
+- id: wrong-order
+  case: You drop the old copies, and one server is still on the old edition. What's in the CDN an hour later?
+  passes: Nothing old, because your design never does it in that order. It waits for the last server and its last lookups first.
+  steps: [old-copies]
+  hints:
+  - What does that last server send to the next reader?
+  - The CDN keeps whatever reply comes back.
+  - Switch every server, wait for running lookups to end, and only then drop the copies.
+- id: restart-midway
+  case: A server restarts in the middle of a release. Which edition does it come back with?
+  passes: The one the release record names for it. It takes no lookups until that edition is loaded.
+  steps: [release-trouble]
+  hints:
+  - Its memory is gone. Who still knows what it should run?
+  - Something outside the server has to remember.
+  - Keep a small record of which edition each server should run, and read it at every start.
+self_check:
+  mid:
+  - I asked how big the dictionary is and how often it changes.
+  - I found the entry behind a form, such as "children".
+  - I ran several servers, each with the whole dictionary.
+  - I ordered suggestions by how close they are, then by how common.
+  senior:
+  - I sized the dictionary before I chose where to keep it.
+  - I answered common words near the reader.
+  - I found close words without comparing a typo with every spelling.
+  - I kept a flood of typos from slowing known words.
+  - I loaded a new edition with no mixed replies, and tried it on one server first.
+  staff:
+  - I sized the servers for the day the CDN has no copies and a zone is down.
+  - I dropped old copies only after the last server had switched, and said why.
+  - I said what each release check can't catch.
+  - I covered going back, a restart in the middle of a release, and an urgent fix.
+  - I said what I'd watch.
+variants:
+- id: phone-offline
+  title: A dictionary that works with no connection
+  change: The education app must look up words on a phone with no connection. What do you put on the phone, and how does a new edition reach it?
+- id: many-languages
+  title: Forty languages
+  change: Readers look up words in forty languages. What do the languages share, what does each need for itself, and when do they stop fitting on one server?
+- id: daily-changes
+  title: Entries that change every hour
+  change: Editors now change a few hundred entries every hour, and each change must be live within minutes. Which parts of your design still hold?
