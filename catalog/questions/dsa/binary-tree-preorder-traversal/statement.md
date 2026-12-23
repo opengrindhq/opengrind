@@ -1,6 +1,8 @@
-You are given the root of a binary tree. Each node holds an integer and may have a left child and a right child.
+You are given the `root` of a binary tree. Each node holds an integer and may have a left child, a right child, both or neither. Values may repeat.
 
-Return the values of all the nodes in preorder. In preorder, a node comes first, then everything in its left subtree, then everything in its right subtree. Every node appears exactly once.
+Return the values of all the nodes in preorder. In preorder, a node comes first, then its whole left subtree, then its whole right subtree. Both subtrees are listed in preorder too.
+
+<figure data-figure="question"></figure>
 
 If the tree is empty, return an empty list.
 
