@@ -12,7 +12,7 @@ The shortest walk goes up from the start to the lowest node above both, then dow
 2. From a node, which moves can the code make by following a link? Which one can't it make?
 3. How could you find a node's parent with only links that go down? Show `search-again`, then step through it.
 4. You now have the path from the root to each node. What does it mean if both begin with the same move? Show `drop-shared`, then step through it.
-5. Look at `search-again` once more. Which nodes were read in every search? What could you write down to read them only once?
+5. Look at `search-again` once more. Which nodes were read more than once? What could you write down to read them only once?
 6. Show `parents`, then step through it. Why do we keep the side as well as the parent?
 7. Climb from the start and mark every node. Now climb from the destination. Where should you stop, and why there? Show `two-climbs`, then step through it.
 8. You noted the sides while climbing. In which order does the walk need them?

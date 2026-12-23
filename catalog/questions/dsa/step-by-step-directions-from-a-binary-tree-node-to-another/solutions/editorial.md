@@ -4,7 +4,7 @@ The walk may have to go up, but a node links only down, to its children. Standin
 
 The root can reach every node by going down. So find two paths: from the root to the start, and from the root to the destination. We build each one backwards. Search the tree for the node's parent, then for that node's parent, until we reach the root.
 
-The pictures below use the fourth example, from 1 to 2. Watch how the same nodes near the root are read again in every search.
+The pictures below use the fourth example, from 1 to 2. Watch how every search starts at the root again, and reads nodes that were read before.
 
 <figure data-figure="search-again"></figure>
 
