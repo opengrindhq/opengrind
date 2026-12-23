@@ -24,8 +24,8 @@ Finishing a text raises one count. Only the lists on that text's own path can ch
 - **Breaking ties by the order of storing.** Ask which of two equal counts comes first. Let them run `tie-needs-text-order`.
 - **Resetting a finished text to one.** A text typed again adds to its count. Let them run `hash-adds-count`.
 - **Returning every match.** At most three go back. Let them run `four-matches`.
-- **Staying on the last good node.** Ask what "is" should return, then what the next character should return.
-- **Listing a sentence twice.** Ask what happens when the finished sentence is already in the list.
+- **Staying on the last good node.** Ask what "is" should return, then what the next character should return. Let them run `four-share-a-letter`.
+- **Listing a sentence twice.** Ask what happens when the finished sentence is already in the list. Let them run `moon-session`.
 
 ## Prerequisites
 
