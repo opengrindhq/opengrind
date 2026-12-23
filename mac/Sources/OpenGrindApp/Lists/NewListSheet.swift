@@ -198,7 +198,7 @@ struct CombineListsSheet: View {
                 Spacer(minLength: 8)
                 if becomesGoal {
                     Text("Interview date").font(.ui(12.5)).foregroundStyle(Palette.label2)
-                    OptionalDateField(date: $date).frame(width: 150)
+                    OptionalDateField(date: $date, onPage: true).frame(width: 150)
                 }
             }
             .frame(height: 34)
