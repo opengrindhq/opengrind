@@ -11,7 +11,7 @@ One copy of a letter can serve both words, so the shortest answer is the one tha
 1. Show `question`. What is an easy string that holds both words, even if it is too long?
 2. Two words of 3 and 4 letters share nothing. How long is the shortest answer? What if two letters can be shared, in order?
 3. Read both words from the front. If the next letters match, why is it safe to write that letter once?
-4. If they differ, what happens if we write both? Show `write-both`, then step through it. Before the last step, ask which letter was wasted and why.
+4. If they differ, what happens if we write both? Show `write-both`, then step through it. Before step 2, ask which letter was wasted and why.
 5. So we write only one of them. What would we need to know to pick the right one?
 6. What should one cell of a table hold, if it is about what is left of each word?
 7. Which cells does it read when the letters match? When they differ? What if a word has run out?
@@ -25,7 +25,7 @@ One copy of a letter can serve both words, so the shortest answer is the one tha
 - **Writing both letters on a mismatch.** Ask: "Could one of these letters match a later one in the other word?" Let them run `trap-cat-act`.
 - **Joining the words where they overlap.** Ask: "Must the shared letters sit where the words meet?" Let them run `trap-abc-xbc`.
 - **Missing the leftover letters.** Ask what is still unwritten when one word runs out. Let them run `short-inside-long`.
-- **Filling the table from the front.** Ask which cells must be ready before this one can be worked out. Let them run `abcd-bdca`.
+- **Filling the table from the front.** Ask which cells must be ready before this one can be worked out. Let them run `short-in-long`.
 
 ## Prerequisites
 
