@@ -7,15 +7,19 @@ def closest_k_values(root, target, k):
         while node:
             stack.append(node)
             node = node.left
-        node = stack.pop()
-        values.append(node.val)
-        node = node.right
+        current = stack.pop()
+        values.append(current.val)
+        node = current.right
 
     # The k nearest values are one run of k neighbours in the sorted list. Find where that run starts.
     lo, hi = 0, len(values) - k
     while lo < hi:
         mid = (lo + hi) // 2
-        if abs(target - values[mid]) > abs(values[mid + k] - target):
+        # Move the run one place right: one value leaves, one joins. Which is nearer?
+        leaves, joins = values[mid], values[mid + k]
+        before = abs(target - leaves)
+        after = abs(joins - target)
+        if before > after:
             lo = mid + 1
         else:
             hi = mid
