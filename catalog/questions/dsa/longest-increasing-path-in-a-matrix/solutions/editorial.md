@@ -1,13 +1,52 @@
-## Follow every path
+## Follow every path from every cell
 
-From each cell, step to every larger neighbour and keep the longest path found. This is correct: the longest path from a cell is one more than the longest path from its best larger neighbour. But the same cell is visited again for every path that reaches it. On a 200 by 200 grid where the values climb along many routes, the number of paths is far beyond what any computer can count, so this approach only suits small grids.
+The longest path can start anywhere and turn at any cell. Nothing on the grid shows where it begins.
+
+So try every start. From a cell, walk to each larger neighbour and find the longest path from there. The best of those, plus one for the cell itself, is the longest path from this cell. If nothing beside it is larger, the answer is 1.
+
+The picture below does this on the fourth example. Each step adds the walk from one more start. Watch the orange box, the cell holding 5.
+
+<figure data-figure="every-path"></figure>
+
+This is correct, because no start and no step is skipped. Two shortcuts look tempting, and both miss paths:
+
+- **Only moving right and down.** On `[[2, 3], [1, 4]]` the best path starts by going up. This shortcut returns 3, but the answer is 4.
+- **Always climbing to the smallest larger neighbour.** On `[[1, 2], [3, 0], [4, 5]]` the step from 1 to 2 is a dead end. This shortcut returns 3, but the answer is 4.
+
+### Cost
+
+The time grows with the number of paths, because a cell is walked again for every path that reaches it. When numbers rise both right and down, the number of paths explodes as the grid grows. A 200 by 200 grid like that would never finish. The space is O(m × n), for the calls waiting on one long path.
 
 ## Count smaller neighbours, then peel from the bottom
 
-Every step goes to a larger value, so no path can return to a cell it has left. Each cell has a number of smaller neighbours, and it can only be finished once all of them are finished. Start with the cells that have no smaller neighbour. Each of these has a path of length 1. When a cell is finished, pass its length plus one to each larger neighbour, and take the largest of the lengths seen so far. Once all of a neighbour's smaller neighbours are finished, that neighbour is ready too. Each cell and each edge is handled once, so the time is O(m × n).
+The cell holding 5 had the same answer every time. We want to work out each cell once, so we need an order to do them in.
 
-## A walk through example 1
+Turn the question round: what is the longest path that *ends* at each cell? Such a path arrives from a smaller neighbour. So a cell's length is one more than the best length among its smaller neighbours, once those are final.
 
-Take `[[1, 2], [4, 3]]`. The smaller-neighbour counts are: 1 has none, 2 has one (the 1), 3 has one (the 2), and 4 has two (the 1 and the 3). Only the 1 starts, with length 1. It passes length 2 to its larger neighbours, the 2 and the 4. The 2 is now ready and has length 2. The 4 still waits for the 3. The 2 passes length 3 to the 3, which is ready. The 3 passes length 4 to the 4, whose last smaller neighbour is now done. The largest length is 4.
+The picture below draws every allowed step as an arrow.
 
-A recursive memo version works too, but a long snake-shaped path can go deeper than Python allows by default, so the peeling version is the one to write.
+<figure data-figure="arrows"></figure>
+
+Every arrow goes to a larger number, so the arrows never form a loop. That means some cell is always ready to be finished.
+
+For each cell, count its smaller neighbours. Cells with a count of 0 are final at length 1, and they go in a queue. Then take cells off the front, one at a time. Each one offers its length plus one to every larger neighbour. The neighbour keeps the largest offer, and its count drops by one. At 0, it joins the queue.
+
+In the picture below, watch the cell holding 5. It gets an offer of 2 early, then a better one.
+
+<figure data-figure="peel"></figure>
+
+Taking things only when all they depend on is done is called a topological sort.
+
+### Why it's correct
+
+A cell joins the queue only after its last smaller neighbour has made its offer. So its length is final when it is read. Every path ends at some cell, so the largest length is the answer.
+
+The near miss is letting a cell join after its first offer. In the fourth example, 5 would then be read at length 2, before the better offer arrives. The result would be 3, not 4.
+
+### Cost
+
+Each cell is taken once, and looks at no more than four neighbours. That is O(m × n) time. The lengths, the counts and the queue take O(m × n) space.
+
+### The same idea with recursion
+
+You can also keep the first approach and store each cell's answer the first time it is found. This is called memoization, and it costs the same O(m × n). But a path can run through all 40,000 cells, and that many nested calls is more than Python allows by default. The queue has no such limit.
