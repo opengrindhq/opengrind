@@ -10,7 +10,9 @@ class Solution {
         if (left < 0) return -1;
         int right = height(node.right);
         if (right < 0) return -1;
-        if (Math.abs(left - right) > 1) return -1;
-        return 1 + Math.max(left, right);
+        int gap = Math.abs(left - right);
+        if (gap > 1) return -1;
+        int taller = Math.max(left, right);
+        return 1 + taller;
     }
 }

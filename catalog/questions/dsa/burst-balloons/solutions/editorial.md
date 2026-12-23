@@ -1,13 +1,43 @@
 ## Try every burst order
 
-Choose any balloon to burst first. It collects its coins with the balloons still beside it, which at that moment are its neighbours in the row. Then solve the rest of the row the same way and keep the best total. Trying every choice at every step covers every order, so it is correct. But there are n! orders for n balloons, so it is far too slow at 300 balloons. It is fine for a handful.
+What a balloon pays depends on who is beside it, and every burst changes that. So the order matters, and no first burst is sure to be right.
+
+The simplest way is to try them all. Burst one balloon and collect its coins. The row that is left is the same question with one balloon fewer. Add the two, and keep the best total over every first burst.
+
+The picture below does this for the two balloons of the second example. Each line is one burst with its coins. Watch the last step: both first bursts pay 21, but they leave different rows.
+
+<figure data-figure="every-order"></figure>
+
+That is also why bursting whatever pays most now can fail. In `[1, 0, 2, 6]` the 0 pays nothing, yet it should go first. It lets the 2 stand between the 1 and the 6, and the total is 24. Taking the biggest payout first, the 6 for 12 coins, ends with less.
+
+Trying everything is correct, because no order is skipped. But `n` balloons have `n!` orders. Ten balloons already have over 3 million. That is O(n!) time, and O(n²) space for the shorter rows held at once.
 
 ## Choose the last balloon in each stretch
 
-Pad the row with a 1 at each end. Those two never burst, so they act as walls. Now think about the stretch between two walls l and r that both stay in place. Pick the balloon i in that stretch that bursts last. At that moment only l, i and r are left around it, so it earns `value[l] * value[i] * value[r]` coins.
+We want to split the row into smaller questions. The first burst is a bad place to split, because its two sides become neighbours. The last burst is a good one: that balloon keeps its two sides apart until both are gone.
 
-The balloons between l and i are burst before i, and their walls are l and i, which both stay until the end. The same holds for the balloons between i and r. So the best total for the stretch is the best for (l, i) plus the best for (i, r) plus the coins for i. Try every i and keep the largest.
+The picture below shows both choices on the fourth example, `[2, 5, 3]`. A 1 is added at each end, so every balloon has something on both sides.
 
-On the first example, [2, 1, 4] padded is [1, 2, 1, 4, 1]. Bursting the 1 first gives 8, then the 2 gives 8 with its walls 1 and 4, then the 4 gives 4. The total is 20. The table finds that same best total from the shorter stretches up.
+<figure data-figure="first-or-last"></figure>
 
-There are O(n²) stretches, each with up to n choices of last balloon, so the time is O(n³). At n = 300 that is a few million steps, and the table takes O(n²) space.
+Now take any two walls, with some balloons between them. A wall is a balloon, or an end 1, that stays up while everything between is burst. Call what is between them a stretch. Some balloon in it bursts last, and then only the walls are beside it. So it pays `left wall × its number × right wall`.
+
+Before that, each of its sides is a shorter stretch. The last balloon is one of its walls. So the best total with this balloon last is three numbers added: the best of its left side, the best of its right side, and its own burst. We try each balloon as the last one and keep the largest.
+
+Longer stretches need only shorter ones, so fill a table from short to long. The picture below does it for the fourth example. Watch the blue and orange cells: they are the two sides, always filled before they are read. The top right cell is the whole row, and it holds the answer.
+
+<figure data-figure="stretches"></figure>
+
+Filling a table of stretches from short to long is called interval dynamic programming.
+
+### Why it is correct
+
+Every order has some last balloon in each stretch, and we try each one. The two sides can't affect each other, because the last balloon hangs between them the whole time. So the best of each side can simply be added.
+
+The neighbours must be the walls, not the balloons next to it in `nums`. For `[2, 7, 4]`, using the neighbours from `nums` gives 98. It lets both the 2 and the 4 multiply by the 7, as if the 7 still hung there after its own big burst. The answer is 68.
+
+### Cost
+
+There are about `n²/2` stretches, and each tries at most `n` last balloons. That is O(n³) time, about 4.5 million tries for 300 balloons. The table takes O(n²) space.
+
+The code keeps a second copy of the table with rows and columns swapped. It holds nothing new. It lets the right side be read along a row, which is quicker than reading down a column.

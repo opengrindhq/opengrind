@@ -9,12 +9,14 @@ struct ListsView: View {
     @State private var data = ListsPageData()
     @State private var width: CGFloat = 1000
 
-    static let allCardsMemo = "allCards"
-    static let foldedMemo = "alsoOpen"
+    nonisolated static let allCardsMemo = "allCards"
+    nonisolated static let foldedMemo = "alsoOpen"
 
-    var body: some View {
+    var body: some View { ScrollViewReader { page($0) } }
+
+    @ViewBuilder private func page(_ proxy: ScrollViewProxy) -> some View {
         let cards = shelf
-        let showsAll = app.memo(Self.allCardsMemo) == "1"
+        let showsAll = app.drawnMemo[Self.allCardsMemo] == "1"
         let shown = showsAll ? cards : Array(cards.prefix(HomeFile.cardsShown))
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -35,7 +37,7 @@ struct ListsView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(data.open) { group($0) }
-                    also
+                    also(proxy)
                 }
                 .padding(.top, 26)
             }
@@ -69,8 +71,12 @@ struct ListsView: View {
     }
 
     static func line(_ cards: [HomeFile.Card]) -> String {
-        if cards.contains(where: { $0.kind == .goal }) { return "Your goal first, then pinned lists, then lists you made" }
-        return cards.contains { $0.kind != .pick } ? "Your lists first, then our picks for your rounds" : "One list for each of your rounds"
+        let hasPicks = cards.contains { $0.kind == .pick }, hasOwn = cards.contains { $0.kind != .pick && $0.kind != .goal }
+        guard cards.contains(where: { $0.kind == .goal }) else {
+            return !hasOwn ? "One list for each of your rounds" : hasPicks ? "Your lists first, then our picks for your rounds" : "Pinned lists first, then lists you made"
+        }
+        guard hasPicks else { return "Your goal first, then pinned lists, then lists you made" }
+        return hasOwn ? "Your goal first, then your lists and our picks" : "Your goal first, then our picks for your rounds"
     }
 
     /// How many cards stand side by side.
@@ -114,18 +120,21 @@ struct ListsView: View {
     }
 
     /// The groups that stay folded, and the lists of the one that was asked for, under the line that opens it.
-    @ViewBuilder private var also: some View {
+    @ViewBuilder private func also(_ proxy: ScrollViewProxy) -> some View {
         if !data.folded.isEmpty {
-            let open = data.folded.first { $0.rounds.first == app.memo(Self.foldedMemo) }
+            let open = data.folded.first { $0.rounds.first == app.drawnMemo[Self.foldedMemo] }
             VStack(alignment: .leading, spacing: 10) {
                 AlsoHere(rounds: data.folded.compactMap { $0.rounds.first.flatMap(HomeFile.shared.round) }, open: open?.rounds.first) { round in
                     app.setMemo(Self.foldedMemo, round.id == open?.rounds.first ? nil : round.id)
+                    // They open at the page's end, under the window's edge: the page goes down to them.
+                    DispatchQueue.main.async { proxy.scrollTo(Self.foldedMemo) }
                 }
                 if let open { rows(open.lists).padding(.horizontal, -8) }
             }
             .padding(.top, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) { Hairline() }
+            .id(Self.foldedMemo)
         }
     }
 }

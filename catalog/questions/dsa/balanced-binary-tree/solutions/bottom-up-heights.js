@@ -10,8 +10,10 @@ function isBalanced(root) {
         if (left < 0) return -1;
         const right = height(node.right);
         if (right < 0) return -1;
-        if (Math.abs(left - right) > 1) return -1;
-        return 1 + Math.max(left, right);
+        const gap = Math.abs(left - right);
+        if (gap > 1) return -1;
+        const taller = Math.max(left, right);
+        return 1 + taller;
     }
     return height(root) !== -1;
 }
