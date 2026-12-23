@@ -1,8 +1,13 @@
-Given two strings `s1` and `s2`, find the shortest piece of `s1` that holds `s2` as a subsequence. A subsequence keeps the letters of `s2` in their original order, with any other letters allowed between them.
+You are given two strings, `s1` and `s2`. Find the shortest piece of `s1` that contains `s2` as a subsequence.
 
-A piece is a run of letters that sit next to each other in `s1`. If several pieces are equally short, return the one that starts furthest left.
+- A piece is a run of letters that sit next to each other in `s1`.
+- It contains `s2` as a subsequence when all the letters of `s2` appear in it in the same order. Other letters may sit between them.
 
-If no piece of `s1` holds `s2` as a subsequence, return the empty string `""`.
+<figure data-figure="question"></figure>
+
+Return that piece. If several pieces are equally short, return the one that starts furthest left. If no piece contains `s2` this way, return the empty string `""`.
+
+A letter that appears twice in `s2` must be matched by two different letters of `s1`. `s2` may be longer than `s1`.
 
 ## Constraints
 
