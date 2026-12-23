@@ -1,13 +1,18 @@
-Evaluate an arithmetic expression given as a string, and return its value. The string holds non-negative integers, the operators `+` and `-`, parentheses and spaces. Spaces can appear anywhere and do not change the value.
+You are given a string `s` that holds an arithmetic expression. Return its value.
 
-A `-` can be a sign in front of a number or a group, as in `-3` or `-(2 + 5)`. A `+` is never a sign. Two operators never sit next to each other, so `1 - -2` is not a valid input.
+The expression is made of non-negative integers, `+`, `-`, parentheses and spaces.
 
-Do not use any built-in function that evaluates a string as an expression.
+<figure data-figure="question"></figure>
+
+- A `-` can also be a sign in front of a number or a group, as in `-3` or `-(7 - 2)`. A `+` is never a sign.
+- Two operators never follow each other, even with spaces between them. `1 - -2` is not a valid input, but `1 - (-2)` is.
+- Spaces do not change the value. They never split a number.
+
+Do not use a built-in function that evaluates a string as an expression.
 
 ## Constraints
 
 - `1 <= s.length <= 300000`
-- `s` holds digits, `+`, `-`, `(`, `)` and spaces.
+- `s` holds only digits, `+`, `-`, `(`, `)` and spaces.
 - `s` is a valid expression.
-- A `+` is never a sign, and no two operators are next to each other.
 - Every number, and every running result, fits in a 32-bit signed integer.
