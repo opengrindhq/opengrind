@@ -1,8 +1,10 @@
-There are `n` cities, numbered from 0 to `n - 1`. Two cities are linked directly when `is_connected[i][j]` is `1`, and not linked when it is `0`. Cities that are linked, either directly or through other cities, are in the same province.
+There are `n` cities, numbered from `0` to `n - 1`. You are given a matrix `is_connected`. `is_connected[i][j]` is `1` when cities `i` and `j` are linked directly, and `0` when they are not. Links go both ways, and every city counts as linked to itself.
 
-A province is a group of cities that are linked to each other and have no link to any city outside the group.
+Two cities are in the same province when you can get from one to the other along links, passing through other cities if needed. A city with no link to another city is a province of its own.
 
 Return the number of provinces.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

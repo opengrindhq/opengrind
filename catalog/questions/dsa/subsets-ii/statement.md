@@ -1,8 +1,12 @@
-You are given a list of integers. The list may contain repeated values.
+You are given a list `nums` of integers. The same value may appear more than once.
 
-List every different subset of the list. A subset is any choice of some of the values, including the empty choice and the whole list. Two choices are the same subset when they hold the same values with the same counts, so a value that appears twice in the list does not make a repeated subset appear twice.
+Return every different subset of `nums`. A subset is what you get by keeping some of the values and dropping the rest. The empty subset and the whole list both count.
 
-Return all the different subsets. The subsets may come in any order, and the values inside each subset may come in any order.
+Two subsets are the same when they hold the same values, each the same number of times. Return each different subset once.
+
+The subsets may be returned in any order, and so may the values inside each subset.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

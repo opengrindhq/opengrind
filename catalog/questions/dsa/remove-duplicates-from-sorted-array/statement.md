@@ -1,6 +1,8 @@
-You get a list of integers sorted from smallest to largest. Some values appear more than once.
+You get a list of integers, `nums`, sorted from smallest to largest. A value may appear more than once.
 
-Return a new list that keeps each distinct value exactly once, in the same order as the input. Do not change the input list.
+Return a new list that holds each value once, in the same order. Do not change `nums`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
