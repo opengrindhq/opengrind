@@ -1,30 +1,34 @@
 ## Pattern
 
-Counting rows into two groups by a rule on a date and time, where one group may be empty.
+Two counts on one row, where a date decides which count a row belongs to: read the day of the week, mark the row for one of two columns, and count each column's marks.
 
 ## Key insight
 
-The rule looks at the day, not the clock. A job sent at 23:59 on a Friday is still a Friday job. When you count, make sure an empty group still shows as zero, not as nothing.
+The date decides the day, and the clock never does. Give each group a column of its own that holds a 1 for a job in the group and NULL for any other. A count of a column skips NULL, so a group with no jobs shows 0, even on an empty table.
 
 ## Questions that lead there
 
-1. Look at the example. Which jobs fall on a Saturday or a Sunday, and which fall on a working day?
-2. Job 1 was sent in at 09:15 on a Friday. Does its time of day change which group it goes in?
-3. Now take job 4, sent in at 08:00 on a Saturday. Which part of its timestamp decides its group?
-4. Suppose every job in a table fell on a Monday. What would you want the weekend count to show?
-5. What does your query return on a table with no rows at all?
-6. Which part of a date tells you the day of the week, and which part tells you the day of the month?
-7. Take 31 January and 1 February. Is the day of the month enough to tell you which of these two days is a weekend?
+1. Here are six jobs. Using a calendar, which are weekend jobs, and what one row should come back? (picture: jobs)
+2. The database only has text. What do you need to know about each date before you can sort the jobs, and how could a code for the day give it? (picture: day-code)
+3. One job came in the last second of Friday and the next came a second later. Why do their codes differ? (picture: day-code)
+4. Many people say the weekend starts on Friday evening. Which jobs would that move, and what does the task say about them? (picture: friday-evening)
+5. Could you use the number of the day in its month instead? What happens on the first of February? (picture: month-end)
+6. You know each job's kind. How do you get two numbers side by side on one row, reading the table once? (picture: two-counts)
+7. What should a job put in the column it doesn't belong to, so that the count passes over it? (picture: two-counts)
+8. Now every job is on a working day. What does grouping by the kind return, and what is missing? (picture: no-weekend)
+9. The table has no rows. What does adding up ones and zeros give, and what does counting give? (picture: empty)
+10. Can you write the day rule once, as a label, and count the labels afterwards? (picture: labels)
 
 ## Traps
 
-- **Counting Friday evening as a weekend.** Ask: "Does Friday at 19:00 belong to the weekend, or to Friday?" Let them run `friday-night-evening`.
-- **Losing the weekend count when it is empty.** Ask: "What does your result show when no job falls on a weekend?" Let them run `no-weekend-tasks`.
-- **Reading the day from the day of the month.** Ask: "Which day of the week is 1 February, and does your rule know?" Let them run `month-boundary-week`.
+- **Starting the weekend on Friday evening.** Jobs sent in after 18:00 on Friday move into the weekend count. Ask: "Which day does a job sent in at 19:00 on a Friday belong to?" Let them run `friday-night-evening`.
+- **Using the day of the month.** A pattern of day numbers fits January and fails in February. Ask: "What does the day number 1 tell you, and is it always the same day of the week?" Let them run `month-boundary-week`.
+- **Grouping by the kind of day.** The result has a line for each kind found, so a kind with no jobs has no line. Ask: "How many lines come back when a group has no jobs?" Let them run `no-weekend-tasks`.
+- **Adding up ones and zeros.** The totals are right until the table is empty, and then both are NULL. Ask: "What do you get when you add up no numbers?" Let them run `empty-table`.
 
 ## Prerequisites
 
-- Reading a date and time stored as text.
-- Sorting rows into one of two groups with a condition.
-- What a count returns when no rows match.
-- Days of the week, and which days make up a weekend.
+- Dates and times stored as text, and functions that read a part of a date.
+- Giving a row a value from a condition, and what comes back when no condition is true.
+- Counting a column: NULL is skipped.
+- Grouping rows and counting each group.

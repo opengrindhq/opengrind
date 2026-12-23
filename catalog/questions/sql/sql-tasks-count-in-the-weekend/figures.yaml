@@ -1,0 +1,402 @@
+format: 1
+tables:
+  dataset: friday-night-evening
+  queries:
+    jobs: |
+      SELECT job_id, submitted_at,
+             CASE strftime('%w', submitted_at) WHEN '0' THEN 'Sunday' WHEN '1' THEN 'Monday' WHEN '5' THEN 'Friday' WHEN '6' THEN 'Saturday' END,
+             CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END,
+             strftime('%w', submitted_at), time(submitted_at)
+      FROM repair_jobs ORDER BY job_id
+    week: |
+      SELECT strftime('%w', '2026-01-11'), strftime('%w', '2026-01-12'), strftime('%w', '2026-01-13'), strftime('%w', '2026-01-14'),
+             strftime('%w', '2026-01-15'), strftime('%w', '2026-01-16'), strftime('%w', '2026-01-17')
+    evening: |
+      SELECT CASE WHEN strftime('%w', submitted_at) IN ('0', '6')
+                    OR (strftime('%w', submitted_at) = '5' AND time(submitted_at) >= '18:00:00') THEN 'weekend' ELSE 'working' END
+      FROM repair_jobs ORDER BY job_id
+    month_end:
+      dataset: month-boundary-week
+      sql: |
+        SELECT date(submitted_at), CAST(strftime('%d', submitted_at) AS INTEGER),
+               CASE WHEN (CAST(substr(submitted_at, 9, 2) AS INTEGER) - 1) % 7 IN (2, 3) THEN 'weekend' ELSE 'working' END,
+               CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END
+        FROM repair_jobs ORDER BY job_id
+    flags: |
+      SELECT CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END,
+             CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 END
+      FROM repair_jobs ORDER BY job_id
+    result: |
+      SELECT COUNT(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END) AS weekend_tasks,
+             COUNT(CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 END) AS working_tasks
+      FROM repair_jobs
+    quiet_jobs:
+      dataset: no-weekend-tasks
+      sql: |
+        SELECT job_id, CASE strftime('%w', submitted_at) WHEN '1' THEN 'Monday' WHEN '3' THEN 'Wednesday' WHEN '5' THEN 'Friday' END,
+               CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END
+        FROM repair_jobs ORDER BY job_id
+    quiet_grouped:
+      dataset: no-weekend-tasks
+      sql: |
+        SELECT CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END AS kind, COUNT(*) AS n
+        FROM repair_jobs GROUP BY kind ORDER BY kind
+    quiet_flags:
+      dataset: no-weekend-tasks
+      sql: |
+        SELECT CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END,
+               CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 END
+        FROM repair_jobs ORDER BY job_id
+    quiet_counts:
+      dataset: no-weekend-tasks
+      sql: |
+        SELECT COUNT(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END),
+               COUNT(CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 END)
+        FROM repair_jobs
+    empty_size: {dataset: empty-table, sql: "SELECT COUNT(*) FROM repair_jobs"}
+    empty_sums:
+      dataset: empty-table
+      sql: |
+        SELECT SUM(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 ELSE 0 END),
+               SUM(CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 ELSE 0 END)
+        FROM repair_jobs
+    empty_counts:
+      dataset: empty-table
+      sql: |
+        SELECT COUNT(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END),
+               COUNT(CASE WHEN strftime('%w', submitted_at) NOT IN ('0', '6') THEN 1 END)
+        FROM repair_jobs
+    weekend_rows: |
+      WITH tagged AS (
+        SELECT job_id, CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END AS kind FROM repair_jobs
+      )
+      SELECT job_id, kind FROM tagged WHERE kind = 'weekend' ORDER BY job_id
+    working_rows: |
+      WITH tagged AS (
+        SELECT job_id, CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 'weekend' ELSE 'working' END AS kind FROM repair_jobs
+      )
+      SELECT job_id, kind FROM tagged WHERE kind = 'working' ORDER BY job_id
+    n_weekend: {value: true, sql: "SELECT COUNT(*) FROM repair_jobs WHERE strftime('%w', submitted_at) IN ('0', '6')"}
+    n_working: {value: true, sql: "SELECT COUNT(*) FROM repair_jobs WHERE strftime('%w', submitted_at) NOT IN ('0', '6')"}
+    n_jobs: {value: true, sql: "SELECT COUNT(*) FROM repair_jobs"}
+    sun: {value: true, sql: "SELECT strftime('%w', '2026-01-11')"}
+    sat: {value: true, sql: "SELECT strftime('%w', '2026-01-10')"}
+    fri: {value: true, sql: "SELECT strftime('%w', '2026-01-09')"}
+    fri_last: {value: true, sql: "SELECT MAX(job_id) FROM repair_jobs WHERE strftime('%w', submitted_at) = '5'"}
+    fri_last_time: {value: true, sql: "SELECT time(MAX(submitted_at)) FROM repair_jobs WHERE strftime('%w', submitted_at) = '5'"}
+    sat_first: {value: true, sql: "SELECT job_id FROM repair_jobs WHERE strftime('%w', submitted_at) = '6'"}
+    eve_start: {value: true, sql: "SELECT time(MIN(submitted_at)) FROM repair_jobs WHERE strftime('%w', submitted_at) = '5' AND time(submitted_at) >= '18:00:00'"}
+    eve_weekend: {value: true, sql: "SELECT COUNT(*) FROM repair_jobs WHERE strftime('%w', submitted_at) IN ('0', '6') OR (strftime('%w', submitted_at) = '5' AND time(submitted_at) >= '18:00:00')"}
+    jan_weekends:
+      value: true
+      sql: |
+        WITH RECURSIVE d(day) AS (SELECT '2026-01-01' UNION ALL SELECT date(day, '+1 day') FROM d WHERE day < '2026-01-31')
+        SELECT group_concat(CAST(strftime('%d', day) AS INTEGER), ', ') FROM d WHERE strftime('%w', day) IN ('0', '6')
+    feb_first: {dataset: month-boundary-week, value: true, sql: "SELECT date(submitted_at) FROM repair_jobs WHERE strftime('%m', submitted_at) = '02' ORDER BY submitted_at LIMIT 1"}
+    feb_number: {dataset: month-boundary-week, value: true, sql: "SELECT CAST(strftime('%d', submitted_at) AS INTEGER) FROM repair_jobs WHERE strftime('%m', submitted_at) = '02' ORDER BY submitted_at LIMIT 1"}
+    one: {value: true, sql: "SELECT CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END FROM repair_jobs WHERE strftime('%w', submitted_at) = '6'"}
+    quiet_weekend: {dataset: no-weekend-tasks, value: true, sql: "SELECT COUNT(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END) FROM repair_jobs"}
+  answer: result
+figures:
+  - id: jobs
+    title: Jobs sent in around one weekend
+    look: sketch
+    say:
+      stages:
+        listed: "Each row is one job and the moment it was sent in. We want one row back: how many jobs came on a weekend, and how many on working days."
+        by-hand: "With a calendar we can name each day. Saturday and Sunday are the weekend, so {{given.n_weekend}} jobs are weekend jobs and the other {{given.n_working}} are working jobs."
+    figures:
+      - id: listed
+        form: grid
+        title: repair_jobs
+        reveal: [{id: listed, role: setup, label: the jobs as the table holds them}]
+        grid:
+          style: table
+          columns: [job_id, submitted_at]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]"]}
+      - id: by-hand
+        form: grid
+        title: from a calendar
+        reveal: [{id: by-hand, role: answer, label: the day and the kind of each job}]
+        grid:
+          style: table
+          columns: [day, kind]
+          from: {each: "{{given.jobs}}", pick: ["[2]", "[3]"], tone: "{{.[3]}}", tones: &kind [{is: weekend, tone: c1}, {is: working, tone: c2}]}
+    rows: [[listed, by-hand]]
+
+  - id: day-code
+    title: The day of the week, read from the text
+    look: sketch
+    say:
+      stages:
+        codes: "strftime with '%w' turns a date into a code for its day of the week. The codes run from {{given.sun}} for Sunday to {{given.sat}} for Saturday."
+        coded: "Job {{given.fri_last}}, at {{given.fri_last_time}}, is still a Friday: code {{given.fri}}. Job {{given.sat_first}} comes one second later, on the next date, so its code is {{given.sat}}. The clock alone never changes the code."
+        weekend-codes: "So a weekend job is one whose code is {{given.sun}} or {{given.sat}}. Every other code is a working day."
+    figures:
+      - id: codes
+        form: grid
+        title: "'%w' code of each day"
+        reveal: [{id: codes, role: setup, label: the code of each day}]
+        grid:
+          style: table
+          columns: [Sun, Mon, Tue, Wed, Thu, Fri, Sat]
+          from: {each: "{{given.week}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]"]}
+      - id: coded
+        form: grid
+        title: each job's code
+        reveal: [{id: coded, role: answer, label: the code of each job}]
+        grid:
+          style: table
+          columns: [job_id, submitted_at, code]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]", "[4]"]}
+      - id: kinds
+        form: grid
+        title: job's kind
+        reveal: [{id: weekend-codes, role: answer, label: the kind each code means}]
+        grid:
+          style: table
+          columns: [kind]
+          from: {each: "{{given.jobs}}", pick: ["[3]"], tone: "{{.[3]}}", tones: *kind}
+    rows: [[codes], [coded, kinds]]
+    marks:
+      - {id: week-ends, kind: highlight, at: ["codes:0/0", "codes:0/6", "coded:3/2", "coded:4/2"], tone: c1, reveal: weekend-codes}
+
+  - id: friday-evening
+    title: Does the weekend start on Friday evening?
+    look: sketch
+    say:
+      stages:
+        moments: "In daily talk a weekend starts on Friday evening. Here is what that idea does to our jobs."
+        evening-rule: "Starting the weekend on Friday at {{given.eve_start}} moves the last two Friday jobs into it. That makes {{given.eve_weekend}} weekend jobs, which is wrong: both were sent in on a Friday."
+        date-rule: "The task goes by the date alone. All the Friday jobs have code {{given.fri}}, so they stay working jobs, and the weekend has {{given.n_weekend}}."
+    figures:
+      - id: moments
+        form: grid
+        title: our jobs
+        reveal: [{id: moments, role: setup, label: the jobs}]
+        grid:
+          style: table
+          columns: [day, time]
+          from: {each: "{{given.jobs}}", pick: ["[2]", "[5]"]}
+      - id: evening-rule
+        form: grid
+        title: evening
+        reveal: [{id: evening-rule, role: setup, label: the weekend from Friday evening}]
+        grid:
+          style: table
+          columns: [wrong]
+          from: {each: "{{given.evening}}", pick: ["[0]"]}
+      - id: date-rule
+        form: grid
+        title: date
+        reveal: [{id: date-rule, role: answer, label: the weekend by the date}]
+        grid:
+          style: table
+          columns: [right]
+          from: {each: "{{given.jobs}}", pick: ["[3]"], tone: "{{.[3]}}", tones: *kind}
+    rows: [[moments, evening-rule, date-rule]]
+    marks:
+      - {id: moved, kind: highlight, at: ["evening-rule:1/*", "evening-rule:2/*"], tone: bad, reveal: evening-rule}
+
+  - id: month-end
+    title: Can the day of the month tell us?
+    look: sketch
+    say:
+      stages:
+        numbers: "Another shortcut is the day's number in its month. In the January shown, the weekends fall on {{given.jan_weekends}}, so someone may write that pattern into the query."
+        from-number: "It breaks when the month changes. {{given.feb_first}} has day number {{given.feb_number}}, which was a working day in January, so the pattern calls it working."
+        from-code: "The '%w' code uses the whole date, month and year too. It gives {{given.feb_first}} code {{given.sun}}, a Sunday, so that job is a weekend job."
+    figures:
+      - id: numbers
+        form: grid
+        title: another set of jobs
+        reveal: [{id: numbers, role: setup, label: jobs on both sides of a month's end}]
+        grid:
+          style: table
+          columns: [date, number]
+          from: {each: "{{given.month_end}}", pick: ["[0]", "[1]"]}
+      - id: from-number
+        form: grid
+        title: pattern
+        reveal: [{id: from-number, role: setup, label: the group from the day number}]
+        grid:
+          style: table
+          columns: [wrong]
+          from: {each: "{{given.month_end}}", pick: ["[2]"]}
+      - id: from-code
+        form: grid
+        title: code
+        reveal: [{id: from-code, role: answer, label: the group from the day of the week}]
+        grid:
+          style: table
+          columns: [right]
+          from: {each: "{{given.month_end}}", pick: ["[3]"], tone: "{{.[3]}}", tones: *kind}
+    rows: [[numbers, from-number, from-code]]
+    marks:
+      - {id: missed, kind: highlight, at: ["from-number:2/*"], tone: bad, reveal: from-number}
+
+  - id: two-counts
+    title: One column for each group, then count
+    look: sketch
+    say:
+      stages:
+        codes-again: "Our jobs again, with their codes. The answer needs two numbers on one row, so we give each number a column of its own."
+        flags: "The first CASE writes {{given.one}} when the code is {{given.sun}} or {{given.sat}}, the second when it is not. A CASE with no ELSE gives NULL otherwise, so each job has a {{given.one}} in exactly one column."
+        counts: "COUNT of a column skips NULL and counts the rest. The first column has {{given.n_weekend}} values and the second has {{given.n_working}}: all {{given.n_jobs}} jobs, each counted once."
+    figures:
+      - id: codes-again
+        form: grid
+        title: jobs and codes
+        reveal: [{id: codes-again, role: setup, label: the jobs and their codes}]
+        grid:
+          style: table
+          columns: [job_id, code]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[4]"]}
+      - id: flags
+        form: grid
+        title: two CASE columns
+        reveal: [{id: flags, role: answer, label: a mark in one of two columns}]
+        grid: 
+          style: table
+          columns: [weekend, working]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.flags}}", pick: ["[0]", "[1]"]}
+      - id: counts
+        form: grid
+        title: COUNT of each column
+        reveal: [{id: counts, role: answer, label: the one row of the answer}]
+        grid:
+          style: table
+          columns: [weekend_tasks, working_tasks]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[codes-again, flags], [counts]]
+    marks:
+      - {id: weekend-ones, kind: highlight, at: ["flags:3/0", "flags:4/0", "counts:0/0"], tone: c1, reveal: counts}
+      - {id: working-ones, kind: highlight, at: ["flags:0/1", "flags:1/1", "flags:2/1", "flags:5/1", "counts:0/1"], tone: c2, reveal: counts}
+
+  - id: no-weekend
+    title: A table with no weekend job
+    look: sketch
+    say:
+      stages:
+        quiet: "In this other table every job came on a working day. The weekend count should be {{given.quiet_weekend}}."
+        grouped: "GROUP BY kind makes one line for each kind it finds. It finds no weekend job, so the weekend line is missing where the {{given.quiet_weekend}} should be."
+        still-counted: "With two CASE columns the weekend column is there, holding only NULL. COUNT finds nothing to count in it and gives {{given.quiet_weekend}}."
+    figures:
+      - id: quiet
+        form: grid
+        title: jobs and their kind
+        reveal: [{id: quiet, role: setup, label: jobs on working days only}]
+        grid:
+          style: table
+          columns: [job_id, day, kind]
+          from: {each: "{{given.quiet_jobs}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: *kind}
+      - id: grouped
+        form: grid
+        title: GROUP BY kind
+        reveal: [{id: grouped, role: setup, label: one line for each kind found}]
+        grid:
+          style: table
+          columns: [kind, n]
+          from: {each: "{{given.quiet_grouped}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *kind}
+      - id: quiet-flags
+        form: grid
+        title: two CASE columns
+        reveal: [{id: still-counted, role: answer, label: the two columns and their counts}]
+        grid:
+          style: table
+          columns: [weekend, working]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.quiet_flags}}", pick: ["[0]", "[1]"]}
+      - id: quiet-counts
+        form: grid
+        title: COUNT of each column
+        reveal: [{id: still-counted, role: answer, label: the two columns and their counts}]
+        grid:
+          style: table
+          columns: [weekend_tasks, working_tasks]
+          from: {each: "{{given.quiet_counts}}", pick: ["[0]", "[1]"]}
+    rows: [[quiet, quiet-flags], [grouped, quiet-counts]]
+
+  - id: empty
+    title: A table with no jobs at all
+    look: sketch
+    say:
+      stages:
+        nothing: "The table may be empty. The task still wants one row, with zero for both counts."
+        summed: "Instead of counting, a CASE could write one or zero for each job, and SUM could add them up. With no rows there is nothing to add, and SUM of nothing is NULL."
+        counted: "COUNT says how many values it found. It found none, so both columns are zero. That is why we count and don't sum."
+    figures:
+      - id: nothing
+        form: grid
+        title: an empty table
+        reveal: [{id: nothing, role: setup, label: how many rows the table has}]
+        grid:
+          style: table
+          columns: [number of rows]
+          from: {each: "{{given.empty_size}}", pick: ["[0]"]}
+      - id: summed
+        form: grid
+        title: SUM of ones and zeros
+        reveal: [{id: summed, role: setup, label: the two sums}]
+        grid:
+          style: table
+          columns: [weekend_tasks, working_tasks]
+          tones: [{is: "NULL", tone: bad}]
+          from: {each: "{{given.empty_sums}}", pick: ["[0]", "[1]"]}
+      - id: counted
+        form: grid
+        title: COUNT of each column
+        reveal: [{id: counted, role: answer, label: the two counts}]
+        grid:
+          style: table
+          columns: [weekend_tasks, working_tasks]
+          tones: [{is: "0", tone: good}]
+          from: {each: "{{given.empty_counts}}", pick: ["[0]", "[1]"]}
+    rows: [[nothing], [summed], [counted]]
+
+  - id: labels
+    title: Another way, a label for each job
+    look: sketch
+    say:
+      stages:
+        tagged: "Another way to the same answer. A first query, named tagged, gives each job a label from its code: weekend for {{given.sun}} or {{given.sat}}, working for the rest."
+        split: "Then two small queries read tagged. One keeps the weekend labels and the other keeps the working labels."
+        totals: "Each one counts its own rows, {{given.n_weekend}} and {{given.n_working}}. There is no GROUP BY, so a query that keeps no rows still gives a count of zero."
+    figures:
+      - id: tagged
+        form: grid
+        title: tagged
+        reveal: [{id: tagged, role: setup, label: a label for each job}]
+        grid:
+          style: table
+          columns: [job_id, kind]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[3]"], tone: "{{.[3]}}", tones: *kind}
+      - id: weekend-rows
+        form: grid
+        title: weekend
+        reveal: [{id: split, role: answer, label: the rows of each label}]
+        grid:
+          style: table
+          columns: [job_id]
+          from: {each: "{{given.weekend_rows}}", pick: ["[0]"], tone: "{{.[1]}}", tones: *kind}
+      - id: working-rows
+        form: grid
+        title: working
+        reveal: [{id: split, role: answer, label: the rows of each label}]
+        grid:
+          style: table
+          columns: [job_id]
+          from: {each: "{{given.working_rows}}", pick: ["[0]"], tone: "{{.[1]}}", tones: *kind}
+      - id: totals
+        form: grid
+        title: COUNT of each
+        reveal: [{id: totals, role: answer, label: the two counts on one row}]
+        grid:
+          style: table
+          columns: [weekend_tasks, working_tasks]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[tagged, weekend-rows, working-rows], [totals]]
+    marks:
+      - {id: weekend-total, kind: highlight, at: ["totals:0/0"], tone: c1, reveal: totals}
+      - {id: working-total, kind: highlight, at: ["totals:0/1"], tone: c2, reveal: totals}
