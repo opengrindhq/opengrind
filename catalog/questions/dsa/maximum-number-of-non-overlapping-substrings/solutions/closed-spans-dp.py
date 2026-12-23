@@ -1,4 +1,4 @@
-import bisect
+from bisect import bisect_left
 
 
 def max_num_of_substrings(s: str) -> list[str]:
@@ -6,29 +6,35 @@ def max_num_of_substrings(s: str) -> list[str]:
     for i, ch in enumerate(s):
         first.setdefault(ch, i)
         last[ch] = i
-    # Each letter gives one candidate: the smallest good substring that starts at its first occurrence.
-    spans = []
+    # Each letter gives at most one candidate: the smallest good substring that starts at its first occurrence.
+    spans = []  # (right, left)
     for ch in first:
         left, right = first[ch], last[ch]
-        j, widened = left, True
+        j, closed = left, True
         while j <= right:
             inner = s[j]
-            if first[inner] < left:
-                widened = False
+            j += 1
+            if first[inner] < left:  # a copy sits before the span, so nothing good starts here
+                closed = False
                 break
             right = max(right, last[inner])
-            j += 1
-        if widened:
+        if closed:
             spans.append((right, left))
     spans.sort()
-    rights = [r for r, _ in spans]
-    # best[k] holds (count, total length, chosen spans) using only the first k spans.
-    best = [(0, 0, ())]
-    for i, (r, l) in enumerate(spans, start=1):
-        p = bisect.bisect_left(rights, l)  # spans that end before this one starts
-        count, total, chosen = best[p]
-        candidate = (count + 1, total + (r - l + 1), chosen + (i - 1,))
-        keep = best[i - 1]
-        best.append(max(keep, candidate, key=lambda t: (t[0], -t[1])))
-    _, _, chosen = best[-1]
-    return [s[spans[k][1]: spans[k][0] + 1] for k in chosen]
+    rights = [right for right, _ in spans]
+    # Entry k uses only the first k spans: the best count, its total length and the spans it chose.
+    count, total, chosen = [0], [0], [()]
+    for i, (right, left) in enumerate(spans, start=1):
+        fits = bisect_left(rights, left)  # how many spans end before this one starts
+        length = right - left + 1
+        cand_count = count[fits] + 1
+        cand_total = total[fits] + length
+        if cand_count > count[i - 1] or (cand_count == count[i - 1] and cand_total < total[i - 1]):
+            count.append(cand_count)
+            total.append(cand_total)
+            chosen.append(chosen[fits] + (i - 1,))
+        else:
+            count.append(count[i - 1])
+            total.append(total[i - 1])
+            chosen.append(chosen[i - 1])
+    return [s[spans[k][1]: spans[k][0] + 1] for k in chosen[-1]]
