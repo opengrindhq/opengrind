@@ -1,14 +1,14 @@
 def count_distinct_substrings(s: str) -> int:
-    children = {}
+    root = {}
     count = 0
     for start in range(len(s)):
-        node = 0
-        for ch in s[start:]:
-            key = node * 26 + (ord(ch) - 97)
-            child = children.get(key)
+        node = root
+        for i in range(start, len(s)):
+            ch = s[i]
+            child = node.get(ch)
             if child is None:
-                count += 1
-                child = count
-                children[key] = child
+                count += 1  # a new node is a substring not seen before
+                child = {}
+                node[ch] = child
             node = child
-    return count + 1
+    return count + 1  # the root is the empty substring

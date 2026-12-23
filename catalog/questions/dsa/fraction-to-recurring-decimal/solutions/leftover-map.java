@@ -11,9 +11,10 @@ class Solution {
         Map<Long, Integer> position = new HashMap<>();
         while (leftover != 0 && !position.containsKey(leftover)) {
             position.put(leftover, digits.length());
-            long next = leftover * 10;
-            digits.append(next / den);
-            leftover = next % den;
+            long amount = leftover * 10;
+            long digit = amount / den;
+            digits.append(digit);
+            leftover = amount % den;
         }
         String decimal = digits.toString();
         if (leftover != 0) {

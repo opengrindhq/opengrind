@@ -14,7 +14,9 @@ class FirstUnique {
      * @return {number}
      */
     showFirstUnique() {
-        while (this.head < this.line.length && this.count.get(this.line[this.head]) > 1) this.head++;
+        while (this.head < this.line.length && this.count.get(this.line[this.head]) > 1) {
+            this.head++;  // a repeat never becomes unique again
+        }
         return this.head < this.line.length ? this.line[this.head] : -1;
     }
 

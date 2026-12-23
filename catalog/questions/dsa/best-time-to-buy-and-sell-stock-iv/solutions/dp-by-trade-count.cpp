@@ -7,14 +7,20 @@ class Solution {
 public:
     int maxProfit(int k, vector<int>& prices) {
         const int NEG = INT_MIN / 2;
-        // sell[j]: best profit after at most j completed trades, holding nothing.
-        // buy[j]: best cash after at most j buys, holding one share.
+        // buy[j]: best total while holding one share, after at most j buys.
+        // sell[j]: best total while holding nothing, after at most j finished trades.
         vector<int> buy(k + 1, NEG), sell(k + 1, 0);
-        for (int price : prices) {
+        for (int day = 0; day < (int)prices.size(); day++) {
+            int price = prices[day];
             vector<int> previousSell = sell;
             for (int j = 1; j <= k; j++) {
-                buy[j] = max(buy[j], previousSell[j - 1] - price);
-                sell[j] = max(sell[j], buy[j] + price);
+                int earned = previousSell[j - 1]; // what the trades before this one made
+                int keep = buy[j];
+                int bought = earned - price;
+                buy[j] = max(keep, bought);
+                int wait = sell[j];
+                int sold = buy[j] + price;
+                sell[j] = max(wait, sold);
             }
         }
         return sell[k];

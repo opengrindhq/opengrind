@@ -4,6 +4,7 @@ def is_palindrome(x: int) -> bool:
         return False
     half = 0
     while x > half:
-        half = half * 10 + x % 10
+        digit = x % 10
+        half = half * 10 + digit
         x //= 10
     return x == half

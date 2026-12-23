@@ -1,6 +1,10 @@
-You are given two strings, `word1` and `word2`. In one step you may delete a single character from either string.
+You are given two words, `word1` and `word2`. In one step, you delete one letter from either word. The letters left stay in their order.
 
-Return the fewest steps needed to make the two strings equal.
+Return the fewest steps that make the two words equal.
+
+<figure data-figure="question"></figure>
+
+If the words share no letter, every letter of both must go, and both end up empty.
 
 ## Constraints
 

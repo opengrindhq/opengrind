@@ -1,20 +1,24 @@
 class Solution {
+    private static class Node {
+        Node[] children = new Node[26];
+    }
+
     public int countDistinctSubstrings(String s) {
-        HashMap<Integer, Integer> children = new HashMap<>();
+        Node root = new Node();
         int count = 0;
         for (int start = 0; start < s.length(); start++) {
-            int node = 0;
+            Node node = root;
             for (int i = start; i < s.length(); i++) {
-                int key = node * 26 + (s.charAt(i) - 'a');
-                Integer child = children.get(key);
+                int ch = s.charAt(i) - 'a';
+                Node child = node.children[ch];
                 if (child == null) {
-                    count++;
-                    child = count;
-                    children.put(key, child);
+                    count++; // a new node is a substring not seen before
+                    child = new Node();
+                    node.children[ch] = child;
                 }
                 node = child;
             }
         }
-        return count + 1;
+        return count + 1; // the root is the empty substring
     }
 }

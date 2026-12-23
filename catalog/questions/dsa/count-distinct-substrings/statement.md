@@ -1,6 +1,10 @@
 Given a string `s` of lowercase English letters, return the number of distinct substrings of `s`. The empty substring counts too.
 
-A substring is a block of consecutive characters taken from `s`, from one position through another, possibly the whole string. Two substrings are the same only when they have the same length and the same character at every index. A substring that appears several times in `s` counts once.
+A substring is a block of neighbouring characters of `s`, up to the whole string. A substring that appears at several places in `s` counts once.
+
+In the picture below, the answer is 9: the empty substring, `a`, `b`, `aa`, `ab`, `ba`, `aab`, `aba` and `aaba`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

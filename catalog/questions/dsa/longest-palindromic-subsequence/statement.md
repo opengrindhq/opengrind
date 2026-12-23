@@ -1,6 +1,10 @@
-Given a string, find the length of the longest palindrome you can make by deleting some of its letters. The letters you keep stay in their original order. You may delete none of them, or all but one.
+Given a string `s`, delete some of its letters, or none, so that the letters left form a palindrome. The letters left stay in their original order.
 
-A palindrome reads the same forwards and backwards.
+Return the length of the longest palindrome you can make.
+
+A palindrome reads the same forwards and backwards. A single letter counts as one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

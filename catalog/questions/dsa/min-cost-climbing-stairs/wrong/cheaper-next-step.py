@@ -4,7 +4,8 @@ def min_cost_climbing_stairs(cost: list[int]) -> int:
     i = 0 if cost[0] <= cost[1] else 1
     total = 0
     while i < n:
-        total += cost[i]
-        options = [i + 1] if i + 2 > n else [i + 1, i + 2]
+        here = i
+        total += cost[here]
+        options = [here + 1] if here + 2 > n else [here + 1, here + 2]
         i = min(options, key=lambda j: cost[j] if j < n else 0)
     return total

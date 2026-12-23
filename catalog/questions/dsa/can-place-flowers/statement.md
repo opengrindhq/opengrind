@@ -1,12 +1,14 @@
-A garden path has a row of plots, one after another. Each plot either holds a flower (1) or is empty (0). Flowers must never touch: a new flower can go into an empty plot only when the plots on both sides of it are empty. The ground beyond either end of the row counts as empty.
+A flowerbed is a row of plots. In the list `flowerbed`, a `1` is a plot with a flower and a `0` is an empty plot. No two flowers stand in plots next to each other.
 
-Given the row and a number n, decide whether n new flowers can be planted without breaking that rule. The row you are given already follows the rule.
+You want to plant `n` new flowers in empty plots, so that still no two flowers are next to each other. The flowers already there stay where they are. The first and last plots have a neighbour on one side only.
 
-Return `true` if they all fit and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if all `n` new flowers fit, and `false` if they don't.
 
 ## Constraints
 
 - `1 <= flowerbed.length <= 20000`
 - Each `flowerbed[i]` is `0` or `1`.
-- No two flowers in `flowerbed` touch.
+- No two flowers in `flowerbed` are next to each other.
 - `0 <= n <= flowerbed.length`

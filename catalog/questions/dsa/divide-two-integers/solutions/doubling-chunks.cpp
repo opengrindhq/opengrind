@@ -17,15 +17,17 @@ public:
             count <<= 1;
         }
         long long quotient = 0;
+        long long left = a;
         for (int i = (int)chunks.size() - 1; i >= 0; i--) {
-            if (a >= chunks[i].first) {
-                a -= chunks[i].first;
-                quotient += chunks[i].second;
+            long long chunk = chunks[i].first, copies = chunks[i].second;
+            if (left >= chunk) {
+                left -= chunk;
+                quotient += copies;
             }
         }
-        if (negative) quotient = -quotient;
-        if (quotient > 2147483647LL) return 2147483647;
-        if (quotient < -2147483648LL) return -2147483648;
-        return (int)quotient;
+        long long answer = negative ? -quotient : quotient;
+        if (answer > 2147483647LL) return 2147483647;
+        if (answer < -2147483648LL) return -2147483648;
+        return (int)answer;
     }
 };

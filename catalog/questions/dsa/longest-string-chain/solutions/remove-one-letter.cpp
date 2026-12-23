@@ -10,12 +10,16 @@ public:
         vector<string> ordered = words;
         stable_sort(ordered.begin(), ordered.end(),
                     [](const string& a, const string& b) { return a.size() < b.size(); });
-        unordered_map<string, int> best;
+        unordered_map<string, int> best;  // word -> the longest chain that ends at it
         int answer = 0;
         for (const string& word : ordered) {
-            int top = 1;
+            vector<string> shorter;
             for (size_t i = 0; i < word.size(); i++) {
-                auto it = best.find(word.substr(0, i) + word.substr(i + 1));
+                shorter.push_back(word.substr(0, i) + word.substr(i + 1));
+            }
+            int top = 1;  // the word alone
+            for (const string& parent : shorter) {
+                auto it = best.find(parent);
                 if (it != best.end()) {
                     top = max(top, it->second + 1);
                 }

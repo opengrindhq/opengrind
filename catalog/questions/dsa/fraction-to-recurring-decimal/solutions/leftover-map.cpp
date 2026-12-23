@@ -17,9 +17,10 @@ public:
         unordered_map<long long, size_t> position;
         while (leftover != 0 && !position.count(leftover)) {
             position[leftover] = digits.size();
-            long long next = leftover * 10;
-            digits.push_back(char('0' + next / den));
-            leftover = next % den;
+            long long amount = leftover * 10;
+            long long digit = amount / den;
+            digits.push_back(char('0' + digit));
+            leftover = amount % den;
         }
         if (leftover != 0) {
             size_t start = position[leftover];

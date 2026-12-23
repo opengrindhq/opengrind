@@ -3,17 +3,21 @@ def cherry_pickup(grid: list[list[int]]) -> int:
     unreachable = -1  # cherry totals are never negative, so -1 cannot be a real total
     # best[a][b]: most cherries with the robots in columns a and b on the current row
     best = [[unreachable] * cols for _ in range(cols)]
-    best[0][cols - 1] = grid[0][0] + grid[0][cols - 1]
+    start = grid[0][0] + grid[0][cols - 1]
+    best[0][cols - 1] = start
     for row in range(1, rows):
-        new = [[unreachable] * cols for _ in range(cols)]
+        filled = [[unreachable] * cols for _ in range(cols)]
         for a in range(cols):
+            a_from, a_to = max(0, a - 1), min(cols - 1, a + 1)
             for b in range(cols):
+                b_from, b_to = max(0, b - 1), min(cols - 1, b + 1)
                 prev = max(best[x][y]
-                           for x in (a - 1, a, a + 1) if 0 <= x < cols
-                           for y in (b - 1, b, b + 1) if 0 <= y < cols)
+                           for x in range(a_from, a_to + 1)
+                           for y in range(b_from, b_to + 1))
                 if prev == unreachable:
                     continue
                 gain = grid[row][a] if a == b else grid[row][a] + grid[row][b]
-                new[a][b] = prev + gain
-        best = new
+                total = prev + gain
+                filled[a][b] = total
+        best = filled
     return max(max(line) for line in best)

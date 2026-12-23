@@ -1,3 +1,14 @@
+function shareStretch(start1, end1, start2, end2) {
+    // The second span may lie wholly before the first, or wholly after it. Meeting at one point counts as apart.
+    const notBefore = start1 < end2;
+    const notAfter = start2 < end1;
+    return notBefore && notAfter;
+}
+
 function isRectangleOverlap(rec1, rec2) {
-    return rec1[0] < rec2[2] && rec2[0] < rec1[2] && rec1[1] < rec2[3] && rec2[1] < rec1[3];
+    const [left1, bottom1, right1, top1] = rec1;
+    const [left2, bottom2, right2, top2] = rec2;
+    const across = shareStretch(left1, right1, left2, right2);
+    const up = shareStretch(bottom1, top1, bottom2, top2);
+    return across && up;
 }

@@ -1,27 +1,55 @@
-## Build a table of matches
+## Build a table of shared letters
 
-Build a table where each cell holds the length of the longest common subsequence of a prefix of s and a prefix of t. If s is a subsequence of t, the longest common subsequence is all of s, so the bottom-right cell equals the length of s.
+The letters of `s` can sit anywhere in `t`, with others in between. When a letter appears twice in `t`, it is not obvious which one to use.
 
-This takes O(n * m) time and O(n * m) space, where n is the length of s and m is the length of t. With at most 100 letters in s and 10,000 in t, that is about a million cells, so it runs fine.
+The careful way is to try both sides of every choice. Ask a wider question: how many letters can `s` and `t` share, in order? This is their longest common subsequence. If the answer is the length of `s`, all of `s` is in `t`.
+
+Answer it for every beginning of `s` and every beginning of `t`, shortest first. When the two last letters are the same, pair them and add one. When they differ, leave one out and keep the larger answer.
+
+The picture below fills the table for the fourth example, `s = "ab"` and `t = "baabc"`. Watch the last cell: it is 2, the length of `s`.
+
+<figure data-figure="table"></figure>
+
+Write `n` for the length of `s` and `m` for the length of `t`. The table has about `n` × `m` cells, so it takes O(n · m) time and space. That is about a million cells at most, which runs in time. But it counts shared letters for every pair of beginnings, and we only need a yes or no.
 
 ## Cut t after each match
 
-For each letter of s, look for it in the rest of t. If it is not there, stop with false. If it is, cut t just after that letter and continue. Each cut copies the rest of t, so this is O(n * m) time, with copies using O(m) space.
+The letters of `s` must be found in order. So look for the first one, then look for the second only in the part of `t` after it.
+
+If a letter appears more than once, take the first one. It leaves the most of `t` for the letters still to come. The picture below does this on the first example.
+
+<figure data-figure="cut"></figure>
+
+If a letter is not in the rest, the answer is `false`. On `s = "map"` and `t = "pam"`, the `m` is found at the very end. Nothing is left to look for `a` in.
+
+The searches together read `t` at most once. The cuts are the slow part. Each one can copy almost all of `t`, and there can be `n` of them. That is O(n · m) time, and O(m) space for the copy.
 
 ## Walk t once
 
-Keep a position in s, starting at its first letter. Walk through t from left to right. Each time the letter of t matches the letter of s you need, move to the next letter of s. When you reach the end of s, the answer is yes.
+We never look at the part that was cut off, so there is no need to cut. Remembering how far we are in each string is enough.
 
-Take `s = "gil"` and `t = "gxilq"`:
+Read `t` from left to right. Keep `i`, the number of letters of `s` found so far, so `s[i]` is the letter needed next. When the letter of `t` is the one needed, take it and add 1 to `i`. Otherwise pass over it. One position in each string, both moving only forward, is called two pointers.
 
-| Letter of t | Letter of s needed | Match? | Position in s after |
-|---|---|---|---|
-| g | g | yes | 1 |
-| x | i | no | 1 |
-| i | i | yes | 2 |
-| l | l | yes | 3 |
-| q | (done) | | 3 |
+The picture below runs this on the fourth example. The grid has a cell for each letter of `s` with each letter of `t`, the same pairs the table worked through. Watch how few are compared: at most one in each column.
 
-Position 3 is the length of s, so the answer is `true`. This is one pass over t, so O(n + m) time and O(1) space.
+<figure data-figure="walk"></figure>
 
-For the interview, the walk is the answer to give. The table shows that the problem has a common subsequence structure, but it spends far more memory than needed.
+At the end, `s` fits if `i` has reached its length.
+
+### Why the first match is safe
+
+Suppose `s` fits in `t` some other way, using a later copy of a letter. Move that letter back to its first match. It still comes before the next letter, because it only moved left. So if any way works, taking each letter at the first chance works too.
+
+### The traps
+
+Counting letters ignores their order. On `s = "ca"` and `t = "abc"`, both letters are there, but no `a` comes after the `c`. The picture below shows the walk on the second example, where counting fails in the same way. The first letter needed is the last one in `t`.
+
+<figure data-figure="walk-fails"></figure>
+
+Comparing the strings place by place misses gaps. On `s = "bd"` and `t = "abcd"` it says `false`, but deleting `a` and `c` leaves `bd`.
+
+Check that `i` is still inside `s` before reading `s[i]`. Once all of `s` is found, there is no letter left to compare.
+
+### Cost
+
+Each letter of `t` is read once, with one comparison at most. That is O(m) time. Only two positions are stored, so it is O(1) space.

@@ -33,6 +33,7 @@ public:
     }
 
     int getRandom() {
-        return vals[rand() % vals.size()];
+        int pick = rand() % vals.size();
+        return vals[pick];
     }
 };

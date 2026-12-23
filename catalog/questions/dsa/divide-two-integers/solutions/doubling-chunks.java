@@ -12,13 +12,15 @@ class Solution {
             count <<= 1;
         }
         long quotient = 0;
+        long left = a;
         for (int i = chunks.size() - 1; i >= 0; i--) {
-            if (a >= chunks.get(i)[0]) {
-                a -= chunks.get(i)[0];
-                quotient += chunks.get(i)[1];
+            long chunk = chunks.get(i)[0], copies = chunks.get(i)[1];
+            if (left >= chunk) {
+                left -= chunk;
+                quotient += copies;
             }
         }
-        if (negative) quotient = -quotient;
-        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, quotient));
+        long answer = negative ? -quotient : quotient;
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, answer));
     }
 }

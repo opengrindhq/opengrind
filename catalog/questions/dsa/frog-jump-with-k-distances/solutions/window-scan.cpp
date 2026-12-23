@@ -8,14 +8,18 @@ class Solution {
 public:
     int minFrogCost(vector<int>& heights, int k) {
         int n = heights.size();
-        vector<int> dp(n, 0);
+        // cost[i] is the least total cost to reach stair i.
+        vector<int> cost(n, 0);
         for (int i = 1; i < n; i++) {
             int best = INT_MAX;
+            // The last jump onto stair i came from one of the up to k stairs before it.
             for (int j = max(0, i - k); j < i; j++) {
-                best = min(best, dp[j] + abs(heights[i] - heights[j]));
+                int jump = abs(heights[i] - heights[j]);
+                int total = cost[j] + jump;
+                best = min(best, total);
             }
-            dp[i] = best;
+            cost[i] = best;
         }
-        return dp[n - 1];
+        return cost[n - 1];
     }
 };

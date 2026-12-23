@@ -4,11 +4,11 @@ def unique_paths_with_obstacles(obstacle_grid):
     for row in range(rows):
         for col in range(cols):
             if obstacle_grid[row][col] == 1:
-                continue
+                continue  # blocked: no route may step here, so its count stays 0
             if row == 0 and col == 0:
-                ways[row][col] = 1
+                ways[row][col] = 1  # the start: the robot is already here
                 continue
-            from_above = ways[row - 1][col] if row > 0 else 0
-            from_left = ways[row][col - 1] if col > 0 else 0
-            ways[row][col] = from_above + from_left
+            above = ways[row - 1][col] if row > 0 else 0  # routes whose last move is down
+            left = ways[row][col - 1] if col > 0 else 0  # routes whose last move is right
+            ways[row][col] = above + left
     return ways[rows - 1][cols - 1]

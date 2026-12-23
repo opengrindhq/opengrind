@@ -1,23 +1,56 @@
 ## Rotate a queue and remove
 
-Put the friends in a queue, in order from 1 to n. Each round, the friend at the front is the first one counted. Rotate the queue so the k-th counted friend is at the front, remove that friend, and go again. The friend now at the front starts the next round, because the one who left was the last one counted.
+Friends keep leaving, so the circle has gaps. Every count has to step over them. A count can also go round the circle more than once.
 
-Each round rotates at most k - 1 places, and there are n - 1 rounds, so this is O(n * k) time and O(n) space. With n at most 500, that is small enough at the limits.
+A queue has no gaps. Put the friends in it in clockwise order, with the friend who starts the round at the front. Counting a friend who stays means moving them from the front to the back. Do that `k - 1` times. The friend now at the front is the last one counted, so remove them.
+
+The new front is the next friend clockwise. That is exactly where the next round starts, so repeat until one friend is left.
+
+The picture below plays the first example, seven friends counting three. In the last round, watch the count pass friend 1 twice.
+
+<figure data-figure="rounds"></figure>
+
+The usual slip is moving `k` friends instead of `k - 1`. The starting friend is already the first one counted. On `n = 7, k = 3` that slip returns 2, not 4.
+
+Another slip is to keep the friends in fixed seats and count the empty ones too. On `n = 6, k = 4` it returns 3, not 5.
+
+### Cost
+
+There are `n - 1` rounds, and each moves `k - 1` friends. That is O(n × k) time. The queue holds the friends, so it is O(n) space. With `n` at most 500, this passes easily. But it tracks every friend, and we only want one.
 
 ## Track the winner's seat as the circle grows
 
-Start with one friend. That friend sits at seat 0 and wins. Now picture a circle of size s, where the winner of the smaller circle of size s - 1 sits at seat f. The first leaver sits at seat k - 1 (mod s), and the next round starts right after them, so the smaller circle's seat 0 is the big circle's seat k. Seat f of the smaller circle is therefore seat (f + k) mod s of the bigger one.
+After one friend leaves, the rest play the same game with one friend fewer. Only the starting friend is different.
 
-On the first example, n = 7 and k = 3 (seats are counted from 0):
+So stop using names, and number the seats. Seat 0 is the friend the round starts at. The picture below plays the same rounds, with one row for each circle. Follow the green friend, who wins.
 
-| Circle size | Winner's seat |
-|---|---|
-| 1 | 0 |
-| 2 | (0 + 3) mod 2 = 1 |
-| 3 | (1 + 3) mod 3 = 1 |
-| 4 | (1 + 3) mod 4 = 0 |
-| 5 | (0 + 3) mod 5 = 3 |
-| 6 | (3 + 3) mod 6 = 0 |
-| 7 | (0 + 3) mod 7 = 3 |
+<figure data-figure="seats"></figure>
 
-Seat 3 is friend 4. Each step does constant work, so this is O(n) time and O(1) space.
+Each round counts `k` places from seat 0, and the last friend counted leaves. The next round starts right after them. So every friend who stays is `k` seats closer to the start, going round the circle.
+
+Going up a row undoes that. The same friend sits `k` seats further on, wrapping at the end of the bigger circle:
+
+`seat = (seat + k) mod size`
+
+We don't know the winner's seat in the full circle. But in a circle of one, the winner is in seat 0. Start there and climb, one friend at a time.
+
+The picture below does this. Blue marks the `k` seats moved. When they run past the end of the row, the seat wraps back to the front.
+
+<figure data-figure="grow"></figure>
+
+The green cells are the same as before, found without playing a round.
+
+### Why it's correct
+
+The game with `size` friends becomes the game with `size - 1` friends after one round. Both have the same winner. So if the seat is right in the smaller circle, moving it `k` seats on makes it right in the bigger one. It is right in a circle of one, so it is right all the way up.
+
+Two details matter:
+
+- **Wrap by the current size, not by `n`.** On `n = 7, k = 3`, wrapping by 7 every time returns 5, not 4.
+- **Add 1 at the end.** Seats are numbered from 0 and friends from 1.
+
+This way of building each answer from the one before is called a recurrence. The puzzle itself is known as the Josephus problem.
+
+### Cost
+
+One loop runs from 2 to `n`, with constant work each time. That is O(n) time. Only the seat is kept, so it is O(1) space.

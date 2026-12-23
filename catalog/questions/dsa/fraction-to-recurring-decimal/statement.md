@@ -1,8 +1,11 @@
-Given two integers, a numerator and a denominator, return the fraction as a string in decimal form.
+Given two integers, `numerator` and `denominator`, return the value of `numerator / denominator` as a decimal string.
 
-If the digits after the decimal point eventually repeat, wrap the repeating block in parentheses. Start the parentheses at the first digit where the repeat begins, and use the shortest block that repeats. If the decimal part ends, write it with no parentheses. If nothing follows the point, leave the point out.
+<figure data-figure="question"></figure>
 
-A result below zero starts with a minus sign. A numerator of zero gives `"0"`.
+- If digits after the point repeat forever, write the repeating block once, in parentheses. Use the shortest block, and start it as early as possible.
+- If the decimal ends, write its digits with no parentheses and no extra zeros.
+- If nothing follows the point, leave the point out.
+- If the result is negative, start with a minus sign. Zero is `"0"`.
 
 ## Constraints
 

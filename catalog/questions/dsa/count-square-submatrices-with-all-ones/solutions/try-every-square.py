@@ -4,6 +4,7 @@ def count_squares(matrix):
     for top in range(rows):
         for left in range(cols):
             side = 1
+            found = 0
             while top + side <= rows and left + side <= cols:
                 block_ok = all(
                     matrix[r][c] == 1
@@ -12,6 +13,7 @@ def count_squares(matrix):
                 )
                 if not block_ok:
                     break
-                total += 1
+                found += 1
                 side += 1
+            total += found
     return total

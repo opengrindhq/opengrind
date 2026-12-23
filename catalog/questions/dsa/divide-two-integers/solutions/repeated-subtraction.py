@@ -5,6 +5,5 @@ def divide(dividend: int, divisor: int) -> int:
     while a >= b:
         a -= b
         quotient += 1
-    if negative:
-        quotient = -quotient
-    return max(-2**31, min(2**31 - 1, quotient))
+    answer = -quotient if negative else quotient
+    return max(-2**31, min(2**31 - 1, answer))

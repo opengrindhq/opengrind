@@ -7,8 +7,9 @@ class MinStack {
     private final Deque<Integer> mins = new ArrayDeque<>();
 
     public void push(int val) {
+        int smallest = mins.isEmpty() ? val : Math.min(val, mins.peek());
         values.push(val);
-        mins.push(mins.isEmpty() ? val : Math.min(val, mins.peek()));
+        mins.push(smallest);
     }
 
     public void pop() {

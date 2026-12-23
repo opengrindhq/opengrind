@@ -5,21 +5,26 @@ class Solution {
         // best[a][b]: most cherries with the robots in columns a and b on the current row
         int[][] best = new int[cols][cols];
         for (int[] line : best) Arrays.fill(line, unreachable);
-        best[0][cols - 1] = grid[0][0] + grid[0][cols - 1];
+        int start = grid[0][0] + grid[0][cols - 1];
+        best[0][cols - 1] = start;
         for (int row = 1; row < rows; row++) {
-            int[][] next = new int[cols][cols];
-            for (int[] line : next) Arrays.fill(line, unreachable);
-            for (int a = 0; a < cols; a++)
+            int[][] filled = new int[cols][cols];
+            for (int[] line : filled) Arrays.fill(line, unreachable);
+            for (int a = 0; a < cols; a++) {
+                int aFrom = Math.max(0, a - 1), aTo = Math.min(cols - 1, a + 1);
                 for (int b = 0; b < cols; b++) {
+                    int bFrom = Math.max(0, b - 1), bTo = Math.min(cols - 1, b + 1);
                     int prev = unreachable;
-                    for (int x = Math.max(0, a - 1); x <= Math.min(cols - 1, a + 1); x++)
-                        for (int y = Math.max(0, b - 1); y <= Math.min(cols - 1, b + 1); y++)
+                    for (int x = aFrom; x <= aTo; x++)
+                        for (int y = bFrom; y <= bTo; y++)
                             prev = Math.max(prev, best[x][y]);
                     if (prev == unreachable) continue;
                     int gain = (a == b) ? grid[row][a] : grid[row][a] + grid[row][b];
-                    next[a][b] = prev + gain;
+                    int total = prev + gain;
+                    filled[a][b] = total;
                 }
-            best = next;
+            }
+            best = filled;
         }
         int result = 0;
         for (int[] line : best)

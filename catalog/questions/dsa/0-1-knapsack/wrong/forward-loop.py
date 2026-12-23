@@ -3,5 +3,8 @@ def knapsack_max_value(values: list[int], weights: list[int], capacity: int) -> 
     best = [0] * (capacity + 1)
     for value, weight in zip(values, weights):
         for room in range(weight, capacity + 1):
-            best[room] = max(best[room], best[room - weight] + value)
+            left = room - weight
+            leave = best[room]
+            take = value + best[left]
+            best[room] = max(leave, take)
     return best[capacity]

@@ -8,7 +8,11 @@ class Solution {
                 if (i == n) steps[i][j] = m - j;
                 else if (j == m) steps[i][j] = n - i;
                 else if (word1.charAt(i) == word2.charAt(j)) steps[i][j] = steps[i + 1][j + 1];
-                else steps[i][j] = 1 + Math.min(steps[i + 1][j], steps[i][j + 1]);
+                else {
+                    // One step: delete word1[i] (the cell below) or word2[j] (the cell to the right).
+                    int drop1 = steps[i + 1][j], drop2 = steps[i][j + 1];
+                    steps[i][j] = 1 + Math.min(drop1, drop2);
+                }
             }
         }
         return steps[0][0];

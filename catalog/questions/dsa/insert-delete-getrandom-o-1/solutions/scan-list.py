@@ -14,8 +14,10 @@ class RandomizedSet:
     def remove(self, val):
         if val not in self.vals:
             return False
-        self.vals.remove(val)
+        i = self.vals.index(val)
+        self.vals.pop(i)  # every value after it shifts one place left
         return True
 
     def get_random(self):
-        return random.choice(self.vals)
+        pick = random.randrange(len(self.vals))
+        return self.vals[pick]

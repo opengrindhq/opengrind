@@ -1,13 +1,39 @@
 ## Try every order
 
-The cuts can be made in any order. For each order, simulate it: a cut costs the length of the piece it lands in, and then that piece splits in two. Keep the cheapest total. With `c` cuts there are `c!` orders, so this is correct but only practical for a handful of cuts. Each order costs O(c²) to simulate, so the total is O(c! × c²).
+The set of cuts is fixed, but the bill is not. A cut costs the length of the piece it lands in, and that length depends on which cuts came before it.
+
+The simplest way is to try every order. Keep a list of the pieces. For each cut, find the piece it lands in, add that piece's length, and split it. Keep the cheapest total.
+
+The picture below does this for the second example, a stick of 10 with cuts at 3, 1 and 7. Each row is one cut, and the coloured boxes are the piece it pays for. When the first cut lands near an end, the second row is still long.
+
+<figure data-figure="every-order"></figure>
+
+It is correct, because no order is skipped. But `c` cuts have `c!` orders, and each takes up to O(c²) steps to follow. That is O(c! × c²) time and O(c) space. Ten cuts already have over 3 million orders, and we can be given 100.
 
 ## Fill a table over pairs of marks
 
-Add the two ends to the sorted cuts, so the stick is the piece between the first and the last mark. Think of any piece between two marks `i` and `j`. Whichever cut is made first inside it, the two pieces it leaves are independent, and each is the same problem again. So the best cost for the piece is the cheapest inner cut `k`, with the cost of the two sides, plus the length of the whole piece, because the first cut costs that length.
+The first two orders in that picture cost the same. Both cut at 3 first, and then the cuts at 1 and 7 sit in different pieces. Neither can change what the other costs.
 
-Fill the table by piece length: pieces with no cut inside cost 0, then pieces with one inner mark, then two, and so on. Every side is shorter, so it is already known when it is needed.
+That is true of any first cut. It costs the length of the piece, and it leaves two pieces that no longer affect each other. The picture below shows it on the same stick.
 
-On `n = 6` with cuts `[2, 4]`, the marks are `0, 2, 4, 6`. Pieces with one inner cut cost their length: the piece from 0 to 4 costs 4, and the piece from 2 to 6 costs 4. The whole stick from 0 to 6 has two choices. Cutting at 2 first gives `0 + 4 + 6 = 10`: the piece from 0 to 2 has nothing inside (0), the piece from 2 to 6 costs 4, and the first cut costs the whole stick, 6. Cutting at 4 first gives 10 as well. The answer is 10.
+<figure data-figure="first-cut"></figure>
 
-The table has `c + 2` marks, so it is about c² cells with up to c choices each: O(c³) time and O(c²) space. The stick's length does not change the cost.
+So take any piece. Suppose we know the least cost for every piece with fewer cuts inside. Try each cut in the piece as the first one. Add three numbers: the length of the piece, and the least cost of each side. The smallest sum is the least cost for the piece.
+
+Which pieces can there be? Sort the cuts and add the two ends, `0` and `n`. Call these places marks. Every piece runs from one mark to another, so a table with a cell for each pair of marks holds them all.
+
+A piece between two marks side by side has no cut inside, so it costs 0. Then fill in the pieces with one cut inside, then two, and so on. The picture below does it for the same stick. Watch the blue and orange cells: they are the two sides, always filled before they are read. The top right cell is the whole stick.
+
+<figure data-figure="pieces"></figure>
+
+Filling a table of stretches, from the smallest to the whole, is called interval dynamic programming.
+
+### Why it is correct
+
+Some cut in a piece must go first, and we try each one. After it, the two sides share no cut and no length. So the cheapest way to do both is the cheapest way to do each, added together.
+
+No simple rule can pick the first cut for us. Take a stick of 8 with cuts at 3, 4 and 5. Cutting at 4, the exact middle, leaves two pieces of 4, for 8 + 4 + 4 = 16. Cutting at 3 first, then at 5, then at 4 costs 8 + 5 + 2 = 15.
+
+### Cost
+
+There are `c + 2` marks, so about `c²/2` pieces, and each tries at most `c` first cuts. That is O(c³) time, under 200,000 tries for 100 cuts. The table takes O(c²) space. The length of the stick makes no difference: only the marks are in the table.

@@ -1,8 +1,10 @@
-A staircase has a fee on each of its steps, numbered from 0. A climber may begin on step 0 or on step 1, and begins there without paying anything to start.
+Each step of a staircase has a fee. The steps are numbered from 0 at the bottom, and `cost[i]` is the fee of step `i`. The top is one place past the last step.
 
-Leaving a step costs that step's fee: from any step the climber pays its fee and then moves up one step or two steps. A step with fee 0 is free to leave. The top of the staircase is the position just past the last step, and the climber must land on it.
+You may begin on step 0 or on step 1, and beginning is free. To leave a step, you pay its fee, then move up one step or two. A fee can be 0.
 
-Return the least total of fees the climber must pay to reach the top.
+<figure data-figure="question"></figure>
+
+Return the least total you can pay to reach the top.
 
 ## Constraints
 

@@ -1,8 +1,12 @@
-You are given an array `nums` of non-negative integers and a list of queries. Query `i` is a pair `[x, m]`.
+You are given an array `nums` of integers, none of them negative, and a list of queries. Each query is a pair `[x, m]`.
 
-For each query, consider only the numbers in `nums` that are at most `m`. The query's answer is the largest value you get by XOR-ing `x` with one of those numbers. If no number in `nums` is at most `m`, the answer is -1.
+A query may use only the numbers in `nums` that are at most its limit `m`. Its answer is the largest value of `x XOR a`, where `a` is one of those numbers. If every number in `nums` is above `m`, the answer is `-1`.
 
-Return the answers for all queries, in order. XOR is the bitwise exclusive-or of two non-negative integers.
+XOR compares two numbers bit by bit. A bit of the result is 1 where the two bits differ, and 0 where they are the same.
+
+<figure data-figure="question"></figure>
+
+Return the answers in the order of the queries. `nums` may be in any order and may hold repeats.
 
 ## Constraints
 

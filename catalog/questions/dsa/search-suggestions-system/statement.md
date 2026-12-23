@@ -1,6 +1,10 @@
-A shop keeps a list of product names. A customer types a search word one letter at a time. After each letter, the shop shows up to three product names that begin with everything typed so far.
+A shop has a list of product names. A customer types a search word one letter at a time. After each letter, show up to three product names that start with everything typed so far.
 
-Return one list for each letter typed. Each list holds the names that begin with that text, in alphabetical order. If more than three names match, show only the three smallest. If none match, the list is empty. The search word may be longer than any product name.
+<figure data-figure="question"></figure>
+
+Return one list for each letter typed, in order. Each list holds the matching names in alphabetical order. If more than three names match, keep only the three that come first alphabetically. If none match, the list is empty.
+
+A name that equals the typed text is a match. The search word may be longer than every product name.
 
 ## Constraints
 

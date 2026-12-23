@@ -1,10 +1,14 @@
-A field of cherries is a grid with `rows` rows and `cols` columns. Cell `(i, j)` holds `grid[i][j]` cherries.
+A field is a grid of numbers. `grid[i][j]` is how many cherries grow in the cell at row `i`, column `j`.
 
-Two robots walk down the field together. The left robot starts at the top-left cell `(0, 0)`, and the right robot starts at the top-right cell `(0, cols - 1)`. On every move, each robot steps down one row and shifts its column by at most one: left, straight down, or right. Neither robot may leave the field, and both must end on the bottom row.
+Two robots pick cherries, moving together. The left robot starts in the top-left cell and the right robot in the top-right cell. On every move, each robot goes down one row. It can go straight down, or shift one column to the left or right. It may not leave the field. Both robots stop on the bottom row.
 
-A robot takes every cherry in each cell it passes through, leaving that cell empty for anyone after it. If both robots pass through the same cell, only one of them takes its cherries.
+A robot takes all the cherries in every cell it stands in, the starting cell included. If both robots stand in the same cell, its cherries are taken only once.
 
-Return the most cherries the two robots can collect together.
+Return the most cherries the two robots can take together.
+
+The picture shows the fourth example and where each robot starts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

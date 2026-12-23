@@ -1,3 +1,10 @@
 def array_rank_transform(arr):
-    # Wrong on purpose: counts every smaller element, so repeats push later ranks up.
-    return [1 + sum(1 for other in arr if other < value) for value in arr]
+    result = []
+    for value in arr:
+        below = []
+        for other in arr:
+            if other < value:
+                below.append(other)  # Wrong on purpose: a repeat counts again, so later ranks are pushed up.
+        rank = 1 + len(below)
+        result.append(rank)
+    return result

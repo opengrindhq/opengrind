@@ -1,6 +1,18 @@
-Build a stack class that supports four calls. `push(val)` puts a value on top. `pop()` removes the top value. `top()` returns the top value. `get_min()` returns the smallest value in the stack right now.
+Build a stack that can also tell you its smallest value.
 
-Each call must take O(1) time, no matter how many values the stack holds.
+Write a class `MinStack`:
+
+- `MinStack()` starts empty.
+- `push(val)` puts the integer `val` on top and returns nothing. Values can be negative and can repeat.
+- `pop()` removes the top value and returns nothing.
+- `top()` returns the top value without removing it.
+- `get_min()` returns the smallest value on the stack right now, without removing it.
+
+Each call must take O(1) time, however many values the stack holds.
+
+A test's first call makes the `MinStack`. Then it calls its methods in order and checks what each call returns. The picture below shows the calls of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

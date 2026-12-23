@@ -11,7 +11,8 @@ public:
             int v = nums[i];
             // A value that belongs elsewhere goes to its own index; anything else is left alone.
             if (v >= 1 && v <= n && nums[v - 1] != v) {
-                swap(nums[i], nums[v - 1]);
+                int home = v - 1;
+                swap(nums[i], nums[home]);
             } else {
                 i++;
             }

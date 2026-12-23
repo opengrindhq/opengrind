@@ -4,6 +4,8 @@ def sum_prefix_scores(words):
         total = 0
         for length in range(1, len(word) + 1):
             prefix = word[:length]
-            total += sum(1 for other in words if other.startswith(prefix))
+            matches = [i for i, other in enumerate(words) if other.startswith(prefix)]
+            score = len(matches)
+            total += score
         answer.append(total)
     return answer

@@ -10,11 +10,12 @@ function minimumCost(n, edges) {
     };
     let total = 0, joined = 0;
     for (const [u, v, cost] of roads) {
-        const a = find(u), b = find(v);
-        if (a !== b) {
-            parent[a] = b;
+        const rootU = find(u), rootV = find(v);
+        if (rootU !== rootV) {
+            parent[rootU] = rootV;
             total += cost;
             joined++;
+            if (joined === n - 1) break;
         }
     }
     return joined === n - 1 ? total : -1;

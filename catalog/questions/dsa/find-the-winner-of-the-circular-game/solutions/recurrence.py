@@ -1,6 +1,8 @@
 def find_the_winner(n: int, k: int) -> int:
-    # seat is the winner's position, counted from 0, in a circle of size `size`.
+    # seat is the winner's place, counted from 0 at the round's first friend.
     seat = 0
     for size in range(2, n + 1):
-        seat = (seat + k) % size
+        # In a circle one friend bigger, the same friend sits k seats further on.
+        moved = seat + k
+        seat = moved % size
     return seat + 1

@@ -1,12 +1,16 @@
 function minFrogCost(heights, k) {
     const n = heights.length;
-    const dp = new Array(n).fill(0);
+    // cost[i] is the least total cost to reach stair i.
+    const cost = new Array(n).fill(0);
     for (let i = 1; i < n; i++) {
         let best = Infinity;
+        // The last jump onto stair i came from one of the up to k stairs before it.
         for (let j = Math.max(0, i - k); j < i; j++) {
-            best = Math.min(best, dp[j] + Math.abs(heights[i] - heights[j]));
+            const jump = Math.abs(heights[i] - heights[j]);
+            const total = cost[j] + jump;
+            best = Math.min(best, total);
         }
-        dp[i] = best;
+        cost[i] = best;
     }
-    return dp[n - 1];
+    return cost[n - 1];
 }
