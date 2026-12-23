@@ -1,28 +1,33 @@
 ## Pattern
 
-Deciding whether some group of numbers reaches an exact total, by building up the totals that can be reached.
+Subset sum, a form of 0/1 knapsack: dynamic programming over the sums a group can reach, with each number used at most once.
 
 ## Key insight
 
-A split is possible exactly when one group can reach half of the total. Track which totals the numbers so far can reach. Each new number extends every reachable total by itself, and totals above the half are never needed, so the work stays bounded.
+Each group must make half the total. What comes next depends only on a group's sum, not on its numbers, so one mark for each sum covers every group that makes it.
 
 ## Questions that lead there
 
-1. If a split exists, how big is each group's total? Can you know that before looking at any group?
-2. An odd total fails at once. Why?
-3. Take two numbers. Which totals can you make from them alone?
-4. Add a third number. Which totals gain a new way to be made?
-5. Do you need to remember which numbers make a total, or only whether it can be made?
-6. In what order should you update the totals, so that one number is not used twice?
+1. Show `question`. If a split exists, how big is each group's total? Can you know that before looking at any group?
+2. What if the whole total is odd?
+3. If one group makes half, what do the numbers left out make?
+4. How would you try every group? Show `splits`, then step through it to the first orange circle.
+5. Why can we stop when the sum goes past half?
+6. Step on to the second orange circle. What is the same about the two, and what is different?
+7. So what do we need to remember about a group? Show `sums` at its start.
+8. A new number can stay out or go in. What does each choice do to the marks in the row above? Step through `sums`.
+9. Each row reads only the one above. Could a single row do? Which sums should we visit first? Let them guess, then step through `up`, then `down`.
+10. How many sums can there be for 200 numbers of at most 100?
 
 ## Traps
 
-- **Sorting from big to small and filling the lighter group.** Ask whether the lighter group always ends with a fair share. Let them run `greedy-trap`.
-- **Checking only that the total is even.** Ask whether an even total guarantees a split. Let them run `even-no-split`.
-- **Updating the sums from small to large.** Ask whether one number can then build on itself. Let them run `number-reuse`.
-- **Missing a number that is exactly the target.** Ask whether one number can be a whole group on its own. Let them run `equal-pair`.
+- **Visiting the sums from small to large.** Ask which number marked the sum they just read. Step through the picture that goes up, then let them run `number-reuse`.
+- **Filling the lighter group, biggest number first.** Ask whether the two biggest numbers must be apart. Let them run `greedy-trap`.
+- **Checking only that the total is even.** Ask whether an even total promises a split. Let them run `even-no-split`.
+- **Missing a number that is exactly the target.** Ask whether one number can be a whole group. Let them run `equal-pair`.
 
 ## Prerequisites
 
-- Lists and loops over them.
-- Sums, and what makes a number even or odd.
+- Lists and nested loops.
+- Recursion that tries two choices, enough to read a small tree of calls.
+- Sums, and what makes a total even or odd.
