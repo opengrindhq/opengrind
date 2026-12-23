@@ -24,7 +24,7 @@ This growing sum is called a running total. Let's look at what each one adds.
 
 <figure data-figure="parts"></figure>
 
-The full form spells the range out: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. It means "from the first row to this one". That is exactly the riders aboard once this rider is on.
+The query at the end spells the range out: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. It means "from the first row to this one". With `ORDER BY` alone the sums here are the same, because no two riders share a `queue_no`.
 
 ### Keep the riders who board, then take the last
 
@@ -73,9 +73,9 @@ LIMIT 1;
 
 Say the rule first: a rider boards when everyone up to and including that rider weighs at most 1000 kg. Then say why a filter is enough. Weights are above zero, so the total never comes back under the limit.
 
-Test four small lines: a total that lands exactly on the limit, a first rider who is too heavy, a line where everyone fits, and an empty table. Then talk about what the table rules out. A `NULL` weight would be skipped by `SUM`, so that rider would board as if weightless. Two riders with one `queue_no` would leave the order between them undecided.
+Test four small lines: a total that lands exactly on the limit, a first rider who is too heavy, a line where everyone fits, and an empty table. Then talk about what the table rules out. `SUM` skips a `NULL` weight, so a rider with one would add nothing to the total and could board as if weightless. Two riders with one `queue_no` would leave the order between them undecided.
 
-The query reads the line once, in `queue_no` order. That column is the primary key, so the rows can be read in order without a sort. An index on `weight_kg` doesn't help, because every weight up to the cut must be added.
+The query reads the line once, in `queue_no` order. That column is the primary key, so the window can read the rows in order without a sort. The last `ORDER BY` with `LIMIT 1` only has to remember one row. An index on `weight_kg` doesn't help, because every weight up to the cut must be added.
 
 A mid-level answer builds the total in line order and gets the limit right. A senior answer also explains why the filter matches "boarding stops", and what would break it, such as a weight below zero.
 
@@ -86,7 +86,7 @@ A mid-level answer builds the total in line order and gets the limit right. A se
 - Which weights are in Pell's total?
 - Why does the filter sit in a second query?
 - Why can no rider after Quin pass the filter?
-- Which rider is lost if the filter uses `<`?
+- In the line of Ana, Ben and Cal, who is lost if the filter uses `<`?
 - What does the query return when the first rider is over the limit?
 
 ## Combined weight per rider by a correlated subquery
