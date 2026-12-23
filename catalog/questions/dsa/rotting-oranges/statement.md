@@ -1,12 +1,17 @@
-A kitchen tray holds a grid of cells. Each cell is one of three things:
+A tray of oranges is given as a grid. Each cell is one of three things:
 
 - `0`: an empty cell,
 - `1`: a fresh orange,
 - `2`: a rotten orange.
 
-Every minute, each fresh orange that shares an edge with a rotten orange goes rotten. All the changes in one minute happen together, so an orange that rots during a minute only passes the rot on in the next minute.
+Every minute, each fresh orange directly above, below, left or right of a rotten one goes rotten too. All the changes in a minute happen together, so an orange that has just rotted passes the rot on from the next minute.
 
-Return how many minutes pass until no fresh orange is left. If there are no fresh oranges to begin with, return `0`. If some fresh orange can never be reached by the rot, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the number of minutes until no fresh orange is left.
+
+- If there are no fresh oranges at the start, return `0`.
+- If some fresh orange never rots, return `-1`.
 
 ## Constraints
 
