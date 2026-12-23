@@ -1,10 +1,10 @@
 function rowAndMaximumOnes(mat) {
   let bestIndex = 0;
   let bestCount = -1;
-  for (let row = 0; row < mat.length; row++) {
-    const count = mat[row].reduce((sum, value) => sum + value, 0);
+  for (let index = 0; index < mat.length; index++) {
+    const count = mat[index].reduce((sum, value) => sum + value, 0);
     if (count > bestCount) {
-      bestIndex = row;
+      bestIndex = index;
       bestCount = count;
     }
   }

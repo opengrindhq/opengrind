@@ -2,13 +2,13 @@ class Solution {
     public int[] rowAndMaximumOnes(int[][] mat) {
         int bestIndex = 0;
         int bestCount = -1;
-        for (int row = 0; row < mat.length; row++) {
+        for (int index = 0; index < mat.length; index++) {
             int count = 0;
-            for (int value : mat[row]) {
+            for (int value : mat[index]) {
                 count += value;
             }
             if (count > bestCount) {
-                bestIndex = row;
+                bestIndex = index;
                 bestCount = count;
             }
         }
