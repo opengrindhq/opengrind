@@ -1,8 +1,10 @@
-You are given an array of integers `nums` and an integer `k`. The frequency of a value is the number of times it appears in the array.
+You are given a list of integers `nums` and an integer `k`. In one operation you add 1 to any one element. You may do at most `k` operations in total, and you may do several on the same element.
 
-In one operation you can add 1 to any single element of `nums`. You may use at most `k` operations in total, spread across the elements however you like.
+The frequency of a value is the number of times it appears in the list. Return the highest frequency any value can have after your operations.
 
-Return the highest frequency that any one value can reach after using at most `k` operations.
+<figure data-figure="question"></figure>
+
+Values may repeat, and `nums` may be in any order.
 
 ## Constraints
 
