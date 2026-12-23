@@ -459,6 +459,9 @@ public sealed partial class AppModel
         return Section.Explore.Title();
     }
 
+    /// What the page on screen is called.
+    public string PageTitle => Path.Count > 0 ? Title(Path[^1]) : CurrentSection.Title();
+
     private string Title(Route route) => route switch
     {
         Route.Question q => Entry(q.Id)?.Title ?? "Question",

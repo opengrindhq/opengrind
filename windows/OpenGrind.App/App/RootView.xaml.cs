@@ -265,6 +265,8 @@ public sealed partial class LibraryScreen : Grid
         ShowSidebar(app.Defaults.ShowSidebar);
         app.PropertyChanged += Changed;
         app.PropertyChanged += Dialogs;
+        SheetDialog.Showing += () => pageUnderSheet = section.Content;
+        SheetDialog.Gone += SheetGone;
         // What was asked for before the window was there (the welcome at a first launch) comes up now.
         Loaded += async (_, _) =>
         {
@@ -311,6 +313,20 @@ public sealed partial class LibraryScreen : Grid
         if (app.IsPageCovered || app.FullSolution is not null || !app.CanStartSomethingNew) return;
         var id = app.IsOnQuestionPage ? app.Path[^1] switch { AppModel.Route.Question q => q.Id, AppModel.Route.SystemDesignQuestion q => q.Id, _ => "" } : app.OpenCardID;
         if (id is not null) keyboard.Take(app.Entry(id)?.Title ?? "Question");
+    }
+
+    /// The page a dialog came up over.
+    private object? pageUnderSheet;
+
+    /// A sheet that opens a page, New list's or Delete's, leaves the button it came from behind: closing, it would hand the keyboard to the
+    /// window's first control, a sidebar button. The page it opened has it instead, once the dialog has let go.
+    private void SheetGone()
+    {
+        if (ReferenceEquals(section.Content, pageUnderSheet)) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!app.IsPageCovered && app.FullSolution is null && app.CanStartSomethingNew) keyboard.Take(app.PageTitle);
+        });
     }
 
     /// The notices that concern the whole app: your progress file, and a newer version.
