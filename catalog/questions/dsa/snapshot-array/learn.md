@@ -27,7 +27,7 @@ An element's value only changes in a `set`, so store the sets and copy nothing. 
 - **Looking for an entry with exactly that save number.** Ask what happens when nothing was set for it. Let them run `many-snaps-same`.
 - **Several sets before one save.** Ask what the save should show. Let them run `repeat-same-snap`.
 - **Reading an element that was never set.** Ask what its row holds. Let them run `min-length-no-snap`.
-- **A search that never ends.** Two entries are left and the middle rounds down to the first of them. Ask what changes on the next pass.
+- **A search that never ends.** Two entries are left and the middle rounds down to the first of them. Ask what changes on the next pass. Let them run `trap-old-value-after-set`.
 
 ## Prerequisites
 
