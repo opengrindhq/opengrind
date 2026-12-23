@@ -12,7 +12,8 @@ public:
         for (size_t i = 1; i < prices.size(); i++) {
             int previousSold = sold;
             sold = holding + prices[i];
-            holding = max(holding, rest - prices[i]);
+            int buy = rest - prices[i];
+            holding = max(holding, buy);
             rest = max(rest, previousSold);
         }
         return max(sold, rest);
