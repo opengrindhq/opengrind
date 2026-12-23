@@ -69,8 +69,8 @@ steps:
       could both take the last token.
     note: 'atomic: check and take together'
   - say: The trip stays inside our region. It takes {{check_ms}} for the slowest 1% of calls, and we have {{check_budget}}.
-  - say: One node of the store takes {{store_node_steps}}. The next step adds a second trip to every call, so one node would
-      run with little to spare. We split the store by tenant over {{store_nodes}}, each with a copy.
+  - say: Each trip is one step of work for the store. One node of it takes {{store_node_steps}}. Soon every call will need
+      a second trip, when it ends, so one node would run with little to spare. We split the store by tenant over {{store_nodes}}, each with a copy.
     board: map@one-count
   - say: So a tenant's counts all sit on one node. A rate, though, counts how often calls arrive. It says nothing about how
       long each one runs.
@@ -95,12 +95,13 @@ steps:
         can fill every slot, and the slots free slowly.
   hint: If a thousand calls start each second, and each runs for 20 seconds, how many are running?
   beats:
-  - say: Calls running at once are the rate times the time. When a call takes {{call_s}}, Harbor has a thousand running. When
+  - say: Calls running at once are the rate times the time. When a call takes {{call_s}}, Harbor has {{harbor_usual}} running. When
       it takes {{heavy_call_s}}, it has {{harbor_heavy}}.
     note: running at once = rate x time
   - say: The API can run {{api_room}}. A normal peak leaves {{spare_room}} of that spare. Harbor's long calls want far more.
     board: room@long-calls
-  - say: So each plan also gets a concurrency limit, the most calls a tenant may have running at once. Harbor's is {{harbor_at_once}}.
+  - say: So each plan also gets a concurrency limit, the most calls a tenant may have running at once. Harbor's is {{harbor_at_once}},
+      twice what it usually runs.
     board: room@limited
     note: 'concurrency limit: calls at once'
   - say: The quota store keeps that count next to the bucket. In the same step that takes a token, the call takes a slot. If
@@ -169,7 +170,7 @@ steps:
   - say: 'So do what we did with slots: take it before the call, and give back what wasn''t used. That''s an authorization
       hold, like a hotel does with your card.'
     note: 'hold: the most it can cost, first'
-  - say: The database keeps a row for each tenant and month, with the cap, what's spent and what's held. One update checks
+  - say: The database that holds the plans also keeps a row for each tenant and month, with the cap, what's spent and what's held. One update checks
       and holds together, so two calls can't take the same cents.
   - say: Each call holds 4 cents. Two fit, and the other three are refused with a 402, payment required.
     board: ten-cents@held
@@ -184,8 +185,9 @@ steps:
     board: map@hold-first
   term: authorization-hold
 - step: hand-out-credit
-  frame: Harbor's calls each write its row twice, once to hold and once to finish. A write locks the row for {{row_commit_ms}},
-    until a second machine has it too. So writes to one row go one after another.
+  frame: Harbor's calls each write its row twice, once to hold and once to finish. While one write
+    is being saved, no other can touch that row. That takes {{row_commit_ms}}, until a second machine has a copy. So writes to
+    one row go one after another.
   ask: Harbor's row takes {{row_updates}}. Its calls need {{harbor_updates}}. How do we keep the cap strict?
   answers:
     right:
@@ -255,8 +257,8 @@ steps:
     note: 'durable log: kept on three machines'
     board: map@record-first
   - say: The record says which tenant, when the call was let in, the words, the price, the cost, and which lease paid.
-  - say: Records have a deadline too. The log stamps when it saved each one. It counts only if that's within {{call_limit}}
-      of the call being let in. After that no answer goes out, and the call is free.
+  - say: Records have a deadline too. The quota node stamps when a call is let in, and the log stamps when its record is
+      saved. The record counts only if the two are within {{call_limit}}. After that no answer goes out, and the call is free.
     note: saved in time, or free
   - say: The wait is small, {{log_ms}} for the slowest 1% of calls, on a call that takes {{call_s}}. If the server dies before
       the record is saved, the work is lost and we pay for it.
@@ -285,7 +287,7 @@ steps:
       idempotency key: many copies, one effect.'
     note: 'idempotency key: many copies, one effect'
   - say: The quota store looks at the id first. A new id is marked as running. A copy of a running call takes nothing, and
-      is told to ask again shortly.
+      is told to ask again shortly. When the call is over, the gateway reports it, and the id is marked as finished.
   - say: A copy of a finished call takes nothing either. The gateway sends the saved answer, which the API server stored just
       before it wrote the record.
     board: resend@again
@@ -294,8 +296,9 @@ steps:
     board: map@same-id
   - say: Two records for M7 can still happen. A server that hears nothing from the log writes again. So the record carries
       the id, and whoever counts records counts each id once.
-  - say: What if the server running a call dies? The id stays marked until its slot frees, after {{call_limit}}. Then the copy
-      runs, with a new hold, and it's still billed once.
+  - say: What if a call ends with no answer, such as a 503? The gateway drops the mark and the slot, so a resend runs at
+      once. If the gateway itself dies, the id stays marked until its slot frees, after {{call_limit}}. Then the copy runs,
+      and M7 is still billed once.
   term: idempotency-key
 - step: minute-totals
   frame: The log has everything an invoice needs, but nobody can see it. Harbor opens its usage page to see the month so far.
@@ -364,8 +367,8 @@ steps:
   - say: The database counted the whole old lease as spent. So whatever it hands out now is safe, even if the old node is only
       cut off and still running.
   - say: When does Maple get the rest back? The old lease takes no holds after {{lease_life}}, and its last record counts only
-      within {{call_limit}} of that. Once the meter has read past that time, no more can come.
-  - say: The meter adds up the records that name the old lease. That's 6 cents here. The database puts 6 in place of 10, and
+      within {{call_limit}} of that. Once the meter has read a few seconds past that time, since clocks differ a little, no more can come.
+  - say: Beside its minute rows, the meter keeps a sum for each lease. For the old one, that's 6 cents. The database puts 6 in place of 10, and
       4 are free again.
     board: map@node-stops
     note: settled from the records
@@ -391,10 +394,10 @@ steps:
   beats:
   - say: Which month is the late call in? The month whose lease paid for it. That's June, even though it ends in July.
     board: month-end@night
-  - say: No June lease runs past midnight, and a record counts only within {{call_limit}} of its call. So a minute after midnight,
-      June is fixed.
+  - say: No June lease runs past midnight, and a record counts only within {{call_limit}} of its call. So just over a minute
+      after midnight, June is fixed.
     board: month-end@fixed
-    note: June is fixed at a minute past
+    note: June is fixed just over a minute past
   - say: The log's records are also kept as files. {{close_h}} after midnight, those files are complete, and a job counts June
       again.
     board: map@close-month

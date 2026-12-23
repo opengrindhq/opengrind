@@ -160,8 +160,8 @@ steps:
       - try: 'One quota store that every gateway asks'
         verdict: 'our pick'
     cost: >-
-      Every call waits for one trip, and no call gets in without the store. One node takes
-      {{store_node_steps}}, and step 3 adds a second step to every call, which leaves too little to
+      Every call waits for one trip, and no call gets in without the store. Each trip is one step of work, and one node takes
+      {{store_node_steps}}. Soon each call needs a second trip, when it ends, which leaves too little to
       spare. So we split the store by tenant over {{store_nodes}}, each with a copy: a tenant's
       counts stay together on one node, and a lost node touches a quarter of the tenants. Step 10 loses one.
     leaves_open: 'A rate counts how often calls arrive. It says nothing about how long each one runs.'
@@ -191,16 +191,16 @@ steps:
       a time limit of {{call_limit}}, the longest a call may run, and then it frees itself.
     moves: [breaking-number, tiny-example]
     worked: >-
-      Harbor sends {{harbor_rate}}. When each runs for {{call_s}}, a thousand are running at
+      Harbor sends {{harbor_rate}}. When each runs for {{call_s}}, {{harbor_usual}} are running at
       any moment. When each runs for {{heavy_call_s}}, it is {{harbor_heavy}}. The API has room for
       {{api_room}}, and a normal peak leaves {{spare_room}} of them spare. Harbor's long calls
-      are 19,000 more than usual. With a limit of {{harbor_at_once}}, they take a thousand of the
-      spare slots and no more, and the rest get a 429.
+      add {{harbor_extra}}. With a limit of {{harbor_at_once}}, twice what it usually runs, they leave most of the
+      spare room free, and those past the limit get a 429.
     cost: >-
       Harbor gets only a tenth of its rate while its calls are long. And the gateway now talks to the
       store twice for each call, once before it and once after. Only the first makes the caller wait.
     leaves_open: 'Each tenant now has a limit. But we sell more slots than the API has.'
-    numbers: [harbor_rate, call_s, heavy_call_s, harbor_heavy, api_room, spare_room, harbor_at_once, call_limit]
+    numbers: [harbor_rate, heavy_call_s, harbor_usual, harbor_heavy, harbor_extra, spare_room, harbor_at_once, call_limit]
     term: concurrency-limit
     pictures: [map:at-once, 'room:limited']
     ask: 'Harbor stays exactly at its rate, but each call now takes {{heavy_call_s}}. How much of the API does it hold, and what limit stops that?'
@@ -232,9 +232,6 @@ steps:
       - try: 'Sell no more slots than the API has'
         verdict: 'works at a cost'
         why: 'nobody ever waits, but tenants seldom use their whole limit, so most of the servers we pay for stand idle'
-      - try: 'Keep some servers for each large tenant'
-        verdict: 'works at a cost'
-        why: 'the others are safe from Harbor, but Harbor''s servers do nothing on its quiet days'
       - try: 'One line for each tenant, and the next slot goes to the smallest share in use'
         verdict: 'our pick'
     worked: >-
@@ -365,9 +362,10 @@ steps:
       record to a durable log, such as Kafka: an append-only list kept on three
       machines. The record says which tenant, when the call was let in, the words, the
       price, the cost, and the lease that paid. Only once the log says "saved" does the answer go out.
-      A record has a deadline. The log stamps each one with the time it was saved, and it counts
-      only if that is within {{call_limit}} of the call being let in. After that no answer goes
-      out, and the call is free.
+      A record has a deadline. The quota node stamps the time a call is let in, the log stamps the time its
+      record is saved, and it counts only if the two are within {{call_limit}}. After that no answer goes
+      out, and the call is free. The two clocks can differ a little, so anything that needs to know no more records can
+      come waits a few seconds past the deadline.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Count from the gateways'' access logs'
@@ -412,15 +410,16 @@ steps:
     worked: >-
       Maple sends call M7. It runs, the answer and the record are saved, and the reply is
       lost. The client sends M7 again. Its id is marked as finished, so the gateway sends the saved
-      answer: no new hold, no new record. If the first server died before it answered, the mark
-      frees with its slot, the copy runs with its own hold, and M7 is still billed once. The log can hold two
+      answer: no new hold, no new record. If its gateway had died before it reported the end, the mark
+      would free with its slot, the copy would run with its own hold, and M7 would still be billed once. The log can hold two
       records for M7: a server that hears nothing back from the log writes again. Both
       have the same id, so M7 counts once.
     cost: >-
       We keep every answer for {{resend_h}}, up to {{answers_day}} of them, so they go in a store on
-      disk that drops them by age, and not in the quota store's memory. A call without an id is refused. If the server
-      running a call dies, its mark goes only when its slot does, after {{call_limit}}. Until then the
-      client is told to wait, and then the copy runs.
+      disk that drops them by age, and not in the quota store's memory. A call without an id is refused. A call that ends
+      with no answer, such as a 503, drops its mark and slot, so a resend runs at once. If its gateway dies, the mark goes
+      only when its slot does, after {{call_limit}}. Until then the client is told to wait, and then the copy runs. If the
+      first run was recorded too, Maple pays for one, and we pay for the other.
     leaves_open: 'The log now has everything an invoice needs. But Maple can''t see any of it.'
     numbers: [resend_h, answers_day, call_limit]
     term: idempotency-key
@@ -483,7 +482,7 @@ steps:
       hands out now is money no lost hold could have touched. The old lease is settled
       later, from the records. It takes no new holds after its {{lease_life}}, and a record counts
       only if it was saved within {{call_limit}} of its call. So once the meter has read the log
-      past that time, no more can come. It adds up the records that name the old lease, and
+      a few seconds past that time, no more can come. Beside its minute rows it keeps a sum for each lease, from the records that name it, and
       the database puts that sum in place of the whole lease. The rest is free again. A meter
       that is behind settles later, never wrongly.
     moves: [wrong-answer-failing, options-with-verdicts]
@@ -521,7 +520,7 @@ steps:
       Don't bill from the live totals. Wait until June can't change, then count it again.
       A call belongs to the month whose lease paid for it, and no June lease runs past
       midnight. A June record counts only if it was saved within {{call_limit}} of its call, so
-      a minute after midnight June is fixed. The month closes {{close_h}} after midnight, when
+      just over a minute after midnight June is fixed. The month closes {{close_h}} after midnight, when
       the files that hold that hour are complete. Then a job reads June's records from the
       files, kept since the log took them. It leaves out late ones, keeps one record per id, and adds up
       each tenant's costs at the prices written in them. It compares the sum with the minute totals and with
@@ -588,7 +587,7 @@ go_deeper:
     pictures: [complete-through]
   - id: log-stops
     title: 'When the log stops, and when answers stream'
-    covers: 'losing one of its three machines changes nothing; if it stops, answers stop: new billable calls are refused early, running ones get a 503 and cost nothing, and what it would cost to answer anyway; an answer sent word by word needs a record for each piece before that piece goes out'
+    covers: 'losing one of its three machines changes nothing; if it stops, answers stop: new billable calls are refused early, running ones get a 503, and their holds stay until the records show which were saved; and what it would cost to answer anyway; an answer sent word by word needs a record for each piece before that piece goes out'
   - id: store-size
     title: 'Sizing the quota store, and floods'
     covers: 'two steps a call make {{store_steps}} at the peak against the {{store_node_steps}} one node takes, too close to run on one node, so it is split; the marks for {{resend_h}} of ids; a script that ignores refusals still costs a trip each time, so a gateway remembers an empty bucket until its retry time and refuses by itself'
@@ -597,7 +596,7 @@ go_deeper:
     covers: 'the share each plan is sure of when the API is full, selling limits above that, room for a lost machine at the peak, and the number to watch: how long calls wait in tenants'' lines'
   - id: regions
     title: 'Several regions, one cap'
-    covers: 'a quota store in each region that takes leases from the tenant''s one home row, the rate split by where calls arrive, an id checked only in the region that ran it, and what a region cut off from the home row can still do'
+    covers: 'a quota store in each region that takes leases from the tenant''s one home row, the rate and the calls at once split by where calls arrive, an id checked only in the region that ran it and what a resend elsewhere costs, and what a region cut off from the home row can still do'
     pictures: [regions]
 
 pictures:
