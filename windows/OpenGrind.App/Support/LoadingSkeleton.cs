@@ -51,7 +51,7 @@ public sealed partial class LoadingSkeleton : UserControl
         Text,
         /// A page's title, then rows: a list, Companies, the feed, History.
         Rows,
-        /// A page's title, then a row of cards and a line of chips: Home, Lists.
+        /// A title and the line under it, two rows of three cards, then a list's rows: Lists.
         Cards,
         /// A page's title, tabs, then a table's rows: Explore.
         Table,
@@ -71,7 +71,7 @@ public sealed partial class LoadingSkeleton : UserControl
         HorizontalAlignment = HorizontalAlignment.Stretch;
         VerticalAlignment = VerticalAlignment.Stretch;
         var bars = Bars(shape);
-        bars.Margin = inset ? new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, shape == ShapeType.Cards ? Metrics.PageMargin : 0) : new Thickness(0);
+        bars.Margin = inset ? new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, 0) : new Thickness(0);
         root.Children.Add(bars);
         Content = root;
         Opacity = delay > 0 ? 0 : 1;
@@ -157,39 +157,22 @@ public sealed partial class LoadingSkeleton : UserControl
         return column;
     }
 
-    /// Home's shape: a large tile beside two rows of three, the chips under them, a band and a line. The tiles take the height left.
+    /// Lists' shape: the title and the line under it, two rows of three cards, then the lists of a round, one line each.
     private Panel Cards()
     {
-        var page = new Grid();
-        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
-            page.RowDefinitions.Add(new RowDefinition { Height = height });
-        var tiles = new Grid { ColumnSpacing = 14, RowSpacing = 14, Margin = new Thickness(0, 14, 0, 0), MinHeight = 240 };
-        tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.34 * 3 / 0.66, GridUnitType.Star) });
+        var tiles = new Grid { ColumnSpacing = 14, RowSpacing = 14, Margin = new Thickness(0, 14, 0, 0) };
         for (var i = 0; i < 3; i++) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var i = 0; i < 2; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var big = Tile();
-        Grid.SetRowSpan(big, 2);
-        tiles.Children.Add(big);
-        for (var row = 0; row < 2; row++)
+        for (var i = 0; i < 2; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(150) });
+        for (var i = 0; i < 6; i++)
         {
-            for (var col = 1; col < 4; col++)
-            {
-                var tile = Tile();
-                Grid.SetRow(tile, row);
-                Grid.SetColumn(tile, col);
-                tiles.Children.Add(tile);
-            }
+            var tile = Tile();
+            Grid.SetRow(tile, i / 3);
+            Grid.SetColumn(tile, i % 3);
+            tiles.Children.Add(tile);
         }
-        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
-        foreach (var width in new[] { 56.0, 44, 50, 62, 70, 58 }) chips.Children.Add(Block(26, width, 13));
-        var band = Block(78, double.NaN, 12);
-        band.Margin = new Thickness(0, 22, 0, 0);
-        var parts = new FrameworkElement[] { Bar(26, 110), Spaced(Bar(14, 340), 26), tiles, chips, band, Spaced(Bar(12, 420), 24) };
-        for (var i = 0; i < parts.Length; i++)
-        {
-            Grid.SetRow(parts[i], i);
-            page.Children.Add(parts[i]);
-        }
+        var page = Ui.Column(0, Bar(26, 80), Spaced(Bar(12, 340), 12), Spaced(Bar(15, 70), 30), tiles);
+        page.Children.Add(Spaced(Row(0), 26));
+        for (var i = 1; i < 4; i++) page.Children.Add(Row(i));
         return page;
     }
 
