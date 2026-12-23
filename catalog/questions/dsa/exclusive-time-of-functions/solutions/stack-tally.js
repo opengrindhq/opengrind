@@ -12,11 +12,17 @@ function exclusiveTime(n, logs) {
         const fid = Number(id);
         const t = Number(time);
         if (kind === "start") {
-            if (running.length > 0) times[running[running.length - 1]] += t - free;
+            if (running.length > 0) {
+                const owner = running[running.length - 1];
+                const charged = t - free;
+                times[owner] += charged;
+            }
             running.push(fid);
             free = t;
         } else {
-            times[running.pop()] += t - free + 1;
+            const owner = running.pop();
+            const charged = t - free + 1;
+            times[owner] += charged;
             free = t + 1;
         }
     }

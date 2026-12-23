@@ -9,5 +9,6 @@ def exclusive_time(n: int, logs: list[str]) -> list[int]:
             running.append((fid, t))
         else:
             _, start = running.pop()
-            times[fid] += t - start + 1
+            span = t - start + 1
+            times[fid] += span
     return times
