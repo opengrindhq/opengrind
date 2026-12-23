@@ -10,7 +10,8 @@ def fraction_to_decimal(numerator: int, denominator: int) -> str:
     seen = []
     while leftover and leftover not in seen:
         seen.append(leftover)
-        digit, leftover = divmod(leftover * 10, den)
+        amount = leftover * 10
+        digit, leftover = divmod(amount, den)
         digits.append(str(digit))
     if leftover:
         start = seen.index(leftover)
