@@ -1,0 +1,328 @@
+format: 1
+tables:
+  dataset: gap-in-bands
+  queries:
+    workers: |
+      SELECT worker_no, worker_name, weekly_pay,
+             CASE weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+      FROM yard_workers ORDER BY worker_no
+    wanted: |
+      SELECT y.weekly_pay,
+             (SELECT GROUP_CONCAT(n, ', ') FROM (SELECT worker_name AS n FROM yard_workers w WHERE w.weekly_pay = y.weekly_pay ORDER BY worker_no)),
+             CASE WHEN COUNT(*) >= 2 THEN DENSE_RANK() OVER (ORDER BY COUNT(*) < 2, y.weekly_pay) ELSE 'none' END,
+             CASE y.weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+      FROM yard_workers y GROUP BY y.weekly_pay ORDER BY y.weekly_pay
+    sized: |
+      SELECT worker_name, weekly_pay, COUNT(*) OVER (PARTITION BY weekly_pay),
+             CASE weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+      FROM yard_workers ORDER BY weekly_pay, worker_no
+    numbered: |
+      WITH sized AS (
+        SELECT worker_no, worker_name, weekly_pay, COUNT(*) OVER (PARTITION BY weekly_pay) AS same_pay FROM yard_workers
+      )
+      SELECT worker_name, weekly_pay,
+             ROW_NUMBER() OVER (ORDER BY weekly_pay, worker_no),
+             RANK() OVER (ORDER BY weekly_pay),
+             DENSE_RANK() OVER (ORDER BY weekly_pay),
+             CASE weekly_pay WHEN 200 THEN 'c1' ELSE 'c2' END
+      FROM sized WHERE same_pay >= 2 ORDER BY weekly_pay, worker_no
+    both_orders: |
+      WITH early AS (
+        SELECT worker_no, worker_name, weekly_pay, COUNT(*) OVER (PARTITION BY weekly_pay) AS same_pay,
+               DENSE_RANK() OVER (ORDER BY weekly_pay) AS n
+        FROM yard_workers
+      ), late AS (
+        SELECT worker_no, DENSE_RANK() OVER (ORDER BY weekly_pay) AS n FROM early WHERE same_pay >= 2
+      )
+      SELECT e.worker_name, e.weekly_pay, e.n, COALESCE(l.n, 'dropped'),
+             CASE e.weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+      FROM early e LEFT JOIN late l ON l.worker_no = e.worker_no ORDER BY e.weekly_pay, e.worker_no
+    by_name:
+      dataset: name-order-differs
+      sql: |
+        SELECT DENSE_RANK() OVER (ORDER BY weekly_pay) AS b, worker_no, worker_name FROM yard_workers ORDER BY b, worker_name
+    by_number:
+      dataset: name-order-differs
+      sql: |
+        SELECT DENSE_RANK() OVER (ORDER BY weekly_pay) AS b, worker_no, worker_name FROM yard_workers ORDER BY b, worker_no
+    result: |
+      WITH sized AS (
+        SELECT worker_no, worker_name, weekly_pay, COUNT(*) OVER (PARTITION BY weekly_pay) AS same_pay FROM yard_workers
+      )
+      SELECT worker_no, worker_name, weekly_pay, DENSE_RANK() OVER (ORDER BY weekly_pay) AS band_no
+      FROM sized WHERE same_pay >= 2 ORDER BY band_no, worker_no
+    alone: |
+      WITH sized AS (
+        SELECT worker_no, worker_name, weekly_pay, COUNT(*) OVER (PARTITION BY weekly_pay) AS same_pay FROM yard_workers
+      )
+      SELECT worker_no, worker_name, weekly_pay, same_pay FROM sized WHERE same_pay < 2 ORDER BY worker_no
+    pays: |
+      SELECT weekly_pay, COUNT(*), CASE weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+      FROM yard_workers GROUP BY weekly_pay ORDER BY weekly_pay
+    banded: |
+      SELECT DENSE_RANK() OVER (ORDER BY weekly_pay), weekly_pay, CASE weekly_pay WHEN 200 THEN 'c1' ELSE 'c2' END
+      FROM (SELECT weekly_pay FROM yard_workers GROUP BY weekly_pay HAVING COUNT(*) >= 2) ORDER BY weekly_pay
+    everyone: {value: true, sql: "SELECT COUNT(*) FROM yard_workers"}
+    kept_count: {value: true, sql: "SELECT COUNT(*) FROM yard_workers WHERE weekly_pay IN (SELECT weekly_pay FROM yard_workers GROUP BY weekly_pay HAVING COUNT(*) >= 2)"}
+    least: {value: true, sql: "SELECT 2"}
+  answer: result
+figures:
+  - id: workers
+    title: Who shares a pay
+    look: sketch
+    say:
+      stages:
+        rows: "We want the workers whose pay somebody else also gets. {{given.workers[1][1]}} and {{given.workers[2][1]}} share one pay, and {{given.workers[4][1]}}, {{given.workers[5][1]}} and {{given.workers[6][1]}} share another. Each shared pay has its own colour."
+        bands: "Each shared pay gets a band number, lowest first: {{given.banded[0][1]}} is band {{given.banded[0][0]}} and {{given.banded[1][1]}} is band {{given.banded[1][0]}}. {{given.workers[0][1]}} and {{given.workers[3][1]}} are paid alone, so their pays get no band and use up no number."
+    figures:
+      - id: rows
+        form: grid
+        title: yard_workers
+        reveal: [{id: rows, role: setup, label: the workers}]
+        grid:
+          style: table
+          columns: [worker_no, worker_name, weekly_pay]
+          from: {each: "{{given.workers}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &pay [{is: c1, tone: c1}, {is: c2, tone: c2}]}
+      - id: bands
+        form: grid
+        title: the bands we want
+        reveal: [{id: bands, role: setup, label: each pay and the band it should get}]
+        grid:
+          style: table
+          columns: [weekly_pay, paid to, band_no]
+          from: {each: "{{given.wanted}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *pay}
+    rows: [[rows], [bands]]
+
+  - id: holders
+    title: Count who is on each pay, then drop the pays held alone
+    look: sketch
+    say:
+      stages:
+        groups: "We need to know how many workers are on each pay. PARTITION BY weekly_pay puts the rows with the same pay in one group, and it keeps every row, so no name is lost."
+        counts: "COUNT(*) counts each group and writes the count on all its rows. {{given.workers[4][1]}}, {{given.workers[5][1]}} and {{given.workers[6][1]}} each get {{given.sized[6][2]}}. {{given.workers[0][1]}} gets {{given.sized[0][2]}}, because nobody else is paid {{given.workers[0][2]}}."
+        cut: "A shared pay has a count of {{given.least}} or more. {{given.workers[0][1]}} and {{given.workers[3][1]}} have {{given.sized[0][2]}}, so WHERE drops them. The other {{given.kept_count}} workers stay."
+    figures:
+      - id: people
+        form: grid
+        title: the workers by pay
+        reveal: [{id: groups, role: setup, label: the workers in groups of equal pay}]
+        grid:
+          style: table
+          columns: [worker_name, weekly_pay]
+          from: {each: "{{given.sized}}", pick: ["[0]", "[1]"], tone: "{{.[3]}}", tones: *pay}
+      - id: size
+        form: grid
+        title: COUNT(*)
+        reveal: [{id: counts, role: answer, label: how many workers are on that pay}]
+        grid:
+          style: table
+          columns: [same_pay]
+          from: {each: "{{given.sized}}", pick: ["[2]"]}
+      - id: filter
+        form: card
+        title: the filter
+        reveal: [{id: cut, role: answer, label: the workers paid alone go}]
+        card:
+          lines:
+            - {text: "WHERE same_pay >= {{given.least}}"}
+    rows: [[people, size], [filter]]
+    marks:
+      - {id: first-alone, kind: highlight, at: ["people:0/*", "size:0/*"], tone: bad, reveal: cut}
+      - {id: second-alone, kind: highlight, at: ["people:3/*", "size:3/*"], tone: bad, reveal: cut}
+
+  - id: three-ways
+    title: Number the shared pays, three ways
+    look: sketch
+    say:
+      stages:
+        left: "These {{given.kept_count}} rows are left, on {{given.banded[1][0]}} different pays. So {{given.banded[0][1]}} should be band {{given.banded[0][0]}}, and {{given.banded[1][1]}} should be band {{given.banded[1][0]}}."
+        each-row: "ROW_NUMBER gives every row a new number. {{given.workers[1][1]}} gets {{given.numbered[0][2]}} and {{given.workers[2][1]}} gets {{given.numbered[1][2]}}, though they are on the same pay and belong in one band."
+        gap: "RANK gives equal pays the same number, but it counts the rows before them. {{given.sized[1][2]}} rows come before {{given.banded[1][1]}}, so {{given.banded[1][1]}} gets {{given.numbered[2][3]}} and band {{given.banded[1][0]}} is missing."
+        dense: "DENSE_RANK counts the different pays, not the rows. Only one pay is lower than {{given.banded[1][1]}}, so {{given.banded[1][1]}} gets {{given.banded[1][0]}}. This is the band we want."
+    figures:
+      - id: people
+        form: grid
+        title: still here
+        reveal: [{id: left, role: setup, label: the workers on shared pays}]
+        grid:
+          style: table
+          columns: [name, pay]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[5]}}", tones: *pay}
+      - id: rowed
+        form: grid
+        title: row no.
+        reveal: [{id: each-row, role: answer, label: a number for each row}]
+        grid:
+          style: table
+          columns: [number]
+          from: {each: "{{given.numbered}}", pick: ["[2]"]}
+      - id: ranked
+        form: grid
+        title: rank
+        reveal: [{id: gap, role: answer, label: a number that skips after a tie}]
+        grid:
+          style: table
+          columns: [number]
+          from: {each: "{{given.numbered}}", pick: ["[3]"]}
+      - id: levels
+        form: grid
+        title: dense
+        reveal: [{id: dense, role: answer, label: a number for each pay}]
+        grid:
+          style: table
+          columns: [band]
+          from: {each: "{{given.numbered}}", pick: ["[4]"], tone: "{{.[5]}}", tones: *pay}
+    rows: [[people, rowed, ranked, levels]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["rowed:1/*", "rowed:2/*", "rowed:3/*", "rowed:4/*"], tone: bad, reveal: each-row}
+      - {id: skip-a, kind: highlight, at: ["ranked:2/*"], tone: bad, reveal: gap}
+      - {id: skip-b, kind: highlight, at: ["ranked:3/*"], tone: bad, reveal: gap}
+      - {id: skip-c, kind: highlight, at: ["ranked:4/*"], tone: bad, reveal: gap}
+
+  - id: too-early
+    title: Number first, or drop first
+    look: sketch
+    say:
+      stages:
+        early: "What if we number before we drop anyone? DENSE_RANK then runs on all {{given.everyone}} workers. {{given.workers[0][1]}}'s pay takes number {{given.both_orders[0][2]}} and {{given.workers[3][1]}}'s takes {{given.both_orders[3][2]}}."
+        lost: "The filter now drops {{given.workers[0][1]}} and {{given.workers[3][1]}}, and {{given.both_orders[0][2]}} and {{given.both_orders[3][2]}} go with them. The shared pays are left with {{given.both_orders[1][2]}} and {{given.both_orders[4][2]}}, which is wrong."
+        late: "If the filter runs first, DENSE_RANK never sees {{given.workers[0][1]}} or {{given.workers[3][1]}}. The shared pays get {{given.banded[0][0]}} and {{given.banded[1][0]}}, with no gap."
+    figures:
+      - id: people
+        form: grid
+        title: all the workers
+        reveal: [{id: early, role: setup, label: every worker numbered}]
+        grid:
+          style: table
+          columns: [name, pay]
+          from: {each: "{{given.both_orders}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: *pay}
+      - id: first
+        form: grid
+        title: number first
+        reveal: [{id: early, role: setup, label: every worker numbered}]
+        grid:
+          style: table
+          columns: [number]
+          from: {each: "{{given.both_orders}}", pick: ["[2]"]}
+      - id: filter
+        form: card
+        title: the filter, too late
+        reveal: [{id: lost, role: answer, label: the numbers that go with the dropped workers}]
+        card:
+          lines:
+            - {text: "WHERE same_pay >= {{given.least}}"}
+      - id: after
+        form: grid
+        title: drop first
+        reveal: [{id: late, role: answer, label: the numbers when we drop first}]
+        grid:
+          style: table
+          columns: [band_no]
+          from: {each: "{{given.both_orders}}", pick: ["[3]"], tone: "{{.[4]}}", tones: [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: alone, tone: muted}]}
+    rows: [[people, first, after], [filter]]
+    marks:
+      - {id: ada-goes, kind: highlight, at: ["people:0/*", "first:0/*"], tone: muted, reveal: lost}
+      - {id: dee-goes, kind: highlight, at: ["people:3/*", "first:3/*"], tone: muted, reveal: lost}
+      - {id: wrong-low, kind: highlight, at: ["first:1/*", "first:2/*"], tone: bad, reveal: lost}
+      - {id: wrong-high, kind: highlight, at: ["first:4/*", "first:5/*", "first:6/*"], tone: bad, reveal: lost}
+
+  - id: inside-a-band
+    title: The order inside a band, on another table
+    look: sketch
+    say:
+      stages:
+        by-name: "In this table, {{given.by_number[0][2]}} and {{given.by_number[1][2]}} share band {{given.banded[0][0]}}. Sorting a band by name puts {{given.by_number[1][2]}} first, but {{given.by_number[1][2]}} is worker {{given.by_number[1][1]}} and {{given.by_number[0][2]}} is worker {{given.by_number[0][1]}}."
+        by-number: "The question asks for worker_no order inside a band, so {{given.by_number[0][2]}} comes first. band_no still sorts before worker_no: {{given.by_number[2][2]}} and {{given.by_number[3][2]}} have the lowest worker numbers, but they are in band {{given.banded[1][0]}}."
+    figures:
+      - id: names
+        form: grid
+        title: by band, then name
+        reveal: [{id: by-name, role: setup, label: each band sorted by name}]
+        grid:
+          style: table
+          columns: [band_no, worker_no, name]
+          tones: &names [{is: Xia, tone: c1}, {is: Wes, tone: c1}, {is: Zoe, tone: c2}, {is: Yan, tone: c2}]
+          from: {each: "{{given.by_name}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbers
+        form: grid
+        title: by band, then number
+        reveal: [{id: by-number, role: answer, label: each band sorted by worker number}]
+        grid:
+          style: table
+          columns: [band_no, worker_no, name]
+          tones: *names
+          from: {each: "{{given.by_number}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[names, numbers]]
+    marks:
+      - {id: swapped-a, kind: highlight, at: ["names:0/1", "names:1/1"], tone: bad, reveal: by-name}
+      - {id: swapped-b, kind: highlight, at: ["names:2/1", "names:3/1"], tone: bad, reveal: by-name}
+
+  - id: answer
+    title: The workers on shared pays, with their bands
+    look: sketch
+    say:
+      stages:
+        kept: "{{given.kept_count}} of the {{given.everyone}} workers come back. Everyone on one pay has the same band_no, and the bands run {{given.banded[0][0]}}, {{given.banded[1][0]}} with no gap."
+        out: "{{given.workers[0][1]}} and {{given.workers[3][1]}} are not in the result. Each is the only worker on that pay, and they were dropped before the numbering, so no band is missing."
+    figures:
+      - id: kept
+        form: grid
+        title: the result
+        reveal: [{id: kept, role: answer, label: the rows that come back}]
+        grid:
+          style: table
+          columns: [worker_no, worker_name, weekly_pay, band_no]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: [{is: "{{given.banded[0][1]}}", tone: c1}, {is: "{{given.banded[1][1]}}", tone: c2}, {is: "{{given.workers[1][1]}}", tone: c1}, {is: "{{given.workers[2][1]}}", tone: c1}, {is: "{{given.workers[4][1]}}", tone: c2}, {is: "{{given.workers[5][1]}}", tone: c2}, {is: "{{given.workers[6][1]}}", tone: c2}]}
+      - id: out
+        form: grid
+        title: left out
+        reveal: [{id: out, role: answer, label: the workers paid alone}]
+        grid:
+          style: table
+          columns: [worker_no, worker_name, weekly_pay, same_pay]
+          from: {each: "{{given.alone}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[kept], [out]]
+    marks:
+      - {id: out-a, kind: highlight, at: ["out:0/*"], tone: bad, reveal: out}
+      - {id: out-b, kind: highlight, at: ["out:1/*"], tone: bad, reveal: out}
+
+  - id: join-back
+    title: "Another way: number the pays, then find their workers"
+    look: sketch
+    say:
+      stages:
+        pays: "This query starts from the pays. GROUP BY makes one row for each pay and counts its workers, but the names are gone."
+        banded: "HAVING drops the pays with a count of {{given.sized[0][2]}}. Then DENSE_RANK numbers the pays that are left: {{given.banded[0][1]}} is band {{given.banded[0][0]}} and {{given.banded[1][1]}} is band {{given.banded[1][0]}}."
+        joined: "A join on weekly_pay brings the names back. Each arrow gives one worker their band. {{given.workers[0][2]}} and {{given.workers[3][2]}} are not in the list, so {{given.workers[0][1]}} and {{given.workers[3][1]}} have no arrow and drop out."
+    figures:
+      - id: pays
+        form: grid
+        title: one row for each pay
+        reveal: [{id: pays, role: setup, label: each pay with its count}]
+        grid:
+          style: table
+          columns: [weekly_pay, workers]
+          from: {each: "{{given.pays}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *pay}
+      - id: banded
+        form: grid
+        title: the shared pays
+        reveal: [{id: banded, role: answer, label: the shared pays with their bands}]
+        grid:
+          style: table
+          columns: [band_no, weekly_pay]
+          from: {each: "{{given.banded}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *pay}
+      - id: everyone
+        form: grid
+        title: yard_workers
+        reveal: [{id: joined, role: answer, label: the workers on those pays}]
+        grid:
+          style: table
+          columns: [weekly_pay, worker_name]
+          from: {each: "{{given.workers}}", pick: ["[2]", "[1]"], tone: "{{.[3]}}", tones: *pay}
+    joins: [{from: banded, to: everyone, "on": {from: weekly_pay, to: weekly_pay}}]
+    rows: [[pays], [banded, everyone]]
+    marks:
+      - {id: pay-a, kind: highlight, at: ["pays:0/*"], tone: bad, reveal: banded}
+      - {id: pay-b, kind: highlight, at: ["pays:2/*"], tone: bad, reveal: banded}
+      - {id: no-arrow-a, kind: highlight, at: ["everyone:0/*"], tone: bad, reveal: joined}
+      - {id: no-arrow-b, kind: highlight, at: ["everyone:3/*"], tone: bad, reveal: joined}
