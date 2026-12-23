@@ -6,9 +6,11 @@ public:
         }
         int half = 0;
         while (x > half) {
-            half = half * 10 + x % 10;
+            int digit = x % 10;
+            half = half * 10 + digit;
             x /= 10;
         }
-        return x == half || x == half / 10;
+        int trimmed = half / 10;
+        return x == half || x == trimmed;
     }
 };

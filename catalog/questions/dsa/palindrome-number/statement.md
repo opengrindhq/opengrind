@@ -1,6 +1,8 @@
-You get an integer `x`. Decide whether it reads the same way forwards and backwards, digit by digit.
+You get an integer `x`. Return `true` if it reads the same forwards and backwards, digit by digit. Otherwise return `false`.
 
-Return `true` if it does, and `false` otherwise. A minus sign counts as part of the number, so a negative number reads differently from the other way round.
+<figure data-figure="question"></figure>
+
+A minus sign is part of what you read, so a negative number never reads the same both ways.
 
 ## Constraints
 
