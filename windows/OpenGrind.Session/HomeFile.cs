@@ -82,10 +82,11 @@ public sealed partial record HomeFile
     }
 
     /// A catalog list's words: its name where the catalog's isn't the one we show, the few words on its row, the line on its card and
-    /// what its page says. The catalog's own stand in for any that is missing.
+    /// what its page says. The catalog's own stand in for any that is missing. `Formerly` is the name a goal set before then was saved with.
     public sealed record ListWords
     {
         public string? Name { get; init; }
+        public string? Formerly { get; init; }
         public string? Line { get; init; }
         public string? Card { get; init; }
         public string? About { get; init; }

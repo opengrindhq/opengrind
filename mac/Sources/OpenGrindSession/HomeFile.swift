@@ -71,9 +71,10 @@ public struct HomeFile: Decodable, Sendable {
     }
 
     /// A catalog list's words: its name where the catalog's isn't the one we show, the few words on its row, the line on its card and
-    /// what its page says. The catalog's own stand in for any that is missing.
+    /// what its page says. The catalog's own stand in for any that is missing. `formerly` is the name a goal set before then was saved with.
     public struct ListWords: Decodable, Sendable {
         public var name: String?
+        public var formerly: String?
         public var line: String?
         public var card: String?
         public var about: String?

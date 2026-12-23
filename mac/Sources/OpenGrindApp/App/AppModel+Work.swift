@@ -94,7 +94,7 @@ extension AppModel {
     /// a title still has a name. A title that is only the list's full name is the list's name too.
     func goalName(_ goal: LocalProgress.Goal) -> String {
         let view = goal.list.flatMap(list)
-        if !goal.title.isEmpty, goal.title != view?.name { return goal.title }
+        if !goal.title.isEmpty, goal.title != view?.name, goal.title != goal.list.flatMap({ HomeFile.shared.lists[$0]?.formerly }) { return goal.title }
         if let view { return shortName(of: view) }
         if !goal.title.isEmpty { return goal.title }
         if let company = goal.company { return companyName(company) }
