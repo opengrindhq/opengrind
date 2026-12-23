@@ -1,29 +1,32 @@
 ## Pattern
 
-Finding the latest event inside one calendar year, when the events carry full timestamps and some fall outside that year.
+The latest event for each person inside one period: keep only the rows in the period, then take one maximum for each group. The period is a range over full times, not dates.
 
 ## Key insight
 
-A timestamp is text, so it sits inside a year only when it is at or after the year's first moment and before the next year's first moment. You cannot name the last moment of the year by a date, because a login at 15:20 on 31 December is still in the year. Once the right rows are kept, the latest login per patron is a plain maximum.
+The rows must be cut down before the latest is picked, or a login from another year wins. The times are text that sorts in time order, so a year is a stretch of that order. It starts at the first moment of 2020 and stops just before the first day of 2021. A date with no clock sorts before every login of that day, so it works as a start and fails as a last day.
 
 ## Questions that lead there
 
-1. In the example, which logins belong to 2020? Say why for each one you keep.
-2. Ada logged in at 22:10 on 31 December 2019. What stops that login from counting?
-3. Look at the 1 January 2021 login of Ada. What is the first moment that must be rejected?
-4. Suppose a login is at 15:20 on 31 December 2020. Does a test that stops at the date 31 December keep it?
-5. Once only the 2020 logins are left, what does one row per patron need you to do?
-6. What happens to a patron who has no login in 2020 at all? Does that patron appear in your answer?
-7. Does the order in which the rows were inserted change which login is the latest?
+1. Here are five logins by three patrons. What should the answer be for each patron, and which patron gets no row? (picture: logins)
+2. How do we get one row for each patron with the latest time in it? (picture: latest-ever)
+3. Two of those rows are wrong. What do they have in common, and should we fix it before or after the groups are made? (picture: latest-ever)
+4. The times are text. When we sort them as text, why do they also come out in time order? (picture: start-line)
+5. Put the text '2020-01-01' into that order. Which login falls before it, and why does the login at that same midnight fall after it? (picture: start-line)
+6. Now the other edge. If the end is the text '2020-12-31', where does the login at 15:20 that day fall, and what does patron 1's answer become? (picture: end-line)
+7. Which end keeps every moment of 31 December and still drops the next midnight? (picture: end-line)
+8. With only the right logins left, what does each patron's row show, and why is patron 3 missing? (picture: latest-in-year)
+9. Suppose we read the year out of each time instead. Which logins stay, and what would that cost on a big table? (picture: year-read)
 
 ## Traps
 
-- **Stopping at the date.** They write a range that ends on the date 31 December. Ask: does a login at 15:20 on 31 December pass your test? Let them run `year-end-edge`.
-- **Keeping 2021 logins.** They keep everything from 1 January 2020 onward. Ask: what does Cy's only login say about whether she belongs? Let them run `outside-only-user`.
-- **Forgetting the start of the year.** They trust the year but miss the moment it begins. Ask: is 31 December 2019 at 23:59:59 in 2020, and how would your test know? Let them run `year-start-edge`.
+- **Ending at the last date.** The range stops at the date 31 December, so every login later that day is lost. Ask: "Does a login at 15:20 on 31 December come before or after the text '2020-12-31'?" Let them run `year-end-edge`.
+- **Ending too late.** The range runs to the end of 1 January 2021, so logins of that day count. Ask: "Which year is midnight on 1 January 2021 in?" Let them run `both-edges`.
+- **No end at all.** The query keeps everything from 1 January 2020 on. Ask: "What happens to a patron who came back in 2021?" Let them run `outside-only-user`.
+- **No start at all.** The query keeps everything before 2021. Ask: "What does your query return for a patron who only logged in during 2019?" Let them run `year-start-edge`.
 
 ## Prerequisites
 
-- Comparing dates and times stored as text.
-- Grouping rows by one column and taking a maximum.
-- Filtering rows with WHERE and AND.
+- Keeping rows with `WHERE`, and joining two tests with `AND`.
+- Grouping rows by a column and taking a maximum for each group.
+- Comparing text: from the left, one character at a time, with the shorter text first when one begins with the other.
