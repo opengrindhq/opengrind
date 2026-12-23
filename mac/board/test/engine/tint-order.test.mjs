@@ -28,3 +28,21 @@ test("tintsOver names an item a tint is drawn over", () => {
   assert.deepEqual(tintsOver(laid, tint, [["i", 0], ["i", 1], ["m", 0]]), [{ mark: 0, item: 0 }, { mark: 0, item: 1 }]);
   assert.deepEqual(tintsOver(laid, tint), []);
 });
+
+test("a highlight on a bent link follows its line, and one on a straight link is a band round it", async () => {
+  const fig = {
+    format: 1, id: "m", form: "network",
+    network: { style: "free", directed: false, nodes: ["a", "b", "c", "d"].map((id) => ({ id, label: id })), edges: [{ from: "a", to: "b" }, { from: "a", to: "c" }, { from: "c", to: "d" }] },
+    marks: [{ kind: "highlight", at: ["a>b"] }, { kind: "highlight", at: ["c>d"], tone: "good" }],
+  };
+  const out = await runOne(fig, { values: {} }, "lesson");
+  assert.deepEqual(out.problems, []);
+  const link = out.laid.items.find((it) => it.t === "line" && it.part === "/network/edges#0");
+  assert.ok(link.pts.length > 2, "the link bends");
+  const bent = out.markItems.find((it) => it.fill === "accent");
+  assert.equal(bent.t, "line");
+  assert.deepEqual(bent.pts[0], bent.pts[bent.pts.length - 1], "a closed shape");
+  assert.equal(bent.pts.length, 2 * link.pts.length + 1);
+  for (const [i, p] of link.pts.entries()) assert.ok(Math.hypot(p[0] - bent.pts[i][0], p[1] - bent.pts[i][1]) < 12, "it stays beside the line");
+  assert.equal(out.markItems.find((it) => it.fill === "good").t, "box");
+});
