@@ -19,10 +19,10 @@ function accountsMerge(accounts) {
     }
   }
   const groups = new Map();
-  for (const email of parent.keys()) {
-    const root = find(email);
+  for (const member of parent.keys()) {
+    const root = find(member);
     if (!groups.has(root)) groups.set(root, []);
-    groups.get(root).push(email);
+    groups.get(root).push(member);
   }
   const result = [];
   for (const [root, emails] of groups) {
