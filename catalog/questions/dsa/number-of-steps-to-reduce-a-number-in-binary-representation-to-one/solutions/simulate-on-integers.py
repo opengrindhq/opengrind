@@ -7,4 +7,5 @@ def num_steps(s: str) -> int:
         else:
             x += 1
         steps += 1
+        digits = bin(x)[2:]  # not needed for the count: x in base two, to see what the step changed
     return steps
