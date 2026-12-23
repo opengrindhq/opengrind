@@ -18,14 +18,17 @@ function strStr(haystack, needle) {
     }
     k = 0;
     for (let i = 0; i < haystack.length; i++) {
-        while (k > 0 && haystack[i] !== needle[k]) {
+        const letter = haystack[i];
+        while (k > 0 && letter !== needle[k]) {
             k = fail[k - 1];
         }
-        if (haystack[i] === needle[k]) {
+        if (letter === needle[k]) {
             k++;
         }
+        // The earliest start not ruled out yet.
+        const start = i - k + 1;
         if (k === m) {
-            return i - m + 1;
+            return start;
         }
     }
     return -1;

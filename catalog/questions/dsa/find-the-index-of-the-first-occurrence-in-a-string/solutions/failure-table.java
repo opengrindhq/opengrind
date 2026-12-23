@@ -14,14 +14,17 @@ class Solution {
         }
         k = 0;
         for (int i = 0; i < haystack.length(); i++) {
-            while (k > 0 && haystack.charAt(i) != needle.charAt(k)) {
+            char letter = haystack.charAt(i);
+            while (k > 0 && letter != needle.charAt(k)) {
                 k = fail[k - 1];
             }
-            if (haystack.charAt(i) == needle.charAt(k)) {
+            if (letter == needle.charAt(k)) {
                 k++;
             }
+            // The earliest start not ruled out yet.
+            int start = i - k + 1;
             if (k == m) {
-                return i - m + 1;
+                return start;
             }
         }
         return -1;
