@@ -1,15 +1,51 @@
 ## Flip each zero and measure its island
 
-Try every 0. Flip it to 1, flood-fill from it to find the size of the island it now joins, then flip it back. The answer is the largest size seen. Each flood fill can touch every cell, and there can be almost as many zeros as cells, so this is O(n^4) time for an n by n grid. It is correct, but far too slow at the largest sizes.
+One flipped zero can join up to four islands. From the zero alone, you can't tell how large they are.
+
+The simplest way is to try it. Flip a zero to a 1. Start from that cell and walk to every 1 you can reach by stepping up, down, left or right. This walk is called a flood fill. Count the cells, put the zero back, and move on to the next one.
+
+The picture below does this on the first example. Watch the island in the right column: three different zeros walk it again.
+
+<figure data-figure="flip-each"></figure>
+
+It is correct, because every possible flip is measured. If the grid has no zeros, there is nothing to flip and the answer is `n × n`.
+
+But there can be about n² zeros, and each walk can cover n² cells. That is O(n⁴) time. The walk remembers the cells it has seen, so it takes O(n²) space.
 
 ## Label the islands once, then add up each zero's neighbours
 
-Flipping a zero does not change the size of any island that is not next to it. So measure every island once, and give it a label.
+Flipping a zero joins the islands on its four sides. It changes nothing else. So the new island is the flipped cell plus those whole islands, and we only need to know their sizes.
 
-Scan the grid. When you find a 1 with no label yet, flood-fill from it, give the whole island the next label, and count its cells. Keep the sizes in a list indexed by label.
+### Count every island once
 
-Then look at each 0. If it became a 1, it would join the islands on its four sides. Collect the distinct labels among those sides. A label can appear on two sides, so use a set to count each island once. The new island's size is one plus the sizes of those labels. The largest total is the answer. If the grid has no zeros, the answer is the largest island already there.
+Scan the grid. When you meet a 1 with no label, it belongs to an island you haven't seen. Flood fill from it, give the whole island the next label, and count its cells. Label 0 is kept for "no island".
 
-On the first example, `grid = [[1, 0, 1], [0, 0, 1], [1, 1, 0]]`, the islands are the top-left cell (size 1), the right column (size 2) and the bottom-left pair (size 2). The centre zero touches the right column and the bottom-left pair, so flipping it gives 2 + 2 + 1 = 5. No other zero does better, so the answer is 5.
+In the picture below, watch the row of sizes. It grows only when a new island is found.
 
-The scan is O(n^2) time and space: each cell is visited a constant number of times.
+<figure data-figure="label-once"></figure>
+
+### Add up the sides of each zero
+
+Now visit each zero. Read the labels on its four sides, look up their sizes, and add 1 for the flipped cell. The picture below continues the same run.
+
+<figure data-figure="combine"></figure>
+
+The centre zero and the bottom-right zero both reach 5. These are the same totals that brute force found, but no island was walked again.
+
+### Count an island once per zero
+
+One island can touch a zero on several sides. The picture below shows what goes wrong if you add a size for every side. The grid has four cells, yet the total comes to 7.
+
+<figure data-figure="once-per-side"></figure>
+
+So collect the labels in a set, which keeps each one once, and then add the sizes.
+
+### Why nothing is missed
+
+Any 1 connected to the flipped cell is reached through one of its four sides. So it lies in an island whose label we read. Different labels mean separate islands, so no cell is counted twice.
+
+Start the best answer at the largest size already found. That covers a grid with no zeros, where the second pass has nothing to try. A grid with no 1s needs no special case: a zero with no island beside it totals 1.
+
+### Cost
+
+The first pass labels each cell at most once and looks at its four sides. The second reads at most four labels for each zero. Both are constant work per cell, so this is O(n²) time. The labels, the sizes and the flood fill's queue take O(n²) space.
