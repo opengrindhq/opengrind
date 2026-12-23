@@ -18,7 +18,7 @@ One bit of the XOR is worth more than all the bits below it together: 8 is more 
 
 To do this quickly, store each number as a path of its bits, highest first. Numbers that start with the same bits share the start of their path. This tree is a binary trie. Each node has at most two branches, 0 and 1.
 
-The picture below walks down it for `[11, 12]`, a query whose limit allows both numbers. Watch which branch is crossed out, and what happens when the opposite branch is missing.
+The picture below uses two numbers, 12 and 5, and the query `x = 11` with limit 12, which allows both. Watch which branch is crossed out, and what happens when the opposite branch is missing.
 
 <figure data-figure="walk"></figure>
 
