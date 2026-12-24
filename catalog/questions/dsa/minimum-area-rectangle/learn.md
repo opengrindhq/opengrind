@@ -1,27 +1,31 @@
 ## Pattern
 
-Pick two items that define the answer, then look up the rest in a set. Checking a pair costs one lookup instead of a scan.
+Choose two items that fix the answer, then look the rest up in a hash set.
 
 ## Key insight
 
-A rectangle with sides parallel to the axes is set by two opposite corners. Those two fix the other two corners, so each pair of points needs only two lookups, not a search through every group of four.
+Two opposite corners fix the whole rectangle. The other two corners have only one place each, so two lookups replace a search for the third and fourth point.
 
 ## Questions that lead there
 
-1. How many groups of four points are there with 500 points?
-2. Which two corners of a rectangle are enough to know where the rest must be?
-3. Can two corners that share an x value be opposite corners?
-4. Once you have the other two corner positions, how do you check that they are there?
-5. What is the area, given the two opposite corners?
+1. Show `question`. Which four points make the rectangle? How can you tell from their coordinates alone?
+2. How would you find it with no cleverness at all? Show `every-four`, then step through it. What do the red values mean?
+3. How many groups of four are there for 500 points?
+4. Suppose I give you just two corners. Which two would tell you where the whole rectangle is?
+5. Take (0, 0) and (3, 5) as those two. Where must the other two corners be?
+6. How do you find out whether a point is there, without reading the whole list?
+7. Can two points with the same x be opposite corners? What would the lookups say about them?
+8. Show `opposite-corners`, then step through it. Before each step, ask where the other two corners would be.
+9. Why does the same rectangle turn up twice? Does it matter?
 
 ## Traps
 
-- **Checking only one missing corner.** Ask what happens when the other corner is missing. Let them run `corner-trap`.
-- **Returning a large starting value.** Ask what the answer should be when there is no rectangle. Let them run `no-answer-trap`.
-- **Pairs that line up.** Ask whether two points with the same x can be opposite corners. Let them run `shared-lines`.
+- **Checking only one of the other corners.** Ask: "What if the fourth corner is empty?" Let them run `corner-trap`, then step through `one-corner`.
+- **Letting pairs that line up through.** Ask: "Where are the other two corners when both points have the same x?" Let them run `shared-lines`.
+- **Returning a huge starting value.** Ask: "What comes back when there is no rectangle?" Let them run `no-answer-trap`.
 
 ## Prerequisites
 
-- Sets: checking whether a point is present.
-- Area of an axis-parallel rectangle.
-- Counting pairs of points.
+- Hash sets: asking whether an item is present.
+- The area of a rectangle from the coordinates of its corners.
+- Going through every pair with two loops.
