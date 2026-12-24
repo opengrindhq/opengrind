@@ -7,7 +7,8 @@ class Solution {
         Deque<Integer> stack = new ArrayDeque<>();
         stack.push(id);
         while (!stack.isEmpty()) {
-            Employee current = byId.get(stack.pop());
+            int taken = stack.pop();
+            Employee current = byId.get(taken);
             total += current.importance;
             for (int s : current.subordinates) stack.push(s);
         }
