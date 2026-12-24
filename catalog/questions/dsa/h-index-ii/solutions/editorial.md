@@ -6,7 +6,7 @@ The sorted list ties the two together. Stand at position `i`. There are `n - i` 
 
 Check the positions from the left. The first one that passes has the most papers after it, so it gives the largest `h`. If none passes, the answer is 0.
 
-The picture below walks `citations = [0, 1, 4, 5, 7, 8]`. The blue square is as wide as the papers left, and just as tall. Watch for the first paper that reaches the top of its square.
+The picture below walks `citations = [0, 1, 4, 5, 7, 8]`. The papers from `i` to the end are coloured, and the orange line is as high as the number of them. Watch for the first paper `i` that reaches the line.
 
 <figure data-figure="scan"></figure>
 
@@ -14,7 +14,7 @@ This is correct, and it uses O(1) space. But it may visit every paper, so it tak
 
 ## Binary search for the first paper that is enough
 
-The scan learns something it never uses. When position 1 failed, position 0 had to fail too. It has no more citations, and it needs one more paper to reach a taller square.
+The scan learns something it never uses. When position 1 failed, position 0 had to fail too. It has no more citations, and its line is one higher.
 
 It works the other way as well. Move right from a position that passes. The citations stay the same or rise, and the papers to the end drop by one. So the next position passes too.
 
