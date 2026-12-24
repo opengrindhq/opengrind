@@ -1,27 +1,29 @@
 ## Pattern
 
-Clean the input first, then work out the block boundaries from one end.
+Clean the input first, then cut it into blocks from the end whose sizes are certain.
 
 ## Key insight
 
-Only the first block is allowed to be short. If you count from the right end, every block but the last one you cut is a full block of `k`, and the block left at the front is whatever remains. Counting from the left would push the short block to the end.
+Only the first block may be short. So every block counted from the right end has exactly k characters, and the first block takes whatever is left.
 
 ## Questions that lead there
 
-1. Once the dashes are gone, how many characters are there? Try 6 and 7 with groups of 3.
-2. Which block is allowed to be shorter?
-3. If you start cutting at the left, where does the short block end up?
-4. If you start cutting at the right, which block is the leftover?
-5. What is the leftover block's length in terms of the total and k?
-6. How do you put the blocks back in the right order?
+1. Show `question`. Do the old dashes tell us anything about the new ones?
+2. There are 7 characters and k is 2. Which block has to be short, and which sizes are certain?
+3. So where can you place a dash without knowing anything else? Show `insert`, then step through it.
+4. How many characters were written to add each dash? What does that cost for 100,000 characters with k = 1?
+5. Could you leave the string alone and cut the blocks out of it instead? Show `cut`, then step through it.
+6. At each cut, how do you know the block must be full? When is it allowed not to be?
+7. The blocks come out last one first. What do you do before joining them?
+8. What would happen if you cut from the front? Show `cut-left`, then step through it.
 
 ## Traps
 
-- **Cutting from the left.** Ask: "In abcde with k 2, which block is short?" Let them run `left-first-trap`.
-- **An empty first block.** Ask: "When the length is a multiple of k, does the first block exist at all?" Let them run `exact-multiple`.
-- **Forgetting to uppercase.** Ask: "Do the lowercase letters in the input come out as uppercase, and what happens to the digits?" Let them run `mixed-case`.
+- **Cutting from the left.** Ask: "In abcde with k = 2, which block is short?" Let them run `left-first-trap`.
+- **An empty first block.** Ask: "If you cut length % k characters first, how many is that when k divides the length?" Let them run `exact-multiple`.
+- **Forgetting to uppercase.** Ask: "Which characters change besides the dashes?" Let them run `mixed-case`.
 
 ## Prerequisites
 
-- Strings: removing characters, changing case, slicing.
-- Integer division and the remainder, to find the length of the first block.
+- Strings: removing characters, changing case, taking a slice.
+- Reversing a list and joining it with a separator.
