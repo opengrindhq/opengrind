@@ -1,15 +1,53 @@
 ## Try every first piece
 
-Any split starts with some first piece. Cut off a first piece of each size from 1 to `n - 1`, and find the best product for the rest. The rest may stay whole as one piece, or be split further, so take the better of the two at each step. This is correct, but every level of the recursion tries every size again, so the work doubles with each extra unit of `n`: O(2^n) time.
+We don't know how many pieces to use, or how big they should be. Two halves look natural, but 11 cut into 5 and 6 gives 30. Cut into 3, 3, 3 and 2, it gives 54.
+
+The simplest way is to try everything. Pick a first piece and look at what is left, the rest. The rest may stay whole, or it may be cut again. Take the larger of the two and multiply it by the first piece.
+
+The number itself is different: it must be cut. So only a rest may stay whole.
+
+Step through the picture, which cuts 4. The first piece is purple and the rest is blue. Each step adds a tree of every way to cut that rest. Watch for the two orange boxes at the end.
+
+<figure data-figure="tries"></figure>
+
+Nothing is missed, because every cut has a first piece and each one was tried. But both orange boxes ask what a rest of 2 gives, and each was worked out from scratch. The repeats pile up fast: adding 1 to `n` doubles the work. That is O(2^n) time, and O(n) space for the call stack.
 
 ## Fill in the best product for every size
 
-Store the best product for each size from 2 up to `n`. The best for size `m` is the best over every first piece `first`, comparing `first` times the rest kept whole against `first` times the best split of the rest. Each size looks at smaller sizes that are already filled in: O(n^2) time, O(n) space. At `n` = 58 this is instant, so it is a fine answer in an interview.
+What a rest gives depends only on its size. So work out each size once, from small to big, and store it. This is dynamic programming.
+
+For each size there are two numbers. One is the size kept whole. The other is its best product when cut. As a rest, it gives the larger of the two.
+
+Step through the picture, which goes up to 8. The blue box is the better way to use each size. Each row of the grid tries every first piece, and the largest products turn green.
+
+<figure data-figure="sizes"></figure>
+
+Every rest is smaller than the size being filled, so its two numbers are already final. Take the larger of both. Using only the cut number breaks at once. A 1 can't be cut, so it would count as 0, and so would every product built on it.
+
+Each size tries every smaller first piece. That is O(n²) time and O(n) space. With `n` at most 58, it is instant.
 
 ## Use as many threes as possible
 
-Pieces of size 1 never help. Among the rest, a piece of 3 gives the most product for its size, so use as many of them as you can. Take 3 off `n` while more than 4 is left. The leftover is 2, 3 or 4, and a 4 kept whole is as good as two 2s. Multiply the threes by the leftover. Two special cases stay: 2 must be split into 1 and 1, and 3 into 1 and 2.
+Look at which sizes stayed blue on the top line. Only 1, 2, 3 and 4 are worth keeping whole. A 4 is the same as two 2s. Once `n` is above 4, a 1 is wasted: joining it to another piece gives more. So then we only need 2s and 3s.
 
-Walk through `n = 8`. Take off a 3, leaving 5, which is more than 4, so take off another 3, leaving 2. The threes give 3 × 3 = 9, and the leftover 2 gives 9 × 2 = 18. That matches splitting 8 into 3, 3 and 2.
+Which of the two is better? The next picture cuts 9 into 2s, then compares them with 3s.
 
-Each step takes a 3 off, so there are about n / 3 steps: O(n) time, O(1) space.
+<figure data-figure="twos"></figure>
+
+So three 2s never stay in a best answer, and it has at most two 2s. Everything else is a 3. This is a greedy approach: keep cutting off a 3.
+
+The last picture does that on 13. Watch the product grow with every cut, and why it stops at 4.
+
+<figure data-figure="threes"></figure>
+
+### Why it's correct
+
+Cutting a 3 off a piece `k` gives `3 × (k - 3)`. That is more than `k` whenever `k` is 5 or more. So every cut gains, and we stop when 2, 3 or 4 is left. That leaves at most two 2s, as a 2 or a 4.
+
+Stopping at 4 matters. One more cut leaves a 1, and `3 × 1` is less than 4.
+
+The numbers 2 and 3 need their own lines. They are worth more whole, but the question forces a cut. So 2 returns 1, and 3 returns 2.
+
+### Cost
+
+Each pass takes 3 off, so there are about `n / 3` passes. That is O(n) time. Only a few numbers are kept, so it is O(1) space.
