@@ -1,4 +1,8 @@
-A square grid of integers has `n` rows and `n` columns. Walk down it and take exactly one cell from each row. The column you take in a row must differ from the column you took in the row directly above it.
+You are given `grid`, a square grid of integers with `n` rows and `n` columns. Values can be negative.
+
+Take exactly one cell from each row. Cells taken from two neighboring rows must be in different columns.
+
+<figure data-figure="question"></figure>
 
 Return the smallest possible sum of the cells you take.
 
