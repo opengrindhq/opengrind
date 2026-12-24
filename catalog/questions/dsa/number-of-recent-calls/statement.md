@@ -1,6 +1,15 @@
-Build a counter for requests. The class `RecentCounter` starts with no requests. Its method `ping(t)` records a request that arrives at time `t`, in milliseconds, and returns how many requests arrived in the inclusive range from `t - 3000` to `t`. The new request counts too.
+Build a counter that says how many requests came recently.
 
-Each call to `ping` uses a time strictly larger than the time used by the call before it.
+Implement the class `RecentCounter`:
+
+- `RecentCounter()` starts with no requests.
+- `ping(t)` records one request at time `t`, in milliseconds. It returns how many requests arrived from `t - 3000` to `t`, both ends included. The new request counts too.
+
+Each call to `ping` uses a strictly larger `t` than the call before it.
+
+The picture shows the fourth example: its requests, and the range its last ping asks about.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
