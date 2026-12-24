@@ -13,7 +13,7 @@ public:
         }
         sort(workers.rbegin(), workers.rend());
 
-        priority_queue<int, vector<int>, greater<int>> min_heap;
+        priority_queue<int, vector<int>, greater<int>> heap;
         long long speed_sum = 0;
         long long best = 0;
 
@@ -21,14 +21,18 @@ public:
             int eff = w.first;
             int spd = w.second;
 
-            min_heap.push(spd);
+            heap.push(spd);
             speed_sum += spd;
-            if (min_heap.size() > k) {
-                speed_sum -= min_heap.top();
-                min_heap.pop();
+            if (heap.size() > k) {
+                // The slowest leaves. k others at least as fast are held, and they stay allowed.
+                int dropped = heap.top();
+                heap.pop();
+                speed_sum -= dropped;
             }
 
-            best = max(best, speed_sum * eff);
+            // Everyone held has an efficiency of at least eff.
+            long long performance = speed_sum * eff;
+            best = max(best, performance);
         }
 
         return best % 1000000007;

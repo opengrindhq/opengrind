@@ -1,27 +1,33 @@
 ## Pattern
 
-Sorting to fix a bottleneck dimension (efficiency) combined with a priority queue (min-heap) to maintain top-k elements of the secondary dimension (speed).
+Sort by one quantity so its minimum is known at every step, and keep the k largest of the other in a min-heap.
 
 ## Key insight
 
-Fixing which worker holds the lowest efficiency removes the variable minimum constraint. Sorting workers by efficiency descending allows every previously visited worker to qualify. A min-heap of size at most `k` then greedily retains the largest speeds in `O(log k)` time.
+Take the workers from the highest efficiency down, and let the current one be the lowest allowed. Everyone passed stays allowed, so the widest team is the k fastest so far. A heap keeps those k by dropping its slowest.
 
 ## Questions that lead there
 
-1. The performance formula combines a sum and a minimum. How can you remove the dependency on the minimum?
-2. If you sort workers by efficiency descending, what is true about all workers processed before worker `i`?
-3. To maximize speed sum among available candidates with efficiency at least `eff[i]`, how many candidates should you pick?
-4. What data structure allows adding an element and evicting the minimum speed in `O(log k)` time?
-5. Why must modulo arithmetic only be applied after finding the maximum rather than during comparisons?
+1. Show `question`. What two things decide a team's performance, and how can one worker help one and hurt the other?
+2. Suppose the lowest efficiency you accept is fixed. Who may join, and which of them do you want?
+3. How could you be sure to try the best team's own lowest efficiency? Show `sort-each-time`, then step through it.
+4. Compare two rows of the grid, one above the other. What changed, and what was sorted again for nothing?
+5. Think of a performance as a box: total speed wide, lowest efficiency high. As you go down the line, what happens to the height?
+6. Does anyone who was allowed ever stop being allowed?
+7. When there is one worker too many, who leaves, and why can they never be needed again? Show `box`, then step through it.
+8. What if the worker who just joined is the slowest? Is that step's box too big or too small?
+9. Does the team need k workers before it counts?
 
 ## Traps
 
-- **Modulo during comparison.** Applying modulo before taking the maximum causes smaller raw numbers to overwrite larger true values. Caught by `modulo-comparison-trap`.
-- **Greedy on speed.** Sorting by speed first can select an engineer with an efficiency of 1, collapsing total performance. Caught by `speed-first-trap`.
-- **Single worker team.** Overlooking teams where k is 1 and n is 1. Caught by `single-worker-min`.
+- **Taking the k fastest workers.** Ask: "What is the lowest efficiency on that team?" Let them run `speed-first-trap`.
+- **Waiting until k workers are held.** Ask: "May a team be smaller than k?" Let them run `smaller-team-wins`.
+- **Taking the modulo before comparing.** Ask whether a larger number always leaves a larger remainder. Let them run `modulo-comparison-trap`.
+- **Dropping the fastest instead of the slowest.** Ask which speed the box can best do without. Let them run `example-4`.
+- **Leaving the total alone when someone leaves.** Ask what the total should be after each drop. Let them run `example-1`.
 
 ## Prerequisites
 
-- Min-heaps and maintaining top-k elements.
-- Greedy exchange arguments with sorted order.
-- Safe 64-bit integer calculations before modular reductions.
+- Sorting pairs by one of their two values.
+- Heaps, in particular keeping the k largest values.
+- 64-bit integers, and what a modulo does to the order of numbers.

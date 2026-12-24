@@ -43,11 +43,14 @@ function maxPerformance(n, speed, efficiency, k) {
     heapPush(spd);
     speedSum += BigInt(spd);
     if (heap.length > k) {
-      speedSum -= BigInt(heapPop());
+      // The slowest leaves. k others at least as fast are held, and they stay allowed.
+      const dropped = heapPop();
+      speedSum -= BigInt(dropped);
     }
-    const current = speedSum * BigInt(eff);
-    if (current > best) {
-      best = current;
+    // Everyone held has an efficiency of at least eff.
+    const performance = speedSum * BigInt(eff);
+    if (performance > best) {
+      best = performance;
     }
   }
 
