@@ -1,19 +1,45 @@
 ## Simulate second by second
 
-Each second, look at every standing domino. If exactly one of its neighbours is falling toward it, it falls the same way next second. If both neighbours push toward it, or neither does, it stays standing. Repeat until a second passes with no change, then return the state.
+One push can topple a long run of dominoes, and two pushes can meet in the middle of a run. The hard part is knowing where each push stops.
 
-This is correct, because it applies the rules directly. But a single chain can take about n/2 seconds to settle, and each second costs n steps, so the total is O(n²) time. Fine for a short line, far too slow for 100,000 dominoes.
+The simplest way is to play it out. Each second, look at every standing domino. If it is pushed from exactly one side, it falls that way. If it is pushed from both sides, or from neither, it stays up. Stop after a second in which nothing falls.
+
+The picture below plays the fourth example. Watch positions 2 and 5: both are still standing at the end, for different reasons.
+
+<figure data-figure="seconds"></figure>
+
+All the falls in one second must be judged by the line as it stood when that second began. That is why the code builds a new line, `after`, and leaves `state` alone. Writing into `state` directly lets a push race down the line in a single second. On `R...L` that gives `RRR.L`, but the answer is `RR.LL`.
+
+This is correct, because it follows the rules exactly. But each second looks at the whole line, and a push moves only one domino a second. Take 100,000 dominoes with an `R` at the front, an `L` at the back and nothing else pushed. The falling lasts 49,999 seconds, so the code looks at about 5 billion dominoes. That is O(n²) time in the worst case, and O(n) space for the new line.
 
 ## Fill each stretch between two pushes
 
-Look at the line as a series of pushes with stretches of standing dominoes between them. Only the two pushes at the ends of a stretch can change it, so each stretch can be handled on its own.
+We don't need to watch the seconds pass. Look at a stretch of standing dominoes between two pushed ones. Any push from further away is stopped by the pushed domino at the end of the stretch. So only the two pushes at its ends can change it, and there are three cases:
 
-Add an `L` in front of the line and an `R` after it, so the first and last stretches have a push at each end. Walk from one pushed domino to the next, with `last` as the previous pushed position and `i` as the current one. Let `gap` be the number of standing dominoes between them.
+- **Both point the same way.** One of them travels through the whole stretch, and every domino falls that way.
+- **They point at each other,** `R` then `L`. They move at the same speed, so each knocks over half. With an odd number between them, both hit the middle domino in the same second, and it stays up.
+- **They point apart,** `L` then `R`. Nothing enters the stretch, so it stays standing.
 
-- Same direction at both ends: fill the whole stretch with that direction.
-- `R` at `last` and `L` at `i`: the two waves meet. Fill the first `gap // 2` dominoes with `R` and the last `gap // 2` with `L`. If `gap` is odd, the middle domino stays standing.
-- `L` at `last` and `R` at `i`: the stretch is pushed apart, so it stays standing.
+The dominoes before the first push and after the last one have only one end. We add an `L` in front of the line and an `R` behind it. Both face outwards, so they knock nothing over, but now every stretch has two ends. An extra item added so that the edges need no special case is called a sentinel.
 
-On the first example, `..R...L.` with sentinels, the stretch between the `R` at position 2 and the `L` at position 6 has `gap = 3`. Half of that is 1, so position 3 falls right and position 5 falls left. Position 4 stays standing. The stretch before position 2 and the one after position 6 are both pushed apart or at an edge, so they stay as they are. The answer is `..RR.LL.`.
+Now walk along the line once, from each push to the next. The picture below does it on the same example. The added `L` takes position 0, so each domino sits one place further along than before.
 
-The walk visits each domino once and fills each one at most once, so the work is O(n) time, with O(n) for the output.
+<figure data-figure="stretches"></figure>
+
+It ends on the same line that the simulation reached. The next picture walks the third example, which starts and ends with standing dominoes. Watch the added pushes at work.
+
+<figure data-figure="ends"></figure>
+
+### The tie
+
+It is tempting to give each standing domino the direction of its nearest push. The picture below tries that on `R...L`.
+
+<figure data-figure="nearest-push"></figure>
+
+The middle domino has no nearest push, so any direction we pick for it is wrong. The rule has a second fault: the nearest push may point away. In `L..R` nothing falls, yet this version answers `LLRR`.
+
+In the stretch version, `half = gap // 2` takes care of the tie. Halving an odd `gap` rounds down, so the middle domino is never written and stays `.`.
+
+### Cost
+
+The walk passes each domino once, and fills each one at most once. That is O(n) time. The copy of the line that we fill in takes O(n) space.

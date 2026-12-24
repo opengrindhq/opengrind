@@ -25,10 +25,12 @@ def push_dominoes(dominoes: str) -> str:
             out.append(dominoes[b])
         elif b is None:
             out.append(dominoes[a])
-        elif i - a < b - i:
-            out.append(dominoes[a])
-        elif b - i < i - a:
-            out.append(dominoes[b])
         else:
-            out.append("R")
+            to_left, to_right = i - a, b - i
+            if to_left < to_right:
+                out.append(dominoes[a])
+            elif to_right < to_left:
+                out.append(dominoes[b])
+            else:
+                out.append("R")
     return "".join(out)
