@@ -10,7 +10,7 @@ The front block either goes now, or waits for a later box of its colour while ev
 
 1. Show `question`. Which is worth more: two blocks of 2, or one block of 4? What stops the four 4s from touching?
 2. How would you find the best score with no cleverness at all? Show `every-order`, then step through it.
-3. In that tree, which row is worth more than one point a box, and why?
+3. In that tree, which row of two boxes is worth more than the others, and why?
 4. How many different rows can be left over from 100 boxes of different colours? Could we save an answer for each?
 5. Look only at the front block. What are its two choices? Show `wait-or-go`, stage by stage, and stop before the last.
 6. If it waits, what has to be cleared first? Can those boxes join anything outside?
