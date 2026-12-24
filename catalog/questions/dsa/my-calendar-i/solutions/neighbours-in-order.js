@@ -4,16 +4,22 @@ class MyCalendar {
     }
 
     book(startTime, endTime) {
-        const b = this.bookings;
-        let lo = 0, hi = b.length;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (b[mid][0] < startTime) lo = mid + 1;
+        const bookings = this.bookings;
+        let i = 0, hi = bookings.length;  // i ends on the first booking starting at or after the new start
+        while (i < hi) {
+            const mid = (i + hi) >> 1;
+            if (bookings[mid][0] < startTime) i = mid + 1;
             else hi = mid;
         }
-        if (lo < b.length && b[lo][0] < endTime) return false;
-        if (lo > 0 && b[lo - 1][1] > startTime) return false;
-        b.splice(lo, 0, [startTime, endTime]);
+        if (i > 0) {
+            const beforeEnd = bookings[i - 1][1];
+            if (beforeEnd > startTime) return false;
+        }
+        if (i < bookings.length) {
+            const afterStart = bookings[i][0];
+            if (afterStart < endTime) return false;
+        }
+        bookings.splice(i, 0, [startTime, endTime]);
         return true;
     }
 }
