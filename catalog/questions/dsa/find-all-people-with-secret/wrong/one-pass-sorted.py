@@ -4,7 +4,8 @@ def find_all_people(n: int, meetings: list[list[int]], first_person: int) -> lis
     knows = [False] * n
     knows[0] = True
     knows[first_person] = True
-    for x, y, _ in sorted(meetings, key=lambda meeting: meeting[2]):
+    meetings = sorted(meetings, key=lambda meeting: meeting[2])
+    for x, y, _ in meetings:
         if knows[x] or knows[y]:
             knows[x] = True
             knows[y] = True

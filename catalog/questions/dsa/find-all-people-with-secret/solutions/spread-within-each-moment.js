@@ -5,8 +5,9 @@ function findAllPeople(n, meetings, firstPerson) {
     const sorted = [...meetings].sort((a, b) => a[2] - b[2]);
     let start = 0;
     while (start < sorted.length) {
+        const moment = sorted[start][2];
         let end = start;
-        while (end < sorted.length && sorted[end][2] === sorted[start][2]) {
+        while (end < sorted.length && sorted[end][2] === moment) {
             end++;
         }
         // The meetings at one moment form a graph. The secret spreads from everyone who already knows it.
