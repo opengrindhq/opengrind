@@ -14,7 +14,7 @@ public:
             return i;
         };
 
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int shared = gcd(nums[i], nums[j]);
                 if (shared > 1) {
@@ -26,8 +26,8 @@ public:
 
         vector<int> sizes(n, 0);
         int best = 0;
-        for (int i = 0; i < n; i++) {
-            int root = find(i);
+        for (int k = 0; k < n; k++) {
+            int root = find(k);
             best = max(best, ++sizes[root]);
         }
         return best;

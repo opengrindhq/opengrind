@@ -4,7 +4,7 @@ class Solution {
         int[] parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
 
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int shared = gcd(nums[i], nums[j]);
                 if (shared > 1) {
@@ -16,8 +16,8 @@ class Solution {
 
         int[] sizes = new int[n];
         int best = 0;
-        for (int i = 0; i < n; i++) {
-            int root = find(parent, i);
+        for (int k = 0; k < n; k++) {
+            int root = find(parent, k);
             sizes[root]++;
             best = Math.max(best, sizes[root]);
         }

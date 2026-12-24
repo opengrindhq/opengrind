@@ -10,7 +10,7 @@ function largestComponentSize(nums) {
         return a;
     };
 
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const shared = gcd(nums[i], nums[j]);
             if (shared > 1) {
@@ -22,8 +22,8 @@ function largestComponentSize(nums) {
 
     const sizes = new Array(n).fill(0);
     let best = 0;
-    for (let i = 0; i < n; i++) {
-        const root = find(i);
+    for (let k = 0; k < n; k++) {
+        const root = find(k);
         sizes[root]++;
         best = Math.max(best, sizes[root]);
     }
