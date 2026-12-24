@@ -12,14 +12,15 @@ public:
 
 private:
     void walk(const vector<vector<int>>& graph, int node, vector<int>& route, vector<vector<int>>& routes) {
-        if (node == (int)graph.size() - 1) {
+        int target = (int)graph.size() - 1;
+        if (node == target) {
             routes.push_back(route);  // a copy: the route keeps changing
             return;
         }
-        for (int next : graph[node]) {
-            route.push_back(next);
-            walk(graph, next, route, routes);
-            route.pop_back();
+        for (int nxt : graph[node]) {
+            route.push_back(nxt);
+            walk(graph, nxt, route, routes);
+            route.pop_back();  // take it off again, so the next arrow starts from this node
         }
     }
 };

@@ -10,7 +10,7 @@ def all_paths_source_target(graph):
         for nxt in graph[node]:
             route.append(nxt)
             walk(nxt)
-            route.pop()
+            undone = route.pop()  # take it off again, so the next arrow starts from this node
 
     walk(0)
     return routes

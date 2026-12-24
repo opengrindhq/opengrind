@@ -8,14 +8,15 @@ class Solution {
     }
 
     private void walk(int[][] graph, int node, List<Integer> route, List<List<Integer>> routes) {
-        if (node == graph.length - 1) {
+        int target = graph.length - 1;
+        if (node == target) {
             routes.add(new ArrayList<>(route));  // a copy: the route keeps changing
             return;
         }
-        for (int next : graph[node]) {
-            route.add(next);
-            walk(graph, next, route, routes);
-            route.remove(route.size() - 1);
+        for (int nxt : graph[node]) {
+            route.add(nxt);
+            walk(graph, nxt, route, routes);
+            route.remove(route.size() - 1);  // take it off again, so the next arrow starts from this node
         }
     }
 }
