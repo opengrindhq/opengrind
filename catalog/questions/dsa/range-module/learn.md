@@ -1,27 +1,32 @@
 ## Pattern
 
-Track stretches, not single numbers, and keep the stretches sorted so that one search finds the one that matters.
+Keep the tracked numbers as a few pieces, sorted and never touching, so that binary search finds the ones a call can change.
 
 ## Key insight
 
-A range can be huge, but the tracked set is only a few stretches. Stretches that stay apart and in order let one search answer a query, and an add or remove only touches the stretches it overlaps.
+Only the two ends of each unbroken piece matter. Sorted pieces with gaps between them have sorted starts and sorted ends. So the pieces a call changes sit next to each other, and two searches find where they begin and end.
 
 ## Questions that lead there
 
-1. The range can be a billion wide. What is a cheaper way to remember what is tracked?
-2. If two tracked stretches touch, what does a query across the join need to see?
-3. For a query, which stored stretch could possibly cover the left end?
-4. When a range is removed from the middle of a stretch, what is left behind?
-5. Once the stretches are sorted, which ones does an add or a remove touch, and why are they next to each other?
+1. Show `question`. After the two adds, which numbers are tracked? Which queries are true?
+2. A range can be a billion wide. What could you store in place of its numbers?
+3. A new range arrives. Which pieces can you copy as they are, and what happens to the others? Show `look-at-every-piece`, then step through its adds.
+4. One piece ends at 14 and the next starts at 14. What should a query across 14 say? So should they stay apart?
+5. Now remove a range. What can be left of a piece it cuts? Step on through the removes.
+6. How many pieces did each call look at, and how many did it change? Where do the changed ones sit in the list?
+7. For a query, which one piece could cover the left end?
+8. The starts are sorted. What about the ends? Which list tells you where the changed pieces begin, and which where they end?
+9. Show `touch-only-these`, then step through it. At each add and remove, ask what goes in place of the orange pieces.
 
 ## Traps
 
-- **Keeping touching stretches apart.** Ask what a query across the join needs. Let them run `touching-adds`.
-- **Dropping a stretch whole on remove.** Ask what is left of a stretch after a cut through its end. Let them run `remove-cuts-edge`.
-- **Trimming only one side of a remove.** Ask what happens to a stretch at each end of a removed range that spans several stretches. Let them run `remove-spans-pieces`.
-- **Reading the first stretch before any exists.** Ask what the first query should see. Let them run `query-empty`.
+- **Keeping touching pieces apart.** Ask what a query across the join needs. Let them run `touching-adds`.
+- **Dropping a whole piece on remove.** Ask what is left of a piece after its end is cut off. Let them run `remove-cuts-edge`.
+- **Putting back only one side after a remove.** Ask what sticks out at each end when the removed range spans several pieces. Let them run `remove-spans-pieces`.
+- **Reading a piece before any exists.** Ask what the first query finds. Let them run `query-empty`.
+- **Missing a piece that starts exactly at the left end.** Ask whether that piece covers the left end. Let them run `single-add`.
 
 ## Prerequisites
 
-- Sorted lists and binary search.
-- Half-open ranges and how two ranges overlap.
+- Sorted lists and binary search, for the first item at least, or above, a value.
+- Half-open ranges, and how to tell whether two of them overlap.
