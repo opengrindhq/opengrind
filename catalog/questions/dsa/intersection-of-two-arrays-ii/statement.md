@@ -1,6 +1,10 @@
-You are given two lists of integers. Return the values they have in common.
+You are given two lists of integers, `nums1` and `nums2`. Return the values that appear in both lists.
 
-A value that appears in both lists is returned as many times as the smaller of its two counts. The result can come back in any order.
+A value can repeat. Return it as many times as the smaller of its two counts: a value that appears three times in one list and twice in the other is returned twice.
+
+<figure data-figure="question"></figure>
+
+The answer can be in any order. If the lists share no value, return an empty list.
 
 ## Constraints
 
