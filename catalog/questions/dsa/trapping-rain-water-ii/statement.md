@@ -1,10 +1,14 @@
-Picture a grid of cells with `m` rows and `n` columns. Each cell has a height. After rain falls, water settles in low cells that are walled in. Water moves between cells that share a side (up, down, left or right, never diagonally), and it can only leave the grid over the outer border. A route out of a cell is a path of such steps ending on a border cell. The water level at a cell is the lowest, over all routes out, of the tallest cell on that route (the cell itself included). The cell holds water to that level when it is higher than the cell's own height.
+You are given a grid of cells, `height_map`. The number in each cell is how high its ground stands, and every cell is one unit square.
 
-Return the total amount of water the grid holds. Each cell contributes its water depth, since every cell is one unit of area. Cells on the outer border never hold water. If no cell holds water, return 0.
+Heavy rain falls until no cell can hold any more water. Water flows between two cells that share a side, never diagonally, and it always runs to lower ground or a lower water surface. Nothing stands around the grid, so water that reaches a cell on the outer edge pours off. A cell on the outer edge therefore holds no water.
+
+<figure data-figure="question"></figure>
+
+Return how much water the whole grid holds: the depth of the water in each cell, added up. Return `0` if it holds none.
 
 ## Constraints
 
-- `m == height_map.length`
-- `n == height_map[i].length`
+- `m == height_map.length`, the number of rows
+- `n == height_map[i].length`, the number of columns
 - `1 <= m, n <= 200`
 - `0 <= height_map[i][j] <= 2 * 10^4`
