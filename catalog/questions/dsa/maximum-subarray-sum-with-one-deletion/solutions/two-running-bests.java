@@ -7,9 +7,11 @@ class Solution {
         long best = arr[0];
         for (int i = 1; i < arr.length; i++) {
             long x = arr[i];
+            long longerSkip = skip + x;  // the deletion came earlier, so x joins that part
+            long longerKeep = keep + x;  // nothing is deleted, and x joins that part
             // Deleting x leaves the best part that ended just before it.
-            skip = Math.max(skip + x, keep);
-            keep = Math.max(keep + x, x);
+            skip = Math.max(longerSkip, keep);
+            keep = Math.max(longerKeep, x);
             best = Math.max(best, Math.max(keep, skip));
         }
         return (int) best;

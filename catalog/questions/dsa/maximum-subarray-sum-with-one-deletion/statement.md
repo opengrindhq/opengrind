@@ -1,6 +1,12 @@
-Given an array of integers, choose a contiguous part of it that is not empty. You may then delete one element from that part, but only if at least one element is left.
+You are given a list of integers, `arr`. They can be negative, zero or positive, and values can repeat.
 
-Return the largest possible sum of the elements that remain.
+A part is one or more values that sit next to each other in the list. Choose a part. You may then delete one value from it, as long as at least one value is left. You don't have to delete anything.
+
+<figure data-figure="question"></figure>
+
+Return the largest possible sum of the values that are left.
+
+When every value is negative, the answer is negative too.
 
 ## Constraints
 

@@ -13,9 +13,11 @@ public:
         long long best = arr[0];
         for (size_t i = 1; i < arr.size(); i++) {
             long long x = arr[i];
+            long long longerSkip = skip + x;  // the deletion came earlier, so x joins that part
+            long long longerKeep = keep + x;  // nothing is deleted, and x joins that part
             // Deleting x leaves the best part that ended just before it.
-            skip = max(skip + x, keep);
-            keep = max(keep + x, x);
+            skip = max(longerSkip, keep);
+            keep = max(longerKeep, x);
             best = max(best, max(keep, skip));
         }
         return (int)best;
