@@ -7,7 +7,7 @@ function kthSmallest(matrix, k) {
     const n = matrix.length;
     const countAtMost = (x) => {
         let total = 0;
-        let c = n - 1;
+        let c = n - 1;  // never moves back right: the rows below hold no smaller cells
         for (const row of matrix) {
             while (c >= 0 && row[c] > x) {
                 c--;
@@ -20,8 +20,9 @@ function kthSmallest(matrix, k) {
     let hi = matrix[n - 1][n - 1];
     while (lo < hi) {
         const mid = lo + Math.floor((hi - lo) / 2);
-        if (countAtMost(mid) >= k) {
-            hi = mid;
+        const count = countAtMost(mid);
+        if (count >= k) {
+            hi = mid;  // mid may be the answer
         } else {
             lo = mid + 1;
         }
