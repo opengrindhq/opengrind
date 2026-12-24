@@ -1,13 +1,46 @@
 ## Reach from every vertex
 
-Find every vertex each vertex can reach, by a walk along the edges from each one. Two vertices are in the same component when each reaches the other. Count the groups as you go. Each walk costs O(V + E), and there are V of them, so the total is O(V * (V + E)) time. The reach table takes O(V^2) space. That is fine for a few hundred vertices and too slow at 5,000.
+Following an edge is easy. Knowing whether you can come back is the hard part, because the way back may go through many other vertices.
+
+So search from every vertex, and write down which vertices each search arrives at. That fills a grid. The row of `v` says whom `v` reaches, and its column says who reaches `v`. A vertex is in the group of `v` when both say true.
+
+The picture below does this on the fourth example. Each step takes one vertex and compares its row with its column.
+
+<figure data-figure="both-ways"></figure>
+
+It is correct, because it tests the definition directly. But each search can look at the whole graph. With `V` vertices and `E` edges, that is O(V × (V + E)) time. At 5,000 vertices and 100,000 edges it is about 500 million steps. The grid and the edges take O(V² + E) space.
 
 ## Tarjan's walk with a stack
 
-Walk the graph with a depth-first search. Give each vertex an entry number, the order it is first reached. Keep a stack of vertices that have been reached but not yet placed in a group. For each vertex, keep `low`: the smallest entry number it can reach while staying on the stack.
+Two vertices in a group lie on a loop together. A depth-first walk meets a loop as an edge back to a vertex it has reached and not yet placed in a group. So one walk can find every group.
 
-When a vertex finishes with `low` equal to its own entry number, nothing above it can get back earlier. Pop the stack down to that vertex. Those vertices form one component, and the count goes up by one.
+Always go deeper before trying the next edge. Give each vertex a number when the walk first reaches it. Put it on a stack, the pile of vertices waiting for a group.
 
-Each vertex and edge is handled a fixed number of times, so the time is O(V + E). The stack and the entry data take O(V + E) space.
+Each vertex also keeps a low: the smallest number its part of the walk has an edge back to. It starts as the vertex's own number. It falls in two ways:
 
-Take the first example, `n = 5` with edges `0 to 1, 1 to 2, 2 to 0, 2 to 3, 3 to 4, 4 to 3`. The walk goes 0, 1, 2, 3, 4 with entries 0 to 4. From 4 the edge back to 3 is on the stack, so `low[4] = 3`. Vertex 4 is not its own group. At vertex 3, `low[3] = 3` equals its entry, so vertices 4 and 3 pop as one group. Vertex 0 finishes last with `low = 0`, which pops 2, 1 and 0 as the second group. The answer is 2.
+- The vertex has an edge to one still waiting. Take that vertex's number, if it is smaller.
+- The walk comes back from a new vertex it went on to. Take that vertex's low, if it is smaller.
+
+When a vertex is finished, compare its low with its number. If the low is smaller, the vertex leads back to an earlier one, so it keeps waiting. If they are equal, it is the first vertex reached in its group. Take everything off the stack down to it, and count one group.
+
+The picture below runs this on the same example. Watch the two cells that are compared each time a vertex finishes.
+
+<figure data-figure="one-walk"></figure>
+
+### Why the pile holds exactly the group
+
+Say `v` finishes with its low equal to its number. The walk went from `v` to everything above it in the pile, so `v` reaches all of them.
+
+Each of those finished with a low smaller than its number, or it would have left already. So each leads back to an earlier vertex in the pile. Repeat that, and you arrive at `v`. None of them leads past `v`, because then the low of `v` would be smaller too.
+
+So these vertices all reach each other, and nothing earlier belongs with them. A group like this is called a strongly connected component.
+
+### Skip the closed groups
+
+In the picture, vertex 4 has an edge to vertex 3, which was reached earlier. But 3 is in a closed group, and a closed group has no way out to a vertex still waiting. Using its number would pull the low of 4 down from 4 to 2. Then 4 would never close, and the answer would be 2 instead of 3.
+
+That is why the code keeps `on_stack`. It says in one lookup whether a vertex is still waiting.
+
+### Cost
+
+Each vertex goes on the stack once and comes off once. Each edge is looked at once. That is O(V + E) time. The lists of edges take O(V + E) space, and the calls go at most `V` deep. In Python, the code raises the call limit first, because a loop of 5,000 vertices makes 5,000 nested calls.

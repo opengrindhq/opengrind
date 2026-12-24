@@ -22,7 +22,9 @@ def count_strong_components(n: int, edges: list[list[int]]) -> int:
         if group[v] != -1:
             continue
         count += 1
+        members = []
         for u in range(n):
             if group[u] == -1 and reach[v][u] and reach[u][v]:
                 group[u] = count
+                members.append(u)
     return count
