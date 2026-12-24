@@ -4,8 +4,15 @@
  * @return {character}
  */
 function findTheDifference(s, t) {
-    // A letter that appears in both strings cancels itself out under XOR, leaving only the extra letter.
-    let acc = 0;
-    for (const ch of s + t) acc ^= ch.charCodeAt(0);
-    return String.fromCharCode(acc);
+    // Two copies of a letter flip the same bits twice, so only the added letter's code is left.
+    let result = 0;
+    for (const letter of s) {
+        const code = letter.charCodeAt(0);
+        result ^= code;
+    }
+    for (const letter of t) {
+        const code = letter.charCodeAt(0);
+        result ^= code;
+    }
+    return String.fromCharCode(result);
 }
