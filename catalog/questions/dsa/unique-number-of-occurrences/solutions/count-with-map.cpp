@@ -8,11 +8,12 @@ public:
     bool uniqueOccurrences(vector<int>& arr) {
         unordered_map<int, int> counts;
         for (int value : arr) {
-            counts[value]++;
+            int count = counts[value] + 1;
+            counts[value] = count;
         }
         unordered_set<int> distinct;
-        for (auto& entry : counts) {
-            distinct.insert(entry.second);
+        for (auto& [value, tally] : counts) {
+            distinct.insert(tally);  // a set keeps one copy, so an equal count adds nothing
         }
         return distinct.size() == counts.size();
     }
