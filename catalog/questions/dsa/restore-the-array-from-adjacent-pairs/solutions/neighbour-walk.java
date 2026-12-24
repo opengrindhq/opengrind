@@ -18,16 +18,16 @@ class Solution {
         Integer prev = null;
         for (int i = 1; i < n; i++) {
             // Step to the neighbour we did not just come from.
-            int next = cur;
+            int nxt = cur;
             for (int v : neighbours.get(cur)) {
                 if (prev == null || v != prev) {
-                    next = v;
+                    nxt = v;
                     break;
                 }
             }
-            result[i] = next;
+            result[i] = nxt;
             prev = cur;
-            cur = next;
+            cur = nxt;
         }
         return result;
     }

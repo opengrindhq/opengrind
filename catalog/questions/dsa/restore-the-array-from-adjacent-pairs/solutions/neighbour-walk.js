@@ -22,10 +22,10 @@ function restoreArray(adjacentPairs) {
     let prev = null;
     while (result.length < n) {
         // Step to the neighbour we did not just come from.
-        const next = neighbours.get(cur).find((v) => v !== prev);
-        result.push(next);
+        const nxt = neighbours.get(cur).find((v) => v !== prev);
+        result.push(nxt);
         prev = cur;
-        cur = next;
+        cur = nxt;
     }
     return result;
 }

@@ -22,16 +22,16 @@ public:
         int prev = INT_MIN;  // no real value is this small
         while (result.size() < adjacentPairs.size() + 1) {
             // Step to the neighbour we did not just come from.
-            int next = cur;
+            int nxt = cur;
             for (int v : neighbours[cur]) {
                 if (v != prev) {
-                    next = v;
+                    nxt = v;
                     break;
                 }
             }
-            result.push_back(next);
+            result.push_back(nxt);
             prev = cur;
-            cur = next;
+            cur = nxt;
         }
         return result;
     }
