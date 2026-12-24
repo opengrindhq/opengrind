@@ -7,13 +7,19 @@ class SparseVector {
 
     public SparseVector(int[] nums) {
         for (int i = 0; i < nums.length; i++) {
-            if (nums[i] != 0) entries.add(new int[]{i, nums[i]});
+            int x = nums[i];
+            if (x != 0) entries.add(new int[]{i, x});
         }
     }
 
     public int dotProduct(int[] vec) {
         int total = 0;
-        for (int[] e : entries) total += e[1] * vec[e[0]];
+        for (int[] entry : entries) {
+            int i = entry[0], x = entry[1];
+            int other = vec[i]; // the entry at the same position
+            int product = x * other;
+            total += product;
+        }
         return total;
     }
 }
