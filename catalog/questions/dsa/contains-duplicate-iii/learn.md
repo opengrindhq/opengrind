@@ -1,29 +1,33 @@
 ## Pattern
 
-A window of recent items, with a table that finds a close value by its bucket, so each check looks at only a few keys.
+A sliding window of recent numbers, kept in a hash map by bucket, so each number looks in only three places for a close value.
 
 ## Key insight
 
-Cut the values into buckets of width value_diff + 1. Two values in one bucket are always within value_diff of each other, so a bucket needs only its latest value. A partner for a value can only be in its own bucket or in one of the two neighbouring buckets. Keep only the last index_diff values, and remove any that fall out of the window.
+Cut the integers into buckets of width value_diff + 1. Two numbers in one bucket are always close enough. A partner can only be in the number's own bucket or in one of the two next to it. The map holds only the last index_diff numbers.
 
 ## Questions that lead there
 
-1. For each value, which other values could it pair with? How many are there for a long list?
-2. Two values in the same stretch of width value_diff + 1: how far apart can they be at most?
-3. If a value is in bucket 5, which buckets can hold a value close enough to it?
-4. If a second value lands in a bucket that already holds one from the window, what do you know?
-5. When a value falls out of the window, what do you have to remove?
-6. When the only candidate is in a neighbouring bucket, is being there enough, or must you compare the values?
+1. Show `question`. Which earlier numbers could the 12 pair with, by position alone?
+2. How would you find a pair with no cleverness at all? Show `compare-each`, then step through it.
+3. How many comparisons is that when the list has 100,000 numbers and index_diff is just as large?
+4. Show the start of `three-rows`. How far apart can two numbers in one row be?
+5. Which rows can hold a number within 3 of 9? Step once and look at the grey numbers.
+6. Step to the 12. The 9 is only 3 away in value. Why is it no longer kept?
+7. If a number lands in a bucket that already holds one, what do you know? Step to the end.
+8. If the only number found is next door, is that enough? Show `next-door`, then step through it.
+9. Why does a bucket never need to hold two numbers?
 
 ## Traps
 
-- **Never removing old values.** Ask: "Is a value at the start of the list still within index_diff of the current one?" Let them run `bucket-trap-far-repeat`.
+- **Never removing old numbers.** Ask: "Is the first 7 still close enough in position when the last one arrives?" Let them run `bucket-trap-far-repeat`.
+- **Removing one step too late.** Ask: "After this position, which number is too far back for the next one?" Let them run `just-outside-window`.
+- **Taking a number next door as a pair without comparing.** Ask: "How far apart can two numbers in touching rows be?" Let them run `two-far-apart`.
+- **Rounding toward zero for negative values.** Ask: "Which bucket does -1 land in, and which does 1?" Let them run `around-zero-buckets`.
 - **Only comparing neighbours in sorted order.** Ask: "What if a third value sits between the two in sorted order?" Let them run `far-middle`.
-- **Rounding toward zero for negative values.** Ask: "Which bucket does -1 land in, and which does 1 land in?" Let them run `around-zero-buckets`.
-- **Subtracting in 32-bit integers.** Ask: "What is the largest possible difference between two values?" Let them run `overflow-far`.
 
 ## Prerequisites
 
-- Hash tables for finding a stored key quickly.
-- Integer division that rounds down, including for negative numbers.
+- Hash maps for finding a stored key quickly.
+- Integer division that rounds down, for negative numbers too.
 - Keeping a window of the last few items.
