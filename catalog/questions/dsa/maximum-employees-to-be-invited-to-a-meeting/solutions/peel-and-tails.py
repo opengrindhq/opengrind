@@ -20,8 +20,7 @@ def maximum_invitations(favorite):
 
     # Whatever still has a fan pointing at it is on a ring.
     visited = [False] * n
-    best_ring = 0
-    pair_total = 0
+    best_ring = pair_total = 0
     for i in range(n):
         if indeg[i] == 0 or visited[i]:
             continue
