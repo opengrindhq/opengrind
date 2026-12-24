@@ -1,45 +1,58 @@
 class FileSystem {
     constructor() {
-        this.root = { folders: new Map(), files: new Map() };
+        this.root = this.newFolder();
+    }
+
+    newFolder() {
+        return { folders: new Map(), files: new Map() };
     }
 
     split(path) {
         return path.split("/").filter((part) => part.length > 0);
     }
 
-    folderAt(parts, count) {
+    folderAt(names, count) {
         let node = this.root;
-        for (let i = 0; i < count; i++) node = node.folders.get(parts[i]);
+        for (let i = 0; i < count; i++) node = node.folders.get(names[i]);
         return node;
     }
 
+    child(parent, name) {
+        const missing = !parent.folders.has(name);
+        if (missing) parent.folders.set(name, this.newFolder());
+        const below = parent.folders.get(name);
+        return below;
+    }
+
     ls(path) {
-        const parts = this.split(path);
-        if (parts.length > 0) {
-            const last = parts[parts.length - 1];
-            if (this.folderAt(parts, parts.length - 1).files.has(last)) return [last];
+        const names = this.split(path);
+        if (names.length > 0) {
+            const above = this.folderAt(names, names.length - 1);
+            const last = names[names.length - 1];
+            if (above.files.has(last)) return [last];
         }
-        const node = this.folderAt(parts, parts.length);
-        return [...node.folders.keys(), ...node.files.keys()].sort();
+        const folder = this.folderAt(names, names.length);
+        return [...folder.folders.keys(), ...folder.files.keys()].sort();
     }
 
     mkdir(path) {
-        let node = this.root;
-        for (const part of this.split(path)) {
-            if (!node.folders.has(part)) node.folders.set(part, { folders: new Map(), files: new Map() });
-            node = node.folders.get(part);
-        }
+        const names = this.split(path);
+        let here = this.root;
+        for (const name of names) here = this.child(here, name);
     }
 
     addContentToFile(filePath, content) {
-        const parts = this.split(filePath);
-        const holder = this.folderAt(parts, parts.length - 1);
-        const name = parts[parts.length - 1];
-        holder.files.set(name, (holder.files.get(name) || "") + content);
+        const names = this.split(filePath);
+        const holder = this.folderAt(names, names.length - 1);
+        const file = names[names.length - 1];
+        const old = holder.files.get(file) || "";
+        holder.files.set(file, old + content);
     }
 
     readContentFromFile(filePath) {
-        const parts = this.split(filePath);
-        return this.folderAt(parts, parts.length - 1).files.get(parts[parts.length - 1]);
+        const names = this.split(filePath);
+        const holder = this.folderAt(names, names.length - 1);
+        const file = names[names.length - 1];
+        return holder.files.get(file);
     }
 }

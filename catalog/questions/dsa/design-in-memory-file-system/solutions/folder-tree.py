@@ -2,32 +2,45 @@ class FileSystem:
     def __init__(self):
         self.root = {"folders": {}, "files": {}}
 
-    def _split(self, path):
+    def split(self, path):
         return [part for part in path.split("/") if part]
 
-    def _folder(self, parts):
+    def folder_at(self, names):
         node = self.root
-        for part in parts:
-            node = node["folders"][part]
+        for name in names:
+            node = node["folders"][name]
         return node
 
+    def child(self, parent, name):
+        missing = name not in parent["folders"]
+        if missing:
+            below = parent["folders"][name] = {"folders": {}, "files": {}}
+        else:
+            below = parent["folders"][name]
+        return below
+
     def ls(self, path):
-        parts = self._split(path)
-        if parts and parts[-1] in self._folder(parts[:-1])["files"]:
-            return [parts[-1]]
-        folder = self._folder(parts)
+        names = self.split(path)
+        if names:
+            above, last = self.folder_at(names[:-1]), names[-1]
+            if last in above["files"]:
+                return [last]
+        folder = self.folder_at(names)
         return sorted(list(folder["folders"]) + list(folder["files"]))
 
     def mkdir(self, path):
-        node = self.root
-        for part in self._split(path):
-            node = node["folders"].setdefault(part, {"folders": {}, "files": {}})
+        names = self.split(path)
+        here = self.root
+        for name in names:
+            here = self.child(here, name)
 
     def add_content_to_file(self, file_path, content):
-        parts = self._split(file_path)
-        holder = self._folder(parts[:-1])
-        holder["files"][parts[-1]] = holder["files"].get(parts[-1], "") + content
+        names = self.split(file_path)
+        holder, file = self.folder_at(names[:-1]), names[-1]
+        old = holder["files"].get(file, "")
+        holder["files"][file] = old + content
 
     def read_content_from_file(self, file_path):
-        parts = self._split(file_path)
-        return self._folder(parts[:-1])["files"][parts[-1]]
+        names = self.split(file_path)
+        holder, file = self.folder_at(names[:-1]), names[-1]
+        return holder["files"][file]
