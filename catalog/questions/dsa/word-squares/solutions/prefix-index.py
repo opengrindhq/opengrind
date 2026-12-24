@@ -11,11 +11,13 @@ def word_squares(words: list[str]) -> list[list[str]]:
     def extend() -> None:
         k = len(rows)
         if k == size:
-            squares.append(list(rows))
+            square = list(rows)
+            squares.append(square)
             return
         # Row k must start with the letters that column k already holds.
         prefix = "".join(row[k] for row in rows)
-        for word in by_prefix.get(prefix, []):
+        candidates = by_prefix.get(prefix, [])
+        for word in candidates:
             rows.append(word)
             extend()
             rows.pop()

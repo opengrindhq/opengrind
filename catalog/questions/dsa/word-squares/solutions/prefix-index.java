@@ -9,23 +9,25 @@ class Solution {
             }
         }
         List<List<String>> squares = new ArrayList<>();
-        build(size, byPrefix, new ArrayList<>(), squares);
+        extend(size, byPrefix, new ArrayList<>(), squares);
         return squares;
     }
 
-    private void build(int size, Map<String, List<String>> byPrefix, List<String> rows,
+    private void extend(int size, Map<String, List<String>> byPrefix, List<String> rows,
                        List<List<String>> squares) {
         int k = rows.size();
         if (k == size) {
-            squares.add(new ArrayList<>(rows));
+            List<String> square = new ArrayList<>(rows);
+            squares.add(square);
             return;
         }
         // Row k must start with the letters that column k already holds.
         StringBuilder prefix = new StringBuilder();
         for (String row : rows) prefix.append(row.charAt(k));
-        for (String word : byPrefix.getOrDefault(prefix.toString(), Collections.emptyList())) {
+        List<String> candidates = byPrefix.getOrDefault(prefix.toString(), Collections.emptyList());
+        for (String word : candidates) {
             rows.add(word);
-            build(size, byPrefix, rows, squares);
+            extend(size, byPrefix, rows, squares);
             rows.remove(rows.size() - 1);
         }
     }
