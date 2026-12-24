@@ -1,9 +1,11 @@
-A calculator shows the number `start_value`. Each press changes the number on the display in one of two ways:
+A calculator shows the number `start_value`. Only two of its keys work:
 
-- double it, or
-- subtract 1 from it.
+- one doubles the number on the display, and
+- one subtracts 1 from it.
 
-Given `start_value` and a `target`, return the fewest presses needed to make the display show `target`. If the two are already equal, no presses are needed. The display can always be brought to `target`.
+Return the fewest presses that make the display show `target`. If it already shows `target`, return `0`. There is always a way to reach it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

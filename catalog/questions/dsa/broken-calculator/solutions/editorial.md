@@ -1,31 +1,46 @@
 ## Search every value
 
-Treat each number the display can show as a node. From a number, doubling and subtracting one are the two edges. A breadth-first search from the start value tries all presses of one, then two, then three, and so on. The first time it reaches the target, it has the fewest presses.
+Doubling climbs fast, but it rarely lands on the number you want. Some subtracts are needed too, and where you put them changes the count.
 
-The search has to stop somewhere, so this version never goes below 0 or above twice the larger input. That is a safe limit, because a route that climbs far past both numbers cannot be shorter. But the number of values grows with the target, which can be a billion here. The search is correct on small inputs and far too slow on large ones: O(max(start, target)) time and space.
+The simplest way is to try every order of presses, shortest first. List all the numbers one press can show, then all the numbers two presses can show, and so on. Trying values in this order is called breadth-first search. The first time the target comes up, its count is the fewest.
+
+The numbers need a ceiling, or the doubles never end. No shortest route goes past twice the larger of the two inputs.
+
+The picture below runs it from 4 to 6. Watch the numbers fill in outward from 4. Even here, six numbers are reached to answer a two-press question.
+
+<figure data-figure="spread"></figure>
+
+It is correct, because a number is only taken after every number with fewer presses. But the target can be a billion, and most values below the ceiling may get visited. That is O(max(start, target)) time, and the same space for the counts.
 
 ## Work backwards from the target
 
-Think about the presses in reverse. Only one reverse step is ever sensible at each target.
+Going forward, every number offers two presses, and both look possible. So ask the opposite question: what did the display show just before the target?
 
-- If the target is odd, the last press must have been a subtraction, so the number before it was the target plus one. Doubling always gives an even number.
-- If the target is even, the last press could have been a double, so the number before it was the target halved. Halving is never worse than adding one here, because it brings the target closer to the start.
+- **The target is odd.** A double is never odd. So the last press was a subtract, and the number before it was one higher.
+- **The target is even.** It may have come from a double or from a subtract. Now there are two ways to undo, and we need to pick one.
 
-Keep going while the target is above the start. When it is no bigger than the start, the presses still needed are all subtractions, so add the gap between them.
+The picture below tries both, from 10.
 
-On the example `start = 6`, `target = 100`:
+<figure data-figure="halve-first"></figure>
 
-| Target now | Step | Presses so far |
-|---|---|---|
-| 100 | even, halve | 1 |
-| 50 | even, halve | 2 |
-| 25 | odd, add 1 | 3 |
-| 26 | even, halve | 4 |
-| 13 | odd, add 1 | 5 |
-| 14 | even, halve | 6 |
-| 7 | odd, add 1 | 7 |
-| 8 | even, halve to 4 | 8 |
+Adding first is wasteful. After one add the number is odd, so a second add must follow before it can be halved. Those two adds before the halving equal one add after it. So when a halving is still to come, halve right away.
 
-The target is now 4, which is below the start of 6. Add the gap of 2, for 8 + 2 = 10 presses in all.
+And a halving is still to come whenever the target is above the start. Only a double makes the display larger, so the route has at least one.
 
-The loop runs about as many times as the target can be halved, so the work is O(log target) time and O(1) space.
+Once the target is no bigger than the start, stop. Subtracts alone go straight down from the start, one press each, so add the gap.
+
+The picture below undoes the presses for the first example. Watch the lower row fill in from the right: it is the route itself, in the order you press it.
+
+<figure data-figure="walk-back"></figure>
+
+At every step one undo is forced, or at least as good as any other. Picking the best move at each step and never going back is called a greedy algorithm.
+
+### The traps
+
+Move an odd target up, not down. From 3 to 7, stepping down to 6 undoes a press that doesn't exist, and gives 2 presses. The answer is 4.
+
+Don't forget the gap. From 4 to 6, one halving lands on 3, below the start. The route still needs the subtract from 4 to 3, so the answer is 2, not 1.
+
+### Cost
+
+An odd target takes one add, and the next step halves it. So the target roughly halves at least every two steps. That is O(log target) time: a billion takes at most about 60 steps. The gap is one subtraction in the code, however large it is. Only a few numbers are kept, so space is O(1).
