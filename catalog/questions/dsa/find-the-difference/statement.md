@@ -1,8 +1,8 @@
-You are given two strings, `s` and `t`.
+You are given two strings, `s` and `t`. The string `t` holds every letter of `s`, in any order, plus one more letter added at any position.
 
-The string `t` was made by taking the letters of `s`, shuffling them, and then inserting exactly one more letter anywhere.
+Return the added letter. It may be a letter that `s` already has.
 
-Return the letter that was inserted.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

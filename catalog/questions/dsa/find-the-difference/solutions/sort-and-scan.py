@@ -1,7 +1,8 @@
 def find_the_difference(s: str, t: str) -> str:
-    a, b = sorted(s), sorted(t)
-    for i in range(len(a)):
-        if a[i] != b[i]:
-            return b[i]
-    # If the sorted lists agree on every position of s, the extra letter sorts last.
-    return b[-1]
+    sorted_s = sorted(s)
+    sorted_t = sorted(t)
+    for i in range(len(sorted_s)):
+        if sorted_s[i] != sorted_t[i]:
+            return sorted_t[i]
+    # The sorted copies agree on every position of s, so the added letter sorts last.
+    return sorted_t[-1]
