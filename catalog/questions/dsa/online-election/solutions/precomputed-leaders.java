@@ -9,10 +9,11 @@ class TopVotedCandidate {
         int lead = -1;
         int leadCount = 0;
         for (int i = 0; i < persons.length; i++) {
-            int count = counts.merge(persons[i], 1, Integer::sum);
+            int p = persons[i];
+            int count = counts.merge(p, 1, Integer::sum);
             // A tie goes to this candidate, because this vote is the newest one.
             if (count >= leadCount) {
-                lead = persons[i];
+                lead = p;
                 leadCount = count;
             }
             leaders[i] = lead;
@@ -20,7 +21,7 @@ class TopVotedCandidate {
     }
 
     public int q(int t) {
-        // The last vote cast at or before t decides the leader at time t.
+        // The last vote cast at or before t decides the leader at time t. It is always between lo and hi.
         int lo = 0, hi = times.length - 1;
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
