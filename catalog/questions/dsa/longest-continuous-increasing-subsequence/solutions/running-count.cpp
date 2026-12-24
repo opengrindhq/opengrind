@@ -8,7 +8,9 @@ public:
         int best = 1;
         int run = 1;
         for (size_t i = 1; i < nums.size(); i++) {
-            if (nums[i] > nums[i - 1]) {
+            int before = nums[i - 1];
+            int value = nums[i];
+            if (value > before) {
                 run++;
             } else {
                 run = 1;
