@@ -1,8 +1,14 @@
-You are given a string `s` and a list of words. Count how many entries of `words` can be made from `s` by deleting some of its letters, keeping the letters that remain in their original order. Each entry counts separately, so a word listed twice counts twice.
+You are given a string `s` and a list of words. Count the entries of `words` that can be made from `s` by deleting letters.
 
-For example, `hk` can be made from `hook` by deleting the two o's, but `kh` cannot, because the `k` comes after the `h` in `hook`.
+You may delete any letters of `s`, or none. The letters that remain keep their order. Every word starts again from the whole of `s`.
 
-Return the number of entries in `words` that can be made from `s`.
+<figure data-figure="question"></figure>
+
+For example, `hk` can be made from `hook` by deleting the two `o`s. `kh` cannot, because no `h` comes after the `k`.
+
+The same word may be listed more than once. Each entry counts separately.
+
+Return the number of entries that can be made from `s`.
 
 ## Constraints
 
