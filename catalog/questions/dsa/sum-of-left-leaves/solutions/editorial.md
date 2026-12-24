@@ -15,7 +15,7 @@ Now each node is decided on the spot. Add its value only when both are true:
 - it has no children, so it is a leaf;
 - its flag is true, so it is a left child.
 
-The walk keeps a stack, a pile where the last entry put on comes off first. Each entry is a node with its flag. The picture below runs this on the same tree. Watch the flag each child waits with, and the note under each node taken.
+The walk keeps a stack, a pile where the last entry put on comes off first. Each entry is a node with its flag. The picture below runs this on the same tree. Watch the flag each child waits with, and the label on each node taken.
 
 <figure data-figure="carry"></figure>
 
