@@ -24,7 +24,7 @@ We sorted only to bring partners together. Can partners remove each other wherev
 
 A letter is stored as a number, its code: `b` is 98. In binary, that number is a row of bits. Let a letter flip some bits of a running number, `result`: the ones where its code has a one. Fold in the same letter again, and it flips the same bits back. This operation is exclusive-or, or XOR, written `^`.
 
-So start `result` at 0 and fold in every letter of `s`, then every letter of `t`. The picture below does this for the first pair of strings. Each row is one letter, and the row beside it is `result` after that letter. Watch what happens when a letter's partner arrives.
+So start `result` at 0 and fold in every letter of `s`, then every letter of `t`. The picture below does this for `s = "bca"` and `t = "abcb"` again. Each row is one letter. Under them, `result` shows its bits after each step. Watch what happens when a letter's partner arrives.
 
 <figure data-figure="flip-bits"></figure>
 
