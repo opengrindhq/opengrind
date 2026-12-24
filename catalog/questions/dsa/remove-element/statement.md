@@ -1,6 +1,10 @@
-You get a list of whole numbers, `nums`, and one number, `val`. Return the numbers from `nums` that are not equal to `val`. Every copy of `val` must be left out, and nothing else may be.
+You get a list of integers, `nums`, and one integer, `val`. Return a list of the numbers in `nums` that are not equal to `val`.
 
-The numbers in your answer may come back in any order.
+<figure data-figure="question"></figure>
+
+Leave out every copy of `val`. Keep every other number as many times as it appears in `nums`.
+
+You may return the numbers in any order. If none are left, return an empty list.
 
 ## Constraints
 
