@@ -1,21 +1,45 @@
-## Simulate the row
+## Write the row out
 
-Write out the numbers from 1 to n, and make each pass as described. A pass from the left keeps every other number starting from the second. A pass from the right keeps every other number counting back from the second to last. Repeat, alternating directions, until one number is left.
+The rule is easy to follow, but the direction flips on every pass. That makes it hard to see which number will last.
 
-Each pass halves the row, so the total work is O(n) time and O(n) space. That is fine for a few thousand numbers. For a billion, the row itself will not fit in memory, so this is only a way to check small cases.
+So start by doing exactly what the question says. Write the numbers from 1 to `n`, make a pass, and keep what stays. A pass from the left keeps the second number, the fourth, and so on. A pass from the right does the same, counting from the other end.
 
-## Track the first survivor and the gap
+The picture below runs this on `n = 10`, one pass at a time. Watch how the numbers that stay are spaced.
 
-After each pass the survivors are still evenly spaced. So instead of the row, track two numbers: `head`, the value of the first survivor, and `step`, the gap between neighbours. Start with `head = 1` and `step = 1`.
+<figure data-figure="every-pass"></figure>
 
-Each pass halves the count and doubles the gap. A pass from the left always removes the first survivor, so `head` moves forward by one gap. A pass from the right removes the first survivor only when the count is odd, so `head` moves only in that case.
+Each pass halves the row, so the work is 10 + 5 + 2, always less than `2n`. That is O(n) time. The row itself takes O(n) space. For a billion numbers, the row is far too long to write out.
 
-Walk through `n = 10`:
+## Track the first number and the gap
 
-- The count is 10. A pass from the left removes the first survivor, so `head` becomes 2, and the gap becomes 2. The count becomes 5.
-- The count is 5, which is odd. A pass from the right removes the first survivor, so `head` becomes 4, and the gap becomes 4. The count becomes 2.
-- The count is 2. A pass from the left removes the first survivor, so `head` becomes 8, and the gap becomes 8. The count becomes 1.
+Look at the rows in that picture again. After every pass, the numbers left are evenly spaced. Taking every other number from an even row leaves another even row, with twice the gap.
 
-The answer is 8. The simulation gives the same survivors: 2, 4, 6, 8, 10, then 4, 8, then 8.
+So three values describe the whole row: its first number, the gap between neighbours, and how many are left. We never need the row itself.
 
-Each pass halves the count, so there are about log2(n) passes: O(log n) time and O(1) space.
+A pass changes them like this:
+
+- **How many are left** is halved, rounding down.
+- **The gap** doubles.
+- **The first number** moves one gap along if the pass removes it. Otherwise it stays.
+
+So when does a pass remove the first number? A pass from the left starts there, so it always does. A pass from the right starts at the other end and goes out, stays, out, stays. Its first, third and fifth turns are all "out". It reaches the first number on its last turn, so an odd count removes it.
+
+The picture below makes the same passes on `n = 10`. In the second pass 5 numbers are left, so the first one goes.
+
+<figure data-figure="first-and-gap"></figure>
+
+Now run it on `n = 12`. The second pass meets 6 numbers, an even count, so the last turn is "stays". The green number doesn't move.
+
+<figure data-figure="first-stays"></figure>
+
+### Why it is correct
+
+The three values say exactly which numbers are in the row, before and after every pass. When one number is left, it is the first number, so that value is the answer.
+
+The usual slip is to move the first number on every pass. On `n = 4`, the left pass leaves 2 and 4. The right pass removes 4 and stops, so the answer is 2. Moving anyway gives 4.
+
+Turning the test around is the other slip. On `n = 14` the right pass meets 7 numbers and must move the first one. Moving on an even count instead returns 6, and the answer is 8.
+
+### Cost
+
+Halving `n` down to 1 takes about log₂ `n` passes, which is 29 for a billion. Each pass is a few sums, so this is O(log n) time. Only the three values and the direction are stored, so it is O(1) space.
