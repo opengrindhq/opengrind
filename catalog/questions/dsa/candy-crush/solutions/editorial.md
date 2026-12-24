@@ -1,13 +1,51 @@
 ## Repeat the crush and settle round until nothing lines up
 
-Simulate the board. Each round has three steps, and the rounds repeat until one of them finds nothing to crush.
+The rules are easy to state. The hard part is order: clear a candy or let one fall too early, and a line that should have counted is gone.
 
-First, scan the whole board and mark every candy that sits in a line of three or more of its type. Look across each row, and look down each column, so that stacked lines count too. Check the board as it stands at the start of the round, and mark every candy in every line before anything is cleared.
+### What goes wrong if you clear as you go
 
-Second, if no cell was marked, the board is stable, and you return it. Otherwise clear all the marked cells at once.
+The first idea is to clear each line the moment you find it. The picture below tries that on a board where a row of three 1s crosses a column of three.
 
-Third, let each column settle. Its candies drop to the bottom, keeping their order, and the empty cells stay at the top.
+<figure data-figure="one-by-one"></figure>
 
-On the first example, `[[4, 2, 3, 1], [4, 2, 5, 1], [6, 6, 6, 1]]`, the first round marks row 2, which holds three 6s, and column 3, which holds three 1s. Those six cells clear. The 4s and 2s in the first two columns drop down one place each. Column 2 keeps its 3 and 5, which fall to the bottom two cells. The second round finds no line of three, so the board is stable.
+Clearing the row took the top candy off the column. The two 1s left are too few to be a line, but they should have gone too.
 
-Each round marks at least three candies, and the board starts with at most `m n` candies, so there are at most `mn / 3` rounds. Each round scans and settles the whole board. That gives O(m^2 n^2) time in the worst case, and O(mn) space for the working copy. At the limits, the rounds are quick because each one is a simple scan.
+So a round has two separate parts. First mark every line on a board that doesn't change. Only then clear anything.
+
+### Mark every line
+
+Visit each cell. If it is not empty, compare it with the next two cells to its right, then with the next two below. When all three match, mark all three.
+
+That is enough to find every line. A line of three is found from its first cell, and a longer line is covered by threes that overlap. Marks go in a separate set, so a candy marked by one line is still on the board for the next.
+
+The picture below runs the scan on a board with one more trick in it. Watch the 1 where the row and the column cross.
+
+<figure data-figure="mark-lines"></figure>
+
+### Clear, then let each column fall
+
+Now empty all the marked cells at once. Columns don't affect each other as they fall, so settle them one at a time. Collect the candies the column still holds, from top to bottom. Put them back at the bottom in the same order, with the empty cells above them.
+
+<figure data-figure="settle"></figure>
+
+### Go round again
+
+A fall can bring matching candies together. The 3 in the top row drops three places and lands between two other 3s. So one round is not enough. Repeat all three parts until a scan marks nothing.
+
+The picture below shows the whole run, one scan at a time. The row under the board counts how many candies each round marked.
+
+<figure data-figure="rounds"></figure>
+
+Following a set of rules step by step like this is called simulation.
+
+### Why it's correct
+
+Every line in a round is judged on the same board, which is what the rules ask. When a scan marks nothing, nothing clears and nothing falls. The next scan would see the same board, so it is safe to stop.
+
+Empty cells need one check. Three `0`s in a row are not a line, so the scan skips them. Without that check, the first example never ends: its empty top row is marked in every round.
+
+### Cost
+
+Each round that clears something removes at least three candies. A board of `m × n` cells can have at most `mn / 3` such rounds, plus the last scan that finds nothing. Each round visits every cell a fixed number of times. That is O(m²n²) time in the worst case. At 50 by 50, that is at most about 834 scans of 2,500 cells, or 2 million cell checks.
+
+The working copy and the marks each take one entry per cell, so the space is O(mn).
