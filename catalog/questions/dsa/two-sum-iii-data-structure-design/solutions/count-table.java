@@ -8,10 +8,11 @@ class TwoSum {
     public boolean find(int value) {
         for (Map.Entry<Long, Integer> e : counts.entrySet()) {
             long x = e.getKey();
-            long y = (long) value - x;  // long, so value minus x cannot overflow
-            if (y == x) {
-                if (e.getValue() >= 2) return true;
-            } else if (counts.containsKey(y)) {
+            long partner = (long) value - x;  // long, so value minus x cannot overflow
+            if (partner == x) {
+                int copies = e.getValue();
+                if (copies >= 2) return true;
+            } else if (counts.containsKey(partner)) {
                 return true;
             }
         }

@@ -16,11 +16,11 @@ class TwoSum {
      * @return {boolean}
      */
     find(value) {
-        for (const [x, c] of this.counts) {
-            const y = value - x;
-            if (y === x) {
-                if (c >= 2) return true;
-            } else if (this.counts.has(y)) {
+        for (const [x, copies] of this.counts) {
+            const partner = value - x;
+            if (partner === x) {
+                if (copies >= 2) return true;
+            } else if (this.counts.has(partner)) {
                 return true;
             }
         }

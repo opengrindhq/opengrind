@@ -12,11 +12,11 @@ public:
     }
 
     bool find(int value) {
-        for (auto &[x, c] : counts) {
-            long long y = (long long)value - x;  // wide, so value minus x cannot overflow
-            if (y == x) {
-                if (c >= 2) return true;
-            } else if (counts.count(y)) {
+        for (auto &[x, copies] : counts) {
+            long long partner = (long long)value - x;  // wide, so value minus x cannot overflow
+            if (partner == x) {
+                if (copies >= 2) return true;
+            } else if (counts.count(partner)) {
                 return true;
             }
         }
