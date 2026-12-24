@@ -4,13 +4,14 @@
  */
 function numTilings(n) {
     const MOD = 1000000007;
-    if (n <= 2) return n === 1 ? 1 : 2;
-    let threeBack = 1, twoBack = 1, oneBack = 2;
-    for (let i = 3; i <= n; i++) {
-        const current = (2 * oneBack + threeBack) % MOD;
+    // The counts for the three widths before `width`. An empty board has one cover: no tiles.
+    let threeBack = 0, twoBack = 0, oneBack = 1;
+    for (let width = 1; width <= n; width++) {
+        // One cover for one column, two covers for two.
+        const count = width <= 2 ? width : (2 * oneBack + threeBack) % MOD;
         threeBack = twoBack;
         twoBack = oneBack;
-        oneBack = current;
+        oneBack = count;
     }
     return oneBack;
 }
