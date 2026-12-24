@@ -15,7 +15,7 @@ Now take one of the two and call it `x`. Look at each domino once:
 
 So keep two counts, one for making every top `x` and one for making every bottom `x`. If no domino rules out `x`, the smaller count is its cost.
 
-The picture below runs this on the third example. Watch the number 5 fail on domino 2. Then watch the two counts grow separately for 6.
+The picture below runs this on the third example. Watch the number 5 fail on domino 2, which shows 6 twice. Then watch the two counts grow separately for 6.
 
 <figure data-figure="two-numbers"></figure>
 
