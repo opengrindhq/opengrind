@@ -10,7 +10,7 @@ The leftmost gain is worth more than any other. A position can gain only if a bi
 
 1. Show `question`. Which two digits would you swap here, and why those?
 2. How would you be sure, with no cleverness at all? Show `every-swap`, then step through it.
-3. How many swaps is that for nine digits? How many rows of the grid held a better number?
+3. How many swaps is that for nine digits? Which row of the grid held the largest number?
 4. Two swaps each raise one place. Which gain is worth more, the one on the left or the one on the right?
 5. What must be true of the digits after a position for a swap to raise it?
 6. How could you answer that at every position without searching again? Show `last-places`, then step through it.

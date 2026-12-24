@@ -10,7 +10,7 @@ The picture below runs this on `972747`. The grid holds the number each swap mak
 
 It is correct, because no swap is skipped. Nine digits, the most `num` can have, make only 36 pairs. In general `d` digits make about d² / 2 pairs, and reading a number back takes `d` steps. That is O(d³) time and O(d) space.
 
-It is fast enough here. But look at the grid: only one row held a number better than `num`. We should be able to find that row without building the others.
+It is fast enough here. But look at the grid: only one row held the largest number. We should be able to find that row without building the others.
 
 ## Last occurrence of each digit
 
