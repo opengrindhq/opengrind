@@ -6,7 +6,7 @@ class ExamRoom:
     def __init__(self, n):
         self.n = n
         self.students = []     # seats taken, ascending
-        self.heap = []         # candidate gaps: (-distance, seat, left, right)
+        self.heap = []         # candidate gaps: (-distance, seat, (left, right))
         self.live = set()      # gaps still open, as (left, right)
 
     def seat(self):
@@ -14,10 +14,11 @@ class ExamRoom:
             left, right, p = -1, self.n, 0
         else:
             while True:
-                _, p, left, right = heapq.heappop(self.heap)
-                if (left, right) in self.live:
+                _, p, gap = heapq.heappop(self.heap)
+                if gap in self.live:
                     break
-            self.live.discard((left, right))
+            self.live.discard(gap)
+            left, right = gap
         bisect.insort(self.students, p)
         self._offer(left, p)
         self._offer(p, right)
@@ -49,5 +50,6 @@ class ExamRoom:
                 return
             dist = (right - left) // 2
             seat = left + dist
-        self.live.add((left, right))
-        heapq.heappush(self.heap, (-dist, seat, left, right))
+        gap = (left, right)
+        self.live.add(gap)
+        heapq.heappush(self.heap, (-dist, seat, gap))
