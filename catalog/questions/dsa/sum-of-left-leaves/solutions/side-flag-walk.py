@@ -2,6 +2,7 @@ def sum_of_left_leaves(root: TreeNode) -> int:
     if root is None:
         return 0
     total = 0
+    # Each entry pairs a node with whether it is the left child of its parent. The root has no parent.
     stack = [(root, False)]
     while stack:
         node, is_left = stack.pop()

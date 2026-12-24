@@ -3,6 +3,7 @@ function sumOfLeftLeaves(root) {
         return 0;
     }
     let total = 0;
+    // Each entry pairs a node with whether it is the left child of its parent. The root has no parent.
     const stack = [[root, false]];
     while (stack.length > 0) {
         const [node, isLeft] = stack.pop();

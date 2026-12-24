@@ -1,26 +1,29 @@
 ## Pattern
 
-Walk a tree and carry one extra fact down each step, so a node can be judged by where it sits.
+A depth-first walk down a tree that carries one extra fact. Each node's answer depends on where it hangs, so the parent hands that down.
 
 ## Key insight
 
-Whether a node is a left child is known only from its parent. Pass that fact along with the node, and the leaf test becomes local: a leaf counts only when the fact says it came from the left.
+A node can check for itself that it is a leaf, but only its parent knows which side it is on. So each parent sends that fact with the child, and a leaf counts only when the fact says left.
 
 ## Questions that lead there
 
-1. What makes a node a leaf? Is that enough to decide whether it is counted?
-2. Can a node tell which side of its parent it hangs on? Who can tell it?
-3. How could a walk pass that fact from each parent to its children?
-4. Which nodes can you skip once you have decided about them?
-5. Does the root count, and why or why not?
-6. What happens to the stack if the tree is one long chain?
+1. Show `question`. Which nodes are leaves? Which of them are left children?
+2. Why isn't the 3 a left leaf, although it is a left child?
+3. How would you find the leaves in code? Is adding them all enough? Show `every-leaf`, then step through it to the 8.
+4. Looking only at the node 8, could you tell which side it is on? Who can?
+5. How can the parent get that fact to its child during the walk?
+6. What should the fact be for the root, which has no parent?
+7. Show `carry`, then step through it. Why is 2 added but 8 is not? Why is nothing added at 3?
+8. How many nodes can be waiting at once in a very deep tree?
 
 ## Traps
 
-- **Counting every leaf.** Ask: "Does the question ask for every leaf, or only some?" Let them run `right-leaf`.
-- **Counting every left child.** Ask: "Does a left child with its own children count?" Let them run `left-chain-small`.
+- **Counting every leaf.** Ask whether the question wants every leaf, or only some. Let them run `right-leaf`.
+- **Counting every left child.** Ask whether a left child with its own child is a leaf. Let them run `left-chain-small`.
+- **Counting a lone root.** Ask whose left child the root is. Let them run `lone-root`.
 
 ## Prerequisites
 
-- Binary trees: children, leaves and the root.
-- Stacks, or recursion, for visiting every node.
+- Binary trees: root, parent, child and leaf.
+- Visiting every node with a stack or recursion.
