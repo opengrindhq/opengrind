@@ -1,25 +1,32 @@
 ## Pattern
 
-Build the answer one day at a time. Each day's best cost depends only on a few earlier days.
+Dynamic programming over days. Work out the cheapest cost up to each day, from costs already worked out for earlier days.
 
 ## Key insight
 
-The pass that covers a given day starts no more than 29 days earlier. So the cheapest cover up to that day can be found from the cheapest cover up to a few days before it. A table of best costs, one per day, holds every answer needed for that look-back.
+Some pass must cover today, and it can be timed to end today. Then the days before it are a smaller question that is already answered, 1, 7 or 30 days back.
 
 ## Questions that lead there
 
-1. For a travel day, what are the ways it can be covered?
-2. For each of those ways, which earlier day's cost do you need?
-3. What do days with no travel add to the choice?
-4. Where do you keep the cheapest cost for each day so you can look back to it?
-5. What should a look-back give when it reaches before the first day?
+1. Show `question`. How would you cover these five days? How do you know nothing is cheaper?
+2. Would you buy the pass with the lowest price per travel day? Can you find days where that costs more?
+3. If you tried every pass at every uncovered day, what would you work out again and again?
+4. Think only of the days up to today. Some pass covers today. Could you always time it to end today?
+5. If a seven-day pass ends on day 10, which days are left to pay for? What do they cost?
+6. What does a day with no travel cost?
+7. Show `day-by-day` and step through it. At each step, what are the three sums, and which one wins?
+8. At day 9, why does the seven-day pass win when it lost on day 8? What happens to the one-day passes bought before?
+9. What if seven days back is before the year starts?
 
 ## Traps
 
-- **Ignoring the week pass.** Ask: "A full week of travel in a row, what is the cheapest way to cover it?" Let them run `week-trap`.
-- **Choosing the best price per day.** Ask: "Does the pass with the best rate on the first day give the cheapest total?" Let them run `rate-greedy-trap`.
+- **Ignoring the week pass.** Ask: "Seven travel days in a row. What is the cheapest way to cover them?" Let them run `week-trap`.
+- **Buying the best price per travel day.** Ask: "The thirty-day pass looks best on day 1. What do two shorter passes cost?" Let them run `rate-greedy-trap`.
+- **Dropping a pass that reaches back before day 1.** It is still for sale, and it may be the cheapest. Let them run `lone-cheap-week`.
+- **Looking back one day too few.** A seven-day pass ending today leaves the days up to 7 back, not 6. Let them run `example-2`.
+- **Charging for days with no travel.** They repeat the cost before them. Let them run `wide-gaps`.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Working out a total from smaller totals already known.
+- Lists and positions in them.
+- Building a total from smaller totals already known.

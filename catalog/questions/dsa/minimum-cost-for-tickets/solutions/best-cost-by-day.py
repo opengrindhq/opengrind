@@ -6,9 +6,13 @@ def mincost_tickets(days: list[int], costs: list[int]) -> int:
         if day not in travel:
             best[day] = best[day - 1]
             continue
-        best[day] = min(
-            best[day - 1] + costs[0],
-            best[max(0, day - 7)] + costs[1],
-            best[max(0, day - 30)] + costs[2],
-        )
+        # A pass that ends today leaves only the days before it to pay for. Before day 1 there is nothing to pay.
+        before_day = day - 1
+        before_week = max(0, day - 7)
+        before_month = max(0, day - 30)
+        with_day = best[before_day] + costs[0]
+        with_week = best[before_week] + costs[1]
+        with_month = best[before_month] + costs[2]
+        cheapest = min(with_day, with_week, with_month)
+        best[day] = cheapest
     return best[last]
