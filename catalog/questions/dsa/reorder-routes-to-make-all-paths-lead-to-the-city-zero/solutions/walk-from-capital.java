@@ -16,11 +16,11 @@ class Solution {
         while (!pending.isEmpty()) {
             int city = pending.poll();
             for (int[] edge : neighbours.get(city)) {
-                int next = edge[0];
-                if (!seen[next]) {
-                    seen[next] = true;
-                    changes += edge[1];
-                    pending.add(next);
+                int nxt = edge[0], cost = edge[1];
+                if (!seen[nxt]) {
+                    seen[nxt] = true;
+                    changes += cost;
+                    pending.add(nxt);
                 }
             }
         }

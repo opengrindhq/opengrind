@@ -19,12 +19,11 @@ public:
         while (!pending.empty()) {
             int city = pending.front();
             pending.pop();
-            for (auto& edge : neighbours[city]) {
-                int next = edge.first;
-                if (!seen[next]) {
-                    seen[next] = true;
-                    changes += edge.second;
-                    pending.push(next);
+            for (auto& [nxt, cost] : neighbours[city]) {
+                if (!seen[nxt]) {
+                    seen[nxt] = true;
+                    changes += cost;
+                    pending.push(nxt);
                 }
             }
         }
