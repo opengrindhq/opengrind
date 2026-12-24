@@ -1,6 +1,10 @@
-You are given a grid of integers with `m` rows and `n` columns. Its transpose is the grid with `n` rows and `m` columns, in which the value at row `i`, column `j` of the original sits at row `j`, column `i` of the transpose.
+You are given `matrix`, a grid of integers with `m` rows and `n` columns. Values may repeat.
 
-Return the transpose of the grid.
+Its transpose is a grid with `n` rows and `m` columns. The value at row `i`, column `j` of `matrix` is at row `j`, column `i` of the transpose.
+
+<figure data-figure="question"></figure>
+
+Return the transpose.
 
 ## Constraints
 

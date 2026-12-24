@@ -1,26 +1,31 @@
 ## Pattern
 
-Map every cell of a grid to a new position by swapping its row number and its column number.
+Build a new grid by working out where each cell goes, with its row and column numbers traded.
 
 ## Key insight
 
-A cell at row i and column j moves to row j and column i. The new grid has as many rows as the old one had columns. Once you see that the two numbers simply trade places, every cell is handled the same way.
+The value at row `i`, column `j` goes to row `j`, column `i`. The same trade gives the size: the answer has one row for each column of the original, and one column for each row.
 
 ## Questions that lead there
 
-1. Pick one cell in a 2 by 3 grid. What are its row and column numbers in the flipped grid?
-2. How many rows does the flipped grid have, compared with the original's columns?
-3. Does the rule change when the grid is not square? Try a 3 by 2 grid.
-4. Could you build the answer one row at a time, and what would each row be?
-5. What happens to a cell whose row and column numbers are equal?
+1. Show `question`. The top row is tinted in the original. Where are those values in the grid to return?
+2. The 5 is at row 0, column 2. What are its row and column numbers in the answer?
+3. So what happens to the two numbers of any cell?
+4. Before writing any value, you need a grid to write into. How many rows and how many columns must it have, and why?
+5. Show `copy`, then step through it. When the code finishes a row of the original, what has it filled in the answer?
+6. What happens to a cell whose row and column numbers are equal? Does the code need a special case?
+7. Can two cells of the original land in the same place? Why not?
+8. What goes wrong if the answer gets only as many rows as the smaller side? Show `too-few-rows`, then step through it.
+9. How much work is this for `m` rows and `n` columns, and how much memory?
 
 ## Traps
 
-- **Assuming a square grid.** Ask what the code reads when there are more rows than columns. Let them run `tall-trap`.
-- **Stopping early.** Ask how many rows the answer needs when the grid is wide. Let them run `wide-trap`.
-- **Forgetting the shape.** Ask what shape the answer should be before filling any cell. Let them run `one-row-wide`.
+- **Too few rows.** Making only as many rows as the smaller side loses columns of a wide grid. Ask how many rows four columns need. Let them run `wide-trap`.
+- **Assuming a square grid.** Using the row count for both sides reads past the end of a row when the grid is tall. Let them run `tall-trap`.
+- **Giving the answer the original's shape.** Ask what size a single row of five values becomes. Let them run `one-row-wide`.
+- **Writing into the original grid.** Copying a cell over its partner loses the partner's value before it is read. Ask what is left of the 7, then let them run `square-two`.
 
 ## Prerequisites
 
-- Two-dimensional arrays, and reading and writing cells by row and column.
+- Grids as lists of rows, read and written by row and column.
 - Nested loops over rows and columns.
