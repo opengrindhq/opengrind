@@ -1,9 +1,10 @@
 def longest_word(words: list[str]) -> str:
+    ordered = sorted(words)  # every prefix now comes before the words that extend it
     buildable = set()
     best = ""
-    # Sorted order puts every shorter prefix before the words that extend it.
-    for word in sorted(words):
-        if len(word) == 1 or word[:-1] in buildable:
+    for word in ordered:
+        shorter = word[:-1]
+        if len(word) == 1 or shorter in buildable:
             buildable.add(word)
             if len(word) > len(best):
                 best = word
