@@ -1,8 +1,12 @@
-You are provided a list `books`, where each `books[i] = [thickness, height]` describes the thickness and height of a book, along with an integer `shelf_width`.
+You have a row of books. `books[i] = [thickness, height]` describes book `i`. Every shelf in a bookcase is `shelf_width` wide.
 
-Books must be placed onto shelves in their original sequence. A shelf can hold any contiguous group of books as long as the sum of their thicknesses does not exceed `shelf_width`. The height of a shelf is determined by the tallest book placed on it. The overall bookcase height is the sum of the heights of all its shelves.
+Put all the books on shelves, from the top shelf down, in the order they are given. Each shelf holds the next one or more books in the list. Their thicknesses may add up to at most `shelf_width`.
 
-Compute the minimum possible total height of the bookcase after arranging all books.
+A shelf is as high as the tallest book on it. The bookcase is as high as all its shelves added together.
+
+Return the lowest height the bookcase can have.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
