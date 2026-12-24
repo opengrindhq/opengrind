@@ -12,7 +12,7 @@ It is correct, because every trip out is tried with its best way back. But a tri
 
 ## Step both trips together
 
-A tempting shortcut keeps only the best trip out. The picture below runs it on the same field.
+A tempting shortcut keeps only the best trip out. The picture below tries it on a field of four rows.
 
 <figure data-figure="best-first"></figure>
 

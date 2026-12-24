@@ -21,7 +21,7 @@ The way back, read from its other end, is one more right-and-down trip from the 
 
 ## Traps
 
-- **Taking the best trip out first.** Ask: "What does that trip leave for the way back?" Let them run `greedy-trap`.
+- **Taking the best trip out first.** Ask: "What does that trip leave for the way back?" Let them run `one-best-trip`.
 - **Counting a shared cell twice.** Ask: "Both walkers stand on one cherry. How many do they pick?" Let them run `shared-cherry-trap`.
 - **Counting the start cell twice.** Both walkers begin on it. Ask how many cherries a one-cell field gives. Let them run `single-cherry`.
 - **Treating a pair no walk reaches as a total of 0.** Ask what a 0 in the table claims about that pair. Let them run `example-3`.
