@@ -54,7 +54,7 @@ LIMITS = {"frames": 2000, "seconds": 8.0, "items": 256, "depth": 200, "objects":
 OWN_MODULES = {"solution", harness.__name__}
 # What a harness hands over that has state of its own, or that a candidate cannot see into: not walked.
 UNWALKED = {"mountain", "master", "formula", "iterator", "matrix", "pages", "reader", "sea", "gridmaster", "robot", "nested",
-            "guessgame", "rand7", "read4", "readbuf"}
+            "guessgame", "read4", "readbuf"}
 TAKES_OFF = {"pop", "popleft", "popitem"}
 PUTS_IN = {"add", "append", "appendleft"}
 KEY_ORDER = ("line", "enter", "loop", "of", "new", "set", "del", "read", "exit", "error")
