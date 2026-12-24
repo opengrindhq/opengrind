@@ -1,11 +1,12 @@
-Call a string of digits additive when its digits can be cut, left to right with nothing skipped, into a sequence of numbers that follows these rules:
+Cut a string of digits `num` from left to right into a sequence of numbers. Use every digit, in order. The string is additive when some way to cut it follows these rules:
 
 - The sequence has at least three numbers.
 - Each number after the first two is the sum of the two numbers just before it.
+- No number has a leading zero, so `03` is not allowed. The number `0` on its own is.
 
-Return `true` if `num` can be cut this way, and `false` otherwise. Every digit must be used, in order.
+Return `true` if `num` is additive, and `false` otherwise.
 
-Numbers can't have leading zeros: a number such as `03` is not allowed. The number `0` on its own is allowed.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

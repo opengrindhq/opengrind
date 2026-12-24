@@ -10,11 +10,11 @@ function isAdditiveNumber(num) {
       let matched = false;
       while (pos < n) {
         const sum = x + y;
-        const s = sum.toString();
-        if (!num.startsWith(s, pos)) break;
+        const needed = sum.toString();
+        if (!num.startsWith(needed, pos)) break;
         x = y;
         y = sum;
-        pos += s.length;
+        pos += needed.length;
         matched = true;
       }
       if (matched && pos === n) return true;

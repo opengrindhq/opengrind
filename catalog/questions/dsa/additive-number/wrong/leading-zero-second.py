@@ -9,11 +9,11 @@ def is_additive_number(num: str) -> bool:
             pos = first_len + second_len
             matched = False
             while pos < n:
-                s = str(x + y)
-                if not num.startswith(s, pos):
+                needed = str(x + y)
+                if not num.startswith(needed, pos):
                     break
                 x, y = y, x + y
-                pos += len(s)
+                pos += len(needed)
                 matched = True
             if matched and pos == n:
                 return True

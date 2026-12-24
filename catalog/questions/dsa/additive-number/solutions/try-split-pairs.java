@@ -11,11 +11,11 @@ class Solution {
                 boolean matched = false;
                 while (pos < n) {
                     java.math.BigInteger sum = x.add(y);
-                    String s = sum.toString();
-                    if (!num.startsWith(s, pos)) break;
+                    String needed = sum.toString();
+                    if (!num.startsWith(needed, pos)) break;
                     x = y;
                     y = sum;
-                    pos += s.length();
+                    pos += needed.length();
                     matched = true;
                 }
                 if (matched && pos == n) return true;
