@@ -15,8 +15,10 @@ class ExamRoom:
             if s[0] > 0:
                 best, p = s[0], 0
             for a, b in zip(s, s[1:]):
-                if b - a >= 2 and (b - a) // 2 > best:
-                    best, p = (b - a) // 2, a + (b - a) // 2
+                dist = (b - a) // 2    # the middle seat, this far from the nearer student
+                mid = a + dist
+                if b - a >= 2 and dist > best:
+                    best, p = dist, mid
             if s[-1] < self.n - 1 and self.n - 1 - s[-1] > best:
                 p = self.n - 1
         bisect.insort(s, p)
