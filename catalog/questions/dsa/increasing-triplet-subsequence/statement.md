@@ -1,8 +1,12 @@
-You get a list of integers. Decide whether the list holds three values that rise strictly. That means three positions, in order from left to right, where the first value is less than the second, and the second is less than the third.
+You get a list of integers, `nums`. Decide whether three of them rise from left to right.
 
-Return `true` if such a set of three exists, and `false` if it does not.
+That means three different positions, in order, where the first value is less than the second and the second is less than the third. Return `true` if there are three such values, and `false` if not.
 
-Equal values never count as rising. The three positions must be different, but they don't need to sit next to each other. Aim for linear time and constant extra space.
+<figure data-figure="question"></figure>
+
+The three values don't need to sit next to each other. Equal values don't count as rising. Values can be negative. A list with fewer than three values has no such three, so the answer is `false`.
+
+Can you do it in one pass over the list, keeping only a few numbers?
 
 ## Constraints
 
