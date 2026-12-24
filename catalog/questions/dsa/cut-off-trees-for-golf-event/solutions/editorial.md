@@ -32,9 +32,9 @@ If the queue runs empty before the tree gets a number, no path leads there. The 
 
 ### Traps
 
-Don't treat taller trees as obstacles. On test `walk-through-tree-trap`, tree 10 stands between the start and tree 2. Blocking it returns -1, but the answer is 3.
+Don't treat taller trees as obstacles. In the row `[1, 10, 2]`, tree 10 stands between the start and tree 2. Blocking it returns -1, but the answer is 3.
 
-Check the start cell first. On test `start-blocked`, it is an obstacle, so the answer is -1. A search that never looks at its own first cell walks off it and returns 1.
+Check the start cell first. In the row `[0, 2]`, it is an obstacle, so the answer is -1. A search that never looks at its own first cell walks off it and returns 1.
 
 Use fresh numbers for each leg. Numbers left from the last leg count steps from the wrong cell.
 
