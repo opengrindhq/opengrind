@@ -5,13 +5,15 @@
  */
 function maximumUnits(boxTypes, truckSize) {
     // Every box takes the same room, so the types with the most units per box go first.
-    const sorted = [...boxTypes].sort((a, b) => b[1] - a[1]);
-    let total = 0, room = truckSize;
-    for (const [count, units] of sorted) {
+    const ordered = [...boxTypes].sort((a, b) => b[1] - a[1]);
+    let total = 0, loaded = 0;
+    for (const [count, units] of ordered) {
+        const room = truckSize - loaded;
         const take = Math.min(count, room);
-        total += take * units;
-        room -= take;
-        if (room === 0) {
+        const gain = take * units;
+        total += gain;
+        loaded += take;
+        if (loaded === truckSize) {
             break;
         }
     }
