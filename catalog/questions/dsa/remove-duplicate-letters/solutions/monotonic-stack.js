@@ -3,22 +3,24 @@
  * @return {string}
  */
 function removeDuplicateLetters(s) {
-    const last = new Array(26).fill(0);
+    const last = {}; // where each letter appears for the last time
     for (let i = 0; i < s.length; i++) {
-        last[s.charCodeAt(i) - 97] = i;
+        last[s[i]] = i;
     }
-    const onStack = new Array(26).fill(false);
-    const stack = [];
+    const stack = []; // the answer so far
+    const onStack = new Set();
     for (let i = 0; i < s.length; i++) {
-        const c = s.charCodeAt(i) - 97;
-        if (onStack[c]) {
+        const ch = s[i];
+        if (onStack.has(ch)) {
             continue;
         }
-        while (stack.length > 0 && stack[stack.length - 1] > c && last[stack[stack.length - 1]] > i) {
-            onStack[stack.pop()] = false;
+        // A bigger letter makes room only if a copy of it is still ahead.
+        while (stack.length > 0 && stack[stack.length - 1] > ch && last[stack[stack.length - 1]] > i) {
+            const popped = stack.pop();
+            onStack.delete(popped);
         }
-        stack.push(c);
-        onStack[c] = true;
+        stack.push(ch);
+        onStack.add(ch);
     }
-    return stack.map((code) => String.fromCharCode(code + 97)).join("");
+    return stack.join("");
 }

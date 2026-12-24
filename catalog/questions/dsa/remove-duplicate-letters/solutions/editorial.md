@@ -1,23 +1,47 @@
 ## Try the orders of the letters in dictionary order
 
-Every valid answer uses each distinct letter exactly once, so the only open question is the order of those letters. Generate the arrangements of the distinct letters in dictionary order, and for each one check whether it appears in the string in that order. The first arrangement that does is the answer. This is correct, but with 26 distinct letters there are 26! arrangements to consider in the worst case, so the time is O(k! · n), for k distinct letters.
+Every result uses each different letter once. Only the order of the letters is open, and not every order can be made. In `"cdadabc"`, no `d` comes after the only `b`, so nothing with `b` before `d` can work.
+
+The simplest way is to try the orders as a dictionary lists them. For each one, read the string from the left and look for its letters in turn. The first order the string holds is the answer.
+
+<figure data-figure="orders"></figure>
+
+This is correct, because every order that comes earlier has failed. With 4 letters there are only 24 orders. With all 26 there are 26!, a number with 27 digits. For `k` different letters and `n` letters in all, the time is O(k! · n) and the space O(k).
 
 ## Keep a stack that drops bigger letters only when they return
 
-Record the last position of each letter first. Then walk the string once, keeping a stack of the letters in the answer so far. Skip a letter that is already on the stack. Otherwise, while the top of the stack is bigger than the new letter and the top letter appears again later, pop it. Then push the new letter.
+All results are equally long, so the first place where two of them differ decides. We want small letters as far forward as possible.
 
-Popping is safe only when the popped letter has a copy ahead. That copy will be pushed later, and it is still free to take its place in the order.
+Read the string once and keep the answer so far. When a new letter is smaller than the last one we kept, we'd like the bigger one to make room. **It can, if a copy of it is still ahead: drop it now, and it joins again later.** With no copy ahead it must stay, because the answer needs every letter.
 
-Walk through `dbcbdca`. The last positions are d at 4, b at 3, c at 5 and a at 6.
+So first record the last position of each letter. Then read each letter:
 
-| Letter | Stack before | Action | Stack after |
-|---|---|---|---|
-| d | (empty) | push | d |
-| b | d | d is bigger and appears later at 4, so pop it; push b | b |
-| c | b | b is smaller, push | b, c |
-| b | b, c | b is already on the stack, skip | b, c |
-| d | b, c | c is smaller, push | b, c, d |
-| c | b, c, d | c is already on the stack, skip | b, c, d |
-| a | b, c, d | d is bigger but its last position is 4, which is behind us, so it stays; push | b, c, d, a |
+- If it is in the answer already, skip it.
+- Otherwise, take bigger letters off the end while the one at the end has a copy ahead. Then add the new letter.
 
-The answer is `bcda`. Each letter is pushed once and popped at most once, so time is O(n), and the stack holds at most 26 letters.
+We add and remove only at the end, so the answer so far is a stack. The picture below runs this on the same string. Watch the colours: a blue letter can still come back, a green one can't. The first `a` takes off two blue letters. Later `b` meets a green `d` and must stand behind it.
+
+<figure data-figure="one-pass"></figure>
+
+This is usually called a monotonic stack. Here the letters don't always rise, since a green letter stays even when a smaller one follows.
+
+### Why it is correct
+
+**Taking off a blue letter.** Everything below it stays the same. Its place goes to a smaller letter, so every result that keeps it there comes later in the dictionary.
+
+**Stopping at a green letter.** It can't move, so the new letter must come after it. What about a blue letter further down? It is smaller than the letter right above it. Otherwise that letter would have taken it off on arrival. Dropping it would put a bigger letter in its place.
+
+**Skipping a letter.** Say it is on the stack and we meet it again. For the same reason, the letter above it is bigger. Moving to the later copy would let that bigger letter forward. If nothing is above it, the later copy changes nothing.
+
+The picture below shows what happens without the look ahead. On `"bca"`, nothing may go, yet this version returns `"a"`.
+
+<figure data-figure="lost-letters"></figure>
+
+Two more slips are easy to make:
+
+- **Keeping the first copy of each letter.** On `"dbcbd"` that gives `"dbc"`. The first `d` has a copy at the end, so the answer is `"bcd"`.
+- **Taking off only one letter.** On `"cdadabc"`, `a` must take off both `d` and `c`. With an `if` in place of the `while`, the result is `"cadb"`, not `"adbc"`.
+
+### Cost
+
+One letter may take off several, but each letter read is added at most once and taken off at most once. So both passes together are O(n) time. The stack and the last positions hold at most 26 letters each, so the extra space is O(1).
