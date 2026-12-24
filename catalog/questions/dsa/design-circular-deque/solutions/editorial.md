@@ -1,23 +1,54 @@
 ## Shift a list
 
-Keep the items in one list, front first. Add or remove at the front with `insert(0, ...)` and `pop(0)`, and at the rear with `append` and `pop()`. Moving the front shifts the other items, so each call costs O(k) time, with O(k) space. The limits are k up to 1000 and 2000 calls, so the shifting stays small. This is fast enough at these limits. Say so, then ask whether the shifting is needed.
+Items join and leave at both ends. The rear of a list is easy to change, because nothing comes after it. The front is the hard end.
+
+The simplest answer is a list with the front item at place 0. Adding at the rear puts the item at the end of the list. Adding at the front needs place 0, so every item already there moves one place right. Removing the front item leaves a gap, so every other item moves one place left.
+
+The picture below runs the fourth example, one call per step. Watch for the arrows: they appear only when the front changes.
+
+<figure data-figure="shifting"></figure>
+
+Every answer is right. But each change at the front moves all the other items. That is O(k) time for `insert_front` and `delete_front`, and O(1) for the other calls. The list takes O(k) space.
+
+With `k` at most 1000 and 2000 calls, this is fast enough. The next version never moves an item.
 
 ## Fixed slots with a moving front
 
-Keep k slots and two numbers: `head`, the slot of the front item, and `size`. Items never move. Adding at the front moves `head` back one slot, to `(head - 1) % k`, and writes there. Adding at the rear writes to `(head + size) % k`. The rear item sits at `(head + size - 1) % k`. Every call is O(1) time, and the space is O(k).
+The items only move so that the front stays at place 0. Let the front be anywhere, and they can stay where they are.
 
-Walk through example 1 with k = 3:
+So take `k` fixed slots and keep two numbers. `head` is the slot of the front item. `size` is how many items the deque holds. The items fill the `size` slots that start at `head`.
 
-| Call | head | size | Slots | Returns |
-|---|---|---|---|---|
-| start | 0 | 0 | _, _, _ | |
-| insert_front(7) | 2 | 1 | _, _, 7 | true |
-| insert_front(8) | 1 | 2 | _, 8, 7 | true |
-| get_rear() | 1 | 2 | _, 8, 7 | 7 |
-| insert_last(2) | 1 | 3 | 2, 8, 7 | true |
-| insert_last(9) | 1 | 3 | 2, 8, 7 | false |
-| get_front() | 1 | 3 | 2, 8, 7 | 8 |
-| delete_front() | 2 | 2 | 2, 8, 7 | true |
-| get_rear() | 2 | 2 | 2, 8, 7 | 2 |
+- **Add at the front:** write to the slot just before `head`, then move `head` there.
+- **Add at the rear:** write to slot `head + size`, just after the last item.
+- **Remove at the front:** move `head` on by one.
+- **Remove at the rear:** only `size` changes.
 
-After delete_front, the rear is at slot (2 + 2 - 1) % 3 = 0, which holds 2. The slot that held 8 is now outside the deque.
+An add makes `size` one larger, and a removal makes it one smaller.
+
+These slots can run off either end of the row. When they do, go around: the slot after the last one is slot 0, and the slot before slot 0 is the last one. The remainder `% k` does this in one step. An array used this way is called a circular buffer, or ring buffer.
+
+The picture below runs the same calls. Watch `insert_front(4)` go around to the last slot, and `insert_front(3)` fill the slot that the rear gave up.
+
+<figure data-figure="fixed-slots"></figure>
+
+The list made ten moves on these calls. Here no item ever moves.
+
+### Why it's correct
+
+Each add extends the filled stretch by one slot, at one end. Each removal shortens it by one, at one end. The order inside never changes.
+
+When `size` is less than `k`, the slot before the stretch and the slot after it are both free. So an add never destroys an item. The last item is `size - 1` slots after `head`, so `get_rear` reads slot `(head + size - 1) % k`.
+
+### The checks that keep it right
+
+A full deque has no free slot. The slot before `head` then holds the rear item. The picture below skips the full check in `insert_front`, on the test that catches it.
+
+<figure data-figure="lost-item"></figure>
+
+An empty deque needs a check too. A removed number stays written in its slot, so `get_front` and `get_rear` must look at `size` before they read.
+
+One more trap is in the sum for the slot before `head`. In C++, Java and JavaScript, `-1 % k` is not `k - 1`, because the remainder of a negative number is never positive. So add `k` first: `(head - 1 + k) % k`.
+
+### Cost
+
+Each call does a few sums and touches at most one slot, so every call is O(1) time. The `k` slots are made once, so the space is O(k).

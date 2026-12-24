@@ -8,15 +8,17 @@ class MyCircularDeque {
 
     insertFront(value) {
         if (this.isFull()) return false;
-        this.head = (this.head - 1 + this.k) % this.k;
-        this.slots[this.head] = value;
+        const front = (this.head - 1 + this.k) % this.k;  // one slot back, wrapped before the start
+        this.slots[front] = value;
+        this.head = front;
         this.size++;
         return true;
     }
 
     insertLast(value) {
         if (this.isFull()) return false;
-        this.slots[(this.head + this.size) % this.k] = value;
+        const slot = (this.head + this.size) % this.k;  // just after the last item, wrapped past the end
+        this.slots[slot] = value;
         this.size++;
         return true;
     }
@@ -39,7 +41,9 @@ class MyCircularDeque {
     }
 
     getRear() {
-        return this.isEmpty() ? -1 : this.slots[(this.head + this.size - 1) % this.k];
+        if (this.isEmpty()) return -1;
+        const back = (this.head + this.size - 1) % this.k;
+        return this.slots[back];
     }
 
     isEmpty() {
