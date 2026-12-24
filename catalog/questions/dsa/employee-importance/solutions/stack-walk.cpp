@@ -11,8 +11,9 @@ public:
         // An explicit stack of ids still to add; no recursion, so long chains of reports are fine.
         vector<int> stack = {id};
         while (!stack.empty()) {
-            Employee* current = byId[stack.back()];
+            int taken = stack.back();
             stack.pop_back();
+            Employee* current = byId[taken];
             total += current->importance;
             for (int s : current->subordinates) stack.push_back(s);
         }
