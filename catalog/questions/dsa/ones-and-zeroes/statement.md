@@ -1,6 +1,10 @@
-You are given a list of binary strings, each made only of the digits 0 and 1, and two budgets, m and n. Pick as many strings from the list as you can so that together they contain at most m zeros and at most n ones. Each string in the list can be picked at most once.
+You are given a list of binary strings, `strs`, and two budgets, `m` and `n`. Each string is made only of the digits 0 and 1.
 
-Return the largest number of strings you can pick. If no string fits, the answer is 0. Equal strings in the list are separate strings, and each can be picked once.
+Pick as many strings as you can. Together, the picked strings may contain at most `m` zeros and at most `n` ones. Return the largest number of strings you can pick, or 0 if no string fits.
+
+Each string in the list can be picked at most once. The list may hold equal strings, and each copy can be picked once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

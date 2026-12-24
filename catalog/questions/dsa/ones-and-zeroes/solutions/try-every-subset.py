@@ -8,8 +8,9 @@ def find_max_form(strs: list[str], m: int, n: int) -> int:
             return
         # Leave this string out, or take it when it still fits both budgets.
         search(i + 1, zeros_left, ones_left, count)
-        zeros = strs[i].count("0")
-        ones = len(strs[i]) - zeros
+        s = strs[i]
+        zeros = s.count("0")
+        ones = len(s) - zeros
         if zeros <= zeros_left and ones <= ones_left:
             search(i + 1, zeros_left - zeros, ones_left - ones, count + 1)
 
