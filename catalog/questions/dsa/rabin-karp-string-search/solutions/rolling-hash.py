@@ -5,15 +5,19 @@ def find_occurrences(text, pattern):
     base, mod = 256, 1_000_000_007
     top = pow(base, m - 1, mod)
     target = 0
+    for letter in pattern:
+        code = ord(letter)
+        target = (target * base + code) % mod
     window = 0
-    for ch in pattern:
-        target = (target * base + ord(ch)) % mod
-    for ch in text[:m]:
-        window = (window * base + ord(ch)) % mod
+    for k in range(m):
+        window = (window * base + ord(text[k])) % mod
     found = []
     for i in range(n - m + 1):
-        if window == target and text[i:i + m] == pattern:
+        if window == target and text.startswith(pattern, i):
             found.append(i)
         if i + m < n:
-            window = ((window - ord(text[i]) * top) * base + ord(text[i + m])) % mod
+            leaving = ord(text[i]) * top % mod
+            kept = (window - leaving) % mod
+            arriving = ord(text[i + m])
+            window = (kept * base + arriving) % mod
     return found

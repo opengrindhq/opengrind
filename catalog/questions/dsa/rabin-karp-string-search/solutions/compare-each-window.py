@@ -1,9 +1,10 @@
 def find_occurrences(text, pattern):
+    n, m = len(text), len(pattern)
     found = []
-    for i in range(len(text) - len(pattern) + 1):
+    for i in range(n - m + 1):
         j = 0
-        while j < len(pattern) and text[i + j] == pattern[j]:
+        while j < m and text[i + j] == pattern[j]:
             j += 1
-        if j == len(pattern):
+        if j == m:
             found.append(i)
     return found
