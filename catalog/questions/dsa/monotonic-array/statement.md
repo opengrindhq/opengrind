@@ -1,6 +1,8 @@
-Think of a list of numbers as a walk that never changes its mind. The list is steady when every step either keeps the value level or moves it up, or when every step either keeps it level or moves it down. A list that climbs in one place and drops in another is not steady.
+You are given a list of integers `nums`. The list is monotonic when, reading from left to right, its values never go down, or its values never go up. Equal neighbours are allowed either way.
 
-Given the list `nums`, return `true` if it is steady in at least one of those two ways, and `false` otherwise.
+Return `true` if `nums` is monotonic, and `false` otherwise. A list with one value is always monotonic.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
