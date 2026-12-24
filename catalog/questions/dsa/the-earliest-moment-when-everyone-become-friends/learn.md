@@ -1,26 +1,34 @@
 ## Pattern
 
-Merge groups as friendships arrive in time order, and stop at the moment only one group is left.
+Union-find: read the links in time order, merge groups, and stop when one group is left.
 
 ## Key insight
 
-A friendship between two people who are already in one group changes nothing. A friendship between two groups joins them. Once there is one group, everyone is acquainted, and the timestamp of the friendship that made it so is the answer.
+A friendship between two groups leaves one group fewer. A friendship inside one group changes nothing. So count the groups, and the log that brings the count to 1 gives the answer.
 
 ## Questions that lead there
 
-1. Write the simplest idea: after each log, check whether everyone is connected. What does that cost with 4,950 logs?
-2. Which logs actually change who is connected to whom?
-3. How many groups exist before any friendship, and how does each useful friendship change that number?
-4. In what order must the logs be read, and what does the statement say about that?
-5. What happens if one person never appears in any log?
+1. Show `question`. At time 5, who is acquainted with whom?
+2. How many separate groups are there before any friendship? How many when everyone is acquainted?
+3. How would you check one moment in time, with no cleverness at all? Show `rebuild`, then step through it.
+4. How many logs do those five rebuilds read in all? Which of those reads were needed?
+5. Can a group ever split? So what could you keep from one log to the next?
+6. What are the two things a new friendship can do to the number of groups?
+7. How can you tell quickly that two people are in one group? Show `merge` at its start, and find the root of any person.
+8. Step through `merge`. Before the log at 11, ask what the count will do.
+9. Why can't any time before 14 be the answer?
+10. What do you return if the logs run out and two groups are left?
 
 ## Traps
 
-- **Counting friendships.** Ask: "Does a friendship between two people who already know each other help?" Let them run `redundant-friendship`.
+- **Counting friendships.** Ask: "Does a friendship between two people who are already linked help?" Let them run `redundant-friendship`.
 - **Reading the logs as given.** Ask: "Are the logs in the order they happened?" Let them run `logs-out-of-order`.
-- **Forgetting the lonely person.** Ask: "What does the answer look like if one person never gets a friend?" Let them run `never-joined`.
+- **Returning a time when someone is left out.** Ask: "What does your code return if one person never gets a friend?" Let them run `never-joined`.
+- **Returning the last log's time.** Ask what the logs after the final merge do. Let them run `example-4`.
+- **Joining the people and not their roots.** Ask: "If you change the parent of someone who isn't a root, who gets left behind?" Let them run `redundant-friendship`.
 
 ## Prerequisites
 
 - Sorting a list of records by one field.
-- Keeping track of groups as people link up.
+- What it means for two people to be linked through others.
+- Union-find helps, but the lesson builds it from groups and parents.

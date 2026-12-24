@@ -1,13 +1,14 @@
 class Solution {
     public int earliestAcquaintance(int n, int[][] logs) {
-        Arrays.sort(logs, (x, y) -> Integer.compare(x[0], y[0]));
+        int[][] ordered = logs.clone();
+        Arrays.sort(ordered, (x, y) -> Integer.compare(x[0], y[0]));
         int[] parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
         int groups = n;
-        for (int[] entry : logs) {
-            int ra = root(parent, entry[1]), rb = root(parent, entry[2]);
-            if (ra != rb) {
-                parent[ra] = rb;
+        for (int[] entry : ordered) {
+            int rootA = root(parent, entry[1]), rootB = root(parent, entry[2]);
+            if (rootA != rootB) {
+                parent[rootA] = rootB;
                 groups--;
                 if (groups == 1) return entry[0];
             }
