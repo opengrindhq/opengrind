@@ -17,7 +17,7 @@ Most positions were never worth trying. Call a place where a value is bigger tha
 - **Lower the left value to the right one.** The value before the drop blocks this if it is bigger than the right value.
 - **Raise the right value to the left one.** The value after the drop blocks this if it is smaller than the left value.
 
-So scan the list once, comparing neighbours. At the first drop, check those two blockers. The picture below runs this on the fourth example, where 8 is followed by 5. The 4 before them is no obstacle, so 8 can come down.
+So scan the list once, comparing neighbours. At the first drop, check those two blockers. The picture below runs this on the fourth example, where 8 is followed by 5. The 4 before them is no obstacle, so 8 can come down. Two rows of cells show the values around the drop after each option, with any clash in red.
 
 <figure data-figure="lower-fits"></figure>
 
