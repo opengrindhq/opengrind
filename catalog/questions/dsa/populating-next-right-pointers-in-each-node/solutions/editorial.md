@@ -1,16 +1,46 @@
 ## Link each depth as a list
 
-Collect the nodes of one depth into a list, from left to right. Link each node to the one after it in the list. Then build the list for the depth below from the children of this depth. Every node is handled once, so the time is O(n). The lists hold one depth at a time, but the widest depth of a perfect tree is about half the nodes, so the space is O(n).
+A node can reach its children, but it can't reach the node beside it. Two neighbours may even have different parents. So we need some way to see a whole depth in order.
 
-Take the first example, `[13, 6, 21, 2, 9, 17, 25]`. The first depth is just 13. The second is 6 and 21, so 6 points to 21. The third is 2, 9, 17 and 25: 2 points to 9, 9 to 17, and 17 to 25. The last node points to nothing.
+The simplest way is to write each depth down. Keep a list of the nodes on one depth, from left to right. Link each node to the one after it in the list. Then replace the list with their children, taken in the same order. This is a breadth-first search, a walk that finishes one depth before starting the next.
+
+The picture below runs this on the third example. Watch the orange list grow as the walk goes down.
+
+<figure data-figure="level-lists"></figure>
+
+Every node joins the list once, so this takes O(n) time. The list is the problem. The bottom depth of a perfect tree holds just over half of all the nodes, 8 of the 15 here. They are all in the list at once, so the extra space is O(n).
 
 ## Walk each depth through its next pointers
 
-Once a depth is linked, its next pointers already give the order of the nodes. That is enough to link the depth below without a list. Start at the leftmost node of the root's depth and follow its next pointers along the depth. For each node you visit:
+Once a depth is linked, its `next` pointers are the list. We can walk along them from left to right, so we don't have to store the nodes anywhere else.
 
-- link its left child to its right child;
-- if it has a next node, link its right child to that node's left child.
+So stand on a linked depth, and link the one below it. Each node we visit sets up to two links:
 
-Then move to the leftmost child and do the same for the next depth. On the same example, node 6 links its children 2 and 9, and then 9 points to 21's left child, 17. The last node of the depth, 21, links 17 to 25.
+- **Its own two children.** The left child links to the right child.
+- **The pair between two parents.** The right child links to the left child of the node on our right. We reach that node through our own `next`.
 
-Each node is visited once, so the time is O(n). Only the next fields are used, so the extra space is O(1).
+The top depth is one node, so it starts out linked. Walk it, go down to the first node of the next depth, and walk that.
+
+In the picture below, blue arrows join two children of one parent, and orange arrows join two parents' children. Watch the third depth: the walk gets from 1 to 12 only over an orange link it set earlier.
+
+<figure data-figure="walk-links"></figure>
+
+### Why nothing is missed
+
+Take any two neighbours on one depth. Either they share a parent, or they are the right child of one parent and the left child of the next. The tree is perfect, so no child is missing and there is no third case. Each visit sets both kinds.
+
+Every link the walk follows is ready in time, because a whole depth is linked before we step down to it.
+
+### The trap
+
+It is easy to link the two children and forget the pair between parents. The picture below runs that mistake on the same tree.
+
+<figure data-figure="siblings-only"></figure>
+
+The missing link does more than leave a gap. It cuts the walk short, so half of the bottom depth gets no links. The test `cross-parent` catches this on a smaller tree, where 6 should link to 10.
+
+A second slip is to link the right child to the next parent itself. That link points one depth too high. It must go to that parent's left child.
+
+### Cost
+
+The walk visits each node above the bottom depth once, with constant work each time, so it takes O(n) time. It keeps only two variables, `leftmost` and `node`. The links it follows are part of the answer, so the extra space is O(1).
