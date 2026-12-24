@@ -1,8 +1,12 @@
-There are `n` rooms, numbered from 0 to `n - 1`. You start in room 0, which is open. Every other room starts locked.
+There are `n` rooms, numbered from 0 to `n - 1`. Room 0 is open, and you start there. Every other room is locked.
 
-Room `i` holds the list `rooms[i]` of keys. A key with number `k` opens room `k`. When you enter a room you may take all of its keys, and you may use any key you hold to open its room. A room you have entered stays open.
+Room `i` holds the keys listed in `rooms[i]`. Key `k` opens room `k`. When you enter a room, you can take all its keys. You keep every key you take, and a room you have opened stays open.
 
 Return `true` if you can enter every room, and `false` otherwise.
+
+<figure data-figure="question"></figure>
+
+A room may hold no keys, or a key to itself. Keys to the same room may lie in several rooms.
 
 ## Constraints
 
