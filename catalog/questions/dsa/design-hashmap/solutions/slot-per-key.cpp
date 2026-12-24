@@ -3,20 +3,25 @@ using namespace std;
 
 class MyHashMap {
     // The index is the key; -1 marks a key with no value.
-    vector<int> values;
+    vector<int> _values;
 
 public:
-    MyHashMap() : values(1000001, -1) {}
+    MyHashMap() {
+        int missing = -1;
+        _values.assign(1000001, missing);
+    }
 
     void put(int key, int value) {
-        values[key] = value;
+        _values[key] = value;
     }
 
     int get(int key) {
-        return values[key];
+        int value = _values[key];
+        return value;
     }
 
     void remove(int key) {
-        values[key] = -1;
+        int missing = -1;
+        _values[key] = missing;
     }
 };
