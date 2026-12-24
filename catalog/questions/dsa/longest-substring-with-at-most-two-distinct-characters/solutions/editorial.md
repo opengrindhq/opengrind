@@ -1,23 +1,55 @@
 ## Try every start
 
-Take each letter as the start of a stretch. Extend the stretch to the right, one letter at a time, and keep track of the letters seen. Stop as soon as a third different letter shows up, and record the length of each valid stretch. The best one is the answer.
+What's hard here: many stretches overlap, and you don't know where the longest one begins. The direct answer is to try every start.
 
-This is correct, because every stretch gets checked. But there are about n times n over two stretches to look at, so a string of 100,000 letters that holds long runs of two letters takes far too long. Time is O(n^2), space is O(1), since the set never holds more than three letters.
+From each start, grow the stretch one letter at a time. Keep a set of the letters seen. Stop when a third letter turns up, and keep the longest length so far.
+
+The picture below does this on the last example, `abacaad`. The grid has a cell for every stretch: its row is the start, its column the end. Each step settles one row.
+
+<figure data-figure="every-start"></figure>
+
+The answer is right, because a stretch with three different letters stays broken however far you extend it. Stopping there skips nothing that fits.
+
+But it is slow when long stretches fit. Take 100,000 letters that are all `a` or `b`. Every start then runs to the end, which is about 5 billion steps. That is O(n²) time. The set never holds more than three letters, so it is O(1) space.
+
+The waste is in the overlap. Start 1 reads the same letters start 0 has just read.
 
 ## Slide a window
 
-Keep one window, from `left` to `right`, and a count of each letter inside it. Each step, add the letter at `right` to the counts. If more than two letters are now in the window, move `left` forward, removing one letter at a time, until only two are left. Then record the window's length.
+The insight: when a third letter breaks a stretch, you don't have to start again. Drop letters from its left end, only until two different letters remain, and keep the rest.
 
-The window only ever grows on the right and shrinks on the left, so each letter enters once and leaves at most once. Time is O(n). Space is O(1), since the counts hold at most three letters.
+Call the stretch we keep the window. It runs from `left` to `right`. A map called `counts` holds how many copies of each letter are inside it. So the number of entries is the number of different letters.
 
-Take `eceba`. The window grows, then shrinks as needed:
+Which letter leaves? Not always the first one. The picture below shows only the drops. Watch the count of `a`: dropping one `a` doesn't help while another is still inside.
 
-| Right letter | Window after shrinking | Best so far |
-|---|---|---|
-| e (index 0) | `e` | 1 |
-| c (index 1) | `ec` | 2 |
-| e (index 2) | `ece` | 3 |
-| b (index 3) | `eb` (drops `e`, then `c`) | 3 |
-| a (index 4) | `ba` (drops `e`) | 3 |
+<figure data-figure="make-room"></figure>
 
-The answer is 3.
+Now the whole pass. For each `right`:
+
+1. Count the new letter.
+2. While `counts` has three entries, lower the count of the letter at `left` and move `left` on. Remove an entry when its count reaches 0.
+3. Compare the window's length with the best.
+
+In the next picture, each step settles a whole column of the grid: every stretch with the same end.
+
+<figure data-figure="window"></figure>
+
+This technique is called a sliding window.
+
+### Why nothing is missed
+
+`left` stops at the first start that fits. Every earlier start holds three different letters, and going further right never fixes that. Every later start gives a shorter stretch. So the window is the longest stretch that fits for each end, and the longest window is the answer.
+
+### The trap: starting again at the third letter
+
+It is tempting to begin a new stretch at the letter that broke the old one. Here is that code on the same string.
+
+<figure data-figure="restart"></figure>
+
+It returns 3, but the answer is 4. The `a` just before `c` was still useful, and the code threw it away. On `abcbbb` the same mistake returns 4, and the answer is 5.
+
+Another slip is to keep a set of letters instead of counts. The code then forgets a letter when one copy leaves, even if another copy is still inside. On `ccaabbb` that returns 6 instead of 5.
+
+### Cost
+
+There is a loop inside a loop, but `left` only moves forward. Each letter joins the window once and leaves it at most once. That is O(n) time. The map never holds more than three entries, so it is O(1) space.

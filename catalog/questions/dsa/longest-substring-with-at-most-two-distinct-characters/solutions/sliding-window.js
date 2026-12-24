@@ -7,12 +7,12 @@ function longestTwoDistinct(s) {
     counts.set(ch, (counts.get(ch) || 0) + 1);
     while (counts.size > 2) {
       const out = s[left];
-      const left_count = counts.get(out) - 1;
-      if (left_count === 0) counts.delete(out);
-      else counts.set(out, left_count);
+      counts.set(out, counts.get(out) - 1);
+      if (counts.get(out) === 0) counts.delete(out);
       left++;
     }
-    best = Math.max(best, right - left + 1);
+    const length = right - left + 1;
+    best = Math.max(best, length);
   }
   return best;
 }

@@ -10,5 +10,6 @@ def longest_two_distinct(s):
             if counts[out] == 0:
                 del counts[out]
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best
