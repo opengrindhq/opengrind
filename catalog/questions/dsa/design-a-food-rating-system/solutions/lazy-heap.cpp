@@ -38,8 +38,14 @@ public:
 
     string highestRated(string cuisine) {
         auto& heap = heaps[cuisine];
-        // An entry is out of date once its food has been rated differently since the entry was pushed.
-        while (heap.top().rating != rating[heap.top().name]) heap.pop();
-        return heap.top().name;
+        Entry top = heap.top();
+        int now = rating[top.name];
+        // An entry is out of date when its food has a different rating now.
+        while (top.rating != now) {
+            heap.pop();
+            top = heap.top();
+            now = rating[top.name];
+        }
+        return top.name;
     }
 };
