@@ -8,5 +8,5 @@ def is_ugly(n: int) -> bool:
                 return False
             n //= d
         d += 1
-    # What is left is one, or a prime above the square root, which is only allowed when it is 2, 3 or 5.
+    # What is left is one, or a prime, which is only allowed when it is 2, 3 or 5.
     return n in (1, 2, 3, 5)
