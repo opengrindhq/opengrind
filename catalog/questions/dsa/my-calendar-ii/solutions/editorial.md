@@ -1,22 +1,46 @@
 ## Sweep every booking on each call
 
-Keep every accepted event. For a new event, list the start and end moments of all the events, the new one included, and sort them. Walk through the list, counting how many events are open at each moment. If that count reaches three, refuse the event. At the same moment an end comes before a start, because the events are half-open and an event that starts where another ends doesn't share a moment with it.
+Two events may share a moment, but a third may not. So overlapping is not enough reason to refuse an event. We have to know how many events cover each moment.
 
-Each call costs O(n log n) for the sort, where `n` is the number of bookings so far. The statement allows at most 1000 calls, so this is fast enough. Say so out loud: with that limit, a simple method is a sound answer.
+Time runs up to a billion, so we can't check every moment. We don't need to. The number of open events changes only when one starts or ends.
+
+Keep every accepted event. For a new one, list the starts and ends of all of them, the new event included, in order of time. Walk the list. Add 1 at a start and take 1 away at an end. If the count reaches three, refuse the event.
+
+The picture below runs the first example. Watch the count when the last event is asked for.
+
+<figure data-figure="count-open"></figure>
+
+When a start and an end fall at the same moment, take the end first. That event is already over, so it must not count beside the one starting. In code, the end carries -1 and the start 1, so a plain sort puts the end first.
+
+This walk is called a sweep line. With `n` bookings, one call costs O(n log n) time for the sort and O(n) space. At 1000 calls that is fast enough. But each call counts the whole calendar again, though most of it hasn't changed.
 
 ## Keep the bookings and the double-covered stretches
 
-Keep two lists: every accepted booking, and the stretches already covered twice.
+No moment in the calendar is ever inside three events. So a new event can cause a triple booking only where two bookings already overlap. If we keep those stretches in a list, the new event only has to stay out of them.
 
-A triple booking can only happen inside a double-covered stretch. So a new event is refused if it overlaps any stretch in the second list. If it's accepted, every place where it overlaps an earlier booking becomes a new double-covered stretch. Each call costs O(n), with O(n) space.
+The picture below runs the fourth example, one call at a time. Watch the third event. It overlaps two bookings and is still accepted.
 
-On the first example, the bookings are accepted in this order:
+<figure data-figure="covered-twice"></figure>
 
-| Event | Overlaps | Double-covered stretches after | Result |
-|---|---|---|---|
-| [1, 4) | none | none | true |
-| [2, 6) | [1, 4) on 2 to 4 | 2 to 4 | true |
-| [5, 8) | [2, 6) on 5 to 6 | 2 to 4, 5 to 6 | true |
-| [3, 5) | overlaps 3 to 4, a double stretch | unchanged | false |
+Each call has two parts:
 
-The last event overlaps the stretch 3 to 4 that two earlier events already share, so it is refused.
+1. **Check.** If the new event overlaps any stretch covered twice, refuse it. Stop there and change nothing.
+2. **Record.** Compare the new event with each booking. The overlap runs from the later start to the earlier end. If that start comes before that end, add the stretch to the list. Then add the event to the bookings.
+
+The next picture steps through both parts on the same calls.
+
+<figure data-figure="check-then-record"></figure>
+
+### Why it's correct
+
+Suppose a new event would put some moment inside three events. Two bookings already cover that moment. When the second of them was booked, their overlap was recorded. So the check finds it.
+
+The other way round, a stretch in the list is covered by two bookings. Any event that overlaps it really would be the third.
+
+The order matters. A version that records first and then checks can leave a refused event's overlaps behind. The test `refused-leaves-no-trace` catches it: 12 to 14 is refused because of an event that was never booked.
+
+### Cost
+
+The recorded stretches never overlap each other, or some moment would have three events. Each one begins where some booking begins. So there are at most `n` of them. One call reads two lists of at most `n` items, which is O(n) time, and the lists take O(n) space.
+
+A thousand calls make about a million comparisons at most. That is why the simple lists are enough here.
