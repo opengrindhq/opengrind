@@ -10,7 +10,7 @@ The picture below answers the four queries of the third example. Watch the secon
 
 <figure data-figure="walks"></figure>
 
-Nothing is kept between queries, so the same ground is covered again and again. One walk can follow all `p` pairs, so `q` queries take O(q × (n + p)) time for `n` courses. At the limits that is 10,000 walks over up to 4,950 arrows, about 50 million steps. The arrows and the marks take O(n + p) space.
+Nothing is kept between queries, so the same ground is covered again and again. One walk can follow all `p` pairs, so `q` queries take O(q × (n + p)) time for `n` courses. At the limits that is 10,000 walks over up to 4,950 arrows, so up to about 50 million steps. The arrows and the marks take O(n + p) space.
 
 ## Table of every pair
 
