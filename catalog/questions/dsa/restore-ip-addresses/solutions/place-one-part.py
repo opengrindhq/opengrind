@@ -1,21 +1,22 @@
 def restore_ip_addresses(s: str) -> list[str]:
     answers = []
-    parts = []
-
-    def valid(part: str) -> bool:
-        return part == "0" or (part[0] != "0" and int(part) <= 255)
+    parts = []  # the parts taken so far, shared by every call
 
     def place(start: int) -> None:
         if len(parts) == 4:
             if start == len(s):
-                answers.append(".".join(parts))
+                address = ".".join(parts)
+                answers.append(address)
             return
         for length in (1, 2, 3):
             end = start + length
             if end > len(s):
                 break
             part = s[start:end]
-            if not valid(part):
+            value = int(part)
+            leading_zero = length > 1 and part[0] == "0"
+            allowed = value <= 255 and not leading_zero
+            if not allowed:
                 continue
             parts.append(part)
             place(end)
