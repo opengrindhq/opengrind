@@ -1,6 +1,11 @@
 You are given the root of a binary tree. Decide whether the tree is complete.
 
-A binary tree is complete when every level is full, except possibly the last. The nodes on the last level are packed as far to the left as they can go, so no empty spot on that level sits to the left of a node.
+A binary tree is complete when both of these hold:
+
+- Every level is full, except possibly the last.
+- On the last level, no empty spot sits to the left of a node.
+
+<figure data-figure="question"></figure>
 
 Return `true` if the tree is complete, and `false` otherwise.
 
