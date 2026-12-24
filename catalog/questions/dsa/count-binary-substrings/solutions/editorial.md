@@ -22,7 +22,7 @@ A balanced substring takes the same number of digits from each side of the chang
 
 We need only two lengths at a time. `cur` is the length of the block being read, and `prev` is the length of the block before it. When a block ends, add the smaller of the two to the total. Then `cur` becomes `prev`, and a new block starts.
 
-The picture below runs this on the same string as before. Watch the grid: the same four cells turn green, and the others are never checked.
+The picture below runs this on `100110` again. Watch the grid: the same four cells turn green, and the others are never checked.
 
 <figure data-figure="block-by-block"></figure>
 
