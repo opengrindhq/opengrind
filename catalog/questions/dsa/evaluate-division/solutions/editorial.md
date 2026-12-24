@@ -1,11 +1,43 @@
 ## Search from the first name
 
-Each equation `A / B = v` gives two facts. `A / B` is `v`, and `B / A` is `1 / v`. Store both as links in a network. Each name lists its neighbours, and each link carries its ratio.
+The value you are asked for is often in no equation. In the fourth example, nothing says what `a / d` is. You have to build it from the equations you do have.
 
-To answer `C / D`, start at `C` with a carried ratio of 1. Each time you move along a link, multiply the carried ratio by that link's ratio. When you reach `D`, the carried ratio is `C / D`, because every link on the way multiplied in its own ratio.
+Suppose you know `a / b` and `b / d`. Multiply them, and `b` cancels: `a / b × b / d = a / d`. So a chain of equations from one name to the other gives the answer. The question becomes how to find a chain.
 
-Keep a stack of names still to visit and a set of names already seen. If the search ends without reaching `D`, there is no answer, and the result is `-1.0`. A name that never appears in an equation is not in the network at all, so any query that starts with it gets `-1.0`. That includes `x / x` for an unknown `x`.
+### First try: follow the equations as written
 
-Each query visits each name and each link at most once. One query costs O(V + E) time, where V is the number of names and E the number of links. With Q queries the total is O(Q × (V + E)) time, and the network takes O(V + E) space. With at most 20 equations and 20 queries, this is quick and easy to check.
+Draw each name as a point, and each equation `A / B` as an arrow from `A` to `B` that carries its value. Then walk along the arrows from the query's first name. The picture below does that for both queries of the fourth example.
 
-Take the second example, with `x1 / x2 = 4.0` and `x3 / x1 = 0.5`, and the query `x2 / x3`. The search starts at `x2` with 1. The link to `x1` carries 1 × 0.25 = 0.25, since `x2 / x1` is one quarter. From `x1`, the link to `x3` carries 0.25 × 2.0 = 0.5, because `x1 / x3` is 2.0. `x3` is the goal, so the answer is 0.5.
+<figure data-figure="one-way"></figure>
+
+The second query gets stuck next to its goal. The equation we need is `d / b`, and we stand at `b`. The test `reverse-query-trap` fails for the same reason.
+
+### Use every equation both ways
+
+An equation holds two facts. If `d / b` is 5, then `b / d` is 1 ÷ 5 = 0.2. So each equation gives a second arrow, going back, with one divided by its value.
+
+<figure data-figure="both-ways"></figure>
+
+Now start at the query's first name with the value 1. To follow an arrow, multiply the value you carry by the arrow's value. At every name you then hold the first name divided by that one. At the goal, that is the answer.
+
+The picture below runs both queries again. Watch the value each name waits with, and what happens at `b` this time.
+
+<figure data-figure="carry"></figure>
+
+This is a graph search. The code keeps the waiting names in a stack, so the newest is taken first, which makes it a depth-first search. A queue would give the same answers.
+
+### Why it's correct, and what breaks it
+
+Each step multiplies by one true ratio, and the name in the middle cancels. So the value carried to a name is always right. The equations never contradict each other, so a second way to a name would bring the same value. That is why a name is added once and then skipped.
+
+The search tries every name that any chain can reach. If the goal isn't among them, the equations don't settle the query, and the answer is `-1.0`.
+
+An unknown name has no arrows at all. Check for it before you start, or `w / w` comes out as 1. The test `unknown-self-trap` catches that.
+
+Each query needs its own set of seen names. With a shared set, the second query of the first example finds every name already seen and returns `-1.0`.
+
+### Cost
+
+With V names and E equations, one query visits each name and each arrow at most once, so it takes O(V + E). For Q queries that is O(Q × (V + E)) time. The arrows, the waiting names and the seen names take O(V + E) space.
+
+With many more queries, search each separate group of names once and store every name's value against one name of its group. Two names in one group then need a single division. That is more code than 20 queries need.

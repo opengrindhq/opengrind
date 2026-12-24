@@ -1,6 +1,6 @@
-#include <map>
-#include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -8,12 +8,14 @@ using namespace std;
 class Solution {
 public:
     vector<double> calcEquation(vector<vector<string>>& equations, vector<double>& values, vector<vector<string>>& queries) {
-        map<string, vector<pair<string, double> > > graph;
+        unordered_map<string, vector<pair<string, double> > > graph;
         for (size_t i = 0; i < equations.size(); i++) {
             const string a = equations[i][0];
             const string b = equations[i][1];
-            graph[a].push_back(make_pair(b, values[i]));
-            graph[b].push_back(make_pair(a, 1.0 / values[i]));
+            const double value = values[i];
+            const double inverse = 1.0 / value;
+            graph[a].push_back(make_pair(b, value));
+            graph[b].push_back(make_pair(a, inverse));
         }
         vector<double> answers;
         for (size_t q = 0; q < queries.size(); q++) {
@@ -23,20 +25,24 @@ public:
             if (graph.count(start)) {
                 vector<pair<string, double> > stack;
                 stack.push_back(make_pair(start, 1.0));
-                set<string> seen;
+                unordered_set<string> seen;
                 seen.insert(start);
                 while (!stack.empty()) {
-                    pair<string, double> top = stack.back();
+                    const string node = stack.back().first;
+                    const double carried = stack.back().second;
                     stack.pop_back();
-                    if (top.first == goal) {
-                        answer = top.second;
+                    if (node == goal) {
+                        answer = carried;
                         break;
                     }
-                    const vector<pair<string, double> >& edges = graph[top.first];
-                    for (size_t e = 0; e < edges.size(); e++) {
-                        if (!seen.count(edges[e].first)) {
-                            seen.insert(edges[e].first);
-                            stack.push_back(make_pair(edges[e].first, top.second * edges[e].second));
+                    const vector<pair<string, double> >& links = graph[node];
+                    for (size_t e = 0; e < links.size(); e++) {
+                        const string& nxt = links[e].first;
+                        const double step = links[e].second;
+                        const double product = carried * step;
+                        if (!seen.count(nxt)) {
+                            seen.insert(nxt);
+                            stack.push_back(make_pair(nxt, product));
                         }
                     }
                 }
