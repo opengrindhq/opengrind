@@ -7,6 +7,7 @@ public:
             right >>= 1;
             shift++;
         }
-        return left << shift;
+        int answer = left << shift;
+        return answer;
     }
 };

@@ -10,5 +10,6 @@ function rangeBitwiseAnd(left, right) {
         right >>= 1;
         shift++;
     }
-    return left << shift;
+    const answer = left << shift;
+    return answer;
 }

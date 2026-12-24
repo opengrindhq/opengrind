@@ -1,6 +1,8 @@
-You are given two whole numbers, `left` and `right`, with `left` no bigger than `right`. Together they describe the range of whole numbers from `left` to `right`, both ends included.
+You are given two integers, `left` and `right`, with `left` no bigger than `right`. Take every integer from `left` to `right`, both ends included.
 
-Write each number in the range in binary and take the bitwise AND of all of them. Return that result.
+Return the bitwise AND of all of them. In binary, a bit of the result is `1` only when that bit is `1` in every number of the range. When `left` equals `right`, the range holds one number, and that number is the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
