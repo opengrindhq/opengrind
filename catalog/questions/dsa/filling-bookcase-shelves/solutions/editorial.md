@@ -1,37 +1,33 @@
-## Dynamic programming over final shelf ranges
+## Try every last shelf
 
-Because books must appear in their exact given sequence, any valid shelf must hold a contiguous slice of books. This sequential structure naturally suggests dynamic programming.
+The books can't be reordered, so the only choice is where each shelf ends. The hard part is that a shelf can fit another book and still be better without it.
 
-Let `dp[i]` represent the minimum total bookcase height needed to place the first `i` books (`books[0]` through `books[i - 1]`). To compute `dp[i]`, we decide which books share the final shelf with book `i - 1`:
+Packing each shelf until nothing more fits is the first idea most people have. The picture below runs it on the fourth example, where a shelf is 5 wide. Watch where book 1, the tallest, ends up.
 
-1. Start with book `i - 1` on the final shelf.
-2. Iterate backwards through index `j` from `i - 1` down to 0, adding each `books[j]` onto this shelf.
-3. Keep a running sum of thickness `width` and running maximum height `max_h`.
-4. As long as `width <= shelf_width`, this shelf is valid. The candidate total height is `dp[j] + max_h`, where `dp[j]` is the optimal arrangement for all preceding books.
-5. Take the minimum over all valid `j`.
+<figure data-figure="fill-up"></figure>
 
-### Walkthrough
+Book 1 fits beside book 0, so it goes there. The other two books then need a shelf of their own, and the total is 14. Leaving book 0 alone gives 11.
 
-Consider `books = [[2, 4], [2, 3], [3, 5], [1, 2]]` and `shelf_width = 4`:
+We could try every way to split the row instead. Each gap between two books either ends a shelf or doesn't. So `n` books have up to 2ⁿ⁻¹ splits, far too many for 1,000 books. Most of that work is repeated: many splits end with the same last shelf, and each one arranges the books in front of it again.
 
-- **`dp[0] = 0`** (base case, no books).
-- **`dp[1]` (book 0: `[2, 4]`):** Only book 0 fits: `dp[0] + 4 = 4`.
-- **`dp[2]` (books 0–1):**
-  - Book 1 alone on shelf 2: `dp[1] + 3 = 4 + 3 = 7`.
-  - Books 0 and 1 together (thickness `2 + 2 = 4 <= 4`, height `max(4, 3) = 4`): `dp[0] + 4 = 4`.
-  - Best is `min(7, 4) = 4`.
-- **`dp[3]` (books 0–2):** Book 2 has thickness 3.
-  - Book 2 alone: `dp[2] + 5 = 4 + 5 = 9`.
-  - Books 1 and 2 together: thickness `2 + 3 = 5 > 4` (exceeds width).
-  - Best is `9`.
-- **`dp[4]` (books 0–3):** Book 3 has thickness 1, height 2.
-  - Book 3 alone: `dp[3] + 2 = 9 + 2 = 11`.
-  - Books 2 and 3 together: thickness `3 + 1 = 4 <= 4`, height `max(5, 2) = 5`: `dp[2] + 5 = 4 + 5 = 9`.
-  - Best is `min(11, 9) = 9`.
+So ask only about the last shelf. It ends with the last book, and we choose which book it starts with. The books in front of it are the same question with fewer books. Their lowest height doesn't depend on what the last shelf holds, so work it out once and keep it.
 
-The final answer is `dp[4] = 9`.
+Let `best[i]` be the lowest total height for the first `i` books. For each last shelf that fits:
 
-### Complexity
+`total = best[start] + tallest`
 
-- **Time:** `O(n^2)` worst case, where `n` is the number of books. For each of the `n` states, we scan backwards at most `n` books.
-- **Space:** `O(n)` to store the `dp` array.
+Here `start` is the shelf's first book, and `tallest` is the height of its tallest book. Keep the smallest total in `best[i]`. Building each answer from smaller answers already kept is called dynamic programming.
+
+In the picture below, the blue books share the last shelf. The orange books are in front of it, and the orange box holds their lowest height. The arrow adds the last shelf's height to that. Watch box 4. Its last shelf grows one book at a time, and the total falls from 16 to 14 to 11.
+
+<figure data-figure="last-shelf"></figure>
+
+### Why nothing is missed
+
+Every arrangement has some last shelf, and we try each one that fits. The books in front of it should be as low as possible, and their box already holds that.
+
+We stop when the shelf is too thick, because starting even earlier only adds thickness. Stopping at a taller book is a mistake. The shelf grows, but that book leaves the shelves in front, which may get lower by more. With `books = [[1, 5], [1, 1]]` and a width of 2, that mistake returns 6, but the answer is 5.
+
+### Cost
+
+For each of the `n` books, the last shelf may reach back over all the books before it. That is O(n²) time. The width and the tallest book are carried along, so each step back is constant work. The boxes take O(n) space.

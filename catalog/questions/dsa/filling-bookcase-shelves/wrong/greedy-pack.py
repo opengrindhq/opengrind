@@ -1,14 +1,18 @@
 def min_height_shelves(books: list[list[int]], shelf_width: int) -> int:
-  total_h = 0
-  curr_w = 0
-  curr_h = 0
-  for w, h in books:
-    if curr_w + w <= shelf_width:
-      curr_w += w
-      curr_h = max(curr_h, h)
+  finished = 0  # the heights of the shelves already closed
+  width = 0
+  tallest = 0
+  start = 0  # the first book on the open shelf
+  total = 0
+  for i in range(len(books)):
+    thickness, height = books[i]
+    if width + thickness <= shelf_width:
+      width += thickness
+      tallest = max(tallest, height)
     else:
-      total_h += curr_h
-      curr_w = w
-      curr_h = h
-  total_h += curr_h
-  return total_h
+      finished += tallest
+      start = i
+      width = thickness
+      tallest = height
+    total = finished + tallest
+  return total
