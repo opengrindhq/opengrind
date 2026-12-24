@@ -12,7 +12,7 @@ The simplest way is to try the edit at every position. The picture below does th
 
 For equal lengths, the code tries each position as the one replacement: that place must differ, and all the others must match.
 
-It is correct, because no position is skipped. But there can be about `n` positions, and each may read up to `n` letters. That is O(n²) time, about 100 million reads for 10,000 characters. The space is O(1).
+It is correct, because no position is skipped. But there can be about `n` positions, and each may read up to `n` letters. That is O(n²) time, up to 100 million reads for 10,000 characters. The space is O(1).
 
 ## Walk both strings to the first mismatch
 
@@ -23,7 +23,7 @@ Every row above starts over from the front. Yet the two strings themselves show 
 If one edit works at all, it works at the first difference. So the algorithm is:
 
 1. If the lengths differ by more than one, return `false`. Swap if needed, so `s` is never the longer string.
-2. Walk both strings from the front while the letters match.
+2. Walk both strings from the front while the letters match. If `s` ends first, return `true` only if `t` has one character left.
 3. At the first difference, skip one letter. If `t` is longer, skip it in `t` only. If the lengths match, skip that place in both.
 4. Compare everything after it. Return `true` only if it all matches.
 

@@ -25,10 +25,10 @@ If one edit works at all, it works at the first place where the strings differ. 
 
 - **Never checking the rest.** Ask what still has to match after the first difference. Let them run `trap-swapped-ends`.
 - **Skipping in both strings when the lengths differ.** Ask which string has the extra letter. Let them run `typical-delete-middle`.
-- **Only adding to `s`, never deleting from it.** Ask what to do when `s` is the longer string. Let them run `typical-delete-middle`.
+- **Only adding to the first string, never deleting from it.** Ask what to do when the first string is the longer one. Let them run `typical-delete-middle`.
 - **Ignoring the length gap.** Ask what two extra characters do to the count of edits. Let them run `trap-length-gap-two`.
 - **Saying yes to equal strings.** Ask whether zero edits counts as one. Let them run `edge-one-char-same`.
-- **Treating `C` and `c` as the same.** Ask whether they are the same character. Let them run `trap-case-only`.
+- **Treating C and c as the same.** Ask whether they are the same character. Let them run `trap-case-only`.
 
 ## Prerequisites
 
