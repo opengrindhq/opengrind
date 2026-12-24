@@ -1,15 +1,21 @@
-A square field is given as an `n` by `n` grid. Each cell holds one of three values:
+You are given an `n` by `n` grid of integers, a field of cherries and thorns. Each cell holds one of three values:
 
-- `0` is empty ground you can walk over.
-- `1` is a cherry. Walking over it picks it up, and the cell is empty afterwards.
-- `-1` is a thorn. You cannot walk over it.
+- `0` is empty ground.
+- `1` is a cherry. Walking over it picks it and leaves the cell empty.
+- `-1` is a thorn. You may not step on it.
 
-You start at the top-left cell and must reach the bottom-right cell, moving only right or down. Then you walk back to the top-left cell, moving only left or up. Every cell on both trips must be free of thorns. A cherry is picked the first time you walk over it, so a cell you passed on the way out has no cherry left for the way back.
+You make one round trip. Start in the top-left cell and go to the bottom-right cell, moving one cell right or down at a time. Then go back to the top-left cell, moving one cell left or up at a time. The starting cell counts as walked over.
 
-Return the most cherries you can pick on one round trip. If no trip out and back is possible, return 0. When `n` is 1, the start and the end are the same cell, so the trip is empty and only that cell's cherry, if any, counts.
+The way back may cross cells you used on the way out, but a cherry you already picked is gone.
+
+Return the most cherries one round trip can pick. If thorns block every trip, return 0.
+
+The picture shows the second example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= n <= 50`
-- Every cell is `-1`, `0` or `1`.
+- `1 <= n <= 50`. When `n` is 1, the trip has no moves.
+- `grid[i][j]` is `-1`, `0` or `1`.
 - The top-left and bottom-right cells are not thorns.
