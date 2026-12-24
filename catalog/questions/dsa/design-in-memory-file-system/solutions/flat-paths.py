@@ -7,12 +7,14 @@ class FileSystem:
         if path in self.contents:
             return [path.rsplit("/", 1)[1]]
         prefix = "/" if path == "/" else path + "/"
-        names = set()
-        for p in list(self.folders) + list(self.contents):
-            if p != path and p.startswith(prefix):
-                rest = p[len(prefix):]
-                if "/" not in rest:
-                    names.add(rest)
+        paths = list(self.folders) + list(self.contents)
+        names = []
+        for stored in paths:
+            below = stored != path and stored.startswith(prefix)
+            rest = stored[len(prefix):] if below else ""
+            direct = below and "/" not in rest  # a slash means it sits deeper
+            if direct:
+                names.append(rest)
         return sorted(names)
 
     def mkdir(self, path):

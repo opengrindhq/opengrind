@@ -1,70 +1,80 @@
 #include <algorithm>
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class FileSystem {
     struct Folder {
-        map<string, Folder*> folders;
-        map<string, string> files;
+        unordered_map<string, Folder*> folders;
+        unordered_map<string, string> files;
     };
     Folder* root;
 
     vector<string> split(const string& path) {
-        vector<string> parts;
-        string current;
+        vector<string> names;
+        string part;
         for (char c : path) {
             if (c == '/') {
-                if (!current.empty()) parts.push_back(current);
-                current.clear();
+                if (!part.empty()) names.push_back(part);
+                part.clear();
             } else {
-                current += c;
+                part += c;
             }
         }
-        if (!current.empty()) parts.push_back(current);
-        return parts;
+        if (!part.empty()) names.push_back(part);
+        return names;
     }
 
-    Folder* folderAt(const vector<string>& parts, size_t count) {
+    Folder* folderAt(const vector<string>& names, size_t count) {
         Folder* node = root;
-        for (size_t i = 0; i < count; i++) node = node->folders[parts[i]];
+        for (size_t i = 0; i < count; i++) node = node->folders[names[i]];
         return node;
+    }
+
+    Folder* child(Folder* parent, const string& name) {
+        bool missing = !parent->folders.count(name);
+        if (missing) parent->folders[name] = new Folder();
+        Folder* below = parent->folders[name];
+        return below;
     }
 
 public:
     FileSystem() { root = new Folder(); }
 
     vector<string> ls(string path) {
-        vector<string> parts = split(path);
-        if (!parts.empty()) {
-            Folder* holder = folderAt(parts, parts.size() - 1);
-            if (holder->files.count(parts.back())) return vector<string>{parts.back()};
+        vector<string> names = split(path);
+        if (!names.empty()) {
+            Folder* above = folderAt(names, names.size() - 1);
+            string last = names.back();
+            if (above->files.count(last)) return vector<string>{last};
         }
-        Folder* node = folderAt(parts, parts.size());
-        vector<string> out;
-        for (auto& entry : node->folders) out.push_back(entry.first);
-        for (auto& entry : node->files) out.push_back(entry.first);
-        sort(out.begin(), out.end());
-        return out;
+        Folder* folder = folderAt(names, names.size());
+        vector<string> listing;
+        for (auto& entry : folder->folders) listing.push_back(entry.first);
+        for (auto& entry : folder->files) listing.push_back(entry.first);
+        sort(listing.begin(), listing.end());
+        return listing;
     }
 
     void mkdir(string path) {
-        Folder* node = root;
-        for (const string& part : split(path)) {
-            if (!node->folders.count(part)) node->folders[part] = new Folder();
-            node = node->folders[part];
-        }
+        vector<string> names = split(path);
+        Folder* here = root;
+        for (const string& name : names) here = child(here, name);
     }
 
     void addContentToFile(string filePath, string content) {
-        vector<string> parts = split(filePath);
-        Folder* holder = folderAt(parts, parts.size() - 1);
-        holder->files[parts.back()] += content;
+        vector<string> names = split(filePath);
+        Folder* holder = folderAt(names, names.size() - 1);
+        string file = names.back();
+        string old = holder->files[file];
+        holder->files[file] = old + content;
     }
 
     string readContentFromFile(string filePath) {
-        vector<string> parts = split(filePath);
-        return folderAt(parts, parts.size() - 1)->files[parts.back()];
+        vector<string> names = split(filePath);
+        Folder* holder = folderAt(names, names.size() - 1);
+        string file = names.back();
+        return holder->files[file];
     }
 };

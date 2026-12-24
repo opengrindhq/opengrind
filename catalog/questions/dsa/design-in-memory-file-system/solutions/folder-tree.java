@@ -1,7 +1,7 @@
 class FileSystem {
     private static class Folder {
-        final TreeMap<String, Folder> folders = new TreeMap<>();
-        final TreeMap<String, String> files = new TreeMap<>();
+        final Map<String, Folder> folders = new HashMap<>();
+        final Map<String, String> files = new HashMap<>();
     }
 
     private final Folder root = new Folder();
@@ -11,45 +11,55 @@ class FileSystem {
         return path.substring(1).split("/");
     }
 
-    private Folder folderAt(String[] parts, int count) {
+    private Folder folderAt(String[] names, int count) {
         Folder node = root;
-        for (int i = 0; i < count; i++) node = node.folders.get(parts[i]);
+        for (int i = 0; i < count; i++) node = node.folders.get(names[i]);
         return node;
     }
 
+    private Folder child(Folder parent, String name) {
+        boolean missing = !parent.folders.containsKey(name);
+        if (missing) parent.folders.put(name, new Folder());
+        Folder below = parent.folders.get(name);
+        return below;
+    }
+
     public List<String> ls(String path) {
-        String[] parts = split(path);
-        List<String> out = new ArrayList<>();
-        if (parts.length > 0) {
-            String last = parts[parts.length - 1];
-            if (folderAt(parts, parts.length - 1).files.containsKey(last)) {
-                out.add(last);
-                return out;
+        String[] names = split(path);
+        List<String> listing = new ArrayList<>();
+        if (names.length > 0) {
+            String last = names[names.length - 1];
+            Folder above = folderAt(names, names.length - 1);
+            if (above.files.containsKey(last)) {
+                listing.add(last);
+                return listing;
             }
         }
-        Folder node = folderAt(parts, parts.length);
-        out.addAll(node.folders.keySet());
-        out.addAll(node.files.keySet());
-        Collections.sort(out);
-        return out;
+        Folder folder = folderAt(names, names.length);
+        listing.addAll(folder.folders.keySet());
+        listing.addAll(folder.files.keySet());
+        Collections.sort(listing);
+        return listing;
     }
 
     public void mkdir(String path) {
-        Folder node = root;
-        for (String part : split(path)) {
-            node = node.folders.computeIfAbsent(part, k -> new Folder());
-        }
+        String[] names = split(path);
+        Folder here = root;
+        for (String name : names) here = child(here, name);
     }
 
     public void addContentToFile(String filePath, String content) {
-        String[] parts = split(filePath);
-        Folder holder = folderAt(parts, parts.length - 1);
-        String last = parts[parts.length - 1];
-        holder.files.put(last, holder.files.getOrDefault(last, "") + content);
+        String[] names = split(filePath);
+        Folder holder = folderAt(names, names.length - 1);
+        String file = names[names.length - 1];
+        String old = holder.files.getOrDefault(file, "");
+        holder.files.put(file, old + content);
     }
 
     public String readContentFromFile(String filePath) {
-        String[] parts = split(filePath);
-        return folderAt(parts, parts.length - 1).files.get(parts[parts.length - 1]);
+        String[] names = split(filePath);
+        Folder holder = folderAt(names, names.length - 1);
+        String file = names[names.length - 1];
+        return holder.files.get(file);
     }
 }
