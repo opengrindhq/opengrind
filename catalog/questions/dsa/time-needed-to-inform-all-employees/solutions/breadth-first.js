@@ -10,7 +10,8 @@ function numOfMinutes(n, headId, manager, informTime) {
     for (let i = 0; i < pending.length; i++) {
         const [boss, heard] = pending[i];
         latest = Math.max(latest, heard);
-        const passedOn = heard + informTime[boss];
+        const wait = informTime[boss];
+        const passedOn = heard + wait;
         for (const report of reports[boss]) {
             pending.push([report, passedOn]);
         }

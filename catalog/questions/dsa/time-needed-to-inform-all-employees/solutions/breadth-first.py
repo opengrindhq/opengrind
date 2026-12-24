@@ -7,11 +7,12 @@ def num_of_minutes(n: int, head_id: int, manager: list[int], inform_time: list[i
         if boss != -1:
             reports[boss].append(employee)
     latest = 0
-    queue = deque([(head_id, 0)])
-    while queue:
-        boss, heard = queue.popleft()
+    pending = deque([(head_id, 0)])
+    while pending:
+        boss, heard = pending.popleft()
         latest = max(latest, heard)
-        passed_on = heard + inform_time[boss]
+        wait = inform_time[boss]
+        passed_on = heard + wait
         for report in reports[boss]:
-            queue.append((report, passed_on))
+            pending.append((report, passed_on))
     return latest

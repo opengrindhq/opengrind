@@ -21,7 +21,8 @@ public:
             int heard = pending.front().second;
             pending.pop();
             latest = max(latest, heard);
-            int passedOn = heard + informTime[boss];
+            int wait = informTime[boss];
+            int passedOn = heard + wait;
             for (int report : reports[boss]) {
                 pending.push({report, passedOn});
             }

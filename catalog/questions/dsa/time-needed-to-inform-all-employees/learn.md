@@ -1,28 +1,30 @@
 ## Pattern
 
-A message or a job that moves down a tree from the root, where each step adds its own delay. The answer is the latest arrival time.
+Breadth-first search down a tree, carrying a running total from each parent to its children. The answer is the largest total.
 
 ## Key insight
 
-Each employee's arrival time is the arrival time of their manager plus the manager's own wait. Passing times down from the head once is enough, and no employee needs to walk up to the head.
+An employee hears the news at their manager's minute plus their manager's wait. The manager's minute already holds every wait further up, so nobody has to climb to the head.
 
 ## Questions that lead there
 
-1. Who knows the news at minute 0? Who hears it next?
-2. When does a direct report hear the news? What does it depend on?
-3. Once you know an employee's hearing time, how do you get their reports' hearing times?
-4. Does an employee's own wait change when they hear, or only when they pass it on?
-5. Which employee's hearing time is the answer?
-6. How many times does each employee need to be looked at?
+1. Show `question`. Who has the news at minute 0? Who hears it next, and at what minute?
+2. Pick the employee at the bottom. Which waits have to pass before they hear? Does their own wait count?
+3. How would you find the answer from that, with nothing clever? Show `climb`, then step through it.
+4. Look down the head's column in the grid. How many times did we add the head's wait? What happens with 100,000 employees in one line?
+5. Suppose you already know when the manager hears. What is the only thing left to add?
+6. So in which order should we work out the minutes? What do we need to build from `manager` first?
+7. Show `pass-down`, then step through it. Why don't the waits of employees 1 and 2 add up?
+8. Is the last employee we take always the last to hear? Look at employee 5.
 
 ## Traps
 
-- **Adding up every wait.** Ask: "Two managers on the same level start at the same minute. Does the second wait for the first?" Let them run `parallel-branches`.
-- **Charging the receiver's wait.** Ask whose time the wait is, and when that person starts. Let them run `branch-with-long-leg`.
-- **Walking up from every employee.** Ask how many times the head's wait is added on a line of 100,000 employees. Run it on `large-deep-chain-random`.
+- **Adding up every wait.** Ask: "Employees 1 and 2 hear at the same minute. Does one wait for the other?" Let them run `parallel-branches`.
+- **Adding the report's wait instead of the manager's.** Ask whose minutes pass before the report hears. Let them run `branch-with-long-leg`.
+- **Climbing from every employee.** Ask how many times the head's wait is added on a line of 100,000 employees. Let them run `large-deep-chain-random`.
 
 ## Prerequisites
 
-- Trees as parent lists, and walking down from a root.
-- A queue or stack to visit each node once.
-- Keeping a running maximum.
+- A tree given as a list of parents.
+- A queue that takes each node once.
+- Keeping the largest value seen so far.

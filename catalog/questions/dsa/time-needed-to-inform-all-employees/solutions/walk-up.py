@@ -2,9 +2,10 @@ def num_of_minutes(n: int, head_id: int, manager: list[int], inform_time: list[i
     latest = 0
     for employee in range(n):
         total = 0
-        boss = manager[employee]
-        while boss != -1:
-            total += inform_time[boss]
+        boss = employee
+        while manager[boss] != -1:
             boss = manager[boss]
+            wait = inform_time[boss]
+            total += wait
         latest = max(latest, total)
     return latest
