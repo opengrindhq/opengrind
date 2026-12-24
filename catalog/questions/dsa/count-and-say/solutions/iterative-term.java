@@ -1,17 +1,19 @@
 class Solution {
     public String countAndSay(int n) {
         String term = "1";
-        for (int step = 1; step < n; step++) {
-            StringBuilder next = new StringBuilder();
-            int i = 0;
-            while (i < term.length()) {
-                // Count the run of equal digits starting at i.
-                int j = i;
-                while (j < term.length() && term.charAt(j) == term.charAt(i)) j++;
-                next.append(j - i).append(term.charAt(i));
-                i = j;
+        for (int number = 2; number <= n; number++) {
+            String before = term;
+            StringBuilder nextTerm = new StringBuilder();
+            int end = 0;
+            while (end < before.length()) {
+                // The next run starts where the last one stopped.
+                int start = end;
+                char digit = before.charAt(start);
+                while (end < before.length() && before.charAt(end) == digit) end++;
+                int length = end - start;
+                nextTerm.append(length).append(digit);
             }
-            term = next.toString();
+            term = nextTerm.toString();
         }
         return term;
     }

@@ -1,8 +1,12 @@
-Build a sequence of digit strings, starting with `"1"`. Every other term is derived from the one just before it. Scan the previous term from left to right and group neighbouring equal digits together. For each group, write its size and then its digit, and place these pairs one after another to form the next term.
+Each term of a sequence describes the term before it. The first term is `"1"`.
 
-Here `"1112233"` contains a group of three 1s, a group of two 2s and a group of two 3s, so the term after it is `"312223"`.
+To get the next term, read the current one aloud from left to right. Take each group of equal digits that sit next to each other, as long as the group can be. Write how many digits it has, then the digit itself.
 
-Take a whole number `n` from 1 up. Output the term found at position `n`, where position 1 holds the first term.
+Take `"1211"`. It is one 1, then one 2, then two 1s. Those are written `11`, `12` and `21`, so the next term is `"111221"`.
+
+<figure data-figure="question"></figure>
+
+Given an integer `n`, return term `n` as a string. Terms are counted from 1, so `n = 1` returns `"1"`.
 
 ## Constraints
 

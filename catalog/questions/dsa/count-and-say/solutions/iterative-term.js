@@ -4,17 +4,19 @@
  */
 function countAndSay(n) {
     let term = "1";
-    for (let step = 1; step < n; step++) {
-        let next = "";
-        let i = 0;
-        while (i < term.length) {
-            // Count the run of equal digits starting at i.
-            let j = i;
-            while (j < term.length && term[j] === term[i]) j++;
-            next += (j - i) + term[i];
-            i = j;
+    for (let number = 2; number <= n; number++) {
+        const before = term;
+        let nextTerm = "";
+        let end = 0;
+        while (end < before.length) {
+            // The next run starts where the last one stopped.
+            const start = end;
+            const digit = before[start];
+            while (end < before.length && before[end] === digit) end++;
+            const length = end - start;
+            nextTerm += length + digit;
         }
-        term = next;
+        term = nextTerm;
     }
     return term;
 }
