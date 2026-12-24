@@ -1,21 +1,22 @@
-#include <set>
 #include <string>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int numUniqueEmails(vector<string>& emails) {
-        set<string> seen;
+        unordered_set<string> seen;
         for (const string& email : emails) {
             size_t at = email.find('@');
-            string kept;
+            string name;
             for (size_t i = 0; i < at; i++) {
                 char c = email[i];
-                if (c == '+') break;
-                if (c != '.') kept += c;
+                if (c == '+') break;  // the first plus ends the name
+                if (c != '.') name += c;
             }
-            seen.insert(kept + email.substr(at));
+            string mailbox = name + email.substr(at);  // the domain keeps its dots
+            seen.insert(mailbox);  // a mailbox already in the set changes nothing
         }
         return (int)seen.size();
     }
