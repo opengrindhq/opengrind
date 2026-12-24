@@ -1,28 +1,33 @@
 ## Pattern
 
-Find the cell closest to a set of targets on a grid, where walls force walking routes.
+Breadth-first search on a grid, run once from each target, with the results added up in every cell.
 
 ## Key insight
 
-A search from one building measures the walking distance to every empty cell at once. Doing that once per building is cheaper than doing it once per cell, and a cell counts only if every building reached it.
+A walk is as long in both directions. So one search from a building gives its distance to every empty cell it can reach. Add the searches up, and trust a cell's total only if every building reached it.
 
 ## Questions that lead there
 
-1. Why can't you use straight-line gaps when walls are in the way?
-2. How many searches would you need if you started one from every empty cell?
-3. Could you run one search per building instead? What would that give you for each cell?
-4. How do you know a cell can serve every building, and what should you do about cells that only some reach?
-5. What should the answer be if no cell passes that test?
+1. Show `question`. If the house stood at row 0, column 1, how far would each building be?
+2. Could you get those distances from the positions alone? What gets in the way?
+3. How would you find the best cell with no cleverness at all? Show `each-cell`, then step through it.
+4. Which land did each of those searches walk? How many searches is that on an open 50 by 50 grid?
+5. How long is the walk from a building back to the house? So where else could a search start?
+6. What does one search from a building tell you? Show `searches`, and step through the first search only, unless they want more.
+7. Why is the first distance a cell gets the shortest one?
+8. You now have one distance per building for each cell. What do you need to keep? Show `add-up`, then step through it.
+9. The cell at row 1, column 3 has a total of 1. Is it the best house? Show `pick`, then step through it.
+10. What should you return if no cell passes that check?
 
 ## Traps
 
-- **Straight-line gaps.** A wall makes the walk longer than the gap. Let them run `edge-detour-around-wall`.
-- **Cells reached by only some buildings.** Such a cell has a small total but cannot serve all of them. Let them run `edge-walled-off`.
-- **No valid cell.** The answer is -1, not zero. Let them run `edge-no-empty-land`.
-- **Walking through a gap next to a building.** A search must not step onto buildings or obstacles. Let them run `edge-obstacle-beside-building`.
+- **Believing a total with a building missing.** Ask: "How many buildings are in that total?" Let them run `edge-walled-off`.
+- **Straight-line distance.** Ask what stands between the two buildings. Let them run `edge-detour-around-wall`.
+- **Walking through a building.** A search may start on a building, but it steps only onto empty land. Let them run `edge-buildings-in-a-row`.
+- **Returning 0 when there is no house.** Ask what best holds if no cell passes. Let them run `edge-no-empty-land`.
 
 ## Prerequisites
 
-- Breadth-first search on a grid, and why it gives shortest walking distances.
-- Two-dimensional arrays and bounds checks.
-- Counting how many searches a solution performs.
+- Grids stored as lists of rows, and checking that a neighbour is inside the grid.
+- A queue: join at the back, leave from the front.
+- Breadth-first search from one start.
