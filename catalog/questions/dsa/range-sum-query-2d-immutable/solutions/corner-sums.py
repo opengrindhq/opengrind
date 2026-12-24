@@ -4,8 +4,19 @@ class NumMatrix:
         self.sums = [[0] * (matrix_col_size + 1) for _ in range(matrix_row_size + 1)]
         for r in range(matrix_row_size):
             for c in range(matrix_col_size):
-                self.sums[r + 1][c + 1] = matrix[r][c] + self.sums[r][c + 1] + self.sums[r + 1][c] - self.sums[r][c]
+                above = self.sums[r][c + 1]
+                left = self.sums[r + 1][c]
+                corner = self.sums[r][c]
+                total = matrix[r][c] + above + left - corner
+                self.sums[r + 1][c + 1] = total
 
     def sum_region(self, row1, col1, row2, col2):
-        s = self.sums
-        return s[row2 + 1][col2 + 1] - s[row1][col2 + 1] - s[row2 + 1][col1] + s[row1][col1]
+        bottom, right = row2 + 1, col2 + 1
+        answer = self.sums[bottom][right]
+        above = self.sums[row1][right]
+        answer -= above
+        left = self.sums[bottom][col1]
+        answer -= left
+        corner = self.sums[row1][col1]  # above and left both held it, so it was taken away twice
+        answer += corner
+        return answer
