@@ -19,7 +19,8 @@ function spiralWalk(rows, cols, rStart, cStart) {
             for (let step = 0; step < leg; step++) {
                 row += dr;
                 col += dc;
-                if (row >= 0 && row < rows && col >= 0 && col < cols) {
+                const inside = row >= 0 && row < rows && col >= 0 && col < cols;
+                if (inside) {
                     cells.push([row, col]);
                     if (cells.length === total) {
                         return cells;
