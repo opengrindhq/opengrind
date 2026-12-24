@@ -27,8 +27,13 @@ class Solution {
         while (chains.size() > 1) {
             List<Node> paired = new ArrayList<>();
             for (int i = 0; i < chains.size(); i += 2) {
-                if (i + 1 < chains.size()) paired.add(mergeChains(chains.get(i), chains.get(i + 1)));
-                else paired.add(chains.get(i));
+                Node left = chains.get(i);
+                if (i + 1 < chains.size()) {
+                    Node right = chains.get(i + 1);
+                    paired.add(mergeChains(left, right));
+                } else {
+                    paired.add(left);  // no partner this round: carry it over
+                }
             }
             chains = paired;
         }

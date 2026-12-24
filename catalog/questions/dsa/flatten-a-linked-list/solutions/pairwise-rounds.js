@@ -26,8 +26,13 @@ function flatten(head) {
     while (chains.length > 1) {
         const paired = [];
         for (let i = 0; i < chains.length; i += 2) {
-            if (i + 1 < chains.length) paired.push(mergeChains(chains[i], chains[i + 1]));
-            else paired.push(chains[i]);
+            const left = chains[i];
+            if (i + 1 < chains.length) {
+                const right = chains[i + 1];
+                paired.push(mergeChains(left, right));
+            } else {
+                paired.push(left); // no partner this round: carry it over
+            }
         }
         chains = paired;
     }

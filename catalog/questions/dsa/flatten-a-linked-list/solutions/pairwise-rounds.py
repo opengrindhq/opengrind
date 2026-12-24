@@ -27,10 +27,12 @@ def flatten(head: Node) -> list[int]:
     while len(chains) > 1:
         paired = []
         for i in range(0, len(chains), 2):
+            left = chains[i]
             if i + 1 < len(chains):
-                paired.append(merge_chains(chains[i], chains[i + 1]))
+                right = chains[i + 1]
+                paired.append(merge_chains(left, right))
             else:
-                paired.append(chains[i])
+                paired.append(left)  # no partner this round: carry it over
         chains = paired
     values = []
     node = chains[0] if chains else None
