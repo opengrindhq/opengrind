@@ -1,8 +1,10 @@
-Sort a list of integers from smallest to largest. Return the values in non-decreasing order.
+You are given a list of integers `arr`. Return the same values from smallest to largest.
 
-The tests check only the returned list, so they cannot tell whether you compared elements. Aim to avoid comparing elements against each other. Use the fact that every value lies in a small known range, and work out the answer from how often each value shows up.
+A value can appear more than once. Keep every copy.
 
-Return the sorted list.
+Every value lies in a small known range. Use that, and don't work out the order by comparing elements with each other. The tests check only the returned list, so they can't tell how you got it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
