@@ -23,7 +23,8 @@ class SnakeGame:
             return -1
         eats = bool(self.food) and self.food[0] == (r, c)
         if not eats:
-            self.cells.discard(self.body.pop())
+            tail = self.body.pop()
+            self.cells.discard(tail)
         if (r, c) in self.cells:
             self.over = True
             return -1
