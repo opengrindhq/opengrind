@@ -5,5 +5,7 @@ def super_egg_drop(k: int, n: int) -> int:
     while covered[k] < n:
         moves += 1
         for j in range(k, 0, -1):
-            covered[j] += covered[j - 1] + 1
+            below = covered[j - 1]  # the egg breaks: one egg and one drop fewer
+            above = covered[j]      # the egg survives: one drop fewer
+            covered[j] = below + 1 + above
     return moves
