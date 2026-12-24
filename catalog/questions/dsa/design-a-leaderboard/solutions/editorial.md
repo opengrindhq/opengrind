@@ -40,4 +40,4 @@ Two smaller slips are common. Sorting from lowest to highest and taking the firs
 
 `addScore` and `reset` are O(1) on average, one lookup and one write in the map. `top` sorts n totals, so it is O(n log n) for n players, whatever K is. The map and the sorted copy hold one number per player, so space is O(n).
 
-There can't be more players than calls, so n is under 1000 here. A fresh sort on each `top` is fast enough.
+There can't be more players than calls, so n is at most 1000 here. A fresh sort on each `top` is fast enough.
