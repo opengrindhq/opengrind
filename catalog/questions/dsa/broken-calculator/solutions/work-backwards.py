@@ -1,11 +1,14 @@
 def broken_calc(start_value: int, target: int) -> int:
     steps = 0
     while target > start_value:
-        # An odd target can only come from adding one; an even target can come from a double, so halve it.
+        steps += 1
         if target % 2 == 1:
+            # A double is never odd, so the last press was a subtract. Undo it.
             target += 1
         else:
+            # Undo a double. Any adds can wait: they are cheaper after the halving.
             target //= 2
-        steps += 1
-    # Below the start, the only way left is to subtract the gap.
-    return steps + (start_value - target)
+    # Now the target is no bigger than the start, and only subtracts go down.
+    gap = start_value - target
+    presses = steps + gap
+    return presses

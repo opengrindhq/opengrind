@@ -7,14 +7,17 @@ function brokenCalc(startValue, target) {
     let value = target;
     let steps = 0;
     while (value > startValue) {
-        // An odd target can only come from adding one; an even target can come from a double, so halve it.
+        steps++;
         if (value % 2 === 1) {
+            // A double is never odd, so the last press was a subtract. Undo it.
             value += 1;
         } else {
-            value = Math.floor(value / 2);
+            // Undo a double. Any adds can wait: they are cheaper after the halving.
+            value = value / 2;
         }
-        steps++;
     }
-    // Below the start, the only way left is to subtract the gap.
-    return steps + (startValue - value);
+    // Now the target is no bigger than the start, and only subtracts go down.
+    const gap = startValue - value;
+    const presses = steps + gap;
+    return presses;
 }
