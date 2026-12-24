@@ -21,11 +21,15 @@ class Solution {
             }
             before[i] = lo;
         }
-        long[] prev = new long[n + 1];
-        for (int c = 0; c < k; c++) {
+        long[] prev = new long[n + 1];  // prev[b]: best total from the first b events, with one fewer pick
+        for (int count = 1; count <= k; count++) {
             long[] cur = new long[n + 1];
             for (int i = 0; i < n; i++) {
-                cur[i + 1] = Math.max(cur[i], (long) ordered[i][2] + prev[before[i]]);
+                int box = before[i];
+                long earlier = prev[box];  // best total that can come before this event
+                long take = ordered[i][2] + earlier;
+                long skip = cur[i];
+                cur[i + 1] = Math.max(take, skip);
             }
             prev = cur;
         }

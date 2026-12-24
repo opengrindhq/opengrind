@@ -1,8 +1,10 @@
-Each event is a list `[start, end, value]`. It covers every day from `start` to `end`, both days included, and attending it earns `value`.
+Each event is a list `[start, end, value]`. It covers every day from `start` to `end`, both days included. Attending it earns `value`.
 
-You may attend at most `k` events. You can attend only one event on any day, so two events that share a day cannot both be attended. An event is attended in full. You do not have to attend `k` events.
+You may attend at most `k` events, and no two of them may share a day. An event that starts on the day another ends shares that day with it. An event must be attended in full.
 
-Return the largest total value you can earn.
+<figure data-figure="question"></figure>
+
+Return the largest total value you can earn. The events come in no particular order.
 
 ## Constraints
 
