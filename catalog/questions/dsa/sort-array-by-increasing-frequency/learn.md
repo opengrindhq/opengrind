@@ -13,10 +13,10 @@ One pass gives every count, and the counts never change after that. So the whole
 3. How could you find every count without scanning the list again for each number? Show `count`, then step through it.
 4. Look at the final piles. Which places can you fill now, and which can't you?
 5. What would you get by sorting on the count alone? Show `count-only`, then step through it.
-6. Why did the copies of 9 get split up?
+6. Why did the copies of 5 get split up?
 7. Can one sort compare two numbers by two things? Which one should it look at first?
 8. A sort puts small keys first. How do you make the larger number have the smaller key?
-9. Show `key`, then step through it. Why can no other number land between two copies of 9?
+9. Show `key`, then step through it. Why can no other number land between two copies of 5?
 
 ## Traps
 

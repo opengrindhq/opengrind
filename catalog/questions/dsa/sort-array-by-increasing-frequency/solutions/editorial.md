@@ -4,15 +4,15 @@ Where a number goes depends on how many copies it has. We can't know that until 
 
 We could scan the list for a number's count every time the sort compares two numbers. But those scans find the same counts again and again. So read the list once and keep each count in a hash map, which looks up a number's count in one step.
 
-The picture below counts the third example, `[9, -2, 9, -2, 0]`. Watch what the final piles leave undecided.
+The picture below counts the fourth example, `[5, -3, 5, -3, -7]`. Watch what the final piles leave undecided.
 
 <figure data-figure="count"></figure>
 
-`0` has the fewest copies, so it goes first. But `9` and `-2` both appear twice. The next picture sorts by count and ignores that tie. Look at the last step.
+`-7` has the fewest copies, so it goes first. But `5` and `-3` both appear twice. The next picture sorts by count and ignores that tie. Look at the last step.
 
 <figure data-figure="count-only"></figure>
 
-The copies of `9` are split up, because the sort was told that `9` and `-2` are equal. A rule for ties fixes the order, and it also keeps the copies together.
+The copies of `5` are split up, because the sort was told that `5` and `-3` are equal. A rule for ties fixes the order, and it also keeps the copies together.
 
 So give each number a key with two parts, `(count, -value)`. Keys are compared by their first parts, and by the second only when those tie. The minus sign is there because a sort puts small keys first, and we want the larger number first. The picture below makes each key and then sorts.
 
