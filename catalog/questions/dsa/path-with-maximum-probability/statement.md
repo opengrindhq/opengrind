@@ -6,6 +6,8 @@ Given a start node and an end node, find the route between them with the highest
 
 If the end node cannot be reached from the start node, return `0`. An answer within `1e-5` of the true value is accepted.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `2 <= n <= 10^4`

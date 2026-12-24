@@ -22,11 +22,11 @@ public:
             int node = top.second;
             if (node == endNode) return chance;
             if (chance < best[node]) continue;
-            for (auto& edge : graph[node]) {
-                double candidate = chance * edge.second;
-                if (candidate > best[edge.first]) {
-                    best[edge.first] = candidate;
-                    heap.push({candidate, edge.first});
+            for (auto& [neighbour, p] : graph[node]) {
+                double candidate = chance * p;
+                if (candidate > best[neighbour]) {
+                    best[neighbour] = candidate;
+                    heap.push({candidate, neighbour});
                 }
             }
         }

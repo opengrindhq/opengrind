@@ -1,13 +1,45 @@
 ## Relax every link until nothing improves
 
-Start with a best chance of 1 at the start node and 0 everywhere else. Go through every link, and whenever a link gives its far node a better chance than it has, update that node. Keep going until a full pass changes nothing. Then the end node's chance is the answer.
+The best route may use more links than a shorter one, or start with an unlikely link. So the first chance we find for a node may be too low.
 
-This is correct, because a chance only ever rises and the chances are bounded. But one pass can only extend a route by the links it happens to visit in order. On a long line of nodes, that can take a pass per link. The time is O(V × E) in the worst case, and the space is O(V).
+The simplest way is to keep correcting. Write 1 for the start node and 0 for every other node. Then go through every link. If the chance at one end times the link's chance beats the chance at the other end, write the better one. Raising a chance this way is called relaxing the link. Links work both ways, so try each one in both directions.
+
+One sweep over the links may not be enough, because a chance can be passed on before it is right. The picture below runs the fourth example. Watch nodes 1 and 2: node 2 gets its chance from node 1 too early, and has to be corrected a sweep later.
+
+<figure data-figure="sweeps"></figure>
+
+When a whole sweep changes nothing, no link can improve any chance, and we are done. A best route never needs to visit a node twice, so it has at most `n - 1` links. Each sweep gets at least one more of them right. This is the Bellman-Ford algorithm.
+
+With V nodes and E links, that is O(V × E) time in the worst case and O(V) space. For 10,000 nodes in a line, listed from the far end, it takes about 10,000 sweeps over the list. That is too slow.
 
 ## Settle the most promising node first
 
-Chances only fall as a route grows, since every probability is at most 1. So the node with the highest chance found so far is already as good as it will ever be. Take it off a max-heap, and it is settled. Push its neighbours with their chances multiplied by the link probabilities, and repeat. When the end node comes off the heap, return its chance.
+We want to pass on each node's chance only once, when it is final. So which node should come next?
 
-Walk through the first example, with the direct link from 0 to 4 at 0.3 and the path 0, 1, 2, 3, 4 at 0.8 per link and then 0.9. The heap starts with the start node at 1. Popping it pushes node 4 at 0.3 and node 1 at 0.8. The 0.8 comes off next and pushes node 2 at 0.64. Then node 2 pushes node 3 at 0.512, and node 3 pushes node 4 at 0.4608, which beats 0.3. The 0.4608 comes off before the 0.3, so 0.4608 is the answer.
+It is tempting to walk from the start and always take the strongest link. The picture below shows that walk fail on the test `greedy-trap`.
 
-The time is O((V + E) log V) with a heap, and the space is O(V + E). Stale heap entries are skipped when they come off.
+<figure data-figure="strongest-link"></figure>
+
+The walk compares single links. We should compare whole routes.
+
+No link has a chance above 1, so a route never gains by growing. Look at all the routes found so far and take the one with the highest chance. No other route can grow into a better way to that node, so its chance is final. The node is settled.
+
+Then try its links, which may raise other nodes, and take the highest waiting chance again. A max-heap keeps the waiting routes and hands back the highest one quickly.
+
+The picture below runs the fourth example again. Watch node 1: its first chance, 0.25, is beaten by 0.45 before it is ever used.
+
+<figure data-figure="settle"></figure>
+
+This is Dijkstra's algorithm, with chances multiplied where it usually adds distances.
+
+### Why it is correct, and what breaks it
+
+Every waiting route has the taken chance or less, and more links can only keep it or lower it. So nothing found later beats a node's first taken chance. That holds for the end node too, so we can stop when it is taken.
+
+Stopping earlier is the common mistake. When the end node first goes into the heap, its chance may still be beaten. In the picture it goes in at 0.15, but the answer is 0.189.
+
+The heap may hold an old entry for a node that has since got a better chance. We skip it when it comes out. If the heap runs empty before the end node is taken, no route has a chance above 0, so we return 0.
+
+### Cost
+
+Each node's links are tried once, so each link adds at most two heap entries. Every push and take costs O(log V). That is O((V + E) log V) time. The lists of links, the best chances and the heap take O(V + E) space.
