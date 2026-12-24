@@ -1,4 +1,8 @@
-A group of people must cross a river, and they travel in rescue boats. Person `i` weighs `people[i]`. Every boat can hold at most two people, and a boat can carry two people only if their combined weight is at most `limit`. A single person always fits in a boat, since no one weighs more than `limit`.
+A group of people must cross a river in rescue boats. Person `i` weighs `people[i]`, and the weights come in no particular order. Several people may weigh the same.
+
+Each boat carries one or two people. Two people can share a boat only if their weights add up to at most `limit`. Nobody weighs more than `limit`, so anyone can ride alone.
+
+<figure data-figure="question"></figure>
 
 Return the fewest boats needed to carry everyone.
 
