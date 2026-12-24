@@ -1,8 +1,10 @@
-You get two grids of the same size. Each cell holds `1` for land or `0` for water. Two land cells belong to the same island when they touch along a side, up, down, left or right. Cells outside the grid count as water.
+You get two grids of the same size, `grid1` and `grid2`. Each cell holds `1` for land or `0` for water. Two land cells belong to the same island when one is directly above, below, left or right of the other. Cells that touch only at a corner are not joined.
 
-An island in the second grid is a sub-island when every one of its cells is also land in the first grid. The cells may sit in a bigger island of the first grid, but they must all be land there.
+An island in the second grid is a sub-island when every one of its cells is also land in the first grid. It may cover only part of an island there.
 
-Return the number of islands in the second grid that are sub-islands.
+Return the number of sub-islands in the second grid. If there are none, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
