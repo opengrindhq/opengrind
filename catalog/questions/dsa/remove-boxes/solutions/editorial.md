@@ -10,7 +10,7 @@ The picture below does this for the three boxes of the fourth example, `[7, 3, 7
 
 <figure data-figure="every-order"></figure>
 
-No order is skipped, so the answer is right. But `n` boxes can be removed in more than `n!` orders. Remembering each row doesn't save us. With `n` different colours, any of the `2ⁿ` sets of boxes can be the row that is left.
+No order is skipped, so the answer is right. But `n` boxes can be removed in at least `n!` orders. Remembering each row doesn't save us. With `n` different colours, any of the `2ⁿ` sets of boxes can be the row that is left.
 
 ## Stretches with a carried count
 
