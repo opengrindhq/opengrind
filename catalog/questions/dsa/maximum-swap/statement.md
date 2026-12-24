@@ -1,6 +1,8 @@
-You get a whole number `num` with no sign. You may swap two of its digits, at most once, to make the number as large as possible.
+You get an integer `num`, zero or more. You may swap two of its digits, at most once.
 
-Return the largest number you can make this way. If no swap makes the number bigger, return `num` as it is.
+Return the largest number you can make. If no swap makes it larger, return `num` as it is.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
