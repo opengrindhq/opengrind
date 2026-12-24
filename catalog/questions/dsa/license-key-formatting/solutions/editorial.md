@@ -30,7 +30,7 @@ While more than `k` characters are left, the block being cut has something in fr
 
 Three details matter:
 
-- **Cut from the right, not the left.** From the left, the short block lands at the end. The picture below shows it. `left-first-trap` catches this: `abcde` with `k = 2` gives `AB-CD-E`, not `A-BC-DE`.
+- **Cut from the right, not the left.** From the left, the short block lands at the end. The picture after this list shows it. `left-first-trap` catches this: `abcde` with `k = 2` gives `AB-CD-E`, not `A-BC-DE`.
 - **Stop the last cut at the front.** `end - k` can be below 0, so use `max(0, end - k)`.
 - **Watch for an empty first block.** Another way is to cut `length % k` characters for the first block. When `k` divides the length, that is 0 characters. Joining the empty block puts a dash at the front, and `exact-multiple` gives `-QWERT-Y1234`.
 
