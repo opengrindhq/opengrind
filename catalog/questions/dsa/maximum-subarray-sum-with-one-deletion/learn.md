@@ -21,7 +21,7 @@ If a part ending here has lost a value, that value is the newest one or an earli
 ## Traps
 
 - **Ignoring the deletion.** Ask: "If the -7 were removed, what would the best part be?" Let them run `deletion-pays`.
-- **Deleting from the best part found without deletions.** That part may be a single value, while a longer part with a hole is better. Let them run `dip-in-the-middle`.
+- **Deleting from the best part found without deletions.** That part may be short, while a longer part with a hole is better. Let them run `dip-in-the-middle`.
 - **Updating the sum with nothing deleted first.** The value they meant to delete is then already in it. Let them run `repeated-five`.
 - **Letting everything be deleted.** Ask: "Can the result be empty?" Let them run `all-negative-pair`.
 

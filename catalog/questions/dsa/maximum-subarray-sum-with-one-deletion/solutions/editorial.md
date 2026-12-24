@@ -33,7 +33,7 @@ The code works out `skip` before `keep`. Deleting the newest value needs `keep` 
 
 Every part ends at some place. If a value was deleted, it was the newest one or an earlier one, and `skip` compares both. So the largest `keep` or `skip` seen is the answer.
 
-One deletion needs no case of its own: deleting a part's first value. What is left is just a shorter part with nothing deleted, and `keep` already covers it.
+One kind of deletion needs no case of its own: deleting a part's first value. What is left is just a shorter part with nothing deleted, and `keep` already covers it.
 
 ### When every value is negative
 
