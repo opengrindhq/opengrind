@@ -4,4 +4,5 @@ def range_bitwise_and(left: int, right: int) -> int:
         left >>= 1
         right >>= 1
         shift += 1
-    return left << shift
+    answer = left << shift
+    return answer
