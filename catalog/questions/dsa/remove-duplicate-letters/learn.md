@@ -22,10 +22,10 @@ A bigger letter in front of a smaller one should go, but only while a copy of it
 
 ## Traps
 
-- **Keeping the first copy of each letter.** Ask: "Could the first `d` be dropped and the answer still contain every letter?" Let them run `first-copy-kept`.
-- **Taking off a bigger letter without looking ahead.** Ask: "If the `b` goes here, does a `b` ever come again?" Let them run `pop-drops-letters`.
-- **Taking off only one letter.** Ask: "The `d` is gone. Is the new end of the answer still bigger than `a`?" Let them run `mid-repeat`.
-- **Adding a letter that is there already.** Ask: "What should the second `a` do?" Let them run `double-letter`.
+- **Keeping the first copy of each letter.** Ask: "Could the first d be dropped and the answer still contain every letter?" Let them run `first-copy-kept`.
+- **Taking off a bigger letter without looking ahead.** Ask: "If the b goes here, does a b ever come again?" Let them run `pop-drops-letters`.
+- **Taking off only one letter.** Ask: "The d is gone. Is the new end of the answer still bigger than a?" Let them run `mid-repeat`.
+- **Adding a letter that is there already.** Ask: "What should the second a do?" Let them run `double-letter`.
 
 ## Prerequisites
 
