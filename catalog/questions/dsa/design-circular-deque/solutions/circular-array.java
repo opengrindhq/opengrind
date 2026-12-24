@@ -11,15 +11,17 @@ class MyCircularDeque {
 
     public boolean insertFront(int value) {
         if (isFull()) return false;
-        head = (head - 1 + k) % k;
-        slots[head] = value;
+        int front = (head - 1 + k) % k;  // one slot back, wrapped before the start
+        slots[front] = value;
+        head = front;
         size++;
         return true;
     }
 
     public boolean insertLast(int value) {
         if (isFull()) return false;
-        slots[(head + size) % k] = value;
+        int slot = (head + size) % k;  // just after the last item, wrapped past the end
+        slots[slot] = value;
         size++;
         return true;
     }
@@ -42,7 +44,9 @@ class MyCircularDeque {
     }
 
     public int getRear() {
-        return isEmpty() ? -1 : slots[(head + size - 1) % k];
+        if (isEmpty()) return -1;
+        int back = (head + size - 1) % k;
+        return slots[back];
     }
 
     public boolean isEmpty() {
