@@ -1,13 +1,13 @@
 def free_time(schedule: list[list[int]]) -> list[list[int]]:
-    blocks = [(s, e) for flat in schedule for s, e in zip(flat[0::2], flat[1::2])]
+    blocks = [(start, end) for flat in schedule for start, end in zip(flat[0::2], flat[1::2])]
     if not blocks:
         return []
-    lo = min(s for s, _ in blocks)
-    hi = max(e for _, e in blocks)
+    lo = min(start for start, _ in blocks)
+    hi = max(end for _, end in blocks)
     # busy[i] marks the unit of time from lo + i to lo + i + 1.
-    busy = bytearray(hi - lo)
-    for s, e in blocks:
-        for t in range(s - lo, e - lo):
+    busy = [0] * (hi - lo)
+    for start, end in blocks:
+        for t in range(start - lo, end - lo):
             busy[t] = 1
     gaps = []
     i = 0

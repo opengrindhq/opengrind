@@ -1,25 +1,33 @@
 ## Pattern
 
-Many ranges on one line, where the job is to know what the ranges cover together.
+Merge intervals: put every block in one list by start time, then one walk that keeps the latest end so far. The gaps are the answer.
 
 ## Key insight
 
-Once the ranges are in order by start, a gap can only open when a range starts after everything kept so far has ended. And a range that sits inside a long one must never pull that end back.
+Read every worker's blocks together, by start time. When the next block starts after the latest end so far, every earlier block has ended and every later one starts further right. So that gap is free for everyone, for good.
 
 ## Questions that lead there
 
-1. If you marked every moment someone is busy, what would you have to read afterwards? How long is the timeline?
-2. Which block ends last among the ones seen so far? Does a later block ever change that?
-3. Suppose one block sits entirely inside another. Which end should the kept block have?
-4. When two blocks just touch, is there a moment that is free for everyone?
-5. If the blocks were in order by start, how many would you need to look at to decide each gap?
+1. Show `question`. When is nobody busy? Why is one worker's break not enough?
+2. With no cleverness at all, how would you find the free time? Show `mark-units`, then step through it.
+3. What does that cost if the day is 100 million units long and holds only two blocks?
+4. Show `open-gap` up to the first worker's break. Which part of the break is free for everyone, and who covers the rest?
+5. Show the gap. Which blocks could still cover it, if we read them by start time?
+6. So which one number do you need to remember about all the blocks you have read? Does it matter whose block it was?
+7. Show `walk`, then step through it. Before each step, ask: does this block open a gap, or not?
+8. At the block that lies inside the busy time, where should the busy time end?
+9. When a block starts exactly where the busy time ends, is there any time between them?
+10. What if we always copied the new block's end? Show `copied-end`, then step through it.
 
 ## Traps
 
-- **Pulling the end back.** Ask: "A short block sits inside a long one. What end should the kept block have?" Let them run `nested-block`.
-- **Gaps between touching blocks.** Ask whether a zero-length stretch is free time. Let them run `touching-blocks`.
+- **Copying the new end.** Ask: "A short block sits inside a long one. Until when is somebody busy?" Let them run `nested-block`.
+- **A gap between touching blocks.** Ask how long the gap from 3 to 3 is. Let them run `touching-blocks`.
+- **Trusting one worker's break.** Ask whether another worker is busy then. Let them run `example-4`.
+- **Counting the time before the first block or after the last.** Let them run `example-3`, where one block leaves nothing to return.
+- **Marking every unit of time.** Ask how many units two far-apart blocks need. Let them run `far-apart-limits`.
 
 ## Prerequisites
 
-- Sorting pairs and walking through them once.
-- Thinking about intervals as closed ranges with a start and an end.
+- Sorting a list of pairs by their first value.
+- One pass over a list that keeps a running maximum.
