@@ -1,13 +1,37 @@
 ## Count each value, then write them out
 
-The values are integers between -10000 and 10000, so there are at most 20001 possible values. Comparing pairs is not needed. Give each possible value its own counter.
+You can't place a value until you know how many smaller ones there are. A comparison sort finds that out by comparing elements, about n log n times. Without comparing them, how do you know where 2 belongs?
 
-First find the smallest value `lo` and the largest `hi`. Make a counter list of length `hi - lo + 1`. Shift each value by `lo` so the smallest value lands at index 0: the value `x` goes to index `x - lo`. Adding one to that counter for every element of `arr` gives the number of times each value appears.
+The range answers that. We already know that -3 comes before -2, and -2 before -1. Only one thing is missing: how many copies of each value the list has.
 
-Then walk the counters from index 0 upward. Index `i` stands for the value `i + lo`, so write that value as many times as its counter says. The output comes out in non-decreasing order.
+So give every possible value its own counter, and put the counters in order. A value goes straight to its counter, whatever the other elements are.
 
-Walkthrough on `[5, -3, 0, 5, 2]`: `lo` is -3 and `hi` is 5, so the counter list has 9 slots. Value 5 goes to index 8, -3 to index 0, 0 to index 3, and 2 to index 5. The counters are 1, 0, 0, 1, 0, 1, 0, 0, 2. Walking them gives -3, 0, 2, 5, 5.
+One detail is left. A list index can't be negative, but a value can. Find the smallest value `lo` and the largest `hi`. Then subtract `lo` from every value: the value `x` uses slot `x - lo`. The smallest value lands in slot 0 and the largest in slot `hi - lo`, so we need `hi - lo + 1` slots.
 
-Complexity: one pass to find the range, one pass to count, and one walk over the counters that writes n values in total. Time is O(n + k), where k = hi - lo + 1 is at most 20001. Space is O(n + k) for the output and the counters.
+The picture below counts the first example, `[5, -3, 0, 5, 2]`. Watch slot 8, where both copies of 5 land.
 
-The values are bounded, which is what makes this fast. If the range were huge compared with n, a comparison sort would be the better choice.
+<figure data-figure="count"></figure>
+
+Now walk the slots from the first to the last. Slot `i` stands for the value `i + lo`. Write that value as many times as its counter says. The next picture continues the same example.
+
+<figure data-figure="write"></figure>
+
+Sorting by counting, with no comparisons to decide the order, is called counting sort.
+
+### Why it is correct
+
+Each slot stands for a value one larger than the slot before. So when we write a value, every smaller value is already out. Nothing is lost or added either: each element raised one counter by 1, and each counter writes exactly that many copies.
+
+Three slips break it:
+
+- Using the value itself as the index. Say you keep 10,001 counters, from 0 to 10000. On `[-1, -10, 2, -2]`, Python takes index -1 to mean the last counter, so -1 comes out as 10000. Java stops with an error.
+- Writing each value once. On `[4, 4, 4, 4, 4]`, that returns a single 4.
+- Making `hi - lo` slots. The largest value then has no slot, even on `[7]`.
+
+### Cost
+
+Let `n` be the length of the list and `k = hi - lo + 1` the number of slots. Finding `lo` and `hi` takes one pass, and counting takes another. The walk visits `k` slots and writes `n` values. That is O(n + k) time.
+
+The counters take O(k) space, and the output takes O(n).
+
+Here `k` is at most 20,001, so this is fast. The cost follows the range, though, not only the length. A list with just -10000 and 10000 still needs 20,001 slots. If five values were spread over a billion, a comparison sort would be the better choice.
