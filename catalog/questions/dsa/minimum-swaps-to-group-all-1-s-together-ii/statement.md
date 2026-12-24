@@ -1,6 +1,10 @@
-A circle of `n` positions holds only 0s and 1s. Position `n - 1` is next to position `0`, so a run of consecutive positions may wrap from the end back to the start. A swap exchanges the values at any two positions, near or far apart.
+You are given a list `nums` of 0s and 1s, read as a circle: the last position is next to the first.
 
-Return the fewest swaps needed so that all the 1s sit in one run of consecutive positions on the circle.
+One swap exchanges the values at any two positions. They don't have to be neighbours.
+
+Return the fewest swaps that put all the 1s side by side in one unbroken block. The block may run past the last position and carry on at the first. If the 1s already form one block, or there are no 1s, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

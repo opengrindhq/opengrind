@@ -1,24 +1,45 @@
 ## Count every run
 
-The ones must end up in one run of length `k`, where `k` is how many ones the array holds. So the answer is `k` minus the most ones that any run of length `k` already holds. A run can start at any position and wrap past the last index back to the first.
+The ones can gather anywhere on the circle, and any two entries can be swapped. That looks like endless ways to try. But one thing is fixed: the length of the finished block.
 
-Try every starting position. For each one, count the ones in the `k` positions that begin there, and keep the largest count. Each start costs `k` steps, so the whole check takes O(n·k) time and O(1) extra space. That is correct, but it is far too slow when the array is long and holds many ones.
+Call the number of ones `ones`. The finished block holds all of them and nothing else, so it is exactly `ones` long. All we choose is where it starts.
+
+Now price one start. Every zero inside the block has to leave, and for each zero inside there is a one left outside. One swap trades the two. **So a start costs `ones` minus the ones already inside.** The fullest block is the cheapest.
+
+On a circle, a block can start at any position. One that runs past the last position carries on at the first. In code, position `i` past the end is `i % n`.
+
+So try every start and count the ones inside. The picture below does this for `nums = [1, 1, 0, 0, 1, 0, 1]`, which has 4 ones. Watch the last three rows, where the block wraps.
+
+<figure data-figure="every-block"></figure>
+
+It is correct, because no start is skipped. But every block is read in full. With 100,000 entries and 60,000 ones, that is 6 billion reads. The time is O(n × k), where `k` is the number of ones, and the space is O(1).
 
 ## Slide one window round the circle
 
-Two neighbouring starts share `k - 1` positions. Moving from one start to the next drops one position on the left and takes in one on the right, so the count changes by at most one each way. Update it in place rather than recounting.
+Look at two rows of that grid, one above the other. They share almost everything. Moving the block one place brings one entry in and lets one go. **So the new count is the old count, plus the entry that joins, minus the one that leaves.**
 
-Begin with the run at start 0, then move it forward one position at a time, wrapping the index past the end. Keep the largest count. This takes O(n) time and O(1) extra space.
+A stretch of fixed length that moves along a list like this is called a sliding window. Count the first block in full, then slide it past every other start. The entry that joins sits at `(start + ones - 1) % n`, so the block wraps by itself.
 
-Walk through `[1, 0, 1, 0, 0, 0]`. It holds `k = 2` ones. These are the counts for the six starts:
+The picture below runs it on the same circle. Watch how few entries are orange now.
 
-| Start | Positions | Ones held |
-|---|---|---|
-| 0 | 0, 1 | 1 |
-| 1 | 1, 2 | 1 |
-| 2 | 2, 3 | 1 |
-| 3 | 3, 4 | 0 |
-| 4 | 4, 5 | 0 |
-| 5 | 5, 0 | 1 |
+<figure data-figure="slide"></figure>
 
-The best count is 1, so the answer is 2 − 1 = 1. One swap, moving the one at index 2 to index 1, gives `[1, 1, 0, 0, 0, 0]`.
+The fullest block starts at position 4 and wraps round to position 0. It holds 3 of the 4 ones, so the answer is 4 − 3 = 1.
+
+### Why nothing is missed
+
+The finished block must start somewhere, and the slide counts all `n` starts. One swap can bring at most one more one into a block, so no start costs less than its missing ones. That many swaps is always enough, because each missing one is outside, ready to trade with a zero inside.
+
+With no ones there is nothing to group, so the code returns 0.
+
+### The trap
+
+**Stopping at the last position.** On a straight row, the slide ends when the block touches the last entry. On a circle, the starts after that count too. The picture below leaves them out.
+
+<figure data-figure="never-wraps"></figure>
+
+It answers 2, but one swap is enough. On `[1, 1, 1, 0, 1, 1]` the same slip answers 1, though the ones already sit together round the end.
+
+### Cost
+
+Counting the ones reads each entry once. The slide then takes `n - 1` steps, each a single addition and subtraction. That is O(n) time. Only a few numbers are kept, so the space is O(1).

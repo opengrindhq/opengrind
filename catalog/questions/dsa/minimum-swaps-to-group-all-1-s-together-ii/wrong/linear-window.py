@@ -6,6 +6,7 @@ def min_swaps(nums: list[int]) -> int:
     inside = sum(nums[:ones])
     best = inside
     for start in range(1, len(nums) - ones + 1):
-        inside += nums[start + ones - 1] - nums[start - 1]
+        end = start + ones - 1
+        inside += nums[end] - nums[start - 1]
         best = max(best, inside)
     return ones - best
