@@ -13,18 +13,20 @@ public:
         }
         // Reverse the second half in place.
         ListNode* prev = nullptr;
-        while (slow) {
-            ListNode* next = slow->next;
-            slow->next = prev;
-            prev = slow;
-            slow = next;
+        ListNode* node = slow;
+        while (node) {
+            ListNode* next = node->next; // save the rest of the list before turning the link
+            node->next = prev;
+            prev = node;
+            node = next;
         }
         // Walk the first half and the reversed second half together.
         int best = 0;
         ListNode* first = head;
         ListNode* second = prev;
         while (second) {
-            best = max(best, first->val + second->val);
+            int pair = first->val + second->val;
+            best = max(best, pair);
             first = first->next;
             second = second->next;
         }

@@ -6,12 +6,17 @@ def pair_sum(head: ListNode) -> int:
         fast = fast.next.next
     # Reverse the second half in place.
     prev = None
-    while slow:
-        slow.next, prev, slow = prev, slow, slow.next
+    node = slow
+    while node:
+        nxt = node.next  # save the rest of the list before turning the link
+        node.next = prev
+        prev = node
+        node = nxt
     # Walk the first half and the reversed second half together.
     best = 0
     first, second = head, prev
     while second:
-        best = max(best, first.val + second.val)
+        pair = first.val + second.val
+        best = max(best, pair)
         first, second = first.next, second.next
     return best

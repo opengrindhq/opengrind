@@ -8,17 +8,19 @@ class Solution {
         }
         // Reverse the second half in place.
         ListNode prev = null;
-        while (slow != null) {
-            ListNode next = slow.next;
-            slow.next = prev;
-            prev = slow;
-            slow = next;
+        ListNode node = slow;
+        while (node != null) {
+            ListNode next = node.next; // save the rest of the list before turning the link
+            node.next = prev;
+            prev = node;
+            node = next;
         }
         // Walk the first half and the reversed second half together.
         int best = 0;
         ListNode first = head, second = prev;
         while (second != null) {
-            best = Math.max(best, first.val + second.val);
+            int pair = first.val + second.val;
+            best = Math.max(best, pair);
             first = first.next;
             second = second.next;
         }

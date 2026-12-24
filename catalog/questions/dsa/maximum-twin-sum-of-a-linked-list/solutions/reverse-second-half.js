@@ -11,17 +11,19 @@ function pairSum(head) {
     }
     // Reverse the second half in place.
     let prev = null;
-    while (slow) {
-        const next = slow.next;
-        slow.next = prev;
-        prev = slow;
-        slow = next;
+    let node = slow;
+    while (node) {
+        const next = node.next; // save the rest of the list before turning the link
+        node.next = prev;
+        prev = node;
+        node = next;
     }
     // Walk the first half and the reversed second half together.
     let best = 0;
     let first = head, second = prev;
     while (second) {
-        best = Math.max(best, first.val + second.val);
+        const pair = first.val + second.val;
+        best = Math.max(best, pair);
         first = first.next;
         second = second.next;
     }

@@ -1,21 +1,59 @@
 ## Walk to each twin
 
-The twin of node `i` is node `n - 1 - i`. Count the nodes, then for each `i` from 0 to `n / 2 - 1`, walk from the head to node `i` and again to its twin. Add the two values and keep the largest sum.
+The rule for twins is simple: node `i` goes with node `n - 1 - i`. The hard part is getting to them. A node in a linked list knows only the next node, so there is no way to jump to the end or to step back.
 
-This is correct. But a linked list has no index, so each walk costs up to `n` steps, and the whole thing is O(n²) time with O(1) space. With 100,000 nodes that is far too slow.
+The simplest way is to walk. Count the nodes once. Then, for each pair, walk from the head to node `i`, and walk from the head again to its twin. Add the two values and keep the largest sum.
+
+The picture below runs this on the fourth example. Watch the grey boxes: they are walked again for every pair.
+
+<figure data-figure="walk"></figure>
+
+It is correct, because every pair is added. But the two walks for a pair follow `n - 1` links together. With 100,000 nodes there are 50,000 pairs, so that is about 5 billion links. This is O(n²) time and O(1) space.
 
 ## Copy the values into an array
 
-Walk the list once and copy every value into an array. Now the twin of index `i` is index `n - 1 - i`, and you can read both directly. Add each twin pair and keep the largest sum.
+An array can be read at any index at once. So walk the list one time and copy its values into `values`. The twin of index `i` is index `n - 1 - i`, one read away.
 
-This is O(n) time, but it needs O(n) space for the copy.
+The picture below shows `i` moving in from the front while `j` moves in from the back.
+
+<figure data-figure="copy"></figure>
+
+Each node is copied once and each pair is added once, so this is O(n) time. The copy holds all n values, which is O(n) extra space.
+
+What did the copy give us? Only a way to read the second half from its last node back to the middle. The list can do that without a copy.
 
 ## Reverse the second half
 
-Use two pointers to find where the second half starts. The slow pointer moves one node per step and the fast pointer moves two. When the fast pointer reaches the end, the slow pointer is at the start of the second half.
+Every pair has one node in the first half and one in the second. As `i` moves forward through the first half, its twin moves backward through the second. If the links of the second half pointed the other way, both moves would be one link.
 
-Reverse that half in place. Its old last node is now the first node of the reversed half. Walk the head of the list and the reversed half together, one node per step. The node at each step of the first half is the twin of the node at the same step of the reversed half.
+That takes three short walks.
 
-On the first example, `head = [7, 3, 6, 2]`, the slow pointer stops at the node with value 6. Reversing `[6, 2]` gives `[2, 6]`. Walking the two halves together gives the pairs `7 + 2 = 9` and `3 + 6 = 9`, so the answer is 9.
+**1. Find the second half.** `slow` follows one link a pass and `fast` follows two. When `fast` runs off the end, `slow` has gone half as far. This is called fast and slow pointers.
 
-This is O(n) time and O(1) extra space, since the list is rearranged in place.
+<figure data-figure="middle"></figure>
+
+**2. Turn it round.** From `slow` to the end, point each node at the one before it. Turning a link loses the way forward, so the code saves the next node first.
+
+<figure data-figure="turn"></figure>
+
+**3. Walk both halves together.** `first` starts at the head, and `second` at the old last node, where `prev` stopped. Each column of the picture below is a pair of twins.
+
+<figure data-figure="pairs"></figure>
+
+### Why it is correct
+
+`first` and `second` start on twins, the first node and the last. Each pass moves `first` one node in from the front and `second` one node in from the back, so they are always twins. The list has an even length, so the turned half has exactly n / 2 nodes, one for each pair. No pair is missed or added twice.
+
+The loop must stop when `second` runs out, not `first`. The last node of the first half still links to the node after it, so `first` has one more node to go to.
+
+### Three traps
+
+- **Starting the second half one node late.** The two middle nodes are twins too. On the test `two-nodes`, 5 and 9, this leaves no pair at all and returns 0. The answer is 14.
+- **Pairing the halves without turning the second one.** On the first example, 7, 3, 6, 2, it adds 7 + 6 and returns 13. The answer is 9.
+- **Adding the two largest values.** They may not be twins. On `largest-values-trap`, 10, 1, 1, 9, 8, 1, it returns 19, but the answer is 11.
+
+### Cost
+
+Finding the middle, turning the links and adding the pairs take n / 2 passes each. That is O(n) time. Only a few pointers are kept, so it is O(1) extra space.
+
+The list is left with its second half turned. If the caller still needs it, turn that half round once more before returning.
