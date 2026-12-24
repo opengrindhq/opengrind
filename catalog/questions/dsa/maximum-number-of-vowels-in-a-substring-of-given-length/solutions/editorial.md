@@ -16,7 +16,7 @@ Look at two neighbouring rows of that grid, `educ` and `duca`. They share `duc`.
 
 So the new count comes from the old one. Add 1 if the letter that enters is a vowel. Take off 1 if the letter that leaves is a vowel. The shared letters stay counted, and nobody reads them again.
 
-The picture below runs this on the same word. In each row of the grid only one letter is blue, the new one. Watch what happens when a vowel replaces a vowel: the count doesn't move.
+The picture below runs this on the same word. In each row after the first, only one letter is blue, the new one. Watch what happens when a vowel replaces a vowel: the count doesn't move.
 
 <figure data-figure="slide"></figure>
 
