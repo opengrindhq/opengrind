@@ -17,7 +17,8 @@ class Solution {
             int boss = item[0];
             int heard = item[1];
             latest = Math.max(latest, heard);
-            int passedOn = heard + informTime[boss];
+            int wait = informTime[boss];
+            int passedOn = heard + wait;
             for (int report : reports.get(boss)) {
                 pending.add(new int[]{report, passedOn});
             }
