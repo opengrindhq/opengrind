@@ -15,9 +15,10 @@ def makesquare(matchsticks: list[int]) -> bool:
     for group in range(full):
         if not reach[group]:
             continue
-        filled = sums[group] % side
+        filled = sums[group] % side  # what the current side holds
+        room = side - filled
         for i in range(n):
             bit = 1 << i
-            if not group & bit and filled + matchsticks[i] <= side:
+            if not group & bit and matchsticks[i] <= room:
                 reach[group | bit] = True
     return reach[full - 1]

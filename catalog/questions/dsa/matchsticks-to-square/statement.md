@@ -1,8 +1,13 @@
-You have a set of matchsticks. The array `matchsticks` gives the length of each one. You want to use every stick to form one square.
+You are given an array of positive integers `matchsticks`, where each value is the length of one stick. Decide whether all the sticks can be laid out as the sides of one square.
 
-Each stick must be used exactly once. Sticks can be joined end to end to make a side, but no stick may be broken.
+- Every stick must be used, and each goes on exactly one side.
+- Sticks can be joined end to end to make a side, but no stick may be broken.
 
-Return `true` if the sticks can form a square, and `false` otherwise.
+For example, sticks of length 1, 2, 3, 3 and 3 make a square of side 3: join the 1 and the 2 for one side.
+
+Return `true` if a square can be made, and `false` if not. Lengths may repeat, and the sticks can be used in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

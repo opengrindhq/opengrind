@@ -22,10 +22,11 @@ class Solution {
             if (!reach[group]) {
                 continue;
             }
-            long filled = sums[group] % side;
+            long filled = sums[group] % side; // what the current side holds
+            long room = side - filled;
             for (int i = 0; i < n; i++) {
                 int bit = 1 << i;
-                if ((group & bit) == 0 && filled + matchsticks[i] <= side) {
+                if ((group & bit) == 0 && matchsticks[i] <= room) {
                     reach[group | bit] = true;
                 }
             }

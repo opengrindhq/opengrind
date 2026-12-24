@@ -25,10 +25,11 @@ function makesquare(matchsticks) {
         if (!reach[group]) {
             continue;
         }
-        const filled = sums[group] % side;
+        const filled = sums[group] % side; // what the current side holds
+        const room = side - filled;
         for (let i = 0; i < n; i++) {
             const bit = 1 << i;
-            if (!(group & bit) && filled + matchsticks[i] <= side) {
+            if (!(group & bit) && matchsticks[i] <= room) {
                 reach[group | bit] = true;
             }
         }

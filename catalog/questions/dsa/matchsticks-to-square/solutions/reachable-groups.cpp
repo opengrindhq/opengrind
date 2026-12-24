@@ -26,10 +26,11 @@ public:
             if (!reach[group]) {
                 continue;
             }
-            long long filled = sums[group] % side;
+            long long filled = sums[group] % side; // what the current side holds
+            long long room = side - filled;
             for (int i = 0; i < n; i++) {
                 int bit = 1 << i;
-                if (!(group & bit) && filled + matchsticks[i] <= side) {
+                if (!(group & bit) && matchsticks[i] <= room) {
                     reach[group | bit] = true;
                 }
             }
