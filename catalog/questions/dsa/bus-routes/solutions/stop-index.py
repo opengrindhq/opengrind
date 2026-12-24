@@ -5,9 +5,9 @@ def num_buses_to_destination(routes, source, target):
     if source == target:
         return 0
     buses_at = {}
-    for b, stops in enumerate(routes):
-        for stop in stops:
-            buses_at.setdefault(stop, []).append(b)
+    for i, served in enumerate(routes):
+        for s in served:
+            buses_at.setdefault(s, []).append(i)
     rides = [0] * len(routes)  # rides needed to board each bus; 0 means not boarded yet
     queue = deque()
     for b in buses_at.get(source, []):
