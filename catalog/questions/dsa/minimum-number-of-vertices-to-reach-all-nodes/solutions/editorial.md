@@ -34,9 +34,9 @@ They also reach everything. Take any node that was left out and walk backwards a
 
 It is tempting to keep only a set of starts. For each link, put in the node it leaves and take out the node it ends at. The picture below shows this going wrong.
 
-<figure data-figure="comes-back"></figure>
+<figure data-figure="no-counts"></figure>
 
-A node taken out by one link is put back by a later link that leaves it. A count never goes back down, so it can't forget.
+Taking a node out leaves no mark. When a later link leaves that node, the node goes into the set, though it should never be a start. A count never goes back down, so it can't forget.
 
 The shortcut has a second fault: it only sees nodes named in a link. In `isolated-nodes`, node 2 has no links, and nothing else reaches it. The right answer is `[0, 2]`, so go through every node from `0` to `n - 1`.
 

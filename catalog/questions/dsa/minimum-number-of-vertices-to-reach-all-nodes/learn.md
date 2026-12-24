@@ -16,11 +16,11 @@ A node that some link ends at never has to be a start: whatever reaches the othe
 6. How could you learn that for every node in one pass over the links? Show `count-links`, then step through it.
 7. Which nodes must be starts now? Show `read-counts`, then step through it.
 8. Take a crossed-out node and walk backwards from it. Why must the walk end, and where?
-9. Could you keep just a set of starts, with no counts? Show `comes-back`, then step through it.
+9. Could you keep just a set of starts, with no counts? Show `no-counts`, then step through it.
 
 ## Traps
 
-- **Taking a node out and letting it come back.** Ask what happens to a node when a later link leaves it. Let them run `chain-of-five`.
+- **Taking a node out, then letting a later link put it in.** Ask what happens to a node when a later link leaves it. Let them run `chain-of-five`.
 - **Looking only at nodes named in a link.** A node with no links must still be a start. Let them run `isolated-nodes`.
 - **Counting the wrong end of each link.** That finds the nodes with no link going out. Let them run `star-out`.
 - **Walking backwards from every node.** It is correct, but it repeats the same walks. Let them time it on `max-long-path`.

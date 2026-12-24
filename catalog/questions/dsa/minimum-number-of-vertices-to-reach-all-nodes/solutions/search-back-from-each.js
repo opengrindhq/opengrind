@@ -5,7 +5,7 @@
  */
 function findSmallestSetOfVertices(n, edges) {
     const parents = Array.from({ length: n }, () => []);
-    for (const [u, v] of edges) parents[v].push(u);
+    for (const [a, b] of edges) parents[b].push(a);
     const starts = [];
     for (let v = 0; v < n; v++) {
         // Walk backwards from v over every node that leads into it.

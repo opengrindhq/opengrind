@@ -10,8 +10,8 @@ public:
             arrowsIn[v]++;
         }
         vector<int> starts;
-        for (int v = 0; v < n; v++) {
-            if (arrowsIn[v] == 0) starts.push_back(v);
+        for (int node = 0; node < n; node++) {
+            if (arrowsIn[node] == 0) starts.push_back(node);
         }
         return starts;
     }

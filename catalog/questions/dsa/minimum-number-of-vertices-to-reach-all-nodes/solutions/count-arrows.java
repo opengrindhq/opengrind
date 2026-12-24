@@ -8,8 +8,8 @@ class Solution {
             arrowsIn[v]++;
         }
         List<Integer> starts = new ArrayList<>();
-        for (int v = 0; v < n; v++) {
-            if (arrowsIn[v] == 0) starts.add(v);
+        for (int node = 0; node < n; node++) {
+            if (arrowsIn[node] == 0) starts.add(node);
         }
         return starts.stream().mapToInt(Integer::intValue).toArray();
     }
