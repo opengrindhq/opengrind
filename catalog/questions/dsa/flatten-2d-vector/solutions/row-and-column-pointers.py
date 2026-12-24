@@ -16,6 +16,7 @@ class Vector2D:
 
     def next(self) -> int:
         self._skip_finished()
-        value = self.rows[self.row][self.col]
+        current = self.rows[self.row]
+        value = current[self.col]
         self.col += 1
         return value

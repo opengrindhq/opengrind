@@ -15,7 +15,10 @@ class Vector2D {
 
     next() {
         this.skipFinished();
-        return this.rows[this.row][this.col++];
+        const current = this.rows[this.row];
+        const value = current[this.col];
+        this.col++;
+        return value;
     }
 
     hasNext() {

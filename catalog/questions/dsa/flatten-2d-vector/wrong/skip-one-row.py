@@ -1,5 +1,5 @@
 class Vector2D:
-    # Wrong on purpose: moves past at most one finished row, so a second empty row in a row stops the walk.
+    # Wrong on purpose: moves past at most one finished row, so an empty row right after it stops the walk.
     def __init__(self, vec):
         self.rows = vec
         self.row = 0

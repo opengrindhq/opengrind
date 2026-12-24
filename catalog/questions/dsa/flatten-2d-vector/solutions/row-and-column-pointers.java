@@ -17,7 +17,10 @@ class Vector2D {
 
     public int next() {
         skipFinished();
-        return rows[row][col++];
+        int[] current = rows[row];
+        int value = current[col];
+        col++;
+        return value;
     }
 
     public boolean hasNext() {
