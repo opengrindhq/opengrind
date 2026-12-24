@@ -6,8 +6,9 @@ class Solution {
             if (s.charAt(i) == '1') {
                 ones++;  // a 1 can stay where it is at no cost
             } else {
-                // Either flip this 0 to a 1, or flip every earlier 1 to a 0.
-                flips = Math.min(flips + 1, ones);
+                int flipThis = flips + 1;  // this 0 becomes a 1, on top of the best so far
+                int keepThis = ones;  // this 0 stays, so every earlier 1 becomes a 0
+                flips = Math.min(flipThis, keepThis);
             }
         }
         return flips;

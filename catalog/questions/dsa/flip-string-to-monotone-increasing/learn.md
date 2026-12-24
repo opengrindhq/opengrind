@@ -1,27 +1,31 @@
 ## Pattern
 
-Choose one edge in the string, and count the cost of each side of it. Then notice that the best cost can be carried forward one character at a time.
+One pass that carries the best answer for the part read so far. Each new character updates it from two numbers.
 
 ## Key insight
 
-Every final string is a block of 0s and then a block of 1s. Each 0 can either be flipped to a 1, which is one more flip on top of the best so far, or it can stay, which forces every earlier 1 to flip to 0 and costs the count of 1s. The best so far and the count of 1s are enough to decide each character.
+A new 1 never costs a flip. A new 0 either flips, for one more than the fewest so far, or stays, and then every earlier 1 must flip. The fewest flips so far and the count of 1s are enough to pick the cheaper one.
 
 ## Questions that lead there
 
-1. Write the finished string down for a few edge positions. What does each side have to look like?
-2. For one edge, which characters are wrong on the left, and which are wrong on the right?
-3. Try every edge on a long string. How much work is that?
-4. Walk the string once. What do you need to remember about the 1s you have passed?
-5. When you meet a 0, which two costs can you pay, and which one is cheaper?
+1. Show the question picture. What can a finished string look like? How many are there for four characters?
+2. If you know where the 0s end and the 1s begin, which characters have to flip?
+3. Try every place for that edge. Show the every-edge picture, then step through it. Which row is cheapest?
+4. How much work is that for 100,000 characters? What gets read again and again?
+5. Say the part read so far is in order at the lowest cost. A 1 comes next. What does it cost?
+6. Now a 0 comes next. Show the two-choices picture one stage at a time. What are the two things you can do with it?
+7. What does each choice cost, and which number do you need to know for it?
+8. Show the one-pass picture, then step through it. At each 0, ask which choice is cheaper before the step shows it.
+9. At position 3, why is one flip enough for two 0s?
 
 ## Traps
 
-- **Only all-0 or all-1.** A split in the middle can beat both extremes. Let them run `alternating-short`.
+- **Only all 0s or all 1s.** An edge in the middle can beat both. Let them run `alternating-short`.
 - **Only flipping 0s.** Flipping the earlier 1s can be cheaper. Let them run `one-zero-then-ones`.
-- **Forgetting the empty block.** The edge can sit at the very start or the very end. Let them run `one-char-one`.
+- **Missing the edge at the start.** The finished string may hold no 0s at all. Let them run `one-char-one`.
+- **Missing the edge at the end.** The finished string may hold no 1s at all. Let them run `one-char-zero`.
 
 ## Prerequisites
 
 - Reading a string one character at a time.
-- Keeping a running count and a running minimum.
-- Counting the characters on each side of a split point.
+- Keeping a count and a best value while you go.
