@@ -1,8 +1,12 @@
-You are given a grid `board`. Each cell holds either `X`, a ship cell, or `.`, water.
+You are given a grid `board`. Each cell is either `X`, a ship cell, or `.`, water.
 
-A battleship is a straight line of one or more ship cells, lying either across a single row or down a single column. Two battleships never touch side to side: at least one water cell separates any two of them. Diagonal neighbours do not count as touching. Every ship cell belongs to exactly one battleship.
+A battleship is a straight line of one or more ship cells, across one row or down one column. Every ship cell belongs to exactly one battleship. Two battleships never touch side to side or top to bottom, but they may meet at a corner.
 
-Return the number of battleships on the board.
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
+
+Return the number of battleships. If the board has no ship cells, return `0`.
 
 ## Constraints
 
