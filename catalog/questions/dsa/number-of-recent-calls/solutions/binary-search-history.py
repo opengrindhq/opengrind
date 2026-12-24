@@ -6,5 +6,8 @@ class RecentCounter:
         self.times = []  # strictly increasing, so it stays sorted
 
     def ping(self, t):
+        start = t - 3000  # the oldest time that still counts
         self.times.append(t)
-        return len(self.times) - bisect_left(self.times, t - 3000)
+        old = bisect_left(self.times, start)  # how many times are before start
+        count = len(self.times) - old
+        return count
