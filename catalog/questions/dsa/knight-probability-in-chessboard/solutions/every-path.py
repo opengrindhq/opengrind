@@ -11,4 +11,5 @@ def knight_probability(n: int, k: int, row: int, column: int) -> float:
                 total += stay_chance(nr, nc, jumps_left - 1)
         return total / 8
 
-    return stay_chance(row, column, k)
+    answer = stay_chance(row, column, k)
+    return answer

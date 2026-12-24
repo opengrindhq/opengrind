@@ -1,10 +1,12 @@
-A knight stands on an `n` by `n` chessboard, on the square at `row` and `column`. Rows and columns count from 0, so the top-left square is `(0, 0)` and the bottom-right square is `(n - 1, n - 1)`.
+A knight stands on an `n` by `n` chessboard, on the square at `row` and `column`. Rows and columns count from 0, so the top-left square is `(0, 0)`.
 
-The knight makes jumps one after another. Each jump is a chess knight's jump: two squares in one direction, then one square to the side. From any square there are eight such jumps. Each time the knight moves, it picks one of the eight at random, with equal chance for each. It picks even when the jump would land off the board.
+The knight makes `k` jumps, one after another. A jump goes two squares in one direction, then one square to the side, so there are always eight to pick from. The knight picks one of the eight at random, each with the same chance, even if that jump leaves the board.
 
-Once a jump lands off the board, the knight is gone and makes no more jumps. Otherwise it keeps jumping until it has made `k` jumps in all.
+<figure data-figure="question"></figure>
 
-Return the probability that the knight is still on the board after `k` jumps.
+Once the knight is off the board, it is gone and never comes back.
+
+Return the probability that the knight is still on the board after `k` jumps. An answer within `0.00001` of the exact one is accepted.
 
 ## Constraints
 
