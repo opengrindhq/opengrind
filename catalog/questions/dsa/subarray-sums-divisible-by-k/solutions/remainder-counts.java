@@ -1,14 +1,16 @@
 class Solution {
     public int subarraysDivByK(int[] nums, int k) {
-        int[] counts = new int[k];
-        counts[0] = 1;  // the empty running total, before the first number
+        int[] seen = new int[k];  // seen[r]: how many running totals so far left remainder r
+        seen[0] = 1;              // the empty running total, before the first number
         int remainder = 0;
-        long total = 0;
+        int count = 0;
         for (int x : nums) {
-            remainder = ((remainder + x) % k + k) % k;  // Java keeps the sign, so fix it
-            total += counts[remainder];
-            counts[remainder]++;
+            int carried = remainder + x;
+            remainder = (carried % k + k) % k;  // Java keeps the sign, so fix it
+            int found = seen[remainder];
+            count += found;
+            seen[remainder]++;
         }
-        return (int) total;
+        return count;
     }
 }

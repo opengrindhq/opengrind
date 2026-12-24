@@ -1,24 +1,53 @@
-## Check every subarray
+## Add up every piece and test each total
 
-Try every start position. From each one, add the numbers one at a time, and count each running total that is a multiple of `k`. This is simple and always right, but there are about n squared over two pieces. With 30,000 numbers that is hundreds of millions of checks, so it is too slow at the top of the limits.
+A piece can start anywhere and end anywhere after that. The numbers can be negative, so a longer piece doesn't mean a larger sum. A sum can hit a multiple of `k`, leave it, and hit another.
 
-## Count earlier running totals by remainder
+The simplest way is to try every piece. Fix a start, then take in one number at a time. After each number, check whether the sum divides by `k` with nothing left over.
 
-Two running totals that leave the same remainder when divided by `k` mark a piece between them whose total is a multiple of `k`. Their difference is the piece's total, and the difference of two numbers with the same remainder is a multiple of `k`.
+The picture below runs this on `nums = [2, -3, 4, 2]` with `k = 3`. The grid beside the list has a cell for every piece: the row is its start, the column its end. Each step fills one cell, and a multiple of 3 turns green.
 
-So walk the list once, and keep the remainder of the running total. Before the first number, the running total is 0, so count it once. For each number:
+<figure data-figure="every-piece"></figure>
 
-- Update the remainder of the running total.
-- Add to the answer how many earlier running totals had that same remainder.
-- Count this remainder as seen.
+It is correct, because no piece is skipped. But 30,000 numbers make about 450 million pieces. That is O(n²) time and O(1) space, which is too slow. We need a way to settle many pieces at once.
 
-Walk through `nums = [2, -2, 2, -4]` with `k = 6`. The remainders of the running total are 0 (start), 2, 0, 2, and 4.
+## Count the earlier running totals with each remainder
 
-- Remainder 2 after the first number: no earlier 2, so add 0.
-- Remainder 0 after `-2`: the start had remainder 0, so add 1. The piece is `[2, -2]`.
-- Remainder 2 after the next `2`: the first number left remainder 2, so add 1. The piece is `[-2, 2]`.
-- Remainder 4 after `-4`: no earlier 4, so add 0.
+Keep one running total from the front of the list. In `[2, -3, 4, 2]` it goes 2, -1, 3, 5.
 
-The answer is 2.
+Look at the last two numbers, `4, 2`. The total at their end is 5. The total just before them was -1. So the piece sums to 5 − (−1) = 6, a multiple of 3.
 
-Time is O(n + k): one pass over the list, and a counter for each remainder. Space is O(k). Python's `%` never gives a negative result, but C, C++, Java and JavaScript can, so those versions fix the remainder first.
+Now split both totals into a multiple of 3 and a remainder: 5 is 3 + 2, and -1 is -3 + 2. Subtract one from the other, and the 2s cancel. Only multiples of 3 are left.
+
+So a piece sums to a multiple of `k` exactly when the totals before it and at its end leave the same remainder. We only ask how many earlier totals left the remainder we have now.
+
+Keep a table with one counter for each remainder from 0 to `k - 1`. Remainder 0 starts at one, for the empty total before the first number. For each number:
+
+1. Add it to the last remainder, and take the new remainder.
+2. Look up that remainder's counter, and add it to the answer.
+3. Raise that counter by one.
+
+We carry the remainder and not the whole total. Dropping multiples of `k` along the way doesn't change what is left over.
+
+The picture below runs this on the same list. The grid's labels are now remainders, so a green cell is one whose two labels match. Watch the last step: remainder 2 came up twice before, so one look finds two pieces.
+
+<figure data-figure="matching-remainders"></figure>
+
+A running total like this is called a prefix sum.
+
+### Why nothing is missed
+
+Every piece has one end, and one total just before its start. When we reach that end, the earlier total is already in the table. So each piece is judged once, at its end, and the counter covers every start that works.
+
+The empty total matters. With `nums = [5]` and `k = 5`, the one good piece starts at the first number. Without that first entry, the answer comes out as 0.
+
+### When the remainder goes negative
+
+Python's `%` gives a remainder from 0 to `k - 1`. In C++, Java and JavaScript, `-1 % 3` is `-1`, not 2. The picture below runs the same list and leaves that sign in. It finds two pieces, where the answer is four.
+
+<figure data-figure="signed-remainder"></figure>
+
+The fix is `(carried % k + k) % k`, which always lands from 0 to `k - 1`.
+
+### Cost
+
+Each number costs one lookup and one update. Setting up the counters takes `k` steps. So this is O(n + k) time, and the counters take O(k) space.
