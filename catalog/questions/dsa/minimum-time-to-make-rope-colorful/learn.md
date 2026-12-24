@@ -10,7 +10,7 @@ Only one balloon of a run can stay. Keep the one with the largest time, and pay 
 
 1. Show `question`. Which balloons clash, and which one of each pair would you take off?
 2. How would you find the least time with no cleverness at all? Show `every-set`, then step through it.
-3. In that picture, how many balloons are left in every set that counts? Which one stays in the cheapest?
+3. In that picture, what is the most balloons left in a set that counts? Which one stays in the cheapest?
 4. How many sets are there for a hundred thousand balloons?
 5. On a longer rope, where can a clash happen at all? Show `runs` at its start.
 6. Why can't two balloons of one run both stay? Step through `runs`, and ask for each line of the bill before it appears.
