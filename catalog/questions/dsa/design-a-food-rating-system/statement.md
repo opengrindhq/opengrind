@@ -1,10 +1,14 @@
-Build a rating book for a food guide. Each food has a name, a cuisine and a rating. The book starts with a list of foods, and it must support changing a rating and asking for the best food in a cuisine.
+A food guide keeps a rating for every dish. Each food has a name, a cuisine and a rating. Ratings change over time, and readers ask for the best food in a cuisine.
 
 Implement the class `FoodRatings`:
 
-- `FoodRatings(foods, cuisines, ratings)` sets up the book. The three lists have the same length. `foods[i]` is the name of a food, `cuisines[i]` is the cuisine it belongs to, and `ratings[i]` is its starting rating.
-- `change_rating(food, new_rating)` sets the rating of the food named `food` to `new_rating`. A food keeps its cuisine.
-- `highest_rated(cuisine)` returns the name of the food in `cuisine` with the highest rating right now. If several foods share the highest rating, return the one whose name comes first in dictionary order. A name comes first if it is a prefix of the other, or if, at the first letter where they differ, it comes earlier in the alphabet.
+- `FoodRatings(foods, cuisines, ratings)` starts the guide. The three lists have the same length: `foods[i]` belongs to `cuisines[i]` and starts with the rating `ratings[i]`.
+- `change_rating(food, new_rating)` sets the rating of `food` to `new_rating`. The food keeps its cuisine. The new rating may be higher, lower or the same.
+- `highest_rated(cuisine)` returns the name of the food in `cuisine` with the highest rating right now. If several share that rating, return the name that comes first in dictionary order. So `"fig"` comes before `"mango"`, and `"a"` before `"ab"`.
+
+The picture shows the first example: the foods, and the calls made on them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -12,5 +16,5 @@ Implement the class `FoodRatings`:
 - Each food name and each cuisine is 1 to 10 lowercase English letters.
 - All food names are different.
 - `1 <= ratings[i] <= 10^8` and `1 <= new_rating <= 10^8`.
-- `food` in `change_rating` is always a food in the book. `cuisine` in `highest_rated` always has at least one food.
-- At most `2 * 10^4` calls to `change_rating` and `highest_rated` in total.
+- Every `food` and `cuisine` passed to a call was in the starting lists.
+- At most `2 * 10^4` calls in total to `change_rating` and `highest_rated`.
