@@ -8,10 +8,12 @@ public:
         vector<int> arrivals = arrival, departures = departure;
         sort(arrivals.begin(), arrivals.end());
         sort(departures.begin(), departures.end());
+        int n = arrivals.size();
         int platforms = 0, best = 0, i = 0, j = 0;
-        while (i < (int)arrivals.size()) {
+        while (i < n) {
+            int arrives = arrivals[i], leaves = departures[j];
             // An arrival at the same time as a departure takes a new platform, so arrivals go first.
-            if (arrivals[i] <= departures[j]) {
+            if (arrives <= leaves) {
                 platforms++;
                 best = max(best, platforms);
                 i++;

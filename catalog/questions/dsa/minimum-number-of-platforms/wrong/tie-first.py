@@ -3,7 +3,7 @@ def min_platforms(arrival: list[int], departure: list[int]) -> int:
     events = [(t, 1) for t in arrival] + [(t, -1) for t in departure]
     events.sort()
     platforms = best = 0
-    for _, change in events:
+    for time, change in events:
         platforms += change
         best = max(best, platforms)
     return best

@@ -1,6 +1,10 @@
-Trains reach a station on the same day. Train `i` arrives at time `arrival[i]` and leaves at time `departure[i]`. A time is written as hours then minutes on a 24-hour clock with no colon, so `900` and `0900` are the same time. Compare times by their value.
+Trains reach a station on the same day. Train `i` arrives at time `arrival[i]` and leaves at time `departure[i]`. The trains come in any order, and several may share a time.
 
-A train holds a platform from its arrival until its departure. Two trains that are at the station at the same time need two different platforms. A platform can't be reused in the same minute: if one train leaves at the moment another arrives, they still need two platforms.
+A time is a number, hours then minutes on a 24-hour clock: `900` is 9:00 and `1430` is 14:30. Times are only compared by value, so a test may use any number from 0 to 2359.
+
+<figure data-figure="question"></figure>
+
+A train holds one platform from its arrival until its departure, both minutes included. A platform holds one train at a time. So if one train leaves at the minute another arrives, they need two platforms.
 
 Return the fewest platforms that let every train arrive and leave without waiting.
 
