@@ -4,7 +4,7 @@ One walk round a ring, asking each pair of neighbours which values could go betw
 
 ## Key insight
 
-The rising gaps take every value from the smallest to the largest. The one drop, from the largest back to the smallest, takes everything outside. So the first gap that takes the new value is a right place for it.
+The rising gaps take every value from the smallest to the largest. The one drop, from the largest back to the smallest, takes everything outside. So the first gap that takes the new value is a right place for it. If all the values are equal there is no drop, and any place works.
 
 ## Questions that lead there
 

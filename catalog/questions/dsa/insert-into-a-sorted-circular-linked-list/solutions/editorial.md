@@ -17,7 +17,7 @@ The last gap joins the end of the list back to its start. In code, that is `(k +
 
 ### Why every value has a place
 
-Start at the smallest value and go round. The rising gaps join end to end, so together they take everything from the smallest value to the largest. The drop takes everything outside. No value is left over, so we stop at the first gap that takes ours.
+Take a circle with at least two different values. Start at its smallest and go round. The rising gaps join end to end, so together they take everything from the smallest value to the largest. The drop takes everything outside. No value is left over, so we stop at the first gap that takes ours.
 
 The drop is the part that is easy to forget. The picture below inserts 0, which is below every value in the circle. No rising gap can take it.
 
