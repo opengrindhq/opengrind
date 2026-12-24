@@ -1,26 +1,31 @@
 ## Pattern
 
-Two lookup tables kept side by side, one from each side of a matching rule, checked on every step.
+A hash map for each direction, to check that letters and words pair up one to one.
 
 ## Key insight
 
-The rule has two directions. A letter must always mean the same word, and a word must always mean the same letter. Both tables have to agree with the current pair before the pair is accepted.
+A pair can break the rules in two ways: a letter gets a second word, or a word gets a second letter. A map from letters to words catches only the first. A map from words back to letters catches the other.
 
 ## Questions that lead there
 
-1. For the pattern `ab` and the sentence `dog dog`, which rule breaks?
-2. Why is one table not enough?
-3. As you read each pair, what do you need to know about the letter so far, and about the word so far?
-4. What is the first pair that could break the match? How do you know?
-5. What makes the number of words matter before any comparison?
+1. Show `question`. What would have to be true for this sentence to follow the pattern?
+2. What can you rule out before you compare any letter with any word?
+3. Take two positions. If their letters are the same, what must hold for their words? And if their letters differ?
+4. Show `every-pair`, then step through it. Which two positions break the rule, and how many comparisons could 300 words take?
+5. When a letter comes back, what would you like to have written down?
+6. Is that enough? Show `one-way`, then step through it. Which two entries break a rule at the end?
+7. What question can't that map answer without a search? What would you keep to answer it?
+8. Show `two-way`, then step through it. Which map objects, and why does the other one stay silent?
+9. Does the first map still matter? Show `changed-word` and step to the last pair.
+10. When may you return true? Show `all-agree`, then step through it.
 
 ## Traps
 
 - **Checking one direction only.** Ask: "Can two letters stand for one word?" Let them run `two-letters-one-word`.
-- **Matching counts.** Ask: "Same count of letters and words, but do the repeats line up?" Let them run `same-count-wrong-order`.
-- **Different lengths.** Let them run `length-mismatch` and `fewer-words-than-letters`, and ask what should happen before any comparison.
+- **Matching counts.** Ask: "There are as many different letters as different words, but do the repeats line up?" Let them run `same-count-wrong-order`.
+- **Skipping the length check.** Ask what happens to letters with no word, or words with no letter. Let them run `fewer-words-than-letters` and `length-mismatch`.
 
 ## Prerequisites
 
-- Hash maps: looking up a key and setting it.
+- Hash maps: writing down a value for a key and looking it up.
 - Splitting a string on spaces.

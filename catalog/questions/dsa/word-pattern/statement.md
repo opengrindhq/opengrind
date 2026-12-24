@@ -1,10 +1,12 @@
-You are given a `pattern` and a sentence `s`. Decide whether `s` follows `pattern`.
+You are given a string `pattern` and a sentence `s`. Return `true` if `s` follows `pattern`, and `false` otherwise.
 
-Following means a full match. Each letter in `pattern` must stand for exactly one word in `s`, and each word in `s` must be stood for by exactly one letter. Two different letters can never stand for the same word, and one letter can never stand for two different words.
+`s` follows `pattern` when each letter can stand for a word, so that writing out the words letter by letter gives exactly `s`:
 
-Words in `s` are separated by single spaces. The number of words must equal the length of `pattern`, so a pattern and a sentence of different sizes never match.
+- A letter stands for the same word everywhere it appears.
+- Two different letters can't stand for the same word.
+- There is one word for each letter of `pattern`: none missing, none left over.
 
-Return `true` if `s` follows `pattern`, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

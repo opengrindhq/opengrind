@@ -5,6 +5,8 @@ def word_pattern(pattern: str, s: str) -> bool:
     m = len(words)
     for i in range(m):
         for j in range(m):
-            if (pattern[i] == pattern[j]) != (words[i] == words[j]):
+            same_letter = pattern[i] == pattern[j]
+            same_word = words[i] == words[j]
+            if same_letter != same_word:
                 return False
     return True
