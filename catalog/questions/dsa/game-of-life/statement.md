@@ -1,13 +1,17 @@
-A board is a grid of cells. Each cell is either live (1) or dead (0). Every cell touches up to eight others: the cells above, below, left, right, and on the four diagonals. A cell on the edge of the board has fewer neighbours, because nothing lies past the edge.
+You get `board`, a grid of cells. Each cell is live (1) or dead (0). Its neighbours are the cells touching it: above, below, left, right and on the four diagonals. A cell has up to eight. Nothing lies past the edge, so a cell there has fewer.
 
-Every cell changes state at the same moment, following four rules based on its live neighbours:
+The next state of a cell depends on how many of its neighbours are live:
 
 - A live cell with fewer than two live neighbours dies.
 - A live cell with two or three live neighbours stays alive.
 - A live cell with more than three live neighbours dies.
-- A dead cell with exactly three live neighbours comes alive.
+- A dead cell with exactly three live neighbours comes alive. Any other dead cell stays dead.
 
-Update the board to its next state. All cells change together, so a cell's new state never affects the count for another cell. Change the board in place and return nothing.
+All cells change at the same moment, so every count uses the board as given.
+
+<figure data-figure="question"></figure>
+
+Change the board where it sits to its next state, and return nothing.
 
 ## Constraints
 

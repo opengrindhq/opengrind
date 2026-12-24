@@ -1,23 +1,21 @@
 function gameOfLife(board) {
+    // The first bit keeps the old state; the second bit is the next state.
     const rows = board.length, cols = board[0].length;
-    // Bit 0 holds the old state; bit 1 is set where the cell is alive next.
     for (let r = 0; r < rows; r++) {
+        const top = Math.max(r - 1, 0), bottom = Math.min(r + 1, rows - 1);
         for (let c = 0; c < cols; c++) {
+            const left = Math.max(c - 1, 0), right = Math.min(c + 1, cols - 1);
             let live = 0;
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    if (dr === 0 && dc === 0) continue;
-                    const rr = r + dr, cc = c + dc;
-                    if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) live += board[rr][cc] & 1;
-                }
-            }
+            for (let rr = top; rr <= bottom; rr++)
+                for (let cc = left; cc <= right; cc++)
+                    if (rr !== r || cc !== c) live += board[rr][cc] & 1;
             const alive = board[r][c] & 1;
-            if (live === 3 || (alive === 1 && live === 2)) board[r][c] |= 2;
+            const nextAlive = live === 3 || (alive === 1 && live === 2) ? 1 : 0;
+            const both = alive + 2 * nextAlive;
+            board[r][c] = both;
         }
     }
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            board[r][c] >>= 1;
-        }
-    }
+    for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++)
+            board[r][c] >>= 1;  // drop the old state, keep the next
 }
