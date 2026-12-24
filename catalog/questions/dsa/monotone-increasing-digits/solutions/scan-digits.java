@@ -15,6 +15,7 @@ class Solution {
                 digits[j] = '9';
             }
         }
-        return Integer.parseInt(new String(digits));
+        int answer = Integer.parseInt(new String(digits));
+        return answer;
     }
 }

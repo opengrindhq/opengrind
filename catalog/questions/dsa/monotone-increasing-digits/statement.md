@@ -1,6 +1,8 @@
-Call a whole number non-decreasing when each digit is at most the digit to its right. So `1123` qualifies, but `1132` does not, because its digits drop from 3 to 2 at the end.
+You are given a whole number `n`. Return the largest whole number that is at most `n` and whose digits never drop from left to right.
 
-Find the biggest value that does not exceed `n` and whose digits never drop going from left to right, and return it.
+Digits never drop when each one is at least as large as the digit before it. So `1123` is fine, because equal digits are allowed. `1132` is not, because it drops from 3 to 2. A number with one digit is always fine.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

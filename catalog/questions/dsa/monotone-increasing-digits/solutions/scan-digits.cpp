@@ -19,6 +19,7 @@ public:
                 digits[j] = '9';
             }
         }
-        return stoi(digits);
+        int answer = stoi(digits);
+        return answer;
     }
 };
