@@ -1,8 +1,14 @@
-The head of a singly linked list is given, along with an integer k. Split the list into k parts that keep the original order.
+You are given `head`, the first node of a singly linked list, and an integer `k`. Split the list into `k` parts.
 
-Each part is a run of consecutive nodes. The parts should be as equal in length as possible: no two parts differ in length by more than one. A part that comes earlier in the output is never shorter than a part that comes later. When the list is short, some parts are empty.
+- Each part is a run of neighbouring nodes, and the parts keep the order of the list.
+- The sizes of any two parts differ by at most one.
+- A part is never shorter than a part that comes after it.
 
-Return the k parts as a list. Each part is given as its own linked list, starting from its first node. An empty part is an empty list.
+The picture below shows the first example, with `k = 2`.
+
+<figure data-figure="question"></figure>
+
+Return a list of the `k` parts in order, each given by its first node. A part with no nodes is an empty list. This happens when `k` is larger than the number of nodes.
 
 ## Constraints
 
