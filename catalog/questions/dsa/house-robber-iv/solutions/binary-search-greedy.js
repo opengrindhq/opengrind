@@ -11,11 +11,12 @@ function minCapability(nums, k) {
     }
     while (low < high) {
         const mid = Math.floor((low + high) / 2);
-        // Take the leftmost house under the limit, then skip its neighbour.
+        // Rob the leftmost house within the limit, then skip its neighbour.
         let count = 0;
         let i = 0;
         while (i < nums.length) {
-            if (nums[i] <= mid) {
+            const amount = nums[i];
+            if (amount <= mid) {
                 count++;
                 i += 2;
             } else {
@@ -23,9 +24,9 @@ function minCapability(nums, k) {
             }
         }
         if (count >= k) {
-            high = mid;
+            high = mid;  // every bigger limit works too; mid may still be the smallest
         } else {
-            low = mid + 1;
+            low = mid + 1;  // mid is too small, so every smaller limit is too
         }
     }
     return low;
