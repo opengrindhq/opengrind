@@ -1,8 +1,12 @@
-A phone keypad has the digits 0 to 9 in a grid. The rows hold 1, 2, 3, then 4, 5, 6, then 7, 8, 9, and the digit 0 sits alone below 8. The two bottom corners of the grid hold nothing.
+A phone keypad has the digits 1, 2, 3 in its top row, then 4, 5, 6, then 7, 8, 9. The digit 0 sits alone below 8. The two bottom corners hold no digit.
 
-A chess knight stands on one digit and jumps in an L shape: two squares in one direction and one square across. Every jump must land on a digit, never on an empty corner. The knight may start on any digit, including 5.
+A chess knight stands on one digit. It jumps in an L shape: two keys in one direction and one key across. Every jump must land on a digit. The picture shows the three jumps it can make from 4.
 
-A dialed number is the sequence of digits the knight stands on, starting with the first digit. It may begin with 0. Given `n`, place the knight on any digit, then make `n - 1` jumps. Count the different dialed numbers of length `n` that can result. Return the count modulo 10^9 + 7.
+<figure data-figure="question"></figure>
+
+The knight starts on any digit, including 0 and 5, then makes `n - 1` jumps. The digits it stands on, in order and starting with the first, form a dialed number of length `n`. The knight may stand on a digit more than once.
+
+Given `n`, return how many different dialed numbers of length `n` there are, modulo 10^9 + 7.
 
 ## Constraints
 
