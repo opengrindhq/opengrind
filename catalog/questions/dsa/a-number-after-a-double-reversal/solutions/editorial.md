@@ -1,17 +1,35 @@
 ## Turn the number around twice and compare
 
-Turning a number around writes its digits backwards. The only digits that can go missing are zeros that end up in front, which happens when the number ends in a zero. Turn `num` around to get `first`, then turn `first` around to get `second`, and check whether `second` equals `num`.
+Turning something around twice should bring it back. Here it sometimes doesn't, because a turn can lose a digit. The question is which digits can go missing.
 
-Why this works: the first turn drops the trailing zeros, if any. The second turn cannot bring them back, because they are no longer in the number. If `num` ends in a nonzero digit, nothing is dropped, and two turns restore it exactly. The number zero is the one exception that comes back on its own.
+The simplest way is to do what the statement says. Turn `num` around to get `first`, turn `first` around to get `second`, and compare `second` with `num`. With at most seven digits, that is already fast enough.
 
-So the answer is `true` exactly when `num` is zero, or when its last digit is not zero.
+The picture below does this for the first example, `4070`. It has two zeros, so watch what happens to each of them.
 
-Walk through `4070`:
+<figure data-figure="digit-lost"></figure>
 
-- Turn it around: the digits are 0, 7, 0, 4 read backwards, and the leading zero is dropped, so `first` is 704.
-- Turn 704 around: `second` is 407.
-- Compare 407 with 4070: they differ, so the answer is `false`.
+Only the zero at the end was lost. The first turn put it in front, where a zero counts for nothing. The zero inside the number always had a digit before it, so it stayed.
 
-For `1234`, `first` is 4321 and `second` is 1234, so the answer is `true`.
+The next picture does the same for `1234`. Its last digit is not a zero, so nothing is dropped.
 
-Each turn works digit by digit, and a number up to 10^6 has at most seven digits. That is O(log num) time, and in practice a constant number of steps. It stores only a few integers, so the space is O(1).
+<figure data-figure="comes-back"></figure>
+
+### In code
+
+The Python solution writes the number as text and reads it backwards. Turning the text into a number again drops the zeros in front.
+
+The other three languages take digits off the end with arithmetic. The remainder after dividing by 10 is the last digit, and dividing by 10 removes it. Each digit joins the end of the new number: multiply that number by 10, then add the digit. A zero taken first leaves the new number at 0, so it is dropped with no extra rule.
+
+### Why it is correct
+
+The code follows the statement step by step, so it returns what is asked. The pictures also show when the answer is `true`:
+
+- **The last digit is not a zero.** The first turn drops nothing, so `first` has every digit of `num`. The second turn drops nothing either, because it puts the first digit of `num` in front, and that is never a zero. The digits are back in order.
+- **The last digit is a zero, and `num` is more than 0.** The first turn drops it. No later step can tell that it was there, so `second` is shorter than `num`.
+- **`num` is 0.** It turns into 0 both times, so it comes back.
+
+So one line would do: return whether `num` is 0 or its last digit is not 0. Both short forms of this rule fail on a test. Checking only the last digit gives `false` for `0`. Looking for a zero anywhere gives `false` for `1203`, which does come back.
+
+### Cost
+
+Each turn does a constant amount of work for each digit. The number of digits grows with the logarithm of `num`, so this is O(log num) time. The arithmetic version keeps only a few numbers, which is O(1) space. The text version also stores the digits, which is O(log num) space.
