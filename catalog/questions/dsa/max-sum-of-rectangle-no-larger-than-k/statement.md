@@ -1,6 +1,6 @@
 You are given a grid of integers, `matrix`, and an integer `k`.
 
-A rectangle is an unbroken block of cells with straight sides. It can be a single cell, part of a row, or the whole grid. Its total is the sum of its cells.
+A rectangle is every cell where some neighbouring rows cross some neighbouring columns. It can be a single cell, part of a row, or the whole grid. Its total is the sum of its cells.
 
 Return the largest total that is not above `k`. A total equal to `k` counts. The answer can be negative.
 
