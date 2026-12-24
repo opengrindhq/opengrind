@@ -53,7 +53,7 @@ The usual slip is adding the new number, not the change. The picture below runs 
 
 <figure data-figure="add-new-number"></figure>
 
-The old number stays counted, so every later sum over it can be wrong. Updating a number to the value it already has should change nothing, and with this mistake it does.
+The old number stays counted, so every later sum over it can be wrong. Updating a number to the value it already has should change nothing, but with this mistake it changes the sums.
 
 ### Cost
 

@@ -26,7 +26,7 @@ Running totals are slow to fix because one number is counted in so many of them.
 - **Adding the new number, not the change.** Ask: "Is the old number still counted in that block?" Let them run `revert-update`.
 - **The left edge.** With plain running totals, a range from index 0 has no total before it. Ask: "What is the sum of nothing?" Let them run `left-edge`.
 - **Stepping from index 0.** Blocks are counted from 1. Ask: "What is the lowest set bit of 0, and where does the step up go?"
-- **Forgetting to store the new number.** The next change is worked out from the old one. Let them run `many-updates-one-index`.
+- **Forgetting to store the new number.** The next change is worked out from the old one. Let them run `revert-update`.
 
 ## Prerequisites
 
