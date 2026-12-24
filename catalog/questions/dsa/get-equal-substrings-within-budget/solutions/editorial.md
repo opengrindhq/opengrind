@@ -4,7 +4,7 @@ The substring can start at any position, and you don't know how far the budget w
 
 So try every start. Walk right from it, adding the cost of each letter, and stop when the total goes over `max_cost`. No cost is negative, so a longer substring from the same start can't get cheaper. Keep the longest one that fits.
 
-The picture below runs this on `s = "aaaaaaaa"` and `t = "bbbdaaaa"` with a budget of 3. The grid has a cell for every substring: its row is the start, its column the end. Each step settles one row.
+The picture below runs this on `s = "aaaaaaaa"` and `t = "bbbdaaaa"` with a budget of 3. The grid has a cell for every substring, called a stretch in the pictures: its row is the start, its column the end. Each step settles one row.
 
 <figure data-figure="every-start"></figure>
 
