@@ -6,7 +6,10 @@ class Solution {
                 depth++;
             } else {
                 depth--;
-                if (s.charAt(i - 1) == '(') score += 1 << depth;
+                if (s.charAt(i - 1) == '(') {
+                    int worth = 1 << depth;  // doubled once for each pair still open around it
+                    score += worth;
+                }
             }
         }
         return score;

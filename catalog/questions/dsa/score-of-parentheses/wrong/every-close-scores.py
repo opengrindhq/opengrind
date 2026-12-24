@@ -6,5 +6,6 @@ def score_of_parentheses(s: str) -> int:
             depth += 1
         else:
             depth -= 1
-            score += 1 << depth
+            worth = 1 << depth
+            score += worth
     return score
