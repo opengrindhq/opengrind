@@ -1,11 +1,15 @@
-Given an integer `n`, return a list of `n` strings that describe the numbers from one to `n`, in order. Entry `k` of the list describes the number `k`, so the first entry is for one.
+Given an integer `n`, return a list of `n` strings, one for each number from 1 to `n`, in order.
 
-For each number `i`:
+The entry for each number `i` is:
 
-- Use `"FizzBuzz"` when `i` is a multiple of both three and five.
-- Use `"Fizz"` when `i` is a multiple of three but not of five.
-- Use `"Buzz"` when `i` is a multiple of five but not of three.
-- Otherwise use the decimal digits of `i`, as text.
+- `"FizzBuzz"` if `i` is a multiple of both 3 and 5.
+- `"Fizz"` if `i` is a multiple of 3 but not of 5.
+- `"Buzz"` if `i` is a multiple of 5 but not of 3.
+- The digits of `i` as text, such as `"7"`, in every other case.
+
+The picture below shows the numbers from 1 to 6 with their entries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
