@@ -1,14 +1,20 @@
-A logging service receives messages with timestamps in whole seconds. Each distinct message may be printed at most once in any 10-second span. A message printed at second `t` is held back until second `t + 10` arrives. Other messages are not affected.
+Many programs send messages to one log. The same message can arrive again and again, so the logger prints it only once in a while. Every message comes with the second it arrives.
 
-Calls arrive in non-decreasing timestamp order. Several calls can share the same timestamp.
+Implement the class `Logger`:
 
-Implement the `Logger` class:
+- `Logger()` starts with nothing printed.
+- `should_print_message(timestamp, message)` returns `true` if the message prints at second `timestamp`, and `false` if it is held back.
 
-- `should_print_message(timestamp, message)` answers `true` when the message may print at that second, and `false` when it must be held back. A printed message counts as printed at that timestamp.
+A message is held back when the same message printed less than 10 seconds ago. So after printing at second `t`, it can print again from second `t + 10`. A call that is held back prints nothing, so it doesn't restart the wait. Different messages don't affect each other.
+
+Timestamps never decrease from one call to the next, and several calls can share a second. Two messages are the same only if every character matches, spaces and capitals included.
+
+The picture shows the calls of the fourth example, one row for each message.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `0 <= timestamp <= 10^9`
-- Timestamps never decrease from one call to the next.
 - `1 <= message.length <= 30`
-- At most 10^4 calls to `should_print_message`.
+- There are at most 10^4 calls to `should_print_message`.

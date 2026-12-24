@@ -3,15 +3,16 @@
 using namespace std;
 
 class Logger {
-    unordered_map<string, int> lastPrinted;
+    unordered_map<string, int> lastPrinted;  // message -> the time it last printed
 
 public:
     Logger() {}
 
     bool shouldPrintMessage(int timestamp, string message) {
-        auto it = lastPrinted.find(message);
-        if (it != lastPrinted.end() && timestamp - it->second < 10) {
-            return false;
+        auto last = lastPrinted.find(message);
+        if (last != lastPrinted.end()) {
+            int gap = timestamp - last->second;
+            if (gap < 10) return false;
         }
         lastPrinted[message] = timestamp;
         return true;
