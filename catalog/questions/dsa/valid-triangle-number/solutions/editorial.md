@@ -45,7 +45,7 @@ The picture below runs this on the same list. Each column of the grid is one lon
 
 A pair leaves the search only when it has been counted or ruled out. Moving `j` left is safe, because all its pairs with the lengths left were just counted. Moving `i` right is safe, because its best partner has already failed.
 
-Which side you fix matters. Fix the shortest instead, and a sum no longer settles a run. When two sides reach past the third, a longer second side raises the sum and the longest side with it. On `[3, 4, 5, 8, 9]`, one such sweep returns 3, but the answer is 5.
+Which side you fix matters. Fix the shortest instead, and a sum no longer settles a run. With the shortest fixed, a longer middle side raises the sum, but a longer third side raises what it must beat. On `[3, 4, 5, 8, 9]`, one such sweep returns 3, but the answer is 5.
 
 ### Cost
 
