@@ -1,27 +1,29 @@
 ## Pattern
 
-Build an order by inserting items one at a time, where each insert position is fixed the moment the item is placed.
+Greedy: sort so that each person's place is settled the moment they go in, then insert them one at a time.
 
 ## Key insight
 
-Place the tallest people first. When someone is placed, every person already placed is at least as tall, so their count is just the number of people that must stand in front of them. Shorter people placed later never change that count.
+Place the tallest people first. Everyone already in line is then at least as tall as the next person, so `k` is exactly the index where that person goes. Shorter people placed later never change it.
 
 ## Questions that lead there
 
-1. Who is the tallest person in the queue? Who can stand in front of them?
-2. Does a shorter person ever change the count for a taller one?
-3. So which people's places can you fix first?
-4. When you place someone, how many people already placed are at least as tall as they are?
-5. If two people are the same height, which one has to be placed first?
-6. What index in the queue you are building matches that count?
+1. Show `question`. In the rebuilt line, who does `[3, 2]` count, and who does it skip?
+2. Suppose the shortest person goes in first. Show `shortest-first`, then step through it. When does `[4, 0]` stop being right, and why?
+3. Can a shorter person ever change the count of a taller one?
+4. So who can go in first and be sure their place stays right?
+5. Two people are the same height. Which one stands in front, and so which one goes in first?
+6. With no cleverness, how would you find the right slot for the next person? Show `recount`, then step through it.
+7. Compare each count with the number of the slot. Why are they always equal?
+8. So where does a person with count `k` go? Show `tallest-first`, then step through it.
+9. When someone goes in at the front, everyone else moves back. Why are their counts still right?
 
 ## Traps
 
-- **Placing the shortest person first.** Ask who is already in the queue when that person goes in. Let them run `shortest-trap`.
-- **Ordering equal heights the wrong way.** Ask which of two same-height people can be placed without the other. Let them run `tie-order`.
+- **Placing the shortest person first.** Ask who can still land in front of that person. Let them run `shortest-trap`.
+- **Taking the larger count first among equals.** Ask which of the two can stand in line without the other in front. Let them run `tie-order`.
 
 ## Prerequisites
 
-- Sorting with a two-part key.
-- List insertion at an index.
-- Why a greedy order is safe when each step only depends on what is already placed.
+- Sorting by two things: height first, then the count.
+- Inserting into a list at an index, and what that costs.
