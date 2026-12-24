@@ -1,27 +1,32 @@
 ## Pattern
 
-Pairs that mirror each other around the middle of a list, found without an index.
+Fast and slow pointers to find the middle of a linked list, then turning the second half round so that both ends can be walked inwards.
 
 ## Key insight
 
-A linked list cannot be read from both ends. Find the middle with one pointer that moves twice as fast as another. Then reverse the second half, so that walking both halves together pairs each node with its twin.
+As one twin moves forward through the first half, the other moves backward through the second. Turn the links of the second half, and both moves are one link.
 
 ## Questions that lead there
 
-1. Work out the twin of node 0 and of node 1 in a list of six nodes. What is the pattern?
-2. If the list were an array, how would you pair the values? What does a linked list stop you doing?
-3. How can you find where the second half starts without counting first?
-4. Once the second half is reversed, which node does the head meet at each step?
-5. Why must you save the next node before you change a link?
+1. Show `question`. Which node is the twin of the first one? Of the second?
+2. You are at the head. How do you get to its twin, and then to the next pair? Show `walk`, then step through it.
+3. How many links does each pair cost, and how many is that for 100,000 nodes?
+4. What would let you read any node at once? Show `copy`, then step through it. What does it cost?
+5. In which order does the array read the second half? What stops the list from being read that way?
+6. To change that half, you need its first node. How could two walkers at different speeds find it in one walk? Show `middle`, then step through it.
+7. Where do you point each node of the second half, and what must you save before that? Show `turn`, then step through it.
+8. Two walkers now start on the two ends. Why are they on twins at every pass? Show `pairs`, then step through it.
+9. Which of the two walkers decides when to stop, and why?
 
 ## Traps
 
-- **Taking the outside pair.** Ask: "Is the widest pair always the best?" Let them run `middle-pairs-win`.
-- **Adding the two biggest values.** Ask: "Are the two biggest values twins?" Let them run `largest-values-trap`.
-- **Missing the middle pair.** Ask: "Where does the second half start in a list of two nodes?" Let them run `two-nodes`.
+- **Adding only the first and last node.** Ask: "Could a pair further in add up to more?" Let them run `middle-pairs-win`.
+- **Adding the two largest values.** Ask: "Are those two equally far from the ends?" Let them run `largest-values-trap`.
+- **Starting the second half one node late.** Ask: "In a list of two nodes, where does the second half start?" Let them run `two-nodes`.
+- **Pairing the halves without turning the second one.** Ask: "Which node does the head meet first, and is it the last one?" Let them run `example-1`.
+- **Turning a link before saving the next node.** Ask: "After this link is turned, how do you reach the rest?" Let them run `example-4`.
 
 ## Prerequisites
 
-- Walking a linked list and following `next` links.
+- Walking a linked list by its `next` links.
 - Reversing a linked list in place.
-- Two pointers moving at different speeds.

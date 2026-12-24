@@ -11,4 +11,9 @@ def pair_sum(head: ListNode) -> int:
             node = node.next
         return node.val
 
-    return max(value_at(i) + value_at(n - 1 - i) for i in range(n // 2))
+    best = 0
+    for i in range(n // 2):
+        j = n - 1 - i  # the twin of node i
+        pair = value_at(i) + value_at(j)  # two walks, both from the head
+        best = max(best, pair)
+    return best
