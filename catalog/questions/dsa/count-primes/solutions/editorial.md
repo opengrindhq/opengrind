@@ -1,18 +1,45 @@
 ## Test each number by trial division
 
-For every number k from 2 up to n minus 1, try dividing k by each whole number from 2 up to its square root. If nothing divides it, k is prime. This is simple and correct. But for n near five million it does on the order of n × √n divisions, which is hundreds of millions of divisions, so it is far too slow.
+There is no simple formula for how many primes lie below `n`. We have to find out which numbers are prime.
+
+The simplest way is to test each number `k` on its own. Divide it by 2, then 3, and so on. If one of them divides `k` evenly, `k` is not prime.
+
+We can stop at the square root of `k`. If `k` splits into two factors, the smaller one is at most the root. So a number with no divisor up to there has none at all.
+
+The picture below tests every number below 10. Watch the divisors under the row: 2 is tried again for every number from 4 up.
+
+<figure data-figure="one-by-one"></figure>
+
+It is correct, because every number gets a full test. But a prime near five million needs over 2,000 divisions, and there are hundreds of thousands of primes. That is O(n × √n) time and O(1) space, which is too slow.
 
 ## Sieve of Eratosthenes
 
-Start with every number from 2 to n minus 1 marked as prime. Walk up from 2. If a number is still marked, it is prime, and every multiple of it is composite, so cross out those multiples. A multiple of p that is smaller than p × p has a smaller prime factor and was already crossed out, so the crossing starts at p × p.
+Each test starts from nothing. Yet once we know that 2 is prime, we know that 4, 6, 8 and every later even number is not. We can strike them all out without one division.
 
-Walk through `n = 20`. The numbers 2 to 19 start marked. Going up:
+So turn the question round. Don't ask each number for its divisors. Let each prime strike out its multiples, and count what is left.
 
-- 2 is marked, so it is prime. Cross out 4, 6, 8, 10, 12, 14, 16, 18.
-- 3 is marked, so it is prime. Cross out 9, 15. (12 and 18 were already gone.)
-- 4 is gone. 5 is marked, so it is prime. Its square, 25, is past 20, so nothing is crossed out.
-- The walk stops at the square root of 20, which is about 4.5.
+Keep one flag for each number below `n`. All start as prime, except 0 and 1. Walk up from 2. If a number is still standing, it is prime, so strike out its multiples.
 
-The marked numbers left are 2, 3, 5, 7, 11, 13, 17 and 19: eight primes.
+The picture below runs this on the first example. Watch where 3 starts, and how few new strikes it makes.
 
-Each composite number is crossed out once for each of its prime factors, and the work over all primes adds up to about n × log(log n). Time is O(n log log n) and space is O(n) for the flags.
+<figure data-figure="strike-out"></figure>
+
+This is called the Sieve of Eratosthenes.
+
+### Why it's correct
+
+Only a multiple of a smaller prime is ever struck out, so no prime is lost. And every number that isn't prime has a prime factor no larger than its square root. That prime strikes it out.
+
+This also tells us where to start and stop. A multiple of `i` between `i` and `i × i` has a smaller prime factor, so it is already gone. Start at `i × i`. Once `i × i` reaches `n`, there is nothing left to strike.
+
+The Python code ends its walk there and then counts the flags. The other three keep walking to `n - 1` and count as they go. Past the root they strike out nothing, so the answer is the same.
+
+### Where it goes wrong
+
+**Stopping one short of the root.** The root of 122 rounds down to 11, and 11 must still take its turn. If it doesn't, 121 = 11 × 11 stays standing. The count comes to 31, but the answer is 30.
+
+**Counting `n` itself.** For `n = 7` the primes below it are 2, 3 and 5, so the answer is 3. A row of flags that includes 7 gives 4.
+
+### Cost
+
+A prime `p` strikes out at most `n / p` numbers. Added up over all the primes, that is O(n log log n) time. The log of a log grows so slowly that this is close to a single pass. The flags take O(n) space.
