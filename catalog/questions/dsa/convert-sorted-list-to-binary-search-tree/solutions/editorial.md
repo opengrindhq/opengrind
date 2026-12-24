@@ -1,18 +1,52 @@
 ## Walk to the middle each time
 
-Take the middle node of the list, make its value the root, and build the left tree from the nodes before it and the right tree from the nodes after it, the same way. Finding the middle means walking the current part of the list with a slow and a fast pointer, so the walk is repeated at every level of the tree. Each level touches every node once, and there are about log n levels, so the time is O(n log n) and the space is O(log n) for the recursion.
+The order of the list settles most of the tree. Pick a root, and every value before it can go left and every value after it can go right. The hard part is picking roots that keep the tree balanced, in a list we can only walk.
+
+Making the first value the root doesn't work. Everything else lands on its right. Do that at every node and `[3, 6, 9]` becomes a chain.
+
+The middle value works. It leaves the same number of values on each side, or one more on one side. Each side is a shorter list, so build it the same way. Splitting a problem into smaller copies of itself is called divide and conquer.
+
+A list has no positions to jump to, so finding the middle takes a walk. Move `slow` one link at a time and `fast` two. When `fast` runs out, `slow` is halfway. To build a part, remember its first node, `start`, and the node just past its end, `stop`.
+
+The picture below does this on `[2, 4, 5, 8, 12, 15]`. Watch the grid under the list. It has a row for each level of the tree, and the walked values add up.
+
+<figure data-figure="walk"></figure>
+
+The trap is where `fast` stops. In a left part, the links carry on past the part's end. So compare `fast` with `stop`, not with the end of the list. On the `two-nodes` test, the wrong check finds the same middle forever.
+
+### Cost
+
+Each level of the tree walks nearly the whole list again, and there are about log n levels. That is O(n log n) time. The six values above needed 14 node visits. For 20,000 values it is about 267,000. The calls go as deep as the tree, so the space is O(log n).
 
 ## Build in order, consuming the list
 
-The list is already in order, so the tree's in-order walk must visit the values in list order. So the tree can be built left to right: each value taken from the list goes into the next node the in-order walk reaches.
+All that repeated walking answers one question: where is the middle? We can avoid asking it.
 
-First count the nodes, `size`. Then build a tree of `count` nodes this way. Build the left part with `count // 2` nodes, which takes the first values. Then the next list value is the root. Advance the list past it, and build the right part with the remaining `count - count // 2 - 1` nodes. Each part is split as evenly as possible, so the two sides never differ by more than one level.
+Look at the finished tree again. Read from left to right, its values are the list. That order is left part, root, right part, and it is called an in-order walk. So if we build the tree in that order, each new root is simply the next value in the list.
 
-Walk through the list `[-5, -1, 0, 6]`, which has 4 values.
+We still need to know how large each part is. Walk the list once to count it. A part of `count` nodes gives `count // 2` to its left, one to its root, and the rest to its right.
 
-- Build 4 nodes: the left part gets `4 // 2 = 2` nodes.
-- Build 2 nodes: the left part gets 1 node, which is `-5`. Its root is `-1`, and the right part gets `2 - 1 - 1 = 0` nodes. So `-1` has `-5` on its left.
-- Back at the top, the next value is `0`, the root. The list is now at `6`.
-- The right part gets `4 - 2 - 1 = 1` node, which is `6`.
+Then build a part in this order:
 
-The result has `0` at the root, `-1` on its left with `-5` under it, and `6` on its right. Each node is taken once from the list, so the time is O(n), and the recursion is only as deep as the tree, O(log n). The count pass and the build pass are each a single walk of the list.
+1. Build its left part, which uses up that many values.
+2. Take the value at `cursor` as the root, and move `cursor` on.
+3. Build its right part from the values that follow.
+
+The picture below runs this on the same six values. Orange marks a part whose count is being split. Watch the green places: they fill from left to right, as the list is read.
+
+<figure data-figure="build"></figure>
+
+### Why it's correct
+
+**It is a search tree.** A root takes its value after its whole left part and before its whole right part. The list is ascending, so nothing on its left is bigger and nothing on its right is smaller. Equal values may land on either side, which the rules allow.
+
+**It is balanced.** The height of a part depends only on its count, and one extra node adds at most one level. The two sides' counts differ by at most one at every node, so their heights do too.
+
+Two mistakes break it:
+
+- **Taking the root's value first.** On `two-nodes`, `[-4, 9]`, that puts -4 at the root and 9 on its left.
+- **Giving each call its own `cursor`.** All calls must move the same one. Otherwise the values used by the left part are used again: `[3, 6, 9]` gives a tree of 3, 3 and 6.
+
+### Cost
+
+The list is walked twice, once to count and once to build. Each value becomes one node, so this is O(n) time. The calls go as deep as the tree, so the space is O(log n), beyond the tree we return.

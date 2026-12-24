@@ -15,10 +15,11 @@ class Solution {
             return null;
         }
         int leftCount = count / 2;
+        int rightCount = count - leftCount - 1;
         TreeNode left = build(leftCount);
         int value = cursor.val;
         cursor = cursor.next;
-        TreeNode right = build(count - leftCount - 1);
+        TreeNode right = build(rightCount);
         return new TreeNode(value, left, right);
     }
 }
