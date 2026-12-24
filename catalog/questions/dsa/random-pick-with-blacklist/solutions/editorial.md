@@ -42,7 +42,7 @@ All `n - k` draws are equally likely. Each free value is the answer for exactly 
 
 **A stand-in that is itself blacklisted.** The values past the draws are not all free. With `n = 5` and `blacklist = [1, 3]`, the draws are 0 to 2, and the first value past them is 3. Without the skip, a draw of 1 returns 3. The test `remap-trap` catches this.
 
-**Stepping on to the next free value.** It is tempting to draw from all `n` values and move a blacklisted draw up to the next free one. Every answer is allowed, but the picture below shows that they are not equally likely.
+**Stepping on to the next free value.** It is tempting to draw from all `n` values and move a blacklisted draw up to the next free one, going round at the end. Every answer is allowed, but the picture below shows that they are not equally likely.
 
 <figure data-figure="next-free"></figure>
 

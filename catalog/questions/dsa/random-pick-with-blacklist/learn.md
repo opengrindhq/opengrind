@@ -24,7 +24,7 @@ Draw from 0 to `n - k - 1`, where `k` is the length of the blacklist. The blackl
 - **Taking a stand-in without checking it.** The values past the draws can be blacklisted too. Let them run `remap-trap`.
 - **Falling back to a fixed value.** Ask what happens when that value is blacklisted. Let them run `fallback-trap`.
 - **Drawing from one value too few.** Ask how many draws there must be for each free value to have one. Let them run `remap-trap`.
-- **Moving up to the next free value.** Every answer is allowed, so no test fails. Ask them to count how many draws lead to each value.
+- **Moving up to the next free value, going round at the end.** Every answer is allowed, so checking the answers can't show the problem. Ask them to count how many draws lead to each value.
 - **Walking all the values from 0 up to n.** Ask how long that takes when n is a billion. The blacklist is all we need to read.
 
 ## Prerequisites
