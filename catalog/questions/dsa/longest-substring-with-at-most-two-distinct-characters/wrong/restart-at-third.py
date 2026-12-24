@@ -7,5 +7,6 @@ def longest_two_distinct(s):
             counts = {}
             start = i
         counts[ch] = counts.get(ch, 0) + 1
-        best = max(best, i - start + 1)
+        length = i - start + 1
+        best = max(best, length)
     return best
