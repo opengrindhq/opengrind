@@ -1,9 +1,11 @@
-Build a stack-like structure with two operations.
+Build a stack-like structure whose `pop` removes the value that appears most often, not always the one on top.
 
-- `push(val)` puts the integer `val` on top.
-- `pop()` removes and returns the value that appears most often in the structure, counting every copy. If several values are tied for most often, it picks the one with a copy nearest the top. Whichever value is picked, the copy nearest the top is the one removed.
+Write a class `FreqStack`. Its constructor takes no arguments and makes an empty structure. It has two methods:
 
-Implement a class `FreqStack`. Its constructor takes no arguments. It has the methods `push` and `pop`, as described above.
+- `push(val)` puts the integer `val` on top. The same value may be pushed many times, and each push adds one more copy.
+- `pop()` finds the value with the most copies in the structure now, removes its copy nearest the top, and returns it. If several values tie for the most copies, it picks the one whose newest copy is nearest the top.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
