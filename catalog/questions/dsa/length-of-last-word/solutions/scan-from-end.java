@@ -4,6 +4,7 @@ class Solution {
         while (s.charAt(end) == ' ') end--;
         int start = end;
         while (start >= 0 && s.charAt(start) != ' ') start--;
-        return end - start;
+        int length = end - start; // start is one place before the word, so nothing to add
+        return length;
     }
 }

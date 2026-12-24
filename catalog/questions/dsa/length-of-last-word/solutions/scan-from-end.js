@@ -7,5 +7,6 @@ function lengthOfLastWord(s) {
     while (s[end] === " ") end--;
     let start = end;
     while (start >= 0 && s[start] !== " ") start--;
-    return end - start;
+    const length = end - start; // start is one place before the word, so nothing to add
+    return length;
 }

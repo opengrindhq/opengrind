@@ -1,26 +1,29 @@
 ## Pattern
 
-Text read from one end, skipping separators until the target piece appears, then counting how far it runs.
+A scan from the end of the string: skip the spaces, then count letters until the word is over.
 
 ## Key insight
 
-The final word is the last run of letters. Reading from the back finds its end first, and then its start, without needing to know the other words.
+The final word is the one nearest the right end. Reading from there finds its last letter first, then the place before its first letter. The other words are never read.
 
 ## Questions that lead there
 
-1. Where in the line does the final word end, even if the line ends in spaces?
-2. What separates the final word from the word before it?
-3. How do you know when you have passed the start of the final word?
-4. If you split the line, what does the last piece look like when the line ends in spaces?
-5. Is the last word always the longest one?
+1. Show `question`. Which characters count towards the answer, and which don't?
+2. Say you split the string at every space. What is the last piece when the string ends in spaces?
+3. Suppose the split drops the empty pieces. How much of the string does it copy, and how much of that do you need?
+4. Which end of the string is the final word nearest to? What might stand between it and that end?
+5. Reading from the right, how do you know you are on the last letter of the final word?
+6. Show `scan`, then step through it until `end` stops. Why must `end` stay there while `start` moves on?
+7. Step through the rest. How do you know the word is over? Why is the length `end - start`, with nothing added?
+8. What if no space stands before the word? Show `only-word`, then step through it. What must the loop check before it reads a character?
 
 ## Traps
 
-- **Trailing spaces.** Ask what the last piece is after splitting on single spaces. Let them run `trailing-spaces`.
-- **Longest word.** Ask whether the last word is always the longest. Let them run `longest-not-last`.
-- **Running past the start.** Ask what the scan does when the only word starts at the first character. Let them run `one-letter`.
+- **Measuring the piece after the last space.** Ask: "The string ends in three spaces. What is after the last one?" Let them run `trailing-spaces`.
+- **Taking the longest word.** Ask: "Is the final word always the longest?" Let them run `longest-not-last`.
+- **Stopping at position 0.** Ask: "If the loop stops on the first letter, is that letter counted?" Let them run `word-at-start`.
 
 ## Prerequisites
 
-- Strings as sequences of characters and their indices.
-- Reading a loop that moves backwards and stops at a boundary.
+- Reading a character of a string by its position.
+- A loop that moves backwards and stops at the start.
