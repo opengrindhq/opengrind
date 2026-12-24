@@ -15,21 +15,23 @@ function wordSquares(words) {
     }
     const squares = [];
     const rows = [];
-    const build = () => {
+    const extend = () => {
         const k = rows.length;
         if (k === size) {
-            squares.push([...rows]);
+            const square = [...rows];
+            squares.push(square);
             return;
         }
         // Row k must start with the letters that column k already holds.
         let prefix = "";
         for (const row of rows) prefix += row[k];
-        for (const word of byPrefix.get(prefix) || []) {
+        const candidates = byPrefix.get(prefix) || [];
+        for (const word of candidates) {
             rows.push(word);
-            build();
+            extend();
             rows.pop();
         }
     };
-    build();
+    extend();
     return squares;
 }

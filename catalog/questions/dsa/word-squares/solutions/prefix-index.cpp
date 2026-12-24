@@ -1,5 +1,5 @@
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -8,7 +8,7 @@ public:
     vector<vector<string>> wordSquares(vector<string>& words) {
         int size = words[0].size();
         // Every word filed under each of its prefixes, so a row can be looked up by the letters it must start with.
-        map<string, vector<string>> byPrefix;
+        unordered_map<string, vector<string>> byPrefix;
         for (const string& word : words) {
             for (int end = 0; end <= size; end++) {
                 byPrefix[word.substr(0, end)].push_back(word);
@@ -16,16 +16,17 @@ public:
         }
         vector<vector<string>> squares;
         vector<string> rows;
-        build(size, byPrefix, rows, squares);
+        extend(size, byPrefix, rows, squares);
         return squares;
     }
 
 private:
-    void build(int size, const map<string, vector<string>>& byPrefix, vector<string>& rows,
+    void extend(int size, const unordered_map<string, vector<string>>& byPrefix, vector<string>& rows,
                vector<vector<string>>& squares) {
         int k = rows.size();
         if (k == size) {
-            squares.push_back(rows);
+            vector<string> square = rows;
+            squares.push_back(square);
             return;
         }
         // Row k must start with the letters that column k already holds.
@@ -33,9 +34,10 @@ private:
         for (const string& row : rows) prefix += row[k];
         auto found = byPrefix.find(prefix);
         if (found == byPrefix.end()) return;
-        for (const string& word : found->second) {
+        const vector<string>& candidates = found->second;
+        for (const string& word : candidates) {
             rows.push_back(word);
-            build(size, byPrefix, rows, squares);
+            extend(size, byPrefix, rows, squares);
             rows.pop_back();
         }
     }

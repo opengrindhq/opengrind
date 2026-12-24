@@ -6,7 +6,8 @@ def word_squares(words: list[str]) -> list[list[str]]:
     def extend() -> None:
         k = len(rows)
         if k == size:
-            squares.append(list(rows))
+            square = list(rows)
+            squares.append(square)
             return
         # Wrong on purpose: only the first letter of the column is checked, not all the letters it holds.
         prefix = "".join(row[k] for row in rows)[:1]
