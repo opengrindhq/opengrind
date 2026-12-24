@@ -1,25 +1,34 @@
 ## Pattern
 
-Many short patterns to match against the start of many words. Read each word once, from its first letter, and stop as soon as the answer is known.
+Store the roots in a trie, mark where each one ends, and walk each word down it until the first mark.
 
 ## Key insight
 
-Roots are prefixes. Organise them so that walking a word letter by letter shows, at each step, which roots it could still match. The first root you pass is the shortest one, so the walk can stop there.
+A walk from a word's first letter passes shorter roots before longer ones. So the first marked node is the shortest root the word starts with, and the walk can stop there.
 
 ## Questions that lead there
 
-1. Take one word and one root that it starts with. How many letters did you have to compare, and how many roots did you check in total?
-2. If two roots both start a word, which one does the question want?
-3. When you read a word from the front, what can you say about the roots that share its first two letters?
-4. What structure keeps those shared starts together, so the walk never repeats a letter comparison?
+1. Show `question`. Which roots does `cardigan` start with, and which one do we want?
+2. Why do `cat` and `do` stay as they are?
+3. How would you find the shortest root with no cleverness at all? Show `scan`, then step through it.
+4. After `card` matches `cardigan`, why can't we stop checking?
+5. Which letters of `cardigan` were read more than once? How much work is this for 1,000 words and 1,000 roots?
+6. What do `card` and `car` share? How could we store that part only once?
+7. Show `build`, then step through it. What does `car` add to the tree?
+8. What would go wrong without the double outlines?
+9. Read `cardigan` down the tree. Which root do you meet first, and could a shorter one come later?
+10. What are the three ways a walk can end? Show `walk`, then step through it.
+11. How many times is each letter of the sentence read by a walk?
 
 ## Traps
 
 - **Taking the first matching root in the list.** Ask: "Does the list come in order of length?" Let them run `shortest-wins`.
-- **Taking the longest matching root.** Ask: "The question asks for the shortest root. Which of the two does it want?" Let them run `longest-trap`.
-- **Forgetting words that match nothing.** Ask: "What should a word become when no root starts it?" Let them run `no-match`.
+- **Walking on to the longest root.** Ask: "You passed a mark. Can a root further down be shorter?" Let them run `longest-trap`.
+- **Cutting a word where the walk ends, mark or no mark.** Ask: "Is what you have walked a whole root, or only the start of one?" Let them run `root-longer-than-word`.
+- **Dropping a word that no root starts.** Ask: "What should a word become when the walk passes no mark?" Let them run `no-match`.
 
 ## Prerequisites
 
-- Strings and splitting a sentence into words.
-- Nested maps or arrays, used as a tree.
+- Splitting a sentence into words and joining them again.
+- Maps or arrays looked up by a letter.
+- Following a path down a tree one step at a time.

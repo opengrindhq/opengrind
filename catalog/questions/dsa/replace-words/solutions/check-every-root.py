@@ -1,6 +1,7 @@
 def replace_words(dictionary, sentence):
+    words = sentence.split(" ")
     out = []
-    for word in sentence.split(" "):
+    for word in words:
         best = None
         for root in dictionary:
             if len(root) > len(word):

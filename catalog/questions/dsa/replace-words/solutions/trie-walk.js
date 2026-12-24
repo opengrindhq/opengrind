@@ -4,29 +4,33 @@
  * @return {string}
  */
 function replaceWords(dictionary, sentence) {
-    const child = [new Map()];
-    const rootEnd = [false];
+    // Each node is a map of child letters. '$' marks a node where a root ends, and holds that root.
+    const trie = new Map();
     for (const root of dictionary) {
-        let node = 0;
+        let node = trie;
         for (const ch of root) {
-            if (!child[node].has(ch)) {
-                child[node].set(ch, child.length);
-                child.push(new Map());
-                rootEnd.push(false);
-            }
-            node = child[node].get(ch);
+            const isNew = !node.has(ch);
+            if (isNew) node.set(ch, new Map());
+            node = node.get(ch);
         }
-        rootEnd[node] = true;
+        node.set('$', root);
     }
 
-    return sentence.split(' ').map((word) => {
-        let node = 0;
-        for (let i = 0; i < word.length; i++) {
-            const next = child[node].get(word[i]);
-            if (next === undefined) break;
-            node = next;
-            if (rootEnd[node]) return word.slice(0, i + 1);
+    const words = sentence.split(' ');
+    const out = [];
+    for (const word of words) {
+        let replacement = word;
+        let node = trie;
+        for (const ch of word) {
+            const child = node.get(ch);
+            if (child === undefined) break;
+            node = child;
+            if (node.has('$')) {
+                replacement = node.get('$');
+                break;
+            }
         }
-        return word;
-    }).join(' ');
+        out.push(replacement);
+    }
+    return out.join(' ');
 }
