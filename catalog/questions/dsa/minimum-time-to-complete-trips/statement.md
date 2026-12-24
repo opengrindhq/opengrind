@@ -1,8 +1,12 @@
-Several buses each make trips one after another. Bus `i` takes `time[i]` to finish one trip, and its next trip starts the moment the last one ends. All buses start at time 0 and work independently of each other. A trip counts only once it has finished.
+Several buses run trips. Bus `i` takes `time[i]` minutes for one trip.
 
-Given the trip times and a target number of trips, return the least time in which the buses together finish at least that many trips.
+All buses start at minute 0. Each bus starts its next trip the moment its last one ends, and no bus waits for another. A trip counts only once it is finished.
+
+<figure data-figure="question"></figure>
+
+Return the least number of minutes after which the buses have finished at least `total_trips` trips in all.
 
 ## Constraints
 
 - `1 <= time.length <= 10^5`
-- `1 <= time[i], totalTrips <= 10^7`
+- `1 <= time[i], total_trips <= 10^7`
