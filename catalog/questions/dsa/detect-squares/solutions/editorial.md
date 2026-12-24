@@ -38,7 +38,7 @@ Every square with the query as a corner has exactly one corner across from it. W
 
 - **Copies.** On the test `duplicates-corners`, the corner `(0, 0)` is stored twice, so the answer is 2. A set keeps it once and returns 1.
 - **No area.** On `trap-query-on-point`, the query is a stored point. It is 0 to the side and 0 up, which are equal. Without the check that the side is above zero, the code finds 8 squares there. The answer is 0.
-- **Turned squares.** On `typical-rotated-diamond`, four points make a square standing on its tip. Its sides aren't parallel to the axes, so it never counts.
+- **Turned squares.** A square standing on its tip never counts, because its sides aren't parallel to the axes.
 
 ### Cost
 
