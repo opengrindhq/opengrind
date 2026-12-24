@@ -16,7 +16,7 @@ A glass keeps one cup and passes on the rest, so what it passes on depends only 
 6. So what if all 6 cups went in together? Show `all-at-once` and take the first step.
 7. Before you split a glass's extra, what must you be sure of? Step on to row 2 and watch when each number appears.
 8. A glass gets 0.75 cups. What does it pass on?
-9. The glass you were asked about got 2 cups in all. What do you return?
+9. Suppose the glass asked about got 2 cups in all. What do you return?
 
 ## Traps
 
