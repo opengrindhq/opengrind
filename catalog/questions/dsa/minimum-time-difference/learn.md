@@ -1,28 +1,34 @@
 ## Pattern
 
-Find the closest pair among many values that live on a circle. Here the circle is one day, and it has 1440 minutes.
+The closest pair on a circle: put the values in order, compare neighbours, and join the last to the first. With few possible values, a flag for each one replaces the sort.
 
 ## Key insight
 
-Once each time is a number of minutes, the closest pair always sits next to each other when the values are put in order. The only pair that is not next to each other in that order is the pair that crosses midnight, and it is the gap from the last value back round to the first. There are only 1440 possible minutes, so if two times match, the answer is 0 straight away.
+A gap that passes over another time is made of two gaps, neither longer than it, so only neighbours on the clock need comparing. The last time and the first are neighbours too, through midnight. A day has only 1440 minutes, so flags put the times in order with no sort.
 
 ## Questions that lead there
 
-1. How many minutes is each time after midnight?
-2. If you put the minutes in order, which pairs could be the closest?
-3. Is there a pair that is not next to each other in that order? Which one?
-4. How many distinct minutes can a day have? What does that say about a long list?
-5. Do you need to sort at all, if you already know the minutes are small whole numbers?
+1. Show `question`. How would you turn a time into a number you can subtract?
+2. Take two of the times. How many ways round the clock join them, and what do the two add up to?
+3. How would you find the closest pair with no cleverness at all? Show `every-pair`, then step through it.
+4. How many pairs is that for 20,000 times?
+5. Show `neighbours-only`, up to the gap that passes over a time. Can that gap be the smallest? Why not?
+6. So which pairs are left? Now show the gaps between neighbours.
+7. How do you get neighbours side by side in a list? Which pair is still far apart there?
+8. Show `neighbours`, then step through it. What is the orange stretch?
+9. How many different times can a day have? How could that save you the sort?
+10. Show `mark-minutes`, then step through it. Where did the order come from?
+11. What should happen when a flag is already set? Show `flag-taken`.
 
 ## Traps
 
-- **Forgetting midnight.** Ask: "What is the gap between 23:50 and 00:10?" Let them run `across-midnight`.
+- **Forgetting midnight.** Ask: "What is the gap between ten to midnight and ten past?" Let them run `across-midnight`.
 - **Dropping repeats.** Ask what the answer is when two entries are the same time. Let them run `repeated-time`.
-- **Comparing neighbours in the order given.** The list is not sorted, so neighbours in the list are not neighbours on the clock. Let them run `unsorted-times`.
-- **The very end of the day.** Ask what the gap is between 23:59 and 00:01. Let them run `value-limits-pair`.
+- **Comparing neighbours in the order given.** Next to each other in the list is not next to each other on the clock. Let them run `example-4`.
+- **Adding 1439 for the day.** The last minute is number 1439, but the day has 1440 of them. Let them run `value-limits-pair`.
 
 ## Prerequisites
 
-- Converting `HH:MM` text to a number of minutes.
+- Turning a clock time into a number of minutes.
 - Sorting a list of numbers.
-- Thinking about a circle: the gap from the last item back to the first.
+- A list used as flags, looked up by position.
