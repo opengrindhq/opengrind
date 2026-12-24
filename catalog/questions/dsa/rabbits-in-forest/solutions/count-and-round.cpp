@@ -1,18 +1,23 @@
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int numRabbits(vector<int>& answers) {
-        map<int, int> counts;
-        for (int a : answers) counts[a]++;
+        unordered_map<int, int> counts;
+        for (int reply : answers) {
+            int times = counts[reply] + 1;
+            counts[reply] = times;
+        }
         int total = 0;
         for (auto& entry : counts) {
-            int size = entry.first + 1;
-            int c = entry.second;
-            int groups = (c + size - 1) / size;
-            total += groups * size;
+            int a = entry.first;
+            int count = entry.second;
+            int size = a + 1;  // the rabbit itself and its a others
+            int groups = (count + size - 1) / size;  // rounded up
+            int rabbits = groups * size;
+            total += rabbits;
         }
         return total;
     }

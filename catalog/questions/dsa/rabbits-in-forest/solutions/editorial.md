@@ -1,15 +1,41 @@
 ## Sort the replies, then add up each run
 
-Put the replies in order. Equal replies sit next to each other, so each run of equal values is one reply given by several rabbits. For a run of `c` rabbits that all answer `a`, each of them has `a` other rabbits of the same colour. So their colour group holds `a + 1` rabbits, and the asked ones fill part of it.
+Most of the forest may be rabbits we never asked, so counting the replies is not enough. What does one reply tell us?
 
-A group of `a + 1` can take at most `a + 1` asked rabbits. When `c` is bigger, a second group is needed, and so on. The fewest groups is `c` divided by `a + 1`, rounded up. Each group contributes `a + 1` rabbits, whether or not the asked rabbits fill it, because the rest of the group must be rabbits that were not asked. The total is the sum over all runs. Sorting takes O(n log n) time.
+A rabbit that says 2 has 2 others of its colour. So its colour is exactly 3 rabbits, itself included. A rabbit that says `a` has a colour of `a + 1` rabbits.
+
+Two rabbits with different replies can't share a colour, because their colours have different sizes. Two rabbits with the same reply can. To keep the forest small, they should share whenever there is room.
+
+So handle each reply on its own. Sort the replies, and equal ones stand together in a run. The picture below walks the runs of the fourth example. Blue rabbits were asked. Watch the orange ones: nobody asked them, but they must exist.
+
+<figure data-figure="runs"></figure>
+
+### Why this is the fewest
+
+Take `count` rabbits that all say `a`. One colour has room for only `a + 1` of them. So they need at least `count` divided by `a + 1` colours, rounded up. That many is also enough: fill one colour, then start the next. Every colour used holds all of its `a + 1` rabbits, asked or not.
+
+### Cost
+
+Sorting `n` replies takes O(n log n) time, and the walk after it is one pass. The sorted copy takes O(n) space.
 
 ## Count the replies, then add up each group
 
-The same sum needs only the count of each reply, so a hash map does the job in one pass. For each reply `a` with count `c`, add `ceil(c / (a + 1)) * (a + 1)`.
+Sorting only put equal replies side by side so that we could count them. The sum never uses their order. A hash map, a table that finds a reply's entry in one step on average, can count them as they come.
 
-Take the replies `2, 2, 2, 2`. The reply 2 is given 4 times, and each group holds 3. Two groups are needed: 2 times 3 is 6. The first group holds three asked rabbits. The second holds one asked rabbit and two that were not asked.
+<figure data-figure="tally"></figure>
 
-Take `7, 7, 0`. The reply 7 is given twice, and a group holds 8, so one group of 8 is enough. The reply 0 is given once, and a group of 1 is enough. The total is 9.
+Then each entry gives its colours at once. Divide the count by the size of a colour, `a + 1`, and round up. Multiply by the size again to get the rabbits. The picture below does this for the same example. Look for the rounding: it is where the orange rabbits come from.
 
-The counting takes O(n) time and O(n) space. Each reply is handled once, and the answers are under 1000, so the map has at most 1000 entries.
+<figure data-figure="round-up"></figure>
+
+In whole-number division, `(count + size - 1) / size` rounds up. Adding `size - 1` first pushes any leftover into one more colour, and leaves an exact division unchanged.
+
+### The traps
+
+- **One colour per reply.** On `[1, 1, 1]`, a colour holds 2 rabbits, so the third needs another. The answer is 4, not 2.
+- **Rounding down.** On `[0, 0, 5]`, the rabbit that says 5 has 5 others we never met. Rounding down drops all six and returns 2, not 8.
+- **Using the reply as the size.** The rabbit doesn't count itself, so the size is one more than the reply. A reply of 0 would even divide by zero.
+
+### Cost
+
+One pass counts the replies, and one pass reads the table. That is O(n) time on average. The table has one entry for each different reply, so it takes O(n) space at most.
