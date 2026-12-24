@@ -3,8 +3,9 @@ def lexical_order(n: int) -> list[int]:
     current = 1
     for _ in range(n):
         out.append(current)
-        if current * 10 <= n:
-            current *= 10
+        child = current * 10
+        if child <= n:
+            current = child
         else:
             # Back up past trailing nines and past the end of n, then step to the next number.
             while current % 10 == 9 or current >= n:
