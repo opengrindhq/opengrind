@@ -28,19 +28,19 @@ Two indexes moving in the same direction, one in each list, is a form of two poi
 
 ### Why no space is missed
 
-At each step, `p` is on the smallest position not yet used. Every smaller one was used when `i` reached it. So if the position at `p` is not `i`, it is further right, and `i` will reach it later. No position is larger than the last one in `s`, so `i` reaches them all.
+At each step, `p` is on the smallest position not yet used. Every smaller one was used when `i` reached it. So if the position at `p` is not `i`, it is further right, and `i` will reach it later. No position is past the last character of `s`, so `i` reaches them all.
 
 The positions strictly increase, so no character gets two spaces. Positions next to each other, such as 1 and 2, still have one character between their spaces.
 
 ### The two ends
 
-Position 0 asks for a space before the first character. It is tempting to drop it, since the result then starts with a space. On `s = "xyz"` with positions 0 and 2, that returns `"xy z"`, but the answer is `" xy z"`.
+Position 0 asks for a space before the first character. It is tempting to drop it, because the result would then start with a space. On `s = "xyz"` with positions 0 and 2, that returns `"xy z"`, but the answer is `" xy z"`.
 
 At the other end, `p` can run out of positions before `i` runs out of characters. Then we must stop comparing but keep writing. The picture below shows both on `s = "abcabc"` with positions 0 and 3.
 
 <figure data-figure="edges"></figure>
 
-A space can go before the last character, but never after it, because no position names the place past the end.
+A space can go before the last character, as with the `a` of `pizza`, but never after it, because no position names the place past the end.
 
 ### Cost
 
