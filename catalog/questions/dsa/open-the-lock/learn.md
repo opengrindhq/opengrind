@@ -1,28 +1,33 @@
 ## Pattern
 
-A set of states joined by single moves. Find the fewest moves from one state to another, with some states forbidden.
+The fewest moves between two states when every move costs the same: breadth-first search. The points are the codes, and the links are never stored, since a code's eight neighbours can be made by turning its dials.
 
 ## Key insight
 
-Every turn costs the same, so the first time you reach a code, you reached it by a shortest route. Searching outward one turn at a time, and never revisiting a code, finds the answer without comparing costs.
+Every turn costs one, so a new code never needs fewer turns than a code already waiting. A plain queue stays in order by itself, and the first time a code is reached is by a shortest route.
 
 ## Questions that lead there
 
-1. What does one turn change, and how many codes can one code reach in one turn?
-2. If you list the codes reachable in one turn, then two turns, and so on, what do you learn about the target?
-3. Why does it not matter which of two routes with the same number of turns you take?
-4. How do you keep a code from being visited twice, and where should you mark it?
-5. What happens to a dead end when you meet it on the way?
-6. If the target is never reached, how do you know, and what do you return?
+1. Show `question`. If there were no dead ends, how many turns would the target take? What can a dead end change?
+2. What codes can the lock show after one turn? Show `one-turn`, then step through it.
+3. What does turning a 0 down show, and how many turns is that?
+4. If you follow one route and it reaches the target, how do you know another isn't shorter?
+5. Suppose you know the turns to every waiting code. Which one can you be sure about? Show `cheapest`, then step through it.
+6. In `cheapest`, how many turns does a new code need, compared with the code just taken?
+7. Could a code already waiting need more turns than the new one? So where in the line does the new code belong? Show `outward`, then step through it.
+8. In `outward`, `0011` can turn to `0021` after `0020` has reached it. Why is it safe to leave `0021` alone?
+9. How would the search show that the target can't be reached?
 
 ## Traps
 
-- **Forgetting the dead start.** The lock jams before the first turn. Let them run `start-blocked`.
-- **Forgetting the wrap.** A dial turns from 9 to 0 and back. Let them run `wrap-to-nine`.
-- **Counting the turns without the dead ends.** Ask: "Could a dead end sit on every shortest route?" Let them run `walled-last-wheel`.
-- **A walled-in target.** Ask: "If every neighbour of the target is a dead end, what is the answer?" Let them run `walled-target`.
+- **Forgetting the dead start.** Ask what the lock can do if the start code is on the list. Let them run `start-blocked`.
+- **Forgetting the wrap.** Ask how far 9 is from 0. Let them run `wrap-to-nine`.
+- **Adding up the dials.** Ask whether a dead end could sit on every route of that length. Let them run `walled-last-wheel`.
+- **Taking the first route found.** Ask whether the first route to the target is the shortest. Let them run `two-ways-round`.
+- **A walled-in target.** Ask what happens when every neighbour of the target is a dead end. Let them run `walled-target`.
 
 ## Prerequisites
 
-- A queue and a set of visited items.
-- Turning a digit with wrap-around, for example with a remainder after adding.
+- Graphs as points and links.
+- A queue: join at the back, leave from the front.
+- Sets and maps for looking up a code quickly.
