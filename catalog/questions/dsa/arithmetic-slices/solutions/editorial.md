@@ -49,4 +49,4 @@ The trap is forgetting to go back to 0. On `nums = [1, 2, 3, 5, 7]`, that mistak
 
 ### Cost
 
-Each value from the third on takes one comparison and at most two additions, so the time is O(n). Two counters are stored, so the space is O(1).
+Each value from the third on takes a few subtractions and one comparison, so the time is O(n). Two counters are stored, so the space is O(1).

@@ -23,7 +23,7 @@ When a value keeps the gap, every arithmetic part that ended at the previous val
 - **Counting each stretch once.** Ask how many parts fit inside a stretch of five values. Let them run `long-run`.
 - **Never going back to 0.** Ask which earlier values can share a part with the first value after the gap changes. Let them run `gap-changes`.
 - **Adding one instead of the whole count.** Ask how many parts end at the fourth equal value. Let them run `zero-run`.
-- **Reading three values too soon.** Ask what the code looks at when there are only two values, or one. Let them run `two-values` and `single-value`.
+- **Starting one value too early.** Ask which two gaps the code compares at the second value. Let them run `all-equal-triple`.
 
 ## Prerequisites
 
