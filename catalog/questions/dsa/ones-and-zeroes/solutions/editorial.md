@@ -4,7 +4,7 @@ A string that looks cheap can be a bad pick. It may use up a budget that two oth
 
 Take the strings 00, 01 and 10, with 2 zeros and 2 ones to spend. They are equally long, so taking the shortest first starts with 00. It spends both zeros, so nothing else fits, and the count is 1. The other two fit together, for a count of 2.
 
-So start with the method that can't be fooled. Go through the strings in order, and follow both choices for each: skip it, or take it if both budgets can still pay. The picture below grows one path at a time. Watch for the two orange boxes near the end.
+So start with the method that can't be fooled. Go through the strings in order, and follow both choices for each: skip it, or take it if both budgets can still pay. The picture below grows one path at a time. Watch for the two orange boxes.
 
 <figure data-figure="groups"></figure>
 
