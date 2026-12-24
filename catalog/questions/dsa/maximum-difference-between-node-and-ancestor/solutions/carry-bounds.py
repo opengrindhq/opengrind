@@ -1,12 +1,17 @@
 def max_ancestor_diff(root):
     best = 0
-    # Each entry: a node, and the smallest and largest value on the path above it, counting the node itself.
+    # Each entry: a node, and the smallest and largest value above it. Nothing is above the root, so it gets its own.
     stack = [(root, root.val, root.val)]
     while stack:
         node, low, high = stack.pop()
-        best = max(best, node.val - low, high - node.val)
-        low, high = min(low, node.val), max(high, node.val)
+        over = node.val - low
+        under = high - node.val
+        gap = max(over, under)
+        best = max(best, gap)
+        # This node is above its children, so it counts for them.
+        next_low = min(low, node.val)
+        next_high = max(high, node.val)
         for child in (node.left, node.right):
             if child is not None:
-                stack.append((child, low, high))
+                stack.append((child, next_low, next_high))
     return best

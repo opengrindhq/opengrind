@@ -1,13 +1,18 @@
 function maxAncestorDiff(root) {
     let best = 0;
-    // Each entry: a node, and the smallest and largest value on the path above it, counting the node itself.
+    // Each entry: a node, and the smallest and largest value above it. Nothing is above the root, so it gets its own.
     const stack = [[root, root.val, root.val]];
     while (stack.length > 0) {
         const [node, low, high] = stack.pop();
-        best = Math.max(best, node.val - low, high - node.val);
-        const nlow = Math.min(low, node.val), nhigh = Math.max(high, node.val);
-        if (node.left !== null) stack.push([node.left, nlow, nhigh]);
-        if (node.right !== null) stack.push([node.right, nlow, nhigh]);
+        const over = node.val - low;
+        const under = high - node.val;
+        const gap = Math.max(over, under);
+        best = Math.max(best, gap);
+        // This node is above its children, so it counts for them.
+        const nextLow = Math.min(low, node.val);
+        const nextHigh = Math.max(high, node.val);
+        if (node.left !== null) stack.push([node.left, nextLow, nextHigh]);
+        if (node.right !== null) stack.push([node.right, nextLow, nextHigh]);
     }
     return best;
 }
