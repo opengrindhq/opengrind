@@ -4,9 +4,11 @@ function maximumSum(arr) {
   let best = arr[0];
   for (let i = 1; i < arr.length; i++) {
     const x = arr[i];
+    const longerSkip = skip + x; // the deletion came earlier, so x joins that part
+    const longerKeep = keep + x; // nothing is deleted, and x joins that part
     // Deleting x leaves the best part that ended just before it.
-    skip = Math.max(skip + x, keep);
-    keep = Math.max(keep + x, x);
+    skip = Math.max(longerSkip, keep);
+    keep = Math.max(longerKeep, x);
     best = Math.max(best, keep, skip);
   }
   return best;
