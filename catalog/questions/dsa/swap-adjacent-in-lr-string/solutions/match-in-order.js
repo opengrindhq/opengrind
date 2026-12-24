@@ -10,10 +10,11 @@ function canTransform(start, result) {
         while (i < n && start[i] === 'X') i++;
         while (j < n && result[j] === 'X') j++;
         if (i === n || j === n) return i === n && j === n;
-        if (start[i] !== result[j]) return false;
+        const letter = start[i];
+        if (letter !== result[j]) return false;
         // An L can only move left and an R can only move right.
-        if (start[i] === 'L' && i < j) return false;
-        if (start[i] === 'R' && i > j) return false;
+        if (letter === 'L' && i < j) return false;
+        if (letter === 'R' && i > j) return false;
         i++;
         j++;
     }
