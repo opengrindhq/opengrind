@@ -42,7 +42,7 @@ Test `chained-jumps` catches the same mistake.
 
 A snake or a ladder is not a choice. On test `optional-jumps`, staying on a square that holds a snake gives 2 rolls, but the answer is 3.
 
-Number the square you end on, not the one you land on. If you come back later to a square that starts a snake, by a ladder or another snake, you may stand on it.
+Number the square you end on, not the one the roll lands on. A plain roll onto a square that starts a snake sends you away, so that square must not count as reached. A ladder may still end there later, and then you stand on it.
 
 ### Cost
 
