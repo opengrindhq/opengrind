@@ -11,7 +11,11 @@ function minSwaps(nums) {
     for (let i = 0; i < ones; i++) inside += nums[i];
     let best = inside;
     for (let start = 1; start < n; start++) {
-        inside += nums[(start + ones - 1) % n] - nums[start - 1];
+        // The window moves one step: one position joins at its end, and the one before its start leaves.
+        const end = (start + ones - 1) % n;
+        const entering = nums[end];
+        const leaving = nums[start - 1];
+        inside += entering - leaving;
         best = Math.max(best, inside);
     }
     return ones - best;

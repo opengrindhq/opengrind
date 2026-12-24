@@ -8,7 +8,11 @@ class Solution {
         for (int i = 0; i < ones; i++) inside += nums[i];
         int best = inside;
         for (int start = 1; start < n; start++) {
-            inside += nums[(start + ones - 1) % n] - nums[start - 1];
+            // The window moves one step: one position joins at its end, and the one before its start leaves.
+            int end = (start + ones - 1) % n;
+            int entering = nums[end];
+            int leaving = nums[start - 1];
+            inside += entering - leaving;
             best = Math.max(best, inside);
         }
         return ones - best;
