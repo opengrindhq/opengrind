@@ -12,7 +12,7 @@ This is correct, and an `h` of 0 always passes, so the search always ends. But e
 
 ## Sort, then scan
 
-Much of that counting is repeated. Put the papers in order, most cited first, and a paper's position says how many papers have at least as many citations.
+Much of that counting is repeated. Put the papers in order, most cited first, and at position p, at least p papers have that many citations or more.
 
 Number the positions from 1. If the paper at position `p` has at least `p` citations, so do all the papers before it. That makes `p` papers with `p` or more, so `h = p` works. If it has fewer than `p`, only the papers before it can reach `p`, and there are not enough.
 
