@@ -5,18 +5,20 @@
  * @return {number[]}
  */
 function calcEquation(equations, values, queries) {
-    const edges = new Map();
+    const graph = new Map();
     for (let i = 0; i < equations.length; i++) {
         const [a, b] = equations[i];
-        if (!edges.has(a)) edges.set(a, new Map());
-        if (!edges.has(b)) edges.set(b, new Map());
-        edges.get(a).set(b, values[i]);
-        edges.get(b).set(a, 1.0 / values[i]);
+        const value = values[i];
+        const inverse = 1.0 / value;
+        if (!graph.has(a)) graph.set(a, new Map());
+        if (!graph.has(b)) graph.set(b, new Map());
+        graph.get(a).set(b, value);
+        graph.get(b).set(a, inverse);
     }
     const answers = [];
     for (const [start, goal] of queries) {
         let answer = -1.0;
-        if (edges.has(start)) {
+        if (graph.has(start)) {
             const stack = [[start, 1.0]];
             const seen = new Set([start]);
             while (stack.length > 0) {
@@ -25,10 +27,11 @@ function calcEquation(equations, values, queries) {
                     answer = carried;
                     break;
                 }
-                for (const [next, step] of edges.get(node)) {
-                    if (!seen.has(next)) {
-                        seen.add(next);
-                        stack.push([next, carried * step]);
+                for (const [nxt, step] of graph.get(node)) {
+                    const product = carried * step;
+                    if (!seen.has(nxt)) {
+                        seen.add(nxt);
+                        stack.push([nxt, product]);
                     }
                 }
             }
