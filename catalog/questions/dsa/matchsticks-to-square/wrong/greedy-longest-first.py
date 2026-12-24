@@ -5,7 +5,9 @@ def makesquare(matchsticks: list[int]) -> bool:
         return False
     side = total // 4
     sides = [0, 0, 0, 0]
-    for length in sorted(matchsticks, reverse=True):
+    sticks = sorted(matchsticks, reverse=True)
+    for length in sticks:
         k = min(range(4), key=lambda j: sides[j])
-        sides[k] += length
+        before = sides[k]
+        sides[k] = before + length
     return all(s == side for s in sides)
