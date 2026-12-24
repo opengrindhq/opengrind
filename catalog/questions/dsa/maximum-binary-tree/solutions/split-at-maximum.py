@@ -5,7 +5,8 @@ def construct_maximum_binary_tree(nums):
     jobs = [(0, len(nums), None, "")]
     while jobs:
         lo, hi, parent, side = jobs.pop()
-        if lo >= hi:
+        size = hi - lo
+        if size == 0:
             continue
         top = lo
         for i in range(lo + 1, hi):
