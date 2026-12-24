@@ -1,17 +1,46 @@
 ## Pair up diagonals by midpoint and length
 
-Every rectangle has two diagonals. They cross at the same middle point, and they have the same length. So if two different pairs of points share a middle point and a squared length, their four endpoints are the corners of a rectangle, and the two pairs are its diagonals.
+The rectangle may be tilted, so its corners need not line up with anything. We can't look for matching rows and columns.
 
-The code tries every pair of points and stores it in a dictionary. The key is the sum of the two x values, the sum of the two y values, and the squared length. Sums are used instead of halves of the middle point, so every value stays a whole number. When a new pair lands in a key that already holds a pair, the two diagonal vectors give the area: half the absolute cross product of the two vectors. The smallest such area is the answer.
+The simplest way is to test every set of four points. With 50 points that is 230,300 sets, and the count grows with the fourth power of `n`. Most of that work is wasted on points that have nothing to do with each other.
 
-It is correct because each rectangle has exactly one pair of diagonals, and both share the same key, so the rectangle is found when its second diagonal is added. Two distinct pairs with the same middle and length always form a rectangle, so no false rectangles appear. Time is `O(n^3)` in the worst case, because a group can hold many pairs, and space is `O(n^2)` for the stored pairs.
+### What two diagonals tell us
 
-On the first example, `points = [[0, 0], [4, 0], [0, 3], [4, 3], [10, 10]]`, there are 10 pairs. Most keys are unique. The pair [0, 0] to [4, 3] is stored first, with key (4, 3, 25) and vector (4, 3). Later, the pair [4, 0] to [0, 3] reaches the same key, because its sums are also (4, 3) and its squared length is 16 + 9 = 25.
+Look at two points at a time instead. A rectangle has two diagonals, the lines between opposite corners. They cross at the middle of both, and they are equally long.
 
-| Step | Pair | Key | Action |
-|---|---|---|---|
-| 1 | [0, 0] to [4, 3] | (4, 3, 25) | Store vector (4, 3) |
-| 2 | [4, 0] to [0, 3] | (4, 3, 25) | Match: vectors (4, 3) and (-4, 3) |
-| 3 | Area | | Half of \|4 × 3 − 3 × (-4)\| = 12 |
+It works the other way round too. If two pairs of points have the same middle and the same length, that middle is equally far from all four points. So the four points are the corners of a rectangle.
 
-All other pairs have keys that match nothing, so the smallest area is 12.0.
+The picture below draws two such pairs from the fourth example, then joins their ends.
+
+<figure data-figure="two-diagonals"></figure>
+
+### Find each diagonal's partner
+
+So go through every pair of points and note its middle and its length. An earlier pair with the same two facts is its partner. Keep the pairs in a hash map, a store that finds a key at once:
+
+- **The middle** is half of `(x1 + x2, y1 + y2)`. We keep the two sums and skip the halving, so every number stays an integer.
+- **The length** stays squared, which skips the square root.
+
+The picture below runs this on the fourth example. Watch the coloured cells. A pair that agrees only on the length, or only on the sums, is no partner. The last pair agrees on all three numbers.
+
+<figure data-figure="match-pairs"></figure>
+
+### The area
+
+Write each diagonal as its change in x and in y: here `(-4, 3)` and `(0, 5)`. Their cross product is `-4 × 5 − 3 × 0 = -20`. Drop the sign, and it is always twice the rectangle's area. Half of 20 is 10.
+
+One group can hold more than two pairs. Then every two of them make a rectangle, so a new pair is measured against each pair already in its group. The smallest area is the answer.
+
+### Why nothing is missed
+
+Every rectangle has exactly two diagonals, and both are pairs we visit. When the second one arrives, the first is already in the group. And two different pairs in one group can't lie on one line, since the same middle and length would make them the same pair. So every area is above 0.
+
+Three near-misses fail:
+
+- **Only upright rectangles.** On `[[3, 0], [4, 2], [1, 1], [2, 3]]`, a search for sides along the axes returns 0. The turned square has area 5.
+- **Only the middle.** On `[[0, 3], [4, 3], [2, 6], [2, 0]]`, the two lines cross at one middle but are 4 and 6 long. Matching the middle alone returns 12. The answer is 0.
+- **32-bit numbers.** With coordinates up to 40000, each product in the cross product can reach 1.6 billion, and their difference 3.2 billion. That is more than a 32-bit integer holds, so use 64 bits.
+
+### Cost
+
+There are about `n²/2` pairs. Pairs in one group share a middle, so no two of them share a point, and a group holds at most `n/2`. Measuring a pair against its whole group makes O(n³) time in the worst case. Most inputs have small groups and run close to O(n²). The hash map keeps every pair, so it takes O(n²) space.

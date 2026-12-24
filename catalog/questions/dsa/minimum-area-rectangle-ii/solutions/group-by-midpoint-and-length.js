@@ -1,19 +1,21 @@
 function minAreaFreeRect(points) {
-  // Each pair of points is a candidate diagonal, grouped by its midpoint sum and squared length.
+  // Each pair of points is a possible diagonal, stored under its coordinate sums and squared length.
   const groups = new Map();
   let best = -1;
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
-      const [x1, y1] = points[i];
-      const [x2, y2] = points[j];
-      const key = `${x1 + x2},${y1 + y2},${(x1 - x2) ** 2 + (y1 - y2) ** 2}`;
+      const p = points[i], q = points[j];
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      const sumX = p[0] + q[0], sumY = p[1] + q[1];
+      const length2 = dx * dx + dy * dy;
+      const key = `${sumX},${sumY},${length2}`;
       const group = groups.get(key) || [];
-      for (const [dx, dy] of group) {
+      for (const [ex, ey] of group) {
         // Two diagonals in one group form a rectangle; its area is half their cross product.
-        const area = Math.abs((x2 - x1) * dy - (y2 - y1) * dx) / 2;
+        const area = Math.abs(dx * ey - dy * ex) / 2;
         if (best < 0 || area < best) best = area;
       }
-      group.push([x2 - x1, y2 - y1]);
+      group.push([dx, dy]);
       groups.set(key, group);
     }
   }

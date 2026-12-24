@@ -1,16 +1,18 @@
 def min_area_free_rect(points: list[list[int]]) -> float:
-    # Each pair of points is a candidate diagonal, stored under its midpoint sum and squared length.
+    # Each pair of points is a possible diagonal, stored under its coordinate sums and squared length.
     groups: dict[tuple[int, int, int], list[tuple[int, int]]] = {}
     best = None
     for i in range(len(points)):
-        x1, y1 = points[i]
         for j in range(i + 1, len(points)):
-            x2, y2 = points[j]
-            key = (x1 + x2, y1 + y2, (x1 - x2) ** 2 + (y1 - y2) ** 2)
-            for dx, dy in groups.get(key, []):
+            p, q = points[i], points[j]
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            sum_x, sum_y = p[0] + q[0], p[1] + q[1]
+            length2 = dx * dx + dy * dy
+            key = (sum_x, sum_y, length2)
+            for ex, ey in groups.get(key, []):
                 # Two diagonals in one group form a rectangle; its area is half their cross product.
-                area = abs((x2 - x1) * dy - (y2 - y1) * dx) / 2
+                area = abs(dx * ey - dy * ex) / 2
                 if best is None or area < best:
                     best = area
-            groups.setdefault(key, []).append((x2 - x1, y2 - y1))
+            groups.setdefault(key, []).append((dx, dy))
     return 0.0 if best is None else best
