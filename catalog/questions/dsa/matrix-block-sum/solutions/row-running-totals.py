@@ -9,5 +9,7 @@ def matrix_block_sum(mat: list[list[int]], k: int) -> list[list[int]]:
         r1, r2 = max(0, i - k), min(m - 1, i + k)
         for j in range(n):
             c1, c2 = max(0, j - k), min(n - 1, j + k)
-            answer[i][j] = sum(row_totals[r][c2 + 1] - row_totals[r][c1] for r in range(r1, r2 + 1))
+            parts = [row_totals[r][c2 + 1] - row_totals[r][c1] for r in range(r1, r2 + 1)]
+            total = sum(parts)
+            answer[i][j] = total
     return answer

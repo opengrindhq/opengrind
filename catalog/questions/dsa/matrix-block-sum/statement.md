@@ -1,8 +1,12 @@
-You are given a grid of whole numbers `mat` with `m` rows and `n` columns, and a whole number `k`.
+You are given a grid of integers `mat`, with `m` rows and `n` columns, and an integer `k`.
 
-For each cell `(i, j)`, take the block of cells that reaches `k` rows up and down and `k` columns left and right of it. The block always includes the cell itself. Only cells that lie inside the grid belong to the block. The value for `(i, j)` is the sum of every number in its block.
+The block of a cell is every cell of the grid that is at most `k` rows and at most `k` columns away from it. The cell itself is in its block. Near an edge, the block stops at the edge of the grid.
 
-Return a new grid with the same size, where cell `(i, j)` holds that value.
+Return a new grid of the same size. The value at row `i`, column `j` is the sum of the block of `mat[i][j]`.
+
+The picture below shows one cell of the fourth example, its block, and where the sum goes.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
