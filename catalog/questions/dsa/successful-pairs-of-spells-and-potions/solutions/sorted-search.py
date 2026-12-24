@@ -7,7 +7,8 @@ def successful_pairs(spells: list[int], potions: list[int], success: int) -> lis
         lo, hi = 0, m
         while lo < hi:
             mid = (lo + hi) // 2
-            if spell * ordered[mid] >= success:
+            product = spell * ordered[mid]
+            if product >= success:
                 hi = mid
             else:
                 lo = mid + 1
