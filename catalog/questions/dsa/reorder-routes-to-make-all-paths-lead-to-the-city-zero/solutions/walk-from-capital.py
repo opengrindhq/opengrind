@@ -9,13 +9,13 @@ def min_reorder(n: int, connections: list[list[int]]) -> int:
         neighbours[b].append((a, 0))
     seen = [False] * n
     seen[0] = True
-    queue = deque([0])
+    pending = deque([0])
     changes = 0
-    while queue:
-        city = queue.popleft()
+    while pending:
+        city = pending.popleft()
         for nxt, cost in neighbours[city]:
             if not seen[nxt]:
                 seen[nxt] = True
                 changes += cost
-                queue.append(nxt)
+                pending.append(nxt)
     return changes

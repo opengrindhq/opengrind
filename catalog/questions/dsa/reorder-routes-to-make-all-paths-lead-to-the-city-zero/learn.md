@@ -1,27 +1,32 @@
 ## Pattern
 
-A map of places joined by one-way roads, where each place has to reach a central place. The walk outward from the centre visits every place once, and each road's direction tells you whether it helps.
+One walk over a tree from its root, crossing every link whatever its direction, and reading the direction as you cross.
 
 ## Key insight
 
-Walking outward from the capital, each road is either pointing the same way as the walk, so it needs turning around, or pointing back at the capital, so it is already right. One walk that counts the first kind is enough.
+The road you enter a city by is on its only route back to the capital. If its arrow points the way you walked, it must be turned. If it points back, it is already right.
 
 ## Questions that lead there
 
-1. Imagine every road can be used both ways. How would you visit every city from city 0?
-2. When you cross a road on that walk, is it pointing with you or against you?
-3. Which of those two cases needs a change?
-4. Does a road that points toward the capital ever block the walk?
-5. If a road leads into city 0 directly, is that the only case that matters?
-6. How many times does the walk touch each road?
+1. Show `question`. Which roads already help someone reach city 0?
+2. The road from 5 to 4 doesn't touch the capital. Is it right or wrong, and how can you tell?
+3. Take one road out. What happens to the cities, given that there are no loops?
+4. On which side must that road start? Show `cut-each`, then step through it.
+5. How many searches is that for 50,000 cities?
+6. Could one walk from the capital judge every road? Try following the arrows. Show `arrows-only`, then step through it.
+7. The walk was blocked by a road that is already right. What should we let the walk do?
+8. You cross a road into a new city, and its arrow points the way you walk. Can that city use it to get back? What if the arrow points at you?
+9. How would you store a road so the walk can cross it both ways and still know its arrow?
+10. Show `walk`, then step through it. How many times is each road looked at, and when does it count?
 
 ## Traps
 
-- **Following only the arrows.** Ask: "What does the walk see when the first road points into the capital?" Let them run `trap-chain`.
-- **Counting roads that don't end at the capital.** Ask: "Is a road from 2 to 1 right, when city 1 is one step from the capital?" Let them run `trap-inbound`.
+- **Following only the arrows.** Ask: "What can the walk reach when the only road at the capital points in?" Let them run `trap-chain`.
+- **Counting every road that doesn't end at the capital.** Ask: "Can city 2 already get home through city 1?" Let them run `trap-inbound`.
+- **Charging the wrong direction.** Ask: "You crossed with the arrow. Can the new city come back along it?" Let them run `star-all-away`.
+- **Forgetting which cities were seen.** Every road is stored from both ends. Ask what stops the walk from going back and forth.
 
 ## Prerequisites
 
-- Graphs as adjacency lists.
-- Breadth-first or depth-first walks, with a seen list.
-- Keeping a running total while walking.
+- Storing a graph as a list of neighbours for each city.
+- A breadth-first or depth-first walk that marks what it has seen.

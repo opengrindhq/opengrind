@@ -9,11 +9,12 @@ function minReorder(n, connections) {
     const pending = [0];
     let changes = 0;
     for (let i = 0; i < pending.length; i++) {
-        for (const [next, cost] of neighbours[pending[i]]) {
-            if (!seen[next]) {
-                seen[next] = true;
+        const city = pending[i];
+        for (const [nxt, cost] of neighbours[city]) {
+            if (!seen[nxt]) {
+                seen[nxt] = true;
                 changes += cost;
-                pending.push(next);
+                pending.push(nxt);
             }
         }
     }
