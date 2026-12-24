@@ -10,7 +10,7 @@ If course `u` reaches a middle stop, and the stop reaches `v`, then `u` reaches 
 
 1. Show `question`. Course 0 and course 4 are in no pair together. Must 0 still come before 4? How can you tell?
 2. How would you answer one query with no cleverness at all? Show `walks`, then step through it.
-3. Two of those walks start at course 3. What did the second one learn that the first could have kept?
+3. Two of those walks start at course 3. What had the first already seen that the second walked again to find?
 4. There can be 10,000 queries. How many different pairs do 100 courses make?
 5. So what could we work out once, before looking at any query? What do we already know about it from the input?
 6. Say course 1 reaches 2, and 2 reaches 4. Which pair does that prove? Show `turns` at its start.
