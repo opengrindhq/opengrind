@@ -40,7 +40,7 @@ It is tempting to give each standing domino the direction of its nearest push. T
 
 <figure data-figure="nearest-push"></figure>
 
-The middle domino has no nearest push, so any direction we pick for it is wrong. The rule has a second fault: the nearest push may point away. In `L..R` nothing falls, yet this version answers `LLRR`.
+The middle domino has no single nearest push, so any direction we pick for it is wrong. The rule has a second fault: the nearest push may point away. In `L..R` nothing falls, yet this version answers `LLRR`.
 
 In the stretch version, `half = gap // 2` takes care of the tie. Halving an odd `gap` rounds down, so the middle domino is never written and stays `.`.
 
