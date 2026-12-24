@@ -1,6 +1,6 @@
 def min_operations(nums, x):
     n = len(nums)
-    prefix = [0]
+    prefix = [0]  # prefix[k] is the sum of the first k values
     for value in nums:
         prefix.append(prefix[-1] + value)
 
@@ -11,8 +11,9 @@ def min_operations(nums, x):
         need = x - prefix[left]
         taken_right = 0
         for right in range(n - left + 1):
+            first_right = n - right  # the values from here on are taken from the right
             if right > 0:
-                taken_right += nums[n - right]
+                taken_right += nums[first_right]
             if taken_right == need:
                 ops = left + right
                 if best is None or ops < best:
