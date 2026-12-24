@@ -1,10 +1,12 @@
 def valid_mountain_array(arr: list[int]) -> bool:
     n = len(arr)
-    i = 0
-    while i + 1 < n and arr[i] < arr[i + 1]:
-        i += 1
-    if i == 0 or i == n - 1:
+    peak = 0
+    while peak + 1 < n and arr[peak] < arr[peak + 1]:
+        peak += 1
+    if peak == 0 or peak == n - 1:
         return False
-    while i + 1 < n and arr[i] > arr[i + 1]:
-        i += 1
-    return i == n - 1
+    end = peak
+    while end + 1 < n and arr[end] > arr[end + 1]:
+        end += 1
+    reached = end == n - 1
+    return reached
