@@ -1,26 +1,34 @@
 ## Pattern
 
-Simulation: handle each unit with a short local search, and let the state change between units.
+Simulation: place one unit with a short walk each way, update the levels, and repeat.
 
 ## Key insight
 
-Each unit only needs the lowest column it can reach on each side. The levels already include the water placed so far, so the same search gives the right answer after many units.
+A unit only needs the lowest column it can reach on each side. The levels already include the water placed so far, so the same walk works for every unit.
 
 ## Questions that lead there
 
-1. If you drop one unit at column `k`, what is the first thing it looks at?
-2. When does it keep moving left? When does it stop?
-3. Why must the search use levels instead of ground heights?
-4. What if both sides would take the unit down? Which does the rule choose?
-5. How many units are there, and how much work does one unit take?
+1. Show `question`. The water lands on one column. Why does none of it reach the empty column at the left end?
+2. Forget the rest of the water. Show `two-units`. What must be true of a column before this unit will move to it?
+3. The next column on the left is level with this one. Should the unit give up there, or look further? Step to see.
+4. What ends the walk to the left?
+5. Both sides are lower, and the right is deeper. Which one does the rule pick? Step until the unit settles.
+6. Now pour a second unit. What has changed for it? Step to the end.
+7. How do you do the same for all the units? Show `every-unit`, and step through it.
+8. When column 5 has filled up, how does the next unit get past it?
+9. Two columns are equally low. Which one gets the unit, and how does the code make sure of it?
+10. How many columns can one unit's two walks visit? So what do all the units cost?
 
 ## Traps
 
-- **Next column only.** Ask: "What if the lower column is two steps away?" Let them run `far-basin`.
-- **Ground heights only.** Ask: "Does a column that has filled up still look like the lowest?" Let them run `water-on-water`.
-- **Right before left.** Ask: "Which side does the rule pick when both fall?" Let them run `both-sides`.
+- **Looking at the next column only.** Ask: "What if the lower column is two steps away?" Let them run `far-basin`.
+- **Stopping at level ground.** Ask: "Can water flow across a column of the same height?" Let them run `far-basin`.
+- **Walking on the ground heights.** Ask: "Does a column that has filled up still look like the lowest?" Let them run `water-on-water`.
+- **Right before left.** Ask: "Which side does the rule pick when both are lower?" Let them run `both-sides`.
+- **Going to the deeper side.** Ask: "Does the rule ever compare left with right?" Let them run `right-is-deeper`.
+- **Taking the furthest of equally low columns.** Ask: "Does the best change when the next column is only as low?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Loops with index arithmetic on arrays.
-- Reading a rule carefully and turning it into an order of checks.
+- Loops that move an index along a list and stop at its ends.
+- Turning rules given in order into an order of checks.

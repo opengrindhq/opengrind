@@ -1,7 +1,8 @@
 def pour_water(heights: list[int], volume: int, k: int) -> list[int]:
     level = list(heights)
     n = len(level)
-    for _ in range(volume):
+    for unit in range(1, volume + 1):
+        here = level[k]
         left = i = k
         while i > 0 and level[i - 1] <= level[i]:
             i -= 1
@@ -12,9 +13,10 @@ def pour_water(heights: list[int], volume: int, k: int) -> list[int]:
             j += 1
             if level[j] < level[right]:
                 right = j
-        if level[left] < level[k]:
+        left_low, right_low = level[left], level[right]
+        if left_low < here:
             spot = left
-        elif level[right] < level[k]:
+        elif right_low < here:
             spot = right
         else:
             spot = k
