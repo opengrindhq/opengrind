@@ -2,7 +2,7 @@
 
 Any node may need a flip, and we can't see which ones. Trying every set of flips is hopeless: a tree of 100 nodes has 2¹⁰⁰ of them.
 
-But a flip changes only one thing, the order of two children. So make the order stop mattering. Sort the two children of every node by value, with a missing child first. Do this to both trees, then compare them.
+But a flip changes only one thing, the order of two children. So make the order stop mattering. Sort the two children of every node in one fixed order, such as by value, with a missing child first. Do this to both trees, then compare them.
 
 In code, each node gets a **form**: its value, then its children's forms in sorted order. A missing child has the empty form. The picture below builds the form of every node in the fourth example. Watch the colours: 2 hangs on the left in one tree and on the right in the other, but it turns blue in both.
 
