@@ -7,23 +7,22 @@ class Solution {
 public:
     int constrainedSubsetSum(vector<int>& nums, int k) {
         int n = nums.size();
-        vector<long long> bestEnding(n, 0);
-        // Positions whose best sums decrease from front to back; the front is the best pick still in reach.
-        deque<int> window;
-        long long answer = nums[0];
+        vector<int> bestEnding;  // bestEnding[i]: the largest sum of a valid subsequence whose last pick is i
+        deque<int> window;  // positions still worth carrying from, their best sums decreasing from front to back
         for (int i = 0; i < n; i++) {
-            while (!window.empty() && window.front() < i - k) {
-                window.pop_front();
+            int start = max(0, i - k);  // the furthest earlier pick in reach
+            while (!window.empty() && window.front() < start) {
+                window.pop_front();  // it is out of reach for good
             }
-            // Carrying a negative sum never helps, so the carry is at least zero.
-            long long carried = window.empty() ? 0 : max(0LL, bestEnding[window.front()]);
-            bestEnding[i] = nums[i] + carried;
-            answer = max(answer, bestEnding[i]);
-            while (!window.empty() && bestEnding[window.back()] <= bestEnding[i]) {
-                window.pop_back();
+            // A negative sum is never carried: starting fresh is better.
+            int carried = window.empty() ? 0 : max(0, bestEnding[window.front()]);
+            int total = nums[i] + carried;
+            bestEnding.push_back(total);
+            while (!window.empty() && bestEnding[window.back()] <= total) {
+                window.pop_back();  // no larger than total, and it goes out of reach sooner
             }
             window.push_back(i);
         }
-        return (int)answer;
+        return *max_element(bestEnding.begin(), bestEnding.end());
     }
 };
