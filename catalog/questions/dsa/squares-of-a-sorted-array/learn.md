@@ -1,26 +1,31 @@
 ## Pattern
 
-Two pointers at opposite ends of a sorted array, where each step settles one answer, placed from the outside in.
+Two pointers at opposite ends of a sorted list. Each step settles one square for good, and the answer is filled from its last slot.
 
 ## Key insight
 
-Squaring makes the largest values sit at the two ends, since the numbers grow in size toward both ends. So the largest square is always one of two candidates, and the answer can be filled from its largest position backwards.
+A square depends only on the distance from zero. In a sorted list, the numbers only get farther from zero toward either end. So the largest square still waiting is always at one of the two ends.
 
 ## Questions that lead there
 
-1. What does squaring do to a negative number?
-2. Which squares could be the largest of all?
-3. Where in the input are the numbers with the largest squares?
-4. If you know the largest square, where should it go in the answer?
-5. After placing it, what is left to decide?
+1. Show `question`. What does squaring do to a negative number?
+2. What is the simplest way to get the squares in order? Show `square-all`, then step through it.
+3. Look at the columns just before the sort. What shape do they make, and why?
+4. So where can the largest square be? Can it ever be strictly larger than both ends and sit between them?
+5. Where can the smallest square be? What happens if we fill the answer from the front? Show `from-front`, then step through it.
+6. If the ends can only tell us the largest square, which slot of the answer should we fill first?
+7. After that square is placed and its end moves inward, what is still true of the numbers left? Show `from-back`, then step through it.
+8. What if the two end squares are equal? Which one goes first?
+9. What happens when `left` and `right` meet on the last number?
 
 ## Traps
 
-- **Filling from the front with the smaller end.** Ask which square should go at the back of the answer. Let them run `smaller-end-trap`.
-- **Squaring without sorting the result.** Ask whether the squares stay in order after squaring. Let them run `sort-trap`.
-- **Forgetting zero.** Check the array with a zero in the middle. Let them run `zeros-mixed`.
+- **Filling from the front with the smaller end.** Ask which number has the smallest square, and whether it has to be at an end. Let them run `smaller-end-trap`.
+- **Returning the squares unsorted.** Ask whether the squares stay in order after squaring. Let them run `sort-trap`.
+- **Comparing the numbers, not their squares.** Ask which of -3 and 2 has the larger square. Let them run `sort-trap`.
+- **Stopping when the two positions meet.** Ask how many squares have been placed by then. Let them run `one-negative`.
 
 ## Prerequisites
 
-- Arrays and indexes.
-- Multiplication of negative numbers.
+- Lists and indexes.
+- Multiplying negative numbers.

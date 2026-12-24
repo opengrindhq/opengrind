@@ -3,10 +3,13 @@ def sorted_squares(nums):
     result = []
     left, right = 0, len(nums) - 1
     while left <= right:
-        if nums[left] * nums[left] <= nums[right] * nums[right]:
-            result.append(nums[left] * nums[left])
+        pos = len(result)
+        left_square = nums[left] * nums[left]
+        right_square = nums[right] * nums[right]
+        if left_square <= right_square:
+            result.append(left_square)
             left += 1
         else:
-            result.append(nums[right] * nums[right])
+            result.append(right_square)
             right -= 1
     return result
