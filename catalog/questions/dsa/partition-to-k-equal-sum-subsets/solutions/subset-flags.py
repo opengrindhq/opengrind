@@ -9,14 +9,15 @@ def can_partition_k_subsets(nums: list[int], k: int) -> bool:
     for m in range(1, 1 << n):
         low = m & -m
         sums[m] = sums[m ^ low] + nums[low.bit_length() - 1]
-    # reachable[m]: the numbers in m can be lined up so that each group closes exactly at the target.
+    # reachable[m]: the numbers in m can be lined up so that no group ever runs past the target.
     reachable = [False] * (1 << n)
     reachable[0] = True
     for m in range(1 << n):
         if not reachable[m]:
             continue
-        filled = sums[m] % target
+        filled = sums[m] % target  # what the open group holds
+        room = target - filled
         for i in range(n):
-            if not (m >> i) & 1 and filled + nums[i] <= target:
+            if not (m >> i) & 1 and nums[i] <= room:
                 reachable[m | (1 << i)] = True
     return reachable[(1 << n) - 1]

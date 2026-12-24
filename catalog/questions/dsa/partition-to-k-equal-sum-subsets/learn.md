@@ -1,26 +1,33 @@
 ## Pattern
 
-Search over the subsets of the numbers, one bit per number, and remember which subsets can be reached.
+Dynamic programming over subsets: one bit per number, and one yes or no for each subset.
 
 ## Key insight
 
-If the numbers can be split into groups of equal sum, you can line them up one group after another. Walk along that line keeping a running total, and each time the total reaches a multiple of the target, a group has closed. So the question becomes: is there an order of the numbers where the running total never jumps over a multiple of the target? Whether a subset can be lined up that way depends only on which numbers it holds, so each subset needs to be checked once.
+Lay the groups out in one line. What the open group holds is the sum so far, modulo the target, so it depends only on which numbers are used, not on their order. Each subset is decided once.
 
 ## Questions that lead there
 
-1. What is the target sum for each group, and what does a total that does not divide by k tell you?
-2. Why is a number bigger than the target an immediate no?
-3. How many subsets are there of 16 numbers, and can you check each one a bounded amount of work?
-4. For a subset, what does the running total modulo the target tell you about the group that is open?
-5. When can a number be added to a subset without a group overflowing?
+1. Show `question`. What must each group add up to? When can you say no straight away?
+2. A number fits in two groups. How would you know which one to choose? What if you guess wrong?
+3. Show `backtrack`, then step through it. Which early choice caused the dead end, and when did the search find out?
+4. Two groups hold the same sum. Is it worth trying a number in both?
+5. Show `line-up` one part at a time. Suppose a split works, and its groups are laid end to end. When is a group full? What does the open group hold?
+6. If the same numbers were placed in another order, what would the open group hold?
+7. So how many different situations are there for 16 numbers?
+8. Show `subsets`, then step through it. Before each step, ask which numbers fit next, and which rows that marks.
+9. Why is every row finished by the time we get to it?
+10. Show `stuck`. The total divides evenly. Which rows are never marked, and why?
 
 ## Traps
 
 - **Checking only the total.** Ask whether a total that divides by k always splits. Let them run `divisible-trap`.
-- **Giving each number to the emptiest group.** Ask whether that greedy choice always leaves room for the last numbers. Let them run `lpt-trap`.
+- **Giving each number to the emptiest group.** Ask whether that choice always leaves room for the last numbers. Let them run `lpt-trap`.
 - **Forgetting a single big number.** Ask what a number bigger than the target does. Let them run `too-big-item`.
+- **Leaving out the room check.** Ask what happens if a number spills over into the next group. Let them run `divisible-trap` again: every subset would be marked, and the answer would be a wrong yes.
 
 ## Prerequisites
 
-- Bit masks: a set of up to 16 items stored in one integer.
-- Simple modular arithmetic on running totals.
+- Recursion that undoes a choice when it fails.
+- Bitmasks: a set of up to 16 items stored in one integer.
+- Remainders: what is left after dividing by the target.

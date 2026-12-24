@@ -15,14 +15,15 @@ class Solution {
                 }
             }
         }
-        // reachable[m]: the numbers in m can be lined up so that each group closes exactly at the target.
+        // reachable[m]: the numbers in m can be lined up so that no group ever runs past the target.
         boolean[] reachable = new boolean[1 << n];
         reachable[0] = true;
         for (int m = 0; m < (1 << n); m++) {
             if (!reachable[m]) continue;
-            int filled = sums[m] % target;
+            int filled = sums[m] % target; // what the open group holds
+            int room = target - filled;
             for (int i = 0; i < n; i++) {
-                if (((m >> i) & 1) == 0 && filled + nums[i] <= target) {
+                if (((m >> i) & 1) == 0 && nums[i] <= room) {
                     reachable[m | (1 << i)] = true;
                 }
             }

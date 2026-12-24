@@ -1,10 +1,12 @@
-Given an array of positive integers `nums` and an integer `k`, decide whether the numbers can be split into `k` groups so that:
+You are given an array of positive integers `nums` and an integer `k`. Decide whether the numbers can be split into `k` groups so that:
 
-- every number belongs to exactly one group,
+- every number is in exactly one group,
 - every group has at least one number, and
 - all `k` groups have the same sum.
 
-Return `true` if such a split exists, and `false` if it does not.
+Return `true` if such a split exists, and `false` if it does not. Values may repeat, and a group can take its numbers from anywhere in the array.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
