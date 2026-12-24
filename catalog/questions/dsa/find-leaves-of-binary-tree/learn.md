@@ -11,8 +11,8 @@ A node becomes a leaf only when its slower child has gone. So the number of roun
 1. Show question. Which nodes go in the first round? Do they sit at the same depth?
 2. What is the most direct way to get every round? Show rounds, then step through it.
 3. Look at the grid of nodes walked. How often is the root walked, and how often is it cut?
-4. Can we find a node's round without playing the rounds out? Show waits up to the leaves. How many rounds does a leaf wait?
-5. Show the parent with one child. How long does it wait, and why?
+4. Can we find a node's round without playing the rounds out? How many rounds does a leaf wait? Then show waits up to the leaves.
+5. How long does a parent with one leaf below it wait, and why? Then show the parent with one child.
 6. Node 2 has one child that goes at once and one that waits. Which of them decides? Now show the parent with two children, then the root.
 7. So what must be known before a node can be filed? In what order should the walk handle a node and its two sides?
 8. What should a missing child count as, so that a leaf comes out at 0?
