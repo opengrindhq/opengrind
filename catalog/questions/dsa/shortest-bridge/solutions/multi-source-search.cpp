@@ -1,5 +1,4 @@
-#include <array>
-#include <queue>
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -19,33 +18,35 @@ public:
                 }
             }
         }
-        // Collect the first island; every one of its cells starts the search at distance zero.
-        vector<vector<bool>> seen(n, vector<bool>(n, false));
-        vector<array<int, 2>> stack;
-        stack.push_back({sr, sc});
-        seen[sr][sc] = true;
-        queue<array<int, 3>> front;
+        // flips holds the water cells changed to reach a cell, or -1 before it is reached.
+        vector<vector<int>> flips(n, vector<int>(n, -1));
+        flips[sr][sc] = 0;
+        vector<pair<int, int>> queue = {{sr, sc}};
+        // Collect the first island: every one of its cells joins the queue at 0.
+        vector<pair<int, int>> stack = {{sr, sc}};
         while (!stack.empty()) {
-            array<int, 2> cur = stack.back();
+            auto [r, c] = stack.back();
             stack.pop_back();
-            front.push({cur[0], cur[1], 0});
             for (int k = 0; k < 4; k++) {
-                int nr = cur[0] + dr[k], nc = cur[1] + dc[k];
-                if (nr >= 0 && nr < n && nc >= 0 && nc < n && !seen[nr][nc] && grid[nr][nc] == 1) {
-                    seen[nr][nc] = true;
+                int nr = r + dr[k], nc = c + dc[k];
+                if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] == 1 && flips[nr][nc] < 0) {
+                    flips[nr][nc] = 0;
+                    queue.push_back({nr, nc});
                     stack.push_back({nr, nc});
                 }
             }
         }
-        while (!front.empty()) {
-            array<int, 3> cur = front.front();
-            front.pop();
+        // Grow outward from the whole island at once. Each water cell entered costs one flip.
+        size_t head = 0;
+        while (head < queue.size()) {
+            auto [r, c] = queue[head];
+            head++;
             for (int k = 0; k < 4; k++) {
-                int nr = cur[0] + dr[k], nc = cur[1] + dc[k];
-                if (nr < 0 || nr >= n || nc < 0 || nc >= n || seen[nr][nc]) continue;
-                if (grid[nr][nc] == 1) return cur[2];
-                seen[nr][nc] = true;
-                front.push({nr, nc, cur[2] + 1});
+                int nr = r + dr[k], nc = c + dc[k];
+                if (nr < 0 || nr >= n || nc < 0 || nc >= n || flips[nr][nc] >= 0) continue;
+                if (grid[nr][nc] == 1) return flips[r][c];
+                flips[nr][nc] = flips[r][c] + 1;
+                queue.push_back({nr, nc});
             }
         }
         return -1;

@@ -11,31 +11,33 @@ function shortestBridge(grid) {
             }
         }
     }
-    // Collect the first island; every one of its cells starts the search at distance zero.
-    const seen = Array.from({ length: n }, () => new Array(n).fill(false));
+    // flips holds the water cells changed to reach a cell, or -1 before it is reached.
+    const flips = Array.from({ length: n }, () => new Array(n).fill(-1));
+    flips[sr][sc] = 0;
+    const queue = [[sr, sc]];
+    // Collect the first island: every one of its cells joins the queue at 0.
     const stack = [[sr, sc]];
-    seen[sr][sc] = true;
-    const front = [];
-    let head = 0;
     while (stack.length > 0) {
         const [r, c] = stack.pop();
-        front.push([r, c, 0]);
         for (const [dr, dc] of dirs) {
             const nr = r + dr, nc = c + dc;
-            if (nr >= 0 && nr < n && nc >= 0 && nc < n && !seen[nr][nc] && grid[nr][nc] === 1) {
-                seen[nr][nc] = true;
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === 1 && flips[nr][nc] < 0) {
+                flips[nr][nc] = 0;
+                queue.push([nr, nc]);
                 stack.push([nr, nc]);
             }
         }
     }
-    while (head < front.length) {
-        const [r, c, d] = front[head++];
+    // Grow outward from the whole island at once. Each water cell entered costs one flip.
+    let head = 0;
+    while (head < queue.length) {
+        const [r, c] = queue[head++];
         for (const [dr, dc] of dirs) {
             const nr = r + dr, nc = c + dc;
-            if (nr < 0 || nr >= n || nc < 0 || nc >= n || seen[nr][nc]) continue;
-            if (grid[nr][nc] === 1) return d;
-            seen[nr][nc] = true;
-            front.push([nr, nc, d + 1]);
+            if (nr < 0 || nr >= n || nc < 0 || nc >= n || flips[nr][nc] >= 0) continue;
+            if (grid[nr][nc] === 1) return flips[r][c];
+            flips[nr][nc] = flips[r][c] + 1;
+            queue.push([nr, nc]);
         }
     }
     return -1;

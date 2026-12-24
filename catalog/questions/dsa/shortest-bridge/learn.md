@@ -1,27 +1,32 @@
 ## Pattern
 
-A search that expands one step at a time from a set of starting points, where every step costs the same.
+Breadth-first search from many starts at once, after a first walk that collects those starts.
 
 ## Key insight
 
-Each water cell turned to land costs one. So the cheapest bridge is found by growing outward from the whole first island together, in rings of equal cost. The first ring that touches the other island gives the answer.
+Every cell of the first island costs nothing to stand on, so all of them start in the same queue with count 0. Cells leave the queue in order of water changed. So the first step onto the other island ends the shortest bridge.
 
 ## Questions that lead there
 
-1. How does the bridge start? From which cells of the first island could it start?
-2. What does each step into water cost?
-3. If you searched from one start, could a closer start be missed? How would you avoid repeating the search from every start?
-4. If every start is in the first queue at once, what order do cells come out in?
-5. When the search first touches the other island, what count do you have, and which cell is it counted on?
+1. Show `question`. Which water cells join the islands? Could one cell do it?
+2. How would you tell the two islands apart? Show `collect`, then step through it.
+3. A bridge leaves the first island from one of its cells. If you try each cell as the start, how do you count the water changed?
+4. Show `each-start`, then step through it. Which start gives the smallest count, and could you have known that in advance?
+5. What does each new search do again?
+6. What does it cost to stand on any cell of the first island? So which cells could start with count 0, all together?
+7. When a cell comes off the queue, what count does the unreached water beside it get? Show `spread`, then step through it.
+8. Look at the colours in the queue at any step. Why is the first step onto the other island the shortest bridge?
+9. At that step, which cell's count do you return?
 
 ## Traps
 
-- **One starting cell.** Ask whether the closest water is always next to the first cell. Let them run `first-cell-trap`.
-- **Measuring the first cells only.** Ask whether the first land cell of each island is always the closest pair. Let them run `left-edge-pair`.
-- **Counting the landing cell.** Ask which cells the flips are on, and whether the land cell of the other island is one of them. Let them run `tiny-diagonal`.
+- **Starting from one cell only.** Ask whether the bridge has to leave from the first cell found. Let them run `first-cell-trap`.
+- **Measuring between the first cells.** Ask whether the first land cell of each island is always the closest pair. Let them run `left-edge-pair`.
+- **Counting the landing cell.** Ask whether the cell they step onto has to change. Let them run `tiny-diagonal`.
+- **Taking the first island for the other one.** Ask what happens when the search steps onto land of the island it left. Let them run `two-by-two-blocks`.
 
 ## Prerequisites
 
-- Walking a grid in four directions, and keeping track of visited cells.
-- Using a queue to visit cells in order.
-- Collecting a connected region with a search.
+- Reading a grid as cells with four neighbours.
+- A queue: cells join at the back and leave from the front.
+- Collecting one connected group of cells.
