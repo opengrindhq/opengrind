@@ -1,17 +1,21 @@
-import bisect
-
-
 def find_radius(houses: list[int], heaters: list[int]) -> int:
-    heaters = sorted(heaters)
+    ordered = sorted(heaters)
+    m = len(ordered)
     radius = 0
     for house in houses:
-        i = bisect.bisect_left(heaters, house)
-        # The nearest heater is either the first one at or past the house, or the one just before it.
-        nearest = None
-        if i < len(heaters):
-            nearest = heaters[i] - house
-        if i > 0:
-            gap = house - heaters[i - 1]
-            nearest = gap if nearest is None else min(nearest, gap)
+        # Find the first heater at or past this house. lo ends at m when there is none.
+        lo, hi = 0, m
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if ordered[mid] >= house:
+                hi = mid
+            else:
+                lo = mid + 1
+        # A side with no heater counts as endlessly far away.
+        left = ordered[lo - 1] if lo > 0 else float("-inf")
+        right = ordered[lo] if lo < m else float("inf")
+        left_gap = house - left
+        right_gap = right - house
+        nearest = min(left_gap, right_gap)
         radius = max(radius, nearest)
     return radius
