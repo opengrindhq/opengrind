@@ -22,7 +22,7 @@ An out-of-date entry can give a wrong answer only from the front of the heap. So
 
 - **Trusting the front.** A food whose rating fell still has its old, higher entry. Let them run `stale-top`.
 - **Dropping only one entry.** Two old entries can wait in front of the answer. Let them run `example-3`.
-- **Changing the rating without adding an entry.** The food's old entry gets dropped, and the food is gone. Let them run `example-1`.
+- **Changing the rating without adding an entry.** The new rating never reaches the heap. Let them run `example-1`.
 - **Letting the first arrival win a tie.** The smaller name wins, whenever it was added. Let them run `all-equal-tie`.
 - **Letting the larger name win a tie.** It happens when entries are plain (rating, name) pairs and the code takes the largest pair. Let them run `short-name-prefix`.
 
