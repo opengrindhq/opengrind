@@ -1,14 +1,13 @@
 function leftmostColumn(matrix) {
     const [rows, cols] = matrix.dimensions();
-    let row = 0;
-    let col = cols - 1;
-    let best = -1;
+    let row = 0, col = cols - 1, best = -1;
     while (row < rows && col >= 0) {
-        if (matrix.get(row, col) === 1) {
-            best = col;
+        const cell = matrix.get(row, col);
+        if (cell === 1) {
+            best = col;  // this column has a one, so only columns further left can beat it
             col--;
         } else {
-            row++;
+            row++;  // everything left of a zero is zero too, so this row is done
         }
     }
     return best;

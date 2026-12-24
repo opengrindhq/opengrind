@@ -1,12 +1,13 @@
 def leftmost_column(matrix):
     rows, cols = matrix.dimensions()
     best = -1
-    limit = cols  # a row only matters for columns below this
+    limit = cols  # only columns left of this one can still beat the best
     for row in range(rows):
         lo, hi, found = 0, limit - 1, -1
         while lo <= hi:
             mid = (lo + hi) // 2
-            if matrix.get(row, mid) == 1:
+            cell = matrix.get(row, mid)
+            if cell == 1:
                 found = mid
                 hi = mid - 1
             else:
