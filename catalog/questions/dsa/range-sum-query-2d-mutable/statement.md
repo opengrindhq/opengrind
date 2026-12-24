@@ -8,6 +8,8 @@ Implement the class `NumMatrix`:
 
 Rows and columns count from 0. Every sum uses the grid as it is at that moment, after all the updates before it.
 
+The picture shows the fourth example.
+
 <figure data-figure="question"></figure>
 
 ## Constraints
