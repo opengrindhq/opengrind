@@ -5,18 +5,20 @@ using namespace std;
 class Solution {
 public:
     int rob(TreeNode* root) {
-        pair<int, int> best = visit(root);
-        return max(best.first, best.second);
+        auto totals = visit(root);
+        return max(totals.first, totals.second);
     }
 
 private:
-    // first: best total with this chest opened; second: best total with it skipped.
+    // Returns {most gold from this subtree with this chest opened, most with it skipped}.
     pair<int, int> visit(TreeNode* node) {
         if (node == nullptr) return {0, 0};
-        pair<int, int> left = visit(node->left);
-        pair<int, int> right = visit(node->right);
-        int taken = node->val + left.second + right.second;
-        int skipped = max(left.first, left.second) + max(right.first, right.second);
-        return {taken, skipped};
+        auto [openedLeft, skippedLeft] = visit(node->left);
+        auto [openedRight, skippedRight] = visit(node->right);
+        int opened = node->val + skippedLeft + skippedRight;
+        int bestLeft = max(openedLeft, skippedLeft);
+        int bestRight = max(openedRight, skippedRight);
+        int skipped = bestLeft + bestRight;
+        return {opened, skipped};
     }
 };

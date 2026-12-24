@@ -1,13 +1,15 @@
 def rob(root):
+    # Returns (most gold from this subtree with this chest opened, most with it skipped).
     def visit(node):
-        # (best total with this chest opened, best total with it skipped)
         if node is None:
             return 0, 0
-        taken_left, skipped_left = visit(node.left)
-        taken_right, skipped_right = visit(node.right)
-        taken = node.val + skipped_left + skipped_right
-        skipped = max(taken_left, skipped_left) + max(taken_right, skipped_right)
-        return taken, skipped
+        opened_left, skipped_left = visit(node.left)
+        opened_right, skipped_right = visit(node.right)
+        opened = node.val + skipped_left + skipped_right
+        best_left = max(opened_left, skipped_left)
+        best_right = max(opened_right, skipped_right)
+        skipped = best_left + best_right
+        return opened, skipped
 
-    taken, skipped = visit(root)
-    return max(taken, skipped)
+    totals = visit(root)
+    return max(totals)

@@ -1,16 +1,20 @@
 class Solution {
     public int rob(TreeNode root) {
-        int[] best = visit(root);
-        return Math.max(best[0], best[1]);
+        int[] totals = visit(root);
+        return Math.max(totals[0], totals[1]);
     }
 
-    // [0]: best total with this chest opened; [1]: best total with it skipped.
+    // Returns {most gold from this subtree with this chest opened, most with it skipped}.
     private int[] visit(TreeNode node) {
         if (node == null) return new int[] {0, 0};
         int[] left = visit(node.left);
         int[] right = visit(node.right);
-        int taken = node.val + left[1] + right[1];
-        int skipped = Math.max(left[0], left[1]) + Math.max(right[0], right[1]);
-        return new int[] {taken, skipped};
+        int openedLeft = left[0], skippedLeft = left[1];
+        int openedRight = right[0], skippedRight = right[1];
+        int opened = node.val + skippedLeft + skippedRight;
+        int bestLeft = Math.max(openedLeft, skippedLeft);
+        int bestRight = Math.max(openedRight, skippedRight);
+        int skipped = bestLeft + bestRight;
+        return new int[] {opened, skipped};
     }
 }
