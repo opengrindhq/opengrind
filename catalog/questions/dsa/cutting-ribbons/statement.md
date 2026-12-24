@@ -1,8 +1,10 @@
-You are given a list `ribbons`, where `ribbons[i]` is the length of the `i`th ribbon, and a whole number `k`.
+You have some ribbons. `ribbons[i]` is the length of ribbon `i`.
 
-You may cut any ribbon into pieces of whole-number lengths, or leave it uncut. Any leftover that is not used can be thrown away.
+You may cut a ribbon into pieces of whole-number lengths, or leave it whole. You can't join two ribbons or two pieces. Anything you don't use is thrown away.
 
-Find the longest length `x` for which you can cut out at least `k` pieces that are each exactly `x` long. Return `x`. If no length works, return `0`.
+<figure data-figure="question"></figure>
+
+Find the longest whole-number length `x` that lets you get at least `k` pieces, each exactly `x` long. Return `x`, or `0` if no length gives enough pieces.
 
 ## Constraints
 
