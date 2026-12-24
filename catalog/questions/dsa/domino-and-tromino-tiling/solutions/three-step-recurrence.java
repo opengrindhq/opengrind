@@ -1,13 +1,14 @@
 class Solution {
     public int numTilings(int n) {
         final long MOD = 1_000_000_007L;
-        if (n <= 2) return n == 1 ? 1 : 2;
-        long threeBack = 1, twoBack = 1, oneBack = 2;
-        for (int i = 3; i <= n; i++) {
-            long current = (2 * oneBack + threeBack) % MOD;
+        // The counts for the three widths before `width`. An empty board has one cover: no tiles.
+        long threeBack = 0, twoBack = 0, oneBack = 1;
+        for (int width = 1; width <= n; width++) {
+            // One cover for one column, two covers for two.
+            long count = width <= 2 ? width : (2 * oneBack + threeBack) % MOD;
             threeBack = twoBack;
             twoBack = oneBack;
-            oneBack = current;
+            oneBack = count;
         }
         return (int) oneBack;
     }
