@@ -9,7 +9,8 @@ class Leaderboard {
      * @return {void}
      */
     addScore(playerId, score) {
-        this.totals.set(playerId, (this.totals.get(playerId) || 0) + score);
+        const before = this.totals.get(playerId) || 0;
+        this.totals.set(playerId, before + score);
     }
 
     /**
@@ -17,10 +18,10 @@ class Leaderboard {
      * @return {number}
      */
     top(k) {
-        const all = [...this.totals.values()].sort((a, b) => b - a);
-        let sum = 0;
-        for (let i = 0; i < k; i++) sum += all[i];
-        return sum;
+        const ranked = [...this.totals.values()].sort((a, b) => b - a);
+        let topSum = 0;
+        for (let i = 0; i < k; i++) topSum += ranked[i];
+        return topSum;
     }
 
     /**
