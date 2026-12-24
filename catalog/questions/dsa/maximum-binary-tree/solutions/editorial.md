@@ -1,15 +1,49 @@
 ## Split at the largest value
 
-Follow the rules as written. Find the largest value in the list, make it a node, and build its left side from the values before it and its right side from the values after it, in the same way. An empty side gives no node.
+The rules say what the tree looks like, but not how to find each node quickly. Every node is the largest value of some piece of the list. We have to find those pieces.
 
-Each step scans its slice for the largest value. On a list that only rises, every step removes just one value, so the scans add up to about n²/2. That is O(n²) time, and O(n) space for the tree (and for the pending slices). At 1000 values that is at most about half a million comparisons, so it is fast enough for these limits.
+The simplest way follows the rules as written. Scan the whole list for the largest value and make it the root. Everything before it is one piece, and everything after it is another. Treat each piece the same way, and skip an empty one.
+
+The picture below builds the third example. The brace marks the piece being scanned. Watch how often the same value is scanned again.
+
+<figure data-figure="split"></figure>
+
+It is correct because it does exactly what the rules say. The scans are what it pays for. Building five nodes read twelve values: 1 alone was read four times.
+
+On a list that only rises, the largest value is always last, so each piece is just one shorter. For 1,000 values that is 1,000 + 999 + … + 1, about half a million reads. So the time is O(n²) at worst, and O(n log n) when the pieces split evenly. The tree and the pieces still waiting take O(n) space.
+
+That is fast enough for these limits. But we can read each value once.
 
 ## Monotonic stack
 
-Keep a stack of nodes, with the largest at the bottom and the smallest on top. Each stack node is still waiting for a parent on its right.
+Read the list from left to right, and keep a correct tree for the values read so far. What does a new value change?
 
-For a new value, pop every node smaller than it. The last node popped is the largest of those, so it is the new node's left child. The new node then goes on top of the stack, and it becomes the right child of the node that is left below it.
+It is the last value read, so everything it changes is just before it. The smaller values right before it, back to the first larger one, all belong on its left side. Nothing further back moves.
 
-Take `nums = [4, 9, 1, 7]`. Push 4. Then 9 arrives: it pops 4, which becomes 9's left child, and 9 is alone on the stack. Then 1 arrives: 9 is bigger, so 1 becomes 9's right child. Then 7 arrives: it pops 1, which becomes 7's left child, and 7 becomes 9's right child. The bottom of the stack, 9, is the root.
+So we only need the nodes that a later value could still move. Call a node open until a larger value arrives after it. Among open nodes, each later one is smaller, or it would have closed the one before. The newest is the smallest, and it is the first we must check. That is a stack: we add and remove only at the top.
 
-Each value is pushed once and popped at most once, so the pass takes O(n) time and O(n) space.
+For each new value:
+
+1. Pop every smaller node. The last one popped becomes the new node's left child.
+2. If a node is still on the stack, the new node becomes its right child.
+3. Push the new node.
+
+The picture below runs this on the same list. Compare the stack with the tree: the open nodes are the root and its chain of right children. Then watch 8 arrive, take off 1 and 3, and take 3's place.
+
+<figure data-figure="one-pass"></figure>
+
+A stack whose values always fall, or always rise, is called a monotonic stack.
+
+### Why the links are right
+
+Popped nodes come off from smallest to largest. They were already linked, each as the right child of the one below it. So the last one popped is the largest, and it brings the others along. All of them came before the new value, so the left side is right.
+
+The node left on top is larger and came earlier. The new value is the largest one after it so far, so it is that node's right child. When the list ends, the bottom node has met nothing larger. It is the root.
+
+Two slips are common. The first is popping only once, with an `if` in place of the loop. On `[5, 3, 9]`, 9 takes off 3 but leaves 5 below it, so 5 wrongly stays the root.
+
+The second is keeping the first popped node. On `[9, 5, 3, 10]`, that hangs 3 under 10, and 9 and 5 are lost.
+
+### Cost
+
+One value can pop many nodes. But each node is pushed once and popped at most once, so the whole pass is O(n) time. The stack and the tree hold at most n nodes each, so space is O(n).
