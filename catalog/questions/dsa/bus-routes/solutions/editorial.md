@@ -38,7 +38,7 @@ Searching outward like this, everything one ride away before anything two rides 
 
 A bus taken at `d` rides only adds buses at `d + 1`, and they go behind everything already waiting. So buses leave the queue in order of rides. When the bus we take serves the target, every bus with fewer rides was taken earlier, and none of them served it.
 
-Order in the input means nothing. In the test `farther-bus-listed-first`, bus 0 serves the target but takes three rides to board. Bus 3 does it in one.
+Order in the input means nothing. In the test `farther-bus-listed-first`, bus 0 serves the target but you can only be on it by your second ride. Bus 3 gets there in one.
 
 ### Two near misses
 
