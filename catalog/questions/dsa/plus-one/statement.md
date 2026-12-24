@@ -1,6 +1,8 @@
-A whole number is stored as a list of digits, most significant digit first. The first digit is never zero.
+You are given `digits`, a list that spells a positive whole number. Each item is one digit, with the largest place first.
 
-Work out the number that is one bigger, and return its digits in the same form.
+Return the digits of the number that is one bigger, in the same form.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

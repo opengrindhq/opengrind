@@ -1,25 +1,30 @@
 ## Pattern
 
-Working through a number's digits from the right, with a change that spreads only as far as it has to.
+Adding by hand on a list of digits: work from the right, and pass a carry to the left while a place is full.
 
 ## Key insight
 
-Adding one changes only the last digit, unless that digit is nine. A nine turns to zero and passes the change to the digit on its left. The change stops at the first digit that is not nine.
+Adding one changes the last digit, and stops there unless that digit is nine. A nine becomes zero and passes a one to the digit on its left. The first digit below nine takes the one and ends the walk.
 
 ## Questions that lead there
 
-1. When does the last digit change, and when does it not?
-2. What does a nine become, and what must happen to the digit next to it?
-3. How do you know when to stop moving left?
-4. What is different about the answer when every digit was nine?
+1. Show `question`. What number is this, and what is one more? Which digits changed?
+2. Could you turn the list into one number and add one? What happens to a 64-bit integer when the list has 100 digits?
+3. On paper, which digit do you start with, and why?
+4. Show `walk`, and stop at its start. The last digit is nine. What is nine plus one, and does it fit in one place?
+5. What do you write there, and what must happen to the digit on the left? Step once to check.
+6. The next digit is nine too. Is the rule any different for it?
+7. Step to the end. Why can the walk stop at the 6? What would happen to digits further left?
+8. What if no digit can take the one? Show `new-place`, then step through it.
+9. How does the code know, after the loop, that every digit was nine?
 
 ## Traps
 
-- **Forgetting the leading one.** Ask how many digits the answer has when every digit is nine. Let them run `all-nines`.
-- **Carrying one place only.** Ask what happens when the digit to the left is nine too. Let them run `carry-chain`.
-- **Mixed zeros and nines.** Ask whether a zero in the middle can stop the change. Let them run `zero-then-nines`.
+- **Leaving out the new first digit.** Ask how many digits the answer has when every digit is nine. Let them run `all-nines`.
+- **Passing the one along only once.** Ask what happens when the digit on the left is nine too. Let them run `carry-chain`.
+- **Adding to the digits after the walk should stop.** Ask what ends the walk. Let them run `zero-then-nines`: the 0 takes the one, and the 5 stays.
 
 ## Prerequisites
 
-- Reading a list of digits from either end.
-- Place value in the decimal system: why a digit ten is not a valid digit.
+- Reading and changing a list by position, from the last item to the first.
+- Place value: ten in one place is worth one in the next place to the left.

@@ -1,14 +1,20 @@
+#include <vector>
+using namespace std;
+
 class Solution {
 public:
     vector<int> plusOne(vector<int>& digits) {
-        for (int i = (int)digits.size() - 1; i >= 0; i--) {
-            if (digits[i] < 9) {
-                digits[i]++;
-                return digits;
+        vector<int> result = digits;
+        for (int i = (int)result.size() - 1; i >= 0; i--) {
+            int digit = result[i];
+            int total = digit + 1;
+            if (digit < 9) {
+                result[i] = total;
+                return result;
             }
-            digits[i] = 0;
+            result[i] = 0; // total is 10: write 0 and add one to the digit on the left
         }
-        digits.insert(digits.begin(), 1);
-        return digits;
+        result.insert(result.begin(), 1); // every digit was 9
+        return result;
     }
 };
