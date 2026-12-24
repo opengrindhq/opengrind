@@ -20,7 +20,7 @@ The picture below reads the first example letter by letter. Grey letters match a
 
 Now, which pairs need checking? Suppose `rat` goes before `rate`, and `rate` goes before `race`. Then `rat` goes before `race`, and we never have to compare them. So it is enough to check each word against the one right after it.
 
-The picture below runs this on the same four words as before. Blue cells are pairs we check. Crossed cells are pairs that are settled without a check. Crossed letters are never read either: the first difference already decided the pair.
+The picture below runs this on the same four words as before. Blue cells are pairs we check. Crossed cells are pairs that are settled without a check. Crossed letters are not read for that pair: the first difference already decided it.
 
 <figure data-figure="neighbours"></figure>
 
