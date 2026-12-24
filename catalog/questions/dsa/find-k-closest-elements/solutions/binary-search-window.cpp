@@ -8,7 +8,11 @@ public:
         int lo = 0, hi = (int)arr.size() - k;
         while (lo < hi) {
             int mid = lo + (hi - lo) / 2;
-            if (abs(x - arr[mid]) > abs(arr[mid + k] - x)) {
+            int first = arr[mid];
+            int after = arr[mid + k];
+            int firstGap = abs(x - first);
+            int afterGap = abs(after - x);
+            if (firstGap > afterGap) {
                 lo = mid + 1;
             } else {
                 hi = mid;
