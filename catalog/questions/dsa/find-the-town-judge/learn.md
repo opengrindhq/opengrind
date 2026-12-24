@@ -23,7 +23,7 @@ Each pair changes just two counts: one more trust given by `a`, and one more rec
 - **Checking only who is trusted.** Ask: "Can the resident everybody trusts still trust someone?" Let them run `trap-most-trusted`.
 - **Stopping at the first resident who trusts nobody.** Ask: "Who else has to trust them?" Let them run `trap-first-idle`.
 - **Answering -1 whenever there are no pairs.** Ask what the two rules say in a town of one. Let them run `lone-resident`.
-- **Comparing with `n`, not `n - 1`.** Ask who is left out of "everybody else". Let them run `two-trusting`.
+- **Expecting trust from all n residents, themselves included.** Ask who is left out of "everybody else". Let them run `two-trusting`.
 
 ## Prerequisites
 
