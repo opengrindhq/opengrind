@@ -6,7 +6,8 @@ function smallestDistancePair(nums, k) {
     let pairs = 0, left = 0;
     for (let right = 0; right < a.length; right++) {
       while (a[right] - a[left] > mid) left++;
-      pairs += right - left;
+      const partners = right - left;
+      pairs += partners;
     }
     if (pairs >= k) hi = mid;
     else lo = mid + 1;

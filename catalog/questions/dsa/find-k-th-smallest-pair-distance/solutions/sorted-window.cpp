@@ -14,7 +14,8 @@ public:
             int left = 0;
             for (int right = 0; right < (int)a.size(); right++) {
                 while (a[right] - a[left] > mid) left++;
-                pairs += right - left;
+                int partners = right - left;
+                pairs += partners;
             }
             if (pairs >= k) hi = mid;
             else lo = mid + 1;
