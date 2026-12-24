@@ -15,8 +15,12 @@ function longestUnivaluePath(root) {
         // A branch counts only when its child holds the same value as node.
         const leftRun = node.left && node.left.val === node.val ? left + 1 : 0;
         const rightRun = node.right && node.right.val === node.val ? right + 1 : 0;
-        best = Math.max(best, leftRun + rightRun);
-        return Math.max(leftRun, rightRun);
+        // bend: the longest equal-value path whose highest node is this one.
+        const bend = leftRun + rightRun;
+        best = Math.max(best, bend);
+        // up: what this node hands its parent, its longer side only.
+        const up = Math.max(leftRun, rightRun);
+        return up;
     }
 
     down(root);

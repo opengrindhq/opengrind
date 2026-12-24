@@ -11,8 +11,12 @@ def longest_univalue_path(root):
         # A branch counts only when its child holds the same value as node.
         left_run = left + 1 if node.left is not None and node.left.val == node.val else 0
         right_run = right + 1 if node.right is not None and node.right.val == node.val else 0
-        best = max(best, left_run + right_run)
-        return max(left_run, right_run)
+        # bend: the longest equal-value path whose highest node is this one.
+        bend = left_run + right_run
+        best = max(best, bend)
+        # up: what this node hands its parent, its longer side only.
+        up = max(left_run, right_run)
+        return up
 
     down(root)
     return best

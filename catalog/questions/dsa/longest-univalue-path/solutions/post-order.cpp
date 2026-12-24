@@ -19,8 +19,12 @@ public:
         // A branch counts only when its child holds the same value as node.
         int leftRun = (node->left != nullptr && node->left->val == node->val) ? left + 1 : 0;
         int rightRun = (node->right != nullptr && node->right->val == node->val) ? right + 1 : 0;
-        best = max(best, leftRun + rightRun);
-        return max(leftRun, rightRun);
+        // bend: the longest equal-value path whose highest node is this one.
+        int bend = leftRun + rightRun;
+        best = max(best, bend);
+        // up: what this node hands its parent, its longer side only.
+        int up = max(leftRun, rightRun);
+        return up;
     }
 
 private:
