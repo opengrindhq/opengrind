@@ -4,6 +4,8 @@ You are given the resulting graph as `edges`, where `[u, v]` is a directed edge 
 
 Return one edge that can be removed so that what remains is a rooted tree on all `n` nodes again. If more than one edge can be removed, return the one that appears last in `edges`.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `n == edges.length`

@@ -20,7 +20,8 @@ def find_redundant_directed_connection(edges: list[list[int]]) -> list[int]:
         return x
 
     for u, v in edges:
-        if second is not None and [u, v] == second:
+        skipped = second is not None and [u, v] == second
+        if skipped:
             continue
         root_u, root_v = find(u), find(v)
         if root_u == root_v:

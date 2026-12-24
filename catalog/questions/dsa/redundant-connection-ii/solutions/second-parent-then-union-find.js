@@ -23,7 +23,8 @@ function findRedundantDirectedConnection(edges) {
     };
 
     for (const [u, v] of edges) {
-        if (second !== null && u === second[0] && v === second[1]) {
+        const skipped = second !== null && u === second[0] && v === second[1];
+        if (skipped) {
             continue;
         }
         const rootU = find(u);
