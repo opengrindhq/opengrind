@@ -7,9 +7,10 @@ class Solution {
         frontier.push(start);
         while (!frontier.isEmpty()) {
             int i = frontier.pop();
+            int right = i + arr[i];
+            int left = i - arr[i];
             if (arr[i] == 0) return true;
-            int[] jumps = {i + arr[i], i - arr[i]};
-            for (int j : jumps) {
+            for (int j : new int[]{right, left}) {
                 if (j >= 0 && j < n && !seen[j]) {
                     seen[j] = true;
                     frontier.push(j);

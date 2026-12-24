@@ -1,27 +1,31 @@
 ## Pattern
 
-Explore a graph whose nodes are cells and whose edges are jumps. Stop when a target cell turns up.
+Search a graph whose nodes are cells and whose links are jumps. Mark each cell the first time a jump lands on it.
 
 ## Key insight
 
-Each cell has at most two jumps out, and a cell can be reached by many routes. Mark each cell the first time you reach it. Then the walk looks at every cell at most once, whatever the route.
+The jumps out of a cell depend only on its value, not on how you got there. A second visit can find nothing new, so each cell needs one visit at most.
 
 ## Questions that lead there
 
-1. If you stand on one cell, which cells can you reach in one jump? Which in two?
-2. Can the same cell be reached by two different routes?
-3. What happens to your walk if you go back to a cell you already left?
-4. How many cells are there, and how many jumps does each one allow?
-5. So how many times at most should each cell be explored?
+1. Show `question`. From the start, which cells can you land on in one jump? And in two?
+2. How would you find a zero with no cleverness at all?
+3. What could make a single chain go on forever? How many jumps would a shortest chain ever need?
+4. Show `chains`, then step through it. Which cell keeps coming back?
+5. When the search is on that cell again, can its two jumps land anywhere they didn't land before?
+6. So how many visits does each cell need, and what must you remember to stop at that?
+7. Show `walk`, then step through it. At cell 4, why is nothing added?
+8. What if there is no zero to find? When do you know it's safe to say false? Show `runs-out`, then step through it.
+9. How many times can one cell join the waiting list, and how much work is one look?
 
 ## Traps
 
-- **Only jumping right.** Ask: "Is there a route that moves left first?" Let them run `back-jump-needed`.
-- **Left jumps below zero.** Ask what the row's first cell is, and what your code reads for a negative position. Let them run `wrap-around-trap`.
-- **Looping forever.** Ask what happens if two cells jump to each other. Let them run `cycle-of-twos`.
-- **Stopping on the first zero you see in the row.** Ask whether every zero in the row is reachable. Let them run `island-without-zero`.
+- **Only jumping right.** Ask: "Which jump leads to the zero here?" Let them run `back-jump-needed`.
+- **Left jumps below zero.** Ask what the code reads at a negative index. Python reads from the end of the list. Let them run `wrap-around-trap`.
+- **No marks.** Ask what happens when two cells jump to each other. Let them run `cycle-of-twos`: without marks it never ends.
+- **Looking for any zero in the row.** Ask whether every zero can be reached from the start. Let them run `island-without-zero`.
 
 ## Prerequisites
 
 - Lists and indexing.
-- Breadth-first or depth-first search on a graph.
+- Keeping a list of things still to do, and taking from it until it is empty.
