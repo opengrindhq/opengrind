@@ -1,10 +1,12 @@
-Write the whole numbers from `1` to `n` in a row, in order. Then keep making passes until one number is left:
+Write the whole numbers from `1` to `n` in a row, in order. Then make passes over the row until one number is left:
 
-- A pass from left to right removes the first number, then every other number after it.
-- The next pass runs from right to left, removing the last number, then every other number before it.
-- Passes alternate between the two directions, starting from left to right.
+- The first pass goes left to right. It removes the first number, then every other number after it.
+- The next pass goes right to left. It removes the last number, then every other number before it.
+- The passes keep taking turns, left to right and then right to left. Each one works on the numbers that are left.
 
-Return the number that is left at the end.
+<figure data-figure="question"></figure>
+
+Return the number that is left at the end. When `n` is `1`, no pass is needed and the answer is `1`.
 
 ## Constraints
 
