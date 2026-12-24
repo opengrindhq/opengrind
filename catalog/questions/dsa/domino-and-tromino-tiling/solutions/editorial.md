@@ -18,7 +18,7 @@ Step through the picture, which does this for every width up to 6. Blue shares g
 
 An empty board counts as one cover, with no tiles. Without that 1, every count would be zero.
 
-Nothing is missed and nothing is counted twice, because every cover has exactly one last block. The common mistake is to stop at blocks 3 columns wide. On `n = 4` that gives 9, but the answer is 11.
+Nothing is missed and nothing is counted twice, because every cover has exactly one last block. The common mistake is to stop at blocks 3 columns wide. On `n = 4` that gives 9, but the answer is 11. Leaving out the trominoes gives 3 on `n = 3`, where the answer is 5.
 
 Each width adds up all the widths before it. That is O(n²) time, and O(n) space for the counts. At `n = 1000` it is about half a million additions.
 
@@ -42,8 +42,6 @@ Building each count from smaller counts already known is called dynamic programm
 ### Why it's correct
 
 The new row is the old row plus the two changes, and the old row's total was already right. The rule needs a count three columns back, so widths 0, 1 and 2 are given: 1, 1 and 2.
-
-Leaving out the trominoes gives 3 on `n = 3`, where the answer is 5.
 
 ### Keep the numbers small
 
