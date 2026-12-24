@@ -1,19 +1,49 @@
 ## Search from every empty cell
 
-For each empty cell, run a breadth-first search over empty land. Each time the search meets a building for the first time, add its distance to a total and count it. If the count equals the number of buildings, the cell is a candidate. Keep the smallest total. This is correct, since the first meeting of a building is always its shortest distance. But there can be about 2,500 empty cells, each needing a search of about 2,500 cells, so it is too slow on a 50 by 50 grid.
+The best cell has to be close to every building at once. Obstacles and other buildings get in the way, so you can't work out a distance from the positions alone. You have to walk it.
 
-## Straight-line distance
+The simplest way is to try every empty cell as the house. Walk out from it over empty land, one step further each time, and note each building the first time you meet it. If the search meets all the buildings, add up the steps. Keep the smallest total.
 
-Sum the straight-line gaps from each empty cell to every building, and ignore walls. This is quick, but a wall can force a long walk, so the cell it picks may be wrong. Wrong.
+The picture below does this on the first example. Rows and columns count from zero. Watch the blue cells, the land each search walks.
 
-## Reached by any building
+<figure data-figure="each-cell"></figure>
 
-Run one search from each building, as the best method does, but accept any cell that at least one building reached. A cell that only some buildings reach looks cheap, though it cannot serve them all. Wrong.
+This is correct, because every possible house is measured. But the searches repeat each other. An open 50 by 50 grid has about 2,500 empty cells, and each one starts a search over about 2,500 cells. That is more than six million cells visited.
+
+In general the time is O((m·n)²). One search is kept at a time, so the space is O(m·n).
 
 ## One search from each building
 
-Run a breadth-first search from each building through empty land. Every empty cell it reaches gets the distance added to its total and one added to its count. A cell reached in a breadth-first search gets its shortest distance from that building, because the search visits cells in order of distance.
+A walk is just as long in the other direction. So turn the search around: start at a building, and one search measures its distance to every empty cell it can reach. Six buildings on that open grid need six searches, not 2,500.
 
-Walk through the second example, `[[1, 0, 2, 0], [0, 0, 2, 0], [0, 0, 0, 1]]`. The top-left building reaches row 0 column 1 in 1 step, row 1 column 0 in 1, row 1 column 1 in 2, row 2 column 0 in 2, row 2 column 1 in 3 and row 2 column 2 in 4. The bottom-right building reaches row 2 column 2 in 1 step, row 2 column 1 in 2, row 1 column 1 in 3, row 2 column 0 in 3, row 1 column 0 in 4 and row 0 column 1 in 4. The two top-right cells are reached by the bottom-right building only, so they are not candidates. Each of the six cells reached by both buildings totals 5, for example row 1 column 1 with 2 + 3. The answer is 5.
+Each search keeps a queue, a line where cells join at the back and leave from the front. Take the front cell off. Every empty neighbour with no distance yet gets one step more and joins the back. This is breadth-first search.
 
-The work is one search per building, each touching the grid once. With B buildings and mn cells, the time is O(B times mn), and the extra space for the totals and the search is O(mn).
+The picture below runs all three searches of the first example, one cell at a time.
+
+<figure data-figure="searches"></figure>
+
+Cells leave the queue in order of distance. So the first distance a cell gets is its shortest, and it never changes.
+
+### Add the searches up
+
+Each cell keeps two numbers: the total of its distances so far, and a count of the buildings that reached it. The next picture shows the same run again, one whole search per step. Follow the cell at row 1, column 1.
+
+<figure data-figure="add-up"></figure>
+
+### Trust a total only when its count is full
+
+A small total can mean a cell is close to everything. It can also mean a building never reached it. The count tells the two apart. In the last picture, watch the cell at row 1, column 3.
+
+<figure data-figure="pick"></figure>
+
+Its total of 1 is the smallest, but two buildings are missing from it. A solution that skips the count check returns 1 here, and the answer is 4. It also returns 1 on test `edge-walled-off`, where the answer is -1.
+
+### Why straight-line distance fails
+
+It is tempting to add up rows apart plus columns apart, with no search at all. On test `edge-detour-around-wall`, two obstacles stand between the buildings. That shortcut returns 4, but the shortest total walk is 6.
+
+### Cost
+
+Let B be the number of buildings. Each search visits a cell at most once and looks at four neighbours. So the time is O(B·m·n). The two grids of totals and counts, the distances and the queue each hold at most m × n entries, so the space is O(m·n).
+
+If a grid has more buildings than empty cells, starting from the empty cells means fewer searches. Both ways give the same answer.
