@@ -9,4 +9,6 @@ def backspace_compare(s: str, t: str) -> bool:
                 out.append(ch)
         return out
 
-    return typed(s) == typed(t)
+    left_s = typed(s)
+    left_t = typed(t)
+    return left_s == left_t

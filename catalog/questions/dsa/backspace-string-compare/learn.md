@@ -1,25 +1,33 @@
 ## Pattern
 
-Compare two strings from the end, with one position per string, skipping the characters that a later marker erases.
+Two pointers, one in each string, both walking from the right end and skipping the letters a backspace erases.
 
 ## Key insight
 
-A # erases only the letters to its left. So if you read from the right, every # is seen before the letters it erases. A count of pending # tells you which letters to skip, and nothing else needs storing.
+A # only erases letters to its left. Read from the right, and every # is met before its letter. A count of # still owed a letter says whether the next letter is erased or kept, so no text has to be stored.
 
 ## Questions that lead there
 
-1. What does a # do to the letter just before it?
-2. What happens to two # in a row? Which letters do they erase?
-3. If you read from the left, when do you learn that a letter is gone?
-4. If you read from the right, when do you learn that a letter is gone?
-5. Once you have the next surviving letter from each string, what is left to check?
+1. Show `question`. What text does each string leave?
+2. How would you do it exactly as the editor does? Show `type-out`, then step through it.
+3. Two # stand side by side. Which letters do they delete, and in what order?
+4. What did we have to store to compare the two texts?
+5. Reading from the left, when do you learn that a letter is gone?
+6. On which side of a # are the letters it can erase? So what if you read from the other end?
+7. You have passed two # and no letter yet. What must you remember when the next letter comes?
+8. When can you be sure that a letter is kept? Show `from-the-end`, then step through it.
+9. You have the next kept letter of each string. What do you check, and what comes after it?
+10. What if the two letters differ?
+11. What if one string runs out and the other still has a kept letter? Show `one-runs-out`, then step through it.
 
 ## Traps
 
-- **Stacked backspaces.** Ask how many letters a run of two # erases. Let them run `stacked-backspaces`.
-- **Erasing only the marks.** Ask what happens to the letter before a #. Let them run `letters-erased-trap`.
+- **Several backspaces in a row.** Ask: "How many letters do two # in a row delete?" Let them run `stacked-backspaces`.
+- **Removing only the # marks.** Ask: "What happens to the letter before a #?" Let them run `letters-erased-trap`.
+- **A # in an empty editor.** Ask: "What is there to delete?" Let them run `backspace-on-empty`.
+- **One string runs out first.** Ask: "What letter is left with no match?" Let them run `one-runs-out`.
 
 ## Prerequisites
 
-- Indexing into a string, and moving an index backwards.
-- Keeping a count while you scan.
+- Reading a string by position, in either direction.
+- Keeping a count during a loop.

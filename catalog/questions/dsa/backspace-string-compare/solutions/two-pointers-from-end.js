@@ -2,7 +2,8 @@ function backspaceCompare(s, t) {
     const keptIndex = (text, pos) => {
         let skip = 0;
         while (pos >= 0) {
-            if (text[pos] === "#") skip++;
+            const ch = text[pos];
+            if (ch === "#") skip++;
             else if (skip > 0) skip--;
             else break;
             pos--;
