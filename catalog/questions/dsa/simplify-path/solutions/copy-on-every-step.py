@@ -1,10 +1,11 @@
 def simplify_path(path: str) -> str:
     names: list[str] = []
-    for part in path.split("/"):
+    parts = path.split("/")
+    for part in parts:
         if part in ("", "."):
             continue
         if part == "..":
-            names = names[:-1]
+            names = names[:-1]  # a new list without the last name; at the root it stays empty
         else:
-            names = names + [part]
+            names = names + [part]  # a new list with this name at the end
     return "/" + "/".join(names)
