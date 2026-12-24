@@ -1,6 +1,10 @@
-Imagine a list of whole numbers and a count `k`. Take away exactly `k` entries from the list, picking whichever entries you like. Taking away an entry removes one copy of its value.
+You are given a list of integers `arr` and an integer `k`. Remove exactly `k` elements from the list. You choose which ones.
 
-A value is still present if at least one copy of it is left. Return the smallest number of distinct values that can still be present once the `k` removals are done.
+Removing an element takes out one copy of its value. A value is still present while at least one copy of it is left.
+
+Return the smallest number of different values that can still be present. If every element is removed, the answer is `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
