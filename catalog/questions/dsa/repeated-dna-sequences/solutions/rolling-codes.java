@@ -8,8 +8,9 @@ class Solution {
             int bits = "ACGT".indexOf(s.charAt(i));
             code = ((code << 2) | bits) & mask;
             if (i >= 9) {
+                int start = i - 9;
                 if (seen.contains(code) && !repeated.containsKey(code)) {
-                    repeated.put(code, s.substring(i - 9, i + 1));
+                    repeated.put(code, s.substring(start, i + 1));
                 }
                 seen.add(code);
             }

@@ -11,8 +11,9 @@ function findRepeatedDnaSequences(s) {
     for (let i = 0; i < s.length; i++) {
         code = ((code << 2) | bits[s[i]]) & mask;
         if (i >= 9) {
+            const start = i - 9;
             if (seen.has(code) && !repeated.has(code)) {
-                repeated.set(code, s.slice(i - 9, i + 1));
+                repeated.set(code, s.slice(start, i + 1));
             }
             seen.add(code);
         }
