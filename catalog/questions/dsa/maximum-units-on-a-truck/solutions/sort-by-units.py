@@ -1,11 +1,14 @@
 def maximum_units(box_types: list[list[int]], truck_size: int) -> int:
     # Every box takes the same room, so the types with the most units per box go first.
+    ordered = sorted(box_types, key=lambda box: box[1], reverse=True)
     total = 0
-    room = truck_size
-    for count, units in sorted(box_types, key=lambda box: box[1], reverse=True):
+    loaded = 0
+    for count, units in ordered:
+        room = truck_size - loaded
         take = min(count, room)
-        total += take * units
-        room -= take
-        if room == 0:
+        gain = take * units
+        total += gain
+        loaded += take
+        if loaded == truck_size:
             break
     return total

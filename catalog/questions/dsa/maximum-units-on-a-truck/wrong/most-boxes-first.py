@@ -1,9 +1,14 @@
 def maximum_units(box_types: list[list[int]], truck_size: int) -> int:
     # Wrong on purpose: prefers the type with the most boxes, not the most units.
+    ordered = sorted(box_types, key=lambda box: box[0], reverse=True)
     total = 0
-    room = truck_size
-    for count, units in sorted(box_types, key=lambda box: box[0], reverse=True):
+    loaded = 0
+    for count, units in ordered:
+        room = truck_size - loaded
         take = min(count, room)
-        total += take * units
-        room -= take
+        gain = take * units
+        total += gain
+        loaded += take
+        if loaded == truck_size:
+            break
     return total

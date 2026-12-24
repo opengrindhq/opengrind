@@ -1,27 +1,34 @@
 ## Pattern
 
-Fill a limited space with items that have different values, where each item takes up the same room. Take the most valuable items first.
+Fill a limited number of places with the best items first, when every item takes one place. Rank by what one item gives, not by how many there are.
 
 ## Key insight
 
-Every box takes the same room in the truck, so the number of units per box is the only thing that matters. Load the types with the most units per box first. Taking a box of a weaker type never helps when a stronger box is still in stock, because the stronger box gives more for the same space.
+Every box takes one place on the truck, so only the units in one box matter. Loading the fullest boxes first can't be beaten: any swap brings in a box with the same units or fewer.
 
 ## Questions that lead there
 
-1. If the truck held only one box, which type would you pick?
-2. Two types take the same room. How do you compare what they give?
-3. After you load the best type, does the second-best type still hold its place in the order?
-4. What happens to the answer if the best type is listed last in the input?
-5. How many boxes of the best type fit, and when do you move on?
+1. Show `question`. How much of the truck does one box use up? Does that depend on its type?
+2. If the truck had one place, which box would you load?
+3. And for the second place, what would you ask?
+4. Show `pick-best` at its start. Which cells would you load first? Now step through it.
+5. In the last round there are more boxes than free places. What do you do?
+6. Look at the table of rounds. What work is repeated? How many looks is that for 1,000 types?
+7. Do the units in a box ever change? What could you do once, before you start loading?
+8. Show `sorted-load`, then step through it. Why does the walk never have to go back up?
+9. The truck is full. Can you swap a box on it for one left behind and gain?
+10. Show `most-boxes`, then step through it. Which boxes were left behind, and why do they matter?
 
 ## Traps
 
-- **Most boxes first.** Ask: "Is a type with more boxes always worth more?" Let them run `most-boxes-trap`.
-- **Input order.** Ask what the order of the input tells you about units. Let them run `input-order-trap`.
-- **Truck bigger than the stock.** Ask what happens when every box fits and room is left over. Let them run `example-3`.
-- **Truck room.** Ask what happens when the room runs out partway through a type. Let them run `many-boxes-small-room`.
+- **Most boxes first.** Ask: "What does one box of that type bring?" Let them run `most-boxes-trap`.
+- **Input order.** Ask what the order of the input says about the units. Let them run `input-order-trap`.
+- **Sorting the wrong way.** Lowest units first loads the worst boxes. Let them run `example-1`.
+- **Loading a whole type that doesn't fit.** Ask how many places are free before it goes in. Let them run `many-boxes-small-room`.
+- **Expecting the truck to fill up.** Ask what ends the loop when every box is loaded and places are left. Let them run `example-3`.
 
 ## Prerequisites
 
-- Sorting a list by a key.
-- Why a greedy step is safe, at least informally.
+- Sorting with a custom key.
+- Taking the smaller of two numbers to stay inside a limit.
+- Keeping a running total and stopping at a limit.
