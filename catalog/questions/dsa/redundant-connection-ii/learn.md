@@ -24,7 +24,7 @@ If a node has two parents, one of its two edges must go. Leave out the later one
 
 - **Always returning the later of the two edges.** Ask: "Is there still a loop once that edge is out?" Let them run `later-edge-cycle`.
 - **Returning the edge that closes a loop, whatever the parents.** Ask how many parents node 2 has once that edge is gone. Let them run `cycle-under-first-parent`.
-- **Looking for a loop with the later edge still in.** `n` edges on `n` nodes always join two nodes twice somewhere, so this always finds a loop and returns the earlier edge. Let them run `min-triangle`.
+- **Looking for a loop with the later edge still in.** n edges on n nodes always join two nodes twice somewhere, so this always finds a loop and returns the earlier edge. Let them run `min-triangle`.
 - **Checking parents but not the walk from the root.** Every node can have at most one parent while a loop sits apart from the rest. Let them run `later-edge-cycle` on the version that tries each edge.
 - **Trying the edges from the top of the list.** The first edge that can go isn't always the last. Let them run `tiny-cycle`.
 
