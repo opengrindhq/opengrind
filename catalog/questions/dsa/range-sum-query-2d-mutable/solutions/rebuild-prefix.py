@@ -4,6 +4,7 @@ class NumMatrix:
         self.prefix = self.build()
 
     def build(self):
+        # prefix[i][j] is the sum of every cell above row i and left of column j.
         m, n = len(self.matrix), len(self.matrix[0])
         prefix = [[0] * (n + 1) for _ in range(m + 1)]
         for i in range(m):
@@ -16,5 +17,11 @@ class NumMatrix:
         self.prefix = self.build()
 
     def sum_region(self, row1, col1, row2, col2):
-        p = self.prefix
-        return p[row2 + 1][col2 + 1] - p[row1][col2 + 1] - p[row2 + 1][col1] + p[row1][col1]
+        answer = self.prefix[row2 + 1][col2 + 1]
+        above = self.prefix[row1][col2 + 1]
+        answer -= above
+        left = self.prefix[row2 + 1][col1]
+        answer -= left
+        corner = self.prefix[row1][col1]  # above and left both held it, so it was taken away twice
+        answer += corner
+        return answer

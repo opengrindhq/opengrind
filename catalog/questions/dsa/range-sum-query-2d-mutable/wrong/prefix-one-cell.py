@@ -1,12 +1,11 @@
 class NumMatrix:
     def __init__(self, matrix):
-        m, n = len(matrix), len(matrix[0])
         self.values = [row[:] for row in matrix]
-        self.prefix = [[0] * (n + 1) for _ in range(m + 1)]
-        for i in range(m):
-            for j in range(n):
-                self.prefix[i + 1][j + 1] = (matrix[i][j] + self.prefix[i][j + 1]
-                                             + self.prefix[i + 1][j] - self.prefix[i][j])
+        prefix = [[0] * (len(matrix[0]) + 1) for _ in range(len(matrix) + 1)]
+        for i in range(len(matrix)):
+            for j in range(len(matrix[0])):
+                prefix[i + 1][j + 1] = matrix[i][j] + prefix[i][j + 1] + prefix[i + 1][j] - prefix[i][j]
+        self.prefix = prefix
 
     def update(self, row, col, val):
         delta = val - self.values[row][col]
