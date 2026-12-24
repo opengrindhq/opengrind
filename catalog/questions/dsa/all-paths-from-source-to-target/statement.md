@@ -1,6 +1,12 @@
-A directed graph has `n` nodes, labelled `0` to `n - 1`. It has no cycles, so once a route leaves a node it can never come back to it. `graph[i]` lists every node that node `i` has an arrow to.
+A directed graph has `n` nodes, labelled `0` to `n - 1`. `graph[i]` lists every node that node `i` has an arrow to, in no particular order. The graph has no cycles: once a route leaves a node, it can never come back to it.
 
-A route starts at node `0`, follows the arrows one step at a time, and ends at node `n - 1`. Return every route as a list of the node labels it visits, in order, starting with `0` and ending with `n - 1`. The routes may come back in any order. If there is no route, return an empty list.
+A route starts at node `0`, follows the arrows one at a time, and ends at node `n - 1`. Return every route, as the list of nodes it visits in order, with `0` first and `n - 1` last.
+
+The routes may come back in any order. If there is no route, return an empty list.
+
+The picture below shows the fourth example and its two routes.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
