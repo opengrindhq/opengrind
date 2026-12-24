@@ -1,14 +1,16 @@
 function addToArrayForm(num, k) {
-    const digits = [];
+    const written = []; // digits of the answer, ones first
     let carry = k;
     for (let i = num.length - 1; i >= 0; i--) {
-        carry += num[i];
-        digits.push(carry % 10);
-        carry = Math.floor(carry / 10);
+        const digit = num[i];
+        const total = carry + digit;
+        written.push(total % 10);
+        carry = Math.floor(total / 10);
     }
     while (carry > 0) {
-        digits.push(carry % 10);
-        carry = Math.floor(carry / 10);
+        const total = carry; // num has no digit here
+        written.push(total % 10);
+        carry = Math.floor(total / 10);
     }
-    return digits.reverse();
+    return written.reverse();
 }
