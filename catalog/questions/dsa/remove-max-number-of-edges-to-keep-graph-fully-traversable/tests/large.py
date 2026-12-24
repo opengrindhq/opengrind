@@ -3,7 +3,7 @@ the arguments by name. Expected outputs are computed by the build, never written
 
 
 def shared_tree(rng):
-    # A random tree that both travellers can use, plus one extra road only the first traveller can use.
+    # A random tree that both travellers can use, plus one extra edge only the first traveller can use.
     n = 100_000
     edges = [[3, rng.int(1, v - 1), v] for v in range(2, n + 1)]
     edges.append([1, 1, 2])
@@ -11,7 +11,7 @@ def shared_tree(rng):
 
 
 def split_roads(rng):
-    # Each traveller has their own random tree of roads and no shared road at all.
+    # Each traveller has their own random tree of edges and no shared edge at all.
     n = 50_000
     edges = [[1, rng.int(1, v - 1), v] for v in range(2, n + 1)]
     edges += [[2, rng.int(1, v - 1), v] for v in range(2, n + 1)]
@@ -19,7 +19,7 @@ def split_roads(rng):
 
 
 def random_sparse(rng):
-    # Far too few roads to connect everyone, so the answer is -1.
+    # Far too few edges to connect everyone, so the answer is -1.
     n = 100_000
     seen = set()
     edges = []

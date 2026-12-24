@@ -17,22 +17,29 @@ function maxNumEdgesToRemove(n, edges) {
   const bob = Array.from({ length: n + 1 }, (_, i) => i);
   let aliceGroups = n, bobGroups = n, kept = 0;
 
+  // A shared edge that is kept serves both travellers, so shared edges go first.
   for (const [kind, u, v] of edges) {
     if (kind === 3) {
-      const a = join(alice, u, v);
-      const b = join(bob, u, v);
-      if (a) aliceGroups--;
-      if (b) bobGroups--;
-      if (a || b) kept++;
+      const joinsAlice = join(alice, u, v);
+      const joinsBob = join(bob, u, v);
+      if (joinsAlice) aliceGroups--;
+      if (joinsBob) bobGroups--;
+      if (joinsAlice || joinsBob) kept++;
     }
   }
   for (const [kind, u, v] of edges) {
-    if (kind === 1 && join(alice, u, v)) {
-      aliceGroups--;
-      kept++;
-    } else if (kind === 2 && join(bob, u, v)) {
-      bobGroups--;
-      kept++;
+    if (kind === 1) {
+      const joinsAlice = join(alice, u, v);
+      if (joinsAlice) {
+        aliceGroups--;
+        kept++;
+      }
+    } else if (kind === 2) {
+      const joinsBob = join(bob, u, v);
+      if (joinsBob) {
+        bobGroups--;
+        kept++;
+      }
     }
   }
 

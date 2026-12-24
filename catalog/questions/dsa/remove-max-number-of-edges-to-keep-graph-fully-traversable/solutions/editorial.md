@@ -1,24 +1,41 @@
-## Try every kept set of roads
+## Try every kept set of edges
 
-Pick any subset of roads to keep. The subset works when both travellers can reach every node using only their allowed roads in it. The answer is the number of roads outside the smallest subset that works. There are 2 to the power of the number of roads subsets, so this only works for a handful of roads: O(2^m · m · α(n)) time, where α is the inverse Ackermann function, which is tiny in practice.
+Some edges serve one traveller and some serve both. An edge that looks useless for Alice may be the only one Bob has. So we can't judge an edge by looking at one traveller.
 
-## Shared roads first, then each traveller's own
+The simplest way is to try every set of edges we could keep. For each set, check that Alice reaches every node with her edges, and that Bob does with his. The smallest set that works gives the answer: every edge outside it can go.
 
-Keep two groupings of nodes, one for each traveller. At the start, every node is in a group of its own.
+The picture below does this for two nodes and three edges. Compare the row that keeps Alice's own edge and Bob's own edge with the row that keeps only the shared one.
 
-Add the shared roads first. A shared road joins the two nodes in both groupings. If it joins two groups that were separate for either traveller, it is kept, and it counts once. It is worth adding first because one kept road can serve both travellers.
+<figure data-figure="every-set"></figure>
 
-Then add the first traveller's roads to the first grouping, and the second traveller's roads to the second. A road is kept only when it joins two groups that were separate for its owner. Any road that joins nothing new is removed.
+This is correct, because a set is passed over only when one at least as small already works. But each edge doubles the number of sets. With `m` edges there are 2^m of them, and each check walks up to `m` edges. Thirty edges already make about a billion sets.
 
-At the end, both groupings must be a single group. If not, the answer is -1. Otherwise the answer is the number of roads not kept.
+## Shared edges first, then each traveller's own
 
-Walk through `n = 3` with the roads `[3, 1, 2]`, `[3, 2, 3]`, `[3, 1, 3]` and `[1, 1, 2]`:
+The small picture shows what matters. Linking the two nodes with own edges costs two edges, one for each traveller. A shared edge does both jobs for one. **So keep as many useful shared edges as possible, and use own edges only for the gaps they leave.**
 
-- The shared road from 1 to 2 joins two groups for both travellers, so it is kept.
-- The shared road from 2 to 3 joins two groups for both, so it is kept. Each traveller now reaches everyone.
-- The shared road from 1 to 3 joins nothing new for either traveller, so it is removed.
-- The first traveller's road from 1 to 2 joins nothing new, so it is removed.
+Useful has an exact meaning here. Look at the edges kept so far. They split the nodes into groups, where nodes in one group can reach each other. An edge is useful to a traveller only if it joins two different groups. Otherwise it closes a loop, and can go.
 
-Two roads are kept and two are removed, so the answer is 2.
+Alice and Bob use different edges, so each needs a map with its own groups. The code walks the list twice. The first walk takes only shared edges, and adds each to both maps. The second walk takes own edges, and adds each to its owner's map.
 
-Each road costs a couple of near-constant grouping steps, so the work is O(m · α(n)) time and O(n + m) space.
+The picture below runs this on the fourth example. Watch what one shared edge does to both maps.
+
+<figure data-figure="both-first"></figure>
+
+### Why it is correct
+
+Every kept edge turns two groups into one. So each traveller needs exactly `n - 1` useful edges to end with one group. That makes `2(n - 1)` jobs in total. A shared edge does two of them, so the number of edges kept is `2(n - 1)` minus the shared edges kept.
+
+The first walk keeps as many shared edges as can be useful. It stops only when every shared edge left would close a loop. The order inside that walk doesn't change how many are kept.
+
+Taking own edges first breaks this. In the fourth example, Alice would keep 1–4 and 3–4. Then the shared edges 1–2 and 2–3 are still needed, and one more edge is kept than necessary. That code returns 1, and the answer is 2.
+
+At the end, check both maps. If either still has more than one group, that traveller is stranded, and the answer is -1.
+
+### Telling groups apart quickly
+
+For each edge we ask one question: are `u` and `v` in the same group? Each node points at a parent in its group, and a node that is its own parent is the root. Follow parents up from both ends. Two different roots mean two groups, and pointing one root at the other joins them. This structure is called union-find. We keep one for Alice and one for Bob.
+
+### Cost
+
+Each edge costs at most two joins, and each join walks up to two roots. On the way up, the code points each node it passes at its grandparent, which keeps later walks short. The total is O(n + m log n) time at worst, and close to linear in practice. The two lists of parents take O(n) space.

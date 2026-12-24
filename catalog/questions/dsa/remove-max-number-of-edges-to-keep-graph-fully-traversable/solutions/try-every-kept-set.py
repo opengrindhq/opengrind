@@ -21,10 +21,13 @@ def max_num_edges_to_remove(n, edges):
     fewest = None
     for mask in range(1 << m):
         chosen = [edges[i] for i in range(m) if ((mask >> i) & 1)]
-        if fewest is not None and len(chosen) >= fewest:
+        size = len(chosen)
+        if fewest is not None and size >= fewest:
             continue
-        if reaches_all(chosen, (1, 3)) and reaches_all(chosen, (2, 3)):
-            fewest = len(chosen)
+        alice_ok = reaches_all(chosen, (1, 3))
+        bob_ok = reaches_all(chosen, (2, 3))
+        if alice_ok and bob_ok:
+            fewest = size
     if fewest is None:
         return -1
     return m - fewest
