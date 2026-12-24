@@ -45,7 +45,7 @@ The total is 1 + 2 + 3 + 0 + 1 = 7. Building each answer from the one before it 
 
 Every part has exactly one end, so it is counted once, when that end arrives. Take away the last value of a part with four or more values, and what is left still counts. So it was in the previous `run`, and stretching it finds the longer part.
 
-The trap is forgetting to go back to 0. On `nums = [1, 2, 3, 5, 7]`, that mistake returns 4, but the answer is 2.
+The trap is forgetting to go back to 0. On `nums = [1, 2, 3, 5, 7]`, keeping the old `run` and adding it at every value returns 4, but the answer is 2.
 
 ### Cost
 
