@@ -35,7 +35,7 @@ This is a **binary search** for the first end that is large enough. The picture 
 
 ### Two traps
 
-**The boundary.** A stretch owns its own last number, so an equal end counts. In the last pick, `r = 5` belongs to index 1. A search for an end strictly past `r` would hand it to index 2. Every index would pass its last number on, and `r = 10` would find no end at all. For the same reason, draw `r` from 1, not 0: a 0 would give index 0 an extra number.
+**The boundary.** A stretch owns its own last number, so an equal end counts. In the last pick, `r = 5` belongs to index 1. A search for an end strictly past `r` would hand it to index 2. Every index would pass its last number on, and no end is past `r = 10`. For the same reason, draw `r` from 1, not 0: a 0 would give index 0 an extra number.
 
 **Sorting.** The ends already grow, whatever order the weights are in, so nothing needs sorting. Sorting the weights moves them away from their indexes, as the picture below shows. The test `sorted-trap` catches it.
 
