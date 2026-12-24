@@ -1,6 +1,10 @@
-You stand on the first of a row of `n` numbers, at position 0. In one move you may step forward to any later position, as long as it is at most `k` places ahead and still on the row. Every position you land on adds its number to your score, the starting position included.
+You stand at position 0, the first of a row of `n` integers `nums`. Each move jumps forward by 1 to `k` places, and never past the end of the row. You must finish on the last position.
 
-Return the largest score you can get by walking from the first position to the last.
+<figure data-figure="question"></figure>
+
+Your score is the sum of the numbers you land on. The first number and the last number both count.
+
+Return the largest score you can get. It may be negative.
 
 ## Constraints
 
