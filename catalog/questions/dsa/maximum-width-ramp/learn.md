@@ -1,26 +1,31 @@
 ## Pattern
 
-Keep only the left positions that could start a ramp, then pair them with right-hand positions in one sweep.
+Keep only the left positions worth starting from on a stack, then pair them with right positions in one walk from the right end.
 
 ## Key insight
 
-An earlier position with a value no bigger than a later one's makes a wider ramp that reaches everything the later one does. So only positions lower than everything before them can be useful starts, and those starts fall in value as they go right.
+A position is a useful start only if it is lower than every value before it. Walking from the right, the first position a start fits is its farthest partner, so that start is done.
 
 ## Questions that lead there
 
-1. Write the brute force for a short list. How many pairs does it check at 50,000 positions?
-2. Suppose position 0 holds 4 and position 2 holds 10. Could position 2 ever start a wider ramp than position 0?
-3. Which left positions can still be the start of the widest ramp?
-4. Once you have those starts, which right-hand positions can each of them pair with? Are the starts sorted by value?
-5. When you walk from the right, which start should a position try first? When can you drop a start for good?
+1. Show `question`. What makes a pair count, and what do we want from it?
+2. How would you find the answer with no cleverness? Show `every-pair`, then step through it.
+3. How many pairs is that for 50,000 positions?
+4. Position 1 holds 3 and position 2 holds 6. Could the widest ramp ever start at position 2?
+5. So which positions are worth starting from? Show `useful-starts`, then step through it.
+6. Look at the values of the kept starts from left to right. Which one is the easiest to pair?
+7. You want the farthest partner of each start. From which end should you walk?
+8. A right position fits the lowest start. Can a later step give that start a wider ramp?
+9. A right position is too low for the lowest start. Does it need to try the others? Show `scan-from-right`, then step through it.
+10. Can one right position pair with more than one start? Show `several-starts`, then step through it.
 
 ## Traps
 
-- **Counting a tie as no ramp.** Ask whether equal values count as a pair. Let them run `equal-pair-trap`.
-- **Squeezing in from both ends.** Ask what happens to a good right end when it is too low for the current left one. Let them run `squeeze-trap`.
-- **Only looking at the ends.** Ask where the widest pair sits. Let them run `inside-run`.
+- **Leaving out ties.** Ask whether two equal values make a ramp. Let them run `equal-pair-trap`.
+- **Squeezing in from both ends.** Ask what happens to a right position that is too low for the current left one, but not for a later one. Let them run `squeeze-trap`.
+- **Trying only pairs that use an end of the list.** Ask whether the widest ramp must touch an end. Let them run `inside-run`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- A list you can push onto and pop from.
+- A stack: add and take off at the same end.
