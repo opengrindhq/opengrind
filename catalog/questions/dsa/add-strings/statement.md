@@ -1,13 +1,15 @@
-Add two very large non-negative whole numbers, given as strings of decimal digits, and return the sum as a string.
+You are given two strings, `num1` and `num2`. Each is a non-negative integer written in decimal digits.
 
-Neither input has a sign, and neither has leading zeros, except that the number zero itself is written as a single `0`.
+Return the sum of the two numbers as a string of digits.
 
-Build the sum yourself. Do not convert either input to a number type, and do not use a library for large integers.
+The answer has no zeros in front. If the sum is zero, return `"0"`.
 
-Return the sum as a string of digits with no leading zeros.
+Work on the digits yourself. Do not convert a whole string to a number, and do not use a library for large integers.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= num1.length, num2.length <= 10^4`
 - `num1` and `num2` contain only the digits `0` to `9`.
-- `num1` and `num2` have no leading zeros, except for the number zero itself.
+- Neither string has a zero in front, unless the string is exactly `0`.
