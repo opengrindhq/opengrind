@@ -1,25 +1,29 @@
 ## Pattern
 
-Bits across a range. Look at what the two ends have in common, and work out what the numbers in between must do.
+Bits across a range: work out what the numbers in between must do from the two ends alone.
 
 ## Key insight
 
-Where the two ends first differ, some number in the range has that bit at 0 and another has it at 1. So that bit and every bit below it cancel out. Everything above it is the same at both ends, and it survives.
+While the two ends differ, the last binary digit changes somewhere between them, so it is 0 in the answer and can be dropped. Once the ends are equal, every number between them is equal too, so the digits left all survive.
 
 ## Questions that lead there
 
-1. Write 20 to 23 in binary. Which bits are the same in all three numbers?
-2. Does a bit that changes inside the range survive the AND? Why not?
-3. How can you tell from the two ends alone which bits are the same across the whole range?
-4. If you remove the lowest bit from both ends, what happens to the bits you have left?
-5. How many times must you remove a bit before the two ends agree?
-6. Once they agree, what must you do to put the bits back in their real places?
+1. Show `question`. When does a column keep its 1 after the AND?
+2. How would you get the answer straight from the rule? Show `scan`, then step through it.
+3. Which number made `result` drop, and could a later number bring that 1 back?
+4. How many numbers would that loop visit in the widest range?
+5. Take any two numbers in a row. What do you know about their last digits?
+6. So if `left` and `right` differ, what is the last digit of the answer?
+7. Drop that digit from both ends. What can you ask about the ends you have now? Show `drop-columns`, then step through it.
+8. In the second step both ends finish in 1. Why is that column still lost?
+9. When the ends are equal, what do you know about every row between them?
+10. The ends meet at 2. How do you turn that into the answer?
 
 ## Traps
 
-- **Only the ends.** Ask what happens to the numbers in the middle. Let them run `nine-to-fifteen`.
-- **Forgetting the shift back.** Ask what the shared value means once the bits have been removed. Let them run `eight-to-thirteen`.
-- **Scanning the range.** Ask how many numbers 0 to 2^31 - 1 holds. Let them run `whole-range`.
+- **Only the ends.** Ask what the numbers in the middle hold where the ends agree. Let them run `nine-to-fifteen`.
+- **Forgetting the shift back.** Ask what the shared value means once some digits have been dropped. Let them run `eight-to-thirteen`.
+- **Scanning the range.** Ask how many numbers the loop visits. Let them run `whole-range`.
 
 ## Prerequisites
 

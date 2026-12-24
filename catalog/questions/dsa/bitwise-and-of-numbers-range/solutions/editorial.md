@@ -1,17 +1,39 @@
 ## AND every number in the range
 
-Start with `left` and AND in each number up to `right`. The answer is right by definition, but the range can hold two billion numbers, so this is O(right - left) time and O(1) space. It is fine for a few thousand numbers and too slow for a range like `1` to `2^31 - 1`.
+The rule is simple, but the range can be huge. Two numbers as input can stand for two billion numbers to AND.
+
+Start with what the question says. Set `result` to `left`, then AND in each number up to `right`. The picture below runs this from 18 to 22. Watch `result`: a `1` can be lost, and it never comes back.
+
+<figure data-figure="scan"></figure>
+
+The answer is settled as soon as 20 is ANDed in. The loop can't know that, so it goes on to the end.
+
+This is correct, because no number is skipped. It takes O(right - left) time and O(1) space. For a range such as 2 to 2,147,483,647, that is far too slow.
 
 ## Shift the ends together
 
-Look at the top bit where `left` and `right` first differ. Between the two ends the count passes through a number with that bit at 0 and another with it at 1. So that bit, and every bit below it, is 0 in the AND. The bits above the first difference are the same at both ends, and they are set in every number between them.
+A bit of the answer is `1` only if it is `1` in every number. So ask about each column of digits: is there a `0` anywhere in it?
 
-The loop finds that first difference. Shift both numbers right by one bit and count the shift. Repeat until they are equal. The shared value holds the bits above the difference, so shift it back left by the number of shifts to put those bits in their real places.
+Start with the last column. If `left` and `right` differ, the range holds at least two numbers in a row. Counting up by one always flips the last digit, so one of those two ends in `0`. The last column of the answer is `0`, and we never had to look at the numbers between.
 
-Walk through `left = 12`, `right = 15`, the first example, whose answer is 12.
+Now drop that column by shifting both ends right by one bit. The rows that are left still count up from the new `left` to the new `right`, with some repeated. So the same question can be asked again. While the ends differ, the last column has a `0` in it.
 
-- 12 is `1100` and 15 is `1111`. They differ, so shift both: 6 (`110`) and 7 (`111`). One shift.
-- Still different. Shift again: 3 (`11`) and 3 (`11`). Two shifts.
-- Equal. Shift the 3 back left by two: `11` becomes `1100`, which is 12.
+When the ends are equal, every row between them is equal too. Those columns never change, so AND keeps them exactly as they are.
 
-The loop runs once per bit, so O(log n) time and O(1) space.
+The picture below runs this on 18 to 22. Each step strikes out the column it drops.
+
+<figure data-figure="drop-columns"></figure>
+
+The shared value, 2, is only the front of the answer. The dropped columns are all `0`, so shift it left by the number of shifts: `10` becomes `10000`, which is 16.
+
+This front part is the common prefix of the two ends in binary: the digits they share, read from the left, up to the first place they differ.
+
+### Why the two ends alone are not enough
+
+It is tempting to return `left & right`. Look at the column worth 2 in the picture. Both 18 and 22 have a `1` there, but 20 and 21 have a `0`. The ends agree, and the bit is still lost. On `left = 9`, `right = 15`, that mistake returns 9, but the answer is 8.
+
+The other slip is to forget the shift back. On `left = 8`, `right = 13`, the ends meet at 1. The answer is 8.
+
+### Cost
+
+Each pass drops one binary digit from both ends. `right` has at most 31 digits, so there are at most 31 passes, however wide the range is. That is O(log right) time. Two numbers and a count are stored, so it is O(1) space.
