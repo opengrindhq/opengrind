@@ -1,11 +1,12 @@
 def find_unsorted_subarray(nums: list[int]) -> int:
+    n = len(nums)
     ordered = sorted(nums)
     left = 0
-    while left < len(nums) and nums[left] == ordered[left]:
+    while left < n and nums[left] == ordered[left]:
         left += 1
-    if left == len(nums):
+    if left == n:
         return 0
-    right = len(nums) - 1
+    right = n - 1
     while nums[right] == ordered[right]:
         right -= 1
     return right - left + 1
