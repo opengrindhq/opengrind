@@ -32,7 +32,7 @@ Children join behind every node already waiting. So a whole row leaves the queue
 
 Inside a row, nodes leave from left to right. Their children join in that same order, left child before right child, so the next row is also in order. That settles the tie when two nodes share a row and a column.
 
-Queueing the right child first breaks this. On `[1, 2, 3, null, 4, 5, null]`, the 4 and the 5 share a spot in column 0. The answer there is `[1, 4, 5]`, but that slip returns `[1, 5, 4]`.
+Queueing the right child first breaks this. On `[1, 2, 3, null, 4, 5, null]`, the 4 and the 5 share a spot in column 0. Column 0 should read `[1, 4, 5]`, but that slip gives `[1, 5, 4]`.
 
 ### Cost
 
