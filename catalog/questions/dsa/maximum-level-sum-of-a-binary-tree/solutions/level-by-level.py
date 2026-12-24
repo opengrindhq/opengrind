@@ -9,7 +9,9 @@ def max_level_sum(root: TreeNode) -> int:
     while queue:
         level += 1
         total = 0
-        for _ in range(len(queue)):
+        # The queue holds this level and nothing else, so its length now is how many nodes to add.
+        size = len(queue)
+        for i in range(size):
             node = queue.popleft()
             total += node.val
             if node.left is not None:
