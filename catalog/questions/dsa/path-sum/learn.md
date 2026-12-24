@@ -23,7 +23,7 @@ A child needs one number from above: the target minus the values on the path so 
 - **Checking a node that has children.** Ask: "Does a path end there?" Let them run `any-node-trap`.
 - **Taking a node with one child for a leaf.** Ask which side is empty, and where the path goes on. Let them run `single-child-trap`.
 - **Giving up below zero.** Ask what a negative value does to the leftover. Let them run `negative-hit`.
-- **Forgetting the empty tree.** Ask how many paths it has. Let them run `empty-tree`.
+- **Forgetting the empty tree.** Ask how many paths it has. Let them run `empty-tree-zero`.
 
 ## Prerequisites
 
