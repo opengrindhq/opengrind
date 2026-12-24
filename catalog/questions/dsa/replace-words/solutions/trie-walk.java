@@ -9,14 +9,14 @@ class Solution {
         boolean[] rootEnd = new boolean[maxNodes];
         int nodes = 1;
         for (String root : dictionary) {
-            int node = 0;
+            int end = 0;
             for (int i = 0; i < root.length(); i++) {
                 int ch = root.charAt(i) - 'a';
-                boolean isNew = trie[node][ch] == 0;
-                if (isNew) trie[node][ch] = nodes++;
-                node = trie[node][ch];
+                boolean isNew = trie[end][ch] == 0;
+                if (isNew) trie[end][ch] = nodes++;
+                end = trie[end][ch];
             }
-            rootEnd[node] = true;
+            rootEnd[end] = true;
         }
 
         String[] words = sentence.split(" ");

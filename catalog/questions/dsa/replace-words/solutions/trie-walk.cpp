@@ -13,17 +13,17 @@ public:
         vector<array<int, 26>> trie(1, blank);
         vector<bool> rootEnd(1, false);
         for (const string& root : dictionary) {
-            int node = 0;
+            int end = 0;
             for (char ch : root) {
-                bool isNew = trie[node][ch - 'a'] == -1;
+                bool isNew = trie[end][ch - 'a'] == -1;
                 if (isNew) {
-                    trie[node][ch - 'a'] = (int)trie.size();
+                    trie[end][ch - 'a'] = (int)trie.size();
                     trie.push_back(blank);
                     rootEnd.push_back(false);
                 }
-                node = trie[node][ch - 'a'];
+                end = trie[end][ch - 'a'];
             }
-            rootEnd[node] = true;
+            rootEnd[end] = true;
         }
 
         string out;

@@ -1,27 +1,27 @@
 def replace_words(dictionary, sentence):
-    # Each node is a dict of child letters. "$" marks a node where a root ends, and holds that root.
+    # Each node is a dict of child letters. "$" marks a node where a root ends.
     trie = {}
     for root in dictionary:
-        node = trie
+        end = trie
         for ch in root:
-            is_new = ch not in node
+            is_new = ch not in end
             if is_new:
-                node[ch] = {}
-            node = node[ch]
-        node["$"] = root
+                end[ch] = {}
+            end = end[ch]
+        end["$"] = True
 
     words = sentence.split(" ")
     out = []
     for word in words:
         replacement = word
         node = trie
-        for ch in word:
-            child = node.get(ch)
+        for i in range(len(word)):
+            child = node.get(word[i])
             if child is None:
                 break
             node = child
             if "$" in node:
-                replacement = node["$"]
+                replacement = word[:i + 1]
                 break
         out.append(replacement)
     return " ".join(out)
