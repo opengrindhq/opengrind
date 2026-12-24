@@ -51,7 +51,7 @@ The mark must negate the number stored in the spot. A close mistake is to write 
 Two more slips are easy to make:
 
 - Using `x` itself as the index. On `nums = [3, 3, 1]`, the number 3 then points past the end of the list.
-- Forgetting the absolute value. On `nums = [2, 4, 1, 3, 4, 2]`, the first 4 is reported as -4.
+- Forgetting the absolute value. On `nums = [2, 4, 1, 3, 4, 2]`, Python reports the first 4 as -4. Other languages read outside the list.
 
 ### Cost
 
