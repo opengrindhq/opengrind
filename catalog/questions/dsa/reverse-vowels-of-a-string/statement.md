@@ -1,10 +1,12 @@
-Take a string `s`. Its vowels should end up in the opposite order from how they started, while every other character stays at its original index.
+You are given a string `s`. Reverse the order of its vowels, and leave every other character where it is.
 
-Vowels here are `a`, `e`, `i`, `o` and `u`, in either upper or lower case, and any of them may repeat.
+The vowels are `a`, `e`, `i`, `o` and `u`, in lower or upper case. `y` is not a vowel. The same vowel may appear more than once, and each one keeps its own case when it moves.
 
-Return the resulting string.
+Return the new string. If `s` has no vowels, return it unchanged.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 3 * 10^5`
-- `s` contains only printable ASCII characters.
+- `s` contains only printable ASCII characters, which include spaces, digits and punctuation.

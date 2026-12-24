@@ -1,11 +1,11 @@
 def reverse_vowels(s: str) -> str:
-    vowels = [c for c in s if c in "aeiouAEIOU"]
-    vowels.reverse()
+    backwards = [c for c in s if c in "aeiouAEIOU"]
+    backwards.reverse()
     out = []
     k = 0
-    for c in s:
+    for i, c in enumerate(s):
         if c in "aeiouAEIOU":
-            out.append(vowels[k])
+            out.append(backwards[k])
             k += 1
         else:
             out.append(c)
