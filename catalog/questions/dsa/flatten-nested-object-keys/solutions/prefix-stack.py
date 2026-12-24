@@ -5,29 +5,27 @@ def flatten_object(text: str) -> list[str]:
     i, n = 0, len(text)
     while i < n:
         c = text[i]
+        j = i + 1  # one past the end of the piece that starts at i
         if c == "{":
             prefixes.append(prefixes[-1] + key + "." if prefixes else "")
             key = None
-            i += 1
         elif c == "}":
             prefixes.pop()
-            i += 1
         elif c == '"':
-            j = text.index('"', i + 1)
+            j = text.index('"', i + 1) + 1
             if key is None:
-                key = text[i + 1 : j]
+                key = text[i + 1 : j - 1]
             else:
-                out.append(prefixes[-1] + key + "=" + text[i : j + 1])
+                out.append(prefixes[-1] + key + "=" + text[i:j])
                 key = None
-            i = j + 1
-        elif c in " \t\n\r,:":
-            i += 1
-        else:
+        elif c not in " \t\n\r,:":
             # A number, true, false or null runs until the next separator.
-            j = i
             while j < n and text[j] not in " \t\n\r,}":
                 j += 1
             out.append(prefixes[-1] + key + "=" + text[i:j])
             key = None
-            i = j
+        # Step over the spaces, commas and colons before the next piece.
+        i = j
+        while i < n and text[i] in " \t\n\r,:":
+            i += 1
     return out
