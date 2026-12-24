@@ -16,7 +16,8 @@ function equalPairs(grid) {
         for (let k = 0; k < n; k++) {
             column.push(grid[k][c]);
         }
-        count += rowCounts.get(JSON.stringify(column)) || 0;
+        const found = rowCounts.get(JSON.stringify(column)) || 0; // the rows equal to this column
+        count += found;
     }
     return count;
 }
