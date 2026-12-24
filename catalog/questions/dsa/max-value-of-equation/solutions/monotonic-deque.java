@@ -1,21 +1,24 @@
 class Solution {
     public int findMaxValueOfEquation(int[][] points, int k) {
-        long best = Long.MIN_VALUE;
-        ArrayDeque<Integer> window = new ArrayDeque<>();  // indices, scores (y - x) decreasing front to back
+        int best = Integer.MIN_VALUE;
+        int[] early = new int[points.length]; // early[i] = y - x: what point i adds as the earlier point of a pair
+        // Indices of points still worth pairing with, early scores falling from front to back.
+        ArrayDeque<Integer> window = new ArrayDeque<>();
         for (int j = 0; j < points.length; j++) {
-            long xj = points[j][0], yj = points[j][1];
+            int xj = points[j][0], yj = points[j][1];
+            early[j] = yj - xj;
+            int late = yj + xj; // what point j adds as the later point of a pair
+            // x only grows, so a front that is too far away is out of reach for good.
             while (!window.isEmpty() && xj - points[window.peekFirst()][0] > k) window.pollFirst();
             if (!window.isEmpty()) {
                 int i = window.peekFirst();
-                long value = (points[i][1] - points[i][0]) + yj + xj;
+                int value = early[i] + late;
                 best = Math.max(best, value);
             }
-            long score = yj - xj;
-            while (!window.isEmpty() && points[window.peekLast()][1] - points[window.peekLast()][0] <= score) {
-                window.pollLast();
-            }
+            // A point that scores no more than point j goes out of reach sooner, so it is never needed again.
+            while (!window.isEmpty() && early[window.peekLast()] <= early[j]) window.pollLast();
             window.addLast(j);
         }
-        return (int) best;
+        return best;
     }
 }

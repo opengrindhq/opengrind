@@ -1,26 +1,55 @@
-## Check every pair
+## Check every pair of points
 
-Take each pair of points `i < j` whose x values are at most `k` apart. Compute `y_i + y_j + (x_j - x_i)` and keep the largest. Because the x values increase, `|x_i - x_j|` is just `x_j - x_i`. The check is correct, but with 100,000 points there are billions of pairs: O(n²) time, O(1) space.
+A good partner is high, close enough, and yet as far away as the limit allows. These pull against each other, so no single rule picks it.
 
-## Keep the best earlier point in a queue
+The simplest way is to try every pair. Take one point as the earlier one and pair it with each point after it. The points are in order of `x`, so the gap is just the later `x` minus the earlier one. Stop as soon as a gap is more than `k`: every point after that is further still.
 
-The value of a pair splits into two parts: `(y_i - x_i)` depends only on the earlier point, and `(y_j + x_j)` depends only on the later one. So for each later point `j`, we want the earlier point `i` with the largest `y_i - x_i` that is still within `k` of `x_j`.
+The picture below walks the fourth example. Each step fills one row of the grid of pairs.
 
-Walk the points from left to right and keep a queue of earlier points, ordered so that their `y - x` scores fall from front to back.
+<figure data-figure="every-pair"></figure>
 
-- To handle distance, drop points from the front while they are more than `k` behind `x_j`. Since x only grows, a dropped point never comes back.
-- The front point is the best partner, so the value for `j` is `front score + y_j + x_j`.
-- Before adding `j`, drop points from the back whose score is no more than `j`'s score. `j` is nearer and scores at least as well, so those points can never win again.
+It is correct, because the only pairs skipped are too far apart. But when `k` is large, every pair counts. With 100,000 points that is about 5 billion pairs: O(n²) time and O(1) space.
 
-On the first example, `points = [[0, 1], [4, 2], [5, -3], [9, 6]]` with `k = 5`, the scores `y - x` are 1, -2, -8, -3.
+## Keep a heap of earlier points and skip the ones that are too far
 
-| Current point | Drop from front (too far) | Front point | Value | Best |
-|---|---|---|---|---|
-| (0, 1) | none | none | none | none |
-| (4, 2) | none | (0, 1) | 1 + 2 + 4 = 7 | 7 |
-| (5, -3) | none | (0, 1) | 1 - 3 + 5 = 3 | 7 |
-| (9, 6) | (0, 1) | (4, 2) | -2 + 6 + 9 = 13 | 13 |
+Write the value of a pair without the absolute value, then group it by point:
 
-Each point enters and leaves the queue at most once, so the time is O(n) and the space is O(n).
+`y_i + y_j + x_j - x_i = (y_i - x_i) + (y_j + x_j)`
 
-A heap of earlier points also works, in O(n log n), by discarding out-of-range points from its top when they appear there.
+**Each point adds a fixed amount, whoever it is paired with.** Call `y - x` its early score, for when it is the earlier point. Call `y + x` its late score, for when it is the later one.
+
+So stand at a later point. Its late score is the same for every partner. The best partner is the one with the highest early score, among the points in reach.
+
+A max-heap keeps its highest item on top. Put each early score in as we pass. Before reading the top, check that it is in reach, and throw it away if it is not. Since `x` only grows, it can never come back in reach.
+
+<figure data-figure="heap"></figure>
+
+An old score deeper in the heap does no harm, because only the top is read. But without the check on the top, `points = [[0, 100], [10, 0], [11, 0], [12, 0]]` with `k = 2` returns 112. The answer is 2.
+
+Each score goes in once and comes out at most once, at O(log n) each. That is O(n log n) time and O(n) space.
+
+## Keep a queue of useful earlier points
+
+Look at the last step of the heap. It still holds the -3 of point 2, which was no use once point 3 arrived with a 1.
+
+**Once a newer point has an early score at least as high, the older one is never needed again.** The older one is further left, so it goes out of reach first. Any later point that can reach it can reach the newer one too.
+
+So drop those older points the moment they are beaten. The scores left fall from oldest to newest, and the front is always the highest.
+
+We add and drop at the back, and let the front go when it is out of reach. A list open at both ends is a deque. One kept in falling order like this is called a monotonic deque.
+
+The picture below runs it on the same points. Watch point 3: it knocks out point 2, waits its turn, then reaches the front and makes the best pair.
+
+<figure data-figure="deque"></figure>
+
+### Why nothing is missed
+
+A point leaves the deque for one of two reasons. It is out of reach for good, or a newer point scores at least as much. Neither kind is needed again, so the front is the best partner in reach.
+
+The beaten points have to go. Leave them in, and the front is only the oldest point, not the highest. On the example above, that returns 15 instead of 16.
+
+One new point can also push several points out of reach at once. Letting go of only one is a bug. On `points = [[0, 3], [4, -2], [9, 7]]` with `k = 4`, it returns 10, but the answer is 5.
+
+### Cost
+
+One step may drop many points. But each point goes in once and comes out at most once, so all the drops together are at most `n`. That is O(n) time, however large `k` is, and O(n) space.
