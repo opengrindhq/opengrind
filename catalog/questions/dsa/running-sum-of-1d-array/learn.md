@@ -1,26 +1,32 @@
 ## Pattern
 
-Build a list of running totals by reusing the last total instead of starting over.
+A running total over one pass. The totals it writes down are the prefix sums of the list.
 
 ## Key insight
 
-Each answer differs from the one before it by a single entry. So a single total, moved forward one step at a time, gives every answer. Nothing has to be summed twice.
+Each answer is the one before it plus one new number. So a single total, never set back, gives every answer with one addition each.
 
 ## Questions that lead there
 
-1. Write the answers for the first two entries by hand. How are they related?
-2. How would you get the answer at position 500 if you had the answer at position 499?
-3. How many additions does the start-again approach do in total for a list of length n?
-4. Which number has to survive from one step to the next?
-5. What should the total be after a negative entry?
+1. Show `question`. What goes in the first box of the result? And the second?
+2. How would you work out any one answer with no cleverness at all?
+3. Show `every-row`, then step through it. What does each row share with the row above?
+4. How many additions is that for 1,000 numbers?
+5. You know the answer at position 499. What do you need for the answer at position 500?
+6. So which number has to survive from one step to the next? What should it be before the first number?
+7. Show `one-total`, then step through it. Why are the orange cells crossed out?
+8. What happens to the total when the next number is negative? Show `restarted`, then step through it.
+9. Do you add the number first, or write the total first?
 
 ## Traps
 
-- **Recording before adding.** Ask: "Does the first answer include the first entry?" Let them run `single-entry`.
-- **Resetting on a negative entry.** Ask: "Does a negative entry cancel the past or only lower it?" Let them run `mixed-signs`.
-- **Summing from the start every time.** Ask how many additions a list of 1000 entries needs that way: about half a million, against 1000. The answers still match on `large-max`, so this one is about cost, not correctness.
+- **Writing before adding.** Ask: "Does the first answer include the first number?" Let them run `single-entry`.
+- **Restarting at a negative number.** Ask: "Does a negative number erase the numbers before it, or only lower the total?" Let them run `mixed-signs`.
+- **Setting the total to 0 inside the loop.** Each answer is then just its own number. Let them run `rising`.
+- **Adding from the start every time.** The answers are right, so no test fails. Ask how many additions 1,000 numbers take that way: about half a million, against 1,000.
 
 ## Prerequisites
 
-- Loops over a list and keeping a running value.
-- Addition of negative numbers.
+- Lists and a single pass over them.
+- Keeping a value in a variable from one loop step to the next.
+- Adding positive and negative integers.

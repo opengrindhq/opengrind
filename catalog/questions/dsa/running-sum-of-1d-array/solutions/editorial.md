@@ -1,17 +1,43 @@
 ## Add up each prefix again
 
-For each position, add up every entry from the start through that position, and keep the sum. Each answer is correct on its own. The trouble is the repeated work: the prefix of length 500 is added up again from scratch, even though the prefix of length 499 already held most of that sum. This is O(n²) time and O(n) space for the output. At 1000 entries it still passes, but the approach does not grow well.
+Every answer is a sum of numbers from the start of the list. The adding is easy. The hard part is to avoid adding the same numbers many times.
+
+Start with the direct way. For each position `i`, add up every number from position 0 through `i`. The numbers from the start up to a position are called a prefix of the list.
+
+The picture below runs this on the fourth example, `nums = [4, 2, -3, 5, 1]`. Row `i` of the grid holds the numbers in `result[i]`. Compare each row with the one above it.
+
+<figure data-figure="every-row"></figure>
+
+Each answer is right on its own, because its whole row is added up. But every row repeats the row above and adds one new number.
+
+Five numbers take 15 additions. A list of 1,000 takes about half a million, and twice the length means four times the work. That is O(n²) time. The result list takes O(n) space.
 
 ## Keep a running total
 
-Walk the list once with one number, `total`, that holds the sum so far. For each entry, add it to `total` and append `total` to the result. Each answer is the one before it plus the new entry, so no sum is ever added up twice. This is O(n) time. The only space beyond the input is the output list, so O(n).
+Row `i` of the grid is row `i - 1` with `nums[i]` at the end. We already know what row `i - 1` adds up to: it is the last answer. So each answer is the last answer plus one number.
 
-Walk the example `[2, -1, 4]`:
+Keep one variable, `total`, that starts at 0. For each number, add it to `total`, then write `total` into the result.
 
-| Position | Entry | total after adding | Result so far |
-|---|---|---|---|
-| 0 | 2 | 2 | [2] |
-| 1 | -1 | 1 | [2, 1] |
-| 2 | 4 | 5 | [2, 1, 5] |
+The picture below runs this on the same list. The orange total already holds the orange cells, so they are crossed out. Only the blue cell is added.
 
-The answer is `[2, 1, 5]`. Each new answer came from one addition to the total.
+<figure data-figure="one-total"></figure>
+
+This is called a running total. The answers it writes are the prefix sums of the list.
+
+### Why it's correct
+
+Before the first number, `total` is 0, the sum of no numbers. Each step adds exactly the next number. So after `nums[i]` is added, `total` is the sum of positions 0 through `i`, which is what `result[i]` asks for.
+
+### Ways to get it wrong
+
+**Restarting at a negative number.** Some other list problems do set a total back to 0, so it is an easy habit to bring here. The picture below shows what it does to the same list.
+
+<figure data-figure="restarted"></figure>
+
+A negative number lowers the total, but the numbers before it still count.
+
+**Writing before adding.** `result[i]` includes `nums[i]`. If you write `total` first, `nums = [9]` gives `[0]`, but the answer is `[9]`.
+
+### Cost
+
+Each number is read once and added once, so this is O(n) time. Beyond the result list, which takes O(n) space, only `total` is stored.
