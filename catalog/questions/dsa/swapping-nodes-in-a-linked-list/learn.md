@@ -21,7 +21,7 @@ The k-th node from the end is always k - 1 links before the last node. So keep t
 ## Traps
 
 - **Running the scout off the end.** Then the back marker goes one node too far. Ask where the scout must stop. Let them run `trap-second-from-end`.
-- **Moving the first marker instead of a scout.** Then the k-th node from the start is lost, and the last node is swapped instead. Let them run `ends-differ`.
+- **Moving the first marker instead of a scout.** Then the k-th node from the start is lost, and the last node is swapped instead. Let them run `example-1`.
 - **Expecting the node counted from the start to come first.** Ask what happens when k is more than half the length. Let them run `k-past-the-middle`.
 - **Swapping with two plain assignments.** The first one overwrites a value before it is saved. Ask what the second one then copies. Let them run `two-nodes`.
 
