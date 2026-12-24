@@ -33,7 +33,8 @@ public:
             int x = num;
             while (x > 1) {
                 int p = smallest[x];
-                parent[find(num)] = find(p);
+                int rootNum = find(num), rootP = find(p);
+                parent[rootNum] = rootP;
                 while (x % p == 0) x /= p;
             }
         }

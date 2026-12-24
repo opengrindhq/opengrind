@@ -21,7 +21,8 @@ class Solution {
             int x = num;
             while (x > 1) {
                 int p = smallest[x];
-                parent[find(parent, num)] = find(parent, p);
+                int rootNum = find(parent, num), rootP = find(parent, p);
+                parent[rootNum] = rootP;
                 while (x % p == 0) x /= p;
             }
         }

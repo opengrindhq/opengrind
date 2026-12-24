@@ -21,7 +21,8 @@ def largest_component_size(nums: list[int]) -> int:
         x = num
         while x > 1:
             p = smallest[x]
-            parent[find(num)] = find(p)
+            root_num, root_p = find(num), find(p)
+            parent[root_num] = root_p
             while x % p == 0:
                 x //= p
 

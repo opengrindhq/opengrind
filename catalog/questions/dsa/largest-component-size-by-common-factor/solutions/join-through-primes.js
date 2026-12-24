@@ -24,7 +24,8 @@ function largestComponentSize(nums) {
         let x = num;
         while (x > 1) {
             const p = smallest[x];
-            parent[find(num)] = find(p);
+            const rootNum = find(num), rootP = find(p);
+            parent[rootNum] = rootP;
             while (x % p === 0) x /= p;
         }
     }
