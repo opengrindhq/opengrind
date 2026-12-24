@@ -5,18 +5,20 @@ using namespace std;
 class Solution {
 public:
     long long minimumTime(vector<int>& time, int totalTrips) {
-        long long lo = 1;
-        long long hi = (long long)(*min_element(time.begin(), time.end())) * totalTrips;
-        while (lo < hi) {
-            long long mid = lo + (hi - lo) / 2;
+        // The fastest bus alone reaches the target by this time, so the answer is no larger.
+        long long low = 1;
+        long long high = (long long)(*min_element(time.begin(), time.end())) * totalTrips;
+        while (low < high) {
+            long long mid = low + (high - low) / 2;
+            // A bus finishes one trip for each whole trip time that fits into mid.
             long long trips = 0;
-            for (int t : time) trips += mid / t;
+            for (int tripTime : time) trips += mid / tripTime;
             if (trips >= totalTrips) {
-                hi = mid;
+                high = mid;  // mid is enough, so every later time is too; mid may still be the least
             } else {
-                lo = mid + 1;
+                low = mid + 1;  // mid is too early, so every earlier time is too
             }
         }
-        return lo;
+        return low;
     }
 };
