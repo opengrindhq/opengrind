@@ -5,8 +5,10 @@ def word_pattern(pattern: str, s: str) -> bool:
     letter_to_word = {}
     word_to_letter = {}
     for letter, word in zip(pattern, words):
-        if letter_to_word.setdefault(letter, word) != word:
+        if letter in letter_to_word and letter_to_word[letter] != word:
             return False
-        if word_to_letter.setdefault(word, letter) != letter:
+        if word in word_to_letter and word_to_letter[word] != letter:
             return False
+        letter_to_word[letter] = word
+        word_to_letter[word] = letter
     return True

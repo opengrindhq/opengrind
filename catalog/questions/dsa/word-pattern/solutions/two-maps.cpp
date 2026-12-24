@@ -9,9 +9,9 @@ public:
     bool wordPattern(string pattern, string s) {
         vector<string> words;
         istringstream in(s);
-        string word;
-        while (in >> word) {
-            words.push_back(word);
+        string piece;
+        while (in >> piece) {
+            words.push_back(piece);
         }
         if (words.size() != pattern.size()) {
             return false;
@@ -20,15 +20,15 @@ public:
         unordered_map<string, char> wordToLetter;
         for (size_t i = 0; i < pattern.size(); i++) {
             char letter = pattern[i];
-            const string& w = words[i];
-            if (letterToWord.count(letter) && letterToWord[letter] != w) {
+            const string& word = words[i];
+            if (letterToWord.count(letter) && letterToWord[letter] != word) {
                 return false;
             }
-            if (wordToLetter.count(w) && wordToLetter[w] != letter) {
+            if (wordToLetter.count(word) && wordToLetter[word] != letter) {
                 return false;
             }
-            letterToWord[letter] = w;
-            wordToLetter[w] = letter;
+            letterToWord[letter] = word;
+            wordToLetter[word] = letter;
         }
         return true;
     }
