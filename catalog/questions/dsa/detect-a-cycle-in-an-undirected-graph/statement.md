@@ -1,11 +1,15 @@
-An undirected graph has `V` nodes, numbered from `0` to `V - 1`. Each edge joins two nodes in both directions. `adj[i]` lists every node joined to node `i`. If `j` is in `adj[i]`, then `i` is in `adj[j]`.
+An undirected graph has `V` nodes, numbered from `0` to `V - 1`. `adj[i]` lists the nodes joined to node `i` by an edge, in any order. An edge works both ways: if `j` is in `adj[i]`, then `i` is in `adj[j]`.
 
-The graph has no edges from a node to itself, and no two nodes are joined by more than one edge.
+<figure data-figure="question"></figure>
 
-Return `true` if the graph contains a cycle, which is a path through at least three different nodes that starts and ends at the same node and uses each edge at most once. Otherwise return `false`.
+A cycle is a route along edges that visits at least three different nodes, then returns to the node it started from. It visits no other node twice.
+
+Return `true` if the graph has a cycle, and `false` if it doesn't.
+
+The graph may be in several separate parts, and a node may have no edges.
 
 ## Constraints
 
 - `1 <= V <= 10^4`
-- The number of edges `E` is at most `10^4`.
-- There are no self-edges and no repeated edges.
+- There are at most `10^4` edges.
+- No edge joins a node to itself, and no two nodes are joined by more than one edge.
