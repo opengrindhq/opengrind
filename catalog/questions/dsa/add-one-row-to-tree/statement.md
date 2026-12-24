@@ -1,11 +1,13 @@
-You are given the root of a binary tree, plus two integers `val` and `depth`. Add a new row of nodes, each holding `val`, so that the new row sits at level `depth`. The root is at level 1.
+You are given the root of a binary tree and two integers, `val` and `depth`. Add a new row of nodes at level `depth`, each holding `val`. The root is level 1.
 
-Build the new row as follows:
+<figure data-figure="question"></figure>
 
-- If `depth` is 1, the new row is one node holding `val`, and it becomes the new root. The whole old tree hangs off that new root's left side.
-- Otherwise, take every node `cur` at level `depth - 1`. Give `cur` two new nodes, each holding `val`. The new left node becomes `cur`'s left child, and the old left subtree of `cur` moves down under it. The new right node becomes `cur`'s right child, and the old right subtree of `cur` moves down under it. A missing subtree stays missing.
+- If `depth` is 1, make one new node. It becomes the root, and the whole old tree becomes its left subtree.
+- Otherwise, give every node on level `depth - 1` two new children. The node's old left subtree becomes the left subtree of its new left child. Its old right subtree becomes the right subtree of its new right child. A new child whose old subtree was missing gets nothing on that side.
 
-Return the root of the changed tree.
+The other side of each new node stays empty. Return the root of the changed tree.
+
+Values in the tree may repeat, and `val` may already be in it. When `depth` is one more than the number of levels, the new row is a new bottom level.
 
 ## Constraints
 
