@@ -1,15 +1,23 @@
 #include <algorithm>
 #include <string>
+#include <utility>
 using namespace std;
 
 class Solution {
 public:
     int maxNumberOfBalloons(string text) {
-        int cnt[26] = {0};
-        for (char ch : text) {
-            cnt[ch - 'a']++;
+        int counts[26] = {0};
+        for (char letter : text) {
+            counts[letter - 'a']++;
         }
-        // One copy needs one b, a and n, and two l and two o. The letter that runs out first sets the limit.
-        return min({cnt['b' - 'a'], cnt['a' - 'a'], cnt['n' - 'a'], cnt['l' - 'a'] / 2, cnt['o' - 'a'] / 2});
+
+        const pair<char, int> word[] = {{'b', 1}, {'a', 1}, {'l', 2}, {'o', 2}, {'n', 1}};
+        int copies = text.size(); // more than enough: every letter below can only lower it
+        for (auto [wanted, needed] : word) {
+            int have = counts[wanted - 'a'];
+            int limit = have / needed; // the copies this one letter is enough for
+            copies = min(copies, limit);
+        }
+        return copies;
     }
 };

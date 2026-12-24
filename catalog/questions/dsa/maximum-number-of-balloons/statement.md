@@ -1,6 +1,10 @@
-You have a string of lowercase letters. You want to cut out copies of the word `balloon` from its letters.
+You are given a string `text`. You want to spell the word `balloon` with its letters, as many times as you can.
 
-Each letter in the string can be used at most once. Return the largest number of copies of `balloon` you can make this way.
+Each letter of `text` can be used at most once, and the letters can be taken in any order.
+
+Return the largest number of copies of `balloon` you can make. If you can't make even one, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
