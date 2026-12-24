@@ -1,6 +1,8 @@
-An undirected graph has `n` vertices, numbered from 0 to `n - 1`, and a list `edges` of pairs. Each pair `[u, v]` is an edge joining vertices `u` and `v`, and an edge can be followed in either direction.
+An undirected graph has `n` vertices, numbered from 0 to `n - 1`. The list `edges` holds pairs. Each pair `[u, v]` is an edge joining vertices `u` and `v`, and it can be followed in either direction.
 
-Decide whether a route exists from the vertex `source` to the vertex `destination`, made of edges one after another. Return `true` if one exists and `false` if not. A vertex always has a route to itself.
+Return `true` if you can get from the vertex `source` to the vertex `destination` by following edges one after another, and `false` if you can't. A vertex always has a route to itself, even with no edges. The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
