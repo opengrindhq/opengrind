@@ -1,27 +1,32 @@
 ## Pattern
 
-Two sorted lists that never overlap within themselves can be walked together, one index each, moving past whichever range ends first.
+Two pointers, one through each sorted list, where each step drops the range that ends first.
 
 ## Key insight
 
-A range that ends first cannot meet any later range from the other list, since every later range starts after it. So after each comparison one range is finished, and only its index moves.
+The range that ends first is finished. Every later range of the other list starts after both current ranges have ended, so it can meet none of them.
 
 ## Questions that lead there
 
-1. When do two closed ranges share a number?
-2. What does the shared part look like, in terms of the four numbers?
-3. If you check every pair, how many comparisons is that with a thousand ranges in each list?
-4. Both lists are in order. Once one range ends before another begins, can that range meet anything later?
-5. After comparing two ranges, which one can you put aside?
-6. Where does the walk stop?
+1. Show `question`. Pick one black bar and one blue bar. How do you tell whether they share a number?
+2. What are the first and last numbers they share, in terms of the two starts and the two ends?
+3. What happens to that rule when the two ranges share nothing?
+4. How would you find every shared part with no cleverness at all? Show `every-pair`, then step through it.
+5. How many pairs is that with a thousand ranges in each list? How many of them looked worth comparing?
+6. Show `walk` and stop at the first step. Which of the two ranges ends first?
+7. Where must the next range of the other list start? Can the range that ended first reach it?
+8. So which range can you drop, and which must you keep? Step through the rest of `walk`.
+9. What if both ranges end at the same number?
+10. What is left to do when one list runs out?
 
 ## Traps
 
-- **Moving the wrong index.** Ask: "Which range is still open to meet the next one?" Let them run `advance-trap`.
-- **Dropping single-number meetings.** Ask whether a closed range includes its end. Let them run `touch-at-point`.
-- **Forgetting that ranges can meet many others.** Ask how many shared parts one long range can have. Let them run `contained`.
+- **Always moving the first list.** Ask: "Which range is still open to meet the next one?" Let them run `advance-trap`.
+- **Losing a single shared number.** Ask whether a closed range holds its own end. Let them run `touch-at-point`.
+- **Expecting one shared part per range.** Ask how many ranges one long range can meet. Let them run `contained`.
+- **Recording an empty part.** Ask what the later start and the earlier end are for `[1, 2]` and `[3, 4]`. Let them run `no-overlap`.
 
 ## Prerequisites
 
-- Comparing two numbers with max and min.
-- Two indices moving through two sorted lists.
+- The larger and the smaller of two numbers, with max and min.
+- Moving an index through a list with a while loop.
