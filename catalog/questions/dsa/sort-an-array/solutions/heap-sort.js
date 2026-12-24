@@ -1,10 +1,10 @@
-function siftDown(a, root, end) {
+function siftDown(arr, root, end) {
   while (true) {
     let child = 2 * root + 1;
     if (child >= end) return;
-    if (child + 1 < end && a[child + 1] > a[child]) child++;
-    if (a[root] >= a[child]) return;
-    [a[root], a[child]] = [a[child], a[root]];
+    if (child + 1 < end && arr[child + 1] > arr[child]) child++;
+    if (arr[root] >= arr[child]) return;
+    [arr[root], arr[child]] = [arr[child], arr[root]];
     root = child;
   }
 }

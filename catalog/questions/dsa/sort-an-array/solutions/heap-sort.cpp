@@ -15,13 +15,13 @@ public:
     }
 
 private:
-    void siftDown(vector<int>& a, int root, int end) {
+    void siftDown(vector<int>& arr, int root, int end) {
         while (true) {
             int child = 2 * root + 1;
             if (child >= end) return;
-            if (child + 1 < end && a[child + 1] > a[child]) child++;
-            if (a[root] >= a[child]) return;
-            swap(a[root], a[child]);
+            if (child + 1 < end && arr[child + 1] > arr[child]) child++;
+            if (arr[root] >= arr[child]) return;
+            swap(arr[root], arr[child]);
             root = child;
         }
     }

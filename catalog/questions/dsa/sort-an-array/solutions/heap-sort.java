@@ -11,15 +11,15 @@ class Solution {
         return nums;
     }
 
-    private void siftDown(int[] a, int root, int end) {
+    private void siftDown(int[] arr, int root, int end) {
         while (true) {
             int child = 2 * root + 1;
             if (child >= end) return;
-            if (child + 1 < end && a[child + 1] > a[child]) child++;
-            if (a[root] >= a[child]) return;
-            int tmp = a[root];
-            a[root] = a[child];
-            a[child] = tmp;
+            if (child + 1 < end && arr[child + 1] > arr[child]) child++;
+            if (arr[root] >= arr[child]) return;
+            int tmp = arr[root];
+            arr[root] = arr[child];
+            arr[child] = tmp;
             root = child;
         }
     }
