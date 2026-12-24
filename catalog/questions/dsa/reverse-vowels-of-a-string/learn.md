@@ -24,7 +24,6 @@ The first and last vowels want each other's places. Swap them and both are finis
 - **Missing the capitals.** Ask: "Is `O` a vowel here?" Let them run `uppercase-vowels-trap`.
 - **Moving both ends after a skip.** Ask: "Only one end is on a consonant. Should the other end move?" Let them run `gate-trap`.
 - **Skipping with no check that the ends have met.** Ask what stops the skipping when there is no vowel. Let them run `no-vowels`: the left end runs off the string.
-- **Swapping without checking again.** After skipping, the ends may have met or crossed. A swap then undoes an earlier one. Let them run `punctuation-kept`.
 - **Sorting the vowels.** Ask: "Is the order reversed, or sorted?" Let them run `vowel-order-trap`.
 
 ## Prerequisites
