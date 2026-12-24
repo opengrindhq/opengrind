@@ -1,9 +1,11 @@
-You hold a bag of tokens. Each token has a value, and you start with a stock of power and no points. Each token can be used at most once, in one of two ways:
+You hold a bag of tokens. Token `i` is worth `tokens[i]`. You start with `power` units of power and 0 points. You can use each token at most once, in one of two ways:
 
-- Spend it face-up: if your power is at least the token's value, pay that much power and gain 1 point.
-- Sell it face-down: if you have at least 1 point, give up 1 point and gain the token's value in power.
+- Spend it face-up: if you have at least `tokens[i]` power, pay that much and gain 1 point.
+- Sell it face-down: if you have at least 1 point, give up 1 point and gain `tokens[i]` power.
 
-Use the tokens in any order, and use as many of them as you like. Return the highest number of points you hold at any one moment.
+<figure data-figure="question"></figure>
+
+Use the tokens in any order, and stop whenever you like. Return the most points you can hold at any one moment. If the bag is empty, that is 0.
 
 ## Constraints
 
