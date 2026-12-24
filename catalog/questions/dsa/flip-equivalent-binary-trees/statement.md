@@ -1,8 +1,15 @@
-Pick any node in a binary tree and exchange its two children, together with everything beneath them. That single action is a flip. Two trees are called flip equivalent when repeated flips, at any nodes, can turn one of them into the other.
+You are given the roots of two binary trees, `root1` and `root2`.
 
-You receive two binary trees, with top nodes `root1` and `root2`. Output `true` when they are flip equivalent, and `false` when they are not.
+A flip picks any node and swaps its left child with its right child. Everything under each child moves with it. A node with only one child can be flipped too: the child moves to the other side.
+
+Return `true` if some number of flips, possibly none, can turn the first tree into the second. Return `false` if not. Two trees like that are called flip equivalent.
+
+<figure data-figure="question"></figure>
+
+Each tree is written as a list, one level at a time from the top, left to right, with `null` for a missing child. Trailing `null` entries are left out. An empty tree is `[]`, and it is flip equivalent only to another empty tree.
 
 ## Constraints
 
-- The number of nodes in each tree is in the range `0` to `100`.
-- The values in each tree are different from each other, and each is in the range `0` to `99`.
+- Each tree has between `0` and `100` nodes.
+- `0 <= Node.val <= 99`
+- No value appears twice in the same tree.
