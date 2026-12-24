@@ -8,7 +8,7 @@ The picture below draws 3 segments on 5 points. Watch the third segment once the
 
 <figure data-figure="every-set"></figure>
 
-It is correct, because every start and every end gets tried. But 3 to 4 was worked out four times, once for each way to reach point 3. With `n` points there can be close to 4^n paths: each stretch is drawn or not, and each inner point either ends a segment or doesn't. That is O(4^n) time. Only the current set is stored, so space is O(k).
+It is correct, because every start and every end gets tried. But 3 to 4 was worked out four times, once for each way to reach point 3. Every set of up to `k` segments is built once, and with `n` points there can be about 2.62^n of those. That is O(2.62^n) time. Only the current set is stored, so space is O(k).
 
 ## Table of counts
 
