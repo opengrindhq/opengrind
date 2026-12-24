@@ -1,7 +1,6 @@
 class DetectSquares {
     constructor() {
-        // Copies of each distinct point, keyed by "x,y".
-        this.counts = new Map();
+        this.counts = new Map();  // "x,y" -> how many copies are stored
     }
 
     add(point) {
@@ -10,14 +9,20 @@ class DetectSquares {
     }
 
     count(point) {
-        const x = point[0], y = point[1];
+        const [x, y] = point;
         let ways = 0;
-        for (const [key, c] of this.counts) {
+        for (const [key, copies] of this.counts) {
             const [px, py] = key.split(',').map(Number);
-            if (px === x || Math.abs(px - x) !== Math.abs(py - y)) continue;
-            const a = this.counts.get(`${px},${y}`) || 0;
-            const b = this.counts.get(`${x},${py}`) || 0;
-            ways += c * a * b;
+            const width = Math.abs(px - x), height = Math.abs(py - y);
+            let squares = 0;
+            // Equal and above zero: this point can be the corner across from the query.
+            if (width === height && width > 0) {
+                // The other two corners have no choice left. A missing point has no copies.
+                const onRow = this.counts.get(`${px},${y}`) || 0;
+                const onColumn = this.counts.get(`${x},${py}`) || 0;
+                squares = copies * onRow * onColumn;
+            }
+            ways += squares;
         }
         return ways;
     }

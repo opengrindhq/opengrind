@@ -1,6 +1,6 @@
 class DetectSquares:
     def __init__(self):
-        self.points = []
+        self.points = []  # every point added, copies included
 
     def add(self, point):
         self.points.append((point[0], point[1]))
@@ -9,10 +9,12 @@ class DetectSquares:
         x, y = point
         ways = 0
         for px, py in self.points:
-            if px == x or abs(px - x) != abs(py - y):
-                continue
-            # Count the copies of each of the two other corners by scanning the whole list.
-            a = sum(1 for qx, qy in self.points if qx == px and qy == y)
-            b = sum(1 for qx, qy in self.points if qx == x and qy == py)
-            ways += a * b
+            width, height = abs(px - x), abs(py - y)
+            squares = 0
+            if width == height and width > 0:
+                # Count the copies of each of the two other corners by scanning the whole list.
+                on_row = self.points.count((px, y))
+                on_column = self.points.count((x, py))
+                squares = on_row * on_column
+            ways += squares
         return ways
