@@ -1,27 +1,32 @@
 ## Pattern
 
-Sorting with an operation that reverses the top part of a list. Build the sorted part from the largest value down, and leave the placed values alone.
+Settling one item at a time from the largest down, when the only move turns over the top part of a list. It is called pancake sort.
 
 ## Key insight
 
-A flip of length `k` only touches the top `k` plates. Once the largest unplaced plate is in its slot, every later flip can stay above it. Each value can reach the top with one flip and drop into its slot with another, so each value costs at most two flips.
+A flip of the top `k` plates never moves the plates below them. So the bottom is the safe place to leave a finished plate, and the largest one belongs there. One flip brings it to the top, and a second drops it into place.
 
 ## Questions that lead there
 
-1. Which flip could move the plate at the bottom of the stack?
-2. If a plate sits at index `i`, which flip lifts it to the top?
-3. After the largest plate is in its slot, can a flip of the top `k` plates ever reach it?
-4. If the largest plate is already on top, what single flip puts it in its slot?
-5. Once the largest is placed, what is the next problem, and how is it the same as this one?
-6. How many flips does each value need at most? Does that fit inside the limit?
+1. Show `question`. If you turn over the top two plates of this stack, what do you get?
+2. How could you find a list of flips with no cleverness at all? Show `every-order`, then step through it.
+3. Three plates have 6 orders. How many do four have? And could we do this for 100?
+4. Do we need the fewest flips? What does the limit of 10 flips a plate let us do?
+5. Which plates does a flip of the top `k` leave alone? So where is it safe to leave a finished plate?
+6. Which plate belongs at the bottom?
+7. Only one plate can land at the bottom when you turn over the whole stack. Which one?
+8. So what must happen first, if the largest plate is in the middle? Show `largest-first`, then step through it.
+9. The largest plate is settled. What is left to do, and how is it the same as before?
+10. How many flips can one plate need, at most?
 
 ## Traps
 
-- **Using the index as the flip length.** Ask: "Where is the largest plate after this flip?" Let them run `trap-short-flip`.
-- **Treating a plate on top as already placed.** Ask whether the top and the bottom are the same place. Let them run `trap-front-top`.
+- **Using the index as the flip length.** Ask: "How many plates are above it, and does the flip include the plate itself?" Let them run `trap-short-flip`.
+- **Treating a plate on top as settled.** Ask where the largest plate belongs. Let them run `trap-front-top`.
+- **Turning over the whole stack every time.** Ask: "What happens to the plate you just settled?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Reversing part of an array in place.
+- Reversing part of a list.
 - Finding a value's position in a list.
-- Thinking about what an operation leaves unchanged.
+- Breadth-first search helps for the slow approach, but the fast one doesn't need it.
