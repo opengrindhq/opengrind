@@ -24,7 +24,7 @@ The k-th smallest is the first value with at least k cells at or below it. A big
 - **Not putting the next cell in the heap.** Ask which cell could be the smallest after the first is taken. Let them run `negative-grid`.
 - **Stopping when the count equals k.** Ask whether any cell holds that guess. Let them run `example-4`.
 - **Counting the cells below the guess, not at most it.** Ask whether 6 should count itself. Let them run `example-4` that way: it returns 7.
-- **Rounding the middle toward zero.** In some languages, half of -5 rounds to -2. Ask what happens when lo is -3 and hi is -2.
+- **Rounding the middle toward zero.** In some languages, half of -5 rounds to -2. Ask what happens when lo is -3 and hi is -2. Let them run `negative-grid`.
 
 ## Prerequisites
 
