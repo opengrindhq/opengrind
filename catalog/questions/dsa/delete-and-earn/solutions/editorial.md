@@ -1,23 +1,50 @@
 ## Try every set of values to keep
 
-Start with the distinct values. A set of values works when no two of them are one apart, because those two would delete each other. Each working set earns the total of all copies of its values. Try every set and keep the best. Every set is checked, so the answer is right, but with up to 20,000 numbers there can be thousands of distinct values, and the number of sets doubles with each one: O(2^d × d) time, where d is the number of distinct values.
+Every pick deletes other numbers. So a big number can cost more than it brings.
+
+The picture below tries the tempting rule, biggest number first, on `[3, 2, 6, 2, 5, 2]`. Watch what the second pick deletes.
+
+<figure data-figure="biggest-first"></figure>
+
+No number is safe to pick just because it is big. The simplest correct way is to try everything.
+
+Equal numbers never delete each other. So once we keep a value, we may as well pick every copy of it. That leaves one question: which values do we keep?
+
+A set of values is allowed when no two of them are one apart. The next picture tries every set for the first example, `[5, 1, 1, 4]`. Watch for the crossed-out sets.
+
+<figure data-figure="every-set"></figure>
+
+This is correct, because every set is tried. But each extra value doubles the number of sets. With `d` different values that is O(2^d × d) time and O(d) space. There can be thousands of values, so it never finishes.
 
 ## Points by value, then a walk along the values
 
-Every copy of a value is taken or lost together, so add up the points for each value first: its value times its count.
+Values only fight with their direct neighbours: 3 fights with 2 and 4, and with nothing else. So we can decide them one at a time, in order.
 
-After that the problem is a line of values. A value can be taken only if the value just below it is not. Walk the values from smallest to largest. At each value there are two choices. Skip it, and the best total stays the same as the value before. Or take it, which adds its points to the best total from two values back, since the value just below is now off limits. Keep the larger of the two.
+First, give each value a box and add up its copies. In the code, box `v` is `points[v]`. The picture below fills the boxes for `[3, 2, 6, 2, 5, 2]`.
 
-Walk through example 1, `nums = [5, 1, 1, 4]`. The points by value are 1 → 2, 4 → 4, 5 → 5:
+<figure data-figure="piles"></figure>
 
-| Value | Points here | Best up to two values back | Best up to one value back | Best up to this value |
-|---|---|---|---|---|
-| 1 | 2 | 0 | 0 | 2 |
-| 2 | 0 | 0 | 2 | 2 |
-| 3 | 0 | 2 | 2 | 2 |
-| 4 | 4 | 2 | 2 | 6 |
-| 5 | 5 | 2 | 6 | 7 |
+Now walk the values from 1 up to the biggest. At each value `v` there are two choices:
 
-The answer is 7: take the 5 and both 1s. The 4 is skipped, because the 5 would delete it.
+- **Skip it.** The best total stays what it was one value back.
+- **Take it.** Value `v - 1` is ruled out, so its points go on top of the best total from two values back.
 
-The walk visits each value once, and the points list holds one slot per value, so this is O(n + V) time and O(V) space, where V is the largest value.
+Keep the larger. In the picture below, watch the two arrows into each new total. The blue box is where the larger one came from.
+
+<figure data-figure="walk"></figure>
+
+Building each answer from smaller answers already worked out is called dynamic programming. This walk is the House Robber problem, with values in place of houses.
+
+### Why nothing is missed
+
+Each value is either taken or skipped, and there is no third way. Both arrows start at totals that are already the best for their values. So the larger of the two is the best here too.
+
+The empty boxes matter. In `[2, 4]` both numbers can be picked, because box 3 stands between them. A walk over only the values in the list would treat 2 and 4 as neighbours. It returns 4, but the answer is 6.
+
+Copies matter as well. Walking the ordered numbers one by one treats two equal numbers as neighbours. On `[2, 2, 3]` that returns 5, by picking a 2 and the 3. But the 3 deletes both 2s, so the answer is 4.
+
+### Cost
+
+Filling the boxes takes one pass over the `n` numbers. The walk visits each value up to the biggest, `V`, once. That is O(n + V) time.
+
+The boxes take O(V) space. The walk itself keeps only two totals, the last two, which is why the older ones fade in the picture.
