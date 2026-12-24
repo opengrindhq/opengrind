@@ -22,8 +22,8 @@ With the longest side fixed, add the smallest and the largest of the shorter len
 
 - **Counting a sum that only matches.** Ask what shape 2, 2 and 4 make. Let them run `trap-equal-sum`.
 - **Checking only neighbours in the sorted list.** Ask whether 3, 8 and 9 make a triangle. Let them run `trap-consecutive`.
-- **Moving the wrong end after a hit.** Moving `i` counts some pairs again. Ask which length has met every partner it has left. Let them run `trap-consecutive`.
-- **Adding `j - i + 1`.** That pairs `j` with itself. Let them run `ceiling-lengths`.
+- **Moving the wrong end after a hit.** Moving the left end counts some pairs again. Ask which length has met every partner it has left. Let them run `trap-consecutive`.
+- **Counting one too many in a run.** The right end is not its own partner, so the run has j - i pairs, not j - i + 1. Let them run `ceiling-lengths`.
 - **Removing repeated lengths.** Positions decide, so equal lengths at different positions all count. Let them run `zero-and-ties`.
 
 ## Prerequisites
