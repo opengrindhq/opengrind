@@ -46,7 +46,7 @@ The picture below runs it on the same points. Watch point 3: it knocks out point
 
 A point leaves the deque for one of two reasons. It is out of reach for good, or a newer point scores at least as much. Neither kind is needed again, so the front is the best partner in reach.
 
-Dropping the beaten points is not just tidying up. Leave them in, and the front is only the oldest point, not the highest. On the example above, that returns 15 instead of 16.
+The beaten points have to go. Leave them in, and the front is only the oldest point, not the highest. On the example above, that returns 15 instead of 16.
 
 One new point can also push several points out of reach at once. Letting go of only one is a bug. On `points = [[0, 3], [4, -2], [9, 7]]` with `k = 4`, it returns 10, but the answer is 5.
 
