@@ -1,11 +1,13 @@
-A binary tree stores one integer in each node. The top node is the root. A leaf is a node with no children.
+You are given the `root` of a binary tree with an integer in every node, and an integer `target_sum`.
 
-Given the root of a tree and a target number, decide whether some path meets all of these conditions: it starts at the root, it moves only from a node to one of its children, it ends at a leaf, and the numbers in its nodes add up to the target.
+A path here starts at the root, steps down from a node to one of its children, and ends at a leaf. A leaf is a node with no children.
 
-Return `true` if such a path exists, and `false` otherwise. An empty tree has no paths.
+<figure data-figure="question"></figure>
+
+Return `true` if the values on some path add up to exactly `target_sum`, and `false` otherwise. An empty tree has no paths, so the answer is `false`.
 
 ## Constraints
 
-- The number of nodes is between 0 and 5000.
-- Each node's value is between -1000 and 1000.
-- The target is between -1000 and 1000.
+- The tree has `0` to `5000` nodes.
+- `-1000 <= node value <= 1000`
+- `-1000 <= target_sum <= 1000`
