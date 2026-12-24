@@ -10,7 +10,7 @@ The picture below runs the fourth example. Watch the brace: it covers the pairs 
 
 A new key costs a full read too. `put` must be sure the key is not stored, or one key could end up with two pairs. A missing key is the same: only the end of the list proves it.
 
-It is correct, and at these limits it finishes. But a call takes O(n) time for n stored pairs, so 10,000 pairs can mean 10,000 reads for one `get`. The space is O(n).
+It is correct, and at these limits it finishes. But a call takes O(n) time for n stored pairs, so thousands of pairs can mean thousands of reads for one `get`. The space is O(n).
 
 ## Hash the key into buckets
 
@@ -20,7 +20,7 @@ Split the pairs over 1,000 short lists, called buckets. Divide the key by 1,000,
 
 A rule that turns a key into a place like this is called a hash function. Two keys can land in one bucket: 7 and 1007 both do. That is a collision, and it is harmless here, because each pair keeps its own key. Keeping the colliding pairs in a list is called separate chaining.
 
-The picture below runs the same calls. Watch the blue cells: those calls opened the same bucket as this step.
+The picture below runs the same calls. The last column lists the bucket each call opened, so a number that comes back is a bucket opened again.
 
 <figure data-figure="one-bucket"></figure>
 
