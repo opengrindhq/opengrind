@@ -1,25 +1,31 @@
 ## Pattern
 
-Reading digits left to right, where each step shifts the total one place and adds a new digit.
+Reading a number written in digits from left to right, with one total that grows by a place at each digit. Here the digits are letters worth 1 to 26.
 
 ## Key insight
 
-There is no zero letter. A is 1 and Z is 26, so the letters are digits from 1 to 26 in a count that moves up one place each time it passes 26. Multiply the total by 26 and add the next letter's value, and the total stays correct at every step.
+Lay the sheet out in rows of 26, A to Z. The column number of the letters in front is the number of full rows above. So the next total is the old total times 26, plus the new letter's value.
 
 ## Questions that lead there
 
-1. In the name AB, which letter is worth more, and why?
-2. What does a letter in the second place count for, compared with the first place?
-3. If you multiply a running total by 26, what happens to the places already counted?
-4. What is the value of Z, and what would a zero letter need to be?
-5. Does the order you visit the letters in matter?
+1. Show `question`. Which column is Z, and which name comes next?
+2. How many columns come before BA? So can the B in it be worth just 2?
+3. In the number 30, what is the 3 worth, and why ten times more than in 3?
+4. What plays the part of ten here? Show `by-place`, then step through it.
+5. What does that method work out again for every letter?
+6. Show `sheet-rows` with only the rows. What do the names in one row share?
+7. How many full rows are above the names that start with B? How does that match B's own column number? Now show the rest.
+8. If you know the column number of BZ, how do you get BZC? Show `grow`, then step through it.
+9. What should the total be before any letter is read, and why?
 
 ## Traps
 
-- **Adding the letters without place value.** Ask: "How much is the B worth in BB?" Let them run `double-b`.
-- **Taking each letter modulo 26.** Ask: "What digit does Z get, and what should it get?" Let them run `double-z`.
+- **Adding the letters without their places.** Ask: "How many columns come before BA?" Let them run `double-b`: they get 4, not 54.
+- **Giving Z the value 0.** It comes from taking each value modulo 26. Ask: "Which column is Z on its own?" Let them run `double-z`: they get 0, not 702.
+- **Counting A as 0.** It comes from forgetting to add one to the letter's distance from A. Let them run `one-letter-a`.
+- **Multiplying after adding the letter.** The last letter is then multiplied too. Let them run `one-letter-a`: they get 26, not 1.
 
 ## Prerequisites
 
 - Place value in ordinary decimal numbers.
-- Reading a string character by character.
+- Reading a string character by character, and turning a letter into its position in the alphabet.

@@ -1,21 +1,45 @@
 ## Weight each letter by its place
 
-Look at each letter and count how many places it sits from the right. The last letter is in place 0, the one before it is in place 1, and so on. A letter's value is its position in the alphabet, from 1 for A to 26 for Z. Multiply that value by 26 raised to its place, and add up the results.
+A one-letter name is easy: count along the alphabet, from 1 for A to 26 for Z. In a longer name, the same letter counts for more. The B in `BA` can't be worth just 2, because 52 columns come before `BA`.
 
-This is correct. It is also slower than it needs to be, because each power of 26 is worked out again for every letter. With names of at most seven letters, the cost is trivial, but the method does more work than the next one.
+Ordinary numbers work this way too. In 30, the 3 is worth three tens. A place is worth ten times the place on its right, because there are ten digits. Here there are 26 letters, so each place is worth 26 times the one on its right.
+
+So work out each letter's value, multiply it by the worth of its place, and add everything up. The picture below does this for `BZC`.
+
+<figure data-figure="by-place"></figure>
+
+Look at the Z. Its value is 26, not 0. A spreadsheet has no letter for zero, so its letters count from 1 to 26 where our digits count from 0 to 9.
+
+### Cost
+
+The worth of a place is worked out from scratch for every letter: 26 × 26 × 26, and so on. A name of `n` letters needs up to `n - 1` multiplications for each letter. That is O(n²) time at most, and O(1) space. It is fine for seven letters, but the work repeats.
 
 ## Grow one total, letter by letter
 
-Start with a total of zero. Go through the letters from left to right. For each one, multiply the total by 26 and add the letter's value. Multiplying by 26 shifts everything already counted one place to the left, which is exactly what the next letter needs.
+Lay the sheet out in rows, each running from A to Z. All the names in a row share the letters in front, and only the last letter changes. The picture below shows the first three rows.
 
-Each letter is handled once, so the time is O(n) for a name of n letters, and the extra space is one number.
+<figure data-figure="sheet-rows"></figure>
 
-## Walkthrough on example 1
+`B` is column 2, and exactly two full rows are above the row of names starting with B. That is no accident. Going down the rows, the letters in front are nothing, then A, then B: the column names themselves, in order. **So the column number of the letters in front is the number of full rows above.**
 
-Take the name `AZ`. A is 1 and Z is 26.
+Each full row holds 26 columns. That gives one rule for adding a letter to a name:
 
-- Start with a total of 0.
-- The letter A: 0 × 26 + 1 = 1.
-- The letter Z: 1 × 26 + 26 = 52.
+`total × 26 + the letter's value`
 
-The answer is 52. Example 2, `BA`, works the same way: 0 × 26 + 2 = 2, then 2 × 26 + 1 = 53.
+Start with a total of 0 and read the letters from left to right. After each letter, the total is the column number of the name so far. The next letter uses that total as its count of full rows.
+
+The picture below runs this on `BZC`. The alphabet at the bottom counts how far along its own row each letter is.
+
+<figure data-figure="grow"></figure>
+
+The answer is the same, 2031, and no place's worth was ever worked out. The B was multiplied by 26 twice along the way, once for each letter after it.
+
+### Why it's correct
+
+The rule holds for the first letter: no rows are above it, so the total is its value. Each later step starts from a correct column number and counts every column up to the longer name. So the total is still correct after the last letter.
+
+Two slips break it. The first is giving Z the value 0, which happens if you take each value modulo 26 (the remainder after dividing by 26). On `ZZ` that returns 0, but the answer is 702. The second is counting A as 0. On `A` that returns 0, but the answer is 1.
+
+### Cost
+
+Each letter takes one multiplication and one addition, so a name of `n` letters takes O(n) time. Only a few numbers are kept, so it is O(1) space.
