@@ -1,24 +1,33 @@
 ## Pattern
 
-A graph whose nodes are pages, found by following links from one start. The graph is only partly visible: each node reveals its neighbours when it is read, and each page is read once.
+Breadth-first search on a graph you can't see in advance: pages are nodes, links are arrows, and reading a page shows its arrows.
 
 ## Key insight
 
-Keep a record of every page you have listed, and a waiting list of pages not yet read. A page is added once, the first time it is linked, so repeated links and cycles cannot cause endless reading.
+Reading a page twice tells you nothing new. So a page joins the list once, the first time a link leads to it, and only if its whole host matches the start's.
 
 ## Questions that lead there
 
-- Where do the addresses you can reach come from, and what does reading one page tell you?
-- If two pages link to the same address, how many times should it appear in the answer?
-- How do you know which links to follow, and how do you check that one is on the start's host?
-- In what order should the pages be read, and why does the order matter for the calls to the parser?
+1. Show `question`. You know only the start page. How do you find out what else is there?
+2. Reading one page gives you several links, but you can read only one page at a time. Where do the others wait?
+3. What if you add every link on the host to that list? Show `no-record`, then step through it. What do the pink pages do?
+4. Will that list ever run out? What would you check before adding a link?
+5. Show `crawl` at its start, then step through it. Before each stage, ask: does this link join the list or not?
+6. Why is the ads page never read? What happened to the sale page, and is that right?
+7. No page is waiting. How do you know that no page on the host was missed?
+8. How do you decide whether two addresses share a host? Show `hosts`, then step through it.
+9. How many times is each page read, and each link checked?
 
 ## Traps
 
-- `prefix-trap`: a check that only compares the start of the host name follows a host that merely starts with the same letters.
-- `chain-of-three`: a crawl that reads only the start page misses the page two links away.
-- `other-host-only`: a crawl that follows links to any host reads a page that is not on the start's host.
+- **Keeping no record.** Ask what happens when two pages link to each other. Let them run `cycle-back`.
+- **Comparing only the beginning of the host.** Ask whether a longer name can begin the same way. Let them run `prefix-trap`.
+- **Listing only the start page's links.** Ask who reads the pages it links to. Let them run `chain-of-three`.
+- **Reading other hosts and removing them at the end.** Ask what a page elsewhere could link back to. Let them run `other-host-only`.
+- **Recording a page only when it is read.** Ask what happens if a second link to it turns up first. Let them run `repeated-links`.
 
 ## Prerequisites
 
-Graph traversal, lists and sets, and reading strings by position.
+- Graphs as nodes and arrows.
+- A list read from the front while it grows at the end, and a set for fast lookups.
+- Cutting a string at a character.

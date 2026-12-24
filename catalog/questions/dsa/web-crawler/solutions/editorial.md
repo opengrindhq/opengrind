@@ -1,13 +1,45 @@
-## Read the pages in waves, and stay on one host
+## Keep one list, and add each page once
 
-Treat the pages as a graph. Each page is a node, and each link is an edge. The crawl must list every node reachable from the start, but only nodes whose host is the start's host.
+You can't see the whole site. The only way to learn about a page is to read one that links to it.
 
-The approach is a breadth-first search. Keep a list of addresses waiting to be read, which starts with the start address. Take the next address from the list, ask the parser for its links, and check each link. A link is added only if it is on the start's host and has not been listed before. Then the crawl moves on to the next address in the list. When the list has no unread address left, every reachable page on the host has been listed.
+### Follow every link
 
-The host of an address is the text between `http://` and the first slash. Comparing the whole host, rather than its start, keeps a host like `alpha.testing.test` out of a crawl of `alpha.test`.
+So keep a list of pages to read, with the start page in it. Read the next page in the list, and add its links to the end. Skip a link to another host. Repeat until no page is waiting.
 
-A page is listed once, so repeated links cost only one check. Each page on the host is read once, so the parser is called once per page.
+The picture below runs this on the fourth example. Watch what the pink pages do to the list.
 
-Walk through example-1. The start is `http://alpha.test/`. Its first link, the docs page, is new and on the host, so it is listed. The beta link is on another host and is skipped. The second copy of the docs link is already listed. Next the docs page is read. Its link back to the start is already listed, and its api link is new, so it is listed. The api page has no links, and the list is empty. The answer has three addresses.
+<figure data-figure="no-record"></figure>
 
-The time is O(p + l), where p is the number of pages on the host and l is the number of links read from them. The space is the same, for the list and the set of addresses seen.
+Pages link back to each other, so the same pages keep coming back. This crawl never ends. On `cycle-back`, two pages that link to each other are enough to trap it.
+
+### Check the list before adding
+
+A page's links don't change during the crawl. Reading a page a second time tells us nothing new. So a page needs to join the list only once, the first time any link leads to it.
+
+Now every link gets two checks before it is added. Is it on the start's host? Is it new to the list? The picture below runs the same example with both checks.
+
+<figure data-figure="crawl"></figure>
+
+Searching a long list for every link would be slow. The code also keeps a set of the same addresses, called `seen`, which answers "is it there?" in one step.
+
+Pages are the nodes of a graph, and links are its arrows. Reading them in the order they were found, first in and first out, is called breadth-first search. Taking the newest page first instead, a depth-first search, gives the same pages in another order.
+
+### Compare the whole host
+
+It is tempting to check only that a link begins like the start's address. The picture below shows the two hosts of `prefix-trap`.
+
+<figure data-figure="hosts"></figure>
+
+So cut the host out first: drop `http://`, then keep everything before the next `/`. If there is no `/`, keep it all. Then compare the two hosts for equality.
+
+### Why nothing is missed
+
+Suppose a page can be reached on the host, but it is not in the list. Follow the links to it from the start page. At some point, a page in the list links to a page that is not. But we read every page in the list and checked all its links, so that page would have been added.
+
+Nothing extra gets in either. In the example, only the ads page links to `/sale`. We never read a page on another host, so `/sale` stays out. A crawl that reads every page and throws out other hosts at the end gets this wrong. `other-host-only` catches it.
+
+Record a page when you add it, not when you read it. Otherwise two links can add the same page before its turn comes. On `repeated-links`, that mistake returns one page twice.
+
+### Cost
+
+Say the crawl lists `p` pages, with `l` links on them in all. Each page is read once and each link is checked once, so it takes O(p + l) time. The list and the set hold `p` addresses each, so it is O(p) space, not counting the links the parser hands back.
