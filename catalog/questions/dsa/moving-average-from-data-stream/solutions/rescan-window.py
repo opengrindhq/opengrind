@@ -9,4 +9,5 @@ class MovingAverage:
         total = 0
         for v in window:
             total += v
-        return total / len(window)
+        held = len(window)
+        return total / held

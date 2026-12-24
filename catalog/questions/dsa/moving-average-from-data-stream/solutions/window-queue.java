@@ -14,6 +14,7 @@ class MovingAverage {
         window.addLast(val);
         total += val;
         if (window.size() > size) total -= window.pollFirst();
-        return (double) total / window.size();
+        int held = window.size();
+        return (double) total / held;
     }
 }

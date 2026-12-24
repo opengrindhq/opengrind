@@ -17,6 +17,7 @@ public:
             total -= window.front();
             window.pop_front();
         }
-        return (double)total / window.size();
+        int held = window.size();
+        return (double)total / held;
     }
 };

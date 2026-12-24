@@ -10,6 +10,7 @@ class MovingAverage {
     this.window.push(val);
     this.total += val;
     if (this.window.length > this.size) this.total -= this.window.shift();
-    return this.total / this.window.length;
+    const held = this.window.length;
+    return this.total / held;
   }
 }
