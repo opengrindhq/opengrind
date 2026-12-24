@@ -8,7 +8,7 @@ Otherwise, forget `nums` and rebuild the order from the lists alone. Draw an arr
 
 Now go round by round. Look at every value left and find the free ones. If exactly one is free, it must come next. Place it and cross off its arrows. If two are free, either could come next, so there are two shortest sequences: return false.
 
-The picture below does this on the fourth example. Watch the last column: each round looks at every value left to find just one.
+The picture below does this on the fourth example. Watch the table: each round looks at every value left to find just one.
 
 <figure data-figure="rounds"></figure>
 
