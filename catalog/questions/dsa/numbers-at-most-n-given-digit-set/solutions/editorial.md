@@ -8,7 +8,7 @@ The picture below runs this for digits 1, 2, 8 and 9 with `n` = 20. Green number
 
 <figure data-figure="every-number"></figure>
 
-It is correct, but it tests every number it counts. With all nine digits and `n` = 10⁹, that is more than 435 million. For `m` digits, it takes O(answer · m) time and O(answer) space. We need to count numbers without writing them.
+It is correct, but it tests every number it counts. With all nine digits and `n` = 10⁹, that is more than 435 million. For `m` digits, it takes O(answer · m) time and space. We need to count numbers without writing them.
 
 ## Count place by place against n
 

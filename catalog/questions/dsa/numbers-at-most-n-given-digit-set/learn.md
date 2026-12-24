@@ -24,7 +24,7 @@ The first place where a number differs from `n` decides it. With a smaller digit
 - **Counting the matching digit as smaller.** It brings in numbers above n, and counts others twice. Let them run `all-digits-9`.
 - **Forgetting n itself.** When every place matches, one number is left uncounted. Let them run `example-2`.
 - **Forgetting shorter numbers.** They never meet the walk. Let them run `all-digits-10`.
-- **Not stopping at a missing digit.** No number matches n any more, so nothing after it counts, and neither does n. Let them run `example-1`.
+- **Adding n after a missing digit.** No number matches n any more, so nothing after that place counts, and neither does n. Let them run `example-1`.
 
 ## Prerequisites
 
