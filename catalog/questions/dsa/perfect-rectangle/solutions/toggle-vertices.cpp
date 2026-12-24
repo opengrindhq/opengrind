@@ -18,13 +18,14 @@ public:
             bottom = min(bottom, y1);
             right = max(right, x2);
             top = max(top, y2);
-            // A point shared by an even number of pieces drops out; only the outer vertices of an exact fill remain.
+            // A corner seen an even number of times drops out; in an exact fill only the box's four outer corners stay.
             for (const pair<int, int>& p : {make_pair(x1, y1), make_pair(x1, y2), make_pair(x2, y1), make_pair(x2, y2)}) {
                 if (vertices.count(p)) vertices.erase(p);
                 else vertices.insert(p);
             }
         }
         set<pair<int, int>> outer{{left, bottom}, {left, top}, {right, bottom}, {right, top}};
-        return area == (long long)(right - left) * (top - bottom) && vertices == outer;
+        long long boxArea = (long long)(right - left) * (top - bottom);
+        return area == boxArea && vertices == outer;
     }
 };
