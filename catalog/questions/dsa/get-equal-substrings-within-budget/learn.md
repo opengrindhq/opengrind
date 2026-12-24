@@ -23,7 +23,7 @@ No cost is negative. So once a substring is over the budget, a longer one from t
 - **Starting over.** Show the restart picture and ask what the red row would have given. Let them run `reset-trap`.
 - **Checking one letter at a time.** Ask whether the budget is for each letter or for the whole substring. Let them run `each-cheap-sum-dear`.
 - **Measuring too early.** Ask whether the window fits at the moment its length is taken. Let them run `all-equal-cost`.
-- **Forgetting that a cost has no sign.** Ask what changing d into a costs. Let them run `falling-costs`.
+- **Forgetting that a cost has no sign.** Ask what changing a into d costs. Let them run `rising-costs`.
 - **Leaving no room for the exact budget.** Ask whether a total equal to the budget is allowed. Let them run `rising-costs`.
 - **One letter dearer than the budget.** Show the too-dear picture and ask where the two ends are after that letter. Let them run `single-far`.
 
