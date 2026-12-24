@@ -1,2 +1,7 @@
 def sorted_squares(nums):
-    return sorted(x * x for x in nums)
+    squares = []
+    for num in nums:
+        square = num * num
+        squares.append(square)
+    result = sorted(squares)
+    return result

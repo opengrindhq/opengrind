@@ -1,6 +1,10 @@
-You are given a list of integers that is already sorted from smallest to largest. Square each number, then return the squares in order from smallest to largest.
+You get a list of integers, `nums`, sorted from smallest to largest. The numbers can be negative, and they can repeat.
 
-Squaring can turn a large negative number into a large positive one, so the squares are not in order just because the input was. Aim for a method that runs in O(n) time.
+Square every number. Return the squares in a new list, sorted from smallest to largest. If two squares are equal, keep both.
+
+<figure data-figure="question"></figure>
+
+Aim for O(n) time.
 
 ## Constraints
 
