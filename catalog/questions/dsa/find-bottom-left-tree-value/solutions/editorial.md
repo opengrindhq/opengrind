@@ -14,7 +14,7 @@ Keep the current row in a list, `row`, starting with the root. Read it from left
 
 If `below` has any node in it, a deeper row exists, so nothing in `row` can be the answer. Make `below` the new `row` and repeat. If `below` is empty, `row` is the deepest row. Return the value of its first node.
 
-The picture below runs this on the same tree. Watch 40: it is first in its row and has no child, yet the walk goes on, because 15 has children.
+The picture below runs this on the same tree. Watch 26: it is first in its row and has no child, yet the walk goes on, because 27 and 33 have children.
 
 <figure data-figure="rows"></figure>
 

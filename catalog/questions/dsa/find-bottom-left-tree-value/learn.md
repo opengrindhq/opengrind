@@ -9,10 +9,10 @@ One row, read left to right, gives the next row in left-to-right order. So when 
 ## Questions that lead there
 
 1. Show `question`, the tree first. Which row is the deepest? Which node on it do you want?
-2. What if you only followed left children from the root? Show `left-side`, then step through it. Why is 40 the wrong answer, although it is further left?
+2. What if you only followed left children from the root? Show `left-side`, then step through it. Why is 26 the wrong answer, although it is further left?
 3. Suppose you hold every node of one row, left to right. Where are the nodes of the next row?
 4. In what order must you add the children, so that the next row also reads left to right?
-5. Show `rows` at the start, then step through it. Node 40 has no child. Why doesn't the walk stop there?
+5. Show `rows` at the start, then step through it. Node 26 has no child. Why doesn't the walk stop there?
 6. Once a deeper row exists, can any node of the row above still be the answer?
 7. How do you know that you have reached the deepest row? Which node of it do you return?
 8. How many rows are held at once, and which shape of tree makes them widest?
