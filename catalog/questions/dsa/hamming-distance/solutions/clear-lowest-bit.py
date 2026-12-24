@@ -1,8 +1,11 @@
 def hamming_distance(x, y):
-    # The differing positions are the set bits of x ^ y. Clearing the lowest set bit each time counts them.
+    # x ^ y has a 1 exactly where the two numbers differ. Each pass clears its lowest 1, so the passes count them.
     diff = x ^ y
+    remaining = diff
     count = 0
-    while diff:
-        diff &= diff - 1
+    while remaining:
         count += 1
+        below = remaining - 1
+        rest = remaining & below
+        remaining = rest
     return count

@@ -1,10 +1,12 @@
-Write each of two whole numbers in binary, and line the digits up from the right. A shorter number is padded with zeros on its left. Some columns hold the same digit in both numbers, and some hold different digits.
+Write the integers `x` and `y` in binary, one above the other, lined up from the right. If one is shorter, add zeros in front of it.
 
-The distance between the two numbers is the count of columns where their digits differ.
+The Hamming distance of `x` and `y` is the number of columns where their digits differ. Return that number.
 
-Given x and y, return that distance.
+<figure data-figure="question"></figure>
+
+If `x` and `y` are equal, the distance is 0.
 
 ## Constraints
 
-- 0 <= x <= 2147483647
-- 0 <= y <= 2147483647
+- `0 <= x <= 2147483647`
+- `0 <= y <= 2147483647`
