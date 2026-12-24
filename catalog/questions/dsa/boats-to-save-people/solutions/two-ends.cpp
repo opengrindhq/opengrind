@@ -9,8 +9,11 @@ public:
         sort(weights.begin(), weights.end());
         int light = 0, heavy = (int)weights.size() - 1, boats = 0;
         while (light <= heavy) {
+            int lightest = weights[light];
+            int heaviest = weights[heavy];
+            int total = lightest + heaviest;
             // The heaviest person always takes a boat; the lightest joins them only if the pair fits.
-            if (weights[light] + weights[heavy] <= limit) light++;
+            if (total <= limit) light++;
             heavy--;
             boats++;
         }

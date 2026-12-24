@@ -3,9 +3,13 @@ def num_rescue_boats(people, limit):
     boats = 0
     while left:
         heaviest = left.pop(0)
+        partner = -1
         for k in range(len(left)):
-            if heaviest + left[k] <= limit:
-                left.pop(k)
+            together = heaviest + left[k]
+            if together <= limit:
+                partner = k
                 break
+        if partner >= 0:
+            left.pop(partner)
         boats += 1
     return boats
