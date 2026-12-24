@@ -1,7 +1,7 @@
 def partition_string(s: str) -> int:
     n = len(s)
     best = [0] + [10**9] * n  # best[i]: the fewest pieces for the first i letters
-    start = 0  # where the last piece of this best cover begins
+    start = 0  # where the last piece of this best plan begins
     for i in range(1, n + 1):
         for j in range(i):
             piece = s[j:i]

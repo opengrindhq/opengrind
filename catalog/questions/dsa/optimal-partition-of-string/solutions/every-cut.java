@@ -4,7 +4,7 @@ class Solution {
         int[] best = new int[n + 1];  // best[i]: the fewest pieces for the first i letters
         Arrays.fill(best, 1_000_000_000);
         best[0] = 0;
-        int start = 0;  // where the last piece of this best cover begins
+        int start = 0;  // where the last piece of this best plan begins
         for (int i = 1; i <= n; i++) {
             for (int j = 0; j < i; j++) {
                 String piece = s.substring(j, i);

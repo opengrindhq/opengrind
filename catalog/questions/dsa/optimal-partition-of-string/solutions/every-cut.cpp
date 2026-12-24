@@ -9,7 +9,7 @@ public:
         int n = s.size();
         vector<int> best(n + 1, 1000000000);  // best[i]: the fewest pieces for the first i letters
         best[0] = 0;
-        int start = 0;  // where the last piece of this best cover begins
+        int start = 0;  // where the last piece of this best plan begins
         for (int i = 1; i <= n; i++) {
             for (int j = 0; j < i; j++) {
                 string piece = s.substr(j, i - j);
