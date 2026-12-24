@@ -3,21 +3,24 @@ using namespace std;
 class Solution {
 public:
     int countUnivalueSubtrees(TreeNode* root) {
-        int count = 0;
-        univalue(root, count);
+        count = 0;
+        isUnivalue(root);
         return count;
     }
 
 private:
+    int count = 0;
+
     // True when the subtree under node holds one value; counts each such subtree.
-    bool univalue(TreeNode* node, int& count) {
+    bool isUnivalue(TreeNode* node) {
         if (node == nullptr) return true;
-        bool leftOk = univalue(node->left, count);
-        bool rightOk = univalue(node->right, count);
-        if (!leftOk || !rightOk) return false;
-        if (node->left && node->left->val != node->val) return false;
-        if (node->right && node->right->val != node->val) return false;
-        count++;
-        return true;
+        // Ask both sides before deciding, so every subtree below gets counted.
+        bool leftOk = isUnivalue(node->left);
+        bool rightOk = isUnivalue(node->right);
+        bool leftSame = node->left == nullptr || node->left->val == node->val;
+        bool rightSame = node->right == nullptr || node->right->val == node->val;
+        bool univalue = leftOk && rightOk && leftSame && rightSame;
+        if (univalue) count++;
+        return univalue;
     }
 };

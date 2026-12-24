@@ -1,4 +1,5 @@
 def count_univalue_subtrees(root):
+    # True when every node from here down holds this value. Stops at the first that doesn't.
     def same_as(node, value):
         if node is None:
             return True
@@ -7,6 +8,7 @@ def count_univalue_subtrees(root):
     def count(node):
         if node is None:
             return 0
-        return (1 if same_as(node, node.val) else 0) + count(node.left) + count(node.right)
+        univalue = same_as(node, node.val)
+        return (1 if univalue else 0) + count(node.left) + count(node.right)
 
     return count(root)

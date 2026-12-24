@@ -8,7 +8,8 @@ def count_univalue_subtrees(root):
         visit(node.left)
         visit(node.right)
         # Wrong: only the direct children are compared with the node.
-        if all(child is None or child.val == node.val for child in (node.left, node.right)):
+        matches = all(child is None or child.val == node.val for child in (node.left, node.right))
+        if matches:
             count += 1
 
     visit(root)
