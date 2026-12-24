@@ -8,8 +8,9 @@ public:
         unordered_map<int, int> seen;
         int pairs = 0;
         for (int value : nums) {
-            pairs += seen[value];
-            seen[value] += 1;
+            int before = seen[value]; // 0 when the value is new
+            pairs += before;
+            seen[value] = before + 1;
         }
         return pairs;
     }
