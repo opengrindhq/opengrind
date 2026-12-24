@@ -1,4 +1,3 @@
-import bisect
 import random
 
 
@@ -14,4 +13,11 @@ class Solution:
     def pick_index(self) -> int:
         # Every index owns as many numbers from 1 to the total as its weight, so a random number lands in its stretch.
         r = random.randint(1, self.total)
-        return bisect.bisect_left(self.prefix, r)
+        low, high = 0, len(self.prefix) - 1
+        while low < high:
+            mid = (low + high) // 2
+            if self.prefix[mid] >= r:
+                high = mid
+            else:
+                low = mid + 1
+        return low
