@@ -1,12 +1,14 @@
-A secret number, `pick`, has been chosen from 1 to `n`. Find it.
+A secret number, `pick`, has been chosen from 1 to `n`. Find it and return it.
 
-You may call the global function `guess(num)` with any whole number. It returns:
+You are given `n`, but not `pick`. To learn about it, call `guess(num)`, which compares your guess with the secret and returns:
 
-- `-1` if `num` is higher than the secret number,
-- `1` if `num` is lower than the secret number,
-- `0` if `num` is the secret number.
+- `-1` if your guess is too high (`num > pick`),
+- `1` if your guess is too low (`num < pick`),
+- `0` if your guess is right (`num == pick`).
 
-Return the secret number.
+<figure data-figure="question"></figure>
+
+You may guess as often as you like, but `n` can be about two billion, so trying every number is too slow.
 
 ## Constraints
 

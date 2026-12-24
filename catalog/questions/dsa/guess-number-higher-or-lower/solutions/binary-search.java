@@ -3,9 +3,9 @@ class Solution extends GuessGame {
         long lo = 1, hi = n;
         while (true) {
             long mid = lo + (hi - lo) / 2;
-            int r = guess((int) mid);
-            if (r == 0) return (int) mid;
-            if (r < 0) hi = mid - 1;
+            int reply = guess((int) mid);
+            if (reply == 0) return (int) mid;
+            if (reply < 0) hi = mid - 1;
             else lo = mid + 1;
         }
     }
