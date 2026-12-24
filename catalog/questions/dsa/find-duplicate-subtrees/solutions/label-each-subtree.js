@@ -10,9 +10,9 @@ function findDuplicateSubtrees(root) {
     const key = `${node.val},${left},${right}`;
     if (!numbers.has(key)) numbers.set(key, numbers.size + 1);
     const number = numbers.get(key);
-    const count = (seen.get(number) || 0) + 1;
-    seen.set(number, count);
-    if (count === 2) answer.push(node);
+    const copies = (seen.get(number) || 0) + 1;
+    seen.set(number, copies);
+    if (copies === 2) answer.push(node);
     return number;
   };
   label(root);

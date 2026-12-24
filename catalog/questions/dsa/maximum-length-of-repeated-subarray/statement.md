@@ -1,8 +1,10 @@
-You are given two arrays of integers, `nums1` and `nums2`. Find the length of the longest contiguous piece that appears in both arrays, with the same values in the same order.
+You are given two arrays of integers, `nums1` and `nums2`. Return the length of the longest subarray that appears in both.
 
-A contiguous piece is a block of neighbouring positions in one array. Values that are spread apart do not count as a piece, even when the same values appear in the other array in order.
+A subarray is a run of values that sit side by side in an array. For example, `[6, 8]` is a subarray of `[2, 6, 8, 3]`, but `[2, 8]` is not. The shared subarray may start at a different position in each array.
 
-Return that length. If the arrays share no value, return 0.
+<figure data-figure="question"></figure>
+
+A value may appear more than once in an array. If the two arrays share no value, return `0`.
 
 ## Constraints
 

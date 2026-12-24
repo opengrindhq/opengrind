@@ -11,16 +11,18 @@ public:
         // best[i]: lowest total for the first i jobs over the days handled so far.
         vector<int> best(n + 1, INF);
         best[0] = 0;
-        for (int day = 0; day < d; day++) {
-            vector<int> next(n + 1, INF);
+        for (int day = 1; day <= d; day++) {
+            vector<int> fewer = best;  // the same totals with one day fewer
+            best.assign(n + 1, INF);
             for (int i = 1; i <= n; i++) {
+                // The newest day does jobs p to i - 1. Walk p back, keeping the hardest job seen.
                 int hardest = 0;
-                for (int j = i - 1; j >= 0; j--) {
-                    hardest = max(hardest, jobDifficulty[j]);
-                    next[i] = min(next[i], best[j] + hardest);
+                for (int p = i - 1; p >= 0; p--) {
+                    hardest = max(hardest, jobDifficulty[p]);
+                    int total = fewer[p] + hardest;
+                    best[i] = min(best[i], total);
                 }
             }
-            best = next;
         }
         return best[n];
     }

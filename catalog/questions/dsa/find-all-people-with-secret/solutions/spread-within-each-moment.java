@@ -7,8 +7,9 @@ class Solution {
         Arrays.sort(sorted, (a, b) -> Integer.compare(a[2], b[2]));
         int start = 0;
         while (start < sorted.length) {
+            int moment = sorted[start][2];
             int end = start;
-            while (end < sorted.length && sorted[end][2] == sorted[start][2]) {
+            while (end < sorted.length && sorted[end][2] == moment) {
                 end++;
             }
             // The meetings at one moment form a graph. The secret spreads from everyone who already knows it.

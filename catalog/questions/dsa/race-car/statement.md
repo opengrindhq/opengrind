@@ -1,11 +1,13 @@
-A car starts at position 0 with speed 1, on an endless straight road where it may drive into negative positions. It follows a program made of two instructions:
+A car stands at position 0 of an endless straight road, with speed 1. It may drive into negative positions. It follows a program made of two instructions:
 
-- `A` (accelerate): the car moves forward by its current speed, and then its speed doubles.
-- `R` (reverse): the car stays where it is. Its speed becomes -1 if it was positive, and 1 otherwise.
+- `A` (accelerate): the car moves by its current speed, then the speed doubles.
+- `R` (reverse): the car stays where it is. Its speed becomes -1 if it was positive, and 1 if it was negative.
 
-For example, the program `AAAR` takes the car to positions 1, 3 and 7, and then the speed becomes -1 while the car stays at 7.
+For example, after `AAAR` the car is at position 7 with speed -1.
 
-Given a target position `target`, return the number of instructions in the shortest program that leaves the car at position `target`. The car may pass through the target on the way.
+<figure data-figure="question"></figure>
+
+Given an integer `target`, return the number of instructions in the shortest program that leaves the car at position `target`. The car may pass the target on the way, and its final speed doesn't matter.
 
 ## Constraints
 

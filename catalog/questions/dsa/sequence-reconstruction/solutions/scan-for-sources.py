@@ -1,24 +1,31 @@
 def sequence_reconstruction(nums: list[int], sequences: list[list[int]]) -> bool:
     n = len(nums)
-    after = [[] for _ in range(n + 1)]
-    indegree = [0] * (n + 1)
     seen = [False] * (n + 1)
+    arrows = []  # one for each two neighbours inside a list: the first comes before the second
     for seq in sequences:
-        for i, v in enumerate(seq):
-            seen[v] = True
-            if i > 0:
-                after[seq[i - 1]].append(v)
-                indegree[v] += 1
+        for j, value in enumerate(seq):
+            seen[value] = True
+            if j > 0:
+                arrows.append((seq[j - 1], value))
+    # A value no list mentions is not needed, so a shorter sequence than nums exists.
     if not all(seen[1:]):
         return False
+    after = [[] for _ in range(n + 1)]
+    indegree = [0] * (n + 1)
+    for a, b in arrows:
+        after[a].append(b)
+        indegree[b] += 1
     placed = [False] * (n + 1)
+    order = []
     for _ in range(n):
-        # Look through every value still waiting for the ones with nothing left before them.
-        free = [v for v in range(1, n + 1) if not placed[v] and indegree[v] == 0]
+        # Look through every value still waiting for the ones with no arrow left into them.
+        waiting = [value for value in range(1, n + 1) if not placed[value]]
+        free = [value for value in waiting if indegree[value] == 0]
         if len(free) != 1:
             return False
         v = free[0]
         placed[v] = True
+        order.append(v)
         for w in after[v]:
             indegree[w] -= 1
     return True

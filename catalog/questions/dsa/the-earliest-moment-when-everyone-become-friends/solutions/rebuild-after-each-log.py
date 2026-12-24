@@ -10,9 +10,9 @@ def earliest_acquaintance(n: int, logs: list[list[int]]) -> int:
 
         groups = n
         for stamp, a, b in ordered[: end + 1]:
-            ra, rb = root(a), root(b)
-            if ra != rb:
-                parent[ra] = rb
+            root_a, root_b = root(a), root(b)
+            if root_a != root_b:
+                parent[root_a] = root_b
                 groups -= 1
         if groups == 1:
             return ordered[end][0]

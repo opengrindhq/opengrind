@@ -1,10 +1,12 @@
-A small town has `n` residents, labelled 1 to `n`. One of them may secretly be the town's judge.
+A town has `n` residents, labelled 1 to `n`. One of them may be the town judge.
 
-A judge has two properties. The judge trusts nobody, and everybody else trusts the judge.
+The judge trusts nobody, and everybody else trusts the judge.
 
-You are given `trust`, a list of pairs `[a, b]`, each meaning resident `a` trusts resident `b`. A pair that is not in the list means no trust.
+You are given `trust`, a list of pairs. Each pair `[a, b]` means resident `a` trusts resident `b`. If a pair is not in the list, `a` does not trust `b`.
 
-Return the label of the judge, or -1 if there is no judge. If the town has just one resident, that resident is the judge, since there is nobody else who needs to trust them.
+Return the judge's label, or `-1` if there is no judge. In a town of one, that resident is the judge.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

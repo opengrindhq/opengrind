@@ -13,8 +13,9 @@ public:
              [](const vector<int>& a, const vector<int>& b) { return a[2] < b[2]; });
         size_t start = 0;
         while (start < meetings.size()) {
+            int moment = meetings[start][2];
             size_t end = start;
-            while (end < meetings.size() && meetings[end][2] == meetings[start][2]) {
+            while (end < meetings.size() && meetings[end][2] == moment) {
                 end++;
             }
             // The meetings at one moment form a graph. The secret spreads from everyone who already knows it.

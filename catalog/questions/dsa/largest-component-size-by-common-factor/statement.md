@@ -1,8 +1,14 @@
-You are given a list `nums` of distinct positive whole numbers. Build a graph with one node per number. Two numbers are joined by an edge when their greatest common divisor is larger than 1.
+You are given a list `nums` of different positive integers.
 
-Two numbers are in the same group when you can get from one to the other by following edges.
+Two numbers are linked when they share a factor greater than 1. In other words, their greatest common divisor is greater than 1.
 
-Return the number of numbers in the largest group.
+Two numbers are in the same group when you can get from one to the other by following links. They don't have to be linked directly. A number with no links is a group of one.
+
+Return how many numbers are in the largest group.
+
+The picture shows the fourth example, with a line for each link.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

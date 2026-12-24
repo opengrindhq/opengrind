@@ -1,17 +1,20 @@
 class Solution {
     public int minPaintCost(int[][] costs) {
-        int low = 0, second = 0, lowColor = -1;
+        int k = costs[0].length;
+        // The house before: its cheapest total, that total's color, and the cheapest total in any other color.
+        int low = 0, lowColor = -1, second = 0;
         for (int[] row : costs) {
-            int[] dp = new int[row.length];
-            for (int c = 0; c < row.length; c++)
-                dp[c] = row[c] + (c == lowColor ? second : low);
+            int[] totals = new int[k];
+            for (int color = 0; color < k; color++)
+                totals[color] = row[color] + (color == lowColor ? second : low);
             lowColor = 0;
-            for (int c = 1; c < dp.length; c++)
-                if (dp[c] < dp[lowColor]) lowColor = c;
-            low = dp[lowColor];
-            second = Integer.MAX_VALUE;
-            for (int c = 0; c < dp.length; c++)
-                if (c != lowColor) second = Math.min(second, dp[c]);
+            for (int color = 1; color < k; color++)
+                if (totals[color] < totals[lowColor]) lowColor = color;
+            low = totals[lowColor];
+            int secondColor = lowColor == 0 ? 1 : 0;
+            for (int color = 0; color < k; color++)
+                if (color != lowColor && totals[color] < totals[secondColor]) secondColor = color;
+            second = totals[secondColor];
         }
         return low;
     }

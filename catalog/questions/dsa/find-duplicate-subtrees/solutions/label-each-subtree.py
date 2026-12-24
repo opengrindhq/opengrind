@@ -12,10 +12,12 @@ def find_duplicate_subtrees(root: TreeNode) -> list[TreeNode]:
     def label(node):
         if node is None:
             return 0
-        key = (node.val, label(node.left), label(node.right))
+        left = label(node.left)
+        right = label(node.right)
+        key = (node.val, left, right)
         number = numbers.setdefault(key, len(numbers) + 1)
-        seen[number] += 1
-        if seen[number] == 2:
+        copies = seen[number] = seen[number] + 1
+        if copies == 2:
             answer.append(node)
         return number
 

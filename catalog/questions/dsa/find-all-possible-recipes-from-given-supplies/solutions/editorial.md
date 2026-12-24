@@ -1,24 +1,43 @@
 ## Sweep until nothing changes
 
-Keep the set of items in hand, starting from the pantry. Walk through the recipes that are not yet made. Make any recipe whose items are all in hand, and add it to the set. Keep sweeping until one whole sweep makes nothing new.
+A dish can wait for another dish, and that one may come later in the list. So reading the list once, from top to bottom, can miss dishes.
 
-One sweep is not enough, because a recipe can be listed before the dish it needs. Each extra sweep unlocks at least one more dish, so there are at most `n` sweeps, each checking up to `n` recipes with up to `k` items. That is O(n² · k) time in the worst case, and O(n + s) space for the set of items and the list of recipes. With at most 100 recipes and 100 items each, that is far too small to be a problem, so this is a good method to write first.
+The simplest fix is to keep reading it. Hold the set of items in hand, starting with the pantry. In each sweep, make every dish whose items are all in hand, and add it to the set. Then sweep the dishes that are left. Stop when a whole sweep makes nothing.
+
+The picture below does this on the fourth example, one sweep at each step. Watch the last column: those dishes were checked and got nowhere.
+
+<figure data-figure="sweeps"></figure>
+
+This is correct. A dish is made only when all its items are in hand. And when a sweep makes nothing, nothing in hand has changed, so the next sweep would make nothing too.
+
+The slow case is a chain listed backwards, where each sweep makes one dish. With `n` dishes of up to `k` items and `s` pantry items, that is O(n² × k + s) time. The space is O(n + s). For 100 dishes this is about half a million checks at most, which is fast enough. But most of those checks repeat.
 
 ## Count missing items and queue the finished ones
 
-For each recipe, count the items it lacks. This starts at the number of items it lists. Put the pantry items in a queue. Pop an item and lower the count of every recipe that needs it. When a count reaches zero, the recipe is made. Record it and add it to the queue, since other recipes may need it.
+A sweep asks every dish whether it is ready. But a dish can only become ready when one of its own items arrives. So let each item that arrives tell the dishes that need it, and no others.
 
-Walk through `cake and frosting`, with pantry `sugar, butter, cream`. The cake needs 2 items, and the frosting needs 2.
+Draw an arrow from each item to every dish that needs it. For each dish, count the items it still waits for. When an item arrives, those counts go down by one. The dish is made when its count reaches zero.
 
-| Popped item | Recipes that need it | Their counts after | Made |
-|---|---|---|---|
-| sugar | cake | cake 1 | |
-| butter | cake | cake 0 | cake |
-| cream | frosting | frosting 1 | |
-| cake | frosting | frosting 0 | frosting |
+Items that have arrived wait their turn in a queue, a line where the first in is the first out. It starts with the pantry. A made dish joins the back, because it may be an item for another dish.
 
-Each item is popped once and each listed item is looked at once, so the time is O(T + s), where T is the total number of listed items and s is the number of pantry items. The space is the same. The map of counts and the list of needs are both proportional to the input.
+The picture below runs this on the same example. Watch the sandwich: ham lowers its count early, but it is made only when bread is taken.
 
-## Not enough
+<figure data-figure="arrive"></figure>
 
-Checking only the pantry misses every dish built on another dish. A single pass in the given order misses any recipe listed before the dish it needs.
+Taking things in an order where everything they need comes first is called a topological sort. Building it from counts like these is Kahn's algorithm.
+
+### Why it works
+
+A count reaches zero only when every item of that dish has arrived. So each dish in the answer can be made.
+
+Now take a dish that is left out. It still waits for an item that never arrived. That item is missing from the pantry, or it is another dish that is left out. So nothing could ever start it. In the picture, the dough and the starter wait for each other, and both counts stay at 1.
+
+### The traps
+
+Reading the list only once skips a dish for good when its item is made later. On `chain-listed-backwards` that finds the bread and misses the sandwich.
+
+Another slip is to make a dish whenever its count drops, not only at zero. On `lone-dish-blocked`, water arrives and the onion doesn't, but the soup is made anyway.
+
+### Cost
+
+Say the dishes list `T` items in total. Each item joins the queue at most once, and each arrow is followed at most once. That is O(T + s) time. The counts, the arrows and the queue take O(T + s) space.

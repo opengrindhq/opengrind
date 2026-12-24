@@ -1,8 +1,10 @@
-You are given a string `num` of decimal digits. Imagine turning the whole number upside down, so that it is rotated a half turn.
+You are given a number as a string of digits, `num`. Turn the whole number upside down, a half turn, as if you rotated the page it is written on.
 
-Some digits look like a valid digit when turned: `0`, `1` and `8` look the same, `6` turns into `9`, and `9` turns into `6`. The other digits cannot be turned into anything.
+After the turn, `0`, `1` and `8` read the same, `6` reads as `9`, and `9` reads as `6`. The other digits, `2`, `3`, `4`, `5` and `7`, can't be read as a digit.
 
 Return `true` if the turned number reads exactly as `num` does, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

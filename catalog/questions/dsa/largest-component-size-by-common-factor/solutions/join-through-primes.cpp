@@ -10,10 +10,10 @@ public:
         // smallest prime factor of every value up to the limit
         vector<int> smallest(limit);
         for (int i = 0; i < limit; i++) smallest[i] = i;
-        for (int p = 2; p * p < limit; p++) {
-            if (smallest[p] == p) {
-                for (int m = p * p; m < limit; m += p) {
-                    if (smallest[m] == m) smallest[m] = p;
+        for (int d = 2; d * d < limit; d++) {
+            if (smallest[d] == d) {
+                for (int m = d * d; m < limit; m += d) {
+                    if (smallest[m] == m) smallest[m] = d;
                 }
             }
         }
@@ -33,7 +33,8 @@ public:
             int x = num;
             while (x > 1) {
                 int p = smallest[x];
-                parent[find(num)] = find(p);
+                int rootNum = find(num), rootP = find(p);
+                parent[rootNum] = rootP;
                 while (x % p == 0) x /= p;
             }
         }

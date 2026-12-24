@@ -1,12 +1,15 @@
 function minExtraChar(s, dictionary) {
     const words = new Set(dictionary);
     const n = s.length;
-    const fewest = new Array(n + 1).fill(0);
+    const fewest = [0];  // fewest[i]: the fewest extra letters in the first i letters of s
     for (let i = 1; i <= n; i++) {
-        fewest[i] = fewest[i - 1] + 1;
+        const leave = fewest[i - 1] + 1;  // leave the last letter over
+        fewest.push(leave);
         for (let start = 0; start < i; start++) {
-            if (words.has(s.slice(start, i))) {
-                fewest[i] = Math.min(fewest[i], fewest[start]);
+            const piece = s.slice(start, i);  // or end with a word
+            if (words.has(piece)) {
+                const take = fewest[start];
+                fewest[i] = Math.min(fewest[i], take);
             }
         }
     }

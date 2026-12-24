@@ -4,28 +4,29 @@
  * @return {number}
  */
 function minimumSemesters(n, relations) {
-    const graph = Array.from({length: n + 1}, () => []);
-    const indegree = new Array(n + 1).fill(0);
+    const unlocks = Array.from({length: n + 1}, () => []);
+    const waiting = new Array(n + 1).fill(0); // how many prerequisites of each course are not taken yet
     for (const [a, b] of relations) {
-        graph[a].push(b);
-        indegree[b]++;
+        unlocks[a].push(b);
+        waiting[b]++;
     }
     let ready = [];
     for (let c = 1; c <= n; c++) {
-        if (indegree[c] === 0) ready.push(c);
+        if (waiting[c] === 0) ready.push(c);
     }
     let semesters = 0, taken = 0;
     while (ready.length > 0) {
         semesters++;
-        const nextReady = [];
-        for (const c of ready) {
+        const took = ready; // this semester takes everything that was ready when it began
+        ready = []; // what opens now has to wait for the next semester
+        for (const c of took) {
             taken++;
-            for (const d of graph[c]) {
-                indegree[d]--;
-                if (indegree[d] === 0) nextReady.push(d);
+            for (const later of unlocks[c]) {
+                waiting[later]--;
+                if (waiting[later] === 0) ready.push(later);
             }
         }
-        ready = nextReady;
     }
+    // A course never taken waits on another one never taken, so there is a loop.
     return taken === n ? semesters : -1;
 }

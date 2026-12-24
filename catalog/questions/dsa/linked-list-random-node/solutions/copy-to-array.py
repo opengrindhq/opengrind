@@ -10,4 +10,5 @@ class Solution:
             node = node.next
 
     def get_random(self):
-        return self.values[random.randrange(len(self.values))]
+        index = random.randrange(len(self.values))
+        return self.values[index]

@@ -2,9 +2,10 @@ function canMeasureWater(x, y, target) {
     if (target > x + y) return false;
     let a = x, b = y;
     while (b !== 0) {
-        const t = a % b;
+        const left = a % b;
         a = b;
-        b = t;
+        b = left;
     }
-    return target % a === 0;
+    const over = target % a;
+    return over === 0;
 }

@@ -1,8 +1,8 @@
 You are given three counts, `a`, `b` and `c`. You may use at most `a` copies of the letter `a`, at most `b` copies of `b`, and at most `c` copies of `c`.
 
-Build a string from these letters that never has three of the same letter in a row. Make it as long as you can. If several strings are equally long, any one of them is accepted.
+<figure data-figure="question"></figure>
 
-The total `a + b + c` is at least 1, so there is always at least one letter to use.
+Return the longest string you can build from these letters that never has the same letter three times in a row. Two in a row are allowed, and you don't have to use every copy. If several strings are equally long, return any one of them.
 
 ## Constraints
 

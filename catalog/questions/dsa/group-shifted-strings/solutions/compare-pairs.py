@@ -1,16 +1,18 @@
-def group_shifted(strings):
-    def shifts_to(a, b):
-        if len(a) != len(b):
-            return False
-        for k in range(26):
-            if all((ord(x) - 97 + k) % 26 == ord(y) - 97 for x, y in zip(a, b)):
-                return True
-        return False
+def find_shift(source: str, target: str) -> int:
+    if len(source) != len(target):
+        return -1
+    for shift in range(26):
+        if all((ord(a) - 97 + shift) % 26 == ord(b) - 97 for a, b in zip(source, target)):
+            return shift
+    return -1  # no shift turns source into target
 
-    groups = []
+
+def group_shifted(strings: list[str]) -> list[list[str]]:
+    groups: list[list[str]] = []
     for word in strings:
         for group in groups:
-            if shifts_to(group[0], word):
+            shift = find_shift(group[0], word)
+            if shift >= 0:
                 group.append(word)
                 break
         else:

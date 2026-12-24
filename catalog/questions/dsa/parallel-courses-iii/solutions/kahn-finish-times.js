@@ -12,18 +12,19 @@ function minimumTime(n, relations, time) {
         after[before].push(course);
         waiting[course]++;
     }
-    const queue = [];
+    const ready = [];
     for (let c = 1; c <= n; c++) {
-        if (waiting[c] === 0) queue.push(c);
+        if (waiting[c] === 0) ready.push(c);
     }
     let latest = 0;
-    for (let head = 0; head < queue.length; head++) {
-        const course = queue[head];
-        const finish = readyAt[course] + time[course - 1];
+    for (let head = 0; head < ready.length; head++) {
+        const course = ready[head];
+        const start = readyAt[course];
+        const finish = start + time[course - 1];
         latest = Math.max(latest, finish);
-        for (const next of after[course]) {
-            readyAt[next] = Math.max(readyAt[next], finish);
-            if (--waiting[next] === 0) queue.push(next);
+        for (const later of after[course]) {
+            readyAt[later] = Math.max(readyAt[later], finish);
+            if (--waiting[later] === 0) ready.push(later);
         }
     }
     return latest;

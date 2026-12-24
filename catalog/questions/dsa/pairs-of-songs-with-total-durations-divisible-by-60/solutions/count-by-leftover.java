@@ -1,11 +1,13 @@
 class Solution {
     public int numPairsDivisibleBy60(int[] time) {
-        int[] counts = new int[60];
+        int[] counts = new int[60];  // counts[s]: earlier songs that are s seconds past a whole minute
         int total = 0;
-        for (int t : time) {
-            int r = t % 60;
-            total += counts[(60 - r) % 60];
-            counts[r]++;
+        for (int length : time) {
+            int leftover = length % 60;
+            int partner = (60 - leftover) % 60;  // the last % 60 turns 60 into 0
+            int found = counts[partner];
+            total += found;
+            counts[leftover]++;  // after the lookup, so a song never pairs with itself
         }
         return total;
     }

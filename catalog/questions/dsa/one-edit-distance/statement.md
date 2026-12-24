@@ -1,12 +1,16 @@
-Given two strings `s` and `t`, decide whether one edit turns `s` into `t`. An edit is exactly one of these:
+You are given two strings, `s` and `t`. Return `true` if exactly one edit turns `s` into `t`, and `false` otherwise.
+
+One edit is one of these:
 
 - insert one character anywhere in `s`,
 - delete one character from `s`,
-- replace one character of `s` with a different character.
+- replace one character of `s` with a different one.
 
-Return `true` if one such edit turns `s` into `t`, and `false` otherwise. Equal strings are not one edit apart, because they need no edit at all.
+<figure data-figure="question"></figure>
+
+Equal strings need no edit, so for them the answer is `false`. Uppercase and lowercase letters are different characters.
 
 ## Constraints
 
 - `0 <= s.length, t.length <= 10^4`
-- `s` and `t` consist of uppercase letters, lowercase letters and digits.
+- `s` and `t` contain only uppercase letters, lowercase letters and digits.

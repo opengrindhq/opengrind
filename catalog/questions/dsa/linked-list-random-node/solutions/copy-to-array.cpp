@@ -14,7 +14,7 @@ public:
     }
 
     int getRandom() {
-        uniform_int_distribution<int> pick(0, (int)values.size() - 1);
-        return values[pick(rng)];
+        int index = uniform_int_distribution<int>(0, (int)values.size() - 1)(rng);
+        return values[index];
     }
 };

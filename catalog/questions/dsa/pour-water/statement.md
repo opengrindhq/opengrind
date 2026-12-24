@@ -1,12 +1,16 @@
-A row of columns stands on the ground. Column `i` has ground height `heights[i]`, and every column is one unit wide. Past both ends of the row, the walls are infinitely high.
+A row of columns stands on the ground. Column `i` is `heights[i]` high and one unit wide. Past both ends of the row, the walls are infinitely high.
 
-`volume` units of water are poured one at a time. Each unit is dropped onto column `k`, and lands on top of whatever is highest there: the ground or water already in that column. Then the unit moves by these rules, in order:
+`volume` units of water are poured onto column `k`, one at a time. A column's **level** is its ground height plus the water sitting in it. Water moves from a column to the next one only when the next one's level is no higher.
 
-- If it would eventually settle lower by moving left, it moves left.
-- Otherwise, if it would eventually settle lower by moving right, it moves right.
-- Otherwise, it stays in its column.
+Each unit lands on column `k` and settles by these rules, in order:
 
-A column's level is its ground height plus the water sitting in it. A unit that stays in its column raises that column's level by one.
+- If moving left can take it to a level lower than column `k`'s, it goes left.
+- Otherwise, if moving right can take it to a level lower than column `k`'s, it goes right.
+- Otherwise, it stays in column `k`.
+
+On the side it goes to, the unit settles in the lowest column it can reach. If several are equally low, it takes the one closest to `k`. That column's level goes up by one before the next unit is poured.
+
+<figure data-figure="question"></figure>
 
 Return the level of every column after all the water is poured.
 

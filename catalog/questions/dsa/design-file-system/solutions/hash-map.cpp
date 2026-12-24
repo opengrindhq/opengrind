@@ -3,7 +3,7 @@
 using namespace std;
 
 class FileSystem {
-    unordered_map<string, int> values;
+    unordered_map<string, int> values;  // full path -> value
 
 public:
     FileSystem() {}

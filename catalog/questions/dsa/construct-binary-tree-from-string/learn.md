@@ -1,28 +1,32 @@
 ## Pattern
 
-Building a structure from text that nests with brackets, read in one pass with a record of where you are.
+A stack that follows nested parentheses, so one read of the text always knows which node it is inside.
 
 ## Key insight
 
-The parentheses tell you where each node's subtree starts and ends. The innermost open node is the parent of the next number. Track the open nodes and which child slot each one is on, and the whole tree falls out of one pass.
+The parent of the next number is the innermost node still open. A closing parenthesis finishes that node, and the one before it is innermost again. A count of used sides, which an empty pair also raises, tells left from right.
 
 ## Questions that lead there
 
-1. What does the number at the start of a group tell you about the tree?
-2. What does a pair of parentheses tell you about the number before it?
-3. When you read a number, which node is its parent? How do you know?
-4. When you see a closing parenthesis, which node do you go back to?
-5. How do you tell the left child from the right child when both are given?
-6. What should an empty pair do to the slot count?
+1. Show `question`. What does the number at the front of the string tell you? What about the two groups after it?
+2. Look only at the text inside the first group. What does it describe?
+3. So how could one routine build the whole tree? Show `split`, then step through it.
+4. How many boxes is 14 read in? What happens in a very deep tree?
+5. Suppose you read the string only once. When you reach a number, which node is its parent?
+6. When you read a closing parenthesis, which node is finished? Which one are you back inside?
+7. What do you have to remember for each node that is still open? Show `open-nodes`, then step through it.
+8. Stop at the empty pair. No node was made, so what changed?
+9. Only the last node in the row ever leaves. What is a row like that called?
 
 ## Traps
 
-- **Minus signs.** Ask what a minus sign in front of a value means. Let them run `negative-mixed`.
-- **Swapping sides.** Ask which group comes first in the string. Let them run `left-then-right`.
-- **Empty pairs.** Ask whether an empty pair changes which side the next child goes to. Let them run `empty-left`.
+- **Dropping the minus sign.** Ask what a minus sign in front of a value means. Let them run `negative-mixed`.
+- **Swapping the sides.** Ask which group comes first in the string. Let them run `left-then-right`.
+- **Skipping an empty pair.** Ask which side the next group belongs to after one. Let them run `empty-left`.
+- **Reading one digit at a time.** Ask how they know where a number ends. Let them run `example-1`.
 
 ## Prerequisites
 
 - Reading a string one character at a time.
 - Binary trees, with left and right children.
-- Stacks, pushing and popping.
+- Stacks: adding and removing at the end only.

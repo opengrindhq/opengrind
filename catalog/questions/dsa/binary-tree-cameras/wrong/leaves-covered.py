@@ -8,16 +8,20 @@ def min_camera_cover(root) -> int:
 
     def state(node) -> int:
         nonlocal cameras
-        if node is None or (node.left is None and node.right is None):
+        if node is None:
             return 2
         left, right = state(node.left), state(node.right)
-        if left == 0 or right == 0:
+        if node.left is None and node.right is None:
+            here = 2
+        elif left == 0 or right == 0:
             cameras += 1
-            return 1
-        if left == 1 or right == 1:
-            return 2
-        return 0
+            here = 1
+        elif left == 1 or right == 1:
+            here = 2
+        else:
+            here = 0
+        return here
 
-    if state(root) == 0:
-        cameras += 1
-    return cameras
+    top = state(root)
+    total = cameras + 1 if top == 0 else cameras
+    return total

@@ -1,13 +1,15 @@
-You are given a grid of integers with `m` rows and `n` columns. Each cell holds one of these values:
+You are given a grid of integers with `m` rows and `n` columns. Each cell holds one of four values:
 
-- `1`: the start. There is exactly one start cell.
-- `2`: the finish. There is exactly one finish cell.
-- `0`: an empty cell that a walk may enter.
-- `-1`: a blocked cell that no walk may enter.
+- `1` is the start. There is exactly one.
+- `2` is the finish. There is exactly one.
+- `0` is an empty cell.
+- `-1` is a blocked cell. A walk can't enter it.
 
-A walk moves one cell at a time to a neighbouring cell, either up, down, left or right. It begins on the start cell and ends on the finish cell. Every cell that is not blocked must be visited exactly once by the walk, and the finish cell is the last one it reaches.
+A walk begins on the start and ends on the finish. Each move goes to the cell directly above, below, left or right, never diagonal and never off the grid. The walk must visit every cell that is not blocked exactly once, counting the start and the finish.
 
-Return the number of walks that satisfy these rules.
+Return the number of different walks that do this. If there are none, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

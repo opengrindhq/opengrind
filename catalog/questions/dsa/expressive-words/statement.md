@@ -1,16 +1,17 @@
-A run is a block of the same letter repeated next to itself. For example, the word `hheelll` has three runs: `hh`, `ee` and `lll`.
+A run is a block of one letter repeated, as long as it can be. The string `hheelll` has three runs: `hh`, `ee` and `lll`.
 
-You are given a string `s` and a list of query words `words`. A query word is stretchy when it can be turned into `s` by repeating these steps any number of times:
+You are given a string `s` and a list of query words `words`. A query word is **stretchy** if it can be turned into `s` with this step, used any number of times, or not at all:
 
-- Pick a run in the word and add copies of its letter to that run.
-- The run must have three or more letters after the copies are added.
+- Pick a run in the word and add copies of its letter to it. The run must then have three or more letters.
 
-Letters are only ever added, never removed, and the order of the letters never changes.
+Letters are never removed.
 
-Return the number of query words that are stretchy.
+<figure data-figure="question"></figure>
+
+Return the number of query words that are stretchy. A word that appears more than once counts each time.
 
 ## Constraints
 
 - `1 <= s.length, words.length <= 100`
 - `1 <= words[i].length <= 100`
-- `s` and `words[i]` consist of lowercase English letters.
+- `s` and `words[i]` hold only lowercase English letters.

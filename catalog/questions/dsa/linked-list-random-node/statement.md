@@ -1,11 +1,17 @@
-You are given a singly linked list of integers. Build a class that can return the value of a random node in that list.
+You are given the head of a singly linked list of integers. Values may repeat.
 
-Implement the class `Solution`:
+Build a class `Solution`:
 
-- `Solution(head)` receives the head of the list and stores whatever it needs.
-- `get_random()` returns the value of one node in the list. Every node must be equally likely to be picked on each call.
+- `Solution(head)` receives the head of the list.
+- `get_random()` returns the value of one node, chosen at random. Every node must be equally likely on every call.
 
-The list does not change between calls.
+Each call is a fresh random choice. Earlier answers don't affect it. The list does not change between calls.
+
+The picture shows the list and the calls of the first example.
+
+<figure data-figure="question"></figure>
+
+The answers are random, so yours may differ from the ones shown. The judge checks that every answer is a value from the list. When a short list gets many calls, it also checks that every value comes back at least once.
 
 ## Constraints
 

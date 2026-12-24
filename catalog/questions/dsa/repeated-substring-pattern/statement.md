@@ -1,6 +1,8 @@
-Decide whether a string is a single block of letters repeated back to back. The block must appear at least twice, and the copies must cover the whole string with nothing left over.
+You are given a string `s`. Decide whether it is one block of letters written two or more times in a row, with nothing left over.
 
-Return true if the string is built this way, and false otherwise.
+Return `true` if it is, and `false` if it isn't. A string only one letter long is never a repeat, because the block would appear only once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

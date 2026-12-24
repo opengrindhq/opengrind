@@ -1,4 +1,8 @@
-Take a whole number `num`. Replace it with the sum of its digits. Do the same with the new number, and keep going until only one digit is left. Return that digit.
+Take an integer `num` that is zero or more. In each round, replace it with the sum of its digits. Stop when only one digit is left, and return that digit.
+
+<figure data-figure="question"></figure>
+
+If `num` already has one digit, return it unchanged.
 
 ## Constraints
 

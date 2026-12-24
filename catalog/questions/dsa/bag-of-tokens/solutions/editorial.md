@@ -1,14 +1,49 @@
 ## Sort, then spend from both ends
 
-Think of two moves. Spending a token face-up buys one point for its value in power. Selling a token face-down gives back its value in power for one point. A cheap token is the best to spend, because it gives a point for little power. An expensive token is the best to sell, because it gives back the most power for one point.
+A point costs power, and power costs a point. The hard part is knowing which token to spend, which to sell, and when a sale is worth it.
 
-So sort the tokens, and keep two pointers: one at the cheapest unplayed token and one at the most expensive. At each step, if the power covers the cheapest token, spend it face-up. Otherwise, if you have a point to give up and there is a token left above the cheapest, sell the most expensive one face-down. If neither move is possible, stop. Keep the best score seen along the way. A version that also sells the last token left in the bag ends lower than its best, so tracking the best keeps you safe.
+The simplest way is to try everything. Each token can be spent, sold or left alone, so `n` tokens have 3^n plans, before we even choose an order. For 20 tokens that is about 3.5 billion. We need a rule for each move.
 
-Sorting costs O(n log n) time and O(n) space for the sorted copy. The walk is linear.
+### Spend the cheapest
 
-On the first example, `tokens = [30, 10, 60]` and `power = 25`:
+Every token spent gives the same one point. So spend the cheapest one, which leaves the most power for later.
 
-- Sorted: 10, 30, 60. The 10 is affordable, so spend it. Power 15, score 1. Best 1.
-- The 30 is not affordable, and selling needs a point. The score is 1, so sell the 60. Power 75, score 0.
-- Now the 30 is affordable, but only one token is left, so spend it. Power 45, score 1. Best stays 1.
-- Answer: 1.
+The picture below uses only that rule, on the fourth example. Watch the blue band, which is the power in hand.
+
+<figure data-figure="spend-only"></figure>
+
+It stops at 2 points, and the answer is 3. We have points, but no way yet to turn one into power.
+
+### Sell the most expensive
+
+Every sale costs the same one point. So sell the token that gives back the most power: the most expensive one.
+
+When is a sale worth it? Only when we are stuck, because a sale we don't need yet can wait. And then it is safe: **the token we sell is worth at least as much as the cheapest one**. Its power pays for the cheapest token on the next step, and the point comes back. Any power left over may buy more.
+
+So sort the tokens, and keep one marker, `low`, on the cheapest unused token and another, `high`, on the most expensive. Each step makes one move:
+
+1. If the power covers the cheapest token, spend it.
+2. If not, and we have a point and at least two unused tokens, sell the most expensive.
+3. Otherwise stop.
+
+The picture below runs this on the same tokens. Watch the third step. The sale takes the points from 2 down to 1, and the power it brings pays for two more tokens.
+
+<figure data-figure="spend-and-sell"></figure>
+
+Two markers moving toward each other like this is called two pointers. Taking the best-looking move each time is called greedy.
+
+### Why nothing is missed
+
+Take any plan that spends some tokens and sells some others. Change it to spend the same number of the cheapest tokens and sell the same number of the most expensive. The points are the same, and there is never less power. So some best plan uses only the two ends.
+
+Our steps follow such a plan and sell only when they must. So they reach each number of spent tokens with the fewest possible sales. Going on never hurts, because every sale wins its point back.
+
+Three details break a near miss:
+
+- **Selling the last token.** On `sell-the-last`, the 2 and the 3 are spent and only the 4 is left. Selling it drops the score from 2 to 1, with nothing left to buy. So we sell only while `low < high`, and we return the best score seen.
+- **Selling with no points.** On `no-point-to-sell`, the power is 1 and the cheapest token costs 2. No move is allowed, so the answer is 0.
+- **Stopping when the markers meet.** The last token can still be spent. On `single-token`, a loop that runs only while `low < high` returns 0, but the answer is 1.
+
+### Cost
+
+Sorting takes O(n log n) time. The walk after it takes O(n), because every step uses up one token or stops. The sorted copy takes O(n) space.

@@ -12,7 +12,10 @@ class Solution {
         if (node == null) return 0;
         int left = settle(node.left);
         int right = settle(node.right);
-        moves += Math.abs(left) + Math.abs(right);
-        return node.val + left + right - 1;
+        int leftMoves = Math.abs(left);
+        int rightMoves = Math.abs(right);
+        moves += leftMoves + rightMoves;
+        int surplus = node.val + left + right - 1;
+        return surplus;
     }
 }

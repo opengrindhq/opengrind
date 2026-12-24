@@ -2,24 +2,24 @@ function closedIsland(grid) {
     const rows = grid.length;
     const cols = grid[0].length;
     const seen = Array.from({ length: rows }, () => new Array(cols).fill(false));
+    let count = 0;
 
     const flood = (r0, c0) => {
         seen[r0][c0] = true;
-        const pending = [[r0, c0]];
-        while (pending.length > 0) {
-            const [r, c] = pending.pop();
-            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-                const nr = r + dr;
-                const nc = c + dc;
-                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 0 && !seen[nr][nc]) {
-                    seen[nr][nc] = true;
-                    pending.push([nr, nc]);
-                }
+        const stack = [[r0, c0]];
+        while (stack.length > 0) {
+            const [y, x] = stack.pop();
+            // Land on one of its four sides that has no mark yet is part of the same island.
+            const joined = [[y - 1, x], [y + 1, x], [y, x - 1], [y, x + 1]].filter(([ny, nx]) =>
+                ny >= 0 && ny < rows && nx >= 0 && nx < cols && grid[ny][nx] === 0 && !seen[ny][nx]);
+            for (const [ny, nx] of joined) {
+                seen[ny][nx] = true;
+                stack.push([ny, nx]);
             }
         }
     };
 
-    // Land that touches the edge is never closed, so mark all of it first.
+    // An island that touches the edge is never closed, so mark all of those first.
     for (let r = 0; r < rows; r++) {
         for (const c of [0, cols - 1]) {
             if (grid[r][c] === 0 && !seen[r][c]) flood(r, c);
@@ -32,12 +32,11 @@ function closedIsland(grid) {
     }
 
     // Whatever land is still unmarked is closed: one flood per island.
-    let count = 0;
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
             if (grid[r][c] === 0 && !seen[r][c]) {
-                flood(r, c);
                 count++;
+                flood(r, c);
             }
         }
     }

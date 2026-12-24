@@ -2,11 +2,11 @@ def largest_component_size(nums: list[int]) -> int:
     limit = max(nums) + 1
     # smallest prime factor of every value up to the limit
     smallest = list(range(limit))
-    for p in range(2, int(limit ** 0.5) + 1):
-        if smallest[p] == p:
-            for m in range(p * p, limit, p):
+    for d in range(2, int(limit ** 0.5) + 1):
+        if smallest[d] == d:
+            for m in range(d * d, limit, d):
                 if smallest[m] == m:
-                    smallest[m] = p
+                    smallest[m] = d
 
     parent = list(range(limit))
 
@@ -21,7 +21,8 @@ def largest_component_size(nums: list[int]) -> int:
         x = num
         while x > 1:
             p = smallest[x]
-            parent[find(num)] = find(p)
+            root_num, root_p = find(num), find(p)
+            parent[root_num] = root_p
             while x % p == 0:
                 x //= p
 

@@ -6,11 +6,14 @@ class Solution {
 public:
     string convertToTitle(int columnNumber) {
         string letters;
-        long long n = columnNumber;
+        int n = columnNumber;
         while (n > 0) {
-            n -= 1;
-            letters.push_back(static_cast<char>('A' + n % 26));
-            n /= 26;
+            int earlier = n - 1;       // the columns before column n
+            int rows = earlier / 26;   // full rows of 26 among them
+            int place = earlier % 26;  // where column n sits in its own row, 0 to 25
+            char letter = static_cast<char>('A' + place);
+            letters.push_back(letter);
+            n = rows;  // the letters in front are the name of this column
         }
         reverse(letters.begin(), letters.end());
         return letters;

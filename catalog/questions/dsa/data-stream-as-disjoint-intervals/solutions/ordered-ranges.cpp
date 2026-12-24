@@ -16,14 +16,14 @@ public:
         if (hasBelow && prev(above)->second >= value) {
             return;  // already covered
         }
-        bool joinsLeft = hasBelow && prev(above)->second + 1 == value;
-        bool joinsRight = above != ranges.end() && above->first == value + 1;
-        if (joinsLeft && joinsRight) {
+        bool joinsBelow = hasBelow && prev(above)->second + 1 == value;
+        bool joinsAbove = above != ranges.end() && above->first == value + 1;
+        if (joinsBelow && joinsAbove) {
             prev(above)->second = above->second;
             ranges.erase(above);
-        } else if (joinsLeft) {
+        } else if (joinsBelow) {
             prev(above)->second = value;
-        } else if (joinsRight) {
+        } else if (joinsAbove) {
             int last = above->second;
             ranges.erase(above);
             ranges[value] = last;

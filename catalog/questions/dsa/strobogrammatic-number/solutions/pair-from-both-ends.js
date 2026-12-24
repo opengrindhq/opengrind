@@ -3,7 +3,10 @@ function isStrobogrammatic(num) {
   let lo = 0;
   let hi = num.length - 1;
   while (lo <= hi) {
-    if (turn[num[lo]] !== num[hi]) return false;
+    const digit = num[lo];
+    const opposite = num[hi];
+    const partner = turn[digit]; // undefined when the digit can't be turned
+    if (partner !== opposite) return false;
     lo++;
     hi--;
   }

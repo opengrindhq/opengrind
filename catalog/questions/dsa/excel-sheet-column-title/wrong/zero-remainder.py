@@ -1,8 +1,11 @@
 def convert_to_title(column_number: int) -> str:
-    # Wrong on purpose: maps each remainder straight to a letter, so a multiple of 26 gives a symbol.
+    # Wrong on purpose: divides the column number itself, so a remainder of zero gives a symbol.
     letters = []
     n = column_number
     while n > 0:
-        letters.append(chr(ord("A") + n % 26 - 1))
-        n //= 26
+        rows = n // 26
+        place = n % 26
+        letter = chr(ord("A") + place - 1)
+        letters.append(letter)
+        n = rows
     return "".join(reversed(letters))

@@ -1,27 +1,33 @@
 ## Pattern
 
-Fill the parts from left to right. Each part has a few choices, and a choice that breaks a rule is dropped before the search goes any further.
+Backtracking: build an answer one part at a time. Try each allowed part, follow it to the end, then take it back out and try the next.
 
 ## Key insight
 
-Each part is one to three digits long, so every step has at most three choices. Checking a part as soon as it is placed means a bad choice never grows into a full wrong address.
+A bad part can't be saved by the parts after it, so check each part the moment it is chosen. After an allowed part, what is left is the same question with one part fewer.
 
 ## Questions that lead there
 
-1. How many dots go in, and how many parts does that make?
-2. How long can one part be? How many choices does the first part have?
-3. Once the first part is fixed, what is left to split? Does the same question apply again?
-4. When can you stop going deeper down one choice?
-5. What do you need to remember about the parts so far, and what can you forget?
+1. Show `question`. How many dots go in, and what makes a part allowed?
+2. How would you find every address with no cleverness at all? Show `every-cut`, then step through it.
+3. At its last step, which part was bad? How much work was done before anyone noticed?
+4. So when is the earliest you could check a part? Show `one-part` at its start. How many choices does the first part have?
+5. Once the first part is taken, what is left to do? Step until the first address is kept.
+6. One fourth part turned orange just before that. Each part was allowed, so what went wrong?
+7. After an address is kept, what must happen to the list of parts before a longer choice is tried?
+8. Step to `256`, then to the parts with an extra zero. Which rule does each break, and what is never tried because of it?
+9. At the last step, what has happened to every way in the bottom row? What does that say about missing one?
+10. How many parts can the search try at most, if the string has twenty digits?
 
 ## Traps
 
-- **Leading zeros.** A part like 01 is never valid, even though its value is small. Let them run `leading-zero-trap`.
-- **Values over 255.** Ask what the largest value one part can hold. Let them run `above-max-value`.
-- **Too few digits.** Ask what happens when there are not enough digits for four parts. Let them run `one-digit`.
-- **Stopping at four parts.** Ask whether the digits must all be used. Let them run `typical-seven`.
+- **Extra zeros in front.** A part like 01 has a small value but is not allowed. Let them run `leading-zero-trap`.
+- **Banning a lone zero.** Ask whether a part can be just 0. Let them run `example-2`.
+- **Values over 255.** Ask for the largest value one part can hold. Let them run `above-max-value`.
+- **Stopping at four parts.** Ask whether every digit must be used. Let them run `typical-seven`.
+- **Leaving a part in.** Ask what the list of parts holds when the next choice is tried, if the last one was never taken out. Let them run `typical-seven`.
 
 ## Prerequisites
 
-- Recursion, and undoing a choice after the recursive call returns.
-- Strings: taking a slice, and reading one digit at a time.
+- Recursion on a shorter input.
+- Taking a slice of a string, and reading it as a number.

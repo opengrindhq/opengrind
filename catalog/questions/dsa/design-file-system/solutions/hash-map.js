@@ -1,6 +1,6 @@
 class FileSystem {
     constructor() {
-        this.values = new Map();
+        this.values = new Map(); // full path -> value
     }
 
     createPath(path, value) {

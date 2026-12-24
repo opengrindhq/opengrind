@@ -8,7 +8,8 @@ function mostCommonWord(paragraph, banned) {
     const counts = new Map();
     const text = paragraph.toLowerCase() + " ";
     let word = "";
-    for (const ch of text) {
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
         if (ch >= "a" && ch <= "z") {
             word += ch;
         } else if (word !== "") {

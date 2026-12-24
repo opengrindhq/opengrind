@@ -1,29 +1,30 @@
 class Solution {
     public int minimumSemesters(int n, int[][] relations) {
-        List<List<Integer>> graph = new ArrayList<>();
-        for (int c = 0; c <= n; c++) graph.add(new ArrayList<>());
-        int[] indegree = new int[n + 1];
+        List<List<Integer>> unlocks = new ArrayList<>();
+        for (int c = 0; c <= n; c++) unlocks.add(new ArrayList<>());
+        int[] waiting = new int[n + 1]; // how many prerequisites of each course are not taken yet
         for (int[] r : relations) {
-            graph.get(r[0]).add(r[1]);
-            indegree[r[1]]++;
+            unlocks.get(r[0]).add(r[1]);
+            waiting[r[1]]++;
         }
         List<Integer> ready = new ArrayList<>();
         for (int c = 1; c <= n; c++) {
-            if (indegree[c] == 0) ready.add(c);
+            if (waiting[c] == 0) ready.add(c);
         }
         int semesters = 0, taken = 0;
         while (!ready.isEmpty()) {
             semesters++;
-            List<Integer> nextReady = new ArrayList<>();
-            for (int c : ready) {
+            List<Integer> took = ready; // this semester takes everything that was ready when it began
+            ready = new ArrayList<>(); // what opens now has to wait for the next semester
+            for (int c : took) {
                 taken++;
-                for (int d : graph.get(c)) {
-                    indegree[d]--;
-                    if (indegree[d] == 0) nextReady.add(d);
+                for (int later : unlocks.get(c)) {
+                    waiting[later]--;
+                    if (waiting[later] == 0) ready.add(later);
                 }
             }
-            ready = nextReady;
         }
+        // A course never taken waits on another one never taken, so there is a loop.
         return taken == n ? semesters : -1;
     }
 }

@@ -9,8 +9,9 @@ def longest_mountain(arr):
             up += 1
         elif arr[i] < arr[i - 1] and up:
             down += 1
-            best = max(best, up + down + 1)
+            length = up + 1 + down
+            best = max(best, length)
         else:
-            # A flat step breaks every piece.
+            # A level step, or a fall with no climb before it: start again here.
             up = down = 0
     return best

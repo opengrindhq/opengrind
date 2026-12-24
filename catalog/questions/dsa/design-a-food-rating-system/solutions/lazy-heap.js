@@ -74,8 +74,14 @@ class FoodRatings {
 
     highestRated(cuisine) {
         const heap = this.heapFor(cuisine);
-        // An entry is out of date once its food has been rated differently since the entry was pushed.
-        while (heap.peek().rating !== this.rating.get(heap.peek().name)) heap.pop();
-        return heap.peek().name;
+        let top = heap.peek();
+        let now = this.rating.get(top.name);
+        // An entry is out of date when its food has a different rating now.
+        while (top.rating !== now) {
+            heap.pop();
+            top = heap.peek();
+            now = this.rating.get(top.name);
+        }
+        return top.name;
     }
 }

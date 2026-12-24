@@ -1,14 +1,14 @@
-You have two jugs with capacities of `x` and `y` liters. Both start empty, and you have an unlimited supply of water.
+You have two jugs that hold `x` and `y` liters. Both start empty, and you have as much water as you need.
+
+<figure data-figure="question"></figure>
 
 In each step you may do one of these:
 
 - Fill either jug to the top.
 - Empty either jug completely.
-- Pour water from one jug into the other until the receiving jug is full or the pouring jug is empty.
+- Pour one jug into the other until the first is empty or the second is full.
 
-Decide whether, after some sequence of steps, the two jugs together can hold exactly `target` liters.
-
-Return `true` if they can, and `false` otherwise.
+Return `true` if some sequence of steps leaves exactly `target` liters in the two jugs together. Otherwise return `false`.
 
 ## Constraints
 

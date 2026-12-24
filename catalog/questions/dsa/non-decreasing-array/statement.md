@@ -1,6 +1,10 @@
-Given a list `nums` of `n` integers, decide whether it can be made non-decreasing by changing at most one value. A list is non-decreasing when each value is no larger than the value after it. The changed value may become any integer, not only a value already in the list.
+You are given a list `nums` of `n` integers. You may change at most one value, to any integer you like. Decide whether that is enough to make the list non-decreasing.
 
-Return `true` if that is possible, and `false` otherwise.
+A list is non-decreasing when no value is bigger than the value after it. Equal neighbours are allowed, and a list of one value always qualifies.
+
+Return `true` if at most one change is enough, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

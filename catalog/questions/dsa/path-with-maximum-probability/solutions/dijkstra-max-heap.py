@@ -8,11 +8,10 @@ def max_probability(n: int, edges: list[list[int]], succ_prob: list[float], star
         graph[b].append((a, p))
     best = [0.0] * n
     best[start_node] = 1.0
-    # heapq is a min-heap, so chances are stored negated.
-    heap = [(-1.0, start_node)]
+    # heapq hands back the smallest item, so each chance goes in behind its negative.
+    heap = [(-1.0, 1.0, start_node)]
     while heap:
-        negative, node = heapq.heappop(heap)
-        chance = -negative
+        _, chance, node = heapq.heappop(heap)
         if node == end_node:
             return chance
         # A stale entry: this node was reached with a better chance after this one was pushed.
@@ -22,5 +21,5 @@ def max_probability(n: int, edges: list[list[int]], succ_prob: list[float], star
             candidate = chance * p
             if candidate > best[neighbour]:
                 best[neighbour] = candidate
-                heapq.heappush(heap, (-candidate, neighbour))
+                heapq.heappush(heap, (-candidate, candidate, neighbour))
     return 0.0

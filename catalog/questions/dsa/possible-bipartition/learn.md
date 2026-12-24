@@ -1,27 +1,34 @@
 ## Pattern
 
-Two groups with a rule that pairs must be split: colour each person by a walk, and look for a clash.
+Two-colouring with breadth-first search: colour one person, let each dislike force the next colour, and stop at a dislike whose two people match.
 
 ## Key insight
 
-Within a linked set of people, one choice decides everyone's group. Each dislike forces the two people into opposite groups. So a walk that flips the colour at each step either colours the whole set, or runs into a dislike between two people of the same colour.
+Once one person has a group, the dislikes force every other group in their linked set. So there is nothing to guess, and one dislike inside a group proves that no split works.
 
 ## Questions that lead there
 
-1. If two people dislike each other, what is true of their groups?
-2. Suppose you put one person in group A. Which groups must the people they dislike be in?
-3. How many choices do you really make for one linked set of people?
-4. If you place people in label order, what can go wrong when a person is linked to someone not placed yet?
-5. How can you find every linked set, including ones with no dislikes at all?
+1. Show `question`. If two people dislike each other, what is true of their groups?
+2. How would you find a split with no cleverness at all? Show `every-split`, then step through it.
+3. How many splits do 2,000 people have?
+4. What if you place people once each, in number order? Show `label-order`, and step to person 3. What was that choice based on?
+5. Step on to person 4. What went wrong, and who should have been placed before person 3?
+6. Put one person in group 0. Where must the people they dislike go? And the people those dislike?
+7. So how many real choices does one linked set have? Show `walk`, and step through the first two dislikes.
+8. Person 4 can be reached from person 2 and from person 3. What has to be true when the second path gets there? Step on to that dislike.
+9. The queue is empty, but two people have no group. What now? Step to the second set.
+10. What if two paths disagree about a person? Show `clash`, then step to the red line.
+11. Would starting with the other group have saved it?
+12. How many times is each dislike checked?
 
 ## Traps
 
-- **Placing people in label order.** A later person can be squeezed between two groups that were picked too early. Let them run `greedy-trap`.
-- **Only looking for triangles.** A ring of five people, each disliking the next, cannot be split either. Let them run `five-ring-trap`.
-- **Walking from one person only.** Some people sit in a separate set of links, and a clash there is missed. Let them run `triangle-with-spare`.
+- **Placing people in number order.** Ask: "Who does person 3 dislike, and do they have a group yet?" Let them run `greedy-trap`.
+- **Only looking for triangles.** Ask: "Can five people in a ring be split, if each dislikes the next?" Let them run `five-ring-trap`.
+- **Walking from one person only.** Ask: "What does a walk from person 1 see if person 1 dislikes nobody?" Let them run `triangle-with-spare`.
+- **Skipping people who already have a colour.** Ask: "Which dislike closes the triangle, and when is it checked?" Let them run `example-2`.
 
 ## Prerequisites
 
-- Graphs as lists of neighbours.
-- Breadth-first walks over a graph.
-- Keeping track of which nodes have been visited.
+- Breadth-first search with a queue.
+- A graph stored as each node's list of neighbours.

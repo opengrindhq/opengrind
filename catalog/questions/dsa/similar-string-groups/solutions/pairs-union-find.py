@@ -5,20 +5,20 @@ def num_similar_groups(strs: list[str]) -> int:
     numbers = [int.from_bytes(word.encode(), "big") for word in strs]
     parent = list(range(n))
 
-    def find(x: int) -> int:
+    def root(x: int) -> int:
         while parent[x] != x:
-            parent[x] = parent[parent[x]]
+            parent[x] = parent[parent[x]]  # halve the path as we go
             x = parent[x]
         return x
 
     groups = n
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             differing = length - (numbers[i] ^ numbers[j]).to_bytes(length, "big").count(0)
             # Words that are anagrams are friends when they differ in no place or in exactly two.
             if differing in (0, 2):
-                a, b = find(i), find(j)
-                if a != b:
-                    parent[a] = b
+                root_i, root_j = root(i), root(j)
+                if root_i != root_j:
+                    parent[root_i] = root_j
                     groups -= 1
     return groups

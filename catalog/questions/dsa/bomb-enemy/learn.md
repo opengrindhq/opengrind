@@ -1,25 +1,33 @@
 ## Pattern
 
-Many queries that look at the same stretch of a grid, split by walls, so each stretch is counted once and reused.
+Work out a value once for a whole stretch of a grid, store it in every cell, then answer each cell by looking it up.
 
 ## Key insight
 
-Walls split each row and column into stretches. Every empty cell in one stretch sees the same enemies in that direction. Count the stretch once and give every cell its count. Then one bomb is just two lookups added together.
+Walls cut each row and each column into stretches. Every cell in a stretch has the same blast in that direction. So count each stretch once, and a bomb's kills are its row count plus its column count.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. For a 500 by 500 grid of empty cells, how many steps does one bomb take?
-2. Two empty cells in the same row, with no wall between them, see which enemies to the left?
-3. What does a wall change about which enemies a blast reaches?
-4. How many directions does one bomb need, and can you add the results for each direction separately?
-5. Which values can you compute ahead of time, and then reuse for every cell?
+1. Show `question`. Where would you put the bomb, and which enemies would it kill?
+2. How would you find the best cell with no cleverness at all? Show `each-bomb`, then step through it.
+3. On an open 500 by 500 grid, how many cells does one bomb walk over? And all the bombs together?
+4. Compare the two bombs in the bottom row of `each-bomb`. What did each of them find along that row?
+5. So which cells of a row share the same row blast? What ends that group?
+6. How often do you need to count that group? Show `row-stretches`, then step through it.
+7. What has to happen to the count when you meet a wall?
+8. What changes for the blast up and down? Show `column-stretches`.
+9. With both grids full, how do you get the kills of one bomb? Show `add-two`, then step through it.
+10. Could an enemy be counted twice in that sum?
 
 ## Traps
 
 - **Ignoring the walls.** Ask what happens to the blast when it meets a wall. Let them run `wall-blocks`.
-- **Reusing a count across a wall.** Ask what changes when the scan passes a wall. Let them run `wall-blocks`.
+- **Not starting the count again after a wall.** Ask which enemies the next stretch can reach. Let them run `wall-blocks`.
+- **Stopping the blast at an enemy.** Ask what the statement says stops it. Let them run `edge-line`.
+- **Counting only one way.** A count that grows along the scan misses the enemies still ahead of the bomb. Let them run `column-line`.
+- **Adding the counts on an enemy cell.** The enemy would count itself twice, and no bomb can go there. Let them run `no-empty`.
 
 ## Prerequisites
 
-- Two-dimensional lists, and scanning rows and columns.
-- Precomputing a value once and reusing it, such as a running count.
+- Reading and writing a grid by row and column.
+- Working out a value once and storing it for later.

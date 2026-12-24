@@ -7,7 +7,8 @@ function minimumLengthEncoding(words) {
     for (const word of words) {
         // Every shorter ending of a word is already written inside it, so it needs no spot of its own.
         for (let start = 1; start < word.length; start++) {
-            alive.delete(word.slice(start));
+            const ending = word.slice(start);
+            alive.delete(ending);
         }
     }
     let total = 0;

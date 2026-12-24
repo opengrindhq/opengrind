@@ -1,13 +1,17 @@
-You are given `nums`, an ordering of the integers `1` to `n`, and `sequences`, a list of integer lists.
+You are given `nums`, which holds each integer from `1` to `n` once, in some order. You are also given `sequences`, a list of integer lists.
 
-Each list in `sequences` is a subsequence of `nums`: its values appear in `nums` in the same order, though not always next to each other. A list may be empty.
+Each list is a subsequence of `nums`: its values appear in `nums` in the same order, but not always next to each other. A list may be empty, and there may be no lists at all.
 
-Call a sequence a supersequence when every list in `sequences` is a subsequence of it. Look at the shortest supersequences.
+A sequence is a supersequence when every list in `sequences` is a subsequence of it. Return `true` if `nums` is the only shortest supersequence, and `false` otherwise.
 
-Return `true` if `nums` is the only shortest supersequence. Otherwise return `false`. That happens in two ways:
+<figure data-figure="question"></figure>
 
-- Some value of `nums` is in no list. Then the values that are in some list, in the order of `nums`, form a shorter supersequence. In particular, when every list is empty or there are no lists, the empty sequence is the shortest one.
-- Another order of all `n` values also keeps every list as a subsequence.
+The answer is `false` in two cases:
+
+- Some value of `nums` is in no list. Leaving it out gives a shorter supersequence.
+- Another order of the same `n` values is a supersequence too.
+
+If the lists hold no values, the empty sequence is the shortest supersequence, so the answer is `false`.
 
 ## Constraints
 

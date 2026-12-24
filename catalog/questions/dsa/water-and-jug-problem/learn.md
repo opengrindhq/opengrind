@@ -1,25 +1,31 @@
 ## Pattern
 
-Work out which amounts a set of rules can produce, then check the limits the rules impose.
+Work out which values a set of moves can ever produce, then test the target against that rule instead of simulating.
 
 ## Key insight
 
-Each move adds or removes a whole capacity, so the water in the jugs always changes in steps that are multiples of the common factor of the two capacities. Those steps reach every multiple up to the total capacity, so only two checks decide the answer.
+Filling and emptying only ever move the total between multiples of the largest number that divides both jugs. One simple routine reaches all of those multiples up to both jugs full, so two checks decide the answer.
 
 ## Questions that lead there
 
-1. Try two small jugs by hand. Which amounts can you measure?
-2. What is the smallest step that any move can change the water by?
-3. Can the two jugs ever hold more than their two capacities added together?
-4. How does the largest common factor of x and y relate to those steps?
-5. Can you decide the answer without trying every move?
+1. Show `question`. After any one move, what do you know about at least one of the jugs?
+2. With no cleverness at all, how would you find every amount the jugs can hold? Show `every-pair`, then step through it.
+3. Which boxes of the grid are never reached, and why?
+4. Look at the totals the search met. What do they have in common?
+5. Which moves change the total, and by how much? Does pouring change it?
+6. Say jug x is filled whenever it is empty, and jug y is emptied whenever it is full. Which totals come up? Show `all-totals`, then step through it.
+7. Why can the total never land between two of the blue ones?
+8. So what are the two things to check about the target?
+9. How would you find the spacing for two large jugs? Show `spacing`, then step through it.
 
 ## Traps
 
-- **Checking only the common factor.** Ask: "Can two even-sized jugs ever hold an odd amount?" Let them run `gcd-trap`.
-- **Checking only the total.** Ask: "What is the most the two jugs can hold together?" Let them run `over-capacity`.
+- **Checking only that the target fits.** Ask: "Can jugs of 4 and 6 ever hold an odd total?" Let them run `gcd-trap`.
+- **Checking only the common factor.** Ask: "What is the most the two jugs hold together?" Let them run `over-capacity`.
+- **Taking the larger jug as the limit.** Ask: "Must the target fit in one jug?" Let them run `min-both-full`.
+- **Using `x % y` as the spacing.** One remainder is not always the last one. Ask: "For jugs of 6 and 9, what is 6 % 9, and is 15 a multiple of it?" Let them run `common-factor`.
 
 ## Prerequisites
 
-- Euclid's method for finding the largest common factor of two numbers.
-- Breadth-first search over a set of states, for checking the answer by brute force.
+- Remainders: what `a % b` gives, and when it is 0.
+- Breadth-first search with a queue and a set of seen states, for the first approach.

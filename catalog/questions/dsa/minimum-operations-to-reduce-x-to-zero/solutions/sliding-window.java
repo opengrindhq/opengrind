@@ -2,19 +2,23 @@ class Solution {
     public int minOperations(int[] nums, int x) {
         long total = 0;
         for (int v : nums) total += v;
-        long target = total - x;
+        long target = total - x;  // what stays must add up to this
         if (target < 0) return -1;
 
         int best = -1;
         int left = 0;
-        long window = 0;
+        long window = 0;  // the sum of nums[left..right]
         for (int right = 0; right < nums.length; right++) {
-            window += nums[right];
+            int value = nums[right];
+            window += value;
             while (window > target) {
-                window -= nums[left++];
+                int dropped = nums[left];
+                window -= dropped;
+                left++;
             }
             if (window == target) {
-                best = Math.max(best, right - left + 1);
+                int length = right - left + 1;
+                best = Math.max(best, length);
             }
         }
         return best < 0 ? -1 : nums.length - best;

@@ -1,11 +1,13 @@
 def min_extra_char(s, dictionary):
     words = set(dictionary)
     n = len(s)
-    # fewest[i] is the fewest extra letters in the first i letters of s.
-    fewest = [0] * (n + 1)
+    fewest = [0]  # fewest[i]: the fewest extra letters in the first i letters of s
     for i in range(1, n + 1):
-        fewest[i] = fewest[i - 1] + 1  # leave the last letter over
+        leave = fewest[i - 1] + 1  # leave the last letter over
+        fewest.append(leave)
         for start in range(i):
-            if s[start:i] in words:
-                fewest[i] = min(fewest[i], fewest[start])
+            piece = s[start:i]  # or end with a word
+            if piece in words:
+                take = fewest[start]
+                fewest[i] = min(fewest[i], take)
     return fewest[n]

@@ -15,11 +15,12 @@ class Solution {
         int latest = 0;
         while (!ready.isEmpty()) {
             int course = ready.poll();
-            int finish = readyAt[course] + time[course - 1];
+            int start = readyAt[course];
+            int finish = start + time[course - 1];
             latest = Math.max(latest, finish);
-            for (int next : after.get(course)) {
-                readyAt[next] = Math.max(readyAt[next], finish);
-                if (--waiting[next] == 0) ready.add(next);
+            for (int later : after.get(course)) {
+                readyAt[later] = Math.max(readyAt[later], finish);
+                if (--waiting[later] == 0) ready.add(later);
             }
         }
         return latest;

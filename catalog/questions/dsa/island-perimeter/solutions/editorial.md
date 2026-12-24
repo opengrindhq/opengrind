@@ -1,22 +1,37 @@
 ## Compare every pair of land cells
 
-Collect the land cells. Check every pair of them, and count the pairs that sit side by side. Each such pair hides two sides from the outline, since the side between them is not on the outline. With `L` land cells, the perimeter is `4 × L − 2 × (touching pairs)`.
+An island can bend and turn, and its outline bends with it. Following that line from start to end would take careful code. Counting is easier.
 
-This is correct, but it checks every pair of cells. With `L` up to 10,000 land cells, that is about 50 million pairs, so it is O(L²) time. That still runs at these limits, but it does far more work than the neighbour check below.
+Every land cell has four sides. Four times the number of land cells is too many, though. Where two land cells touch, the side between them has land on both sides. It is inside the island, yet we counted it twice, once for each cell. So take away two for every touching pair.
+
+To find the touching pairs, list the land cells and check every pair. Two cells touch when their rows and columns differ by 1 in total. In the picture below, watch how many of the checks find nothing.
+
+<figure data-figure="every-pair"></figure>
+
+The answer is right, because every shared side belongs to exactly one touching pair. But most pairs are far apart, and we check them all. With `L` land cells this takes O(L²) time and O(L) space for the list. A full grid of 10,000 land cells makes about 50 million pairs.
 
 ## Count open sides cell by cell
 
-For each land cell, look at its four neighbours. A neighbour that is water, or lies off the grid, puts one side on the outline. A neighbour that is land puts nothing on the outline, because the side between them is shared by two land cells.
+A land cell can only touch the four cells beside it. So there is no need to compare it with the rest of the island.
 
-Add up these open sides over all land cells. The work per cell is constant, so the total is O(R · C) time for the grid, with O(1) extra space.
+Look across each of its four sides. If there is water beyond, the side is on the outline, so add 1. If there is land beyond, the side is inside the island, so add nothing. If the grid ends there, the side counts too, because everything outside the grid is water.
 
-On the first example, `[[0, 1, 1], [1, 1, 0], [0, 0, 0]]`:
+The picture below does this on the last example, an L of three cells. Watch the tinted sides close into a ring around the island.
 
-| Land cell | Open sides | Why |
-|---|---|---|
-| row 0, column 1 | 2 | top is off the grid, left is water |
-| row 0, column 2 | 3 | top and right are off the grid, bottom is water |
-| row 1, column 0 | 3 | left is off the grid, top and bottom are water |
-| row 1, column 1 | 2 | right and bottom are water |
+<figure data-figure="open-sides"></figure>
 
-The total is 2 + 3 + 3 + 2 = 10, which matches the perimeter.
+### Why it's correct
+
+Every piece of the outline has land on one side and water on the other. So it belongs to exactly one land cell, and we count it once, when we visit that cell. A side with land beyond it is never counted, from either cell.
+
+The order of the visits doesn't matter, so a plain scan over the grid is enough. We never have to follow the outline.
+
+### Two mistakes to avoid
+
+Leaving out the end of the grid loses real sides. On `[[1, 1]]` there is no water cell at all, so that mistake returns 0. The answer is 6.
+
+Check that the neighbour is inside the grid before you read it. In Python, `grid[-1]` doesn't fail. It reads the last row, which may be land. On `[[0, 1]]` the cell above the land would then be the land itself, and that side is lost.
+
+### Cost
+
+Each cell is visited once, and each land cell has four sides to check. That is O(R · C) time for `R` rows and `C` columns. Only the total is kept, so it is O(1) space.

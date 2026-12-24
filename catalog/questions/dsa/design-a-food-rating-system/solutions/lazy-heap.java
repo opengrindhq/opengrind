@@ -41,8 +41,14 @@ class FoodRatings {
 
     public String highestRated(String cuisine) {
         PriorityQueue<Entry> heap = heapFor(cuisine);
-        // An entry is out of date once its food has been rated differently since the entry was pushed.
-        while (heap.peek().rating != rating.get(heap.peek().name)) heap.poll();
-        return heap.peek().name;
+        Entry top = heap.peek();
+        int now = rating.get(top.name);
+        // An entry is out of date when its food has a different rating now.
+        while (top.rating != now) {
+            heap.poll();
+            top = heap.peek();
+            now = rating.get(top.name);
+        }
+        return top.name;
     }
 }

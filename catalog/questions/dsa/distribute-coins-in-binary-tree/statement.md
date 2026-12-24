@@ -1,8 +1,12 @@
-A binary tree has some nodes, and each node holds some coins. The coins add up to exactly the number of nodes, so there is one coin for every node.
+You are given the root of a binary tree. Each node holds some coins, and a node may hold none. Together the nodes hold exactly as many coins as there are nodes.
 
-In one move, you take a coin from a node and put it on a neighbouring node: its parent, or one of its two children. Find the fewest moves that leave every node holding exactly one coin.
+In one move, you take one coin from a node and put it on a neighbouring node: its parent, or one of its children.
 
-The tree arrives as `root`, written level by level, with `null` where a child is missing. Return the number of moves.
+Return the fewest moves that leave exactly one coin on every node. If every node already holds one coin, the answer is `0`.
+
+The tree is given as a level-order list, with `null` for a missing child. The picture below shows the fourth example, which needs 8 moves.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

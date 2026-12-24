@@ -1,10 +1,14 @@
-A binary tree is given by its root. Each node holds an integer and has at most two children, a left one and a right one.
+You are given the `root` of a binary tree with an integer in each node. The tree has at least one node, and values may repeat or be negative.
 
-Call a node a leaf when it has no children. A leaf counts as a left leaf when it is the left-hand child of its parent. The root never counts as a left leaf, because it has no parent.
+A leaf is a node with no children. A left leaf is a leaf that is the left child of its parent. The root has no parent, so it is never a left leaf.
 
-Add up the values of all the left leaves and return the total. If there are none, return 0.
+<figure data-figure="question"></figure>
+
+Return the sum of the values of all the left leaves. If there are none, return 0.
+
+The tree is written as a list, one level at a time from the top, left to right, with `null` for a missing child. Trailing `null` entries are left out. So `[5, 3, 7, 4, null, 2, 8]` is the tree in the picture, where 3 has a left child 4 and no right child.
 
 ## Constraints
 
 - `1 <= number of nodes <= 1000`
-- `-1000 <= value <= 1000` for every node
+- `-1000 <= node value <= 1000`

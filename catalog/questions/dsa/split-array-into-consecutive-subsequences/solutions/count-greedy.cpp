@@ -1,25 +1,30 @@
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     bool isPossible(vector<int>& nums) {
-        map<int, int> unused, runsEnding;
+        unordered_map<int, int> unused;
+        unordered_map<int, int> runsEnding;  // how many runs end at each value; every one already has three numbers
         for (int x : nums) unused[x]++;
         for (int x : nums) {
-            if (unused[x] == 0) continue;  // already placed inside a run that started earlier
+            int left = unused[x];
+            if (left == 0) continue;  // every copy is already booked by a run that started earlier
             unused[x]--;
-            if (runsEnding[x - 1] > 0) {
-                runsEnding[x - 1]--;
-                runsEnding[x]++;
-            } else if (unused[x + 1] > 0 && unused[x + 2] > 0) {
-                unused[x + 1]--;
-                unused[x + 2]--;
-                runsEnding[x + 2]++;
-            } else {
-                return false;
+            int before = x - 1;
+            int end;
+            if (runsEnding[before] > 0) {  // join a run
+                runsEnding[before]--;
+                end = x;
+            } else {  // start a run, and book the two numbers it needs
+                int middle = x + 1;
+                end = x + 2;
+                if (unused[middle] == 0 || unused[end] == 0) return false;
+                unused[middle]--;
+                unused[end]--;
             }
+            runsEnding[end]++;
         }
         return true;
     }

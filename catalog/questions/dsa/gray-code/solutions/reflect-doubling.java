@@ -6,7 +6,9 @@ class Solution {
             int top = 1 << bit;
             int size = seq.size();
             for (int i = size - 1; i >= 0; i--) {
-                seq.add(seq.get(i) | top);
+                int old = seq.get(i);
+                int value = old | top;
+                seq.add(value);
             }
         }
         int[] result = new int[seq.size()];

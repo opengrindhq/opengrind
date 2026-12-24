@@ -10,13 +10,15 @@ def largest_component_size(nums: list[int]) -> int:
             i = parent[i]
         return i
 
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            if gcd(nums[i], nums[j]) > 1:
-                parent[find(i)] = find(j)
+            shared = gcd(nums[i], nums[j])
+            if shared > 1:
+                root_i, root_j = find(i), find(j)
+                parent[root_i] = root_j
 
     sizes: dict[int, int] = {}
-    for i in range(n):
-        root = find(i)
+    for k in range(n):
+        root = find(k)
         sizes[root] = sizes.get(root, 0) + 1
     return max(sizes.values())

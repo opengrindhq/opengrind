@@ -8,12 +8,13 @@ def can_transform(start: str, result: str) -> bool:
             j += 1
         if i == n or j == n:
             return i == n and j == n
-        if start[i] != result[j]:
+        letter = start[i]
+        if letter != result[j]:
             return False
         # An L can only move left and an R can only move right.
-        if start[i] == "L" and i < j:
+        if letter == "L" and i < j:
             return False
-        if start[i] == "R" and i > j:
+        if letter == "R" and i > j:
             return False
         i += 1
         j += 1

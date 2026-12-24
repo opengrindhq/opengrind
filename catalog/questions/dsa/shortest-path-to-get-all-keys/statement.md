@@ -1,21 +1,21 @@
-A grid is a map of rooms. Each cell holds one of these:
+You are given `grid`, a list of strings of equal length. Each character is one cell:
 
 - `.` is open floor.
-- `#` is a wall. You cannot step into it.
-- `@` is the start. There is exactly one.
-- A lowercase letter is a key. Stepping onto it picks the key up, and you keep it.
-- An uppercase letter is a lock. You can step onto it only while holding the key with the same letter in lowercase.
+- `#` is a wall. You can't enter it.
+- `@` is where you start.
+- A lowercase letter is a key. Stepping onto it picks it up, and you keep it.
+- An uppercase letter is a lock. You can enter it only while holding the key with the same letter in lowercase.
 
-Every key has exactly one lock, and the keys are the first `k` letters of the alphabet for some `k` from 1 to 6.
+Each step moves you one cell up, down, left or right, inside the grid.
 
-Each step moves you one cell up, down, left or right. You cannot leave the grid. Stepping onto a key you already hold is fine.
+Return the fewest steps needed to pick up every key, in any order, or `-1` if that can't be done. You don't have to open every lock.
 
-Return the fewest steps needed to pick up every key, or `-1` if that cannot be done.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= grid.length <= 30`
 - `1 <= grid[i].length <= 30`
-- Every row has the same length.
-- There is exactly one `@` in the grid.
-- The grid holds between 1 and 6 keys, and each key has exactly one matching lock.
+- There is exactly one `@`.
+- There are 1 to 6 keys, all different: the first letters of the alphabet.
+- A key has at most one lock, and every lock's key is in the grid.

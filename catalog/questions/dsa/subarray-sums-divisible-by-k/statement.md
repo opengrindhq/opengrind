@@ -1,6 +1,8 @@
-Given a list of integers, `nums`, and a number `k`, count the non-empty subarrays (contiguous pieces of the list) whose total is a multiple of `k`. Zero counts as a multiple of every `k`.
+You get a list of integers `nums` and an integer `k`. A subarray is one or more numbers that sit next to each other in the list. Count the subarrays whose sum is a multiple of `k`, and return that count.
 
-Two pieces are different when they cover different positions, even if they hold the same numbers.
+Zero is a multiple of every `k`, and so are negative multiples such as `-k`. Subarrays at different positions count separately, even when they hold the same numbers. If no subarray qualifies, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

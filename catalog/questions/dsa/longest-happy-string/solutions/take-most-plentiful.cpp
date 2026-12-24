@@ -1,29 +1,29 @@
 #include <algorithm>
+#include <map>
 #include <string>
 using namespace std;
 
 class Solution {
 public:
     string longestDiverseString(int a, int b, int c) {
-        int counts[3] = {a, b, c};
-        const char letters[3] = {'a', 'b', 'c'};
+        map<char, int> counts = {{'a', a}, {'b', b}, {'c', c}};
         string out;
         while (true) {
-            int order[3] = {0, 1, 2};
-            sort(order, order + 3, [&](int x, int y) { return counts[x] > counts[y]; });
-            bool placed = false;
-            for (int k = 0; k < 3; k++) {
-                int i = order[k];
-                if (counts[i] == 0) continue;
-                int n = out.size();
-                if (n >= 2 && out[n - 1] == letters[i] && out[n - 2] == letters[i]) continue;
-                out.push_back(letters[i]);
-                counts[i]--;
-                placed = true;
-                break;
+            int n = out.size();
+            // Two equal letters at the end block that letter for this step.
+            char blocked = n >= 2 && out[n - 1] == out[n - 2] ? out[n - 1] : ' ';
+            string order = "abc";
+            stable_sort(order.begin(), order.end(), [&](char x, char y) { return counts[x] > counts[y]; });
+            char pick = ' ';
+            for (char ch : order) {
+                if (counts[ch] > 0 && ch != blocked) {
+                    pick = ch;  // the biggest pile that may be used
+                    break;
+                }
             }
-            if (!placed) break;
+            if (pick == ' ') return out;
+            out.push_back(pick);
+            counts[pick]--;
         }
-        return out;
     }
 };

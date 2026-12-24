@@ -1,8 +1,12 @@
-Imagine a list of whole numbers sorted in increasing order. Look at each pair of neighbouring values in that sorted order, and find the largest difference between two of them.
+You are given a list of integers `nums`, in any order.
 
-If the list has fewer than two values, return 0.
+Imagine the values written in increasing order. Return the largest difference between two values that are next to each other in that order.
+
+Values can repeat, and two equal neighbours differ by 0. If the list has only one value, return 0.
 
 Your algorithm must run in O(n) time and use O(n) extra space.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

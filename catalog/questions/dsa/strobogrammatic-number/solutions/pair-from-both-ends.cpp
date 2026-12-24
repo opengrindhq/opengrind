@@ -6,7 +6,9 @@ public:
     bool isStrobogrammatic(string num) {
         int lo = 0, hi = (int)num.size() - 1;
         while (lo <= hi) {
-            if (turn(num[lo]) != num[hi]) return false;
+            char digit = num[lo], opposite = num[hi];
+            char partner = turn(digit); // '?' when the digit can't be turned
+            if (partner != opposite) return false;
             lo++;
             hi--;
         }

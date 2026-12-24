@@ -13,12 +13,13 @@ function minTotalDistance(grid) {
       if (grid[r][c] === 1) cols.push(c);
     }
   }
-  return spread(rows) + spread(cols);
-}
-
-function spread(values) {
-  const median = values[Math.floor(values.length / 2)];
   let total = 0;
-  for (const v of values) total += Math.abs(v - median);
+  for (const values of [rows, cols]) {
+    const median = values[Math.floor(values.length / 2)];
+    for (const v of values) {
+      const walk = Math.abs(v - median);
+      total += walk;
+    }
+  }
   return total;
 }

@@ -10,7 +10,8 @@ def maximum_gap(nums):
     lows = [None] * count
     highs = [None] * count
     for x in nums:
-        b = (x - lo) // size
+        above = x - lo
+        b = above // size
         if lows[b] is None:
             lows[b] = x
             highs[b] = x
@@ -19,10 +20,11 @@ def maximum_gap(nums):
             highs[b] = max(highs[b], x)
     best = 0
     prev = None
-    for b in range(count):
-        if lows[b] is None:
+    for i in range(count):
+        if lows[i] is None:
             continue
         if prev is not None:
-            best = max(best, lows[b] - prev)
-        prev = highs[b]
+            gap = lows[i] - prev
+            best = max(best, gap)
+        prev = highs[i]
     return best

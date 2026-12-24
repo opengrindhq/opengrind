@@ -14,10 +14,12 @@ def shortest_path_all_keys(grid: list[str]) -> int:
                 key_count += 1
     everything = (1 << key_count) - 1
     # A state is a cell plus the set of keys held there, stored as one bit per key.
+    # A queue entry is row, column, keys held, steps.
     seen = {(start[0], start[1], 0)}
     queue = deque([(start[0], start[1], 0, 0)])
     while queue:
         r, c, held, steps = queue.popleft()
+        arrive = steps + 1  # the steps to any cell next to this one
         for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nr, nc = r + dr, c + dc
             if not (0 <= nr < rows and 0 <= nc < cols):
@@ -32,8 +34,8 @@ def shortest_path_all_keys(grid: list[str]) -> int:
                 if not ((held >> (ord(ch) - ord("A"))) & 1):
                     continue
             if now == everything:
-                return steps + 1
+                return arrive
             if (nr, nc, now) not in seen:
                 seen.add((nr, nc, now))
-                queue.append((nr, nc, now, steps + 1))
+                queue.append((nr, nc, now, arrive))
     return -1

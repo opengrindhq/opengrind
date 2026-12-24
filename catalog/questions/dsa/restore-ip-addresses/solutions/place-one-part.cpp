@@ -6,30 +6,30 @@ class Solution {
 public:
     vector<string> restoreIpAddresses(string s) {
         vector<string> answers;
-        vector<string> parts;
+        vector<string> parts;  // the parts taken so far, shared by every call
         place(s, 0, parts, answers);
         return answers;
     }
 
 private:
-    static bool isValid(const string& part) {
-        return part == "0" || (part[0] != '0' && stoi(part) <= 255);
-    }
-
-    void place(const string& s, size_t start, vector<string>& parts, vector<string>& answers) {
+    void place(const string& s, int start, vector<string>& parts, vector<string>& answers) {
         if (parts.size() == 4) {
-            if (start == s.size()) {
-                string address = parts[0];
-                for (size_t i = 1; i < parts.size(); i++) address += "." + parts[i];
+            if (start == (int)s.size()) {
+                string address = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3];
                 answers.push_back(address);
             }
             return;
         }
-        for (size_t length = 1; length <= 3 && start + length <= s.size(); length++) {
+        for (int length = 1; length <= 3; length++) {
+            int end = start + length;
+            if (end > (int)s.size()) break;
             string part = s.substr(start, length);
-            if (!isValid(part)) continue;
+            int value = stoi(part);
+            bool leadingZero = length > 1 && part[0] == '0';
+            bool allowed = value <= 255 && !leadingZero;
+            if (!allowed) continue;
             parts.push_back(part);
-            place(s, start + length, parts, answers);
+            place(s, end, parts, answers);
             parts.pop_back();
         }
     }

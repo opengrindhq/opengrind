@@ -1,14 +1,22 @@
 function checkPossibility(nums) {
     let changed = false;
-    for (let i = 0; i + 1 < nums.length; i++) {
-        if (nums[i] <= nums[i + 1]) {
+    const n = nums.length;
+    for (let i = 0; i + 1 < n; i++) {
+        const left = nums[i];
+        const right = nums[i + 1];
+        if (left <= right) {
             continue;
         }
         if (changed) {
             return false;
         }
         changed = true;
-        if (i > 0 && nums[i - 1] > nums[i + 1] && i + 2 < nums.length && nums[i + 2] < nums[i]) {
+        // At an end of the list there is no neighbour, so nothing blocks that change.
+        const before = i > 0 ? nums[i - 1] : right;
+        const after = i + 2 < n ? nums[i + 2] : left;
+        const canLower = before <= right;
+        const canRaise = after >= left;
+        if (!canLower && !canRaise) {
             return false;
         }
     }

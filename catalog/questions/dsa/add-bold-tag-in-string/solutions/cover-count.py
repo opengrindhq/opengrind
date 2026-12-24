@@ -1,24 +1,29 @@
 def add_bold_tag(s: str, words: list[str]) -> str:
     n = len(s)
-    # Each word occurrence adds one to the count where it starts and takes one away just past its end.
+    # Each match adds one to the change where it starts and takes one away just past its end.
     change = [0] * (n + 1)
     for word in words:
-        for start in range(n - len(word) + 1):
-            if s.startswith(word, start):
+        length = len(word)
+        for start in range(n - length + 1):
+            end = start + length
+            matched = s.startswith(word, start)
+            if matched:
                 change[start] += 1
-                change[start + len(word)] -= 1
-    # A character is bold while some occurrence covers it.
+                change[end] -= 1
+    # A character is covered while at least one match is open over it.
     covered = []
     count = 0
     for i in range(n):
         count += change[i]
         covered.append(count > 0)
-    pieces: list[str] = []
+    result: list[str] = []
     for i in range(n):
-        # A run of covered characters gets one pair of tags, so touching parts merge.
-        if covered[i] and (i == 0 or not covered[i - 1]):
-            pieces.append("<b>")
-        pieces.append(s[i])
-        if covered[i] and (i == n - 1 or not covered[i + 1]):
-            pieces.append("</b>")
-    return "".join(pieces)
+        # Tags go only at the edges of a covered part, so matches that overlap or touch share one pair.
+        opens = covered[i] and (i == 0 or not covered[i - 1])
+        closes = covered[i] and (i == n - 1 or not covered[i + 1])
+        if opens:
+            result.append("<b>")
+        result.append(s[i])
+        if closes:
+            result.append("</b>")
+    return "".join(result)

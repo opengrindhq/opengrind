@@ -1,10 +1,12 @@
-You have a grid with `m` rows and `n` columns. A ball starts in the cell at row `start_row` and column `start_column`, counting rows and columns from 0.
+You have a grid with `m` rows and `n` columns, both counted from 0. A ball starts in the cell at row `start_row`, column `start_column`.
 
-In one move, the ball steps to one of the four neighbouring cells: up, down, left or right. The grid has no walls around it, so a move can take the ball off the grid, across its edge.
+In one move, the ball steps up, down, left or right to the next cell. The grid has no walls, so a move can take the ball off the grid.
 
-A path is a sequence of moves, using at most `max_move` moves in total. A path counts only if it takes the ball off the grid, and it ends at that move, so the ball never moves again once it has left. Two paths are different when they differ in at least one move.
+A path is a sequence of at most `max_move` moves that takes the ball off the grid. The path ends at the move that leaves, so the ball never comes back. Two paths are different when their sequences of moves differ.
 
-Return how many paths take the ball off the grid. The count can be very large, so return it modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return the number of paths. It can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 

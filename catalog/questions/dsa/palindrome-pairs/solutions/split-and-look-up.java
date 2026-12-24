@@ -8,19 +8,15 @@ class Solution {
         for (int i = 0; i < words.length; i++) {
             String w = words[i];
             for (int p = 0; p <= w.length(); p++) {
-                String left = w.substring(0, p);
-                String right = w.substring(p);
-                if (isPalin(right)) {
-                    Integer j = index.get(reverse(left));
-                    if (j != null && j != i) {
-                        found.add((long) i * 100000 + j);
-                    }
+                String left = w.substring(0, p), right = w.substring(p);
+                String leftBack = reverse(left), rightBack = reverse(right);
+                Integer after = right.equals(rightBack) ? index.get(leftBack) : null;
+                if (after != null && after != i) {
+                    found.add((long) i * 100000 + after);
                 }
-                if (isPalin(left)) {
-                    Integer j = index.get(reverse(right));
-                    if (j != null && j != i) {
-                        found.add((long) j * 100000 + i);
-                    }
+                Integer before = left.equals(leftBack) ? index.get(rightBack) : null;
+                if (before != null && before != i) {
+                    found.add((long) before * 100000 + i);
                 }
             }
         }
@@ -29,10 +25,6 @@ class Solution {
             out.add(Arrays.asList((int) (code / 100000), (int) (code % 100000)));
         }
         return out;
-    }
-
-    private static boolean isPalin(String t) {
-        return reverse(t).equals(t);
     }
 
     private static String reverse(String t) {

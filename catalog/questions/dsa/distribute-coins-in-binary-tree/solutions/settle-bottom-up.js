@@ -5,8 +5,11 @@ function distributeCoins(root) {
         if (node === null) return 0;
         const left = settle(node.left);
         const right = settle(node.right);
-        moves += Math.abs(left) + Math.abs(right);
-        return node.val + left + right - 1;
+        const leftMoves = Math.abs(left);
+        const rightMoves = Math.abs(right);
+        moves += leftMoves + rightMoves;
+        const surplus = node.val + left + right - 1;
+        return surplus;
     };
     settle(root);
     return moves;

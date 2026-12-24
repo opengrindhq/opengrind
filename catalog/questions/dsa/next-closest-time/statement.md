@@ -1,6 +1,10 @@
-A clock time is written as `HH:MM`, with two digits for the hour and two digits for the minute. You are given a valid time.
+You are given a valid time, `time`, on a 24-hour clock, written as `HH:MM`.
 
-Build a new time from the digits of the given one. Each digit may be used as many times as you like. Return the closest time that comes after the given time when you move forward through the day. The clock wraps past midnight, so after `23:59` comes `00:00`. If the only time you can build is the given time, return that time.
+<figure data-figure="question"></figure>
+
+Write a new valid time using only the digits of the given one. A digit may be used any number of times, and not every digit has to be used. The new time must also be written as `HH:MM`, with leading zeros where needed.
+
+Return the time the clock reaches first after the given time. After `23:59` the clock goes on from `00:00`, so the answer may be on the next day. If the only time you can write is the given one, return it.
 
 ## Constraints
 

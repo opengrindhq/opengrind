@@ -5,8 +5,9 @@ def find_all_people(n: int, meetings: list[list[int]], first_person: int) -> lis
     meetings = sorted(meetings, key=lambda meeting: meeting[2])
     start = 0
     while start < len(meetings):
+        moment = meetings[start][2]
         end = start
-        while end < len(meetings) and meetings[end][2] == meetings[start][2]:
+        while end < len(meetings) and meetings[end][2] == moment:
             end += 1
         # Keep sweeping this moment's meetings until one full sweep passes the secret on nowhere.
         changed = True

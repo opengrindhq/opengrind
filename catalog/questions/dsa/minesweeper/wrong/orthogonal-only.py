@@ -9,16 +9,18 @@ def update_board(board, click):
     if board[r0][c0] == "M":
         board[r0][c0] = "X"
         return board
-    todo = deque([(r0, c0)])
-    while todo:
-        r, c = todo.popleft()
-        if board[r][c] != "E":
+    queue = deque([(r0, c0)])
+    while queue:
+        r, c = queue.popleft()
+        cell = board[r][c]
+        if cell != "E":  # already opened through another blank
             continue
         around = [(r + dr, c + dc) for dr, dc in SIDES if 0 <= r + dr < rows and 0 <= c + dc < cols]
         mines = sum(board[nr][nc] == "M" for nr, nc in around)
-        if mines:
-            board[r][c] = str(mines)
+        if mines > 0:
+            board[r][c] = str(mines)  # a digit stops here
             continue
         board[r][c] = "B"
-        todo.extend((nr, nc) for nr, nc in around if board[nr][nc] == "E")
+        joined = [(nr, nc) for nr, nc in around if board[nr][nc] == "E"]
+        queue.extend(joined)
     return board

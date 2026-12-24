@@ -15,6 +15,8 @@ def min_camera_cover(root) -> int:
     for k in range(len(nodes) + 1):
         for cameras in combinations(nodes, k):
             chosen = {id(c) for c in cameras}
-            if all(any(id(w) in chosen for w in around[id(node)]) for node in nodes):
+            # The first node that no camera watches, if there is one.
+            bare = next((n for n in nodes if not any(id(w) in chosen for w in around[id(n)])), None)
+            if bare is None:
                 return k
     return len(nodes)

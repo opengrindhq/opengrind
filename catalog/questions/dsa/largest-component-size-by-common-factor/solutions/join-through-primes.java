@@ -5,10 +5,10 @@ class Solution {
         // smallest prime factor of every value up to the limit
         int[] smallest = new int[limit];
         for (int i = 0; i < limit; i++) smallest[i] = i;
-        for (int p = 2; (long) p * p < limit; p++) {
-            if (smallest[p] == p) {
-                for (int m = p * p; m < limit; m += p) {
-                    if (smallest[m] == m) smallest[m] = p;
+        for (int d = 2; (long) d * d < limit; d++) {
+            if (smallest[d] == d) {
+                for (int m = d * d; m < limit; m += d) {
+                    if (smallest[m] == m) smallest[m] = d;
                 }
             }
         }
@@ -21,7 +21,8 @@ class Solution {
             int x = num;
             while (x > 1) {
                 int p = smallest[x];
-                parent[find(parent, num)] = find(parent, p);
+                int rootNum = find(parent, num), rootP = find(parent, p);
+                parent[rootNum] = rootP;
                 while (x % p == 0) x /= p;
             }
         }

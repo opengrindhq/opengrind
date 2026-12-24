@@ -1,5 +1,6 @@
 def wiggle_max_length(nums):
     n = len(nums)
+    # The longest zigzag ending at nums[i], with a rise last and with a fall last. Alone, a value is 1.
     up = [1] * n
     down = [1] * n
     for i in range(n):

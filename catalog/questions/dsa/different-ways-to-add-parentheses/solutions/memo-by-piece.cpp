@@ -2,6 +2,7 @@
 #include <cctype>
 #include <functional>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -27,9 +28,8 @@ public:
                     vector<int> rights = ways(i + 1, hi);
                     for (int a : lefts) {
                         for (int b : rights) {
-                            if (ch == '+') results.push_back(a + b);
-                            else if (ch == '-') results.push_back(a - b);
-                            else results.push_back(a * b);
+                            int value = ch == '+' ? a + b : ch == '-' ? a - b : a * b;
+                            results.push_back(value);
                         }
                     }
                 }

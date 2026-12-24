@@ -6,8 +6,15 @@ def valid_tic_tac_toe(board):
     if x_count != o_count and x_count != o_count + 1:
         return False
     lines = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
-    x_wins = any(all(flat[i] == "X" for i in line) for line in lines)
-    o_wins = any(all(flat[i] == "O" for i in line) for line in lines)
+    x_wins = o_wins = False
+    for a, b, c in lines:
+        who = flat[a]
+        full = who != " " and who == flat[b] == flat[c]
+        if full:
+            if who == "X":
+                x_wins = True
+            else:
+                o_wins = True
     if x_wins and o_wins:
         return False
     # A game ends on the winner's own move, so the winner's count is fixed by the turn order.

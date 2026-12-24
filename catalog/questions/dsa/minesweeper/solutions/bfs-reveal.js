@@ -1,30 +1,28 @@
+const OFFSETS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+
 function updateBoard(board, click) {
-    const m = board.length, n = board[0].length;
-    const steps = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+    const rows = board.length, cols = board[0].length;
     const [r0, c0] = click;
     if (board[r0][c0] === 'M') {
         board[r0][c0] = 'X';
         return board;
     }
-    const todo = [[r0, c0]];
-    let next = 0;
-    while (next < todo.length) {
-        const [r, c] = todo[next++];
-        if (board[r][c] !== 'E') continue;  // already opened through another blank
-        let mines = 0;
-        for (const [dr, dc] of steps) {
-            const nr = r + dr, nc = c + dc;
-            if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] === 'M') mines++;
-        }
+    const queue = [[r0, c0]];
+    let front = 0;
+    while (front < queue.length) {
+        const [r, c] = queue[front++];
+        const cell = board[r][c];
+        if (cell !== 'E') continue;  // already opened through another blank
+        const around = OFFSETS.map(([dr, dc]) => [r + dr, c + dc])
+            .filter(([nr, nc]) => nr >= 0 && nr < rows && nc >= 0 && nc < cols);
+        const mines = around.filter(([nr, nc]) => board[nr][nc] === 'M').length;
         if (mines > 0) {
-            board[r][c] = String(mines);
+            board[r][c] = String(mines);  // a digit stops here
             continue;
         }
         board[r][c] = 'B';
-        for (const [dr, dc] of steps) {
-            const nr = r + dr, nc = c + dc;
-            if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] === 'E') todo.push([nr, nc]);
-        }
+        const joined = around.filter(([nr, nc]) => board[nr][nc] === 'E');
+        queue.push(...joined);
     }
     return board;
 }

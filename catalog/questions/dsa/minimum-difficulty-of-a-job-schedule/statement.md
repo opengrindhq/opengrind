@@ -1,10 +1,12 @@
-You have a run of jobs that must be done in order, and a number of days `d`. Job `i` has difficulty `job_difficulty[i]`.
+You have some jobs that must be done in the given order, and `d` days to do them in. Job `i` has difficulty `job_difficulty[i]`.
 
-Split the jobs into `d` groups of consecutive jobs, one group per day. Every day must get at least one job, and every job is done on exactly one day.
+Split the jobs into `d` groups of neighbouring jobs, one group for each day. Every day must do at least one job, and every job is done once.
 
-A day's difficulty is the hardest job done that day. The difficulty of a schedule is the sum of its days' difficulties.
+<figure data-figure="question"></figure>
 
-Return the lowest difficulty any schedule can reach. If the jobs cannot give every one of the `d` days at least one job, return `-1`.
+A day costs as much as its hardest job. A schedule costs the sum of its days.
+
+Return the lowest cost any schedule can have. If there are fewer jobs than days, return `-1`.
 
 ## Constraints
 

@@ -24,6 +24,7 @@ function shortestPathAllKeys(grid) {
     const dr = [1, -1, 0, 0], dc = [0, 0, 1, -1];
     for (let head = 0; head < queue.length; head++) {
         const [r, c, held, steps] = queue[head];
+        const arrive = steps + 1;  // the steps to any cell next to this one
         for (let d = 0; d < 4; d++) {
             const nr = r + dr[d], nc = c + dc[d];
             if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
@@ -35,11 +36,11 @@ function shortestPathAllKeys(grid) {
             } else if (ch >= "A" && ch <= "Z" && ((held >> (ch.charCodeAt(0) - 65)) & 1) === 0) {
                 continue;
             }
-            if (now === everything) return steps + 1;
+            if (now === everything) return arrive;
             const state = stateOf(nr, nc, now);
             if (!seen.has(state)) {
                 seen.add(state);
-                queue.push([nr, nc, now, steps + 1]);
+                queue.push([nr, nc, now, arrive]);
             }
         }
     }

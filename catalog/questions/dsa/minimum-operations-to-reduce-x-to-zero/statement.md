@@ -1,6 +1,10 @@
-You are given an array of positive whole numbers `nums` and a number `x`. In one operation you take either the first value or the last value of the array. Subtract the value you took from `x`, and remove it from the array. The array gets shorter after each operation, so the next operation sees what is left.
+You are given an array `nums` of positive integers and a positive integer `x`. Values may repeat.
 
-Return the fewest operations that bring `x` to exactly zero. If no sequence of operations does this, return -1.
+In one operation, you take the first or the last value of the array. It is removed from the array and subtracted from `x`. The next operation works on the array that is left.
+
+<figure data-figure="question"></figure>
+
+Return the fewest operations that bring `x` to exactly 0. If it can't be done, return -1.
 
 ## Constraints
 

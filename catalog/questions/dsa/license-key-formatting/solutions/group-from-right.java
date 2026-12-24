@@ -5,10 +5,11 @@ class Solution {
             if (c != '-') key.append(Character.toUpperCase(c));
         }
         List<String> groups = new ArrayList<>();
-        int end = key.length();
+        int end = key.length();  // how many characters are still uncut
         while (end > 0) {
-            int start = Math.max(0, end - k);
-            groups.add(key.substring(start, end));
+            int start = Math.max(0, end - k);  // the last cut may reach past the front
+            String block = key.substring(start, end);
+            groups.add(block);
             end -= k;
         }
         StringBuilder result = new StringBuilder();

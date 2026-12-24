@@ -1,26 +1,31 @@
 ## Pattern
 
-Count pairs by a key: tally the items you have seen so far by one value, and look up each new item's partner in the tally.
+Count pairs by a key. Tally the items seen so far by the one value that matters, and read each new item's partner from the tallies.
 
 ## Key insight
 
-Only the leftover after dividing by 60 matters. Two songs pair up when their leftovers add to 60, or when both leftovers are 0. One tally per leftover answers each song's question with a single lookup.
+Only the seconds left over after whole minutes matter. A song that leaves 20 needs one that leaves 40, and one that leaves 0 needs another 0. So one look at a tally of the earlier songs gives all of a song's pairs.
 
 ## Questions that lead there
 
-1. How many pairs are there for 60,000 songs if you check each one?
-2. Does the exact length matter for a pair, or only something about it?
-3. Which leftover does a song need from its partner?
-4. What does a song with leftover 0 need from its partner?
-5. Going through the songs in order, what do you need to know about the earlier ones?
+1. Show `question`. Which two of these songs add up to a whole number of minutes?
+2. How would you count the pairs with no cleverness at all? Show `every-pair`, then step through it.
+3. How many pairs is that for 60,000 songs?
+4. Look at the rows of 40 and 100 in the grid. Why are they whole in the same column?
+5. So what about a song's length matters, and what doesn't?
+6. A song leaves 20 seconds over. What must its partner leave?
+7. And a song that leaves 0?
+8. Going through the songs in order, what would you want to know about the earlier ones? Show `tally-leftovers`, then step through it.
+9. At the song of 20 seconds, how did one look find two pairs?
+10. Why does the song join its own tally only after the look?
 
 ## Traps
 
 - **Pairing only songs with equal leftovers.** Ask: "Does a song leaving 20 pair with one leaving 40?" Let them run `same-leftover-trap`.
-- **Forgetting that multiples of 60 pair with each other.** Let them run `zero-leftover-trap`.
-- **Counting a song with itself.** Ask whether the tally should include the song being looked at. Let them run `thirty-repeats`.
+- **Looking for a leftover of 60.** Ask what a song of 120 seconds needs from its partner. Let them run `zero-leftover-trap`.
+- **Tallying the song before the look.** Ask whether a song of 30 seconds would find itself. Let them run `thirty-repeats`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Division with a remainder, and what a leftover means.
+- Division with a remainder, and what is left over.

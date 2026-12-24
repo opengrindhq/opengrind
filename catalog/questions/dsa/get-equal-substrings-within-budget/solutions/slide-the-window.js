@@ -3,12 +3,15 @@ function equalSubstring(s, t, maxCost) {
     let total = 0;
     let best = 0;
     for (let right = 0; right < s.length; right++) {
-        total += Math.abs(s.charCodeAt(right) - t.charCodeAt(right));
+        const cost = Math.abs(s.charCodeAt(right) - t.charCodeAt(right));
+        total += cost;
         while (total > maxCost) {
-            total -= Math.abs(s.charCodeAt(left) - t.charCodeAt(left));
+            const dropped = Math.abs(s.charCodeAt(left) - t.charCodeAt(left));
             left++;
+            total -= dropped;
         }
-        best = Math.max(best, right - left + 1);
+        const length = right - left + 1;
+        best = Math.max(best, length);
     }
     return best;
 }

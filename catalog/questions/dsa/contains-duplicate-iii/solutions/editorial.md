@@ -1,20 +1,44 @@
 ## Check the recent window
 
-For each position, look back at the values up to `index_diff` positions before it. If any of them is within `value_diff` of the current value, the answer is `true`. This is correct, and it is easy to get right. But a long list with a wide window means many comparisons: about n × index_diff in all, which is far too many for 100,000 values.
+A pair has to pass two tests at once: close in position and close in value. The first is easy. For each number, only the `index_diff` numbers just before it matter. That stretch is called the window.
+
+So compare each number with everything in its window, and stop at the first pair at most `value_diff` apart. The picture below does this on the fourth example, one pair at a time.
+
+<figure data-figure="compare-each"></figure>
+
+It is correct, because every pair close enough in position gets compared. But the window can be as long as the list. With 100,000 numbers that is about 5 billion comparisons. The time is O(n·k), where k is `index_diff`, and the space is O(1).
+
+Most of those comparisons are with numbers nowhere near the right value. We want to go straight to the few that could be.
 
 ## Buckets of recent values
 
-Cut the number line into buckets of width `value_diff + 1`, and put each value into the bucket that holds it. Two values in one bucket differ by at most `value_diff`, so a bucket never needs more than one value. A close partner for a new value can only sit in its own bucket or in one of the two neighbouring buckets.
+Write the integers in rows of `value_diff + 1`, like weeks on a calendar. Two numbers in the same row are never more than `value_diff` apart. Two numbers that are two rows apart always are. So a close partner can only be in a number's own row or in the row on either side.
 
-Keep a table from bucket number to the value in it, for the last `index_diff` positions only. When a value falls out of that window, remove its bucket. For each new value, look at three buckets at most. Use floor division, so that -1 and 1 land in different buckets.
+Each row is called a bucket. The bucket of `x` is `x` divided by the width, rounded down. A hash map, which finds a stored key in one step on average, holds the number kept in each bucket.
 
-Take `nums = [8, 2, 14, 5]`, `index_diff = 2` and `value_diff = 3`. The buckets have width 4.
+For each new number, look in three buckets:
 
-| Position | Value | Bucket | Check | Table after |
-|---|---|---|---|---|
-| 0 | 8 | 2 | nothing to check | {2: 8} |
-| 1 | 2 | 0 | nothing to check | {2: 8, 0: 2} |
-| 2 | 14 | 3 | bucket 2 holds 8, and 14 - 8 = 6 is too far | {0: 2, 3: 14} after removing position 0 |
-| 3 | 5 | 1 | bucket 0 holds 2, and 5 - 2 = 3 is close enough | answer true |
+- **Its own.** If a number is there, the answer is `true`, with nothing to compare.
+- **The one below and the one above.** A number there may or may not be close enough, so compare the two.
 
-Each value is inserted and removed once, and each check looks at three buckets. The expected time is O(n), and the table never holds more than `index_diff` values, so the space is O(min(n, index_diff)).
+If nothing matches, keep the new number in its bucket. Then remove the number that is too far back for the next position.
+
+In the picture below, watch the 12. The 9 is close enough to it in value, but it has already been removed.
+
+<figure data-figure="three-rows"></figure>
+
+That walk ends with two numbers in one bucket. A pair can also sit across two buckets, as in the first example, `[8, 2, 14, 5]`. Here the 14 finds an 8 next door that is too far away. Then the 5 finds a 2 that is close enough.
+
+<figure data-figure="next-door"></figure>
+
+### Why nothing is missed
+
+The map holds exactly the numbers in the window. A bucket never needs two of them: when a second number arrives, the pair is found and we stop. And any partner is in one of the three buckets we check.
+
+Removing old numbers matters. On `[7, 3, 9, 7]` with `index_diff = 2` and `value_diff = 0`, a map that keeps everything pairs the two 7s. They are 3 positions apart, so the answer is `false`.
+
+Round down for negative numbers too. With a width of 2, rounding toward zero puts -1 and 1 in the same bucket, though they are 2 apart. Rounding down puts them in buckets -1 and 0.
+
+### Cost
+
+Each number is added once, removed at most once, and checks three buckets. That is O(n) time on average. The map never holds much more than one window, so the space is O(min(n, k)).

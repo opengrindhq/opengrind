@@ -1,19 +1,21 @@
 #include <cctype>
-#include <map>
-#include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     string mostCommonWord(string paragraph, vector<string>& banned) {
-        set<string> bannedSet(banned.begin(), banned.end());
-        map<string, int> counts;
+        unordered_set<string> bannedSet(banned.begin(), banned.end());
+        unordered_map<string, int> counts;
         string word;
-        paragraph += ' ';
-        for (size_t i = 0; i < paragraph.size(); i++) {
-            char ch = (char)tolower((unsigned char)paragraph[i]);
+        string text;
+        for (char ch : paragraph) text += (char)tolower((unsigned char)ch);
+        text += ' ';
+        for (size_t i = 0; i < text.size(); i++) {
+            char ch = text[i];
             if (ch >= 'a' && ch <= 'z') {
                 word += ch;
             } else if (!word.empty()) {
@@ -23,7 +25,7 @@ public:
         }
         string best;
         int bestCount = 0;
-        for (map<string, int>::iterator it = counts.begin(); it != counts.end(); ++it) {
+        for (unordered_map<string, int>::iterator it = counts.begin(); it != counts.end(); ++it) {
             if (it->second > bestCount) {
                 best = it->first;
                 bestCount = it->second;

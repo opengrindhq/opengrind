@@ -1,23 +1,23 @@
 class Solution {
     public String longestDiverseString(int a, int b, int c) {
-        int[] counts = {a, b, c};
-        char[] letters = {'a', 'b', 'c'};
+        Map<Character, Integer> counts = new HashMap<>(Map.of('a', a, 'b', b, 'c', c));
         StringBuilder out = new StringBuilder();
         while (true) {
-            Integer[] order = {0, 1, 2};
-            Arrays.sort(order, (x, y) -> counts[y] - counts[x]);
-            boolean placed = false;
-            for (int i : order) {
-                if (counts[i] == 0) continue;
-                int n = out.length();
-                if (n >= 2 && out.charAt(n - 1) == letters[i] && out.charAt(n - 2) == letters[i]) continue;
-                out.append(letters[i]);
-                counts[i]--;
-                placed = true;
-                break;
+            int n = out.length();
+            // Two equal letters at the end block that letter for this step.
+            char blocked = n >= 2 && out.charAt(n - 1) == out.charAt(n - 2) ? out.charAt(n - 1) : ' ';
+            Character[] order = {'a', 'b', 'c'};
+            Arrays.sort(order, (x, y) -> counts.get(y) - counts.get(x));
+            char pick = ' ';
+            for (char ch : order) {
+                if (counts.get(ch) > 0 && ch != blocked) {
+                    pick = ch; // the biggest pile that may be used
+                    break;
+                }
             }
-            if (!placed) break;
+            if (pick == ' ') return out.toString();
+            out.append(pick);
+            counts.merge(pick, -1, Integer::sum);
         }
-        return out.toString();
     }
 }

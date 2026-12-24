@@ -9,13 +9,14 @@ class Solution {
         for (int c = 0; c < n; c++)
             for (int r = 0; r < m; r++)
                 if (grid[r][c] == 1) cols.add(c);
-        return spread(rows) + spread(cols);
-    }
-
-    private static int spread(List<Integer> values) {
-        int median = values.get(values.size() / 2);
         int total = 0;
-        for (int v : values) total += Math.abs(v - median);
+        for (List<Integer> values : List.of(rows, cols)) {
+            int median = values.get(values.size() / 2);
+            for (int v : values) {
+                int walk = Math.abs(v - median);
+                total += walk;
+            }
+        }
         return total;
     }
 }

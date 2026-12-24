@@ -1,3 +1,4 @@
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -5,25 +6,27 @@ class Solution {
 public:
     bool sequenceReconstruction(vector<int>& nums, vector<vector<int>>& sequences) {
         int n = (int)nums.size();
-        vector<vector<int>> after(n + 1);
-        vector<int> indegree(n + 1, 0);
         vector<bool> seen(n + 1, false);
+        vector<pair<int, int>> arrows;  // one for each two neighbours inside a list: the first comes before the second
         for (const auto& seq : sequences) {
-            for (size_t i = 0; i < seq.size(); i++) {
-                seen[seq[i]] = true;
-                if (i > 0) {
-                    after[seq[i - 1]].push_back(seq[i]);
-                    indegree[seq[i]]++;
-                }
+            for (size_t j = 0; j < seq.size(); j++) {
+                seen[seq[j]] = true;
+                if (j > 0) arrows.push_back({seq[j - 1], seq[j]});
             }
         }
         // A value no list mentions is not needed, so a shorter sequence than nums exists.
-        for (int v = 1; v <= n; v++) {
-            if (!seen[v]) return false;
+        for (int value = 1; value <= n; value++) {
+            if (!seen[value]) return false;
+        }
+        vector<vector<int>> after(n + 1);
+        vector<int> indegree(n + 1, 0);
+        for (const auto& [a, b] : arrows) {
+            after[a].push_back(b);
+            indegree[b]++;
         }
         vector<int> queue;
-        for (int v = 1; v <= n; v++) {
-            if (indegree[v] == 0) queue.push_back(v);
+        for (int value = 1; value <= n; value++) {
+            if (indegree[value] == 0) queue.push_back(value);
         }
         size_t head = 0;
         while (head < queue.size()) {

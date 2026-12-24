@@ -1,11 +1,16 @@
 function triangleNumber(nums) {
-  const a = [...nums].sort((x, y) => x - y);
+  const sides = [...nums].sort((x, y) => x - y);
   let count = 0;
-  for (let k = a.length - 1; k >= 2; k--) {
+  for (let k = sides.length - 1; k >= 2; k--) {
+    const longest = sides[k];
     let i = 0, j = k - 1;
     while (i < j) {
-      if (a[i] + a[j] > a[k]) {
-        count += j - i;
+      const shortest = sides[i], mid = sides[j];
+      const total = shortest + mid;
+      if (total > longest) {
+        // Every position from i up to j - 1 also reaches past the longest side together with j.
+        const found = j - i;
+        count += found;
         j--;
       } else {
         i++;

@@ -1,10 +1,13 @@
-You have a list of words made only of lowercase letters. Build one string that holds all of them, following these rules:
+You have a list of words made of lowercase letters. Pack them all into one string, using the character `#` as a marker.
 
-- The string ends with the marker `#`.
-- Each word must be readable from the string. Pick a position in the string, read forward until the next `#`, and the characters read must spell the word.
-- Two words may share characters when one word is the ending of the other. A word listed twice needs to be readable only once.
+<figure data-figure="question"></figure>
 
-Return the length of the shortest string that meets these rules for every word in the list.
+- The string ends with a `#`.
+- You read a word by picking a position in the string and going forward until the next `#`. The characters before that `#` are the word.
+- Every word in the list must be readable this way. Two words may share characters.
+- A word can appear in the list more than once. It needs to be readable only once.
+
+Return the length of the shortest string that works, counting the markers.
 
 ## Constraints
 

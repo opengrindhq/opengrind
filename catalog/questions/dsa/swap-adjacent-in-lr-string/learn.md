@@ -1,26 +1,34 @@
 ## Pattern
 
-Two strings with some characters skipped, matched one pair at a time, with a direction check on each pair.
+Two pointers, one in each string, both walking from the left and stopping only at letters.
 
 ## Key insight
 
-A move only swaps an X with a letter, so the L and R letters never pass each other and keep their order. Pair the letters up in order. An L may only move left, so its target must not be to its right. An R may only move right, so its target must not be to its left. If every pair passes both checks, the change is reachable.
+A move swaps a letter with an X, never with another letter, so the letters keep their order. The first letter of start must become the first letter of result, and so on. Each pair must be the same letter, and the letter must be able to travel that way: an L to the left, an R to the right, or not at all.
 
 ## Questions that lead there
 
-1. Which characters can ever move, and which ones only sit still?
-2. If the L and R letters can never pass each other, what must be true of their order in the two strings?
-3. Once the letters are paired up in order, which way is each one allowed to travel?
-4. How do you find the next letter in each string without looking at the X characters?
-5. So how many steps does one pass over both strings take?
+1. Show `question`. Which swaps can you make in start right now?
+2. How would you find the answer with no cleverness at all? Show `search`, then step through it.
+3. Why is that too slow for ten thousand characters?
+4. Look down the rows of `search` at the last step, at the L and R letters only. What never changes?
+5. Why can't two letters ever pass each other?
+6. So which letter of result must the first letter of start become? And the second?
+7. You have one such pair. What must be true for the letter to get from its place in start to its place in result? Show `pairs`, then step through it.
+8. How do you reach the next pair when X's are in the way?
+9. The letters match, but the line leans the wrong way. What then? Show `wrong-way`, then step through it.
+10. The two letters differ. Can later moves fix that? Show `wrong-order`, then step through it.
+11. What if one string has a letter left and the other has none?
+12. Every pair passes. In what order could you make the moves so that no letter blocks another?
 
 ## Traps
 
-- **Comparing only the counts of each letter.** Ask whether `RL` can become `LR` when there is no X to swap through. Let them run `swapped-pair`.
-- **Checking the direction without the order.** Ask what a letter's partner is in the other string. Let them run `order-changed`.
-- **Checking the order without the direction.** Ask which way an L is allowed to move. Let them run `backward-left`.
+- **Counting the letters only.** Ask: "Can the R get past the L in `LRXLX`?" Let them run `order-breaks-later`.
+- **Forgetting which way a letter moves.** Ask: "Which way would the R have to go?" Let them run `blocked-right`.
+- **Turning the check round for L.** Ask: "Is an L's place in result to its left or to its right?" Let them run `left-walk`.
+- **Stopping when one string runs out.** Ask: "Which letter has no partner?" Let them run `extra-letter-at-end`.
 
 ## Prerequisites
 
-- Walking two strings with an index each.
-- Why a swap that never moves two letters past one another keeps their order.
+- Reading a string by position.
+- A loop that moves two positions at different speeds.

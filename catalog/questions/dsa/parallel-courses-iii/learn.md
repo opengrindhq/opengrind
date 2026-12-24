@@ -1,27 +1,32 @@
 ## Pattern
 
-Longest path in a graph where each step has a cost. Work out the costs in an order where every course comes after its prerequisites.
+Topological sort that carries a value: handle each course after its prerequisites, and pass its finish month on to the courses that wait for it.
 
 ## Key insight
 
-A course can start only when its last prerequisite finishes, so its finish month is its time plus the latest finish among its prerequisites. If every course is handled after all its prerequisites, each finish month is final by the time it's used.
+A course starts when the last of its prerequisites ends, so its finish is that month plus its own time. If every course is handled after all its prerequisites, each finish is final the first time it is worked out.
 
 ## Questions that lead there
 
-1. For one course, what decides when it can start?
-2. If you know the finish month of every prerequisite, how do you get the course's own finish?
-3. Which courses can you handle right now, with nothing left to wait for?
-4. When a course finishes, which other courses does that change, and how do you keep track of when they are ready?
-5. Why does a course need all of its prerequisites finished before you work it out?
+1. Show `question`. Which courses can start at month 0?
+2. When can course 3 start, and which of the two courses before it decides that?
+3. So what is the finish month of any course, if you know the finish of each prerequisite?
+4. Guess that each course finishes after its own time, then read the pairs to correct it. Show `passes`, then step through it. Why was the first new number for course 5 too low?
+5. How many passes could a long chain need, if its pairs are listed backwards?
+6. When is a course's finish month sure to be final?
+7. Which courses are sure from the start, and how can we notice when another one becomes sure?
+8. Show `take`, then step through it. What does a course tell the ones that wait for it?
+9. Course 4 ends before course 3 but is taken after it. Why does course 5 still get the right start?
 
 ## Traps
 
-- **Looking only one step back.** A course waits for its prerequisites' waits too. Let them run `two-hop`.
+- **Looking only one step back.** A course waits for its prerequisites' own waits too. Let them run `two-hop`.
 - **One pass over the pairs in the order given.** A pair can be read before its prerequisite's finish is final. Let them run `chain-listed-backwards`.
-- **Starting from the earliest prerequisite finish.** A course waits for the last of its prerequisites, not the first. Let them run `diamond`.
+- **Keeping the last finish passed on, or the earliest, and not the latest.** The course taken last may not be the one that ends last. Let them run `diamond`.
+- **Adding up all the times.** Courses that run side by side overlap. Let them run `no-prerequisites`.
 
 ## Prerequisites
 
-- Graphs as lists of links, and counting incoming links.
-- A queue, and visiting items in the order they become ready.
-- Taking the maximum over a set of values.
+- Graphs as lists of links, and counting the links into a node.
+- A queue: first in, first out.
+- Keeping the largest value seen so far.

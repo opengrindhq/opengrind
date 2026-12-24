@@ -15,8 +15,8 @@ class Solution {
         String key = node.val + "," + left + "," + right;
         if (!numbers.containsKey(key)) numbers.put(key, numbers.size() + 1);
         int number = numbers.get(key);
-        int count = seen.merge(number, 1, Integer::sum);
-        if (count == 2) answer.add(node);
+        int copies = seen.merge(number, 1, Integer::sum);
+        if (copies == 2) answer.add(node);
         return number;
     }
 }

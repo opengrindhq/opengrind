@@ -10,7 +10,8 @@ def valid_tic_tac_toe(board):
         seen.add(state)
         if state == target:
             return True
-        if any(state[a] != " " and state[a] == state[b] == state[c] for a, b, c in lines):
+        won = any(state[a] != " " and state[a] == state[b] == state[c] for a, b, c in lines)
+        if won:
             continue  # the game is over: no more marks
         mark = "X" if state.count("X") == state.count("O") else "O"
         for i in range(9):

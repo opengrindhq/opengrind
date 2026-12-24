@@ -1,6 +1,10 @@
-You get a list of whole numbers. Pick some of them and keep them in their original order. If every number you picked is the same amount above the one before it, the picks form an arithmetic run. The shared amount, the step, may be zero or negative.
+You get a list of whole numbers. Keep some of them, in their original order. The kept numbers don't have to be next to each other in the list.
 
-Return the length of the longest arithmetic run you can pick.
+They form an arithmetic run when each kept number is the same amount above the one before it. That amount is called the step. It is the same all through the run, and it may be zero or negative. Any two numbers form a run.
+
+Return the length of the longest arithmetic run you can keep.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

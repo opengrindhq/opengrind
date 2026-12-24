@@ -12,10 +12,11 @@ public:
             if (c != '-') key += static_cast<char>(toupper(static_cast<unsigned char>(c)));
         }
         vector<string> groups;
-        int end = key.size();
+        int end = key.size();  // how many characters are still uncut
         while (end > 0) {
-            int start = max(0, end - k);
-            groups.push_back(key.substr(start, end - start));
+            int start = max(0, end - k);  // the last cut may reach past the front
+            string block = key.substr(start, end - start);
+            groups.push_back(block);
             end -= k;
         }
         string result;

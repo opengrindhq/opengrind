@@ -1,10 +1,12 @@
 def subarrays_div_by_k(nums, k):
-    counts = [0] * k
-    counts[0] = 1  # the empty running total, before the first number
+    seen = [0] * k  # seen[r]: how many running totals so far left remainder r
+    seen[0] = 1  # the empty running total, before the first number
     remainder = 0
-    total = 0
+    count = 0
     for x in nums:
-        remainder = (remainder + x) % k  # Python's % is never negative
-        total += counts[remainder]
-        counts[remainder] += 1
-    return total
+        carried = remainder + x
+        remainder = carried % k  # Python's % is never negative here
+        found = seen[remainder]
+        count += found
+        seen[remainder] += 1
+    return count

@@ -1,5 +1,9 @@
 def maximum_gap(nums):
-    if len(nums) < 2:
-        return 0
-    s = sorted(nums)
-    return max(b - a for a, b in zip(s, s[1:]))
+    ordered = sorted(nums)
+    best = 0
+    for i in range(1, len(ordered)):
+        left = ordered[i - 1]
+        right = ordered[i]
+        gap = right - left
+        best = max(best, gap)
+    return best

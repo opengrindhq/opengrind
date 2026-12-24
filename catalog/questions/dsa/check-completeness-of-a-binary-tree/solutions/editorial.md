@@ -1,30 +1,47 @@
 ## Number the nodes like a heap
 
-Give the root the number 1. A node numbered `p` has its left child numbered `2p` and its right child numbered `2p + 1`. Count the nodes first, then walk the tree and check that every node's number is at most that count.
+A complete tree is about the whole shape. Each node can look fine by itself while a spot elsewhere is empty. So we need a way to say exactly where each node sits.
 
-A complete tree fills the numbers 1 to `n` exactly, with no gaps, so every number fits. A gap in the tree leaves some node with a number above `n`, and the walk finds it. This is O(n) time, but it needs two passes, and its recursion follows the height of the tree.
+Give each node a number, level by level, as if no spot were empty. The root is 1. The left child of node number `p` gets `2p`, and the right child gets `2p + 1`. A heap stored in an array uses the same numbering.
+
+Now count the nodes. If a tree of `n` nodes has no gap, its numbers are exactly 1 to `n`. If a spot is empty with a node after it, that number is skipped. Then some node must land past `n`.
+
+The picture below numbers the second example, which has 4 nodes. Watch the row of allowed numbers: the last node lands past its end.
+
+<figure data-figure="numbers"></figure>
+
+### Why it is correct
+
+No two nodes share a number. So `n` nodes with numbers up to `n` must use every number from 1 to `n`. That leaves no gap before the last node. If any number is above `n`, some smaller number has no node, and the tree is not complete.
+
+Start from 1, not 0. From 0, a left child gets `2 × 0 = 0`, the same number as the root. The numbers come out too small, and on `right-only` the code returns true for a tree with a gap.
+
+### Cost
+
+One walk counts the nodes and a second checks the numbers, so this is O(n) time. The recursion goes as deep as the tree, so it uses O(h) space for a tree of height `h`. This is already fast. But it walks the tree twice, and it needs the count before it can check anything.
 
 ## Walk level by level and mark each gap
 
-Walk the tree breadth-first with a queue. Put every child in the queue, including the missing ones, which are marked as empty. Keep one flag: has an empty spot been read yet?
+We can drop the numbers and use only their order. Read the tree level by level, left to right, and read a missing child too, as a gap.
 
-- A real node read while the flag is off is fine. Its children join the queue.
-- The first empty spot read turns the flag on.
-- A real node read while the flag is on means the tree is not complete, so return false.
+In a complete tree, every node comes before the first gap. An empty spot on the last level has no node to its right, and there is no level below it. So once we have read a gap, a single node after it settles the answer.
 
-If the walk ends with no such node, the tree is complete.
+To read in that order, use a queue: a waiting line where new items join the back and the next one leaves from the front. Reading a node adds its two children to the back, missing or not. This walk is called breadth-first search. One flag, `saw_gap`, remembers whether a gap has been read.
 
-On the third example, `root = [4, 2, 6, 1, 3, 5]`, the walk reads 4, 2, 6, 1, 3 and 5 with no empty spot yet. Then it reads the empty right child of 6. After that, only empty spots remain, so the tree is complete.
+The picture below walks the first example. Watch the row of places read: first the nodes, then only gaps.
 
-| Read | Node | Flag |
-|---|---|---|
-| 1 | 4 | off |
-| 2 | 2 | off |
-| 3 | 6 | off |
-| 4 | 1 | off |
-| 5 | 3 | off |
-| 6 | 5 | off |
-| 7 | empty spot | on |
-| 8 onward | only empty spots | on, nothing to fail |
+<figure data-figure="only-gaps"></figure>
 
-Each node enters the queue once, so this is O(n) time, and the queue holds at most one level plus its markers, so O(n) space.
+The next picture walks the fourth example. There, a node turns up after a gap, and the walk stops at once.
+
+<figure data-figure="node-after-gap"></figure>
+
+### Why it is correct
+
+If the walk ends without stopping, every node came before every gap. The levels are then full from the top, and the last one is filled from the left. If a node does follow a gap, a spot before it is empty. That spot is on a higher level, or to its left on the same level. Either one breaks the definition.
+
+Two near-misses fail here. Returning true at the first gap never sees what follows, so it gets `right-only` wrong. Leaving missing children out of the queue means no gap is ever read, and every tree looks complete.
+
+### Cost
+
+Each node joins the queue once, and so does each of the `n + 1` missing children. That is O(n) time. The queue holds at most about one level and the children of that level, so it takes O(n) space. The walk also stops at the first node after a gap, without reading the rest.

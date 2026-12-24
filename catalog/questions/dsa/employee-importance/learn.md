@@ -1,26 +1,32 @@
 ## Pattern
 
-Walk a tree of reports from one node, adding what you find. The list you are given is a tree stored as a flat list.
+Depth-first search over a tree that is given as a flat list. Index the employees by id, then walk down from one of them and add as you go.
 
 ## Key insight
 
-Each employee has one leader, so the reports form a tree and each employee is reached exactly once when you walk down from the given one. Looking employees up by id first keeps each step quick, and a stack of ids keeps the walk going however deep the chain of reports is.
+Each employee has at most one manager, so walking down from the given employee reaches everyone below exactly once. A map from id to employee, filled in one pass, turns each search of the list into one lookup.
 
 ## Questions that lead there
 
-1. Whose importance counts? Start at the given employee. Who is next?
-2. How many times would you look up one employee if you scanned the list each time?
-3. What do you need to keep track of while you walk, and in what order?
-4. Can any employee be reached twice? Why not?
-5. What happens to the call stack on a line of two thousand managers?
+1. Show `question`. Whose importance counts for employee 9? Who doesn't count, and why?
+2. The entry of employee 9 names only 8 and 10. How do we find out about employee 7?
+3. While we add one report, what do we need to remember about the other?
+4. How would you find an employee in the list with nothing clever? Show `search`, then step through it.
+5. Look at the grid. What did we do again at every step? How many reads could that be for 2,000 employees?
+6. What could we build in one pass, so that an id leads straight to its employee?
+7. Show `walk`, then step through it. Why does employee 8 wait while we go down to 7?
+8. Can anyone go on the stack twice? What in the statement rules it out?
+9. What would happen to a recursive walk on a line of 2,000 employees?
 
 ## Traps
 
-- **Only direct reports.** Ask what the total owes to people two levels down. Let them run `chain-five`.
-- **Trusting the list order.** Ask where employee 1 sits when the list is unsorted. Let them run `unsorted-ids`.
-- **Clamping negative importance.** Ask what a negative score does to the total. Let them run `negative-chain`.
+- **Stopping at the direct reports.** Ask what the total owes to people two levels down. Let them run `chain-five`.
+- **Using the id as a position.** Ask where employee 1 sits when the list is in another order. Let them run `unsorted-ids`.
+- **Treating a negative importance as zero.** Ask what a negative importance does to the total. Let them run `negative-chain`.
+- **Forgetting the given employee.** Ask what the total is for someone with no reports. Let them run `single-employee`.
 
 ## Prerequisites
 
-- Trees and walking them: visiting every node reachable from a start node.
-- Hash maps for fast lookup by key.
+- Trees, and visiting every node below a given one.
+- Hash maps, for finding a value by its key.
+- A stack: the last item put on is the first taken off.

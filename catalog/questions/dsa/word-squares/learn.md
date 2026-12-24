@@ -1,25 +1,31 @@
 ## Pattern
 
-Build a grid one row at a time, where every new row is pinned by the columns above it, and the candidates for each row come from a lookup on letters.
+Backtracking with a prefix index: fill the square a row at a time, and look up the words that can go in each row.
 
 ## Key insight
 
-Row k of a square has to read the same as column k. So its first k letters are already decided by the rows above. Once you index the words by their prefixes, each row's candidates come straight from that index, and the search never wastes a check on a word that cannot fit.
+Row `k` must read the same as column `k`, and the rows above have already put `k` letters in that column. So the start of the row is fixed before we choose a word. File every word under each way it can start, and one entry holds exactly the words that fit.
 
 ## Questions that lead there
 
-1. Once the first row is chosen, what can you say about the second row?
-2. In general, which letters of row k are already decided when you reach it?
-3. If you check every word for every row, how many checks is that for a thousand words?
-4. Which words can actually fit a row, given only those decided letters?
-5. How could you find those words directly, instead of scanning the list?
+1. Show `question`. Which column does the last row match? How would you check that a finished grid is a square?
+2. Put `dad` in the first row. Which other cells of the grid do you now know?
+3. So which words can go in the second row? How many letters of the third row are fixed when you reach it?
+4. How would you find every square this way? Show `check-every-word`, then step through it.
+5. When a row has no word that fits, what do you do? And after a square is saved?
+6. Why must a word match every fixed letter? Show `one-letter-check`, then step through it.
+7. In `check-every-word`, 7 rows each looked at 4 words. What if there were 1000 words?
+8. Every row asks the same kind of question about the list. What is it, and could you answer it before the search starts?
+9. Under which starts would you file `dad`? Show `file-words`, then step through it.
+10. What does a row do now? Show `read-one-entry`, then step through it. What does it mean when there is no entry?
 
 ## Traps
 
-- **Checking only the first letter.** Ask what the third row's column reads once two rows are placed. Let them run `first-letter-only`.
+- **Checking only the first letter.** Ask how many letters the third row's column holds once two rows are placed. Let them run `first-letter-only`.
 - **Using each word once.** Ask whether a row may copy a word already used above it. Let them run `reuse-same-word`.
+- **Not taking a word back.** Ask what the rows hold when the search returns from a full square. Let them run `example-4`.
 
 ## Prerequisites
 
-- Recursion and backtracking: trying a choice, going deeper, and undoing the choice.
-- Prefixes of strings, and a map from a key to a list of values.
+- Recursion: trying a choice, going deeper, and undoing the choice.
+- The start of a string, and a map from a key to a list of values.

@@ -2,25 +2,28 @@ from collections import deque
 
 
 def can_measure_water(x: int, y: int, target: int) -> bool:
-    start = (0, 0)
-    seen = {start}
-    queue = deque([start])
+    # A state is how much water stands in each jug.
+    seen = {(0, 0)}
+    queue = deque([(0, 0)])
     while queue:
-        a, b = queue.popleft()
-        if a + b == target:
+        in_x, in_y = queue.popleft()
+        total = in_x + in_y
+        if total == target:
             return True
-        pour_to_b = min(a, y - b)
-        pour_to_a = min(b, x - a)
+        x_to_y = min(in_x, y - in_y)
+        y_to_x = min(in_y, x - in_x)
         moves = [
-            (x, b),
-            (a, y),
-            (0, b),
-            (a, 0),
-            (a - pour_to_b, b + pour_to_b),
-            (a + pour_to_a, b - pour_to_a),
+            (x, in_y),
+            (in_x, y),
+            (0, in_y),
+            (in_x, 0),
+            (in_x - x_to_y, in_y + x_to_y),
+            (in_x + y_to_x, in_y - y_to_x),
         ]
+        added = 0
         for state in moves:
             if state not in seen:
                 seen.add(state)
                 queue.append(state)
+                added += 1
     return False

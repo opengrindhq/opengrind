@@ -1,10 +1,10 @@
 class FileSystem {
-    private final HashMap<String, Integer> values = new HashMap<>();
+    private final HashMap<String, Integer> values = new HashMap<>();  // full path -> value
 
     public boolean createPath(String path, int value) {
         if (values.containsKey(path)) return false;
-        String parent = path.substring(0, path.lastIndexOf('/'));
-        if (parent.isEmpty()) parent = "/";
+        int cut = path.lastIndexOf('/');
+        String parent = cut == 0 ? "/" : path.substring(0, cut);
         if (!parent.equals("/") && !values.containsKey(parent)) return false;
         values.put(path, value);
         return true;

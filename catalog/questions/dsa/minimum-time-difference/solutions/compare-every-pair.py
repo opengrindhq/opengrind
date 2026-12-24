@@ -3,6 +3,9 @@ def find_min_difference(time_points: list[str]) -> int:
     best = 1440
     for i in range(len(minutes)):
         for j in range(i + 1, len(minutes)):
-            gap = abs(minutes[i] - minutes[j])
-            best = min(best, gap, 1440 - gap)
+            direct = abs(minutes[i] - minutes[j])
+            # The other way round the clock crosses midnight.
+            around = 1440 - direct
+            gap = min(direct, around)
+            best = min(best, gap)
     return best

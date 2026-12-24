@@ -1,26 +1,32 @@
 ## Pattern
 
-Cut a sequence into a fixed number of consecutive pieces. Each piece costs its largest item, and the total cost should be as small as possible.
+Cut a row into a fixed number of runs, where each run has a cost, and make the total as low as possible. Add one run at a time.
 
 ## Key insight
 
-The cheapest way to finish a prefix of the jobs over some days only depends on the cheapest ways to finish shorter prefixes over one fewer day. So each day can be built on the answers for the day before it.
+The newest day must start at some job. The jobs before it are the same question with fewer jobs and one day fewer, and that answer is already known.
 
 ## Questions that lead there
 
-1. How many ways are there to place the day ends? Is trying each one practical with 300 jobs?
-2. Suppose you know the cheapest schedule for the first few jobs over one fewer day. What does adding one more day cost?
-3. For the last day, which jobs does it cover? Does its cost depend on where its run starts?
-4. Where do you keep the answers you have already worked out?
-5. What must you check before the answer when there are fewer jobs than days?
+1. Show `question`. What does one day cost? What happens to an easy job on the same day as a hard one?
+2. How would you find the best schedule with no cleverness at all? Show `every-split`, then step through it.
+3. What does a box marked ∞ mean?
+4. Look at the two orange boxes. Why must they have the same answer?
+5. How many different boxes can there be for 300 jobs and 10 days?
+6. Now count from the front. Suppose you know the lowest cost of the first few jobs with one day fewer. What does the newest day add?
+7. Where can the newest day start? Show `one-day-more`, then step through it.
+8. Why does walking the start backwards make the hardest job cheap to find?
+9. At the last step, how would you read off which jobs each day does?
 
 ## Traps
 
-- **Cutting by size.** Ask: "Does a run of equal length stay cheap when the hard jobs land on one day?" Let them run `rising`.
-- **Cutting at the biggest jump.** Ask: "Does cutting next to the biggest jump lower the hardest job of each day?" Let them run `falling`.
-- **Allowing an empty day.** Ask: "Can a day cost nothing here?" Let them run `pair`.
+- **Changing one row in place.** Ask: "When you read a box, how many days does it stand for?" Let them run `pair`.
+- **Cutting into equal blocks.** Ask: "Does the length of a day change its cost?" Let them run `rising`.
+- **Cutting at the biggest jumps.** Ask: "Could the hardest job hide some of its neighbours?" Let them run `example-1`.
+- **Allowing an empty day.** Ask: "Can a day do nothing here?" Let them run `pair`.
+- **Forgetting the case with no schedule.** Let them run `no-room`.
 
 ## Prerequisites
 
-- Arrays and running maximums.
-- Recursion, and why repeated subproblems are worth remembering.
+- Arrays, and keeping a running maximum.
+- Recursion, and why a repeated question is worth answering once.

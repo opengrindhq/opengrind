@@ -4,30 +4,31 @@ from itertools import permutations, product
 
 def judge_point24(cards):
     for order in permutations(cards):
-        a, b, c, d = (Fraction(x) for x in order)
-        for o1, o2, o3 in product("+-*/", repeat=3):
+        w, x, y, z = (Fraction(card) for card in order)
+        for op1, op2, op3 in product("+-*/", repeat=3):
             # The five ways to bracket four numbers, in order.
             shapes = (
-                lambda: apply(apply(apply(a, o1, b), o2, c), o3, d),
-                lambda: apply(apply(a, o1, apply(b, o2, c)), o3, d),
-                lambda: apply(apply(a, o1, b), o2, apply(c, o3, d)),
-                lambda: apply(a, o1, apply(apply(b, o2, c), o3, d)),
-                lambda: apply(a, o1, apply(b, o2, apply(c, o3, d))),
+                lambda: apply(apply(apply(w, op1, x), op2, y), op3, z),
+                lambda: apply(apply(w, op1, apply(x, op2, y)), op3, z),
+                lambda: apply(apply(w, op1, x), op2, apply(y, op3, z)),
+                lambda: apply(w, op1, apply(apply(x, op2, y), op3, z)),
+                lambda: apply(w, op1, apply(x, op2, apply(y, op3, z))),
             )
             for shape in shapes:
                 try:
-                    if shape() == 24:
-                        return True
+                    value = shape()
                 except ZeroDivisionError:
-                    pass
+                    continue
+                if value == 24:
+                    return True
     return False
 
 
-def apply(x, op, y):
+def apply(left, op, right):
     if op == "+":
-        return x + y
+        return left + right
     if op == "-":
-        return x - y
+        return left - right
     if op == "*":
-        return x * y
-    return x / y
+        return left * right
+    return left / right

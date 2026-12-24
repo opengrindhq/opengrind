@@ -10,7 +10,8 @@ public:
         for (const string& word : words) {
             // Every shorter ending of a word is already written inside it, so it needs no spot of its own.
             for (size_t start = 1; start < word.size(); start++) {
-                alive.erase(word.substr(start));
+                string ending = word.substr(start);
+                alive.erase(ending);
             }
         }
         int total = 0;

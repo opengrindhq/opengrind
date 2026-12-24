@@ -1,28 +1,31 @@
 ## Pattern
 
-Two sequences compared position against position, where each answer is built from the answer one step back in both.
+Dynamic programming over two arrays: a table with a cell for every pair of values, one from each array, where each cell grows from the cell one row up and one column left.
 
 ## Key insight
 
-A run that ends at a pair of positions is exactly one longer than the run that ended one step earlier, if the two values match. If they don't match, nothing is shared there. So a table of run lengths gives the answer in one pass, and no run is ever rescanned.
+Ask how long the shared run is that ends exactly at a pair of values. If the values match, it is one longer than the run ending one position earlier in both arrays. If they differ, no shared run ends there, so it is 0. The answer is the largest cell, wherever it is, and only the row above is ever read.
 
 ## Questions that lead there
 
-1. From every pair of starting positions, how far can a match go? What does checking all pairs cost?
-2. If the values at a pair of positions match, what do you know about the pair just before them?
-3. If they don't match, what should the run length be there?
-4. How much of the table do you need to remember at once?
-5. Where in the table is the answer?
+1. Show `question`. Which run of values is in both arrays? Does it start at the same position in each?
+2. How would you find the longest one with no cleverness at all? Show `every-start`, then step through it.
+3. At the step where both starts are 4, what did an earlier scan already compare? How bad does that get for two arrays of 1,000 equal values?
+4. Now look at where a run ends. If the two last values differ, can any shared run end with them?
+5. If they match, which shorter run does this one go on from? How much longer is it?
+6. So what should one cell of a table hold, and which one cell does it read?
+7. Show `run-table`, then step through it. Before each step, ask what the cell will be. Where 9 meets 6, ask what happens to the run of 2.
+8. The last 9 matches 9. Why is that cell 1 and not 3? Which cell holds the answer?
+9. Which rows does a new row read? Show `two-rows`, then step through it. Why must the best be kept on its own?
 
 ## Traps
 
-- **Finding the longest shared subsequence.** Ask whether the values must sit side by side. Let them run `subsequence-trap`.
-- **Keeping the old run after a mismatch.** Ask what a broken run is worth. Let them run `stale-run-trap`.
-- **Only starting at the front of one array.** Ask whether a shared piece must begin at position 0 in both. Let them run `shift-match`.
-- **Reading the last cell instead of the largest.** Ask where a shared piece can end. Let them run `shift-match`, where the best piece ends before the last position of both arrays.
+- **Keeping the old run after a mismatch.** Ask what a broken run is worth to the next pair of values. Let them run `stale-run-trap`.
+- **Finding the longest shared subsequence.** Ask whether the shared values must sit side by side in both arrays. Let them run `subsequence-trap`.
+- **Lining the arrays up position by position.** Ask where the shared run may start in each array. Let them run `shift-match`.
+- **Returning the last cell.** Ask whether the longest run must end at the ends of both arrays. Let them run `example-4`.
 
 ## Prerequisites
 
-- Nested loops over two sequences.
-- Writing a table where each cell depends on earlier cells.
-- Keeping only the previous row when a table is built one row at a time.
+- Arrays, and reading them by position.
+- Two nested loops, and a table filled row by row.

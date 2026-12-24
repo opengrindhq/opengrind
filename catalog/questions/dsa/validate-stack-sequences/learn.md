@@ -1,25 +1,29 @@
 ## Pattern
 
-A sequence of placements and removals checked in one pass, where the most recent item is always the one that can leave next.
+Simulation with a stack: act out the placements in order, and remove the top value whenever it is the one wanted next.
 
 ## Key insight
 
-Only the top value can leave. So when the top value is the one wanted next, removing it right away is never a mistake. A value held underneath can only leave after everything above it has gone.
+When the top value is the one wanted next, remove it now. Every value still to come has to leave after it, so placing one first can only get in the way. When the top is not the one wanted, nothing may leave.
 
 ## Questions that lead there
 
-1. Which value can leave the stack next, at any moment?
-2. If the top is the value wanted next, what is there to gain by waiting?
-3. What happens to the values under the top when you keep the top in place?
-4. When the top is not the value wanted next, what does that tell you?
-5. What single condition must hold at the very end?
+1. Show `question`. At any moment, which moves are possible?
+2. Which value can leave the stack next?
+3. Say 7 is on the stack and `popped` wants 3 first. Can 7 leave? What must we do?
+4. Now 3 is on top and `popped` wants 3. What would we gain by placing another value first? Show `walk`, then step through it up to the first removal.
+5. After 9 leaves, what should we look at before placing 5? Step through the rest of `walk`, then show `one-check`, where the code doesn't look.
+6. What must be true at the end for the answer to be `true`?
+7. Now `popped` wants 9, then 7, then 3. What lies on top of 7 when 9 has left? Show `stuck`, then step through it.
+8. The loop has a second loop inside. How many times can one value be placed, and how many times removed?
 
 ## Traps
 
-- **Removing only once per placement.** Ask: "What if the value under the one you just removed is due too?" Let them run `trap-one-pop`.
-- **Treating the lists as a subsequence.** Ask whether a value can wait underneath while later values come and go. Let them run `trap-subsequence`.
+- **Removing only once per placement.** Ask whether the value uncovered by a removal could be wanted next. Let them run `trap-one-pop`.
+- **Reading the two lists side by side, with no stack.** Ask whether a value can wait underneath while later values come and go. Let them run `trap-subsequence`.
+- **Looking at the top of an empty stack.** Ask what is on top after the last value leaves. Let them run `lone-zero`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Keeping a running list that grows and shrinks at one end.
+- A stack: a pile where you add and remove only at the top.

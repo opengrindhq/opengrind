@@ -5,22 +5,26 @@ class Solution {
 public:
     vector<bool> checkIfPrerequisite(int numCourses, vector<vector<int>>& prerequisites, vector<vector<int>>& queries) {
         vector<vector<bool>> reach(numCourses, vector<bool>(numCourses, false));
-        for (const vector<int>& pre : prerequisites) {
-            reach[pre[0]][pre[1]] = true;
+        for (const vector<int>& pair : prerequisites) {
+            reach[pair[0]][pair[1]] = true;
         }
+        // Let each course take a turn as the middle stop: every course before it now reaches every course after it.
         for (int mid = 0; mid < numCourses; mid++) {
-            for (int start = 0; start < numCourses; start++) {
-                if (!reach[start][mid]) continue;
-                for (int end = 0; end < numCourses; end++) {
-                    if (reach[mid][end]) reach[start][end] = true;
+            vector<int> before, after;
+            for (int course = 0; course < numCourses; course++) {
+                if (reach[course][mid]) before.push_back(course);
+                if (reach[mid][course]) after.push_back(course);
+            }
+            for (int start : before) {
+                for (int end : after) {
+                    reach[start][end] = true;
                 }
             }
         }
-        vector<bool> result;
-        result.reserve(queries.size());
+        vector<bool> answers;
         for (const vector<int>& query : queries) {
-            result.push_back(reach[query[0]][query[1]]);
+            answers.push_back(reach[query[0]][query[1]]);
         }
-        return result;
+        return answers;
     }
 };

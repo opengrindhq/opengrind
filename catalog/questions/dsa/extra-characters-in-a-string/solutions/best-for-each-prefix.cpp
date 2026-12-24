@@ -9,12 +9,15 @@ public:
     int minExtraChar(string s, vector<string>& dictionary) {
         unordered_set<string> words(dictionary.begin(), dictionary.end());
         int n = s.size();
-        vector<int> fewest(n + 1, 0);
+        vector<int> fewest = {0};  // fewest[i]: the fewest extra letters in the first i letters of s
         for (int i = 1; i <= n; i++) {
-            fewest[i] = fewest[i - 1] + 1;
+            int leave = fewest[i - 1] + 1;  // leave the last letter over
+            fewest.push_back(leave);
             for (int start = 0; start < i; start++) {
-                if (words.count(s.substr(start, i - start))) {
-                    fewest[i] = min(fewest[i], fewest[start]);
+                string piece = s.substr(start, i - start);  // or end with a word
+                if (words.count(piece)) {
+                    int take = fewest[start];
+                    fewest[i] = min(fewest[i], take);
                 }
             }
         }

@@ -6,10 +6,23 @@ class Solution {
             long x = nums[i];
             long b = Math.floorDiv(x, width);
             if (buckets.containsKey(b)) return true;
-            if (buckets.containsKey(b - 1) && x - buckets.get(b - 1) <= valueDiff) return true;
-            if (buckets.containsKey(b + 1) && buckets.get(b + 1) - x <= valueDiff) return true;
+            long below = b - 1, above = b + 1;
+            if (buckets.containsKey(below)) {
+                long keptBelow = buckets.get(below);
+                long gapBelow = x - keptBelow;
+                if (gapBelow <= valueDiff) return true;
+            }
+            if (buckets.containsKey(above)) {
+                long keptAbove = buckets.get(above);
+                long gapAbove = keptAbove - x;
+                if (gapAbove <= valueDiff) return true;
+            }
             buckets.put(b, x);
-            if (i >= indexDiff) buckets.remove(Math.floorDiv((long) nums[i - indexDiff], width));
+            if (i >= indexDiff) {
+                long old = nums[i - indexDiff];
+                long oldBucket = Math.floorDiv(old, width);
+                buckets.remove(oldBucket);
+            }
         }
         return false;
     }

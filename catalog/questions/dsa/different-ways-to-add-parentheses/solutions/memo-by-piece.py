@@ -14,14 +14,17 @@ def diff_ways_to_compute(expression: str) -> list[int]:
             for i in range(lo, hi):
                 ch = expression[i]
                 if ch in "+-*":
-                    for a in ways(lo, i):
-                        for b in ways(i + 1, hi):
+                    lefts = ways(lo, i)
+                    rights = ways(i + 1, hi)
+                    for a in lefts:
+                        for b in rights:
                             if ch == "+":
-                                results.append(a + b)
+                                value = a + b
                             elif ch == "-":
-                                results.append(a - b)
+                                value = a - b
                             else:
-                                results.append(a * b)
+                                value = a * b
+                            results.append(value)
         memo[key] = results
         return results
 

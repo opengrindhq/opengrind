@@ -5,6 +5,7 @@ class Solution {
     }
 
     getRandom() {
-        return this.values[Math.floor(Math.random() * this.values.length)];
+        const index = Math.floor(Math.random() * this.values.length);
+        return this.values[index];
     }
 }

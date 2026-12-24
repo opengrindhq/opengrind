@@ -9,21 +9,22 @@ public:
         vector<bool> seen(1440, false);
         for (const string& t : timePoints) {
             int minute = stoi(t.substr(0, 2)) * 60 + stoi(t.substr(3));
+            // Two entries at the same minute give a gap of zero.
             if (seen[minute]) return 0;
             seen[minute] = true;
         }
-        int first = -1;
-        int previous = -1;
-        int best = 1440;
+        // Reading the flags from 0 to 1439 gives the times in order.
+        vector<int> marked;
         for (int m = 0; m < 1440; m++) {
-            if (!seen[m]) continue;
-            if (first < 0) {
-                first = m;
-            } else {
-                best = min(best, m - previous);
-            }
-            previous = m;
+            if (seen[m]) marked.push_back(m);
         }
-        return min(best, first + 1440 - previous);
+        // The gap across midnight, from the last marked minute back to the first.
+        int wrap = marked.front() + 1440 - marked.back();
+        int best = wrap;
+        for (int i = 1; i < (int)marked.size(); i++) {
+            int gap = marked[i] - marked[i - 1];
+            best = min(best, gap);
+        }
+        return best;
     }
 };

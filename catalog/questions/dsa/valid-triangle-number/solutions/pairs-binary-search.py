@@ -2,12 +2,14 @@ import bisect
 
 
 def triangle_number(nums: list[int]) -> int:
-    s = sorted(nums)
-    n = len(s)
+    sides = sorted(nums)
+    n = len(sides)
     count = 0
     for j in range(n):
         for i in range(j):
-            # Positions after j with a length below the sum of s[i] and s[j] close a triangle with both.
-            end = bisect.bisect_left(s, s[i] + s[j])
-            count += max(0, end - (j + 1))
+            total = sides[i] + sides[j]
+            # The first position whose length is too long. Those after j and before it close a triangle.
+            end = bisect.bisect_left(sides, total)
+            found = max(0, end - (j + 1))
+            count += found
     return count

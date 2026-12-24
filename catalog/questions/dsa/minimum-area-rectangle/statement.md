@@ -1,10 +1,13 @@
-You are given some points on the X-Y plane, as `points[i] = [x, y]`. All the points are different.
+You are given `points`, a list of distinct points on a plane. Each point is a pair of integers `[x, y]`.
 
-Find a rectangle whose four corners are all among the given points, and whose sides are parallel to the X and Y axes. Other points may lie inside the rectangle or on its sides; they do not matter. Return the smallest area of such a rectangle. If there is no such rectangle, return `0`.
+Choose four of the points that are the corners of a rectangle. Its sides must be parallel to the x and y axes, and a square counts. Other points may lie inside it or on its sides.
+
+Return the smallest area such a rectangle can have. If no four points form one, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= points.length <= 500`
-- `points[i].length == 2`
-- `0 <= x, y <= 4 * 10^4`
-- All the points are unique.
+- `points` has 1 to 500 entries.
+- Each coordinate is from 0 to 40000.
+- No two points are the same.

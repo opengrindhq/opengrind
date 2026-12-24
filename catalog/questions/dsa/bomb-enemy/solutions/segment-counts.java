@@ -3,36 +3,43 @@ class Solution {
         int m = grid.length, n = grid[0].length;
         int[][] rowKills = new int[m][n];
         int[][] colKills = new int[m][n];
-        for (int i = 0; i < m; i++) {
+        // Each row: count a stretch from left up to right, the next wall or the edge.
+        for (int r = 0; r < m; r++) {
             int j = 0;
             while (j < n) {
-                if (grid[i][j] == 'W') { j++; continue; }
-                int end = j, count = 0;
-                while (end < n && grid[i][end] != 'W') {
-                    if (grid[i][end] == 'E') count++;
-                    end++;
+                if (grid[r][j] == 'W') { j++; continue; }
+                int left = j, right = j, rowCount = 0;
+                while (right < n && grid[r][right] != 'W') {
+                    if (grid[r][right] == 'E') rowCount++;
+                    right++;
                 }
-                for (int k = j; k < end; k++) rowKills[i][k] = count;
-                j = end;
+                for (int k = left; k < right; k++) rowKills[r][k] = rowCount;
+                j = right;
             }
         }
-        for (int j = 0; j < n; j++) {
+        // Each column: count a stretch from top down to bottom, the next wall or the edge.
+        for (int c = 0; c < n; c++) {
             int i = 0;
             while (i < m) {
-                if (grid[i][j] == 'W') { i++; continue; }
-                int end = i, count = 0;
-                while (end < m && grid[end][j] != 'W') {
-                    if (grid[end][j] == 'E') count++;
-                    end++;
+                if (grid[i][c] == 'W') { i++; continue; }
+                int top = i, bottom = i, colCount = 0;
+                while (bottom < m && grid[bottom][c] != 'W') {
+                    if (grid[bottom][c] == 'E') colCount++;
+                    bottom++;
                 }
-                for (int k = i; k < end; k++) colKills[k][j] = count;
-                i = end;
+                for (int k = top; k < bottom; k++) colKills[k][c] = colCount;
+                i = bottom;
             }
         }
         int best = 0;
-        for (int i = 0; i < m; i++)
-            for (int j = 0; j < n; j++)
-                if (grid[i][j] == '0') best = Math.max(best, rowKills[i][j] + colKills[i][j]);
+        for (int row = 0; row < m; row++) {
+            for (int col = 0; col < n; col++) {
+                if (grid[row][col] == '0') {
+                    int kills = rowKills[row][col] + colKills[row][col];
+                    best = Math.max(best, kills);
+                }
+            }
+        }
         return best;
     }
 }

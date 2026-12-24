@@ -1,8 +1,12 @@
-Some people become friends over time, and a log records each new friendship. There are `n` people, labelled from `0` to `n - 1`. Each log is `[timestamp, a, b]`: people `a` and `b` became friends at that timestamp. The logs are not given in time order.
+There are `n` people, labelled from `0` to `n - 1`. At first nobody is friends with anybody. Each log `[timestamp, a, b]` says that people `a` and `b` became friends at that time. The logs can come in any order.
 
-Friendship goes both ways. Two people are acquainted if they are friends, or if one of them is a friend of someone who is acquainted with the other. So a chain of friends links people who never met directly.
+Friendship goes both ways and never ends. Two people are acquainted if they are friends, or if a chain of friends links them.
 
-Return the earliest timestamp at which every person is acquainted with every other person. If the group never becomes fully acquainted, return `-1`.
+Return the earliest timestamp at which every person is acquainted with every other person. If that never happens, return `-1`.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -11,4 +15,4 @@ Return the earliest timestamp at which every person is acquainted with every oth
 - `logs[i].length == 3`
 - `0 <= timestamp <= 10^9`, and all timestamps are different
 - `0 <= a, b <= n - 1` and `a != b`
-- each pair of people appears in at most one log
+- Each pair of people appears in at most one log.

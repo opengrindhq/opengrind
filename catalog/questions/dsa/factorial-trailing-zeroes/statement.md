@@ -1,8 +1,10 @@
-Given an integer `n`, count the zeros at the end of `n!` when it is written in base ten.
+`n!` (n factorial) is the product of all whole numbers from 1 to `n`, and `0!` is 1.
 
-`n!` is the product of all whole numbers from 1 to `n`.
+Given an integer `n`, return how many zeros `n!` ends in when it is written in base ten.
 
-Return the number of zeros at the end of `n!`.
+<figure data-figure="question"></figure>
+
+Only the zeros after the last non-zero digit count.
 
 ## Constraints
 

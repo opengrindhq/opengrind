@@ -31,7 +31,8 @@ class MyLinkedList {
         }
         let prev = this.head;
         for (let i = 0; i < index; i++) prev = prev.next;
-        prev.next = { val, next: prev.next };
+        const added = { val, next: prev.next };  // its own link first
+        prev.next = added;
         this.size++;
     }
 
@@ -39,7 +40,8 @@ class MyLinkedList {
         if (index < 0 || index >= this.size) return;
         let prev = this.head;
         for (let i = 0; i < index; i++) prev = prev.next;
-        prev.next = prev.next.next;
+        const gone = prev.next;
+        prev.next = gone.next;
         if (index === this.size - 1) this.tail = prev;
         this.size--;
     }

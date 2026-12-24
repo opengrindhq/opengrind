@@ -1,8 +1,12 @@
-You have a file, but you can only get at it through a helper called `read4`. Each call to `read4` takes a buffer with room for four characters, fills in the next characters of the file, and returns how many it wrote: a number from 0 to 4. It keeps its own place in the file, so each call picks up where the last one stopped. Once nothing is left, it returns 0.
+You can read a file only through a helper, `read4`. Each call to `read4` copies the next characters of the file, up to four, into the front of a buffer you pass in. A buffer is an array of characters, and this one has four places. The call returns how many characters it copied. That is four until fewer than four are left, and 0 once the file has run out. `read4` never goes back.
 
-Write `read(buf, n)`. It copies up to `n` characters from the file into `buf`, in order, and returns how many characters it copied. If the file has fewer than `n` characters left, copy what is there and return that smaller count. Use `read4` only; you cannot look at the file any other way.
+Write a class with a method `read(buf, n)`. It copies the first `n` characters of the file into `buf`, in order, and returns how many it copied. If the file has fewer than `n` characters, copy them all and return that smaller number. `buf` has room for exactly `n` characters.
 
-`read` is called once per test, and `buf` has room for `n` characters. Each test starts reading the file from its beginning.
+`read` is called once in each test, and it starts at the beginning of the file.
+
+The picture shows the file of the first example, with the empty `buf` under it. An example's output shows the characters that `read` put in `buf`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

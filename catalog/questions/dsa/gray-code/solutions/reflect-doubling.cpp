@@ -9,7 +9,9 @@ public:
             int top = 1 << bit;
             int size = (int)seq.size();
             for (int i = size - 1; i >= 0; i--) {
-                seq.push_back(seq[i] | top);
+                int old = seq[i];
+                int value = old | top;
+                seq.push_back(value);
             }
         }
         return seq;

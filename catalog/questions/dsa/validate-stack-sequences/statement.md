@@ -1,6 +1,10 @@
-You are given two lists of distinct integers, `pushed` and `popped`. Picture an empty stack. The values of `pushed` are placed on the stack one at a time, in the order given. At any moment, the value on the top may be removed. Every value is removed exactly once, and the stack may be empty or not between steps.
+You are given two lists of distinct integers, `pushed` and `popped`. They hold the same values, perhaps in a different order.
 
-Return `true` if `popped` could be the removal order from some such sequence of placements and removals, and `false` otherwise.
+You start with an empty stack and place the values of `pushed` on it one at a time, in the order given. At any moment, you may remove the value on top. Every value is removed exactly once.
+
+Return `true` if the values can be removed in exactly the order of `popped`, and `false` if they can't.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

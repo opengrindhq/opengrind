@@ -1,13 +1,15 @@
-A license key is a string `s` made of letters, digits and dashes. The dashes only separate the key into pieces, so they carry no meaning of their own. You are also given a whole number `k`.
+A license key is a string `s` of letters, digits and dashes. Its dashes may be in any place, even side by side or at the ends. You are also given an integer `k`.
 
-Reformat the key so that:
+Remove the old dashes and split the remaining characters, in the same order, into blocks:
 
-- every block after the first has exactly `k` characters,
-- the first block has at least one character and at most `k` characters,
-- blocks are joined by a single dash,
-- every letter is uppercase.
+- Every block after the first has exactly `k` characters.
+- The first block may be shorter, but it has at least one character and at most `k`.
+- One dash joins each block to the next.
+- Every letter is uppercase.
 
-Return the reformatted key. If the key has no letters or digits, return an empty string.
+Return the reformatted key. If `s` has no letters or digits, return an empty string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

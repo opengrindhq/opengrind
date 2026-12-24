@@ -11,15 +11,16 @@ class Leaderboard {
     public Leaderboard() {}
 
     public void addScore(int playerId, int score) {
-        totals.merge(playerId, score, Integer::sum);
+        int before = totals.getOrDefault(playerId, 0);
+        totals.put(playerId, before + score);
     }
 
     public int top(int k) {
-        List<Integer> all = new ArrayList<>(totals.values());
-        Collections.sort(all, Collections.reverseOrder());
-        int sum = 0;
-        for (int i = 0; i < k; i++) sum += all.get(i);
-        return sum;
+        List<Integer> ranked = new ArrayList<>(totals.values());
+        Collections.sort(ranked, Collections.reverseOrder());
+        int topSum = 0;
+        for (int i = 0; i < k; i++) topSum += ranked.get(i);
+        return topSum;
     }
 
     public void reset(int playerId) {

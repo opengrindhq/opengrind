@@ -1,21 +1,26 @@
 function isPossible(nums) {
     const unused = new Map();
-    const runsEnding = new Map();
-    const get = (m, k) => m.get(k) || 0;
-    for (const x of nums) unused.set(x, get(unused, x) + 1);
+    const runsEnding = new Map();  // how many runs end at each value; every one already has three numbers
+    const get = (counts, value) => counts.get(value) || 0;
+    const add = (counts, value, change) => counts.set(value, get(counts, value) + change);
+    for (const x of nums) add(unused, x, 1);
     for (const x of nums) {
-        if (get(unused, x) === 0) continue;  // already placed inside a run that started earlier
-        unused.set(x, get(unused, x) - 1);
-        if (get(runsEnding, x - 1) > 0) {
-            runsEnding.set(x - 1, get(runsEnding, x - 1) - 1);
-            runsEnding.set(x, get(runsEnding, x) + 1);
-        } else if (get(unused, x + 1) > 0 && get(unused, x + 2) > 0) {
-            unused.set(x + 1, get(unused, x + 1) - 1);
-            unused.set(x + 2, get(unused, x + 2) - 1);
-            runsEnding.set(x + 2, get(runsEnding, x + 2) + 1);
-        } else {
-            return false;
+        const left = get(unused, x);
+        if (left === 0) continue;  // every copy is already booked by a run that started earlier
+        add(unused, x, -1);
+        const before = x - 1;
+        let end;
+        if (get(runsEnding, before) > 0) {  // join a run
+            add(runsEnding, before, -1);
+            end = x;
+        } else {  // start a run, and book the two numbers it needs
+            const middle = x + 1;
+            end = x + 2;
+            if (get(unused, middle) === 0 || get(unused, end) === 0) return false;
+            add(unused, middle, -1);
+            add(unused, end, -1);
         }
+        add(runsEnding, end, 1);
     }
     return true;
 }

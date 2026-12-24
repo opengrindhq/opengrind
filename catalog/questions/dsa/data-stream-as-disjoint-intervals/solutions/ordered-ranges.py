@@ -8,22 +8,23 @@ class SummaryRanges:
 
     def add_num(self, value: int) -> None:
         # The last range that starts at or before value, or -1 if there is none.
-        i = bisect.bisect_right(self.starts, value) - 1
-        if i >= 0 and self.ends[i] >= value:
+        below = bisect.bisect_right(self.starts, value) - 1
+        if below >= 0 and self.ends[below] >= value:
             return  # already covered
-        joins_left = i >= 0 and self.ends[i] + 1 == value
-        joins_right = i + 1 < len(self.starts) and self.starts[i + 1] == value + 1
-        if joins_left and joins_right:
-            self.ends[i] = self.ends[i + 1]
-            del self.starts[i + 1]
-            del self.ends[i + 1]
-        elif joins_left:
-            self.ends[i] = value
-        elif joins_right:
-            self.starts[i + 1] = value
+        above = below + 1
+        joins_below = below >= 0 and self.ends[below] + 1 == value
+        joins_above = above < len(self.starts) and self.starts[above] == value + 1
+        if joins_below and joins_above:
+            self.ends[below] = self.ends[above]
+            del self.starts[above]
+            del self.ends[above]
+        elif joins_below:
+            self.ends[below] = value
+        elif joins_above:
+            self.starts[above] = value
         else:
-            self.starts.insert(i + 1, value)
-            self.ends.insert(i + 1, value)
+            self.starts.insert(above, value)
+            self.ends.insert(above, value)
 
     def get_intervals(self) -> list[list[int]]:
-        return [[s, e] for s, e in zip(self.starts, self.ends)]
+        return [[start, end] for start, end in zip(self.starts, self.ends)]

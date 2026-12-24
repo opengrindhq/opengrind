@@ -18,9 +18,9 @@ public:
                     if (strs[i][k] != strs[j][k]) differing++;
                 }
                 if (differing == 0 || differing == 2) {
-                    int a = root(parent, i), b = root(parent, j);
-                    if (a != b) {
-                        parent[a] = b;
+                    int rootI = root(parent, i), rootJ = root(parent, j);
+                    if (rootI != rootJ) {
+                        parent[rootI] = rootJ;
                         groups--;
                     }
                 }
@@ -32,7 +32,7 @@ public:
 private:
     static int root(vector<int>& parent, int x) {
         while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
+            parent[x] = parent[parent[x]];  // halve the path as we go
             x = parent[x];
         }
         return x;

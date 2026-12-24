@@ -6,5 +6,6 @@ def score_of_parentheses(s: str) -> int:
         else:
             depth -= 1
             if s[i - 1] == "(":
-                score += 1 << depth
+                worth = 1 << depth  # doubled once for each pair still open around it
+                score += worth
     return score

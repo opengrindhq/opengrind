@@ -1,7 +1,9 @@
 function maxChunksToSorted(arr) {
   let chunks = 0, highest = -1;
   for (let i = 0; i < arr.length; i++) {
-    highest = Math.max(highest, arr[i]);
+    const value = arr[i];
+    highest = Math.max(highest, value);
+    // The first i + 1 values are exactly 0 to i when their largest value is i.
     if (highest === i) {
       chunks++;
     }

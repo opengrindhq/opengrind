@@ -1,8 +1,10 @@
-You are given a list `rectangles`, where `rectangles[i] = [x1, y1, x2, y2]` describes one axis-aligned rectangle. Its bottom-left point is `(x1, y1)` and its top-right point is `(x2, y2)`.
+You are given a list `rectangles`. Each `rectangles[i] = [x1, y1, x2, y2]` is one rectangle with upright and level sides. Its bottom-left corner is `(x1, y1)` and its top-right corner is `(x2, y2)`.
 
-Decide whether the rectangles, taken together, fill one rectangular region exactly. Every unit cell inside that region must be covered by exactly one rectangle, and no rectangle may cover space outside the region. Rectangles may touch along their edges.
+Return `true` if the rectangles together fill one larger rectangle exactly, with no gap and no overlap. Otherwise return `false`.
 
-Return `true` if they fill a rectangle exactly, and `false` otherwise.
+Rectangles may touch along their sides. The same rectangle may appear more than once in the list, and then its copies overlap. A single rectangle fills itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -10,3 +12,4 @@ Return `true` if they fill a rectangle exactly, and `false` otherwise.
 - `rectangles[i].length == 4`
 - `-10^5 <= x1 < x2 <= 10^5`
 - `-10^5 <= y1 < y2 <= 10^5`
+- All coordinates are integers.

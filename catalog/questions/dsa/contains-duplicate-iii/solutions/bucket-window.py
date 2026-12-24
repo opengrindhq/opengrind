@@ -5,11 +5,20 @@ def contains_nearby_almost_duplicate(nums: list[int], index_diff: int, value_dif
         b = x // width
         if b in buckets:
             return True
-        if b - 1 in buckets and x - buckets[b - 1] <= value_diff:
-            return True
-        if b + 1 in buckets and buckets[b + 1] - x <= value_diff:
-            return True
+        below, above = b - 1, b + 1
+        if below in buckets:
+            kept_below = buckets[below]
+            gap_below = x - kept_below
+            if gap_below <= value_diff:
+                return True
+        if above in buckets:
+            kept_above = buckets[above]
+            gap_above = kept_above - x
+            if gap_above <= value_diff:
+                return True
         buckets[b] = x
         if i >= index_diff:
-            del buckets[nums[i - index_diff] // width]
+            old = nums[i - index_diff]
+            old_bucket = old // width
+            del buckets[old_bucket]
     return False

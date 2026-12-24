@@ -12,7 +12,7 @@ def rising_large(rng):
 
 
 def random_large(rng):
-    # Random values at the limits: almost every list is not steady.
+    # Random values at the limits: almost every list is not monotonic.
     return {"nums": [rng.int(-100_000, 100_000) for _ in range(N)]}
 
 

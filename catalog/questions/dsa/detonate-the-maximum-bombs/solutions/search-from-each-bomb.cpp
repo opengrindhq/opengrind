@@ -10,13 +10,13 @@ public:
         int best = 0;
         for (int start = 0; start < n; start++) {
             vector<bool> seen(n, false);
-            queue<int> q;
+            queue<int> queue;
             seen[start] = true;
-            q.push(start);
+            queue.push(start);
             int count = 0;
-            while (!q.empty()) {
-                int i = q.front();
-                q.pop();
+            while (!queue.empty()) {
+                int i = queue.front();
+                queue.pop();
                 count++;
                 for (int j = 0; j < n; j++) {
                     if (seen[j]) continue;
@@ -25,7 +25,7 @@ public:
                     long long r = bombs[i][2];
                     if (dx * dx + dy * dy <= r * r) {
                         seen[j] = true;
-                        q.push(j);
+                        queue.push(j);
                     }
                 }
             }

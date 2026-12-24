@@ -5,12 +5,15 @@ def diff_ways_to_compute(expression: str) -> list[int]:
     for i, ch in enumerate(expression):
         if ch in "+-*":
             # The operator at i is the last one performed, so both sides are worked out on their own.
-            for a in diff_ways_to_compute(expression[:i]):
-                for b in diff_ways_to_compute(expression[i + 1:]):
+            lefts = diff_ways_to_compute(expression[:i])
+            rights = diff_ways_to_compute(expression[i + 1:])
+            for a in lefts:
+                for b in rights:
                     if ch == "+":
-                        results.append(a + b)
+                        value = a + b
                     elif ch == "-":
-                        results.append(a - b)
+                        value = a - b
                     else:
-                        results.append(a * b)
+                        value = a * b
+                    results.append(value)
     return results

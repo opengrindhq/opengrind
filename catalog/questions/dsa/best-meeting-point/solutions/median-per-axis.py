@@ -1,8 +1,18 @@
 def min_total_distance(grid):
-    rows = [r for r in range(len(grid)) for c in range(len(grid[0])) if grid[r][c] == 1]
-    cols = [c for c in range(len(grid[0])) for r in range(len(grid)) if grid[r][c] == 1]
+    m, n = len(grid), len(grid[0])
+    rows, cols = [], []
+    for r in range(m):
+        for c in range(n):
+            if grid[r][c] == 1:
+                rows.append(r)
+    for c in range(n):
+        for r in range(m):
+            if grid[r][c] == 1:
+                cols.append(c)
     total = 0
     for values in (rows, cols):
         median = values[len(values) // 2]
-        total += sum(abs(v - median) for v in values)
+        for v in values:
+            walk = abs(v - median)
+            total += walk
     return total

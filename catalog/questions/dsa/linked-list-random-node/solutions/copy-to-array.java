@@ -9,6 +9,7 @@ class Solution {
     }
 
     public int getRandom() {
-        return values.get(rng.nextInt(values.size()));
+        int index = rng.nextInt(values.size());
+        return values.get(index);
     }
 }

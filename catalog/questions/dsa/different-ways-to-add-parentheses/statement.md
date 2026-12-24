@@ -1,12 +1,14 @@
-You are given a string expression. It holds non-negative whole numbers joined by the operators +, - and *, and it has no parentheses. The expression starts and ends with a number, and each operator sits between two numbers.
+You are given `expression`, a string of non-negative integers joined by the operators `+`, `-` and `*`. It has no parentheses. It can also be a single number.
 
-Parentheses can be placed around any group of neighboring numbers and operators, and they can be nested. A way is decided by which two parts each operator joins. Extra parentheses that change nothing, such as around a single number or around the whole expression, do not make a new way. Each way gives one value.
+<figure data-figure="question"></figure>
 
-Return the value of every way of placing the parentheses. Keep one entry per way, so the same value can appear more than once. The order of the answer does not matter.
+Add parentheses to decide the order in which the operators run. Any order that parentheses can give is allowed, so `*` need not run before `+` or `-`. Two ways are different when some operator joins different parts. Parentheses that change nothing, such as a pair around one number, don't make a new way.
+
+Return a list with the value of every different way. When two ways give the same value, list it once for each. The list can be in any order.
 
 ## Constraints
 
 - 1 <= expression.length <= 20
-- The expression holds only digits and the operators +, - and *.
-- Each number is a whole number from 0 to 99, with no sign.
+- `expression` holds only digits, `+`, `-` and `*`. It starts and ends with a number, and has one operator between neighbouring numbers.
+- Each number is from 0 to 99, with no sign.
 - Every value in the answer fits in a 32-bit integer.

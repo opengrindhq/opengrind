@@ -1,6 +1,8 @@
-Given an integer `n`, count every digit `1` that is written when you list all the whole numbers from 0 up to `n`, including `n` itself. Each written digit counts separately, so the number 11 contributes two.
+You are given an integer `n`. Write down every whole number from 0 up to `n`, including `n` itself.
 
-Return that total.
+<figure data-figure="question"></figure>
+
+Return how many times the digit `1` is written in total. Every 1 counts, so the number 11 adds two.
 
 ## Constraints
 

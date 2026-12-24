@@ -3,11 +3,17 @@ function checkIfPrerequisite(numCourses, prerequisites, queries) {
     for (const [a, b] of prerequisites) {
         reach[a][b] = true;
     }
+    // Let each course take a turn as the middle stop: every course before it now reaches every course after it.
     for (let mid = 0; mid < numCourses; mid++) {
-        for (let start = 0; start < numCourses; start++) {
-            if (!reach[start][mid]) continue;
-            for (let end = 0; end < numCourses; end++) {
-                if (reach[mid][end]) reach[start][end] = true;
+        const before = [];
+        const after = [];
+        for (let course = 0; course < numCourses; course++) {
+            if (reach[course][mid]) before.push(course);
+            if (reach[mid][course]) after.push(course);
+        }
+        for (const start of before) {
+            for (const end of after) {
+                reach[start][end] = true;
             }
         }
     }

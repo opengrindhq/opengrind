@@ -5,8 +5,9 @@ function findJudge(n, trust) {
         trustsGiven[a]++;
         trustsReceived[b]++;
     }
+    const needed = n - 1; // everybody except the judge
     for (let person = 1; person <= n; person++) {
-        if (trustsGiven[person] === 0 && trustsReceived[person] === n - 1) return person;
+        if (trustsGiven[person] === 0 && trustsReceived[person] === needed) return person;
     }
     return -1;
 }

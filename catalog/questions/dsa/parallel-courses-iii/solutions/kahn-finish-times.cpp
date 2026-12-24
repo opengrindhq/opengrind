@@ -20,11 +20,12 @@ public:
         while (!ready.empty()) {
             int course = ready.front();
             ready.pop();
-            int finish = readyAt[course] + time[course - 1];
+            int start = readyAt[course];
+            int finish = start + time[course - 1];
             latest = max(latest, finish);
-            for (int next : after[course]) {
-                readyAt[next] = max(readyAt[next], finish);
-                if (--waiting[next] == 0) ready.push(next);
+            for (int later : after[course]) {
+                readyAt[later] = max(readyAt[later], finish);
+                if (--waiting[later] == 0) ready.push(later);
             }
         }
         return latest;

@@ -1,31 +1,39 @@
 class Solution {
+    private static final int[][] OFFSETS = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}};
+
     public char[][] updateBoard(char[][] board, int[] click) {
-        int m = board.length, n = board[0].length;
-        int[][] steps = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}};
-        if (board[click[0]][click[1]] == 'M') {
-            board[click[0]][click[1]] = 'X';
+        int rows = board.length, cols = board[0].length;
+        int r0 = click[0], c0 = click[1];
+        if (board[r0][c0] == 'M') {
+            board[r0][c0] = 'X';
             return board;
         }
-        Deque<int[]> todo = new ArrayDeque<>();
-        todo.add(new int[] {click[0], click[1]});
-        while (!todo.isEmpty()) {
-            int[] cell = todo.poll();
-            int r = cell[0], c = cell[1];
-            if (board[r][c] != 'E') continue;  // already opened through another blank
+        Deque<int[]> queue = new ArrayDeque<>();
+        queue.add(new int[] {r0, c0});
+        while (!queue.isEmpty()) {
+            int[] taken = queue.poll();
+            int r = taken[0], c = taken[1];
+            char cell = board[r][c];
+            if (cell != 'E') continue;  // already opened through another blank
+            List<int[]> around = new ArrayList<>();
+            for (int[] step : OFFSETS) {
+                int nr = r + step[0], nc = c + step[1];
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) around.add(new int[] {nr, nc});
+            }
             int mines = 0;
-            for (int[] s : steps) {
-                int nr = r + s[0], nc = c + s[1];
-                if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] == 'M') mines++;
+            for (int[] next : around) {
+                if (board[next[0]][next[1]] == 'M') mines++;
             }
             if (mines > 0) {
-                board[r][c] = (char) ('0' + mines);
+                board[r][c] = (char) ('0' + mines);  // a digit stops here
                 continue;
             }
             board[r][c] = 'B';
-            for (int[] s : steps) {
-                int nr = r + s[0], nc = c + s[1];
-                if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] == 'E') todo.add(new int[] {nr, nc});
+            List<int[]> joined = new ArrayList<>();
+            for (int[] next : around) {
+                if (board[next[0]][next[1]] == 'E') joined.add(next);
             }
+            queue.addAll(joined);
         }
         return board;
     }

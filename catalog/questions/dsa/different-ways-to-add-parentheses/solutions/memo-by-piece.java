@@ -20,11 +20,12 @@ class Solution {
             for (int i = lo; i < hi; i++) {
                 char ch = expression.charAt(i);
                 if (ch != '+' && ch != '-' && ch != '*') continue;
-                for (int a : ways(expression, lo, i, memo)) {
-                    for (int b : ways(expression, i + 1, hi, memo)) {
-                        if (ch == '+') results.add(a + b);
-                        else if (ch == '-') results.add(a - b);
-                        else results.add(a * b);
+                List<Integer> lefts = ways(expression, lo, i, memo);
+                List<Integer> rights = ways(expression, i + 1, hi, memo);
+                for (int a : lefts) {
+                    for (int b : rights) {
+                        int value = ch == '+' ? a + b : ch == '-' ? a - b : a * b;
+                        results.add(value);
                     }
                 }
             }

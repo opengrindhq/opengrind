@@ -4,9 +4,9 @@ class Solution {
         for (int r = 0; r < board.length; r++) {
             for (int c = 0; c < board[r].length; c++) {
                 if (board[r][c] != 'X') continue;
-                boolean aboveIsShip = r > 0 && board[r - 1][c] == 'X';
-                boolean leftIsShip = c > 0 && board[r][c - 1] == 'X';
-                if (!aboveIsShip && !leftIsShip) count++;
+                boolean above = r > 0 && board[r - 1][c] == 'X';
+                boolean left = c > 0 && board[r][c - 1] == 'X';
+                if (!above && !left) count++;
             }
         }
         return count;

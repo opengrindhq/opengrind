@@ -6,8 +6,9 @@ def is_cousins(root: TreeNode, x: int, y: int) -> bool:
         if node is None:
             return
         parent[node.val] = p
-        walk(node.left, node.val)
-        walk(node.right, node.val)
+        child_parent = node.val
+        walk(node.left, child_parent)
+        walk(node.right, child_parent)
 
     walk(root, None)
     return parent[x] != parent[y]

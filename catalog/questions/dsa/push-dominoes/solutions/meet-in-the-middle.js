@@ -3,9 +3,9 @@
  * @return {string}
  */
 function pushDominoes(dominoes) {
-    // Sentinels: a left push before the line and a right push after it.
+    // An added push at each end, facing out, so every stretch has two ends and nothing extra falls.
     const cells = ("L" + dominoes + "R").split("");
-    let last = 0;  // position of the last pushed domino, or of a sentinel
+    let last = 0;  // position of the last push seen, the added one included
     for (let i = 1; i < cells.length; i++) {
         if (cells[i] === ".") continue;
         const left = cells[last], right = cells[i];
@@ -14,7 +14,8 @@ function pushDominoes(dominoes) {
             for (let k = last + 1; k < i; k++) cells[k] = left;
         } else if (left === "R" && right === "L") {
             // The two waves meet in the middle; an odd middle domino stays standing.
-            for (let k = 0; k < Math.floor(gap / 2); k++) {
+            const half = Math.floor(gap / 2);
+            for (let k = 0; k < half; k++) {
                 cells[last + 1 + k] = "R";
                 cells[i - 1 - k] = "L";
             }

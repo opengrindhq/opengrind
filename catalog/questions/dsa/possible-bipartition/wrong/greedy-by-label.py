@@ -4,12 +4,14 @@ def possible_bipartition(n: int, dislikes: list[list[int]]) -> bool:
     for a, b in dislikes:
         dislike[a].append(b)
         dislike[b].append(a)
-    group = {}
+    group = [-1] * (n + 1)
     for person in range(1, n + 1):
-        placed = [group[q] for q in dislike[person] if q in group]
-        if 0 not in placed:
+        # The disliked people who already have a group, and the groups they are in.
+        against = [q for q in dislike[person] if group[q] != -1]
+        taken = [group[q] for q in against]
+        if 0 not in taken:
             group[person] = 0
-        elif 1 not in placed:
+        elif 1 not in taken:
             group[person] = 1
         else:
             return False

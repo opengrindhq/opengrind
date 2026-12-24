@@ -1,6 +1,15 @@
-Text is stored in bits. A character is encoded either as a single `0`, or as a `1` followed by one more bit, which makes `10` or `11`. Characters follow one another with no gaps, and every bit belongs to exactly one character.
+A text is stored as a list of bits. Each character in it is one of these:
 
-You are given a list `bits` that describes a text. Decode it from the left, and return `true` if its final character must be the single-bit character `0`, or `false` if the final character is the second half of a two-bit character.
+- the single bit `0`
+- two bits, `1` followed by `0` or `1`: `10` or `11`
+
+The characters follow each other with no gaps, starting at the first bit. So there is only one way to split the list into characters.
+
+You are given the list `bits`, which always ends in `0`.
+
+<figure data-figure="question"></figure>
+
+Return `true` if the last character is the single bit `0`. Return `false` if it is a two-bit character.
 
 ## Constraints
 

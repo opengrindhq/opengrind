@@ -3,19 +3,23 @@
  * @return {number[]}
  */
 function pancakeSort(arr) {
-    const cur = arr.slice();
+    const flip = (stack, k) => stack.slice(0, k).reverse().concat(stack.slice(k));
+
+    let cur = arr.slice();
     const flips = [];
-    const flipTop = (k) => {
-        for (let l = 0, r = k - 1; l < r; l++, r--) {
-            [cur[l], cur[r]] = [cur[r], cur[l]];
-        }
-        flips.push(k);
-    };
+    // Settle the largest unsettled value first; the values above it are already in their final places.
     for (let size = cur.length; size >= 2; size--) {
         const i = cur.indexOf(size);
         if (i === size - 1) continue;
-        if (i > 0) flipTop(i + 1);
-        flipTop(size);
+        let lifted = cur;
+        if (i > 0) {
+            // Bring the value to the top of the stack.
+            lifted = flip(cur, i + 1);
+            flips.push(i + 1);
+        }
+        // Now it is on top, so one flip drops it into its own slot.
+        cur = flip(lifted, size);
+        flips.push(size);
     }
     return flips;
 }

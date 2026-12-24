@@ -4,7 +4,8 @@ class Solution {
         for (String word : words) {
             // Every shorter ending of a word is already written inside it, so it needs no spot of its own.
             for (int start = 1; start < word.length(); start++) {
-                alive.remove(word.substring(start));
+                String ending = word.substring(start);
+                alive.remove(ending);
             }
         }
         int total = 0;

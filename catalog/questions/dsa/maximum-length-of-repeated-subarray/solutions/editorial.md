@@ -1,24 +1,50 @@
 ## Extend from every pair of starts
 
-Take each position `i` in `nums1` and each position `j` in `nums2`. From those two positions, step forward while the values match and count the steps. The largest count over all pairs is the answer.
+The shared run can sit at a different place in each array, so we don't know how to line the arrays up.
 
-This is correct and simple. A run can start at any pair, so every pair is checked. The work is O(n · m · min(n, m)) in the worst case, because a long match can be extended from many starts. With 1,000 values in each array and all values equal, that is hundreds of millions of steps.
+The plain way is to try every line-up. Pick a start `i` in `nums1` and a start `j` in `nums2`. Then walk right in both arrays for as long as the values match. The number of values matched is `k`. Keep the largest `k` over all pairs of starts.
+
+The picture below runs this on `[7, 4, 9]` and `[7, 4, 6, 9]`. Watch the step where both starts are 4. It compares values that an earlier scan already compared.
+
+<figure data-figure="every-start"></figure>
+
+This is correct, because every shared run starts at some pair. But the scans repeat each other. On two arrays of 1,000 equal values, they compare over 300 million pairs.
+
+With lengths `n` and `m`, there are `n × m` pairs of starts, and a scan is at most as long as the shorter array. The time is O(n · m · min(n, m)). The space is O(1).
 
 ## Table of run lengths, one row at a time
 
-Let `run[i][j]` be the length of the matching run that ends at `nums1[i]` and `nums2[j]`. If the two values differ, no run ends there, so `run[i][j] = 0`. If they match, the run is one longer than the run that ends one step back in both arrays: `run[i][j] = run[i-1][j-1] + 1`.
+Look at where a shared run ends, not where it starts. Take one value from each array and call them `a` and `b`. How long is the longest shared run that ends exactly at this pair?
 
-Each cell needs only one earlier cell, so each row needs only the row before it. Keep the largest value seen. That is the answer.
+- If `a` and `b` are the same, the run goes on from the one that ends one position earlier in both arrays. Its length is that length plus one.
+- If they differ, no shared run can end here. The length is 0.
 
-On the first example, `nums1 = [2, 6, 8, 3]` and `nums2 = [6, 8, 3, 5, 1]`, the table has one row for each value in `nums1` and one column for each value in `nums2`. Only the matching cells are non-zero:
+So each scan becomes one addition, once the earlier length is known. Keep the lengths in a table, with a row for each value of `nums1` and a column for each value of `nums2`. One position earlier in both arrays is one row up and one column left. An extra row and column of 0 stand for "no value before". Filling a table from smaller answers like this is called dynamic programming.
 
-| nums1 value | 6 | 8 | 3 | 5 | 1 |
-|---|---|---|---|---|---|
-| 2 | 0 | 0 | 0 | 0 | 0 |
-| 6 | 1 | 0 | 0 | 0 | 0 |
-| 8 | 0 | 2 | 0 | 0 | 0 |
-| 3 | 0 | 0 | 3 | 0 | 0 |
+The picture below fills the table for the same two arrays. At each match, watch the blue cell: it is the run being made longer. Then watch the cell where 9 meets 6: the run 7, 4 stops there.
 
-Each match is one more than the diagonal cell before it: the 8 in the third row is 1 + 1 = 2, and the 3 in the last row is 2 + 1 = 3. The largest cell is 3.
+<figure data-figure="run-table"></figure>
 
-The table has n · m cells, each done in constant time: O(n · m) time. Only one row is kept, so the space is O(m).
+The answer is the largest cell in the table. It is often not the last one.
+
+### Why nothing is missed
+
+Every shared run ends at some pair of values, and every pair has a cell. The cell holds the longest run that ends there, because a run can only grow from the pair just before. So the largest cell is the longest shared subarray.
+
+### The traps
+
+A mismatch must reset the cell to 0. If the cell copies the earlier length instead, a broken run carries on. On `[1, 0, 1]` and `[1, 1, 1]` that finds 2, joining the two 1s of the first array across the 0. The answer is 1.
+
+A subarray can't skip values. If a cell takes the larger of the cells above and to its left when the values differ, the code finds the longest common subsequence, a different question. On `[1, 2, 3]` and `[1, 3, 2, 3]` that gives 3. The answer is 2, for `[2, 3]`.
+
+### Keep only two rows
+
+A cell reads one cell, in the row above. So two rows are enough: `prev`, the row above, and `cur`, the row being filled. The largest number goes in `best`, because its row may be thrown away.
+
+The picture below fills the same table a whole row at a time. Nothing reads the crossed-out rows again.
+
+<figure data-figure="two-rows"></figure>
+
+### The cost
+
+There are `n × m` cells, and each takes constant work, so the time is O(n · m). Two rows of `m + 1` numbers make the space O(m).

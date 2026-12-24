@@ -10,7 +10,10 @@ public:
                 depth++;
             } else {
                 depth--;
-                if (s[i - 1] == '(') score += 1 << depth;
+                if (s[i - 1] == '(') {
+                    int worth = 1 << depth;  // doubled once for each pair still open around it
+                    score += worth;
+                }
             }
         }
         return score;
