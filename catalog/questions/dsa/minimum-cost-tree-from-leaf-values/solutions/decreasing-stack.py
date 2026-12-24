@@ -1,11 +1,19 @@
-def mct_from_leaf_values(arr):
+def mct_from_leaf_values(arr: list[int]) -> int:
+    # The leaves still waiting to be used up, largest at the bottom. The bottom entry is larger than any leaf.
     stack = [float("inf")]
-    result = 0
-    for a in arr:
-        while stack[-1] <= a:
-            mid = stack.pop()
-            result += mid * min(stack[-1], a)
-        stack.append(a)
+    total = 0
+    for leaf in arr:
+        while stack[-1] <= leaf:
+            # small is no larger than the leaf on either side of it, so it is used up now.
+            small = stack.pop()
+            partner = min(stack[-1], leaf)
+            cost = small * partner
+            total += cost
+        stack.append(leaf)
+    # What is left falls from bottom to top, so the top one's only neighbour is the one under it.
     while len(stack) > 2:
-        result += stack.pop() * stack[-1]
-    return result
+        small = stack.pop()
+        partner = stack[-1]
+        cost = small * partner
+        total += cost
+    return total
