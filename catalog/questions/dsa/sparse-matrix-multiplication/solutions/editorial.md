@@ -32,7 +32,7 @@ Now read `mat1` one number at a time. Watch the products being crossed out, ofte
 
 <figure data-figure="walk"></figure>
 
-Only 4 of the 24 products were formed. A matrix kept as a list of nonzero entries for each row is often called a compressed sparse row format.
+Only 4 of the 24 products were formed.
 
 ### Why it's correct
 
