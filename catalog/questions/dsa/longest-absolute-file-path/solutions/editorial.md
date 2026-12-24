@@ -32,7 +32,7 @@ Lengths are added at the end and dropped from the end, so this list is a stack. 
 
 A line is at most one deeper than the line before it, and a file has nothing inside it. So when a line at depth `d` arrives, there is an open directory at every depth above it. After the drop, exactly `d` lengths are left, and the last belongs to the nearest line above at depth `d - 1`. That is the parent.
 
-It is tempting to keep only one length, for the latest directory read. The picture below shows it go wrong on a hidden test. The latest directory is deeper than the file, so it can't hold it.
+It is tempting to keep only one length, for the latest directory read. The picture below shows it go wrong on a small listing. The latest directory is deeper than the file, so it can't hold it.
 
 <figure data-figure="latest-directory"></figure>
 
