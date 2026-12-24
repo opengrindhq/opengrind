@@ -16,7 +16,7 @@ The picture below runs this on the same board. Look at the cell to the right of 
 
 The order of the visits no longer matters, because nothing a count reads is ever written.
 
-A cell at the edge has fewer neighbours. So the block of cells around it is cut off at the edge, which is what `top`, `bottom`, `left` and `right` are for. Take care with the rules too. A live cell with three live neighbours survives, which the `three-neighbours-trap` test checks. A dead cell with four stays dead, which the `crowded-dead-trap` test checks.
+A cell at the edge has fewer neighbours. So the block of cells around it is cut off at the edge, which is what `top`, `bottom`, `left` and `right` are for. Take care with the rules too. A live cell with three live neighbours survives, which the `three-neighbours-trap` test checks. A dead cell with four or more stays dead, which the `crowded-dead-trap` test checks.
 
 Each of the `m × n` cells looks at no more than eight others, so the time is O(mn). The copy holds `m × n` numbers, so the extra space is O(mn).
 
