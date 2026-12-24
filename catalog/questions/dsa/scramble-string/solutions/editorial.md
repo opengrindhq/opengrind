@@ -2,7 +2,7 @@
 
 A long string can be cut and swapped in a huge number of ways. We see only the result, not the cuts that made it.
 
-The brute force builds every scramble of `s1` and looks for `s2` among them. Four different letters have 22 scrambles. Thirty different letters have about 8 × 10¹⁹, far too many to build.
+The brute force builds every scramble of `s1` and looks for `s2` among them. Four different letters have 22 scrambles. Twenty-six different letters have about 8.5 × 10¹⁶, far too many to build.
 
 So work backwards from `s2`. Suppose the first cut of `s1` leaves two pieces. Whatever happens inside a piece later, its letters stay together. So each piece fills one unbroken stretch of `s2`, and there are only two ways to place them:
 
