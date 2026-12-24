@@ -2,23 +2,30 @@ class Solution {
     public int tallestBillboard(int[] rods) {
         int total = 0;
         for (int rod : rods) total += rod;
-        // best[g] = the tallest the shorter post can be when the posts differ by g (-1: not reachable)
+        // best[gap] = the tallest the shorter post can be when the posts differ by gap (-1: not reached)
         int[] best = new int[total + 1];
         Arrays.fill(best, -1);
         best[0] = 0;
         for (int rod : rods) {
-            int[] next = best.clone();  // leaving this rod out keeps every state
+            int[] nxt = best.clone();  // leaving this rod out keeps every entry
             for (int gap = 0; gap <= total; gap++) {
-                if (best[gap] < 0) continue;
                 int shorter = best[gap];
-                next[gap + rod] = Math.max(next[gap + rod], shorter);  // the rod joins the taller post
+                if (shorter < 0) continue;
+                // the rod joins the taller post: the gap grows, the shorter post stays
+                int wider = gap + rod;
+                nxt[wider] = Math.max(nxt[wider], shorter);
+                // the rod joins the shorter post; if that passes the taller one, the posts swap roles
+                int newGap, newShorter;
                 if (rod <= gap) {
-                    next[gap - rod] = Math.max(next[gap - rod], shorter + rod);
+                    newGap = gap - rod;
+                    newShorter = shorter + rod;
                 } else {
-                    next[rod - gap] = Math.max(next[rod - gap], shorter + gap);
+                    newGap = rod - gap;
+                    newShorter = shorter + gap;
                 }
+                nxt[newGap] = Math.max(nxt[newGap], newShorter);
             }
-            best = next;
+            best = nxt;
         }
         return best[0];
     }
