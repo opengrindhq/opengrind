@@ -8,6 +8,8 @@ Implement the class `SeatManager`:
 
 `reserve` is only called when at least one seat is free, and `unreserve` is only called on a seat that is taken.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 10^5`
