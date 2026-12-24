@@ -5,9 +5,10 @@ class Solution {
         for (int[] e : edges) adj.get(e[0]).add(e[1]);
         int[] matchGirl = new int[m + 1];
         int result = 0;
-        for (int boy = 1; boy <= n; boy++) {
+        for (int newcomer = 1; newcomer <= n; newcomer++) {
             boolean[] seen = new boolean[m + 1];
-            if (tryBoy(boy, adj, matchGirl, seen)) result++;
+            boolean paired = tryBoy(newcomer, adj, matchGirl, seen);
+            if (paired) result++;
         }
         return result;
     }
@@ -16,7 +17,8 @@ class Solution {
         for (int girl : adj.get(boy)) {
             if (seen[girl]) continue;
             seen[girl] = true;
-            if (matchGirl[girl] == 0 || tryBoy(matchGirl[girl], adj, matchGirl, seen)) {
+            int partner = matchGirl[girl];
+            if (partner == 0 || tryBoy(partner, adj, matchGirl, seen)) {
                 matchGirl[girl] = boy;
                 return true;
             }

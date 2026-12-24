@@ -9,14 +9,19 @@ def max_matching(n: int, m: int, edges: list[list[int]]) -> int:
             if seen[girl]:
                 continue
             seen[girl] = True
-            if match_girl[girl] == 0 or try_boy(match_girl[girl], seen):
+            partner = match_girl[girl]
+            if partner == 0 or try_boy(partner, seen):
                 match_girl[girl] = boy
                 return True
         return False
 
-    result = 0
-    for boy in range(1, n + 1):
+    def take_turn(newcomer: int) -> bool:
         seen = [False] * (m + 1)
-        if try_boy(boy, seen):
+        paired = try_boy(newcomer, seen)
+        return paired
+
+    result = 0
+    for newcomer in range(1, n + 1):
+        if take_turn(newcomer):
             result += 1
     return result
