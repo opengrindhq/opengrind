@@ -1,12 +1,17 @@
-A binary tree has distinct values. Its preorder list writes the root first, then the whole left side, then the whole right side. Its postorder list writes the whole left side first, then the whole right side, then the root.
+You are given two lists of the values in one binary tree. Every value in the tree is different.
 
-You are given the preorder list and the postorder list of one such tree. Build a binary tree whose preorder and postorder lists are exactly these two. More than one tree can fit the same two lists. Any of them is a correct answer.
+- `preorder` lists the root first, then its whole left side, then its whole right side.
+- `postorder` lists the whole left side first, then the whole right side, then the root.
 
-Return the root of the tree you build.
+Each side is itself listed in the same way.
+
+<figure data-figure="question"></figure>
+
+Build a binary tree whose preorder and postorder lists are exactly these two, and return its root. More than one tree may fit. Any tree that fits both lists is accepted.
 
 ## Constraints
 
 - `1 <= n <= 30`, where `n` is the number of nodes.
 - Both lists have length `n`.
-- Every value is an integer from 1 to `n`, and no value appears twice within a list.
-- The two lists describe the same tree.
+- Every value is an integer from 1 to `n`, and no value appears twice in a list.
+- The two lists come from the same tree.
