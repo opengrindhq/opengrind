@@ -1,8 +1,12 @@
 You are given the root of a binary tree in which every node has a different value, and a list `to_delete` of values to remove.
 
-Remove every node whose value is in `to_delete`. What is left breaks apart into a forest: a set of separate trees. A node that loses its parent becomes the root of a tree of its own, and it keeps its own children.
+<figure data-figure="question"></figure>
 
-Return the root of each tree in the forest, in any order. If every node is deleted, return an empty list. A value in `to_delete` that is not in the tree has no effect. Each root is written in the same level-order format as the input tree.
+Remove every node whose value is in `to_delete`. What is left is a forest: a set of separate trees. A surviving node whose parent was removed becomes the root of its own tree. A surviving node keeps each child that also survives, on the same side as before.
+
+Return the root of each tree in the forest, in any order. If every node is removed, return an empty list. A value in `to_delete` that is not in the tree has no effect.
+
+Trees are written in level order: top to bottom, left to right, with `null` for a missing child.
 
 ## Constraints
 

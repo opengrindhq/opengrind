@@ -1,19 +1,50 @@
 ## Copy each surviving tree from its top node
 
-Start by recording every node's parent, so you can tell when a node lost its parent. A surviving node is the top of a new tree if it is the root of the whole tree or its parent was deleted. For each such node, copy the surviving part beneath it, and stop the copy whenever a deleted node is reached. Every survivor is copied exactly once, because each belongs to exactly one new tree.
+Deleting one node can break three links: the one above it and the two below it. The nodes under it stay, but no parent holds them any more. We have to find every such piece and return its top node.
 
-This is linear, but it builds a new tree and a parent map, so it uses about twice the memory of the in-place method.
+A first plan asks each surviving node one question: is your parent still there? If the parent was deleted, or there never was one, this node is the top of a tree. If the parent survives, the node is lower down in some tree already.
 
-## Settle children first, then cut links in place (optimal)
+A node doesn't know its parent. So walk the tree once and note the parent of each node. Put the values to delete in a hash set, which answers "is this value in here?" in constant time on average.
 
-Walk the tree with recursion. Before deciding about a node, recurse on its two children and take what they return as the new `left` and `right`. A child that was deleted returns nothing, so the link to it is cut.
+Then, from each top, copy the nodes going down and stop at every deleted one. The picture below runs this on the fourth example. Watch which nodes turn green.
 
-Now the node decides. If it survives, return it. If it is deleted, its surviving children are each the root of a tree in the answer, so add them to the answer, and return nothing to its parent. At the end, the root's result is one more tree if the root survives.
+<figure data-figure="tops"></figure>
 
-Take example 1, with 10 at the top, 5 as its left child holding 3 and 7, and 20 as its right child holding 30. Node 5 is deleted:
+Every survivor has exactly one top above it, or is one itself. So it is copied once, and no node is missed.
 
-- Node 3 has child 6, and survives. Node 7 survives. Neither is deleted, so both are returned to 5.
-- Node 5 is deleted. Its surviving children 3 and 7 join the answer.
-- Node 10 survives, its left is nothing, and its right is 20 with 30 under it.
+For `n` nodes and `d` values to delete, the time is O(n + d). The space is O(n + d) too: the set, the parents and a second copy of the tree. The copy and the parents are what we can avoid.
 
-The answer is the tree 10 with 20 and 30, the tree 3 with 6, and the tree 7. Time is O(n), one visit per node. Space is the recursion, O(h), plus the answer.
+## Settle children first, then cut links in place
+
+We can cut the tree we were given, in one walk, if each node is handled after its children.
+
+By then, everything still hanging from the node has survived, with its own links already right. So the node needs no knowledge of its parent. It has two cases:
+
+- **It survives.** Return the node.
+- **It is deleted.** Each child still hanging from it goes into the answer as the top of a tree. Return nothing.
+
+The parent stores what comes back as its new left or right child. Storing nothing is what cuts the link.
+
+Visiting both children before the node is called post-order traversal, a form of depth-first search. The picture below runs it on the same tree. Watch node 3: it loses its link to 2 first, so only 6 is left to hand over.
+
+<figure data-figure="settle"></figure>
+
+At the end, the root's own call has no parent to return to. If the root survived, add it to the answer.
+
+### Why nothing is missed
+
+A surviving node ends in one of three ways. Its parent survives and keeps the link. Its parent is deleted and puts it in the answer. Or it is the root and is added at the end. So each survivor is in exactly one tree.
+
+The order matters. Suppose a deleted node hands over its children before they are settled. In the fourth example, 3 would put 2 in the answer, and 2 must go as well.
+
+### The usual mistake
+
+It is easy to return nothing for a deleted child and forget to store it. The picture below shows this on a root with two children.
+
+<figure data-figure="kept-link"></figure>
+
+The answer should be 1 with only 3 under it. Here 2 is still there.
+
+### Cost
+
+Building the set takes O(d) time. Each node is then settled once, with constant work on average, so the total is O(n + d). The space is O(d) for the set and O(h) for the calls waiting on each other, where `h` is the height of the tree. In one long chain, `h` is `n`. The answer's list comes on top, but its trees are made of the nodes we were given.

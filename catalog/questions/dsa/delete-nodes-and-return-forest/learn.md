@@ -1,25 +1,31 @@
 ## Pattern
 
-A bottom-up rewrite of a tree: each node decides what its children become before it decides about itself.
+A post-order walk that rewrites a tree: both children are settled before their parent, and each call returns the parent's new child.
 
 ## Key insight
 
-A node is deleted or kept only after its two children have been settled. A kept node keeps only the children that survived. A deleted node hands each surviving child to the answer as the root of a tree.
+When a node is handled after its children, whatever still hangs from it has survived. So a deleted node can put those children in the answer and return nothing, and the parent cuts the link by storing that nothing.
 
 ## Questions that lead there
 
-1. When a node is deleted, what happens to the subtree under it?
-2. To decide what a node should keep, what must you already know about its children?
-3. How does a deleted node pass its children on, and where do they end up?
-4. What happens to the root of the whole tree if it is deleted?
-5. If a kept node has a deleted child, what must it do with the link to that child?
+1. Show `question`. Which links break when the tinted node goes?
+2. Which nodes become the top of a tree of their own? Is there one test that finds them all?
+3. How can a node find out whether its parent was deleted? Show `tops`, then step through it.
+4. That plan keeps a second copy of the tree and a note of every parent. What if we cut the tree we were given instead?
+5. Suppose a deleted node hands over its two children. What must already be true of them?
+6. So which is settled first, a node or its children? Show `settle`, then step through it.
+7. What should a call return to the parent, for a survivor and for a deleted node?
+8. What does the parent do with what comes back? Show `kept-link`, and ask what is missing.
+9. Who puts the root's own tree in the answer?
 
 ## Traps
 
-- **Losing the orphans.** Ask where the subtree under a deleted node goes. Let them run `trap-orphan-subtree`.
-- **Keeping the dead link.** Ask what a kept node should point at after its child is deleted. Let them run `trap-kept-link`.
+- **Losing the cut-off pieces.** Ask where 4 goes when its parent 2 is deleted. Let them run `trap-orphan-subtree`.
+- **Keeping the dead link.** Ask what a survivor holds after its child is deleted. Let them run `trap-kept-link`.
+- **Handing over children too early.** A deleted node's child may be deleted too. Let them run `example-4`.
+- **Forgetting the root's own tree.** A surviving root has no parent to put it in the answer. Let them run `keep-single`.
 
 ## Prerequisites
 
-- Recursion over a binary tree, returning a value from each call.
-- Sets, for checking whether a value is in the list to delete.
+- Recursion over a binary tree, using what each call returns.
+- Hash sets, for checking whether a value is in the list.
