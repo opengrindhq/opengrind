@@ -1,16 +1,15 @@
 def get_permutation(n: int, k: int) -> str:
     # Wrong on purpose: lists arrangements by swapping digits in place, which does not keep them in sorted order.
-    digits = list(range(1, n + 1))
     found = []
-
-    def visit(start):
-        if start == n:
-            found.append("".join(map(str, digits)))
-            return
-        for j in range(start, n):
-            digits[start], digits[j] = digits[j], digits[start]
-            visit(start + 1)
-            digits[start], digits[j] = digits[j], digits[start]
-
-    visit(0)
+    visit(list(range(1, n + 1)), 0, found)
     return found[k - 1]
+
+
+def visit(digits, start, made):
+    if start == len(digits):
+        made.append("".join(map(str, digits)))
+        return
+    for j in range(start, len(digits)):
+        digits[start], digits[j] = digits[j], digits[start]
+        visit(digits, start + 1, made)
+        digits[start], digits[j] = digits[j], digits[start]
