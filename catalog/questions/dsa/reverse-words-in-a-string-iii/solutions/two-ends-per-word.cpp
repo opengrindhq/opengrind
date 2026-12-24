@@ -1,23 +1,27 @@
 #include <string>
-#include <utility>
 using namespace std;
 
 class Solution {
 public:
     string reverseWords(string s) {
-        int n = (int)s.size();
+        string chars = s;
+        int n = (int)chars.size();
         int start = 0;
         for (int i = 0; i <= n; i++) {
-            if (i == n || s[i] == ' ') {
-                int lo = start, hi = i - 1;
+            // A space ends a word, and so does the end of the line.
+            if (i == n || chars[i] == ' ') {
+                int end = i - 1;
+                int lo = start, hi = end;
                 while (lo < hi) {
-                    swap(s[lo], s[hi]);
+                    char first = chars[lo], last = chars[hi];
+                    chars[lo] = last;
+                    chars[hi] = first;
                     lo++;
                     hi--;
                 }
                 start = i + 1;
             }
         }
-        return s;
+        return chars;
     }
 };
