@@ -1,27 +1,32 @@
 ## Pattern
 
-Repeatedly remove nodes that nothing still waits on. What refuses to go is where the cycle is.
+Topological sort, by Kahn's algorithm: keep finishing nodes that no arrow leads into. If some are always left over, there is a cycle among them.
 
 ## Key insight
 
-Nodes on a cycle wait on each other forever, so none of them can be removed. A node left over always has a node still waiting on it, and walking back along those waits must eventually repeat, which is a cycle.
+A node with no arrow leading into it can't be on a cycle, so it and its arrows can go. A node on a cycle always has an arrow in from another node on the cycle, or from itself, so its count never reaches zero.
 
 ## Questions that lead there
 
-1. If a node has nothing pointing into it, can it be part of a cycle?
-2. What happens to the nodes it points to once you take it out?
-3. When the removing stops, what is left, and what do all those leftover nodes have in common?
-4. Does a node that points to itself ever get removed?
-5. How do you know the whole graph was checked, not just the part around node 0?
+1. Show `question`. Can you find a walk that comes back to where it started? Which nodes are on it?
+2. How would you check one node with no cleverness at all? What does it cost to do that for 10,000 nodes and 10,000 arrows?
+3. What if you walked once, and stopped at any node you had seen before? Show `seen-before`, then step through it. At the last step, ask whether anything leads back.
+4. Look at a node with no arrow leading into it. Could it be on a cycle?
+5. If that node can't be on a cycle, what about the arrows that leave it?
+6. What is the least you must remember about each node to know when it becomes free?
+7. Show `finish`, then step through it. Before each step, ask which count will drop and whether that node becomes free.
+8. At the last step nothing is free. Pick any red node and walk back along the arrows between red nodes. What must happen in the end?
+9. Show `all-finished`, then step through it. Why does node 3 cause no trouble this time?
+10. So what do you compare at the end to get the answer?
 
 ## Traps
 
-- **Reaching a node twice.** Ask: "Two arrows reach node 3. Did you go round in a circle?" Let them run `diamond-with-loner`.
-- **Starting from one node.** Ask what happens to nodes that node 0 cannot reach. Let them run `zero-start-trap`.
-- **Forgetting the self-arrow.** A node that points to itself is a cycle, and it can never be removed. Let them run `self-loop`.
+- **Calling a second arrival a cycle.** Ask: "Two arrows reach node 3. Did you go round in a circle?" Let them run `diamond-with-loner`.
+- **Starting from node 0 only.** Ask what happens to nodes that node 0 can't reach. Let them run `zero-start-trap`.
+- **Leaving out an arrow from a node to itself.** Ask what the count of node 0 should be, and what could lower it. Let them run `self-loop`.
+- **Never adding the nodes that become free later.** Ask what happens to node 1 once node 3 is finished. Let them run `arrows-into-root`.
 
 ## Prerequisites
 
-- Graphs as adjacency lists.
-- A queue used to visit nodes in order.
-- Why a walk along arrows that never ends must repeat a node.
+- Graphs with arrows, stored as a list of neighbours for each node.
+- A queue, where the first in is the first out.

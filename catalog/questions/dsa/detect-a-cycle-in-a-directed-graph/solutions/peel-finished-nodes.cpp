@@ -12,7 +12,8 @@ public:
         for (int u = 0; u < n; u++)
             if (inCount[u] == 0) queue.push_back(u);
         for (size_t head = 0; head < queue.size(); head++) {
-            for (int v : adj[queue[head]])
+            int u = queue[head];
+            for (int v : adj[u])
                 if (--inCount[v] == 0) queue.push_back(v);
         }
         return queue.size() < (size_t)n;
