@@ -1,11 +1,16 @@
-You are given a grid `forest` where each cell represents one of three terrain types:
-- `0` is an obstacle that cannot be stepped onto.
-- `1` is open ground that you can walk through freely.
-- A value greater than `1` represents a tree with that height. You can walk through any tree cell even before cutting it down.
+You are given a grid `forest`. Each cell holds one number:
 
-You begin at the top-left cell `(0, 0)`. The trees must be cut down one by one in strictly ascending order of height. Cutting down a tree takes no steps and turns the cell into open ground. Each step allows you to move to an adjacent cell horizontally or vertically, provided the destination cell is not an obstacle.
+- `0` is an obstacle. You can't step on it.
+- `1` is open ground.
+- Any larger number is a tree of that height. No two trees have the same height.
 
-Return the minimum number of steps needed to cut down every tree. If the start cell `(0, 0)` is an obstacle, or any tree cannot be reached in the required sequence, return `-1`. If the grid has no trees and the start cell is not an obstacle, return `0`.
+You start at the top-left cell, `(0, 0)`. Each step moves one cell up, down, left or right. You can walk through a tree's cell at any time, even before you cut the tree.
+
+Cut down every tree, from the shortest to the tallest. Cutting a tree takes no steps, and its cell becomes open ground.
+
+<figure data-figure="question"></figure>
+
+Return the fewest steps needed to cut every tree. Return `-1` if the start cell is an obstacle, or if some tree can't be reached. If the start is not an obstacle and there are no trees, return `0`.
 
 ## Constraints
 
@@ -13,4 +18,4 @@ Return the minimum number of steps needed to cut down every tree. If the start c
 - `n == forest[i].length`
 - `1 <= m, n <= 50`
 - `0 <= forest[i][j] <= 10^9`
-- Heights of all trees are distinct.
+- All tree heights are different.
