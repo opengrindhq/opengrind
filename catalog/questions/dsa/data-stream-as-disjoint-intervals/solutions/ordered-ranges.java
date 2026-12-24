@@ -10,15 +10,15 @@ class SummaryRanges {
         if (below != null && below.getValue() >= value) {
             return;  // already covered
         }
-        boolean joinsLeft = below != null && below.getValue() + 1 == value;
+        boolean joinsBelow = below != null && below.getValue() + 1 == value;
         Map.Entry<Integer, Integer> above = ranges.higherEntry(value);
-        boolean joinsRight = above != null && above.getKey() == value + 1;
-        if (joinsLeft && joinsRight) {
+        boolean joinsAbove = above != null && above.getKey() == value + 1;
+        if (joinsBelow && joinsAbove) {
             ranges.put(below.getKey(), above.getValue());
             ranges.remove(above.getKey());
-        } else if (joinsLeft) {
+        } else if (joinsBelow) {
             ranges.put(below.getKey(), value);
-        } else if (joinsRight) {
+        } else if (joinsAbove) {
             int last = above.getValue();
             ranges.remove(above.getKey());
             ranges.put(value, last);
