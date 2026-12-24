@@ -1,19 +1,51 @@
 ## Triple loop
 
-For each cell of the answer, add up the products of its row in the first matrix and its column in the second. This is correct and simple. It does `m` times `k` times `n` multiplications, which is at most a million here, so it runs well inside the time limit even though most entries are zero. Whether the input is sparse or not, this is fine at these limits.
+Each cell of the answer needs a whole row of `mat1` and a whole column of `mat2`. In a sparse matrix, nearly all of those numbers are zero. The hard part is to avoid spending time on them.
 
-## Width taken from the first matrix
+Start with the rule as it is written. For each cell of the answer, multiply its row by its column and add the products. The code is three loops: `i` picks the row, `j` picks the column, and `x` walks along both.
 
-Build the answer with as many columns as the first matrix has. The answer must have as many columns as the second matrix, so this gives the wrong shape whenever the two widths differ. Wrong.
+The picture below does this for the fourth example. Watch the lower grid. Each step tints one column of products, and that column adds up to one cell.
 
-## Guard on the wrong row
+<figure data-figure="every-product"></figure>
 
-Skip a product when the second matrix's entry in the answer's row and column is zero. The guard should check the entry the product uses, which is in row `x`, not row `i`. Wrong when the two entries differ.
+The answer is right, but look at what it cost. The loops formed 24 products, and 20 of them have a zero in them. Those 20 changed nothing.
+
+### Cost
+
+There are `m × n` cells, and each takes `k` products, so this is O(m × k × n) time. At the largest sizes that is a million products, which is fast enough here. The answer takes O(m × n) space.
+
+Its width comes from `mat2`. Taking it from `mat1` gives the wrong shape when the two widths differ, as in `edge-rectangular-tall`.
 
 ## Walk only the nonzero entries
 
-A product with a zero factor is always zero, so it never has to be formed. Look at each row of the second matrix once and keep only its nonzero entries with their column numbers. Then, for each nonzero entry of the first matrix, add its product into the matching cells of its answer row, visiting only the nonzero entries of the matching row of the second matrix.
+A product with a zero in it adds nothing, so we never need to form it. The question is how to find the other products without looking at them all.
 
-Walk through the first example, `[[1, 0, 2], [0, 3, 0]]` times `[[4, 0], [0, 5], [6, 0]]`. The nonzero lists for the second matrix are row 0: column 0 with 4; row 1: column 1 with 5; row 2: column 0 with 6. Row 0 of the first matrix has nonzero entries 1 at index 0 and 2 at index 2. The 1 adds 4 into column 0. The 2 adds 6 into column 0 of the answer, so that cell becomes 4 + 12 = 16. Row 1 has a 3 at index 1, which adds 15 into column 1. The answer is `[[16, 0], [0, 15]]`.
+Change the order of the work. Take one number of `mat1`, in row `i` and column `x`. It only ever multiplies row `x` of `mat2`. The product with column `j` of that row goes into column `j` of the answer's row `i`. So one number of `mat1` explains one whole row of products.
 
-The work is the cost of listing the nonzero entries plus one step for each product actually formed. In the worst case, when every entry is nonzero, this is O(m times k times n), the same as the triple loop, and the answer takes O(m times n) space.
+That helps in two ways. If the number is zero, its whole row of products goes in one check. If it isn't, we need only the numbers in row `x` of `mat2` that aren't zero. We can list those once, before we start.
+
+The picture below makes the lists. Watch that each number keeps its column.
+
+<figure data-figure="keep"></figure>
+
+Now read `mat1` one number at a time. Watch the products being crossed out, often a full row in a step.
+
+<figure data-figure="walk"></figure>
+
+Only 4 of the 24 products were formed.
+
+### Why it's correct
+
+Every product belongs to one number of `mat1` and one number of `mat2`. If either is zero, the product is zero, and leaving it out changes no sum. If neither is zero, the number of `mat2` is in its row's list. The walk finds it there and adds the product to the right cell, once.
+
+Several products can land in the same cell, so add to the cell and never overwrite it. In the picture, 10 is already there when 6 arrives. Writing 6 over it loses the 10.
+
+Check the right number for zero, too. The product uses row `x` of `mat2`, not row `i`. A check on row `i` drops a real product, and `edge-skip-by-wrong-row` returns 0 where the answer is 6.
+
+### Cost
+
+Making the lists reads all of `mat2`, which is `k × n` numbers. The walk reads all of `mat1`, which is `m × k` numbers, and then does one step for each product formed. So the time is O(m × k + k × n + products formed), plus O(m × n) to set up the answer.
+
+If nothing is zero, every product is formed, and this is O(m × k × n) like the triple loop.
+
+The answer takes O(m × n) space. The lists take O(k) plus one entry for each number kept.
