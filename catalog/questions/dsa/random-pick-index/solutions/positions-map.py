@@ -9,4 +9,6 @@ class Solution:
             self.positions[value].append(i)
 
     def pick(self, target):
-        return random.choice(self.positions[target])
+        matches = self.positions[target]
+        slot = random.randrange(len(matches))
+        return matches[slot]
