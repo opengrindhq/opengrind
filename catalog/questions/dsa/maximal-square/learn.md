@@ -23,6 +23,7 @@ Name each square by its bottom-right cell. At a 1, the largest square ending the
 
 - **Leaving out the diagonal.** Ask: "Above and left both say 1. Can a square of side 2 still fail?" Let them run `diagonal-trap`.
 - **Taking the longest run of ones.** Ask: "Is a run of four in one row a square of side four?" Let them run `wide-strip`.
+- **Leaving old sides in a reused row.** Ask what a cell holding 0 should store. Let them run `stale-row-trap`.
 - **Returning the side, not the area.** Ask what the largest number means. Let them run `example-1`.
 
 ## Prerequisites
