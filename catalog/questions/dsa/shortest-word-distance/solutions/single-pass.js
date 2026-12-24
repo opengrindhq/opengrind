@@ -4,7 +4,10 @@ function shortestDistance(words, word1, word2) {
     for (let i = 0; i < words.length; i++) {
         if (words[i] === word1) last1 = i;
         else if (words[i] === word2) last2 = i;
-        if (last1 >= 0 && last2 >= 0) best = Math.min(best, Math.abs(last1 - last2));
+        if (last1 >= 0 && last2 >= 0) {
+            const gap = Math.abs(last1 - last2);
+            best = Math.min(best, gap);
+        }
     }
     return best;
 }

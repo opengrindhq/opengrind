@@ -1,0 +1,16 @@
+function shortestDistance(words, word1, word2) {
+    const places1 = [], places2 = [];
+    for (let i = 0; i < words.length; i++) {
+        if (words[i] === word1) places1.push(i);
+        if (words[i] === word2) places2.push(i);
+    }
+    let best = words.length;
+    for (const place1 of places1) {
+        for (const place2 of places2) {
+            const first = Math.min(place1, place2), second = Math.max(place1, place2);
+            const gap = second - first;
+            best = Math.min(best, gap);
+        }
+    }
+    return best;
+}

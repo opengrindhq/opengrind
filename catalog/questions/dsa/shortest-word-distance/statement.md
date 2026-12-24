@@ -1,4 +1,8 @@
-You get a list of words in their order, plus two different words that both appear in the list. Find the smallest distance between an occurrence of the first word and an occurrence of the second. The distance between two positions is the difference of their indexes, as a positive number.
+You get a list `words` and two different words, `word1` and `word2`. Both appear in the list, and each may appear more than once.
+
+The distance between two words is how many positions apart they are. Return the smallest distance between any `word1` and any `word2` in the list. Either word may come first.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
