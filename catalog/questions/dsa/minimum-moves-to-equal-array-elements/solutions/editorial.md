@@ -1,15 +1,45 @@
 ## Play the moves one at a time
 
-Each move leaves one element out and adds 1 to the others. Keep making moves, always leaving out a largest element, until every element is equal. Count the moves.
+A move changes almost every element, and the value they all meet at keeps rising. So it's hard to see how far there is to go.
 
-This is correct, because each move is a legal move. But the gaps can be about two billion, and each move touches every element, so it is O(n · moves) time. It is far too slow for large inputs. The space is O(n) for a copy of the array.
+Start by playing the moves. We want the elements equal, so leave out a largest one each time and raise the rest. Stop when all are equal.
+
+The picture below plays `nums = [3, 1, 4, 2]`. Each element is a column of blocks, and the orange blocks stand above the smallest element. Watch which block each move takes off.
+
+<figure data-figure="play-moves"></figure>
+
+Every element but one goes up by 1, and the smallest goes up with them. The left-out element doesn't, so it comes one unit closer to the smallest. That is the block that goes. All the other gaps stay as they were.
+
+This gives the fewest moves, for a reason the next part explains. But two elements can start 2 billion apart, which takes 2 billion moves. Each move touches all `n` elements, so the time is O(n · moves). The copy of the array takes O(n) space.
 
 ## Measure each element above the smallest
 
-Look at a move from the point of view of one element. Leaving an element out is the same as making it fall one step behind all the others. So every move closes exactly one unit of gap between the left-out element and the rest.
+One move takes off one orange block. So we don't need to play the moves. We can count the orange blocks at the start.
 
-The smallest element never has to fall, because nothing is below it. Every other element must fall until it meets the smallest one. Its distance above the smallest value is the number of moves it needs to fall, so the answer is the sum of those distances. That sum equals `sum(nums) - n * min(nums)`.
+For `[3, 1, 4, 2]` the elements stand 2, 0, 3 and 1 above the smallest. These gaps add up to 6, the number of moves we played.
 
-On the first example, `nums = [5, 9, 2, 7]`, the smallest value is 2. The distances above it are 3, 7, 0 and 5. Their total is 15.
+One pass is enough to count them. Take the total of all the elements. Then subtract the level part, which is what the total would be if every element were as low as the smallest:
 
-It takes one pass to find the sum and the smallest value, so the time is O(n). The space is O(1).
+`moves = sum(nums) - n × min(nums)`
+
+The picture below works this out on the same array. First the columns are added up. Then the level part comes off, and the green blocks left are the moves.
+
+<figure data-figure="take-off-base"></figure>
+
+### Why no other plan is shorter
+
+The elements are equal only when the gaps add up to 0. Leaving out an element above the smallest takes 1 off that sum. Leaving out the smallest doesn't help: the others move further away from it. So no move takes off more than 1, and the count can't be smaller than the sum of the gaps.
+
+Leaving out a largest element takes off exactly 1 every time, until no gap is left. So that count can be reached.
+
+### Where it goes wrong
+
+It's tempting to measure up to the largest element instead. That would fit a move that raises a single element. Here it fails: on `[1, 2, 4]` it gives 5, but 4 moves are enough.
+
+Negative numbers need no special case. In `[-3, 0, 4]` the total is 1 and the level part is 3 × -3 = -9. The answer is 1 - (-9) = 10.
+
+The total can pass 32 bits even though the answer doesn't: 100,000 elements of a billion each add up to 10^14. Keep the total and the level part in 64 bits.
+
+### Cost
+
+One pass finds the total and the smallest element, so the time is O(n). Only a few numbers are kept, so the space is O(1).
