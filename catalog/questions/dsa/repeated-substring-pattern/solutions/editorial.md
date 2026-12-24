@@ -21,9 +21,9 @@ That is fast enough for 10,000 letters. But each scan starts again from the firs
 
 We don't need every row that agrees. We need only the first one: the shortest move that makes the string agree with itself.
 
-Look at what that row holds. Its letters start the string, and they also reach its end. A piece like that, shorter than the whole string, is called a border. The shortest move leaves the longest border, so `move = n - border`. The move is also called the period.
+Look at what that row holds. The letters under the string start the string, and they also reach its end. A piece like that, shorter than the whole string, is called a border. The shortest move leaves the longest border, so `move = n - border`. The move is also called the period.
 
-One walk along the string finds it. `border[i]` is the longest border of the first `i + 1` letters, and `k` is the number of letters matched so far. If the next letter agrees, `k` grows by one. If it differs, the matched letters are not wasted: they are the start of the string itself. So `border[k - 1]`, already filled in, says how many of them can be kept.
+One walk along the string finds it. `border[i]` is the longest border of the first `i + 1` letters, and `k` is the number of letters matched so far. If the next letter agrees, `k` grows by one. If it differs, the matched letters are not wasted: they are the start of the string itself. So `border[k - 1]`, already filled in, says how many of them can be kept. It holds the longest such piece, so no copy that could agree is skipped.
 
 In the picture below, watch position 6. Three letters matched, and the next one differs. The orange entry says one can be kept, so the walk jumps two rows down.
 
@@ -41,7 +41,7 @@ A border of 0 also means false. Then the move is `n` itself, which is one block,
 
 ### Why one move is enough
 
-Could a longer move `q` divide the length when the shortest move `p` doesn't? No. Suppose blocks of `q` letters fill the string at least twice. Then going forward `q` places and back `p` lands on the same letter, so the string also agrees with itself moved by `q - p`.
+Could a longer move `q` divide the length when the shortest move `p` doesn't? No. Suppose blocks of `q` letters fill the string at least twice. Then going forward `q` places and back `p` lands on the same letter. There is always room, because both are at most half the string. So the string also agrees with itself moved by `q - p`.
 
 Keep taking differences this way, and you reach the greatest common divisor of `p` and `q`. No move is shorter than `p`, so that divisor is `p`. Then `p` divides `q`, and so it divides the length too.
 
