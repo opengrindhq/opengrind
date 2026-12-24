@@ -36,7 +36,7 @@ At a break, it is easy to add nothing and forget to go back to 1. The picture be
 
 <figure data-figure="old-length"></figure>
 
-The 2 is handed the 2 that belonged to the run 5, 6. Two nodes later the count says 4, but the longest run has 3 nodes.
+The node 2 is handed a length of 2, which belonged to the run 5, 6. Two nodes later the count says 4, but the longest run has 3 nodes.
 
 ### Cost
 
