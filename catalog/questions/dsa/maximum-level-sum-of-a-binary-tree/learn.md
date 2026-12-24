@@ -22,7 +22,7 @@ When a level starts, the queue holds that level and nothing else. So its length 
 
 - **Keeping the last of equal sums.** Ask: "Which level wins a tie?" Let them run `tie-smaller-level`, where `>=` returns 2 and the answer is 1.
 - **Starting the best sum at zero.** Ask: "What if every level is negative?" Let them run `negative-climb`.
-- **Checking the queue's length again on every pass.** Children join while the level is read, so the count must be taken once, first. Let them run `example-3`, where all three nodes land in one total and it returns 1.
+- **Checking the queue's length again on every pass.** Children join while the level is read, so the count must be taken once, first. Let them run `example-3`, where one child lands in level 1's total, both totals are 6, and it returns 1.
 - **Assuming the widest level wins.** Ask whether more nodes always means a larger sum. Let them run `root-wins`.
 
 ## Prerequisites
