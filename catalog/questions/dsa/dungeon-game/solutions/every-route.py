@@ -3,16 +3,20 @@ def calculate_minimum_h_p(dungeon: list[list[int]]) -> int:
     best = float("inf")
 
     def walk(i: int, j: int, running: int, lowest: float) -> None:
+        # running: sum of the rooms before this one; lowest: the smallest that sum has been
         nonlocal best
-        running += dungeon[i][j]
-        lowest = min(lowest, running)
+        total = running + dungeon[i][j]
+        low = min(lowest, total)
+        start = max(1, 1 - low)  # enough to have 1 left at the lowest point so far
         if i == rows - 1 and j == cols - 1:
-            best = min(best, max(1, 1 - lowest))
+            best = min(best, start)
             return
         if i + 1 < rows:
-            walk(i + 1, j, running, lowest)
+            move = "down"
+            walk(i + 1, j, total, low)
         if j + 1 < cols:
-            walk(i, j + 1, running, lowest)
+            move = "right"
+            walk(i, j + 1, total, low)
 
     walk(0, 0, 0, float("inf"))
     return int(best)

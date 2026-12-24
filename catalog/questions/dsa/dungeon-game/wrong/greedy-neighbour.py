@@ -6,6 +6,7 @@ def calculate_minimum_h_p(dungeon: list[list[int]]) -> int:
     while True:
         running += dungeon[i][j]
         lowest = min(lowest, running)
+        start = max(1, 1 - lowest)
         if i == rows - 1 and j == cols - 1:
             break
         options = []
@@ -14,4 +15,4 @@ def calculate_minimum_h_p(dungeon: list[list[int]]) -> int:
         if j + 1 < cols:
             options.append((dungeon[i][j + 1], i, j + 1))
         _, i, j = max(options)
-    return int(max(1, 1 - lowest))
+    return int(start)

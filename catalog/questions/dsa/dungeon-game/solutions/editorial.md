@@ -1,25 +1,49 @@
 ## Try every route
 
-Walk every route from the top-left room to the bottom-right room, moving right or down. Along one route, the running total of room values gives the health at each step. The hero needs a starting health high enough that his health never drops below 1, so the start must be at least `1 - lowest running total`, and at least 1.
+A potion helps only a hero who is still alive when he reaches it. So the final total of a route tells you little. What counts is the lowest point on the way.
 
-Trying every route gives the right answer, but the number of routes grows very fast. On a 200 by 200 grid it is far too many to check one by one.
+Take one route and add up its rooms, starting from 0. If the lowest total is -2, a start of 3 leaves exactly 1 health at that point. So a route needs a start of `1 - lowest`, and never less than 1.
+
+Which route, though? The picture below always steps to the better room it can reach. It ends up needing 18, and the answer is 17.
+
+<figure data-figure="better-step"></figure>
+
+No single step is safe to pick, so try every route. `walk(i, j, running, lowest)` carries the total and the lowest total along. At the last room it works out the start that route needs.
+
+The picture runs this on the fourth example. Watch room 1, 1: it is reached twice, with different numbers each time.
+
+<figure data-figure="every-route"></figure>
+
+It is correct, because no route is skipped. But the number of routes can double with each move, so the time is O(2^(rows + cols)). A 200 by 200 grid would never finish. The calls waiting on each other take O(rows + cols) space.
 
 ## Work backwards from the bottom-right room
 
-Think about what each room needs. Let `need[i][j]` be the least health the hero can have on arriving at room `(i, j)` and still reach the end alive. The bottom-right room needs `1 - value` if the value is negative, and at least 1 in every case.
+It would help to keep only the best way into each room. But what is best? In the picture above, one route enters the last room with a total of 3 and a lowest of -2. Another enters with a total of 4 and a lowest of -3. One has more health, the other had the milder low. Which one wins depends on the rooms still ahead.
 
-For any other room, the hero leaves it to the right or down, and he should take whichever of those two rooms needs less. So the room needs `min(need of right, need of down) - value`, but never less than 1.
+So turn the question round. Ask what a room needs from the hero who arrives, not what the route so far has cost. That depends only on the rooms ahead, and it is one number.
 
-The answer is `need[0][0]`. Fill the table from the bottom-right corner back to the top-left, so each room uses rooms that are already done.
+Let `need[i][j]` be the least health on arriving at room `(i, j)` that still gets him to the end alive.
 
-On the first example, `dungeon = [[1, -3, 3], [0, -2, 0], [-3, -3, -3]]`, the table is:
+- He must leave the last room with 1.
+- He must leave any other room with enough for the next one. He picks the move, so take the smaller need of the two.
+- The room adds its value on the way. So he can arrive with `leave - dungeon[i][j]`, but never with less than 1.
 
-| Row | Column 0 | Column 1 | Column 2 |
-|---|---|---|---|
-| 0 | 3 | 4 | 1 |
-| 1 | 6 | 6 | 4 |
-| 2 | 10 | 7 | 4 |
+Fill the grid from the last room back, right to left and bottom to top. Then both needs are ready before a room asks for them. Watch the potions: twice the sum falls below 1, and the need stays at 1.
 
-The bottom-right room is 4, since `1 + 3 = 4`. The top-right room needs `max(1, 4 - 3) = 1`. The top-middle room sees the right room needing 1 and the room below needing 6, so it takes 1 and needs `max(1, 1 + 3) = 4`. The top-left room takes the smaller of 6 and 4, which is 4, and needs `max(1, 4 - 1) = 3`. The answer is 3.
+<figure data-figure="need"></figure>
 
-Filling the table takes O(rows × columns) time and space.
+Building each answer from smaller answers already kept is called dynamic programming.
+
+### Why nothing is missed
+
+Every route from a room goes on through the room below or the room to the right. Both needs are already the least possible. So the smaller one, corrected for this room's value, can't be beaten.
+
+The floor of 1 is the trap. On the fourth example, room 1, 0 comes to -1 without it. That says a dead hero may walk in and be saved by the potion. Carry on like that and the first room comes to 0, but the answer is 3.
+
+Going forwards has a trap of its own. Keep only the route with the highest low point into each room, and the first example gives 5. The answer is 3.
+
+### Cost
+
+Each room takes one comparison and one subtraction, so the time is O(rows × cols). The grid of needs takes O(rows × cols) space.
+
+A room reads only the row below and the place to its right. So one row, written over from right to left, is enough if you want O(cols) space.
