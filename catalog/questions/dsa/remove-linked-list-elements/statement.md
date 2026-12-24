@@ -1,6 +1,12 @@
-You are given the head of a singly linked list and a whole number `val`. Remove every node whose value equals `val`, and return the head of the list that remains.
+You are given `head`, the first node of a singly linked list, and an integer `val`.
 
-The list may be empty, in which case return an empty list. If every node is removed, return an empty list too.
+Remove every node whose value equals `val`. Keep the other nodes in their order, and return the first node of the list that is left.
+
+If the list is empty, or every node is removed, return an empty list.
+
+The picture shows the first example, with the list to return under it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
