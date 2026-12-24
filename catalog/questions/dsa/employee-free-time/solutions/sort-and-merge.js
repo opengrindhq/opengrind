@@ -9,14 +9,16 @@ function freeTime(schedule) {
   }
   blocks.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const merged = [];
-  for (const [s, e] of blocks) {
-    if (merged.length && s <= merged[merged.length - 1][1]) {
+  for (const [start, end] of blocks) {
+    if (merged.length && start <= merged[merged.length - 1][1]) {
+      // Overlapping or touching: the kept block ends at the later of the two ends.
       const last = merged[merged.length - 1];
-      last[1] = Math.max(last[1], e);
+      last[1] = Math.max(last[1], end);
     } else {
-      merged.push([s, e]);
+      merged.push([start, end]);
     }
   }
+  // Each gap runs from the end of one kept block to the start of the next.
   const gaps = [];
   for (let i = 0; i + 1 < merged.length; i++) gaps.push([merged[i][1], merged[i + 1][0]]);
   return gaps;

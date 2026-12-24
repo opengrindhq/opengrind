@@ -1,10 +1,10 @@
 def free_time(schedule: list[list[int]]) -> list[list[int]]:
     # Wrong on purpose: a block that folds in replaces the kept end, even when it ends earlier.
-    blocks = sorted((s, e) for flat in schedule for s, e in zip(flat[0::2], flat[1::2]))
+    blocks = sorted((start, end) for flat in schedule for start, end in zip(flat[0::2], flat[1::2]))
     merged = []
-    for s, e in blocks:
-        if merged and s <= merged[-1][1]:
-            merged[-1][1] = e
+    for start, end in blocks:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = end
         else:
-            merged.append([s, e])
+            merged.append([start, end])
     return [[merged[i][1], merged[i + 1][0]] for i in range(len(merged) - 1)]
