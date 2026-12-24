@@ -1,25 +1,29 @@
 ## Pattern
 
-Two pointers moving in the same direction, one per word, taking one step each per round.
+Two pointers moving in the same direction, one per word, taking one step each per round. Both are always at the same position, so one index does for both.
 
 ## Key insight
 
-Both letters at one position share an index, so one loop covers both words. The longer word simply keeps going after the shorter one has run out, and the loop only needs to read letters that exist.
+Letters that go into the answer together sit at the same index of their own word, so one loop covers both words. Let it run to the end of the longer word, and skip a word that has no letter there. The leftover letters then go in by themselves.
 
 ## Questions that lead there
 
-1. If both words had the same length, how many rounds would you need?
-2. What is the index of the last letter of each word?
-3. What should happen in a round when one word has no letter at that position?
-4. Could you add the leftovers at the end instead? What would that need you to know?
-5. How do you make sure the loop never reads past the end of a word?
+1. Show `question`. Which letters go in first? Which come next?
+2. Where does each of those pairs sit in its own word? So what could one loop count?
+3. What should happen at a position where one word has no letter?
+4. Show `walk`, then step through it. What does a grey place mean, and what does the brace at the answer hold?
+5. After the shorter word ends, what puts the rest of the other word in? Is there any extra code for it?
+6. How many times must the loop run? What if it counted the letters of `word1` only? Show `one-count`, then step through it.
+7. What count works whichever word is longer? Show `longer-count`, then step through it.
+8. How many times is each letter handled, and what does that cost?
 
 ## Traps
 
-- **Dropping the longer word's tail.** Ask what happens to the extra letters when one word is longer. Let them run `longer-first`.
-- **Looping over one word only.** Ask whether the other word can be longer. Let them run `longer-second`.
+- **Dropping the longer word's tail.** Pairing with zip stops at the shorter word. Ask what happens to the extra letters. Let them run `longer-first`.
+- **Counting the positions of word1 only.** Ask whether the other word can be longer. Let them run `swapped-lengths`.
+- **Reading a letter without checking that it is there.** Ask what word2 holds at position 2 when it has two letters. Let them run `longer-first`.
 
 ## Prerequisites
 
 - Indexing into a string, and its length.
-- A loop that moves in step with an index.
+- A loop that counts positions from 0.

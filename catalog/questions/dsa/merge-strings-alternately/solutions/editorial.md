@@ -1,17 +1,42 @@
 ## Walk both words in step
 
-The answer is built one position at a time. At position `i`, take `word1[i]` if it exists, then `word2[i]` if it exists. The loop runs as far as the longer word, so a word that has run out is simply skipped at the end. Those skipped positions are the leftover letters, so they are added in order without any extra step.
+Taking turns is easy while both words have letters. The hard part is the end: the words can have different lengths, and either one can be the longer.
 
-The answer is built from both words in one pass, so the time is O(n + m) and the output takes O(n + m) space, where n and m are the two lengths.
+### Go position by position
 
-Here is the walk through a small example, `word1 = "cat"` and `word2 = "dog"`:
+Look at which letters the answer uses. First come the two letters at position 0, then the two at position 1, and so on. The letters that go in together sit at the same index of their own word. So one loop over the positions covers both words.
 
-| Position | word1 letter | word2 letter | Answer so far |
-|---|---|---|---|
-| 0 | c | d | cd |
-| 1 | a | o | cdao |
-| 2 | t | g | cdaotg |
+At each position `i`, do two things:
 
-Both words have three letters, so nothing is left over. Now take `word1 = "stone"` and `word2 = "ab"`. The loop runs to position 4. Positions 0 and 1 add `s`, `a`, `t`, `b`. At positions 2, 3 and 4 only `word1` still has a letter, so `o`, `n` and `e` are added. The result is `satbone`.
+1. If `word1` has a letter at `i`, add it.
+2. If `word2` has a letter at `i`, add it.
 
-The loop never reads past the end of either word, so no special case is needed for the leftovers.
+The picture below runs this on the fourth example, `lamp` and `go`. A letter gets its colour when it is taken. A place with no letter turns grey. The brace at `out` marks what the current position added. Watch positions 2 and 3, where `word2` has already ended.
+
+<figure data-figure="walk"></figure>
+
+The leftover letters need no code of their own. When a word has ended, its check fails and it adds nothing. The other word's letters then follow one another, which is just what the question asks for.
+
+Here we use one index because both words move forward together. The same method is often called two pointers, one in each word, both moving in the same direction.
+
+### How far the loop must go
+
+The loop has to reach the end of the longer word, and that can be either one. A tempting shortcut is to count the positions of `word1` only. The picture below tries it on the same words with their places swapped, `go` and `lamp`.
+
+<figure data-figure="one-count"></figure>
+
+It loses the end of `word2`. Joining the letters with a ready-made pairing function, such as Python's `zip`, has a similar fault. It stops with the shorter word, so `stone` and `ab` give `satb` instead of `satbone`.
+
+So take the larger of the two lengths as the count. Here is the right loop on `go` and `lamp`.
+
+<figure data-figure="longer-count"></figure>
+
+### Why it's correct
+
+The loop visits every position of both words, so each letter is added exactly once. Positions go up, so each word keeps its own order. At one position `word1` is always checked first, so its letter goes in first. The two checks also mean the code never reads past the end of a word.
+
+### Cost
+
+Write `n` and `m` for the two lengths. The loop runs once for each position of the longer word and adds at most two letters each time. All `n + m` letters are added once, so the time is O(n + m). The answer holds the same `n + m` letters, so the space is O(n + m). Beyond the answer, only the index and the count are stored.
+
+The code collects the letters in a list or a string that can grow, and returns them as one string. In some languages, adding to a normal string copies it every time, which is slower on long words.
