@@ -7,7 +7,8 @@ public:
         int lo = 0, hi = (int)nums.size();
         while (lo < hi) {
             int mid = lo + (hi - lo) / 2;
-            if (nums[mid] < target) {
+            int value = nums[mid];
+            if (value < target) {
                 lo = mid + 1;
             } else {
                 hi = mid;
