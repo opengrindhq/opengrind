@@ -1,26 +1,50 @@
 ## Insert each value into a search tree
 
-Write the values in preorder: the node, then its left subtree, then its right. To rebuild, start empty and insert the values in that order, walking down from the root each time. The search-tree rule puts each value on the correct side, so the result is right.
+A tree has a shape as well as values, and the string must carry both. For a plain binary tree, that means writing a marker for every missing child. A search tree lets us write less.
 
-It is quadratic in the worst case: a path of ten thousand values makes about fifty million steps. At these limits that still fits the time limit, so it is a fair first answer, but the stack rebuild below is linear.
+Sorted order is not enough: a chain and a balanced tree can hold the same sorted values. So write each node before its children: the node, then its whole left side, then its whole right side. This order is called preorder.
+
+The picture below writes the first example with a stack, a pile where the last node put on comes off first. Watch 7: it waits until the whole left side is written.
+
+<figure data-figure="write"></figure>
+
+The string is `5 2 3 7 6`. It says nothing about missing children, and it doesn't need to.
+
+To rebuild, start with an empty tree and insert the values in that order. Each one walks down from the root, left if it is smaller and right if it is larger, to the first empty place.
+
+<figure data-figure="insert"></figure>
+
+It is correct, because a node is always written before everything under it. When a value arrives, all the nodes above it are already in place, and the comparisons lead it to its own parent.
+
+The waste is that every value starts at the root again. In a tree that is one long chain, each value walks past all the others. For 10,000 nodes that is about 50 million comparisons. Rebuilding takes O(n²) time there, and O(n × depth) in general. Space is O(n), for the string, the values and the stack.
 
 ## Preorder, rebuild with a stack
 
-Keep a stack of nodes that are still open, meaning they may take a right child later. Each new value is the next node in preorder:
+Most of that walk is not needed, because the string writes a node's left side in one block. Once a value larger than a node arrives, that node's left side is over for good.
 
-- If it is smaller than the top node, it becomes that node's left child.
-- Otherwise, pop nodes until the top is bigger than the value. The last node popped takes the value as its right child.
+So call a node open while its left side can still grow, and keep only the open nodes, newest on top. Each open node is on the left of the one below it on the stack, so the smallest is always on top.
 
-Then push the new node. Each value is pushed and popped at most once.
+A new value is compared with the top open node:
 
-Take the tree `5`, with left child `2` (which has right child `3`) and right child `7` (which has left child `6`). Its preorder is `5 2 3 7 6`:
+- If the value is larger, that node's left side is over. Close it by taking it off, and compare with the next one.
+- If the value is smaller, or no open node is left, stop closing.
 
-| Next value | Stack before | Action | Stack after |
-|---|---|---|---|
-| 5 | empty | root | [5] |
-| 2 | [5] | 2 is smaller, so it is 5's left child | [5, 2] |
-| 3 | [5, 2] | pop 2; 3 is 2's right child | [5, 3] |
-| 7 | [5, 3] | pop 3 and 5; 7 is 5's right child | [7] |
-| 6 | [7] | 6 is smaller, so it is 7's left child | [7, 6] |
+If any node closed, the value is the right child of the last one closed. If none closed, it is the left child of the top node. Either way, the new node goes on the stack.
 
-Serialize with the same preorder walk, using a stack. Nothing else is written, so the string holds one entry per node.
+The picture below rebuilds the same tree. Watch 7: it closes 3 and then 5, and hangs from 5.
+
+<figure data-figure="open-nodes"></figure>
+
+### Why each value lands in its place
+
+A value smaller than the top node belongs in its left side. The top node was written just before it, so that side is still empty, and the value starts it.
+
+Now suppose the value closed some nodes. It is larger than the last one closed, so it belongs on the right of that node. The nodes closed earlier are on that node's left, where the value is too large to be. The next open node, if there is one, is larger than the value, so the value stays on that node's left. Only one place is left: the right of the last node closed.
+
+Closing only one node is a near miss. On the `balanced-seven` test, 3 would close 1 and hang under it, but it belongs on the right of 2.
+
+An empty tree writes an empty string. Check for that first, because there is no first value to make the root.
+
+### Cost
+
+A value may close many nodes, but each node goes on the stack once and comes off at most once. So all the closing together takes at most n steps. Writing and rebuilding are both O(n) time. The string and the stack hold at most n items, so space is O(n).

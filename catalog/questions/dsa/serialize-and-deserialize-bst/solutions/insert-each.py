@@ -1,20 +1,21 @@
 class Codec:
     def serialize(self, root):
-        out = []
         stack = [root] if root is not None else []
+        out = []
         while stack:
             node = stack.pop()
-            out.append(str(node.val))
             if node.right is not None:
                 stack.append(node.right)
             if node.left is not None:
                 stack.append(node.left)
+            out.append(str(node.val))
         return " ".join(out)
 
     def deserialize(self, data):
         # Insert each value by walking down from the root. Correct, but a long path costs a walk each time.
+        values = [int(x) for x in data.split()]
         root = None
-        for v in (int(x) for x in data.split()):
+        for v in values:
             if root is None:
                 root = TreeNode(v)
                 continue

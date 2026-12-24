@@ -1,14 +1,14 @@
 class Codec {
     public String serialize(TreeNode root) {
-        StringBuilder out = new StringBuilder();
         Deque<TreeNode> stack = new ArrayDeque<>();
         if (root != null) stack.push(root);
+        StringBuilder out = new StringBuilder();
         while (!stack.isEmpty()) {
             TreeNode node = stack.pop();
-            if (out.length() > 0) out.append(' ');
-            out.append(node.val);
             if (node.right != null) stack.push(node.right);
             if (node.left != null) stack.push(node.left);
+            if (out.length() > 0) out.append(' ');
+            out.append(node.val);
         }
         return out.toString();
     }
