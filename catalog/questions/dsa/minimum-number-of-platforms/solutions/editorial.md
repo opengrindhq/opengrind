@@ -4,7 +4,7 @@ Trains come and go all day, and it is hard to see how they should share platform
 
 So the answer is at least the largest number of trains there at once. It is also enough. Give each arriving train any free platform, and use a new one only when every other is taken. That happens only when all those trains are there together.
 
-We can't check every moment, but we don't have to. Between arrivals, trains only leave, so the count can only fall. The largest count is always reached when some train arrives.
+We don't need to check every moment. Between arrivals, trains only leave, so the count can only fall. The largest count is always reached when some train arrives.
 
 For each arrival time `t`, count the trains that arrived at or before `t` and leave at or after `t`. The picture below runs this on the fourth example. Count the lines that touch the marked time.
 
