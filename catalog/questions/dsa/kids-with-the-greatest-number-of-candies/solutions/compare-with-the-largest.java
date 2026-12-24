@@ -1,12 +1,14 @@
 class Solution {
     public List<Boolean> kidsWithCandies(int[] candies, int extraCandies) {
-        int most = 0;
+        int largest = 0;
         for (int count : candies) {
-            most = Math.max(most, count);
+            largest = Math.max(largest, count);
         }
+
         List<Boolean> result = new ArrayList<>();
         for (int count : candies) {
-            result.add(count + extraCandies >= most);
+            int total = count + extraCandies;
+            result.add(total >= largest);
         }
         return result;
     }
