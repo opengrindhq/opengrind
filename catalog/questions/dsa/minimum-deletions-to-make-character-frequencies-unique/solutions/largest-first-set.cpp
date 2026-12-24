@@ -7,14 +7,15 @@ using namespace std;
 class Solution {
 public:
     int minDeletions(string s) {
-        vector<int> freq(26, 0);
+        vector<int> counts(26, 0);
         for (char c : s) {
-            freq[c - 'a']++;
+            counts[c - 'a']++;
         }
-        sort(freq.rbegin(), freq.rend());
+        sort(counts.rbegin(), counts.rend());
         unordered_set<int> taken;
         int deletions = 0;
-        for (int count : freq) {
+        for (int before : counts) {
+            int count = before;
             while (count > 0 && taken.count(count)) {
                 count--;
                 deletions++;

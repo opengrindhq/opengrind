@@ -1,8 +1,10 @@
-A string is tidy when no two different letters in it appear the same number of times. A letter that doesn't appear at all doesn't count.
+You are given a string `s`. You may delete any characters from it.
 
-You may delete any characters from `s`. Each deletion removes one occurrence of a letter. When every occurrence of a letter is gone, that letter no longer appears.
+After the deletions, no two different letters may appear the same number of times. A letter that is completely gone doesn't count.
 
-Return the fewest deletions needed to make `s` tidy.
+Return the fewest deletions that make this true. If `s` already follows the rule, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
