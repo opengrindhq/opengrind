@@ -1,6 +1,6 @@
 ## Link each depth as a list
 
-A node can reach its children, but not the node beside it. In this tree the next node may sit far away. It can have a different parent, with childless parents in between. So we need a way to see a whole depth in order.
+A node can reach its children, but not the node beside it. The next node on the same depth may sit far away. It can have a different parent, with childless parents in between. So we need a way to see a whole depth in order.
 
 The simplest way is to write each depth down. Keep a list of the nodes on one depth, from left to right. Link each node to the one after it. Then replace the list with their children, leaving out the missing ones. This is a breadth-first search, a walk that finishes one depth before starting the next.
 
