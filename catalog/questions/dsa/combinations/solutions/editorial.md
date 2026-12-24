@@ -1,11 +1,53 @@
 ## Scan every subset
 
-Each choice of k numbers is a subset of 1 to n. So list all 2ⁿ subsets, using the bits of a counter to pick the numbers in each one, and keep the ones with exactly k numbers. It is correct, but most subsets have the wrong size and are thrown away. Scanning costs O(n × 2ⁿ) time. At n = 20 that is about a million subsets, which still fits the time limit, so this approach passes. It is wasteful, though, because most subsets have the wrong size, and the work grows fast as n grows.
+One choice is easy to write down. The hard part is listing all of them, with none missed and none listed twice.
+
+Each number is either in a choice or out of it. So a choice is one pattern of ins and outs, and `n` numbers have 2ⁿ patterns. Go through them all and keep the ones that hold exactly `k` numbers.
+
+A counter gives us the patterns for free. Written in binary, each count from 0 to 2ⁿ − 1 is a different row of 0s and 1s. Bit `i` says whether the number `i + 1` is in the subset.
+
+The picture below chooses 2 numbers from 1 to 3. Each step fills one row, and only rows of size 2 are kept.
+
+<figure data-figure="every-subset"></figure>
+
+Nothing is missed, because every subset has its row. Nothing repeats, because no two rows are alike.
+
+Each of the 2ⁿ subsets takes `n` steps to read, so the time is O(n · 2ⁿ). Besides the answer, we hold one pattern at a time, which is O(n) space.
+
+At `n = 20` that is about a million subsets, so this passes. But it does the same work for every `k`. With `k = 20` there is one answer, and it still checks all million.
 
 ## Build choices in increasing order
 
-Choose the first number, then choose the rest from the numbers after it. Keep going until the choice has k numbers, record a copy, and take the last number back out to try the next one. Stop each loop early once too few numbers remain to fill the choice, so no branch is a dead end. Because each choice only ever picks larger numbers next, every choice is built exactly once and written in increasing order.
+We only want subsets of one size, so build only those. Add one number at a time, until the choice has `k` numbers.
 
-Walk through n = 4 and k = 3. Start with 1, then 2, then 3: the choice [1, 2, 3] is full, so record it. Take 3 back out and try 4: [1, 2, 4] is recorded. Take 4 back out, and the choice with 2 has no more numbers, so take 2 out and try 3 with 4 after it: [1, 3, 4]. Finally, starting at 2 gives [2, 3, 4]. Four choices in total.
+Adding them in any order would build 1, 2 and 2, 1 as two choices. So use one rule: **the next number must be bigger than the last one.** Now each choice can be built in one order only.
 
-The time is O(k × C(n, k)): each answer costs k steps to write, so the work is set by the answer's size. The extra memory is the current choice and the recursion, O(k), not counting the output. At n = 20 and k = 10 there are 184,756 choices, and this approach reaches each one without wasted branches.
+A second rule saves the wasted work. Stop when too few numbers are left to finish the choice. If `needed` numbers are still to be added, the next one can be at most `n - needed + 1`.
+
+The picture below chooses 3 numbers from 1 to 4. The brace shows which numbers may come next. Watch the crossed-out boxes: each one could never reach three numbers.
+
+<figure data-figure="in-order"></figure>
+
+After a choice is full, take its last number back out and try the next one. Building a choice and undoing the last step like this is called backtracking.
+
+### Why nothing is missed
+
+Take any correct choice and read it from small to big. The search tries exactly those numbers in that order. The second rule never blocks it, because a correct choice always has enough bigger numbers after each pick.
+
+### Three slips to avoid
+
+The next pick must start at `value + 1`. If it starts at `value`, a number can be used twice. The picture below runs that slip on 2 numbers from 1 to 3.
+
+<figure data-figure="repeated-number"></figure>
+
+The loop must include its last value. Stop one short and `n` is never used. The test `three-all` then returns an empty list.
+
+Save a copy of the choice, not the choice itself. The search empties that list again, so on `three-pick-one` every saved choice would end up empty.
+
+### Cost
+
+There are C(n, k) choices, the number of ways to choose `k` things from `n`. Every box the search builds leads to at least one of them, and each choice has at most `k` boxes above it, counting the empty start. Copying a choice also takes `k` steps. So the time is O(k · C(n, k)).
+
+The answer itself holds that many numbers, so no approach can do better. Besides the answer, the current choice and the open calls go `k` deep, which is O(k) space.
+
+The second rule matters most when `k` is close to `n`. For `n = 20` and `k = 20`, the search builds 21 boxes. Without the rule it builds over a million.

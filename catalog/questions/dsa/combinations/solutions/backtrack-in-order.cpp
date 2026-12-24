@@ -16,7 +16,10 @@ private:
             result.push_back(current);
             return;
         }
-        for (int value = start; value <= n - (k - (int)current.size()) + 1; value++) {
+        int needed = k - (int)current.size();
+        // Past this value too few numbers remain to fill the choice.
+        int last = n - needed + 1;
+        for (int value = start; value <= last; value++) {
             current.push_back(value);
             walk(n, k, value + 1, current, result);
             current.pop_back();
