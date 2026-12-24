@@ -1,29 +1,47 @@
 ## Try every pair of devices
 
-List each device by its row. For any two devices in different rows, look at the rows strictly between them. If none of those rows holds a device, the two devices form a beam. Count every such pair.
+A beam can jump over empty rows, but a single device anywhere in a row stops every beam that would cross it. So the next row down isn't always the right one to look at.
 
-This is correct, and it follows the statement exactly. But a bank can hold 250,000 devices, which means billions of pairs. The work is O(devices² × rows) time. It is too slow at the limits.
+The simplest way is to test every pair. List the devices from the top row down. For two devices in different rows, look at the rows strictly between them. If all of those are empty, count one beam.
+
+The picture below runs this on the first example. Watch which devices turn blue, and compare devices that share a row.
+
+<figure data-figure="each-device"></figure>
+
+It is correct, because it checks the rule for every pair. But a full bank holds 250,000 devices, which make about 31 billion pairs. The time is O(devices² × rows), and the space is O(devices + rows). That is far too slow.
 
 ## From each busy row, join the first busy row below
 
-Ignore the rows with no devices for a moment. A busy row can only reach the nearest busy row below it. Any busier row further down has a busy row in between, which blocks the beam. So for each busy row, scan down to the first busy row, multiply the two counts, and stop.
+Call a row with at least one device a busy row. In the picture above, both devices in row 0 found the same two partners. That always happens: the rule only asks about rows, so devices in one row have the same partners.
 
-This needs at most one scan per row, so O(rows²) time and O(rows) space. At 500 rows that is fast.
+Those partners are all in the first busy row below, because that row blocks anything lower. Each device above joins each device there. So the two rows share `count × counts[j]` beams, and there is no need to visit the pairs.
+
+The picture below joins whole rows. Watch row 0 pass over the empty row 1, then stop at row 2.
+
+<figure data-figure="row-below"></figure>
+
+Treating the empty row as a wall is the usual mistake. On `["1", "0", "1"]`, multiplying only neighbouring rows returns 0, but the answer is 1. Joining every two busy rows is the opposite mistake. On `["1", "1", "1"]` it returns 3, but the middle row blocks one of those beams, so the answer is 2.
+
+Counting the devices reads every cell once. Each search stops at the next busy row, so no two searches cover the same gap. The time is O(rows × columns), and the stored counts take O(rows) space.
 
 ## Carry the last busy row's count down
 
-The first approach showed that only neighbours among the busy rows matter. So walk the rows once, from top to bottom, and remember the device count of the last busy row. An empty row changes nothing: it never blocks a beam, and it adds no beams. When a row has devices, add its count times the remembered count, then remember its count instead.
+We can also look at each pair of rows from the lower one. When we reach a busy row, its beams from above all come from the last busy row before it. All we need from that row is its number of devices.
 
-On `["0110", "0000", "1100", "0010", "1011"]`, the counts are 2, 0, 2, 1, 3:
+So go down the rows once and carry that one number, `previous`. A busy row adds `previous × count` beams, then its own count becomes `previous`. An empty row changes nothing.
 
-| Row | Devices | Remembered count before | Beams added |
-|---|---|---|---|
-| 0 | 2 | none | 0 |
-| 1 | 0 | skipped | 0 |
-| 2 | 2 | 2 | 2 × 2 = 4 |
-| 3 | 1 | 2 | 2 × 1 = 2 |
-| 4 | 3 | 1 | 1 × 3 = 3 |
+The picture below keeps a line for each row. Watch the carried count pass through the empty row unchanged.
 
-The total is 9.
+<figure data-figure="carry-down"></figure>
 
-This reads each cell once: O(rows × columns) time and O(1) extra space.
+The gains are 4, 2 and 3, so the first example has 9 beams.
+
+### Why nothing is missed
+
+Every beam ends in some lower row, and we count it when we reach that row. Its other end must be in the last busy row above, since any busy row in between would block it. So each beam is counted exactly once.
+
+The first busy row has nothing above it. Starting `previous` at 0 makes it add 0, with no special case. Setting `previous` back to 0 on an empty row would lose real beams: `["1", "0", "1"]` would return 0 again.
+
+### Cost
+
+Each cell is read once, so the time is O(rows × columns). Only the carried count and the total are kept, so the extra space is O(1). The largest answer, for a full 500 by 500 bank, is 124,750,000, which fits in a 32-bit integer.

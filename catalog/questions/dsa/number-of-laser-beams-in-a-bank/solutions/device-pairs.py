@@ -1,11 +1,14 @@
 def number_of_beams(bank: list[str]) -> int:
-    # One entry per device, holding its row. Devices come out sorted by row.
     counts = [row.count("1") for row in bank]
-    devices = [r for r, c in enumerate(counts) for _ in range(c)]
+    # Every device as (row, column), from the top row down.
+    devices = [(r, c) for r, row in enumerate(bank) for c, cell in enumerate(row) if cell == "1"]
     total = 0
     for a in range(len(devices)):
+        r1 = devices[a][0]
+        partners = []
         for b in range(a + 1, len(devices)):
-            r1, r2 = devices[a], devices[b]
+            r2 = devices[b][0]
             if r1 != r2 and not any(counts[r] for r in range(r1 + 1, r2)):
-                total += 1
+                partners.append(devices[b])
+        total += len(partners)
     return total

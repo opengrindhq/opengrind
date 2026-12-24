@@ -5,6 +5,7 @@ def number_of_beams(bank: list[str]) -> int:
         count = row.count("1")
         if count == 0:
             continue
-        total += previous * count
+        beams = previous * count
+        total += beams
         previous = count
     return total
