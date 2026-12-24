@@ -17,14 +17,15 @@ Only the two pushes at the ends of a stretch can change it. If they point the sa
 7. When the two pushes face each other, who gets the middle domino? Try three dominoes between them, then four.
 8. The dominoes at the front have no push before them. What could you add so they need no special case?
 9. Show `stretches`, then step through it. Ask what each stretch will do before stepping.
-10. Show `ends`, then step through it. What do the added pushes change, and what do they leave alone?
-11. Would "take the nearest push" work instead? Show `nearest-push`, then step through it.
+10. Show `even-stretch`, then step through it. What is different when the count is even?
+11. Show `ends`, then step through it. What do the added pushes change, and what do they leave alone?
+12. Would "take the nearest push" work instead? Show `nearest-push`, then step through it.
 
 ## Traps
 
 - **Giving an odd middle to one side.** Ask in which second each push reaches the middle domino. Let them run `one-middle-trap`.
 - **Taking the nearest push and picking a side on a tie.** Ask what happens when both are equally near. Let them run `wide-middle-trap`.
-- **Changing the line while still looking along it.** In the second-by-second version, a push then runs many places in one second. Let them run `wide-middle-trap`.
+- **Changing the line while still looking along it.** In the second-by-second version, a push then runs many places in one second. Let them run `even-meeting`.
 - **Forgetting the front of the line.** Without the added `L`, the dominoes before the first push are never filled. Let them run `trail-left`.
 - **Filling a stretch whose pushes point apart.** Ask which way each of the two pushes travels. Let them run `left-then-right`.
 - **Simulating a long line.** Ask how many seconds the falling could last. Let them run `wide-open-line`.

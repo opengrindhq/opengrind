@@ -4,11 +4,11 @@ One push can topple a long run of dominoes, and two pushes can meet in the middl
 
 The simplest way is to play it out. Each second, look at every standing domino. If it is pushed from exactly one side, it falls that way. If it is pushed from both sides, or from neither, it stays up. Stop after a second in which nothing falls.
 
-The picture below plays the fourth example. Watch positions 2 and 5: both are still standing at the end, for different reasons.
+The picture below plays the fourth example. Watch positions 0 and 4: both are still standing at the end, for different reasons.
 
 <figure data-figure="seconds"></figure>
 
-All the falls in one second must be judged by the line as it stood when that second began. That is why the code builds a new line, `after`, and leaves `state` alone. Writing into `state` directly lets a push race down the line in a single second. On `R...L` that gives `RRR.L`, but the answer is `RR.LL`.
+All the falls in one second must be judged by the line as it stood when that second began. That is why the code builds a new line, `after`, and leaves `state` alone. Writing into `state` directly lets a push race down the line in a single second. On `R....L` that gives `RRRR.L`, but the answer is `RRRLLL`.
 
 This is correct, because it follows the rules exactly. But each second looks at the whole line, and a push moves only one domino a second. Take 100,000 dominoes with an `R` at the front, an `L` at the back and nothing else pushed. The falling lasts 49,999 seconds, so the code looks at about 5 billion dominoes. That is O(n²) time in the worst case, and O(n) space for the new line.
 
@@ -26,7 +26,11 @@ Now walk along the line once, from each push to the next. The picture below does
 
 <figure data-figure="stretches"></figure>
 
-It ends on the same line that the simulation reached. The next picture walks the third example, which starts and ends with standing dominoes. Watch the added pushes at work.
+It ends on the same line that the simulation reached. The next picture has an even number of dominoes between the two pushes, so there is no middle one.
+
+<figure data-figure="even-stretch"></figure>
+
+The last case is a stretch at an end of the line. The picture below walks the third example, which starts and ends with standing dominoes. The added pushes point the same way as the real ones there, so both stretches fall.
 
 <figure data-figure="ends"></figure>
 
