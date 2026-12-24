@@ -5,7 +5,10 @@ class Solution {
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
         int m = n - k + 1;
         long[] sums = new long[m];
-        for (int i = 0; i < m; i++) sums[i] = prefix[i + k] - prefix[i];
+        for (int i = 0; i < m; i++) {
+            long windowSum = prefix[i + k] - prefix[i];
+            sums[i] = windowSum;
+        }
 
         int[] left = new int[m];
         int[] right = new int[m];

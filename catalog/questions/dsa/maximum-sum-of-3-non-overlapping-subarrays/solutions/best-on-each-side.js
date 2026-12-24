@@ -9,7 +9,10 @@ function maxSumOfThreeSubarrays(nums, k) {
     for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
     const m = n - k + 1;
     const sums = [];
-    for (let i = 0; i < m; i++) sums.push(prefix[i + k] - prefix[i]);
+    for (let i = 0; i < m; i++) {
+        const windowSum = prefix[i + k] - prefix[i];
+        sums.push(windowSum);
+    }
 
     const left = new Array(m);
     const right = new Array(m);
