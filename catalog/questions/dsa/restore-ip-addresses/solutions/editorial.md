@@ -12,7 +12,7 @@ It is correct, because no way is skipped. But look at the last step. The first p
 
 For `n` digits there are O(n³) ways, and cutting each one copies `n` digits. That is O(n⁴) time. The parts being checked take O(n) space, besides the answers.
 
-## Fill the parts left to right and undo a failed choice
+## Fill the parts left to right, undoing each choice
 
 A bad part can't be saved by the parts after it. So check each part the moment it is chosen, and never go on from a bad one.
 

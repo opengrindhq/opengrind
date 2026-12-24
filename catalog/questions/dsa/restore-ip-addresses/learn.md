@@ -21,8 +21,8 @@ A bad part can't be saved by the parts after it, so check each part the moment i
 
 ## Traps
 
-- **Extra zeros in front.** A part like `01` has a small value but is not allowed. Let them run `leading-zero-trap`.
-- **Banning `0` itself.** Ask whether a part can be just `0`. Let them run `example-2`.
+- **Extra zeros in front.** A part like 01 has a small value but is not allowed. Let them run `leading-zero-trap`.
+- **Banning a lone zero.** Ask whether a part can be just 0. Let them run `example-2`.
 - **Values over 255.** Ask for the largest value one part can hold. Let them run `above-max-value`.
 - **Stopping at four parts.** Ask whether every digit must be used. Let them run `typical-seven`.
 - **Leaving a part in.** Ask what the list of parts holds when the next choice is tried, if the last one was never taken out. Let them run `typical-seven`.
