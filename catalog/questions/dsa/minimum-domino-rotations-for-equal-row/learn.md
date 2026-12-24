@@ -1,26 +1,31 @@
 ## Pattern
 
-A small set of candidates, each checked in one pass, and the cheapest one wins.
+A very small set of possible answers, each checked and counted in one pass.
 
 ## Key insight
 
-The shared number has to show on the first domino, so only its two halves are candidates. For each candidate, a domino that is not turned must already show it. Aiming at the top row, every domino whose top is not that number costs one turn. Aiming at the bottom row, every domino whose bottom is not that number does. The two counts can differ, so take the smaller.
+The final number must show on every domino, so it is one of the two halves of the first domino. For each of those two numbers, count the turns the top row needs and the turns the bottom row needs. A domino that shows the number on neither half rules it out.
 
 ## Questions that lead there
 
-1. What must the shared number have in common with the first domino?
-2. If you chose a number, what happens to a domino that shows neither half of it?
-3. For a chosen number, how do you count the turns for the top row? For the bottom row?
-4. Why can you take the cheaper of the two counts for a candidate?
-5. How many candidates are there, and what does that do to the running time?
+1. Show `question`. What does one turn change, and what does it never change?
+2. How many patterns of turns are there for `n` dominoes? Could you try them all?
+3. Say the finished row is all 6. What must have been true of every domino before any turn?
+4. Now look at one domino, the first. How many numbers can the finished row show? Show `two-numbers` at its start.
+5. Checking 5, you meet a domino with 6 on both halves. What does that tell you? Step `two-numbers` up to that domino.
+6. Checking 6, a domino has its 6 at the bottom. Which row needs it turned, and which doesn't?
+7. What if both halves are 6? Step on, and read the two counts at each domino.
+8. At the end you have two counts for 6. Which one is the answer, and why may you choose?
+9. How many times is each domino read? What does that make the running time?
 
 ## Traps
 
-- **Trying only the first top half.** Ask whether the bottom half of the first domino could be the shared number. Let them run `first-top-trap`.
-- **Forgetting the feasibility check.** Ask what a domino that shows neither candidate does to the count. Let them run `no-common-value`.
-- **Counting turns for one row only.** Ask whether the bottom row can be cheaper. Let them run `bottom-row-cheaper`.
+- **Trying only the first top half.** Ask whether the first domino's bottom number could fill a row. Let them run `first-top-trap`.
+- **Counting without checking.** Ask what a turn does to a domino that shows the number on neither half. Let them run `no-common-value`.
+- **Counting turns for the top row only.** Ask whether the bottom row can need fewer. Let them run `bottom-row-cheaper`.
+- **Charging a turn for a domino with the number on both halves.** Ask which row it is wrong for. Let them run `example-3`.
 
 ## Prerequisites
 
-- Counting items in a list that meet a condition.
-- Comparing a few candidate answers and keeping the smallest.
+- Reading two lists at the same position.
+- Counting the items of a list that meet a condition.
