@@ -13,17 +13,24 @@ class Solution {
         // cost[p]: fewest steps to spell the rest of the word when dial position p is under the pointer.
         int[] cost = new int[r];
         for (int i = m - 1; i >= 0; i--) {
-            int[] next = new int[r];
+            char letter = key.charAt(i);
+            int[] row = new int[r];
             for (int p = 0; p < r; p++) {
                 int best = Integer.MAX_VALUE;
-                for (int q : copies.get(key.charAt(i))) {
-                    int d = Math.abs(p - q);
-                    d = Math.min(d, r - d);
-                    best = Math.min(best, d + 1 + cost[q]);
+                int land = -1;
+                for (int q : copies.get(letter)) {
+                    int gap = Math.abs(p - q);
+                    int turns = Math.min(gap, r - gap); // the shorter way round
+                    int after = cost[q];
+                    int total = turns + 1 + after;
+                    if (total < best) {
+                        best = total;
+                        land = q; // the copy this cost lands on
+                    }
                 }
-                next[p] = best;
+                row[p] = best;
             }
-            cost = next;
+            cost = row;
         }
         return cost[0];
     }

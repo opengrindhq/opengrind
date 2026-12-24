@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <climits>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -14,17 +15,25 @@ public:
         // cost[p]: fewest steps to spell the rest of the word when dial position p is under the pointer.
         vector<int> cost(r, 0);
         for (int i = m - 1; i >= 0; i--) {
-            vector<int> next(r);
+            char letter = key[i];
+            vector<int> row(r, 0);
             for (int p = 0; p < r; p++) {
-                int best = 1000000000;
-                for (int q : copies[key[i]]) {
-                    int d = abs(p - q);
-                    d = min(d, r - d);
-                    best = min(best, d + 1 + cost[q]);
+                int best = INT_MAX;
+                int land = -1;
+                for (int q : copies[letter]) {
+                    int gap = abs(p - q);
+                    int turns = min(gap, r - gap);  // the shorter way round
+                    int after = cost[q];
+                    int total = turns + 1 + after;
+                    if (total < best) {
+                        best = total;
+                        land = q;  // the copy this cost lands on
+                    }
                 }
-                next[p] = best;
+                (void)land;
+                row[p] = best;
             }
-            cost = next;
+            cost = row;
         }
         return cost[0];
     }

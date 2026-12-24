@@ -1,5 +1,5 @@
 def find_rotate_steps(ring: str, key: str) -> int:
-    # Wrong on purpose: each letter is spelled from the nearest copy, without looking at the letters after it.
+    # Wrong on purpose: each letter is spelled at the nearest copy, without looking at the letters after it.
     r = len(ring)
     copies = {}
     for i, ch in enumerate(ring):
@@ -12,6 +12,7 @@ def find_rotate_steps(ring: str, key: str) -> int:
     at, total = 0, 0
     for ch in key:
         nearest = min(copies[ch], key=lambda q: turn(at, q))
-        total += turn(at, nearest) + 1
+        turns = turn(at, nearest)
+        total += turns + 1
         at = nearest
     return total

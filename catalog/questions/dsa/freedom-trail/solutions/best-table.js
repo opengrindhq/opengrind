@@ -13,16 +13,24 @@ function findRotateSteps(ring, key) {
     // cost[p]: fewest steps to spell the rest of the word when dial position p is under the pointer.
     let cost = new Array(r).fill(0);
     for (let i = m - 1; i >= 0; i--) {
-        const next = new Array(r);
+        const letter = key[i];
+        const row = new Array(r).fill(0);
         for (let p = 0; p < r; p++) {
             let best = Infinity;
-            for (const q of copies.get(key[i])) {
-                const d = Math.min(Math.abs(p - q), r - Math.abs(p - q));
-                best = Math.min(best, d + 1 + cost[q]);
+            let land = -1;
+            for (const q of copies.get(letter)) {
+                const gap = Math.abs(p - q);
+                const turns = Math.min(gap, r - gap); // the shorter way round
+                const after = cost[q];
+                const total = turns + 1 + after;
+                if (total < best) {
+                    best = total;
+                    land = q; // the copy this cost lands on
+                }
             }
-            next[p] = best;
+            row[p] = best;
         }
-        cost = next;
+        cost = row;
     }
     return cost[0];
 }
