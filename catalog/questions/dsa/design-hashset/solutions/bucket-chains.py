@@ -4,18 +4,21 @@ class MyHashSet:
     def __init__(self):
         self.buckets = [[] for _ in range(self.BUCKETS)]
 
-    def _bucket(self, key):
-        return self.buckets[key % self.BUCKETS]
-
     def add(self, key):
-        bucket = self._bucket(key)
-        if key not in bucket:
+        slot = key % self.BUCKETS
+        bucket = self.buckets[slot]
+        missing = key not in bucket
+        if missing:
             bucket.append(key)
 
     def remove(self, key):
-        bucket = self._bucket(key)
-        if key in bucket:
+        slot = key % self.BUCKETS
+        bucket = self.buckets[slot]
+        present = key in bucket
+        if present:
             bucket.remove(key)
 
     def contains(self, key):
-        return key in self._bucket(key)
+        slot = key % self.BUCKETS
+        bucket = self.buckets[slot]
+        return key in bucket
