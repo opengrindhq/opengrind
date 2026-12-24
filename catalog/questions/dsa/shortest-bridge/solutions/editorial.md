@@ -22,7 +22,7 @@ We only want the best start, not a count for each one. Every cell of the first i
 
 Keep a queue, a line where cells join at the back and leave from the front. Put the whole first island in it with count 0. Take the front cell off. Each unreached water cell beside it costs one more change, so it gets a count one higher and joins the back. Searching in this order is called breadth-first search. With many starts, it is multi-source breadth-first search.
 
-The picture below runs it on the same grid. Watch the colours in the queue: orange for 0, blue for 1, then pink for 2, never mixed.
+The picture below runs it on the same grid. Watch the colours in the queue: orange for 0, blue for 1, then pink for 2, always in that order.
 
 <figure data-figure="spread"></figure>
 
