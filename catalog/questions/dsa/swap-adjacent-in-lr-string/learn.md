@@ -23,7 +23,7 @@ A move swaps a letter with an X, never with another letter, so the letters keep 
 
 ## Traps
 
-- **Counting the letters only.** Ask: "Can the R get past the L in `RXL`?" Let them run `order-breaks-later`.
+- **Counting the letters only.** Ask: "Can the R get past the L in `LRXLX`?" Let them run `order-breaks-later`.
 - **Forgetting which way a letter moves.** Ask: "Which way would the R have to go?" Let them run `blocked-right`.
 - **Turning the check round for L.** Ask: "Is an L's place in result to its left or to its right?" Let them run `left-walk`.
 - **Stopping when one string runs out.** Ask: "Which letter has no partner?" Let them run `extra-letter-at-end`.
