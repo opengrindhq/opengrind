@@ -1,18 +1,28 @@
 def valid_i_p_address(query_i_p: str) -> str:
-    ipv4_parts = query_i_p.split(".")
-    if len(ipv4_parts) == 4 and all(
-        1 <= len(part) <= 3
-        and part.isdigit()
-        and (part == "0" or part[0] != "0")
-        and int(part) <= 255
-        for part in ipv4_parts
-    ):
-        return "IPv4"
+    # Splitting keeps empty parts, so a trailing separator still counts as a part.
+    parts = query_i_p.split(".")
+    if len(parts) == 4:
+        valid = True
+        for part in parts:
+            is_number = 1 <= len(part) <= 3 and part.isdigit()
+            no_extra_zero = part == "0" or not part.startswith("0")
+            in_range = is_number and int(part) <= 255
+            if not (is_number and no_extra_zero and in_range):
+                valid = False
+                break
+        if valid:
+            return "IPv4"
+
     hex_digits = "0123456789abcdefABCDEF"
-    ipv6_groups = query_i_p.split(":")
-    if len(ipv6_groups) == 8 and all(
-        1 <= len(group) <= 4 and all(c in hex_digits for c in group)
-        for group in ipv6_groups
-    ):
-        return "IPv6"
+    groups = query_i_p.split(":")
+    if len(groups) == 8:
+        valid = True
+        for group in groups:
+            length_ok = 1 <= len(group) <= 4
+            all_hex = all(c in hex_digits for c in group)
+            if not (length_ok and all_hex):
+                valid = False
+                break
+        if valid:
+            return "IPv6"
     return "Neither"

@@ -4,13 +4,34 @@
  */
 function validIPAddress(queryIP) {
     // Splitting keeps empty parts, so a trailing separator still counts as a part.
-    const ipv4Parts = queryIP.split(".");
-    if (ipv4Parts.length === 4 && ipv4Parts.every((part) => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255)) {
-        return "IPv4";
+    const parts = queryIP.split(".");
+    if (parts.length === 4) {
+        let valid = true;
+        for (const part of parts) {
+            const isNumber = /^[0-9]{1,3}$/.test(part);
+            const noExtraZero = part === "0" || !part.startsWith("0");
+            const inRange = isNumber && Number(part) <= 255;
+            if (!(isNumber && noExtraZero && inRange)) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid) return "IPv4";
     }
-    const ipv6Groups = queryIP.split(":");
-    if (ipv6Groups.length === 8 && ipv6Groups.every((group) => /^[0-9a-fA-F]{1,4}$/.test(group))) {
-        return "IPv6";
+
+    const hexDigits = "0123456789abcdefABCDEF";
+    const groups = queryIP.split(":");
+    if (groups.length === 8) {
+        let valid = true;
+        for (const group of groups) {
+            const lengthOk = group.length >= 1 && group.length <= 4;
+            const allHex = [...group].every((c) => hexDigits.includes(c));
+            if (!(lengthOk && allHex)) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid) return "IPv6";
     }
     return "Neither";
 }

@@ -1,56 +1,54 @@
+#include <algorithm>
 #include <string>
 #include <vector>
 using namespace std;
 
 class Solution {
+    // Keeps empty parts, so a trailing separator still counts as a part.
+    vector<string> split(const string& text, char separator) {
+        vector<string> pieces(1);
+        for (char c : text) {
+            if (c == separator) {
+                pieces.push_back("");
+            } else {
+                pieces.back() += c;
+            }
+        }
+        return pieces;
+    }
+
 public:
     string validIPAddress(string queryIP) {
-        auto split = [](const string& s, char sep) {
-            vector<string> parts;
-            string current;
-            for (char c : s) {
-                if (c == sep) {
-                    parts.push_back(current);
-                    current.clear();
-                } else {
-                    current += c;
+        vector<string> parts = split(queryIP, '.');
+        if (parts.size() == 4) {
+            bool valid = true;
+            for (const string& part : parts) {
+                bool isNumber = part.size() >= 1 && part.size() <= 3 &&
+                                all_of(part.begin(), part.end(), [](char c) { return c >= '0' && c <= '9'; });
+                bool noExtraZero = part == "0" || part.empty() || part[0] != '0';
+                bool inRange = isNumber && stoi(part) <= 255;
+                if (!(isNumber && noExtraZero && inRange)) {
+                    valid = false;
+                    break;
                 }
             }
-            parts.push_back(current);
-            return parts;
-        };
-        auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
-        auto isHex = [&](char c) {
-            return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-        };
-
-        vector<string> ipv4Parts = split(queryIP, '.');
-        if (ipv4Parts.size() == 4) {
-            bool ok = true;
-            for (const string& part : ipv4Parts) {
-                if (part.empty() || part.size() > 3) { ok = false; break; }
-                for (char c : part) {
-                    if (!isDigit(c)) ok = false;
-                }
-                if (!ok) break;
-                // A part with a leading zero is only allowed when it is exactly "0".
-                if (part.size() > 1 && part[0] == '0') { ok = false; break; }
-                if (stoi(part) > 255) { ok = false; break; }
-            }
-            if (ok) return "IPv4";
+            if (valid) return "IPv4";
         }
 
-        vector<string> ipv6Groups = split(queryIP, ':');
-        if (ipv6Groups.size() == 8) {
-            bool ok = true;
-            for (const string& group : ipv6Groups) {
-                if (group.empty() || group.size() > 4) { ok = false; break; }
-                for (char c : group) {
-                    if (!isHex(c)) ok = false;
+        const string hexDigits = "0123456789abcdefABCDEF";
+        vector<string> groups = split(queryIP, ':');
+        if (groups.size() == 8) {
+            bool valid = true;
+            for (const string& group : groups) {
+                bool lengthOk = group.size() >= 1 && group.size() <= 4;
+                bool allHex = all_of(group.begin(), group.end(),
+                                     [&](char c) { return hexDigits.find(c) != string::npos; });
+                if (!(lengthOk && allHex)) {
+                    valid = false;
+                    break;
                 }
-                if (!ok) break;
             }
-            if (ok) return "IPv6";
+            if (valid) return "IPv6";
         }
         return "Neither";
     }
