@@ -7,11 +7,14 @@ class WordDistance {
     }
 
     public int shortest(String word1, String word2) {
-        List<Integer> a = positions.get(word1), b = positions.get(word2);
+        List<Integer> places1 = positions.get(word1), places2 = positions.get(word2);
         int best = Integer.MAX_VALUE, i = 0, j = 0;
-        while (i < a.size() && j < b.size()) {
-            best = Math.min(best, Math.abs(a.get(i) - b.get(j)));
-            if (a.get(i) < b.get(j)) i++; else j++;
+        while (i < places1.size() && j < places2.size()) {
+            int place1 = places1.get(i), place2 = places2.get(j);
+            int gap = Math.abs(place1 - place2);
+            best = Math.min(best, gap);
+            // The earlier place is finished: later places of the other word are only farther from it.
+            if (place1 < place2) i++; else j++;
         }
         return best;
     }

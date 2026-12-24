@@ -1,13 +1,21 @@
-Design a `WordDistance` object. It is created from a list of words, and then it answers many questions about how close two of those words sit in the list.
+You get a list `words`. The same word may appear in it more than once.
 
-- `WordDistance(words)` stores the list of words.
-- `shortest(word1, word2)` returns the smallest gap between a place where `word1` appears and a place where `word2` appears. The gap is the difference between their indices, so two neighbouring words are 1 apart.
+The gap between two words is how many positions apart they are, so neighbours have a gap of 1.
 
-Every question names two different words, and both are in the list.
+Build a class `WordDistance`:
+
+- `WordDistance(words)` takes the list. It never changes after that.
+- `shortest(word1, word2)` returns the smallest gap between any `word1` and any `word2` in the list. Either word may come first.
+
+`shortest` is called many times on the same object, often with different words.
+
+The picture shows the list and the question of the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= words.length <= 3 * 10^4`
-- Each word is between 1 and 10 lowercase English letters long.
-- `word1` and `word2` are in `words`, and `word1 != word2`.
-- At most `5000` calls are made to `shortest`.
+- `2 <= words.length <= 3 * 10^4`
+- Each word has 1 to 10 lowercase English letters.
+- `word1` and `word2` both appear in `words`, and `word1 != word2`.
+- `shortest` is called at most `5000` times.
