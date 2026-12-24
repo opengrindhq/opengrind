@@ -1,20 +1,48 @@
-## Count every number
+## Count the bits of every number
 
-Loop from 1 to n and add the set bits of each number. Counting one number is quick, but at n = 10^9 there are a billion numbers to visit: O(n log n) time, O(1) space. That is too slow at the top of the range.
+Counting the ones in one number is easy. The hard part is that `n` can be a billion, so there may be a billion numbers to count.
+
+Start with the plain way. Write each number from 1 to `n` in binary, count its ones, and add them to a total. The picture below does this for the first example, `n = 10`, one row at a time.
+
+<figure data-figure="count-each"></figure>
+
+It is correct, because every row is counted once. But each row costs a step of its own. A number up to `n` has about log n digits, so this is O(n log n) time. Writing one number as binary text takes O(log n) space. At a billion rows it is far too slow.
 
 ## Count each place value
 
-Take one place value, the bit worth `2^b`. Count from 0 to n, which has `n + 1` numbers; zero adds no bits, so this matches counting from 1. The column for `2^b` is 0 for `2^b` numbers, then 1 for `2^b` numbers, and the pattern repeats every `period = 2^(b+1)` numbers.
+Read the same grid down a column instead of across a row. Take the column worth 2. Counting up from 0, its digits go 0, 0, 1, 1, 0, 0, 1, 1, and so on.
 
-Whole repeats are `(n + 1) // period`, and each one gives `2^b` ones. The leftover of `(n + 1) % period` numbers adds `max(0, (n + 1) % period - 2^b)` more. Do this for every place value with `2^b <= n`, which is at most about 30 columns. Then take the remainder modulo 1000000007.
+Every column does this. The digit worth `p` stays the same for `p` numbers in a row, then flips. So the column is `p` zeros, then `p` ones, repeating every `2p` rows. We don't need to visit a pattern to count it. We can work out the ones by division.
 
-Walkthrough with n = 10, so `n + 1 = 11`:
+Start the rows at 0, so each column begins at the start of a repeat. Zero has no ones, so the total doesn't change. That makes `n + 1` rows. For the column worth `p`:
 
-| Place value | Period | Whole repeats | Ones from repeats | Leftover ones | Column total |
-|---|---|---|---|---|---|
-| 1 (bit 0) | 2 | 5 | 5 | 0 | 5 |
-| 2 (bit 1) | 4 | 2 | 4 | 1 | 5 |
-| 4 (bit 2) | 8 | 1 | 4 | 0 | 4 |
-| 8 (bit 3) | 16 | 0 | 0 | 3 | 3 |
+- **Whole repeats:** `(n + 1) // 2p` of them fit, and each has `p` ones.
+- **Leftover rows:** `(n + 1) % 2p` rows remain. They begin a new repeat, so the first `p` are zeros. Only rows past those are ones: `max(0, leftover - p)`.
 
-The columns add to 17, the answer for the first example. Complexity: O(log n) time, O(1) space. Each column total fits easily in a 64-bit integer, so only the final result needs the modulus.
+The picture below takes one column per step. Watch the orange leftover rows. Sometimes they end among the zeros, and sometimes they reach the ones.
+
+<figure data-figure="by-column"></figure>
+
+Four columns replaced ten rows. For a billion, 30 columns replace a billion rows.
+
+### Why nothing is missed
+
+Every 1 digit sits in exactly one column. In that column, its row is either inside a whole repeat or in the leftover, never both. So each 1 is counted once.
+
+We stop at the largest power of two that is at most `n`. In any higher column, every digit is 0.
+
+### The leftover matters
+
+It is tempting to count only the whole repeats. The picture below tries that on `n = 2`.
+
+<figure data-figure="drop-leftover"></figure>
+
+The number 2 has its only 1 in a leftover row, so the shortcut returns 1. The answer is 2.
+
+### The total outgrows the limit
+
+At `n = 134217727` the total is already past 1000000007, so take the remainder before returning. In C++ and Java, keep the total in a 64-bit integer. Near a billion it no longer fits in 32 bits.
+
+### Cost
+
+There is one step of constant work per column, and about log n columns. That is O(log n) time. Only a few numbers are stored, so it is O(1) space.

@@ -1,6 +1,8 @@
-Given a positive integer `n`, look at the binary form of every whole number from 1 to `n`, inclusive. Add up all the 1 digits you find across all of them.
+You are given a positive integer `n`. Write every integer from 1 to `n`, both included, in binary. Count the 1 digits in all of them together.
 
-Return that total modulo 1000000007.
+<figure data-figure="question"></figure>
+
+The total can be large, so return its remainder when divided by 1000000007.
 
 ## Constraints
 
