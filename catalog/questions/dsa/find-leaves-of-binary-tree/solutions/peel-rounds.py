@@ -3,6 +3,7 @@ def find_leaves(root):
     while root is not None:
         leaves = []
 
+        # Returns what is left of the tree under node: nothing, when node is a leaf.
         def cut(node):
             if node is None:
                 return None
