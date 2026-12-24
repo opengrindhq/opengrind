@@ -5,12 +5,16 @@ class Solution {
         for (char c : target.toCharArray()) {
             if (!inSource.contains(c)) return -1;
         }
-        int passes = 0, j = 0;
-        while (j < target.length()) {
+        int passes = 0;
+        int start = 0;  // where the next piece begins in target
+        while (start < target.length()) {
             passes++;
-            for (int i = 0; i < source.length() && j < target.length(); i++) {
-                if (source.charAt(i) == target.charAt(j)) j++;
+            int end = start;
+            for (int i = 0; i < source.length(); i++) {
+                char ch = source.charAt(i);
+                if (end < target.length() && ch == target.charAt(end)) end++;
             }
+            start = end;
         }
         return passes;
     }

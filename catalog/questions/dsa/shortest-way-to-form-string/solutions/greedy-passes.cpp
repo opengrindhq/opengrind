@@ -10,12 +10,14 @@ public:
             if (!inSource.count(c)) return -1;
         }
         int passes = 0;
-        size_t j = 0;
-        while (j < target.size()) {
+        size_t start = 0;  // where the next piece begins in target
+        while (start < target.size()) {
             passes++;
-            for (size_t i = 0; i < source.size() && j < target.size(); i++) {
-                if (source[i] == target[j]) j++;
+            size_t end = start;
+            for (char ch : source) {
+                if (end < target.size() && ch == target[end]) end++;
             }
+            start = end;
         }
         return passes;
     }

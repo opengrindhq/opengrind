@@ -1,16 +1,41 @@
+## Try every place to cut
+
+We have to cut `target` into pieces, and each piece must be a subsequence of `source`. The hard part is where to cut. A piece can often stop at several places.
+
+The careful way is to try them all. For every box of `target`, work out the fewest pieces that spell the letters from there to the end. Call that the box's count.
+
+One walk through `source` finds every piece that can begin at a box. Whenever the walk takes a letter, the piece could stop there. What is left then has a count of its own. Add one to the smallest such count.
+
+A piece only moves forward, so we fill the counts from right to left. The picture below does this for the second example, `source = "aab"` and `target = "aabab"`. Watch the row of counts.
+
+<figure data-figure="every-cut"></figure>
+
+A letter that `source` lacks leaves its box with no way to be spelled. If the first box ends that way, the answer is `-1`.
+
+Write `n` for the length of `source` and `m` for the length of `target`. There is one walk of `n` letters for each of the `m` boxes, so this takes O(n · m) time. The counts take O(m) space.
+
 ## Greedy passes over source
 
-Think of the answer as a count of passes. Each pass starts at the front of `source` and walks it once, matching letters of `target` in order as far as it can. Whenever a letter lines up, the walk moves on to the next letter of `target`. When the walk reaches the end of `source`, the pass is over and counts as one piece. Start another pass until `target` is used up.
+Look at the finished counts: 2, 2, 2, 1, 1, 0. From left to right they never go up. This is always so. Take any plan for the letters from one box on, and drop its first letter. The plan still works, and it spells the letters from the next box on.
 
-Why take as much as you can? A pass that stops early leaves more of `target` for later passes. Any plan for a longer leftover also works for a shorter one: just drop its first letters. So the greedy pass is never worse than any other.
+So a shorter rest never needs more pieces than a longer one. That settles where to cut: **take as many letters as one walk can.** Stopping earlier only leaves more to spell.
 
-If some letter of `target` never appears in `source`, no pass can ever match it. Check that first and return -1.
+Now the counts aren't needed. Walk through `source` and take each letter that `target` needs next. When `source` runs out, start again from its front, and add one to the number of walks. Taking the most you can at every step is called a greedy approach.
 
-Each pass costs O(n) steps, where n is the length of `source`. Every pass matches at least one letter, so there are at most m passes, where m is the length of `target`. The time is O(n * m) and the space is O(1) beyond a set of letters. At these limits that is about a million steps, which is fast enough.
+The picture below runs it on the same example. Its grid holds the same pieces as before. Watch how many are crossed out without being tried.
 
-Take example 2, with `source = aab` and `target = aabab`:
+<figure data-figure="walks"></figure>
 
-- Pass 1 walks `aab`. The first `a` matches `target[0]`, the second `a` matches `target[1]`, and `b` matches `target[2]`. Two letters are left.
-- Pass 2 walks `aab`. The first `a` matches `target[3]`, the second `a` has no match, and `b` matches `target[4]`.
+### The traps
 
-The target is used up after 2 passes, so the answer is 2.
+Check first that every letter of `target` is somewhere in `source`. On `source = "mno"` and `target = "mnq"`, the second walk looks for `q` and takes nothing. So does every walk after it, and the loop never ends.
+
+One walk is not always enough. On `source = "abc"` and `target = "cba"`, a single walk takes only `c`. The answer is 3, not `-1`.
+
+Count a walk when it starts, not when it gets to the end of `source`. On `source = "abc"` and `target = "ab"`, a walk that stops as soon as `target` is used up never sees `c`. It still made a piece, so the answer is 1.
+
+### Cost
+
+There is one walk of `n` letters for each piece in the answer. Every walk takes at least one letter, so there are at most `m` walks. That is O(n · m) time, about a million steps at the largest sizes.
+
+The worst case is no better than before. But most inputs need far fewer walks than `target` has letters. Apart from a set of at most 26 letters, we store only a few numbers, so it is O(1) space.
