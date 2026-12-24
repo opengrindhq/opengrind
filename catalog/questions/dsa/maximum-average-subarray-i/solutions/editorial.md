@@ -1,24 +1,35 @@
 ## Add up every block
 
-Try every starting place. For each one, add up the k numbers from there. Keep the largest total, and divide it by k at the end. This is correct and easy to check by hand.
+Any block could hold the highest average, so we have to compare them all. The hard part is doing that without adding the same numbers many times.
 
-It is slow, though. With n numbers and blocks of length k there are about n blocks, and each one costs k additions, so the time is O(n × k). Neighbouring blocks share k - 1 numbers, and this method adds them again each time.
+One thing gets simpler first. Every block has exactly `k` numbers, so every total is divided by the same `k`. The block with the highest total also has the highest average. We can compare totals, which are integers, and divide once at the end.
+
+The simplest method takes each starting position and adds up the `k` numbers from there. The picture below does this for the fourth example, with `k = 4`. The grid has one row for each block. Watch how much of it turns orange: those numbers were already added for an earlier block.
+
+<figure data-figure="every-block"></figure>
+
+This is correct, because no block is skipped. But there are `n - k + 1` blocks, and each one costs `k` additions. That is O(n × k) time and O(1) space. With 100,000 numbers and `k = 50,000`, it is about 2.5 billion additions.
 
 ## Slide one block along with a running total
 
-Start with the first block and find its total. When the block moves one place to the right, only two numbers change. The number on the right enters, and the number on the left leaves. So the new total is the old total, plus the entering number, minus the leaving one.
+Put two neighbouring blocks side by side. They share all but two numbers: the first of the old block, and the last of the new one. So when the block moves one place, one number enters and one leaves.
 
-Keep the largest total seen as the block moves along the list. At the end, divide it by k.
+That means we never need to add a block up again. Keep its total, add the number that enters, and take off the number that leaves. The shared numbers stay counted.
 
-Here is the walk through `nums = [4, -2, 6, 1, 5]` with `k = 2`:
+The picture below uses the same list. Watch the green cells: after the first row, each block reads only one new number. The grey numbers are carried over in the total.
 
-| Block | Numbers | Total | Best so far |
-|---|---|---|---|
-| 1 | 4, -2 | 2 | 2 |
-| 2 | -2, 6 | 4 | 4 |
-| 3 | 6, 1 | 7 | 7 |
-| 4 | 1, 5 | 6 | 7 |
+<figure data-figure="slide"></figure>
 
-The best total is 7, so the answer is 7 / 2 = 3.5.
+The total is right at every step. It starts as the sum of the first block, and each move makes the one change that turns that block into the next. The loop runs until the last number of the list has entered, so every block is compared.
 
-The list is read once, with constant work at each step. The time is O(n), and the extra space is O(1).
+This method is called a sliding window, here one of fixed size. The window is the block we are looking at.
+
+Three mistakes are common:
+
+- **Nothing leaves.** If we only add, the total soon covers more than `k` numbers. The picture below shows it on the same list. The test `grows-trap` catches it too.
+- **Stopping one place early.** The last block is never compared. In `best-at-end-trap`, `[1, 2, 9]` with `k = 2`, the last block is the best one.
+- **Starting the best total at 0.** In `all-negative` every block sums to less than 0, so 0 would win, and no block has that total. Start from the first block's total instead.
+
+<figure data-figure="never-drops"></figure>
+
+The first block costs `k` additions. Each of the other `n - k` blocks costs one addition and one subtraction. That is O(n) time, whatever `k` is. We keep only two totals, so the extra space is O(1).
