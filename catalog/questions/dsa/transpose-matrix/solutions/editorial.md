@@ -1,18 +1,29 @@
 ## Copy each cell to its flipped position
 
-The transpose swaps the row and the column of every cell. A cell at row `i`, column `j` of an `m` by `n` grid moves to row `j`, column `i` of an `n` by `m` grid. So make an empty grid with `n` rows and `m` columns, and copy every cell across.
+The copying is short. What goes wrong is the shape: a grid that isn't square changes its shape when you flip it, so the answer can't be the same size as the original.
 
-Walk through `[[1, 0, -1], [0, 2, 3]]`, which has 2 rows and 3 columns:
+Start with one cell. The value at row 0, column 2 of `matrix` belongs at row 2, column 0 of the answer. The row number and the column number trade places, and nothing else changes.
 
-| Original cell | Value | New position |
-|---|---|---|
-| row 0, column 0 | 1 | row 0, column 0 |
-| row 0, column 1 | 0 | row 1, column 0 |
-| row 0, column 2 | -1 | row 2, column 0 |
-| row 1, column 0 | 0 | row 0, column 1 |
-| row 1, column 1 | 2 | row 1, column 1 |
-| row 1, column 2 | 3 | row 2, column 1 |
+That one rule also gives the size. Column numbers become row numbers, so `n` columns become `n` rows. In the same way, `m` rows become `m` columns. So make a new grid with `n` rows and `m` columns first, then copy every cell into it: `result[j][i] = matrix[i][j]`.
 
-The new grid is `[[1, 0], [0, 2], [-1, 3]]`, with 3 rows and 2 columns.
+The picture below runs this on the fourth example, a grid with 2 rows and 3 columns. Watch the shading: as the code moves along one row of the original, it moves down one column of the answer.
 
-Every cell is copied once, so the time is O(m * n). The new grid holds the same number of cells, so the space is O(m * n) as well.
+<figure data-figure="copy"></figure>
+
+### Why it's correct
+
+Two different cells can't land in the same place. Trading a place's two numbers back gives just one cell, and only that cell lands there. So no value is overwritten.
+
+The new grid has exactly as many cells as the original, so every one of them gets a value. A cell whose two numbers are equal, such as row 1, column 1, needs no special case. The same line of code copies it.
+
+### The trap
+
+It is easy to get the size of the answer wrong. The code below makes only as many rows as the smaller side. A square grid hides the mistake, because its sides are equal.
+
+<figure data-figure="too-few-rows"></figure>
+
+The test `wide-trap` catches it: a grid with 4 columns needs 4 rows, and this code returns 2. A tall grid breaks a different version. If the code uses the row count for both sides, it reads past the end of a row, and `tall-trap` shows it.
+
+### Cost
+
+Each of the `m × n` cells is copied once, so the time is O(m × n). You can't do better, since every value must be written. The new grid holds `m × n` values, so the space is O(m × n). Beyond the answer itself, the code keeps only a few numbers.
