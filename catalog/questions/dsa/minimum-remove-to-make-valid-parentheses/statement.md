@@ -1,8 +1,10 @@
-A string holds lowercase letters, opening brackets `(` and closing brackets `)`. Remove the fewest brackets you can, so that the brackets left over pair up properly. Letters are never removed, and they keep their order.
+You are given a string `s` of lowercase letters, opening brackets `(` and closing brackets `)`. Remove as few brackets as you can so that the string left is valid, and return that string.
 
-Return one resulting string. When more than one choice of brackets gives the fewest removals, any of those strings is correct.
+A string is valid when every `(` is closed by its own `)` later in the string, and every `)` closes its own `(` earlier in it. Letters don't matter, so `a(b)` is valid. The empty string is valid too.
 
-A string of brackets is valid when it is empty, or it is two valid parts side by side, or it is a valid part wrapped in one matching pair of brackets. A string that is already valid needs no removals.
+<figure data-figure="question"></figure>
+
+Only brackets can be removed, and the characters that stay keep their order. If `s` is already valid, return it as it is. When more than one string can be left after the fewest removals, return any one of them.
 
 ## Constraints
 

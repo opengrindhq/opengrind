@@ -7,7 +7,7 @@ public:
     string minRemoveToMakeValid(string s) {
         vector<bool> drop(s.size(), false);
         int balance = 0;  // open brackets seen and not yet closed
-        // Left to right: a closing bracket with no open bracket before it can never match, so it goes.
+        // Left to right: a closing bracket that finds none waiting has no partner, so drop it.
         for (size_t i = 0; i < s.size(); i++) {
             if (s[i] == '(') {
                 balance++;
@@ -19,11 +19,12 @@ public:
                 }
             }
         }
-        // Right to left: whatever opening brackets are still unmatched go, rightmost first.
-        for (int i = (int)s.size() - 1; i >= 0 && balance > 0; i--) {
+        int extra = balance;  // opening brackets that are too many
+        // Right to left: drop that many, rightmost first.
+        for (int i = (int)s.size() - 1; i >= 0 && extra > 0; i--) {
             if (s[i] == '(') {
                 drop[i] = true;
-                balance--;
+                extra--;
             }
         }
         string out;
