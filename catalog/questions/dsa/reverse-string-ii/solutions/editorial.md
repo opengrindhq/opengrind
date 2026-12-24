@@ -1,16 +1,40 @@
 ## Swap the ends of each block's head
 
-Cut the string into blocks of `2k` letters, starting at index 0, 2k, 4k and so on. Inside each block, only the first `k` letters flip. If a block has fewer than `k` letters, which can only happen at the end of the string, all of its letters flip. The rest of the block stays in order.
+Reversing letters is the easy part. The hard part is knowing which letters to reverse, above all when the string runs out in the middle of a block.
 
-For one block, put a left pointer on its first letter and a right pointer on the letter that should be the block's last flipped one. Swap the two letters, move the left pointer right and the right pointer left, and repeat until they meet. Compute the right pointer as the smaller of the block's `k`-th letter and the string's last letter, so a short block stops at the end of the string.
+Take one block at a time. Two positions settle it: where its reversed stretch starts, and where it ends.
 
-On the first example, `lighthouse` with `k = 3`:
+- **Start.** Blocks begin at places 0, `2k`, `4k` and so on. So the loop moves `start` on by `2k`, which jumps over the letters that stay.
+- **End.** The stretch stops after `k` letters, or at the end of the string if that comes first. In code, `end = min(start + k, n)`.
 
-| Block | Letters | Flipped part | Result |
-|---|---|---|---|
-| 1 | `lighth` (six letters) | `lig` becomes `gil` | `gil` + `hth` |
-| 2 | `ouse` (four letters) | `ous` becomes `suo` | `suo` + `e` |
+That one `min` covers every kind of last block. With fewer than `k` letters, `end` is the string's end, so all of them reverse. With `k` or more, the stretch is the usual `k` letters.
 
-Joined together, the answer is `gilhthsuoe`.
+### Reverse one stretch
 
-Each letter is in at most one flipped stretch, so the swaps add up to at most `n / 2`. Time is O(n). The list copy takes O(n) space, since Python strings can't change in place.
+The first letter of the stretch belongs where the last one is, and the last belongs where the first is. One swap finishes both. The same holds for the pair just inside them.
+
+So put `left` on the first letter and `right` on the last. Swap, move both one place inward, and stop when they meet or cross. Moving two positions toward each other like this is called two pointers.
+
+The picture below runs this on `abcdefghij` with `k = 4`. Watch the brace. It covers four letters in the first block, but only two in the last, because the string ends there.
+
+<figure data-figure="swap-heads"></figure>
+
+### Why it is correct
+
+Within a stretch, `left` and `right` are always equally far from its two ends. So the two letters they mark need each other's places. If one letter is left in the middle, it is already in place.
+
+Every letter belongs to one block only, so finishing one block never disturbs another. Letters past `end` in a block are never touched, which is what the question asks.
+
+### Two traps
+
+The loop must move on by `2k`, not `k`. The picture below moves on by `k`. It reverses `efgh`, which should have stayed.
+
+<figure data-figure="every-chunk"></figure>
+
+The other trap is a short last block. Some versions skip it because it has fewer than `k` letters. On `short-tail-trap`, `abcdefgh` with `k = 3`, that leaves `gh` as it was. The right answer ends in `hg`.
+
+### Cost
+
+Each letter is swapped at most once, and the loop skips the ones that stay. Copying the string into a list and joining it back reads all `n` letters. So the time is O(n).
+
+The list of letters takes O(n) space. It is needed because a Python string can't be changed in place.

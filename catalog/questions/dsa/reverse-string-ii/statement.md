@@ -1,8 +1,13 @@
-Given a string `s` and an integer `k`, cut the string into blocks of `2k` letters, starting from the first letter. In each block, reverse its first `k` letters and leave the rest of the block as it is.
+You get a string `s` and a number `k`. Cut `s` into blocks of `2k` letters, starting from the first letter. In each block, reverse the first `k` letters and leave the rest where they are.
 
-If the last block has fewer than `k` letters, reverse all of them. If it has at least `k` letters but fewer than `2k`, reverse only its first `k` letters.
+<figure data-figure="question"></figure>
 
-Return the resulting string.
+The last block may be shorter than `2k`:
+
+- If it has at least `k` letters, reverse its first `k` and leave the rest.
+- If it has fewer than `k` letters, reverse all of them.
+
+Return the new string.
 
 ## Constraints
 
