@@ -10,8 +10,8 @@ class MagicDictionary:
             if len(word) != len(search_word):
                 continue
             differences = 0
-            for a, b in zip(word, search_word):
-                if a != b:
+            for i in range(len(word)):
+                if word[i] != search_word[i]:
                     differences += 1
                     if differences > 1:
                         break
