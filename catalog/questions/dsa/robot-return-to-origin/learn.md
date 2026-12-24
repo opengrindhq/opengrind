@@ -1,26 +1,30 @@
 ## Pattern
 
-Net movement: the final position depends on how far the walk went in each direction, not on the order of the steps.
+Simulation that keeps only the position: one running total for each axis, and no path.
 
 ## Key insight
 
-Each opposite pair of moves cancels. Up cancels down, and right cancels left. So the robot is home exactly when each pair has equal counts, and the order of the letters is irrelevant.
+The two totals, ups minus downs and rights minus lefts, are the robot's position. Opposite steps take each other back whatever comes between them, so the order doesn't matter. The robot is home exactly when both totals are 0.
 
 ## Questions that lead there
 
-1. What does the position look like after the first move?
-2. Does the order of the moves change the final position?
-3. What does one step up and one step down do together?
-4. Do the two axes depend on each other?
-5. How many numbers do you need to keep while you read the moves?
+1. Show `question`. After the first move, how would you say where the robot is?
+2. Does the answer need the path, or only the place where it ends?
+3. How many numbers does a place on the grid take?
+4. Which of those numbers does `U` change? Does it touch the other one?
+5. Show `round-trip`, then step through it up to the `D`. What did the `D` take back? Did the `R` in between matter?
+6. Finish the steps. What must be true of the two totals for the robot to be home?
+7. If you shuffled the letters, which would change: the path, or the end?
+8. Show `left-over`, then step through it. One total is back to 0. Is the robot home?
 
 ## Traps
 
-- **Checking only one axis.** Ask where the robot is sideways at the end. Let them run `sideways-leftover`.
-- **One total for all four letters.** Ask whether a step up can cancel a step left. Let them run `mixed-axes`.
-- **Requiring the walk to retrace itself.** Ask whether the robot must come back along the path it left on. Let them run `square-loop`.
+- **Checking only the ups and downs.** Ask where the robot is sideways at the end. Let them run `sideways-leftover`.
+- **One total for all four letters.** Ask whether a step left can take back a step up. Let them run `mixed-axes`.
+- **Returning true the first time both totals are 0.** Ask whether any moves are left. Let them run `zigzag-diag`.
+- **Asking the walk to retrace itself.** Ask whether the robot must come back the way it went. Let them run `square-loop`.
 
 ## Prerequisites
 
-- Reading a string one character at a time.
-- Keeping a running total and checking it at the end.
+- Reading a string one letter at a time.
+- Keeping a running total and checking it after the loop.
