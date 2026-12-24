@@ -2,25 +2,30 @@ def full_justify(words: list[str], max_width: int) -> list[str]:
     lines = []
     i = 0
     while i < len(words):
-        # Pack as many words as fit, with one space between each pair.
+        # Take words while the next one, and the space before it, still fit.
         end = i + 1
         length = len(words[i])
-        while end < len(words) and length + 1 + len(words[end]) <= max_width:
-            length += 1 + len(words[end])
+        while end < len(words):
+            word = words[end]
+            need = length + 1 + len(word)
+            if need > max_width:
+                break
+            length = need
             end += 1
-        group = words[i:end]
-        if end == len(words) or len(group) == 1:
-            text = " ".join(group)
+        gaps = end - i - 1
+        if end == len(words) or gaps == 0:
+            text = " ".join(words[i:end])
             lines.append(text + " " * (max_width - len(text)))
         else:
-            gaps = len(group) - 1
-            spare = max_width - sum(len(word) for word in group)
+            letters = sum(len(word) for word in words[i:end])
+            spare = max_width - letters
             each, extra = divmod(spare, gaps)
-            parts = []
-            for k, word in enumerate(group[:-1]):
+            line = words[i]
+            for k in range(gaps):
                 # The first `extra` gaps, counting from the left, take one more space.
-                parts.append(word + " " * (each + (1 if k < extra else 0)))
-            parts.append(group[-1])
-            lines.append("".join(parts))
+                bonus = 1 if k < extra else 0
+                spaces = each + bonus
+                line += " " * spaces + words[i + k + 1]
+            lines.append(line)
         i = end
     return lines

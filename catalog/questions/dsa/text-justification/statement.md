@@ -1,18 +1,19 @@
-Given a list of `words` and a line width `max_width`, lay the words out as lines that are each exactly `max_width` characters long, fully justified.
+Given a list of `words` and a line width `max_width`, lay the words out in order as lines of text. Every line must be exactly `max_width` characters long. Return the lines.
 
-Fill each line as far as it will go: put as many words on it as fit, with a single space between neighbouring words. Then add spaces so the line is exactly `max_width` long:
+Put as many words on each line as fit, with at least one space between neighbours. Then add spaces to reach `max_width`:
 
-- On a line with more than one word, spread the spare spaces between the words as evenly as possible. If they do not divide evenly, the gaps on the left get the extra spaces.
-- On a line with one word, put the word at the left and pad with spaces on the right.
+- **A line with several words** gets its spaces between the words, shared as evenly as possible. If they don't divide evenly, the gaps on the left get one more space than the gaps on the right.
+- **A line with one word** has the word at the left and the spaces after it.
+- **The last line** has single spaces between its words, and the rest of its spaces at the right end.
 
-The last line is different. It is left-justified: single spaces between its words, then spaces on the right to reach `max_width`.
+The picture shows the fourth example, with the spaces tinted.
 
-A word is a run of characters with no spaces. Every word is non-empty and no longer than `max_width`.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= words.length <= 300`
 - `1 <= words[i].length <= 20`
-- Each word has only English letters and symbols, and no spaces.
+- Each word holds only English letters and symbols, with no spaces.
 - `1 <= max_width <= 100`
 - `words[i].length <= max_width`
