@@ -1,8 +1,10 @@
-Given a positive whole number `num`, decide whether it is a perfect square. A perfect square is a whole number that equals some whole number multiplied by itself.
+Given a positive whole number `num`, decide whether it is a perfect square. A perfect square is a whole number multiplied by itself.
 
-Return `true` if `num` is a perfect square, and `false` otherwise.
+<figure data-figure="question"></figure>
 
-Do not call a square root function from a library.
+Return `true` if `num` is a perfect square, and `false` if it is not.
+
+Do not use a square root function from a library.
 
 ## Constraints
 
