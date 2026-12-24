@@ -1,9 +1,11 @@
 class Solution {
     public int[] applyRangeUpdates(int length, int[][] updates) {
         int[] diff = new int[length + 1];
-        for (int[] u : updates) {
-            diff[u[0]] += u[2];
-            diff[u[1] + 1] -= u[2];
+        for (int[] update : updates) {
+            int start = update[0], end = update[1], inc = update[2];
+            int past = end + 1;
+            diff[start] += inc;
+            diff[past] -= inc;
         }
         int[] out = new int[length];
         int running = 0;
