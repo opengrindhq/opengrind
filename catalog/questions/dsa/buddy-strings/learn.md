@@ -22,7 +22,7 @@ A swap changes only the two positions it picks. So the positions where the strin
 
 - **Equal strings with every letter different.** Ask which swap would leave the string as it is. Let them run `equal-distinct-trap`.
 - **Two differences that don't cross.** Ask where each letter lands after the swap, and what goal holds there. Let them run `unmatched-pair-trap`.
-- **Checking only one of the two letters.** One letter can fit while the other doesn't. Let them run `half-cross`.
+- **Checking only that the first letter fits.** The letter from the first position can fit while the other doesn't. Let them run `half-cross`.
 - **Checking only that both strings hold the same letters.** Ask how many positions one swap can change. Let them run `four-differ`.
 
 ## Prerequisites
