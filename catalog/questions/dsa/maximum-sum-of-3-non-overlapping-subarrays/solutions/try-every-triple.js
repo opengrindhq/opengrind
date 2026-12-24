@@ -16,8 +16,8 @@ function maxSumOfThreeSubarrays(nums, k) {
 
     let answer = [];
     let bestTotal = -1;
-    for (let a = 0; a < m; a++) {
-        for (let b = a + k; b < m; b++) {
+    for (let a = 0; a < m - 2 * k; a++) {
+        for (let b = a + k; b < m - k; b++) {
             for (let c = b + k; c < m; c++) {
                 const total = sums[a] + sums[b] + sums[c];
                 if (total > bestTotal) {

@@ -16,8 +16,8 @@ public:
 
         vector<int> answer;
         long long bestTotal = -1;
-        for (int a = 0; a < m; a++) {
-            for (int b = a + k; b < m; b++) {
+        for (int a = 0; a < m - 2 * k; a++) {
+            for (int b = a + k; b < m - k; b++) {
                 for (int c = b + k; c < m; c++) {
                     long long total = sums[a] + sums[b] + sums[c];
                     if (total > bestTotal) {
