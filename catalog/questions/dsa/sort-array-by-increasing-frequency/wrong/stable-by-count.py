@@ -3,4 +3,10 @@ def frequency_sort(nums: list[int]) -> list[int]:
     count = {}
     for v in nums:
         count[v] = count.get(v, 0) + 1
-    return sorted(nums, key=lambda v: count[v])
+
+    def key(v):
+        first = count[v]
+        return first
+
+    ranked = sorted(nums, key=key)
+    return ranked

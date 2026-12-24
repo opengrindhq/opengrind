@@ -1,6 +1,13 @@
 def frequency_sort(nums: list[int]) -> list[int]:
     count = {}
     for v in nums:
-        count[v] = count.get(v, 0) + 1
-    # Rarer values first; on equal counts the negated value puts the larger one first.
-    return sorted(nums, key=lambda v: (count[v], -v))
+        copies = count.get(v, 0) + 1
+        count[v] = copies
+
+    def key(v):
+        first = count[v]  # rarer values first
+        second = -v  # on equal counts, the larger value has the smaller key
+        return (first, second)
+
+    ranked = sorted(nums, key=key)
+    return ranked

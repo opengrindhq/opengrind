@@ -1,6 +1,10 @@
-Given a list of integers `nums`, reorder it so that values that appear fewer times come first. Every copy of a value stays next to the other copies of that value. Values that appear the same number of times are ordered from larger to smaller.
+You are given a list of integers `nums`. Return the same numbers in a new order:
 
-Return the reordered list.
+- A value with fewer copies in the list comes before a value with more copies.
+- When two values have the same number of copies, the larger value comes first.
+- All copies of a value stay next to each other.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
