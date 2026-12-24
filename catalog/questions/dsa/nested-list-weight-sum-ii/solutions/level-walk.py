@@ -1,5 +1,5 @@
 def inverse_weight_sum(nested_list):
-    unweighted = 0  # whole numbers seen so far, from the top down to this depth
+    unweighted = 0  # sum of the integers seen so far, from the top down to this depth
     total = 0
     level = list(nested_list)
     while level:

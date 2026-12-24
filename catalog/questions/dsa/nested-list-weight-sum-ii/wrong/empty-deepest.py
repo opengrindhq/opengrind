@@ -1,5 +1,5 @@
 def inverse_weight_sum(nested_list):
-    # Wrong on purpose: the deepest level only counts when it holds a whole number.
+    # Wrong on purpose: the deepest level only counts when it holds an integer.
     found = []
     stack = [(item, 1) for item in nested_list]
     while stack:
