@@ -21,6 +21,6 @@ function buddyStrings(s, goal) {
         return false;
     }
     if (diff.length !== 2) return false;
-    const [i, j] = diff;
-    return s[i] === goal[j] && s[j] === goal[i];
+    const [first, second] = diff;
+    return s[first] === goal[second] && s[second] === goal[first];
 }

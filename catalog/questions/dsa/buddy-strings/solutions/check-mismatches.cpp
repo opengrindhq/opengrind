@@ -22,7 +22,7 @@ public:
             return false;
         }
         if (diff.size() != 2) return false;
-        size_t i = diff[0], j = diff[1];
-        return s[i] == goal[j] && s[j] == goal[i];
+        size_t first = diff[0], second = diff[1];
+        return s[first] == goal[second] && s[second] == goal[first];
     }
 };

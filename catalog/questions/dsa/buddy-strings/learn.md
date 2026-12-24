@@ -4,22 +4,28 @@ Compare two strings position by position, then decide what a single swap can exp
 
 ## Key insight
 
-A swap changes exactly two positions. So if the strings differ, the differences must be exactly two positions, and the letters must cross over. If the strings already match, the only swap that helps is one that swaps two equal letters, which needs a letter that appears twice.
+A swap changes only the two positions it picks. So the positions where the strings differ name the only swap worth checking, and its two letters must cross over. If the strings are already equal, the swap must pick two equal letters, so some letter must appear twice.
 
 ## Questions that lead there
 
-1. What happens to a string when you swap two positions that hold the same letter?
-2. Which positions can change when you swap two positions? How many can differ afterwards?
-3. If there are three positions that differ, can one swap fix them all?
-4. For two differing positions, what must be true of the letters for the swap to work?
-5. What extra fact do you need when the two strings are already equal?
+1. Show `question`. How would you check every possible swap? What would that cost for 20,000 letters?
+2. How many positions of `s` can one swap change? What happens to all the others?
+3. So which positions must the swap pick when `s` and `goal` differ? Show `crossing`, then step through it.
+4. At the last step, where does each letter go? What must `goal` hold there?
+5. Two other strings also differ at two positions. Is that enough? Show `no-crossing`, then step through it.
+6. What if three positions differ? Show `too-many`, and ask why the last position is never read.
+7. Can one swap mend exactly one difference? What does swapping two equal letters change?
+8. Now `s` and `goal` are equal, and you still have to swap. Which swap leaves `s` as it is? Show `same-letter`, then step through it.
+9. What if no letter comes back? Show `all-different`.
 
 ## Traps
 
-- **Equal strings with no repeated letter.** Ask whether any swap can change the string. Let them run `equal-distinct-trap`.
-- **Two differences that don't cross.** Ask what the letters at those positions look like after the swap. Let them run `unmatched-pair-trap`.
+- **Equal strings with every letter different.** Ask which swap would leave the string as it is. Let them run `equal-distinct-trap`.
+- **Two differences that don't cross.** Ask where each letter lands after the swap, and what goal holds there. Let them run `unmatched-pair-trap`.
+- **Checking only one of the two letters.** One letter can fit while the other doesn't. Let them run `half-cross`.
+- **Checking only that both strings hold the same letters.** Ask how many positions one swap can change. Let them run `four-differ`.
 
 ## Prerequisites
 
-- Comparing two strings index by index.
-- Sets or counts of letters.
+- Comparing two strings position by position.
+- A set, and asking whether something is in it.

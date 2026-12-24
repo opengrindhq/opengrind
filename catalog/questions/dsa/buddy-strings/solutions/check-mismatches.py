@@ -16,5 +16,5 @@ def buddy_strings(s: str, goal: str) -> bool:
         return False
     if len(diff) != 2:
         return False
-    i, j = diff
-    return s[i] == goal[j] and s[j] == goal[i]
+    first, second = diff
+    return s[first] == goal[second] and s[second] == goal[first]
