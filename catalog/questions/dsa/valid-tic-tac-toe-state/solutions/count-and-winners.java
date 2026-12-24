@@ -11,9 +11,10 @@ class Solution {
         int[][] lines = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};
         boolean xWins = false, oWins = false;
         for (int[] line : lines) {
-            char a = flat.charAt(line[0]);
-            if (a != ' ' && a == flat.charAt(line[1]) && a == flat.charAt(line[2])) {
-                if (a == 'X') xWins = true;
+            char who = flat.charAt(line[0]);
+            boolean full = who != ' ' && who == flat.charAt(line[1]) && who == flat.charAt(line[2]);
+            if (full) {
+                if (who == 'X') xWins = true;
                 else oWins = true;
             }
         }

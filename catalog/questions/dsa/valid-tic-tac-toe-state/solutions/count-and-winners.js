@@ -10,8 +10,10 @@ function validTicTacToe(board) {
   const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
   let xWins = false, oWins = false;
   for (const [a, b, c] of lines) {
-    if (flat[a] !== " " && flat[a] === flat[b] && flat[a] === flat[c]) {
-      if (flat[a] === "X") xWins = true;
+    const who = flat[a];
+    const full = who !== " " && who === flat[b] && who === flat[c];
+    if (full) {
+      if (who === "X") xWins = true;
       else oWins = true;
     }
   }
