@@ -1,18 +1,18 @@
-You are given `text`, a string holding one JSON object. Each value in it is an integer, a string, `true`, `false`, `null`, or another object.
+You are given `text`, a string holding one JSON object. Each value in it is an integer, a string, `true`, `false`, `null`, or another object. A value that is not an object is called a leaf.
 
-Flatten the object. For every value that is not an object (a leaf), write one entry `path=value`:
+Return a list with one entry, `path=value`, for each leaf:
 
-- `path` is the keys from the top object down to the leaf, joined with dots. A leaf in the top object has just its own key as its path.
-- `value` is the leaf exactly as it is written in `text`. A string keeps its double quotes: a key `k` holding the string `"7"` gives `k="7"`, and holding the number `7` gives `k=7`. `true`, `false` and `null` are written as those words.
+- `path` is the keys from the top object down to the leaf, joined with dots. A leaf in the top object has only its own key.
+- `value` is the leaf exactly as it is written in `text`. A string keeps its double quotes, so the string `"7"` and the number `7` give different entries.
 
-Objects never appear in the answer. An empty object, nested or at the top, gives no entries.
+<figure data-figure="question"></figure>
 
-Return the entries in the order their leaves appear in `text`.
+List the entries in the order their leaves appear in `text`. An empty object has no leaves, so it gives no entry. If there are no leaves at all, return an empty list.
 
 ## Constraints
 
 - `text` is a valid JSON object with at most `3 * 10^5` characters. It has no arrays.
-- Spaces, tabs and line breaks may appear between any two tokens.
+- Spaces, tabs and line breaks may appear between any two tokens (a brace, a colon, a comma, a key or a value).
 - Each key is 1 to 10 characters, each a lowercase letter, a digit or `_`. Keys in the same object are distinct.
 - Each string value has at most 20 characters, all printable ASCII other than `"` and `\`. It may be empty.
 - Each integer is between `-10^9` and `10^9`, written without leading zeros or a plus sign.
