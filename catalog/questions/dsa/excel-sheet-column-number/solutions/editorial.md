@@ -28,7 +28,7 @@ Each full row holds 26 columns. That gives one rule for adding a letter to a nam
 
 Start with a total of 0 and read the letters from left to right. After each letter, the total is the column number of the name so far. The next letter uses that total as its count of full rows.
 
-The picture below runs this on `BZC`. The bottom row shows how far along its own row each letter is.
+The picture below runs this on `BZC`. The alphabet at the bottom counts how far along its own row each letter is.
 
 <figure data-figure="grow"></figure>
 
