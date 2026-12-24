@@ -10,8 +10,8 @@ def find_mode(root: "TreeNode | None") -> list[int]:
         while node is not None:
             pending.append(node)
             node = node.left
-        node = pending.pop()
-        value = node.val
+        current = pending.pop()
+        value = current.val
         # Read in order, equal values sit next to each other, so a run ends when the value changes.
         if started and value == prev:
             count += 1
@@ -24,5 +24,5 @@ def find_mode(root: "TreeNode | None") -> list[int]:
             modes = [value]
         elif count == best:
             modes.append(value)
-        node = node.right
+        node = current.right
     return modes

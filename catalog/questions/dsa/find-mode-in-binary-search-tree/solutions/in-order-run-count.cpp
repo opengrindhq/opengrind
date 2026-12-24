@@ -17,9 +17,9 @@ public:
                 pending.push(node);
                 node = node->left;
             }
-            node = pending.top();
+            TreeNode* current = pending.top();
             pending.pop();
-            int value = node->val;
+            int value = current->val;
             if (started && value == prev) {
                 count++;
             } else {
@@ -34,7 +34,7 @@ public:
             } else if (count == best) {
                 modes.push_back(value);
             }
-            node = node->right;
+            node = current->right;
         }
         return modes;
     }

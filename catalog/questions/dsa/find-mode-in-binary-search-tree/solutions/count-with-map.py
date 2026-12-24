@@ -5,8 +5,10 @@ def find_mode(root: "TreeNode | None") -> list[int]:
         node = stack.pop()
         if node is None:
             continue
-        counts[node.val] = counts.get(node.val, 0) + 1
+        value = node.val
+        count = counts.get(value, 0) + 1
+        counts[value] = count
         stack.append(node.left)
         stack.append(node.right)
     best = max(counts.values())
-    return [v for v, c in counts.items() if c == best]
+    return [value for value, count in counts.items() if count == best]
