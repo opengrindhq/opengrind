@@ -6,7 +6,7 @@ Look at each move by its cost. Following a cell's arrow is free. Any other move 
 
 The simplest way is to keep the cheapest cost found so far for each cell. Go over the whole grid and try every move out of every cell that has a cost. Lower a neighbour's cost when the move makes it cheaper. Repeat until a round changes nothing. This is the Bellman-Ford method.
 
-It is correct: when no move lowers a cost, every cost is final. But a cost travels only one cell per round. Test `large-snake` is one free route winding through 99 rows, about 9,900 cells long, so it needs about as many rounds.
+It is correct: when no move lowers a cost, every cost is final. But each round reads the costs from the round before, so a cost travels only one cell per round. Test `large-snake` is one free route winding through 99 rows, about 9,900 cells long, so it needs about as many rounds.
 
 There can be m·n rounds over m·n cells, so the time is O((m·n)²). Two copies of the costs take O(m·n) space.
 
