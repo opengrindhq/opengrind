@@ -1,6 +1,8 @@
-You get a list `nums` of `n` whole numbers. Every number in it is between 1 and `n`, and any of them may appear more than once.
+You get a list `nums` of `n` whole numbers. Every value is between 1 and `n`, and a value may appear more than once.
 
-Find every number from 1 to `n` that does not appear in `nums`. Return them in any order.
+Return every number from 1 to `n` that does not appear in `nums`, in any order. If none is missing, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
