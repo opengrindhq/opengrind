@@ -1,16 +1,46 @@
 ## Remove each value in turn
 
-Changing one value is the same as removing it and checking what is left. A removed value can be replaced by any number that fits between its two neighbours, and that is possible exactly when the neighbours are in order. So for each position, remove the value there and check that the rest is non-decreasing. If one check passes, the answer is `true`.
+One change sounds easy to test, but the new value can be any integer. We can't try them all.
 
-Each check scans the list again, so this is O(n^2) time, and O(n) space for the copy made by each check. At 10,000 values that is up to 10^8 steps, which is too slow.
+We don't need to. Take the value out and look at the others. If they are in order, some value fits the gap: a copy of a neighbour always does. If they are not, no new value can help, because the pair that goes down is still there.
+
+So leave out each position in turn and check the rest. The picture below runs this on the first example. Watch the bottom row: red marks the first pair that goes down.
+
+<figure data-figure="remove-each"></figure>
+
+This is correct, because it tries every position. But each check may read the whole list again. That is O(n²) time, up to 10⁸ steps for 10,000 values, which is too slow. Copying the rest takes O(n) space.
 
 ## One scan with one allowed change
 
-Walk the list once and count drops, the places where a value is bigger than the one after it. A second drop means `false`, because one change cannot repair two places. At the single drop at index `i`, there are two options:
+Most positions were never worth trying. Call a place where a value is bigger than the next one a drop. **Only a change to one of the drop's own two values can mend it.** That leaves two options:
 
-- Lower `nums[i]`. This works when `nums[i - 1]` is no bigger than `nums[i + 1]`.
-- Otherwise raise `nums[i + 1]` to `nums[i]`. This works when `nums[i + 2]` is no smaller than `nums[i]`, since the pair before it is already in order.
+- **Lower the left value to the right one.** The value before the drop blocks this if it is bigger than the right value.
+- **Raise the right value to the left one.** The value after the drop blocks this if it is smaller than the left value.
 
-Walk through `[2, 3, 3, 2, 4]`. Indexes 0 to 2 are in order, so the first drop is at index 2, where 3 is followed by 2. The value before it, `nums[1]` = 3, is bigger than `nums[3]` = 2, so lowering fails. Raise index 3 to 3. The value after it, `nums[4]` = 4, is no smaller than 3, so the scan continues and finds no second drop. The answer is `true`.
+So scan the list once, comparing neighbours. At the first drop, check those two blockers. The picture below runs this on the fourth example, where 8 is followed by 5. The 4 before them is no obstacle, so 8 can come down.
 
-This takes O(n) time and O(1) extra space: one pass with a flag.
+<figure data-figure="lower-fits"></figure>
+
+In the first example, the value before the drop is in the way. The right value goes up instead.
+
+<figure data-figure="raise-fits"></figure>
+
+Sometimes both sides are blocked. On `[3, 4, 2, 3]`, there is one drop and still no answer. Counting drops alone gets this wrong.
+
+<figure data-figure="both-blocked"></figure>
+
+A second drop also ends the scan. The last picture shows this on the second example.
+
+<figure data-figure="second-drop"></figure>
+
+### Why it's correct
+
+Each option moves a value only as far as the drop needs. Moving it further would only bring it closer to a clash. So if both are blocked, no change works.
+
+Two drops can't share one repair. If they are apart, they have no value in common. If they touch, as in 9, 8, 7, the first value is bigger than the third, so nothing fits between them.
+
+When there is no value before the drop, nothing blocks lowering. When there is none after it, nothing blocks raising. The code handles both ends by using a value that passes the check.
+
+### Cost
+
+The scan visits each pair once and does constant work there, so it is O(n) time. It keeps a flag and a few values, so it is O(1) space. This is a greedy scan: it settles each drop on the spot and never goes back.
