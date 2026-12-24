@@ -1,29 +1,29 @@
 // JavaScript has no built-in heap, so this keeps a small binary min-heap in an array.
 class SmallestInfiniteSet {
   constructor() {
-    this.nextFree = 1;               // smallest number never taken out of the infinite set
-    this.heap = [];                  // numbers put back and not yet taken out, smallest on top
-    this.inBack = new Array(1001).fill(false);  // the same numbers, for a quick duplicate check
+    this.nextFree = 1;        // smallest number never taken out of the infinite set
+    this.back = [];           // numbers put back and not yet taken out, smallest on top
+    this.inBack = new Set();  // the same numbers, for a quick duplicate check
   }
 
   popSmallest() {
-    if (this.heap.length > 0) {
+    if (this.back.length > 0) {
       const num = this.heapPop();
-      this.inBack[num] = false;
+      this.inBack.delete(num);
       return num;
     }
     return this.nextFree++;
   }
 
   addBack(num) {
-    if (num < this.nextFree && !this.inBack[num]) {
+    if (num < this.nextFree && !this.inBack.has(num)) {
       this.heapPush(num);
-      this.inBack[num] = true;
+      this.inBack.add(num);
     }
   }
 
   heapPush(val) {
-    const h = this.heap;
+    const h = this.back;
     h.push(val);
     let i = h.length - 1;
     while (i > 0) {
@@ -35,7 +35,7 @@ class SmallestInfiniteSet {
   }
 
   heapPop() {
-    const h = this.heap;
+    const h = this.back;
     const top = h[0];
     const last = h.pop();
     if (h.length > 0) {

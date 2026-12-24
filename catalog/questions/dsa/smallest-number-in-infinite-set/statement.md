@@ -1,8 +1,14 @@
-Keep a set that starts out holding every positive integer: 1, 2, 3, and so on without end. Implement the class `SmallestInfiniteSet` with these methods:
+A set starts out holding every positive integer: 1, 2, 3, and so on without end.
+
+Implement the class `SmallestInfiniteSet`:
 
 - `SmallestInfiniteSet()` starts with every positive integer in the set.
-- `pop_smallest()` removes the smallest integer still in the set, and returns it.
-- `add_back(num)` puts `num` into the set. If `num` is already in the set, nothing changes.
+- `pop_smallest()` removes the smallest integer in the set and returns it.
+- `add_back(num)` puts `num` back into the set. If `num` is already in the set, nothing changes. It returns nothing.
+
+`add_back` can be called with a number that was never removed.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
