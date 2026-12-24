@@ -1,14 +1,16 @@
 def longest_valid_parentheses(s):
     best = 0
-    stack = [-1]  # positions of unmatched '(', with -1 marking the start before the first character
+    stack = [-1]  # positions with no partner yet; -1 is the place just before the string
     for i, ch in enumerate(s):
         if ch == "(":
             stack.append(i)
         else:
             stack.pop()
             if not stack:
-                # Unmatched ')': nothing before it can join a group, so it becomes the new base.
+                # This ')' has no partner, so no later piece can start before it.
                 stack.append(i)
             else:
-                best = max(best, i - stack[-1])
+                edge = stack[-1]  # the last bracket with no partner
+                length = i - edge
+                best = max(best, length)
     return best
