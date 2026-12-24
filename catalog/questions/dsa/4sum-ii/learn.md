@@ -1,26 +1,33 @@
 ## Pattern
 
-Split a four-way search into two pairs, and match one pair's totals against the other's by value.
+Split a four-way choice into two halves, count the sums of one half in a map, and look up what each sum of the other half needs.
 
 ## Key insight
 
-A tuple sums to zero exactly when its first-pair sum is the negation of its second-pair sum. Once the pairs are matched by value, you only need to know how many times each value occurs.
+A tuple's total is the sum of its first two numbers plus the sum of its last two. It is zero only when the first sum is the second with its sign flipped. So all we need about the first half is how many pairs make each sum.
 
 ## Questions that lead there
 
-1. How many combinations are there for four lists of 200 values each?
-2. Can you combine two lists into one list of sums without losing any combination?
-3. When do two sums cancel out?
-4. If a sum occurs three times in one half, how many tuples does it add?
-5. So what do you need to store about the first half, and what do you ask for when you reach the second half?
+1. Show `question`. Can you find one tuple that adds up to zero? Is there another?
+2. How would you count them all with no cleverness? Show `every-tuple`, then step through it.
+3. How many tuples is that with 200 numbers in each list?
+4. In that picture, what does every row add up again?
+5. Say the numbers from the last two lists sum to -5. What must the numbers from the first two sum to?
+6. Does it matter which two numbers made that 5?
+7. Two pairs from the first lists both sum to 5. How many tuples does one -5 finish?
+8. So what do you need to remember about the first two lists? Show `pair-counts`, and step through it until the table is full.
+9. Now take the pairs of the last two lists. What do you look up for each one? Step through the rest.
+10. In the third lookup the table has no 7. Which tuples does that rule out?
+11. How many sums and lookups is that with 200 numbers in each list?
 
 ## Traps
 
-- **Keeping each sum once.** Ask what happens when two different positions give the same sum. Let them run `repeated-sums-trap`.
-- **Looking up the sum instead of its negation.** Ask which value finishes a sum to zero. Let them run `repeated-sums-trap`.
-- **Repeated values in a list.** Ask whether equal values at different positions count as different tuples. Let them run `all-zero-pairs`.
+- **Keeping each sum once.** Ask: "If two pairs make the same sum, how many tuples does one lookup find?" Let them run `repeated-sums-trap`.
+- **Looking up the sum instead of its opposite.** Ask: "The last two add up to -2. What must the first two add up to?" Let them run `repeated-sums-trap`.
+- **Dropping repeated numbers from a list.** Ask whether equal numbers at different positions give different tuples. Let them run `all-zero-pairs`.
+- **Starting an inner loop after the outer position.** That fits a search in one list. Here each list has its own positions. Let them run `example-2`.
 
 ## Prerequisites
 
-- Nested loops and counting how often something occurs.
-- Looking up values by key in a map.
+- Nested loops, and counting how often something occurs.
+- A hash map from a key to a count, and what a lookup costs.
