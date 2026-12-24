@@ -8,7 +8,7 @@ The picture below runs this on three pairs, each drawn as a bar. Watch the secon
 
 <figure data-figure="every-set"></figure>
 
-It is correct, because no set is skipped. But three pairs already make 7 sets, and each further pair doubles the number. Checking a set takes up to `n` steps, so this is O(2ⁿ · n) time and O(n) space. It only works for a handful of pairs.
+It is correct, because no set is skipped. But three pairs already make 7 sets, and each further pair more than doubles the number. Checking a set takes up to `n` steps, so this is O(2ⁿ · n) time and O(n) space. It only works for a handful of pairs.
 
 ## Longest chain ending at each pair
 
