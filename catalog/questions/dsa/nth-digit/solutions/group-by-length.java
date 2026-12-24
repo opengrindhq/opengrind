@@ -1,14 +1,22 @@
 class Solution {
     public int findNthDigit(int n) {
-        // Numbers with d digits: 9 * 10^(d - 1) of them, and each adds d digits to the stream.
-        long m = n, digits = 1, count = 9, start = 1;
-        while (m > digits * count) {
-            m -= digits * count;
+        // The numbers with the same digit count form a group. The first is 1 to 9: nine numbers, one digit each.
+        // The last group's size passes the int range, so the arithmetic is in long.
+        long digits = 1, count = 9, start = 1;
+        while (true) {
+            long size = digits * count;  // positions the group takes
+            if (n <= size) break;
+            n -= size;  // now counted from the start of the next group
             digits++;
             count *= 10;
             start *= 10;
         }
-        long number = start + (m - 1) / digits;
-        return String.valueOf(number).charAt((int) ((m - 1) % digits)) - '0';
+        long ahead = n - 1;  // digits of the group that come before the wanted one
+        long before = ahead / digits;  // whole numbers to pass
+        int place = (int) (ahead % digits);  // digits of that number to pass
+        long number = start + before;
+        String text = String.valueOf(number);
+        int digit = text.charAt(place) - '0';
+        return digit;
     }
 }
