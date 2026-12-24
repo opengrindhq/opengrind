@@ -25,7 +25,7 @@ In order of end, the jobs that end by a given start are always the first few. So
 - **Taking the job that ends first.** Ask whether ending early means earning well. Let them run `earliest-finish-trap`.
 - **Treating jobs that touch as a clash.** Ask what the statement says about a job that starts when another ends. Let them run `touching-chain`.
 - **Forgetting to sort.** Ask what makes the jobs that fit stand together at the front. Let them run `unsorted-jobs`.
-- **Forgetting to skip.** Ask what a box should hold when taking the job earns less than the box before. Let them run `example-4`.
+- **Forgetting to skip.** Ask what a box should hold when taking the job earns less than the box before. Let them run `long-job-hides`.
 
 ## Prerequisites
 
