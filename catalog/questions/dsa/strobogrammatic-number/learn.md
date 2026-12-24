@@ -15,14 +15,15 @@ A half turn carries each digit to the opposite place and turns it. So you know w
 5. Before you write anything, do you already know which digit the first one will be compared with?
 6. So what can you check with nothing written down? Show `pair-ends`, then step through it.
 7. The digit at `lo` turned into the digit at `hi`. Why is there no need to check the other way round?
-8. `num` has an odd number of digits. Where does the middle one land, and what must it turn into?
+8. `num` has an odd number of digits. Where does the middle one land, and what must it turn into? Show `middle-skipped`, a version that never looks at it.
 9. What does the check do with a digit that can't be turned, such as 2?
+10. 1661 reads the same backwards. Is that enough? Show `inner-pair-fails`.
 
 ## Traps
 
-- **Skipping the middle digit.** Ask: "Which digits does your loop never look at?" Let them run `single-two`, then show `middle-skipped`, which runs `middle-two`.
+- **Skipping the middle digit.** Ask: "Which digits does your loop never look at?" Let them run `single-two`, then `middle-two`.
 - **Only checking that every digit can be turned.** Ask: "What does 16 read after the turn?" Let them run `digits-only-trap`.
-- **Treating it as a plain palindrome.** Ask what a 6 looks like once it is turned over. Let them run `self-map-trap`, then show `inner-pair-fails`, which runs `same-backwards`.
+- **Treating it as a plain palindrome.** Ask what a 6 looks like once it is turned over. Let them run `same-backwards`, then `self-map-trap`.
 
 ## Prerequisites
 

@@ -9,7 +9,7 @@ A half turn does two things at once:
 
 So read `num` from its last digit to its first, turn each digit, and write it down. If a digit can't be turned, such as `2`, return `false` at once. At the end, compare what you wrote with `num`.
 
-The picture below does this for the first example, `9618196`. Watch the arrow: the digit just read lands at the opposite end.
+The picture below does this for the first example, `9618196`. Watch the purple boxes: the digit just read lands at the opposite end.
 
 <figure data-figure="write-it-out"></figure>
 
