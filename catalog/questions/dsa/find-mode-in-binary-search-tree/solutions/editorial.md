@@ -1,18 +1,45 @@
 ## Count values in a map
 
-Walk the tree once and add each value to a map of counts. Then keep every value whose count is the largest. This is O(n) time and O(n) space for the map. It ignores the tree's ordering, so it works for any tree of numbers.
+A value can appear in several places in the tree, and nothing marks which value appears most.
+
+The simplest way is to visit every node and keep one count for each different value. A map does this: its key is the value, and what it stores is how many times we have seen it. When every node is visited, find the largest count, then return every value that has it.
+
+The picture below runs this on the fourth example. Watch the two 4s and the two 7s: each second visit finds an entry already there.
+
+<figure data-figure="count-all"></figure>
+
+It is correct, because every node adds exactly 1 to its own value's count. It never uses the tree's order, so it works on any tree.
+
+Each node is visited once, so the time is O(n). When all the values differ, the map holds an entry for every node, so the space is O(n). To do better, we need to know when a count is final, so we can stop storing it.
 
 ## Walk in order and count runs
 
-A binary search tree has a useful property. Read in order (left subtree, node, right subtree), its values come out sorted. Copies of a value then sit next to each other.
+A search tree can tell us that. At each node, read its left side first, then the node, then its right side. This is called an in-order walk, and in a search tree it gives the values sorted, smallest first.
 
-So walk the tree in order and count each run of equal values as it passes. Keep the modes as a list. When a run beats the best run so far, the list restarts with that value. When a run ties the best, add its value to the list. Time O(n). The only extra space is the walk's stack, O(h) for a tree of height h.
+In a sorted list, equal values are neighbours. So all the copies of a value come out in one run, wherever they sit in the tree. Once the value changes, the old value can't come back, and its count is final.
 
-Walkthrough on `[5, 3, 5, 3, null, null, null]`. The values in order are 3, 3, 5, 5.
+So we only count the current run. `best` is the longest run so far, and `modes` holds every value whose run reached it. After each node, compare `count` with `best`:
 
-- First 3: a run of 1 beats 0, so the modes are [3] and the best is 1.
-- Second 3: a run of 2 beats 1, so the modes are [3] and the best is 2.
-- First 5: a run of 1 is below 2, so nothing changes.
-- Second 5: a run of 2 ties 2, so the modes are [3, 5].
+- **Longer:** no value in `modes` has come up that many times. Clear the list, keep only this value, and raise `best`.
+- **Equal:** this value ties. Add it, and keep the others.
+- **Shorter:** change nothing.
 
-The answer is [3, 5].
+The picture below runs this on the fourth example. The two 4s are on different levels of the tree, but they come out side by side. Watch `modes` when the second one is read.
+
+<figure data-figure="count-runs"></figure>
+
+The walk uses a stack, `pending`, a pile where the last node put on comes off first. It holds the nodes whose left side we are still reading.
+
+### Where it goes wrong
+
+The run must go back to 1 when the value changes. Without that, on `stale-run-count` the 7 and the 8 inherit the count of 2 from the 6s. The code returns 6, 7 and 8, and the answer is only 6.
+
+The list must be cleared when a run beats `best`, and only then. Without clearing, `bushy-typical` returns 2, 4 and 4 in place of 4. Clearing on a tie as well loses the 3 on `tie-two-ways`.
+
+### Cost
+
+Each node goes on `pending` once and comes off once, so the time is O(n).
+
+`pending` holds at most one node for each level, so it takes O(h) space, where h is the height of the tree. On a chain of left children, h is n. The rest is three numbers, a flag and the list we return.
+
+That list can be longer for a while than the final answer. Suppose only the largest value repeats: the list fills with every other value first, then is cleared. To avoid that, walk twice: find `best` first, then collect the values whose run reaches it.

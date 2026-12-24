@@ -3,6 +3,7 @@ function findMode(root) {
   let best = 0;
   let count = 0;
   let prev = null;
+  let started = false;
   const pending = [];
   let node = root;
   while (pending.length > 0 || node !== null) {
@@ -10,13 +11,14 @@ function findMode(root) {
       pending.push(node);
       node = node.left;
     }
-    node = pending.pop();
-    const value = node.val;
-    if (prev !== null && value === prev) {
+    const current = pending.pop();
+    const value = current.val;
+    if (started && value === prev) {
       count++;
     } else {
       prev = value;
       count = 1;
+      started = true;
     }
     if (count > best) {
       best = count;
@@ -25,7 +27,7 @@ function findMode(root) {
     } else if (count === best) {
       modes.push(value);
     }
-    node = node.right;
+    node = current.right;
   }
   return modes;
 }

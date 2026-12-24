@@ -12,8 +12,8 @@ class Solution {
                 pending.push(node);
                 node = node.left;
             }
-            node = pending.pop();
-            int value = node.val;
+            TreeNode current = pending.pop();
+            int value = current.val;
             if (started && value == prev) {
                 count++;
             } else {
@@ -28,7 +28,7 @@ class Solution {
             } else if (count == best) {
                 modes.add(value);
             }
-            node = node.right;
+            node = current.right;
         }
         return modes;
     }

@@ -1,8 +1,14 @@
-Given the root of a binary search tree that may hold repeated values, return every mode. A mode is a value that appears at least as often as any other value in the tree. If several values tie for the most appearances, return all of them in any order.
+You get the `root` of a search tree whose values may repeat. A mode is a value that appears at least as often as every other value in the tree. Return all the modes, in any order. When several values tie for the most appearances, return each of them once.
 
-A binary search tree here means that every node's left subtree holds only values less than or equal to the node, and every node's right subtree holds only values greater than or equal to the node. Both subtrees are binary search trees too.
+In this search tree, every value in a node's left side is smaller than or equal to the node's own value. Every value in its right side is larger than or equal to it.
 
-Try to use no extra space beyond what the walk through the tree needs for its own bookkeeping.
+<figure data-figure="question"></figure>
+
+The picture shows the fourth example.
+
+The tree is written as a list, one level at a time from the top, left to right, with `null` for a missing child. Trailing `null` entries may be left out.
+
+Try to use no extra space beyond the list you return and what walking the tree needs.
 
 ## Constraints
 
