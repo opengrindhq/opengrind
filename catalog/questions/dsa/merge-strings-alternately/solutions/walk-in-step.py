@@ -1,6 +1,7 @@
 def merge_alternately(word1: str, word2: str) -> str:
     out = []
-    for i in range(max(len(word1), len(word2))):
+    longer = max(len(word1), len(word2))
+    for i in range(longer):
         if i < len(word1):
             out.append(word1[i])
         if i < len(word2):
