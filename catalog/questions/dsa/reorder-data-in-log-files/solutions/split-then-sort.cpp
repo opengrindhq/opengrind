@@ -1,24 +1,30 @@
-#include <string>
-#include <vector>
 #include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
 using namespace std;
 
 class Solution {
 public:
     vector<string> reorderLogFiles(vector<string>& logs) {
-        vector<string> words, numbers;
+        vector<string> wordLogs, numberLogs;
         for (const string& log : logs) {
-            size_t space = log.find(' ');
-            char first = log[space + 1];
-            (first >= '0' && first <= '9' ? numbers : words).push_back(log);
+            string text = log.substr(log.find(' ') + 1);  // everything after the identifier
+            char first = text[0];
+            if (first >= '0' && first <= '9') numberLogs.push_back(log);
+            else wordLogs.push_back(log);
         }
-        sort(words.begin(), words.end(), [](const string& a, const string& b) {
-            size_t sa = a.find(' '), sb = b.find(' ');
-            string textA = a.substr(sa + 1), textB = b.substr(sb + 1);
-            if (textA != textB) return textA < textB;
-            return a.substr(0, sa) < b.substr(0, sb);
-        });
-        words.insert(words.end(), numbers.begin(), numbers.end());
-        return words;
+        // The text decides, the identifier breaks ties.
+        auto key = [](const string& log) {
+            size_t space = log.find(' ');
+            string identifier = log.substr(0, space), text = log.substr(space + 1);
+            return make_pair(text, identifier);
+        };
+        vector<string> ordered = wordLogs;
+        sort(ordered.begin(), ordered.end(), [&](const string& a, const string& b) { return key(a) < key(b); });
+        // The number lines were never sorted.
+        vector<string> joined = ordered;
+        joined.insert(joined.end(), numberLogs.begin(), numberLogs.end());
+        return joined;
     }
 };
