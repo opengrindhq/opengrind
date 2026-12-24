@@ -14,7 +14,7 @@ Two walks at the same node with the same nodes touched can be finished in exactl
 4. Two walks stand on the same node and have touched the same nodes. Does it matter how each got there?
 5. So what is the least you must remember about a walk? What does crossing one edge change?
 6. Each edge costs 1. Which search finds the fewest edges to reach something? Show `one-state`, then step through it.
-7. In that picture, why was going back to the middle skipped once, and not another time?
+7. In that picture, why was the move to the middle kept at step 2, but skipped at step 4?
 8. Now three outer nodes. Show `back-again`, one stage at a time. Why is node 0 worth visiting again after three edges?
 9. Why start from every node at once?
 10. How many pairs can there be for twelve nodes?
