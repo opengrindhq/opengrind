@@ -1,27 +1,33 @@
 ## Pattern
 
-A fixed-length run slides across the day. Work out what each move changes, and keep one running total instead of adding the run again each time.
+A fixed-size sliding window: a run of `minutes` minutes that moves along the day, with a running total updated at its two ends.
 
 ## Key insight
 
-Moving the run one minute to the right adds one minute and drops one minute. Calm minutes never change, so only the grumpy minutes at the two ends of a move affect the gain.
+Visitors of calm minutes are happy whichever run is picked, so they are added once. A run saves only the visitors of its grumpy minutes. When it moves, one minute joins and one leaves, so what it saves is updated in constant work.
 
 ## Questions that lead there
 
-1. Which visitors are happy whatever the owner does?
-2. For one run, which minutes change the total, and which do not?
-3. How many different runs are there over the whole day?
-4. When the run moves one minute, what enters and what leaves?
-5. Can you keep one running number instead of adding each run again?
+1. Show `question`. If the owner never uses the technique, which visitors are happy?
+2. How many places can the calm run go in this day?
+3. How would you find the best run with no cleverness at all? Show `every-run`, then step through it.
+4. Look down the green columns. What do you notice about them from row to row?
+5. So what can be added up once, before picking any run?
+6. For one run, which of its visitors does the technique make happy? What does a calm minute inside the run add?
+7. Compare the run from minute 0 with the run from minute 1. Which minute is only in the first? Which is only in the second?
+8. You know what the first run saves. How do you get what the next one saves?
+9. Show `slide`, then step through it. At each step, ask for the new saving before moving on.
+10. What does it cost when a calm minute leaves the run?
 
 ## Traps
 
-- **A run one minute short.** Ask how many minutes the technique keeps the owner calm. Let them run `run-one-short-trap`.
-- **The busiest run.** Ask whether the busiest run gains the most from the technique. Let them run `total-visitors-trap`.
-- **Counting twice.** Ask which minutes inside the run were already counted as calm. Let them run `double-count-trap`.
-- **Every run tying.** When all runs tie, any of them gives the same answer. Let them run `even-split-tie` and check.
+- **The busiest run.** Ask whether a crowded run always saves the most people. Step through the picture of the busiest run, then let them run `total-visitors-trap`.
+- **Counting twice.** Ask which visitors inside the run were already added as calm. Let them run `double-count-trap`.
+- **A run one minute short.** Ask how many minutes the technique lasts, and how many their run covers. Let them run `run-one-short-trap`.
+- **Nothing leaves.** Ask what happens to the saving when the run moves off a grumpy minute. Let them run `all-grumpy-rising`.
+- **Taking off a calm minute.** Ask what was added when that minute joined. Let them run `best-inside`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Running totals, and adding and removing one value at a time.
+- Keeping a running total in a loop.
