@@ -1,8 +1,14 @@
-Your input is a singly linked list, identified by its first node. Find the node in its middle. Every node after that middle node stays linked to it, so the answer is the middle node together with everything that follows it.
+You are given `head`, the first node of a singly linked list. Return the middle node of the list.
 
-If the list has an odd number of nodes, there is one middle node. If it has an even number, there are two middle nodes, and the answer is the second of them.
+An odd number of nodes has one middle node. An even number has two, and you return the second of them.
+
+Return the node itself, with every node after it still linked. The picture shows the first example. The answer is the tinted part, which starts at the middle node.
+
+<figure data-figure="question"></figure>
+
+Values can repeat. Only a node's place in the list decides whether it is the middle.
 
 ## Constraints
 
 - The list has between 1 and 100 nodes.
-- Each node's value is between 1 and 100.
+- Each node's value is an integer between 1 and 100.

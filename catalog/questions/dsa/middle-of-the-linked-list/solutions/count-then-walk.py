@@ -4,7 +4,8 @@ def middle_node(head):
     while node is not None:
         count += 1
         node = node.next
+    steps = count // 2  # from the head, this many links lead to the middle
     node = head
-    for _ in range(count // 2):
+    for step in range(1, steps + 1):
         node = node.next
     return node
