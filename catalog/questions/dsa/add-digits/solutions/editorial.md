@@ -14,7 +14,7 @@ One round is not always enough. On `num = 88` it gives 16, but the answer is 7. 
 
 A round looks at every digit once, and a number `num` has about log `num` digits. Later rounds work on a much shorter number. So this is O(log num) time and O(1) space.
 
-Here that is very little work. The largest inputs have ten digits, and no input needs more than three rounds. That makes 14 digits to add at most. This solution is correct and fast enough.
+Here that is very little work. The largest inputs have ten digits, and no input needs more than three rounds. Ten digits add up to at most 82, and 82 or less adds up to at most 16. That makes 14 digits to add at most. This solution is correct and fast enough.
 
 ## Skip the rounds
 
