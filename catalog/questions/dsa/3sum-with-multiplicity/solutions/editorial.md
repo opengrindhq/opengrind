@@ -1,6 +1,6 @@
 ## Try every triple
 
-The answer can run into billions, so even counting the triples one at a time takes too long. But one at a time is the simplest place to start.
+Three positions make a triple, and 3,000 numbers make billions of them. Checking each is the simplest place to start.
 
 Pick three positions `i < j < k`, add their values and compare the sum with the target. Count the hits. At the end, take the remainder modulo 10^9 + 7.
 
@@ -24,7 +24,7 @@ A plain product goes wrong when a value is used twice. The picture below shows w
 
 <figure data-figure="equal-pair"></figure>
 
-The product counts a position paired with itself, and it counts every real pair twice. So a value with `copies` copies gives `copies × (copies - 1) / 2` pairs.
+The product counts a position paired with itself, and it counts every real pair twice. So a value that appears `copies` times gives `copies × (copies - 1) / 2` pairs.
 
 Using one value three times works the same way. The picture below picks three of the four 100s in the third example.
 
