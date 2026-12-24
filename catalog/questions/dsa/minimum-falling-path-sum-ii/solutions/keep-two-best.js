@@ -4,19 +4,21 @@
  */
 function minFallingPathSum(grid) {
     const n = grid.length;
-    // Cheapest sum ending in the row above, the column it ends in, and the cheapest one elsewhere.
+    // From the row above: its smallest sum, that sum's column, and the smallest sum in any other column.
     let best = 0, bestCol = -1, runnerUp = 0;
     for (const row of grid) {
-        const costs = row.map((v, j) => v + (j === bestCol ? runnerUp : best));
+        const sums = row.map((cell, j) => cell + (j === bestCol ? runnerUp : best));
         bestCol = 0;
         for (let j = 1; j < n; j++) {
-            if (costs[j] < costs[bestCol]) bestCol = j;
+            if (sums[j] < sums[bestCol]) bestCol = j;
         }
-        best = costs[bestCol];
-        runnerUp = Infinity;
+        best = sums[bestCol];
+        // Start from any other column. A one-cell grid has none, and no row below to need one.
+        let runnerCol = bestCol === 0 ? n - 1 : 0;
         for (let j = 0; j < n; j++) {
-            if (j !== bestCol) runnerUp = Math.min(runnerUp, costs[j]);
+            if (j !== bestCol && sums[j] < sums[runnerCol]) runnerCol = j;
         }
+        runnerUp = sums[runnerCol];
     }
     return best;
 }
