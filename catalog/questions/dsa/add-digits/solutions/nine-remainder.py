@@ -1,4 +1,6 @@
 def add_digits(num: int) -> int:
     if num == 0:
         return 0
-    return 1 + (num - 1) % 9
+    column = (num - 1) % 9
+    answer = 1 + column
+    return answer
