@@ -12,7 +12,8 @@ public:
                 if (nums[left] == 0) zeros--;
                 left++;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }

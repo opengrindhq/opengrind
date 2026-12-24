@@ -10,7 +10,8 @@ function findMaxOnes(nums) {
             if (nums[left] === 0) zeros--;
             left++;
         }
-        best = Math.max(best, right - left + 1);
+        const length = right - left + 1;
+        best = Math.max(best, length);
     }
     return best;
 }
