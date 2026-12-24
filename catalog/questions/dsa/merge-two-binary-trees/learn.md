@@ -16,13 +16,14 @@ Once the node at a spot is settled, its left side is a smaller merge of the two 
 6. Show `overlay`, then step through it. Before each step, ask what the green spot will put in the merged tree.
 7. Why does no call ever look at the 7, or at the 9?
 8. What if both trees are empty at a spot? Does the code need a check of its own for that?
-9. Which spots make more calls? So how many calls can there be, for trees of `n1` and `n2` nodes?
+9. What goes wrong if an empty side always returns the first tree's side? Show `lost-side`, then step through it.
+10. Which spots make more calls? So how many calls can there be, for trees of `n1` and `n2` nodes?
 
 ## Traps
 
-- **Returning the first tree whenever a side is empty.** Ask: "Which side should come back when only the second tree has a node?" Let them run `disjoint-branches`, then show `lost-side`. `first-empty-tree` catches it at the very top.
+- **Returning the first tree whenever a side is empty.** Ask: "Which side should come back when only the second tree has a node?" Let them run `disjoint-branches`, then step through the picture of the lost side. `first-empty-tree` catches it at the very top.
 - **Keeping only one right child.** Ask: "What if both trees have a right child on the same spot?" Let them run `skewed-right`.
-- **Reading a child before checking for an empty side.** Ask what `root1.left` is when `root1` is empty. Let them run `example-2`.
+- **Reading a child before checking for an empty side.** Ask what the left child of an empty tree is. Let them run `example-2`.
 
 ## Prerequisites
 
