@@ -1,23 +1,45 @@
 ## Sort, then swap neighbours
 
-Sort the list from smallest to largest. Now swap the pairs at positions (1, 2), (3, 4), (5, 6), and so on. Each swap puts a smaller value before a larger one at the odd positions, and the sorted order keeps the even positions in place.
+Each value has to fit both of its neighbours. Moving one value to please the left side may upset the right side.
 
-This works, but the sort costs O(n log n) time. The list can be up to 50,000 numbers, so this is fast enough, and it is a good first answer. Space is O(n) for the copy.
+It helps to name the places. An even place must be at most its neighbours: call it a valley. An odd place must be at least its neighbours: call it a peak.
+
+The simplest start is to sort the list. Now every value is at least all the values before it. Leave the smallest one at place 0. Then swap the pairs at places 1 and 2, 3 and 4, and so on.
+
+The picture below does this on the first example. It draws the peaks in a top row and the valleys in a bottom row. Watch the larger value of each orange pair.
+
+<figure data-figure="sorted-pairs"></figure>
+
+Each peak came after both of its new neighbours in the sorted list. So it is at least as large as each of them, and the list zigzags. With an even length, the last value has no pair. It is the largest value, and it already stands on a peak.
+
+The swaps must start at place 1. Starting at place 0 puts the larger value on a valley, and `pair-down` returns `[9, 2]`.
+
+The sort takes O(n log n) time, and the copy takes O(n) space. That is fast enough for 50,000 values. But a sort fixes the order of every two values, and the zigzag only asks about neighbours.
 
 ## One pass of local swaps
 
-Walk through the list once, checking each neighbouring pair against the order its position needs. Even positions need the first value to be at most the second. Odd positions need the first value to be at least the second. When a pair is wrong, swap its two values.
+So skip the sort. Walk the list once from the left, and check each value against the next one. If the pair is in the wrong order for its place, swap it.
 
-Why does this stay right? A swap only changes the two values at that position. It makes the pair before it more comfortable, not less, so the pairs already checked stay correct. Time is O(n), with one pass and one comparison per pair. Space is O(n) for the copy, or O(1) if you change the list in place.
+The worry is the pair behind. A swap changes the value at place `i`, and place `i - 1` was already checked against the old one. The reason this works is that a swap always moves that value the way its place wants: a valley gets lower, a peak gets higher.
 
-Take `3, 5, 2, 1, 6, 4`:
+The picture below runs this on the first example. At each orange pair, compare the new value with the one behind it.
 
-| Position | Needs | Pair checked | Swap? | List after |
-|---|---|---|---|---|
-| 0 | first at most second | 3, 5 | no | 3, 5, 2, 1, 6, 4 |
-| 1 | first at least second | 5, 2 | no | 3, 5, 2, 1, 6, 4 |
-| 2 | first at most second | 2, 1 | yes | 3, 5, 1, 2, 6, 4 |
-| 3 | first at least second | 2, 6 | yes | 3, 5, 1, 6, 2, 4 |
-| 4 | first at most second | 2, 4 | no | 3, 5, 1, 6, 2, 4 |
+<figure data-figure="one-pass"></figure>
 
-The result zigzags: 3 <= 5 >= 1 <= 6 >= 2 <= 4.
+### Why nothing behind breaks
+
+Take a peak that is too low. The valley behind it is at most the old peak. The swap brings in a larger value, so the valley is at most the new peak too. A valley that is too high is the same argument, turned over.
+
+So after each step, every place up to `i` is finished. No step ever has to go back. Making the choice that is right for one pair, and never undoing it, is called a greedy method.
+
+### Why every pair needs a check
+
+It is tempting to check only the pairs that start at an even place. Each valley is then at most the value after it. The picture below tries that on the same list.
+
+<figure data-figure="even-only"></figure>
+
+The pairs between were never checked, and one of them is wrong. The smallest failing case is `rising-three`: `[1, 2, 3]` comes back unchanged, but 2 is not at least 3.
+
+### Cost
+
+There are `n - 1` pairs, and each takes one check and at most one swap. That is O(n) time. The code works on a copy, which takes O(n) space. If you may change `nums` itself, the extra space is O(1).

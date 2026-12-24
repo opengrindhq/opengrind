@@ -1,6 +1,8 @@
-Rearrange the numbers in `nums` into a zigzag. The first number is at most the second, the second is at least the third, the third is at most the fourth, and so on.
+You get a list of integers `nums`. Rearrange its values so that they zigzag: `nums[0] <= nums[1] >= nums[2] <= nums[3]`, and so on to the end.
 
-Return a rearranged list that zigzags. Any valid arrangement is accepted, and every input has at least one.
+<figure data-figure="question"></figure>
+
+Return the rearranged list. Values may repeat, and equal values may stand side by side. Every list has at least one arrangement that works. If there are several, any of them is accepted.
 
 ## Constraints
 
