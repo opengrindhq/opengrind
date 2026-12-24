@@ -8,19 +8,21 @@ public:
         vector<int> best;
         int m = nums1.size(), n = nums2.size();
         for (int take1 = max(0, k - n); take1 <= min(m, k); take1++) {
-            vector<int> candidate = mergeDigits(bestOfLength(nums1, take1), bestOfLength(nums2, k - take1));
+            vector<int> pick1 = bestOfLength(nums1, take1);
+            vector<int> pick2 = bestOfLength(nums2, k - take1);
+            vector<int> candidate = mergeDigits(pick1, pick2);
             if (best < candidate) best = candidate;
         }
         return best;
     }
 
     static vector<int> bestOfLength(const vector<int>& digits, int length) {
-        int drop = (int)digits.size() - length;
+        int spare = (int)digits.size() - length;
         vector<int> stack;
         for (int d : digits) {
-            while (drop > 0 && !stack.empty() && stack.back() < d) {
+            while (spare > 0 && !stack.empty() && stack.back() < d) {
                 stack.pop_back();
-                drop--;
+                spare--;
             }
             stack.push_back(d);
         }

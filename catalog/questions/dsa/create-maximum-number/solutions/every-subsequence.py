@@ -19,7 +19,8 @@ def max_number(nums1: list[int], nums2: list[int], k: int) -> list[int]:
         take2 = k - take1
         if take2 > len(nums2):
             continue
-        for a in combinations(nums1, take1):
-            for b in combinations(nums2, take2):
-                best = max(best, merge(list(a), list(b)))
+        for pick1 in combinations(nums1, take1):
+            for pick2 in combinations(nums2, take2):
+                candidate = merge(pick1, pick2)
+                best = max(best, candidate)
     return best

@@ -2,20 +2,22 @@ class Solution {
     public int[] maxNumber(int[] nums1, int[] nums2, int k) {
         int[] best = new int[0];
         for (int take1 = Math.max(0, k - nums2.length); take1 <= Math.min(nums1.length, k); take1++) {
-            int[] candidate = mergeDigits(bestOfLength(nums1, take1), bestOfLength(nums2, k - take1));
+            int[] pick1 = bestOfLength(nums1, take1);
+            int[] pick2 = bestOfLength(nums2, k - take1);
+            int[] candidate = mergeDigits(pick1, pick2);
             if (compareLists(candidate, best) > 0) best = candidate;
         }
         return best;
     }
 
     static int[] bestOfLength(int[] digits, int length) {
-        int drop = digits.length - length;
+        int spare = digits.length - length;
         int[] stack = new int[digits.length];
         int top = 0;
         for (int d : digits) {
-            while (drop > 0 && top > 0 && stack[top - 1] < d) {
+            while (spare > 0 && top > 0 && stack[top - 1] < d) {
                 top--;
-                drop--;
+                spare--;
             }
             stack[top++] = d;
         }

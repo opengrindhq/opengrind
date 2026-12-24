@@ -1,12 +1,12 @@
 def max_number(nums1: list[int], nums2: list[int], k: int) -> list[int]:
     def best_of_length(digits, length):
-        # Drop smaller digits that come before a bigger one, as long as digits can still be dropped.
-        drop = len(digits) - length
+        # A bigger digit takes smaller ones off the end, as long as there are digits to spare.
+        spare = len(digits) - length
         stack = []
         for d in digits:
-            while drop and stack and stack[-1] < d:
+            while spare and stack and stack[-1] < d:
                 stack.pop()
-                drop -= 1
+                spare -= 1
             stack.append(d)
         return stack[:length]
 
@@ -25,6 +25,8 @@ def max_number(nums1: list[int], nums2: list[int], k: int) -> list[int]:
 
     best = []
     for take1 in range(max(0, k - len(nums2)), min(len(nums1), k) + 1):
-        candidate = merge(best_of_length(nums1, take1), best_of_length(nums2, k - take1))
+        pick1 = best_of_length(nums1, take1)
+        pick2 = best_of_length(nums2, k - take1)
+        candidate = merge(pick1, pick2)
         best = max(best, candidate)
     return best
