@@ -6,10 +6,11 @@ class Solution {
             while (i < n && start.charAt(i) == 'X') i++;
             while (j < n && result.charAt(j) == 'X') j++;
             if (i == n || j == n) return i == n && j == n;
-            if (start.charAt(i) != result.charAt(j)) return false;
+            char letter = start.charAt(i);
+            if (letter != result.charAt(j)) return false;
             // An L can only move left and an R can only move right.
-            if (start.charAt(i) == 'L' && i < j) return false;
-            if (start.charAt(i) == 'R' && i > j) return false;
+            if (letter == 'L' && i < j) return false;
+            if (letter == 'R' && i > j) return false;
             i++;
             j++;
         }

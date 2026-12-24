@@ -1,11 +1,13 @@
-You are given two strings, `start` and `result`, made only of the characters `L`, `R` and `X`. Both strings have the same length.
+You are given two strings, `start` and `result`, of the same length. They hold only the characters `L`, `R` and `X`.
 
-In one move you may swap two neighbouring characters, but only in these two cases:
+One move swaps two neighbouring characters of `start`. Only two swaps are allowed:
 
-- an `X` directly followed by an `L` may swap, so the `L` moves one place to the left;
-- an `R` directly followed by an `X` may swap, so the `R` moves one place to the right.
+- `XL` becomes `LX`, so the `L` moves one place to the left.
+- `RX` becomes `XR`, so the `R` moves one place to the right.
 
-Return `true` if `start` can be turned into `result` by some sequence of moves, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if some number of moves turns `start` into `result`, and `false` otherwise. If the two strings are already the same, no move is needed, so the answer is `true`.
 
 ## Constraints
 
