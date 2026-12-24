@@ -6,15 +6,17 @@ using namespace std;
 class Solution {
 public:
     int maximumProduct(vector<int>& nums) {
-        int t1 = INT_MIN, t2 = INT_MIN, t3 = INT_MIN;
-        int m1 = INT_MAX, m2 = INT_MAX;
+        int top[3] = {INT_MIN, INT_MIN, INT_MIN}; // the three largest values, biggest first
+        int low[2] = {INT_MAX, INT_MAX};          // the two smallest values, smallest first
         for (int x : nums) {
-            if (x > t1) { t3 = t2; t2 = t1; t1 = x; }
-            else if (x > t2) { t3 = t2; t2 = x; }
-            else if (x > t3) { t3 = x; }
-            if (x < m1) { m2 = m1; m1 = x; }
-            else if (x < m2) { m2 = x; }
+            if (x > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = x; }
+            else if (x > top[1]) { top[2] = top[1]; top[1] = x; }
+            else if (x > top[2]) { top[2] = x; }
+            if (x < low[0]) { low[1] = low[0]; low[0] = x; }
+            else if (x < low[1]) { low[1] = x; }
         }
-        return max(t1 * t2 * t3, m1 * m2 * t1);
+        int right = top[0] * top[1] * top[2];
+        int both = low[0] * low[1] * top[0];
+        return max(right, both);
     }
 };

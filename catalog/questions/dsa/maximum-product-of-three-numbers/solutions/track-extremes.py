@@ -12,4 +12,6 @@ def maximum_product(nums: list[int]) -> int:
             low = [x, low[0]]
         elif x < low[1]:
             low[1] = x
-    return max(top[0] * top[1] * top[2], low[0] * low[1] * top[0])
+    right = top[0] * top[1] * top[2]
+    both = low[0] * low[1] * top[0]
+    return max(right, both)

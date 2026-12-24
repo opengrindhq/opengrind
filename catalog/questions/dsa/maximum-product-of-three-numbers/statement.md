@@ -1,4 +1,8 @@
-Given an integer array `nums`, choose three different positions and multiply the three values found there. Return the largest product you can make this way. Values may be negative, and a product may be negative too.
+You are given an array of integers, `nums`. Choose three different positions and multiply the three values there.
+
+<figure data-figure="question"></figure>
+
+Return the largest product you can make. Values can be negative or zero, and the same value can appear more than once. When no product is positive, the answer is zero or negative.
 
 ## Constraints
 

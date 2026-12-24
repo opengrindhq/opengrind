@@ -1,14 +1,16 @@
 class Solution {
     public int maximumProduct(int[] nums) {
-        int t1 = Integer.MIN_VALUE, t2 = Integer.MIN_VALUE, t3 = Integer.MIN_VALUE;
-        int m1 = Integer.MAX_VALUE, m2 = Integer.MAX_VALUE;
+        int[] top = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE}; // the three largest values, biggest first
+        int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE};                    // the two smallest values, smallest first
         for (int x : nums) {
-            if (x > t1) { t3 = t2; t2 = t1; t1 = x; }
-            else if (x > t2) { t3 = t2; t2 = x; }
-            else if (x > t3) { t3 = x; }
-            if (x < m1) { m2 = m1; m1 = x; }
-            else if (x < m2) { m2 = x; }
+            if (x > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = x; }
+            else if (x > top[1]) { top[2] = top[1]; top[1] = x; }
+            else if (x > top[2]) { top[2] = x; }
+            if (x < low[0]) { low[1] = low[0]; low[0] = x; }
+            else if (x < low[1]) { low[1] = x; }
         }
-        return Math.max(t1 * t2 * t3, m1 * m2 * t1);
+        int right = top[0] * top[1] * top[2];
+        int both = low[0] * low[1] * top[0];
+        return Math.max(right, both);
     }
 }
