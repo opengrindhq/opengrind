@@ -1,8 +1,10 @@
-You have a row of boxes. Each box has a colour, given as a positive whole number.
+You have a row of boxes. Each box has a colour, given as a positive integer. Colours can repeat.
 
-In one round you choose a block of touching boxes that all share the same colour. A block can be a single box, and it can be just part of a longer run of that colour. Remove the block and score the square of its length: a block of 3 scores 9, and a block of 1 scores 1. The boxes left behind slide together, so boxes that were apart can now touch.
+In one round you remove a block: one or more touching boxes that all share a colour. It can be part of a longer run of that colour. Removing `k` boxes scores `k × k` points. The boxes left then slide together, so boxes that were apart can touch.
 
-Keep removing blocks until no box is left. Return the highest total score you can reach.
+Keep going until no box is left. Return the highest total score you can reach.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
