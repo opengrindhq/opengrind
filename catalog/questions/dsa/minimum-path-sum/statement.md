@@ -1,6 +1,8 @@
-A grid of whole numbers, none of them negative, has some rows and columns. You start in the top-left cell and must reach the bottom-right cell. Each move takes you one cell to the right or one cell down.
+A grid holds integers, none of them negative. You start in the top-left cell and must reach the bottom-right cell. Each move goes one cell right or one cell down.
 
-Return the smallest total of the values in the cells along a route, counting both the start and the finish.
+A route's total is the sum of the values in its cells, counting both the start and the finish. Return the smallest total of any route. In a grid of one cell, that is the cell's own value.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

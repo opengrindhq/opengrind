@@ -1,26 +1,31 @@
 ## Pattern
 
-A grid where each cell's best total depends only on cells before it. Fill the grid in order, cell by cell.
+Work out the best total into each cell from the cells one move before it, row by row. This is dynamic programming on a grid.
 
 ## Key insight
 
-A cell can only be reached from the cell above or the cell to its left. Once both of those totals are known, the cell's own best total follows directly, so each cell is decided exactly once.
+The last move into a cell comes from above or from the left. So its smallest total is its own value plus the smaller of those two totals. Each cell is worked out once, and one row of totals is enough.
 
 ## Questions that lead there
 
-1. What are the two cells you could have come from to reach the bottom-right cell?
-2. For any cell, which two cells lead into it?
-3. If you knew the cheapest total for those two cells, what would the cheapest total for this cell be?
-4. In what order should you visit the cells so that those totals are ready in time?
-5. Do you need to keep the whole grid of totals, or only part of it?
+1. Show `question`. What does the tinted route cost? Can you find a cheaper one?
+2. What if you always step to the smaller value you can reach? Show `cheaper-step`, then step through it. What did the rule not see?
+3. If no single move is safe, how can you be sure to find the smallest total? What are the choices at each cell, and at the edges?
+4. Show `every-route`, then step through it. How does a box get its total from the boxes under it? Which cell is worked out twice?
+5. How would the calls grow on a 200 by 200 grid? What would save the work?
+6. Turn it round: take totals from the start into a cell. Where can the last move into it have come from? What about the top row and the left column?
+7. Show `totals`, then step through it. Why are both totals always ready? How do the arrows give the route?
+8. Which totals will never be read again once a row is done? Show `one-row`, then step through it. What does `best[c]` hold just before it is written?
+9. Why must each row go left to right?
 
 ## Traps
 
-- **Always taking the cheaper next step.** Ask whether a cheap cell can lead to expensive ones. Let them run `greedy-trap`.
+- **Always taking the cheaper next step.** Ask what a cheap cell can lead to. Let them run `greedy-trap`.
 - **Following a fixed route.** Ask whether the best route must go along the top row. Let them run `fixed-route-trap`.
-- **Off the edges.** Ask what happens in the first row and the first column. Let them run `one-row`.
+- **Treating a missing neighbour as 0.** Ask what is to the left of the left column, and whether 0 would win the comparison. Let them run `one-column`.
+- **Trying every route.** Ask how many times the finish would be asked in a large grid. Let them run `large-random`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and their indices.
-- The idea of building an answer from smaller answers.
+- Two-dimensional arrays and nested loops.
+- A function that calls itself, and where it stops.
