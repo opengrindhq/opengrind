@@ -1,19 +1,22 @@
 class Solution {
+    private int count = 0;
+
     public int countUnivalueSubtrees(TreeNode root) {
-        int[] count = new int[1];
-        univalue(root, count);
-        return count[0];
+        count = 0;
+        isUnivalue(root);
+        return count;
     }
 
     // True when the subtree under node holds one value; counts each such subtree.
-    private boolean univalue(TreeNode node, int[] count) {
+    private boolean isUnivalue(TreeNode node) {
         if (node == null) return true;
-        boolean leftOk = univalue(node.left, count);
-        boolean rightOk = univalue(node.right, count);
-        if (!leftOk || !rightOk) return false;
-        if (node.left != null && node.left.val != node.val) return false;
-        if (node.right != null && node.right.val != node.val) return false;
-        count[0]++;
-        return true;
+        // Ask both sides before deciding, so every subtree below gets counted.
+        boolean leftOk = isUnivalue(node.left);
+        boolean rightOk = isUnivalue(node.right);
+        boolean leftSame = node.left == null || node.left.val == node.val;
+        boolean rightSame = node.right == null || node.right.val == node.val;
+        boolean univalue = leftOk && rightOk && leftSame && rightSame;
+        if (univalue) count++;
+        return univalue;
     }
 }
