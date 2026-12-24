@@ -1,6 +1,10 @@
-You are given an array of digits with a fixed length. Every zero in it is copied, so each zero takes up two slots side by side. The other values keep their order and move right to make room. Any value that would sit past the end of the array is dropped.
+You get an array of digits, `arr`. Duplicate every zero in it: right after each zero, put one more zero.
 
-Change the array itself. Return nothing.
+The other values keep their order and move right to make room. The array keeps its length, so any value pushed past the end is dropped. That can be a zero or its copy too.
+
+<figure data-figure="question"></figure>
+
+Change `arr` in place. Return nothing.
 
 ## Constraints
 
