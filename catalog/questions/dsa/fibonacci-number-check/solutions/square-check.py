@@ -1,12 +1,16 @@
 import math
 
 
-def is_square(x: int) -> bool:
-    if x < 0:
+def is_square(value: int) -> bool:
+    if value < 0:
         return False
-    r = math.isqrt(x)
-    return r * r == x
+    root = math.isqrt(value)  # the largest whole number whose square fits in value
+    square = root * root
+    return square == value
 
 
 def is_fibonacci(n: int) -> bool:
-    return is_square(5 * n * n + 4) or is_square(5 * n * n - 4)
+    fives = 5 * n * n
+    plus = is_square(fives + 4)
+    minus = is_square(fives - 4)
+    return plus or minus
