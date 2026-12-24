@@ -22,7 +22,7 @@ Found or missing, the answer is the first value that is not smaller than the tar
 
 - **Starting hi at the last index.** Ask: "Where does the target go when it is bigger than every value? Can your search ever return that?" Let them run `past-the-end`.
 - **Returning -1 for a missing target.** Ask what the question wants when the target is not in the list. Let them run `fits-between`.
-- **Moving hi past the middle.** Ask: "The middle is not smaller than the target. Could it be the very first one?" Let them trace `example-1`.
+- **Moving hi past the middle.** Ask: "The middle is not smaller than the target. Could it be the very first one?" Let them trace `example-2`.
 - **Moving lo only to the middle.** Ask what happens when lo and hi are next to each other and the middle is smaller. The range stops shrinking, and the loop never ends. Let them trace `example-4`.
 
 ## Prerequisites
