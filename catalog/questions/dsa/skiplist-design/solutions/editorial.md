@@ -34,7 +34,7 @@ The picture below runs every call of the example. `add` notes the last node it s
 
 Each new node goes right after the last smaller value on each of its lists, so every list stays sorted. The walk only moves to values below the target. It ends on the bottom list, just before the first value that is not below it. If the target is stored, it is that value.
 
-`erase` must compare that value before it removes anything. In `empty-searches`, erasing 7 from an empty container returns false.
+`erase` must compare that value before it removes anything. With no next node, or a next node holding another value, it returns false and changes nothing.
 
 Keeping the values in a set looks simpler, but it loses copies. In `duplicate-trap`, 4 is added twice and erased once, and a set then says it is gone.
 

@@ -22,7 +22,7 @@ A link that lands below the target jumps only over values too small to be the ta
 ## Traps
 
 - **Keeping values in a set.** Ask: "Add the same number twice and erase it once. Is it still there?" Let them run `duplicate-trap`.
-- **Erase that returns true for nothing.** The walk always stops somewhere. Ask what the next node holds when the number was never added. Let them run `empty-searches`.
+- **Erase that returns true for nothing.** The walk always stops somewhere. Ask what the next node holds when the number was never added. `empty-searches` shows the case with no next node at all.
 - **Unlinking from the bottom list only.** The erased node can still be reached from a higher list. Ask which nodes still lead to it. Step the last picture to the erase.
 - **Sizing for small values.** Ask what the largest value is. Let them run `value-limits`.
 
