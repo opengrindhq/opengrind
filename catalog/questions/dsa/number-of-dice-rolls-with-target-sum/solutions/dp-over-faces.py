@@ -4,9 +4,12 @@ def num_rolls_to_target(n, k, target):
     table = [[0] * (target + 1) for _ in range(n + 1)]
     table[0][0] = 1
     for d in range(1, n + 1):
+        before = table[d - 1]
         for s in range(target + 1):
+            # The last die shows a face from 1 to top: no more than k, and no more than the total itself.
+            top = min(k, s)
             total = 0
-            for face in range(1, min(k, s) + 1):
-                total += table[d - 1][s - face]
+            for face in range(1, top + 1):
+                total += before[s - face]
             table[d][s] = total % MOD
     return table[n][target]
