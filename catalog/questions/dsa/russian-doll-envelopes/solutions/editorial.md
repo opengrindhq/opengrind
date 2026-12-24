@@ -28,7 +28,7 @@ What is left is a well-known problem, the longest increasing subsequence of the 
 
 Each new height `h` goes to the first tail that is not smaller than it. The tail before that place is smaller, so this envelope fits around that nest. The new nest is as large as the one it replaces, and no taller. If every tail is smaller, `h` is added at the end, and the largest nest has grown by one.
 
-The tails always rise, so a binary search finds the place. The picture below places each height of the fourth example. Watch the purple tail: each envelope lowers one tail or adds a size.
+The tails always rise, so a binary search finds the place. The picture below places each height of the fourth example. Watch the purple tail: each envelope replaces one tail or adds a size.
 
 <figure data-figure="smallest-tails"></figure>
 

@@ -17,7 +17,7 @@ With the narrowest first, and the tallest first when widths are equal, two envel
 7. How could the sort itself stop two equal widths from ever rising?
 8. Two nests have the same size, with outer heights 5 and 4. Which one would you rather keep, and why?
 9. Keep one height for each nest size. Do those heights rise? How would you find the place of a new height?
-10. Show `smallest-tails`, then step through it. Before each step, ask whether the height lowers a tail or adds a size, and which tail.
+10. Show `smallest-tails`, then step through it. Before each step, ask whether the height replaces a tail or adds a size, and which tail.
 11. After 6 × 4 is placed, are the tails one real nest? What does their number tell you?
 
 ## Traps
