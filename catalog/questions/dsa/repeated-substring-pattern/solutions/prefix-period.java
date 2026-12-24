@@ -13,6 +13,7 @@ class Solution {
             border[i] = k;
         }
         int period = n - border[n - 1];
-        return border[n - 1] > 0 && n % period == 0;
+        int spare = n % period;
+        return border[n - 1] > 0 && spare == 0;
     }
 }
