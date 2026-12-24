@@ -10,7 +10,7 @@ def find_unsorted_subarray(nums: list[int]) -> int:
         return 0
 
     left = -1
-    smallest = nums[-1]
+    smallest = nums[n - 1]
     for i in range(n - 1, -1, -1):
         if nums[i] > smallest:
             left = i
