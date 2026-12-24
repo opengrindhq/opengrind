@@ -18,7 +18,7 @@ Take the first pair of seats and leave the person in its first seat where they a
 
 The partner is easy to name. People `2c` and `2c + 1` are a couple, so their numbers differ only in the last bit. That makes the partner of `p` equal to `p ^ 1`. A map from each person to their seat finds the partner in one lookup. After a swap, two people have moved, so two entries of the map change.
 
-The picture below walks the third example. Watch the ring under the row. A plain line joins the two people of a couple. An arrow joins the two people who share a pair of seats. Follow lines and arrows in turn, and you always come back to where you started: a loop.
+The picture below walks the third example. Watch the ring under the row. A plain line joins the two people of a couple. An arrow joins the two people who share a pair of seats. Follow lines and arrows in turn, going either way along an arrow, and you always come back to where you started: a loop.
 
 <figure data-figure="seat-walk"></figure>
 
