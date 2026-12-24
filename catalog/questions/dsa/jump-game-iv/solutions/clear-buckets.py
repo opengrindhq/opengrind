@@ -1,8 +1,8 @@
 def min_jumps(arr: list[int]) -> int:
     last = len(arr) - 1
     by_value = {}
-    for i, v in enumerate(arr):
-        by_value.setdefault(v, []).append(i)
+    for at, v in enumerate(arr):
+        by_value.setdefault(v, []).append(at)
     seen = [False] * len(arr)
     seen[0] = True
     level = [0]
@@ -17,7 +17,8 @@ def min_jumps(arr: list[int]) -> int:
                     seen[j] = True
                     following.append(j)
             # Taking the group out means each value is expanded once, by the first index that reaches it.
-            for j in by_value.pop(arr[i], []):
+            group = by_value.pop(arr[i], [])
+            for j in group:
                 if not seen[j]:
                     seen[j] = True
                     following.append(j)

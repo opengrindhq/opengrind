@@ -2,8 +2,8 @@ class Solution {
     public int minJumps(int[] arr) {
         int last = arr.length - 1;
         Map<Integer, List<Integer>> byValue = new HashMap<>();
-        for (int i = 0; i < arr.length; i++) {
-            byValue.computeIfAbsent(arr[i], k -> new ArrayList<>()).add(i);
+        for (int at = 0; at < arr.length; at++) {
+            byValue.computeIfAbsent(arr[at], k -> new ArrayList<>()).add(at);
         }
         boolean[] seen = new boolean[arr.length];
         seen[0] = true;

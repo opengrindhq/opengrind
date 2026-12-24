@@ -1,10 +1,11 @@
-You have an array `arr` and start at index 0. You want to reach the last index in as few jumps as possible. From index `i`, one jump can go to any of these:
+You are given a list of integers `arr`. You start at index 0 and want to reach the last index. From index `i`, one jump can land on:
 
-- index `i + 1`, if it exists;
-- index `i - 1`, if it exists;
-- any index `j` other than `i` where `arr[j]` equals `arr[i]`.
+- index `i + 1` or index `i - 1`, if it is in the list;
+- any other index `j` where `arr[j]` equals `arr[i]`, however far away.
 
-Return the fewest jumps needed to reach the last index.
+<figure data-figure="question"></figure>
+
+Return the fewest jumps needed to reach the last index. If the list has one element, you are already there, so return `0`.
 
 ## Constraints
 

@@ -1,9 +1,9 @@
 function minJumps(arr) {
     const last = arr.length - 1;
     const byValue = new Map();
-    for (let i = 0; i < arr.length; i++) {
-        if (!byValue.has(arr[i])) byValue.set(arr[i], []);
-        byValue.get(arr[i]).push(i);
+    for (let at = 0; at < arr.length; at++) {
+        if (!byValue.has(arr[at])) byValue.set(arr[at], []);
+        byValue.get(arr[at]).push(at);
     }
     const seen = new Array(arr.length).fill(false);
     seen[0] = true;
