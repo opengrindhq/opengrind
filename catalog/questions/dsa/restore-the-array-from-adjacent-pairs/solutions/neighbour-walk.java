@@ -2,8 +2,11 @@ class Solution {
     public int[] restoreArray(int[][] adjacentPairs) {
         Map<Integer, List<Integer>> neighbours = new HashMap<>();
         for (int[] p : adjacentPairs) {
-            neighbours.computeIfAbsent(p[0], k -> new ArrayList<>()).add(p[1]);
-            neighbours.computeIfAbsent(p[1], k -> new ArrayList<>()).add(p[0]);
+            int a = p[0], b = p[1];
+            List<Integer> nearA = neighbours.computeIfAbsent(a, k -> new ArrayList<>());
+            List<Integer> nearB = neighbours.computeIfAbsent(b, k -> new ArrayList<>());
+            nearA.add(b);
+            nearB.add(a);
         }
 
         // The two ends of the row are the values with only one neighbour. Start from the smaller end.
@@ -18,16 +21,17 @@ class Solution {
         Integer prev = null;
         for (int i = 1; i < n; i++) {
             // Step to the neighbour we did not just come from.
-            int next = cur;
-            for (int v : neighbours.get(cur)) {
+            List<Integer> near = neighbours.get(cur);
+            int nxt = cur;
+            for (int v : near) {
                 if (prev == null || v != prev) {
-                    next = v;
+                    nxt = v;
                     break;
                 }
             }
-            result[i] = next;
+            result[i] = nxt;
             prev = cur;
-            cur = next;
+            cur = nxt;
         }
         return result;
     }
