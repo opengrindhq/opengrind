@@ -1,13 +1,40 @@
+## Collect the nodes in order, then chain them
+
+The chain is built from the same links that lead us through the tree. Change a link too early, and we lose the nodes behind it.
+
+The simplest cure is to finish reading before changing anything. Everything smaller than a node is in its left subtree, and everything larger is in its right subtree. So list the left side first, then the node, then the right side. This is an **in-order traversal**, and in a search tree it gives the values from smallest to largest.
+
+A stack, where the last node put on is the first taken off, remembers the nodes whose left side is not finished. Go left as far as possible, putting each node on the stack. Take the top node off, add it to the list, and do the same on its right side.
+
+The picture below walks the first example. Watch what waits on the stack, and how the list rises.
+
+<figure data-figure="list-in-order"></figure>
+
+Now links can change safely, because the list holds every node. Go down it. Clear each node's left link, and point the previous node's right link at it. A spare node called `dummy` stands in front, so the first node has a previous node too.
+
+Every node is listed once and linked once, so this takes O(n) time. The list holds all n nodes, which is O(n) extra space.
+
 ## Relink during one in-order walk
 
-A search tree read left, node, right gives its values from smallest to largest. So the walk itself gives the order of the new chain. Keep the walk with an explicit stack. Each node is reached only after its left subtree is done, so its left pointer can be cleared at that moment. Then point the previous node's right pointer at it, and remember it as the previous node. Its right subtree is still ahead on the walk, so its right pointer is read before anything overwrites it.
+The list only tells us which node comes next. But the walk already takes the nodes in that order. So we can link each node the moment it comes off the stack.
 
-A dummy node in front of the chain makes the first link easy to write.
+Keep `tail`, the last node of the chain. For each node taken, clear its left link, point `tail.right` at it, and make it the new `tail`. The picture below runs this on the first example. Watch the right link of node 2: it moves from 4 to 3.
 
-Take the tree `[4, 2, 6, 1, 3, 5, 7]`. The walk reaches 1, 2, 3, 4, 5, 6, 7 in that order. Each step links the previous node to the right, so the chain is 1, 2, 3, 4, 5, 6, 7, with no left children.
+<figure data-figure="link-as-you-go"></figure>
 
-Time is O(n): every node is pushed and popped once. Space is O(h), the height of the tree, for the stack. With at most 100 nodes this is tiny.
+### Why no node is lost
 
-## Collect, then relink
+Two links change at each step, and we need neither of them again.
 
-The walk can write each node into a list first. The list then gives the order, and a second pass clears each left pointer and links the nodes in turn. It is also O(n) time, but it uses O(n) extra space for the list. It is easier to check by eye, which makes it a good first version.
+- **The node's left link.** Its whole left subtree is already in the chain.
+- **The right link of `tail`.** The walk went right from `tail` as soon as it took it. So `tail`'s right child has already been reached: it is the node being taken, or it is waiting on the stack.
+
+The last node needs no clean-up. It holds the largest value, so it never had a right child.
+
+The trap is linking a node when we first meet it, before its left side. On `[6, 2, 9]` that puts 6 at the front, but 2 must come first.
+
+### Cost
+
+Each node goes on the stack once and comes off once, so this is O(n) time.
+
+The stack only holds nodes on one path down from the root. That is O(h) space, where h is the height of the tree. A balanced tree of 100 nodes needs at most 7 places. A tree that is one long line to the left needs all 100.

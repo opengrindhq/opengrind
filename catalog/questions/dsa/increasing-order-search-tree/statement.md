@@ -1,6 +1,13 @@
-A binary search tree stores numbers so that every node's left subtree holds smaller values and its right subtree holds larger ones.
+You are given the root of a binary search tree. For every node, all values in its left subtree are smaller, and all values in its right subtree are larger.
 
-Given the root of such a tree, change its shape so that all the nodes form one chain, from the smallest value to the largest. Reuse the existing nodes. Afterwards, every node has no left child, and every node except the last has exactly one right child, the node holding the next value. Return the new root.
+Rearrange the tree into one chain that runs from the smallest value to the largest:
+
+- No node has a left child.
+- Every node except the last has a right child: the node with the next larger value.
+
+Reuse the existing nodes, and return the root of the new tree.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
