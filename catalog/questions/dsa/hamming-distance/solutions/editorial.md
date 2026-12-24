@@ -18,7 +18,7 @@ A fixed loop needs care too. The limit is `2^31 - 1`, which has 31 binary digits
 
 ### Cost
 
-There are at most 31 columns, and each takes a few steps. So this is O(1) time and O(1) space. The passes are spent on every column, though, including those that match.
+There are at most 31 columns, and each takes a few steps. So this is O(1) time and O(1) space. But the loop spends a pass on every column, including those that match.
 
 ## XOR, then clear the lowest 1 until none is left
 
@@ -30,7 +30,7 @@ Subtracting 1 finds the lowest 1 for us. That 1 becomes 0, and every 0 to its ri
 
 So AND the number with the one below it. AND keeps a 1 only where both have one. Everything to the left stays, and the lowest 1 is gone: `11000 & 10111` is `10000`.
 
-The picture below runs this on the same two numbers. On the left, each orange 1 is a column that differs. Each pass crosses one out.
+The picture below runs this on the same two numbers. In the top grid, each orange 1 is a column that differs. Each pass crosses one out.
 
 <figure data-figure="clear-ones"></figure>
 
