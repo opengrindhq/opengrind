@@ -1,5 +1,5 @@
 def expressive_words(s: str, words: list[str]) -> int:
-    def runs(text: str) -> list[tuple[str, int]]:
+    def split(text: str) -> list[tuple[str, int]]:
         out = []
         for ch in text:
             if out and out[-1][0] == ch:
@@ -8,19 +8,22 @@ def expressive_words(s: str, words: list[str]) -> int:
                 out.append((ch, 1))
         return out
 
-    def stretches(groups, i, used):
-        # Every string that the word's runs from index i on can grow into, within the length of s.
-        if i == len(groups):
-            yield ""
-            return
-        ch, n = groups[i]
-        for size in range(n, len(s) - used + 1):
-            if size == n or size >= 3:
-                for rest in stretches(groups, i + 1, used + size):
-                    yield ch * size + rest
+    def reach(built: str, i: int) -> bool:
+        # built holds the runs before run i, each at the size chosen for it.
+        if i == len(runs):
+            return built == s
+        letter, length = runs[i]
+        room = len(s) - len(built)
+        for size in range(length, room + 1):
+            # A run keeps its size, or grows to three letters or more.
+            if size == length or size >= 3:
+                if reach(built + letter * size, i + 1):
+                    return True
+        return False
 
     count = 0
     for word in words:
-        if any(candidate == s for candidate in stretches(runs(word), 0, 0)):
+        runs = split(word)
+        if reach("", 0):
             count += 1
     return count

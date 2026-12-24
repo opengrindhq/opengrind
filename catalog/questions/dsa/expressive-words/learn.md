@@ -1,27 +1,30 @@
 ## Pattern
 
-Compare two strings side by side, where a stretch is allowed only under a rule about the run lengths.
+Two pointers, one in each string, moving forward one run at a time. The two runs are measured and compared under a rule about their sizes.
 
 ## Key insight
 
-Stretching never reorders letters, so the runs of the word and the runs of the target must line up one for one. Each pair of runs can then be checked on its own, with the rule that a run can only grow to three or more letters.
+Growing never adds, removes or reorders runs. So the first run of the word can only become the first run of s, the second only the second, and so on. Each pair is checked on its own: same letter, and sizes that are equal, or a shorter run in the word where s has three or more.
 
 ## Questions that lead there
 
-1. What does one stretch step do to the length of a run? What must hold after it?
-2. Which runs in the target can a shorter run in the word reach?
-3. Do the runs of the word and the target have to line up in order? Why?
-4. Once the runs line up, what is left to check for each pair?
-5. How many times do you need to read each string?
+1. Show `question`. What are the runs of s? What are the runs of the first word?
+2. How would you find out with no cleverness at all whether one word can become s? Show `every-stretch`, then step through it.
+3. In that tree, which boxes were hopeless before the second run was even picked? Why?
+4. Can growing add a new run, or swap two runs? So which run of s can the word's first run become?
+5. Take one pair of runs with the same letter. When do their sizes match? Let them fill in the cases, then show `size-rule` one group at a time.
+6. Now check a whole word without building anything. What do you measure, and where do you move next? Show `walk`, then step through it. Before each step, ask whether the pair matches.
+7. One string is used up. Is the word stretchy? Show `both-end`, then step through it.
+8. How many times is each letter read?
 
 ## Traps
 
-- **Growing to two.** Ask: "Can a run of one letter grow into a run of two?" Let them run `short-stretch-trap`.
-- **Stretching is needed.** Ask: "Must a run in the word be equal to the run in s, or can it be shorter?" Let them run `stretch-needed-trap`.
-- **Shrinking a run.** Ask: "Can letters be removed from a run?" Let them run `too-long-run`.
+- **Growing to two.** Ask: "What size does the run have after you add to it? Is that allowed?" Let them run `short-stretch-trap`.
+- **Asking for equal sizes only.** Ask: "The word has two and s has four. Is that a failure?" Let them run `stretch-needed-trap`.
+- **Shrinking a run.** Ask: "The word has four and s has three. Which step gets you there?" Let them run `too-long-run`.
+- **Stopping when one string ends.** Ask: "What about the letters left in the other one?" Let them run `left-over-trap`.
 
 ## Prerequisites
 
-- Walking two strings with an index in each.
-- Grouping a string into runs of equal letters.
-- Stating a rule for each pair of runs and checking all of them.
+- Walking two strings with a position in each.
+- Measuring a run of equal letters with an inner loop.
