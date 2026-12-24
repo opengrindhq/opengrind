@@ -1,18 +1,21 @@
-Build a referee for tic-tac-toe played on a square board with `n` rows and `n` columns. Rows and columns are numbered from 0. Two players, `1` and `2`, take turns placing marks, and each call says which player moved.
+Build a referee for tic-tac-toe on a square board with `n` rows and `n` columns, both numbered from 0. The players are `1` and `2`.
 
-A player wins by filling `n` cells in one row, one column, or one of the two long diagonals. Once someone has won, no further moves are made.
+A player wins by holding all `n` cells of one row, one column, or one of the two diagonals that run from corner to corner.
 
-Implement the `TicTacToe` class:
+Implement the class `TicTacToe`:
 
-- `move(row, col, player)` places a mark for `player` at `(row, col)`. The move is always legal: the cell is empty and the game is still running. It returns:
-  - `0` if nobody has won after this move,
-  - `1` if player 1 has just won,
-  - `2` if player 2 has just won.
+- `TicTacToe(n)` starts with an empty board.
+- `move(row, col, player)` puts `player`'s mark at `(row, col)`. It returns `player` if this move wins the game, and `0` if nobody has won yet.
+
+Every move is legal: the cell is empty, and nobody has won before it. Either player may start, and the same player may move twice in a row.
+
+The picture shows the first example's board after its last move.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= n <= 100`
-- `player` is `1` or `2`.
 - `0 <= row, col < n`
-- No cell is given twice.
-- At most `n * n` calls to `move`.
+- `player` is `1` or `2`.
+- There are at most `n * n` calls to `move`.

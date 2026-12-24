@@ -1,10 +1,11 @@
 class TicTacToe:
     def __init__(self, n):
         self.n = n
-        self.rows = {1: [0] * n, 2: [0] * n}
-        self.cols = {1: [0] * n, 2: [0] * n}
-        self.diag = {1: 0, 2: 0}
-        self.anti = {1: 0, 2: 0}
+        # One tally per player on each line. Place 0 is unused, so a player's number is their place.
+        self.rows = [None, [0] * n, [0] * n]
+        self.cols = [None, [0] * n, [0] * n]
+        self.diag = [0, 0, 0]
+        self.anti = [0, 0, 0]
 
     def move(self, row, col, player):
         n = self.n
