@@ -8,7 +8,7 @@ class MyCalendarThree:
         self.changes.append((end_time, -1))
         self.changes.sort()
         running = best = 0
-        for _, change in self.changes:
+        for time, change in self.changes:
             running += change
             best = max(best, running)
         return best
