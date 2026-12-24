@@ -1,28 +1,32 @@
 ## Pattern
 
-Counting arrangements of intervals on a line, where neighbours may touch but may not overlap.
+Counting arrangements on a line: first with a table of smaller counts, then by matching each arrangement to a plain choice of slots.
 
 ## Key insight
 
-Sort the segments from left to right. A touch is a shared point. If each later segment is moved right by one more than the one before it, every touch becomes a strict step and every overlap becomes a repeat. The moved numbers form one plain list with no repeats, and that list fits into a fixed number of slots. So counting the sets means counting how many such lists exist.
+Move the i-th segment from the left right by i minus 1. Two ends that shared a point become neighbours, so all 2k ends are now different. Every choice of 2k slots out of n plus k minus 1 is exactly one set of segments, so counting sets means counting choices.
 
 ## Questions that lead there
 
-1. For k equals 1, how many segments can you draw on n points? Count them for four points.
-2. For k equals 2 on three points, which pairs of segments are legal? Why is the pair 0 to 2 and 1 to 2 not legal?
-3. On five points, two segments may meet at the middle point. Does that make them overlap? What if one of them runs past that point?
-4. List the ends of all the segments from left to right. What can you say about each pair of neighbouring ends, if they are allowed to touch?
-5. Suppose the i-th segment, counting from the left, is moved right by i minus 1. What happens to a touch between two neighbours?
-6. So what kind of list do the moved numbers form, and how many positions can they fill?
+1. Show `question`. What is the difference between touching and overlapping?
+2. For k equals 1 on four points, how many segments are there?
+3. If you draw from left to right, where may the next segment start? Show `every-set`, then step through it.
+4. In the last four sets, what is the same each time? What does the rest of the drawing depend on?
+5. Say you know the counts for fewer segments and fewer points. How do you split the sets by what happens at the last point? Show `table`, then step through it.
+6. Which blue cells count the sets that touch the new segment?
+7. Suppose touching was not allowed. Which points would you pick, and how many? What goes wrong here?
+8. What could you do to the later segments so that a shared point becomes two? Show `moved`, then step through it.
+9. How many slots are there now, and why can every choice of 2k of them be turned back into a set?
+10. How do you count those choices without listing them? Show `choices`, then step through it.
 
 ## Traps
 
-- **Forbidding touches.** The candidate counts sets of 2k different points. Ask: on five points, can a segment from 0 to 2 and one from 2 to 4 both be drawn? Let them run `touching-pair`.
-- **Off by k minus one.** The candidate shifts the ends but counts the wrong number of slots, one too many or one too few. Ask: when segments are stacked, how far can the moved numbers reach? Let them run `three-in-a-row`.
-- **Forgetting the modulo.** The candidate returns the raw count. Ask: how large is the count for a thousand points and two segments? Let them run `thousand-pair`.
+- **Forbidding touches.** Counting sets of 2k different points leaves out every touch. Ask: "On five points, can 0 to 2 and 2 to 4 both be drawn?" Let them run `touching-pair`.
+- **Off by one in the slots.** Ask: "How far does the last segment move, and where can its right end land?" Let them run `three-in-a-row`.
+- **Forgetting the modulo.** Ask: "How big is the count for a thousand points and two segments?" Let them run `thousand-pair`.
 
 ## Prerequisites
 
-- Combinations: counting the ways to pick items from a set, and Pascal's rule.
-- Modular arithmetic, including why a count can be reduced at the end.
-- Turning an ordering condition into a list with no repeats.
+- Filling a table where each cell uses cells already filled.
+- Combinations: the number of ways to pick some items out of a set, and Pascal's rule.
+- Taking a remainder after each addition.
