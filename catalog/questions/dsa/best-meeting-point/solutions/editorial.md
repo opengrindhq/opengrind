@@ -2,7 +2,7 @@
 
 The best meeting cell may be nobody's home, so looking at the homes isn't enough. The safe way is to try every cell. For each one, add up the steps every friend walks to it, and keep the smallest total.
 
-A friend's walk has two parts: the steps up or down, and the steps across. The picture below keeps them in separate grids and adds them in the last one. Watch the two middle grids fill.
+A friend's walk has two parts: the steps up or down, and the steps across. The picture below keeps them in separate grids and adds them in the last one. Watch those two grids fill.
 
 <figure data-figure="every-cell"></figure>
 
@@ -43,4 +43,4 @@ Two near-misses fail here:
 
 ### Cost
 
-Each scan reads every cell once, and adding up the walks takes at most one step per cell. So the time is O(m × n). The two lists hold one number per friend, so the space is O(k).
+Each scan reads every cell once, and adding up the walks takes at most two steps per cell. So the time is O(m × n). The two lists hold one number per friend, so the space is O(k).
