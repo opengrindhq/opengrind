@@ -1,25 +1,32 @@
 class Solution {
     public int minimumDeleteSum(String s1, String s2) {
         int m = s1.length(), n = s2.length();
-        // prev[j]: the most valuable common subsequence of the first i-1 letters of s1 and the first j letters of s2
-        int[] prev = new int[n + 1];
-        int[] cur = new int[n + 1];
         int total = 0;
         for (int i = 0; i < m; i++) total += s1.charAt(i);
         for (int j = 0; j < n; j++) total += s2.charAt(j);
+        // above[j]: the most value the first i - 1 letters of s1 and the first j letters of s2 can both keep.
+        int[] above = new int[n + 1];
+        int[] row = new int[n + 1];
         for (int i = 1; i <= m; i++) {
-            cur[0] = 0;
+            char a = s1.charAt(i - 1);
+            int value = a;
+            row[0] = 0;
             for (int j = 1; j <= n; j++) {
-                if (s1.charAt(i - 1) == s2.charAt(j - 1)) {
-                    cur[j] = prev[j - 1] + s1.charAt(i - 1);
+                char b = s2.charAt(j - 1);
+                int diag = above[j - 1], up = above[j], left = row[j - 1];
+                if (a == b) {
+                    // Keep the pair: it adds its value to the best without both letters.
+                    row[j] = diag + value;
                 } else {
-                    cur[j] = Math.max(prev[j], cur[j - 1]);
+                    // They can't be kept as a pair: leave out a (up) or leave out b (left).
+                    row[j] = Math.max(up, left);
                 }
             }
-            int[] swap = prev;
-            prev = cur;
-            cur = swap;
+            int[] spare = above;
+            above = row;
+            row = spare;
         }
-        return total - 2 * prev[n];
+        // A kept letter is saved in both strings, so its value comes off the total twice.
+        return total - 2 * above[n];
     }
 }

@@ -1,28 +1,32 @@
 ## Pattern
 
-Compare two sequences one prefix at a time, and build the answer for each pair of prefixes from the answers for smaller pairs.
+Dynamic programming over two strings: a table with a cell for every pair of beginnings, one from each string, filled from the shortest up.
 
 ## Key insight
 
-Deleting from both strings to make them equal is the same as keeping a common subsequence. The deleted letters cost their values, so the problem turns into finding the most valuable common subsequence.
+Every letter kept is saved in both strings, so the cost is the total of both minus twice the value kept. The question becomes: what is the most value both strings can keep, in order? If the last letters match, keep the pair and add its value to the best without both. If they differ, at least one is left out, so take the larger of the two answers that leave one out.
 
 ## Questions that lead there
 
-1. If you delete letters to make two strings equal, what is left in each string?
-2. What do the kept letters have in common across the two strings?
-3. When the last letters of two prefixes match, is it always right to keep them?
-4. When they do not match, which of the two shorter prefixes should you consider?
-5. How many prefix pairs are there, and how many of them does one answer depend on?
-6. Do you need the whole table, or only the last row you computed?
+1. Show `question`. If both strings end up equal, what can you say about the letters that are left?
+2. Both strings could end up as `er` or as `ea`. Which costs less, and why?
+3. Say you delete everything, then take one letter back. How much does the cost drop?
+4. Show `every-choice`, then step through it. At each step, ask whether the choice fits, and what its cost is before the picture says it.
+5. Why does `ra` fail, when `pear` has both letters? How many choices would 1000 letters make?
+6. Look only at the last letters of the two strings. If they differ, can both be kept as a pair? Which shorter questions are left?
+7. If they match, could keeping the pair ever lose? What does it add?
+8. Show `table`, then step through it. Before each step, ask which case it is and which cell the value comes from.
+9. The last cell is the value kept. How do you get the cost from it? Which rows did the code still need?
 
 ## Traps
 
-- **Taking the smaller letter first.** Ask: "Would keeping the smaller letter ever save more?" Let them run `trap-greedy-smaller`.
-- **Comparing letter counts only.** Ask: "Do the two strings have to match position by position?" Let them run `trap-order-matters`.
-- **Keeping the longest shared sequence instead of the most valuable one.** Ask: "Is a longer kept sequence always worth more?" Let them run `trap-length-not-value`.
+- **Deleting the smaller letter at each mismatch.** Ask: "Could the smaller letter have a match further along?" Let them run `trap-greedy-smaller`.
+- **Comparing letter counts only.** Ask: "Do the letters kept have to be in the same order?" Let them run `trap-order-matters`.
+- **Keeping the most letters instead of the most value.** Ask: "Is a longer kept sequence always worth more?" Let them run `trap-length-not-value`.
+- **Taking the kept value off only once.** Ask: "In how many strings did you save that letter?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Working with prefixes of two strings.
-- Filling a table where each cell depends on cells already filled.
-- Character codes and summing them.
+- Strings and their letters, and reading them by position.
+- Two nested loops, and a table built row by row.
+- Character codes, and adding them up.
