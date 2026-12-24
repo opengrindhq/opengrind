@@ -10,7 +10,8 @@ public:
         int start = 0;
         for (int i = 0; i <= n; i++) {
             if (i == n || s[i] == ' ') {
-                reverse(s.begin() + start, s.begin() + i);
+                int first = start, last = i - 1;
+                reverse(s.begin() + first, s.begin() + last + 1);
                 start = i + 1;
             }
         }

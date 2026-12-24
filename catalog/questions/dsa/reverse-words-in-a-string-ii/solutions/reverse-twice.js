@@ -1,16 +1,19 @@
 function reverseWords(s) {
-    const reverse = (lo, hi) => {
+    const reverse = (first, last) => {
+        let lo = first, hi = last;
         while (lo < hi) {
             [s[lo], s[hi]] = [s[hi], s[lo]];
             lo++;
             hi--;
         }
     };
-    reverse(0, s.length - 1);
+    const n = s.length;
+    reverse(0, n - 1);
     let start = 0;
-    for (let i = 0; i <= s.length; i++) {
-        if (i === s.length || s[i] === " ") {
-            reverse(start, i - 1);
+    for (let i = 0; i <= n; i++) {
+        if (i === n || s[i] === " ") {
+            const first = start, last = i - 1;
+            reverse(first, last);
             start = i + 1;
         }
     }
