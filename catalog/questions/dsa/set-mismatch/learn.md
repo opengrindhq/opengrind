@@ -1,26 +1,31 @@
 ## Pattern
 
-Count how often each value appears, then read off the values that count wrongly.
+Count how often each number appears, in an array indexed by the number itself, then read off the counts that aren't 1.
 
 ## Key insight
 
-When the values are the numbers 1 to n, the position of each value can serve as its counter. Every slot is either hit once (fine), hit twice (the repeat) or never hit (the missing number). One pass fills the slots and a second pass reads them.
+The numbers run from 1 to n, so each one can be the position of its own counter. After one pass, a count of 2 is the repeated number and a count of 0 is the missing one.
 
 ## Questions that lead there
 
-1. If every number from 1 to n appeared once, what would each count be?
-2. Which counts can be wrong in this list, and in which direction?
-3. How could you store one counter per possible value?
-4. Once the counters are filled, what does a counter of zero tell you?
-5. What about a counter of two?
-6. Does the largest value need a counter too?
+1. Show `question`. If the list were correct, how many times would each number from 1 to n appear?
+2. The repeated number is in the list to be seen. How would you find one that isn't there?
+3. Scan the list once for each number from 1 to n. How many looks is that for 10,000 numbers?
+4. Each scan passes over every number to find one. What could you write down so that a single pass is enough?
+5. When you read a 3, how do you find the counter for 3 without searching?
+6. Show `fill`, then step through it. What does a count of 2 tell you?
+7. The list has four numbers and there are four counts. If one count is 2, what must have happened to another?
+8. Show `read`, then step through it. What do you do for each of the three counts?
+9. Which numbers does the second loop have to check? Can it stop at n − 1?
+10. How long must the array be, so that number n has a slot?
 
 ## Traps
 
-- **Taking the first gap after sorting.** Ask: "What does a repeated number do to the numbers after it?" Let them run `dup-first`.
-- **Stopping one short of the largest value.** Ask: "Which value is the last one that has to be checked?" Let them run `missing-top`.
+- **Taking the first gap after sorting.** Ask: "What does a repeated number do to the positions of the numbers after it?" Let them run `dup-first`.
+- **Stopping one short of the largest number.** Ask: "Can the largest number be the missing one?" Let them run `missing-top`.
+- **Returning the missing number first.** Ask: "Which of the two does the question want first?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Counting with a list of counters.
+- Arrays and reading a slot by its index.
+- A single loop over a list.
