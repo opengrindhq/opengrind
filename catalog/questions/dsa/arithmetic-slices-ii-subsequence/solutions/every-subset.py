@@ -2,11 +2,12 @@ from itertools import combinations
 
 
 def number_of_arithmetic_slices(nums: list[int]) -> int:
-    # Try every set of positions with at least three values, and keep the ones in equal steps.
+    n = len(nums)
     count = 0
-    for size in range(3, len(nums) + 1):
-        for picked in combinations(nums, size):
-            gap = picked[1] - picked[0]
-            if all(picked[k + 1] - picked[k] == gap for k in range(size - 1)):
+    # Try every set of at least three positions, and keep the ones whose values are in equal steps.
+    for size in range(3, n + 1):
+        for picked in combinations(range(n), size):
+            steps = [nums[picked[k + 1]] - nums[picked[k]] for k in range(size - 1)]
+            if all(step == steps[0] for step in steps):
                 count += 1
     return count
