@@ -1,10 +1,20 @@
-Build a class `SparseVector` for a vector that is mostly zeros.
+The dot product of two vectors of the same length is found by multiplying the two numbers at each position and adding up the products.
 
-The constructor receives `nums`, the vector. The method `dot_product` receives `vec`, another vector of the same length, given as a plain list. It returns the dot product: the sum of `nums[i]` times `vec[i]` over all positions `i`.
+Write a class `SparseVector` for a vector that is mostly zeros:
 
-Store the vector so that the space it takes depends on how many of its entries are nonzero, not on its full length. The method may be called several times on the same object.
+- `SparseVector(nums)` takes the vector as a list of integers.
+- `dot_product(vec)` takes another vector of the same length, also as a plain list. It returns the dot product of `nums` and `vec`.
+
+The space the object takes must depend on how many of the numbers in `nums` are nonzero, not on its length.
+
+`vec` can hold any number of zeros. Either vector can also be all zeros, or have none. `dot_product` may be called several times on the same object, each time with a new `vec`.
+
+The picture below shows the two vectors of the first example. The answer for them is 12.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
-- `nums.length == vec.length`
+
 - `1 <= nums.length <= 10^5`
+- `vec.length == nums.length`
 - `0 <= nums[i], vec[i] <= 100`
