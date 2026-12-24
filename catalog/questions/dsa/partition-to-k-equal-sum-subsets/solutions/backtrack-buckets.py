@@ -11,15 +11,16 @@ def can_partition_k_subsets(nums: list[int], k: int) -> bool:
     def place(i: int) -> bool:
         if i == len(nums):
             return True
+        x = nums[i]
         tried = set()
         for j in range(k):
             # Buckets with the same sum are interchangeable: try one of each.
-            if buckets[j] + nums[i] <= target and buckets[j] not in tried:
+            if buckets[j] + x <= target and buckets[j] not in tried:
                 tried.add(buckets[j])
-                buckets[j] += nums[i]
+                buckets[j] += x
                 if place(i + 1):
                     return True
-                buckets[j] -= nums[i]
+                buckets[j] -= x
         return False
 
     return place(0)

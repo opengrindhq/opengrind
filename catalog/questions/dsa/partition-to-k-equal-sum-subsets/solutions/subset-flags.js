@@ -18,14 +18,15 @@ function canPartitionKSubsets(nums, k) {
             }
         }
     }
-    // reachable[m]: the numbers in m can be lined up so that each group closes exactly at the target.
+    // reachable[m]: the numbers in m can be lined up so that no group ever runs past the target.
     const reachable = new Array(1 << n).fill(false);
     reachable[0] = true;
     for (let m = 0; m < (1 << n); m++) {
         if (!reachable[m]) continue;
-        const filled = sums[m] % target;
+        const filled = sums[m] % target; // what the open group holds
+        const room = target - filled;
         for (let i = 0; i < n; i++) {
-            if (((m >> i) & 1) === 0 && filled + nums[i] <= target) {
+            if (((m >> i) & 1) === 0 && nums[i] <= room) {
                 reachable[m | (1 << i)] = true;
             }
         }
