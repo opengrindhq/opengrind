@@ -1,4 +1,6 @@
 function addDigits(num) {
     if (num === 0) return 0;
-    return 1 + ((num - 1) % 9);
+    const column = (num - 1) % 9;
+    const answer = 1 + column;
+    return answer;
 }
