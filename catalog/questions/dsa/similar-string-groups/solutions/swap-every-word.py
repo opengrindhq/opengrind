@@ -11,6 +11,7 @@ def num_similar_groups(strs: list[str]) -> int:
         stack = [start]
         while stack:
             word = stack.pop()
+            found = []  # the new friends this word leads to
             letters = list(word)
             for i in range(len(letters)):
                 for j in range(i + 1, len(letters)):
@@ -18,6 +19,7 @@ def num_similar_groups(strs: list[str]) -> int:
                     other = "".join(letters)
                     if other in words and other not in seen:
                         seen.add(other)
-                        stack.append(other)
+                        found.append(other)
                     letters[i], letters[j] = letters[j], letters[i]
+            stack.extend(found)
     return groups
