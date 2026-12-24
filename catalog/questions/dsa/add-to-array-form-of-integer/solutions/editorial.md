@@ -2,7 +2,7 @@
 
 Adding two numbers is easy. The hard part is that one of them is a list of up to 10,000 digits.
 
-The direct way is to join the digits into one number, add `k`, and split the sum again. But a 64-bit integer holds only about 19 digits, so it overflows. A type with no size limit gives the right answer. It still does extra work: each new digit can touch the whole number built so far, which is O(n²) steps in simple versions.
+The direct way is to join the digits into one number, add `k`, and split the sum again. But a 64-bit integer holds only about 19 digits, so it overflows. A type with no size limit gives the right answer. But building and splitting a 10,000-digit number digit by digit is slow. Each digit touches the whole number built so far, which adds up to O(n²) steps.
 
 So add on the digits themselves, as you would on paper. Start at the right. Add up one column, write the last digit of its total, and pass the rest to the column on its left. What is passed on is called the carry.
 
