@@ -1,10 +1,13 @@
-A hero starts in the top-left room of a dungeon. The dungeon is a grid of rooms with `rows` rows and `columns` columns. The hero must reach the bottom-right room. At each step the hero moves one room to the right or one room down.
+A hero starts in the top-left room of a dungeon and must reach the bottom-right room. The dungeon is a grid of rooms. Each move goes one room right or one room down.
 
-Each room changes the hero's health by its value. A negative value is a monster that takes health away. A positive value is a potion that adds health. Zero changes nothing. The hero's health must stay at least 1 after every room, including the first room and the last one.
+Every room adds its value to the hero's health. A negative value is a monster, a positive value is a potion, and 0 changes nothing. The first and last rooms count too.
 
-Return the least starting health that lets the hero reach the bottom-right room.
+The hero dies as soon as his health is 0 or less, so it must be at least 1 at the start and after every room. Return the least starting health that lets him reach the bottom-right room alive.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= rows, columns <= 200`
+- `1 <= dungeon.length <= 200`
+- `1 <= dungeon[i].length <= 200`
 - `-1000 <= dungeon[i][j] <= 1000`

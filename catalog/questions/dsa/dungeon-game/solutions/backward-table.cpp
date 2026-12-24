@@ -11,8 +11,11 @@ public:
         vector<vector<int>> need(rows + 1, vector<int>(cols + 1, INT_MAX));
         for (int i = rows - 1; i >= 0; i--) {
             for (int j = cols - 1; j >= 0; j--) {
-                int leave = (i == rows - 1 && j == cols - 1) ? 1 : min(need[i + 1][j], need[i][j + 1]);
-                need[i][j] = max(1, leave - dungeon[i][j]);
+                int down = need[i + 1][j], right = need[i][j + 1];
+                // the last room: only stay alive
+                int leave = (i == rows - 1 && j == cols - 1) ? 1 : min(down, right);
+                int before = leave - dungeon[i][j];  // undo what this room does
+                need[i][j] = max(1, before);
             }
         }
         return need[0][0];
