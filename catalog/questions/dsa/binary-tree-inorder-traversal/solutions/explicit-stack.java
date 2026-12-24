@@ -8,9 +8,9 @@ class Solution {
                 pending.push(node);
                 node = node.left;
             }
-            node = pending.pop();
-            result.add(node.val);
-            node = node.right;
+            TreeNode top = pending.pop();
+            result.add(top.val);
+            node = top.right;
         }
         return result;
     }
