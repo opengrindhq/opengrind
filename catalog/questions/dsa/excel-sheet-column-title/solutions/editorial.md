@@ -18,7 +18,7 @@ The first stage below shows the column numbers. Divide them by 26 and each `Z` g
 
 The fronts go in the same order as the names themselves. Row 1 has the name of column 1 in front, row 2 the name of column 2, and row 52 the name of column 52. So the front is the same question again, with the row as the column number. Row 0 has no front, so we stop there.
 
-The picture below finds the name of column 1354. Watch the blue arrow: the full rows on one line become the column on the next.
+The picture below finds the name of column 1354. Watch the two orange cells: the full rows on one line become the column on the next.
 
 <figure data-figure="last-letter-first"></figure>
 
