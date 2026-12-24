@@ -5,15 +5,19 @@ function jobScheduling(startTime, endTime, profit) {
 
     const best = new Array(n + 1).fill(0);  // best[i]: most profit from the first i jobs in end order
     for (let i = 1; i <= n; i++) {
-        const job = order[i - 1];
-        // count the earlier jobs that end by this job's start
+        const start = startTime[order[i - 1]];
+        const gain = profit[order[i - 1]];
+        // k: how many of the earlier jobs end by this job's start
         let lo = 0, hi = i - 1;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (ends[mid] <= startTime[job]) lo = mid + 1;
+            if (ends[mid] <= start) lo = mid + 1;
             else hi = mid;
         }
-        best[i] = Math.max(best[i - 1], best[lo] + profit[job]);
+        const k = lo;
+        const take = best[k] + gain;
+        const skip = best[i - 1];
+        best[i] = Math.max(take, skip);
     }
     return best[n];
 }

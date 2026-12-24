@@ -9,18 +9,21 @@ class Solution {
 
         int[] best = new int[n + 1];  // best[i]: most profit from the first i jobs in end order
         for (int i = 1; i <= n; i++) {
-            int job = order[i - 1];
-            // count the jobs, among the earlier ones, that end by this job's start
+            int start = startTime[order[i - 1]], gain = profit[order[i - 1]];
+            // k: how many of the earlier jobs end by this job's start
             int lo = 0, hi = i - 1;
             while (lo < hi) {
                 int mid = (lo + hi) >>> 1;
-                if (ends[mid] <= startTime[job]) {
+                if (ends[mid] <= start) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
                 }
             }
-            best[i] = Math.max(best[i - 1], best[lo] + profit[job]);
+            int k = lo;
+            int take = best[k] + gain;
+            int skip = best[i - 1];
+            best[i] = Math.max(take, skip);
         }
         return best[n];
     }
