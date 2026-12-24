@@ -1,16 +1,27 @@
-A snake moves around a board with `height` rows and `width` columns. Rows are numbered from 0 at the top and columns from 0 at the left. At the start the snake is one cell long, sitting at row 0, column 0.
+A snake moves on a board with `height` rows and `width` columns. Rows are numbered from 0 at the top, and columns from 0 at the left. The snake starts one cell long, at row 0, column 0.
 
-Food items are listed in `food`, where `food[i]` is the `[row, col]` of the i-th item. Food appears one item at a time: the next item shows up only after the snake eats the current one. A new item never appears on a cell the snake occupies.
+`food` lists the food items in order, each as `[row, col]`. Only one item is on the board at a time: the next one shows up once the snake eats the current one. An item never shows up on a cell the snake is on. When the list runs out, no more food appears.
 
-Each move takes the head one cell in one direction: `U` (up), `D` (down), `L` (left) or `R` (right). If the head lands on food, the snake grows by one cell and the score rises by 1. Otherwise the snake keeps its length and the tail moves along.
+Implement the class `SnakeGame`:
 
-The game ends when the head leaves the board, or when the head lands on a cell the body occupies after the move. Moving into the cell the tail has just vacated is allowed, because the tail has moved on.
+- `SnakeGame(width, height, food)` sets up the board. The width comes first.
+- `move(direction)` moves the head one cell: `U` (up), `D` (down), `L` (left) or `R` (right). It returns the score after the move, or `-1` if the game is over.
 
-Implement `move(direction)`: it returns the score after the move, or `-1` if the game is over. Once the game is over, every later call returns `-1`.
+In one move:
+
+- If the head lands on the food, the snake grows by one cell, its tail stays where it is, and the score goes up by 1.
+- Otherwise the snake keeps its length: its tail leaves its cell in the same move.
+- The game ends if the head leaves the board, or lands on a cell the snake's body still covers after the tail has moved. The cell the tail just left is free.
+
+Once the game is over, every later call returns `-1`.
+
+The picture shows the first example's board at the start.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= width, height <= 10`
-- `1 <= food.length <= 50`, and each entry is a `[row, col]` inside the board.
+- `1 <= food.length <= 50`, and each item is a cell of the board.
 - `direction` is `U`, `D`, `L` or `R`.
-- At most 10^4 calls to `move`.
+- There are at most `10^4` calls to `move`.

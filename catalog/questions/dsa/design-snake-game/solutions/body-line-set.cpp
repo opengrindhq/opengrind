@@ -34,8 +34,9 @@ public:
         }
         bool eats = !food.empty() && food.front() == make_pair(r, c);
         if (!eats) {
-            cells.erase(body.back());
+            pair<int, int> tail = body.back();
             body.pop_back();
+            cells.erase(tail);
         }
         if (cells.count({r, c})) {
             over = true;

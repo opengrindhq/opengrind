@@ -1,26 +1,36 @@
 ## Pattern
 
-Simulating a moving object on a grid, where the state is a list of positions that changes one step at a time.
+Simulate a moving object by changing only what moves: a line of cells that gains one at the front and loses one at the back, with a set of the same cells for quick checks.
 
 ## Key insight
 
-Each move adds one cell at the head and, unless the snake grows, removes one cell at the tail. Checking the head against the body is only correct after the tail has left, so the order of those steps matters.
+A move changes only the two ends of the snake. The new head is compared with the cells that stay, so unless the snake eats, the tail must leave before the check.
 
 ## Questions that lead there
 
-1. What does a move change in the snake's body, and what stays the same?
-2. Before a move lands, which cells are occupied? After it lands?
-3. If the head enters the cell the tail is leaving, is that a crash?
-4. How do you check quickly whether a cell is occupied, without scanning the whole body?
-5. Once the game is over, what should later moves return?
+1. Show `question`. Where is the snake, and which food item can it eat now?
+2. How would you store the snake so that you know where its head and its tail are?
+3. A move takes the head to an empty cell. Which cells does the snake cover now, and which one has it left?
+4. What is different when the new cell holds the food?
+5. Show `rebuild`, then step through it. Before each step, ask which cells will stay.
+6. Stop before the `U` move. The head is going to the cell the tail is in. Is that a crash? Why not?
+7. Stop before the next `D`. Why is that one a crash?
+8. Each move copied the whole list. Which cells really changed?
+9. How could you tell whether a cell is taken without reading the whole body?
+10. Now show `line-and-set`, then step through it. At the `U` move, what would the lookup say if the tail were still in the set?
+11. What should a call return after the game is over, and how does the code remember that?
 
 ## Traps
 
-- **Entering the tail's old cell.** On a move without food, the tail leaves in the same move. Let them run `reverse-into-tail`.
-- **Forgetting the body.** Walls are not the only way to crash. Let them run `self-collision`.
-- **Food arrives one item at a time.** The next item only appears after the current one is eaten. Let them check the order with `food-in-order`.
+- **Checking before the tail leaves.** Ask which cells the snake covers after the move. Let them run `reverse-into-tail`.
+- **Removing the tail from the line but not from the set.** The set then fills up with cells the snake has left. Let them run `tail-leaves-cell`.
+- **Checking only the walls.** Let them run `self-collision`.
+- **Letting the snake eat any item on the list.** Only one item is on the board at a time. Let them run `later-food-waits`.
+- **Playing on after a crash.** Let them run `lost-stays-lost`.
+- **Swapping width and height.** Rows go up to the height and columns up to the width. Let them run `example-1`, on a board that isn't square.
 
 ## Prerequisites
 
-- Positions on a grid as row and column pairs.
-- Sets: check membership in one step.
+- Cells of a grid as row and column pairs.
+- Lists: adding at the front, removing at the back.
+- Sets: asking whether something is in one.
