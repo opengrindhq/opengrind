@@ -6,12 +6,14 @@ def num_submatrix_sum_target(matrix: list[list[int]], target: int) -> int:
         for bottom in range(top, rows):
             for c in range(cols):
                 column_sums[c] += matrix[bottom][c]
-            # Count runs of columns whose total is target: a run matches when an earlier running total
-            # sits exactly target below the current one.
-            seen = {0: 1}
+            # A block with exactly these rows is now a run of column_sums. A run sums to target
+            # when the running total before it sits exactly target below the one at its end.
+            seen = {0: 1}  # running total -> times it came up; 0 is the empty start
             running = 0
-            for total in column_sums:
-                running += total
-                count += seen.get(running - target, 0)
+            for right in range(cols):
+                running += column_sums[right]
+                need = running - target
+                found = seen.get(need, 0)
+                count += found
                 seen[running] = seen.get(running, 0) + 1
     return count

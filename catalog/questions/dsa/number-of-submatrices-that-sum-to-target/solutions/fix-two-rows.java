@@ -7,11 +7,13 @@ class Solution {
             for (int bottom = top; bottom < rows; bottom++) {
                 for (int c = 0; c < cols; c++) columnSums[c] += matrix[bottom][c];
                 HashMap<Long, Long> seen = new HashMap<>();
-                seen.put(0L, 1L);
+                seen.put(0L, 1L);  // running total -> times it came up; 0 is the empty start
                 long running = 0;
-                for (long total : columnSums) {
-                    running += total;
-                    count += seen.getOrDefault(running - target, 0L);
+                for (int right = 0; right < cols; right++) {
+                    running += columnSums[right];
+                    long need = running - target;
+                    long found = seen.getOrDefault(need, 0L);
+                    count += found;
                     seen.merge(running, 1L, Long::sum);
                 }
             }
