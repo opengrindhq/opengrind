@@ -1,8 +1,10 @@
-A school runs `n` courses, numbered from 1 to `n`. Some courses have prerequisites: a pair `[a, b]` in `relations` means course `a` must be finished before course `b` can start.
+A school runs `n` courses, numbered from 1 to `n`. Some courses have prerequisites. A pair `[a, b]` in `relations` means course `a` must be finished before course `b` can start.
 
-Course `i` takes `time[i - 1]` months. Any number of courses can run at the same time, and a course can start as soon as all of its prerequisites are finished. Nothing else holds a course back.
+Course `i` takes `time[i - 1]` months. The first courses start at month 0. Any number of courses can run at the same time, and a course can start as soon as all its prerequisites are finished.
 
 Return the fewest months needed to finish every course.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
