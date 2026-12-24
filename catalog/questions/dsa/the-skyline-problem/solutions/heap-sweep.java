@@ -19,6 +19,7 @@ class Solution {
             long height = -heap.peek()[0];
             int last = keys.size() - 1;
             if (last >= 0 && keys.get(last)[1] == height) continue;
+            // Never two points at one x. In this order the first edge at x already settles the height.
             if (last >= 0 && keys.get(last)[0] == x) {
                 keys.get(last)[1] = height;
                 if (last > 0 && keys.get(last - 1)[1] == height) keys.remove(last);

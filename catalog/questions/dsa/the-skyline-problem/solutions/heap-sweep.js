@@ -58,6 +58,7 @@ function getSkyline(buildings) {
         const height = -heap.top()[0];
         const last = keys.length - 1;
         if (last >= 0 && keys[last][1] === height) continue;
+        // Never two points at one x. In this order the first edge at x already settles the height.
         if (last >= 0 && keys[last][0] === x) {
             keys[last][1] = height;
             if (last > 0 && keys[last - 1][1] === height) keys.pop();
