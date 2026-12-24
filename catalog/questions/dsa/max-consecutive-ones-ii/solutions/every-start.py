@@ -1,12 +1,12 @@
 def find_max_ones(nums):
-    n = len(nums)
     best = 0
-    for i in range(n):
+    for start in range(len(nums)):
         zeros = 0
-        for j in range(i, n):
-            if nums[j] == 0:
+        for end in range(start, len(nums)):
+            if nums[end] == 0:
                 zeros += 1
                 if zeros > 1:
                     break
-            best = max(best, j - i + 1)
+            length = end - start + 1
+            best = max(best, length)
     return best

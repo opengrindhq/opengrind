@@ -1,8 +1,10 @@
-Given a list `nums` of bits, each `0` or `1`, return the length of the longest run of consecutive `1`s you can make by flipping at most one `0` to `1`.
+You are given a list `nums` of 0s and 1s. You may flip at most one `0` to `1`.
 
-A run is a block of positions that sit next to each other. You may flip one zero, or none if the list already has a run you want.
+Return the length of the longest run of neighbouring `1`s you can make.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
-- `nums[i]` is `0` or `1`.
+- Each `nums[i]` is `0` or `1`.

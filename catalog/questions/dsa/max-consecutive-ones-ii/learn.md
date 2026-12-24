@@ -1,26 +1,33 @@
 ## Pattern
 
-A window that grows at the right and shrinks at the left, keeping at most one zero inside.
+Sliding window: keep the longest stretch with at most one zero as its right end moves along the list.
 
 ## Key insight
 
-Keep a stretch with at most one zero. Moving the right end forward adds one position. If a second zero appears, move the left end forward until one zero is left. A window that moves only forward is never restarted, so every position is passed once by each end.
+Choosing which zero to flip is the same as finding the longest stretch with at most one zero. When a second zero comes in, every start up to the older zero is finished. The left end moves just past that zero and never goes back.
 
 ## Questions that lead there
 
-1. How many starting points would you have to try, and how much work is each one?
-2. If you extend a run to the right and meet a second zero, what do you know about the stretch so far?
-3. Where should the left end go when a second zero appears? Must it go back to the start?
-4. What is the longest window you can have with at most one zero, and how do you record it?
-5. What does the one flip let you do that a plain run of ones does not?
+1. Show `question`. Pick any stretch. What tells you whether one flip can make it all ones?
+2. So what are we looking for, without choosing a zero at all?
+3. How would you find it with no cleverness? Show `every-start`, then step through it.
+4. The walk from 0 stops at its second zero. Why is there no need to try longer stretches from 0?
+5. Which boxes do the later walks count again?
+6. Now a second zero joins a window. Which end can fix it, and how far must that end move? Show `window`, then step through it.
+7. Could the left end ever need to go back?
+8. Once one zero is left, why is the window the longest stretch that ends here?
+9. Why not just start again at the second zero? Show `restart`, then step through it.
+10. There is a loop inside a loop. How many moves does each end make in total?
 
 ## Traps
 
-- Restarting at a zero. Ask: "The ones before the first zero: are any still usable?" Let them run `edge-restart-trap`.
-- Ignoring the flip. Ask: "What could one zero between two runs do?" Let them run `edge-single-zero-between`.
-- Trying every start on a long run. Ask: "How many times is a long run of ones rescanned?" Let them run `large-all-ones`.
+- **Starting again at the second zero.** Ask: "Which ones sit between the two zeros, and did they have to go?" Let them run `edge-restart-trap`.
+- **Ignoring the flip.** Ask: "What could you do with a single zero between two runs?" Let them run `edge-single-zero-between`.
+- **Recording the length too early.** Ask: "How many zeros are in the window at the moment you measure it?" Let them run `example-1`.
+- **Lowering the zero count for a one.** Ask: "The left end just passed a one. What happens to the zero count?" Let them run `example-4`.
+- **Trying every start.** It gives the right answer too slowly. Ask: "How many times is a long run of ones counted?" Let them run `large-all-ones`.
 
 ## Prerequisites
 
-- Two indices moving through an array in one direction.
-- Saying why a window that never goes back does each step once.
+- Walking a list with two indices.
+- Counting matching items while moving through a list.
