@@ -1,14 +1,54 @@
 ## Try every choice
 
-For each chest there are two answers: open it, or leave it shut. Opening it means its two children must stay shut. Leaving it shut lets each child choose again. The function below tries both and keeps the larger. It is correct, but it runs the same subtrees again and again, so the work grows exponentially with the number of chests: O(2^n) in the worst case. The recursion uses O(h) space, where h is the height of the tree.
+Opening a chest shuts its parent and its children. So a rich chest can cost more than it brings.
+
+The tempting rule is to open the richest chest first. A root of 10 with two children of 9 breaks it. The 10 shuts both 9s, and together they hold 18.
+
+So we try both choices at every chest. Open it, and go on from its grandchildren. Skip it, and go on from its children. Keep the larger total.
+
+The picture below does this on the fourth example, a tree of six chests. Watch for the orange boxes.
+
+<figure data-figure="choices"></figure>
+
+This is correct, because every allowed set of chests is reached by some run of choices. But six chests took nine boxes, and three of them were repeats.
+
+It is worst when the chests form one long chain. There, each extra chest multiplies the work by about 1.6. A chain of 40 chests would take 268 million boxes. The time is exponential, within O(2^n). The space is O(h), where h is the height of the tree, for the calls waiting on each other.
 
 ## Pair of totals per chest
 
-Each chest's choice only touches its parent and its children. So every subtree can summarise itself with two numbers, computed from its children's two numbers:
+A chest is joined only to its parent and its children. So what happens inside a child's subtree matters to the parent in one way: was the child itself opened?
 
-- The best total with this chest opened is its gold, plus each child's best total with that child shut.
-- The best total with this chest shut is, for each child, the better of that child's two totals, added together.
+The picture below shows the root's two choices side by side.
 
-Work from the leaves up, and the root's two numbers settle the answer. Each chest is visited once, so the time is O(n), and the space is O(h) for the recursion.
+<figure data-figure="two-answers"></figure>
 
-Take the first example, `[5, 1, 4, null, 2]`. Chest 2 gives (2, 0). Chest 1 has only the child 2 on its right, so it gives opened 1 + 0 = 1 and shut max(0, 0) + max(2, 0) = 2, giving (1, 2). Chest 4 is a leaf and gives (4, 0). The root 5 is opened for 5 + 2 + 0 = 7, or shut for max(1, 2) + max(4, 0) = 6. The answer is 7.
+Two totals from each child cover both cases:
+
+- **Open this chest.** Both children must be skipped. Add this chest's gold to their two skipped totals.
+- **Skip this chest.** Each child is free. Add the larger total of the left child to the larger total of the right child.
+
+These sums need the children's totals first. So visit both children, then the chest. This is a post-order walk. Keeping the best answer for each subtree and building on it is called dynamic programming on a tree.
+
+The picture below runs it on the same six chests. Watch chest 8. It gives 8 if opened and 2 if skipped. It hands up both, because an opened root can only use the 2.
+
+<figure data-figure="totals"></figure>
+
+Six chests, six steps, and none is visited twice.
+
+### Why nothing is missed
+
+Every plan for a subtree either opens its top chest or skips it. The two totals hold the best plan of each sort. The two children are not joined to each other, so each can use its own best without upsetting the other.
+
+A chest with no children adds nothing for them, because a missing child gives 0 and 0.
+
+### The usual mistake
+
+A skipped chest does not force its children open. Two chests in a row may both be skipped. The picture below forces them open on the same tree. Watch the last step.
+
+<figure data-figure="forced"></figure>
+
+It returns 14, but the answer is 17. Adding up every other level of the tree makes the same mistake, and also gets 14 here.
+
+### Cost
+
+Each chest is visited once and does a few additions, so the time is O(n). The space is O(h), for the calls waiting on each other. In one long chain, h is n.

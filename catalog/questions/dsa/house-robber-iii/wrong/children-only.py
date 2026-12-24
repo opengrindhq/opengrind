@@ -3,9 +3,11 @@ def rob(root):
     def visit(node):
         if node is None:
             return 0, 0
-        taken_left, skipped_left = visit(node.left)
-        taken_right, skipped_right = visit(node.right)
-        return node.val + skipped_left + skipped_right, taken_left + taken_right
+        opened_left, skipped_left = visit(node.left)
+        opened_right, skipped_right = visit(node.right)
+        opened = node.val + skipped_left + skipped_right
+        skipped = opened_left + opened_right
+        return opened, skipped
 
-    taken, skipped = visit(root)
-    return max(taken, skipped)
+    totals = visit(root)
+    return max(totals)

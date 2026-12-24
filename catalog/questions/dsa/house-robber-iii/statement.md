@@ -1,8 +1,14 @@
-Gold is kept in chests arranged as a binary tree. The chest at the top is the root. Each chest has at most two chests directly below it, a left one and a right one. Two chests are directly joined when one is the child of the other. An alarm sounds if two directly joined chests are both opened on the same night.
+Chests of gold are joined in a binary tree. The chest at the top is the root. Each chest has at most two children: a left one and a right one, directly below it.
 
-Given the root, return the most gold you can take in one night without setting off the alarm.
+An alarm sounds if you open two chests that are directly joined, one the parent of the other.
+
+Given the root, return the most gold you can take without setting off the alarm.
+
+The picture shows the first example. The number on each chest is its gold.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of chests is between 1 and 10^4.
-- Each chest holds between 0 and 10^4 gold.
+- There are between 1 and 10^4 chests.
+- Each chest holds between 0 and 10^4 gold, a whole number.
