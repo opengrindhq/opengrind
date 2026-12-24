@@ -12,11 +12,12 @@ function diffWaysToCompute(expression) {
       for (let i = lo; i < hi; i++) {
         const ch = expression[i];
         if (ch !== "+" && ch !== "-" && ch !== "*") continue;
-        for (const a of ways(lo, i)) {
-          for (const b of ways(i + 1, hi)) {
-            if (ch === "+") results.push(a + b);
-            else if (ch === "-") results.push(a - b);
-            else results.push(a * b);
+        const lefts = ways(lo, i);
+        const rights = ways(i + 1, hi);
+        for (const a of lefts) {
+          for (const b of rights) {
+            const value = ch === "+" ? a + b : ch === "-" ? a - b : a * b;
+            results.push(value);
           }
         }
       }
