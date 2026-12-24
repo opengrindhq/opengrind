@@ -1,16 +1,47 @@
-## Count the set bits of the difference
+## Compare the digits one column at a time
 
-A bit position counts toward the distance when the two numbers have different digits there. Combine the numbers so that exactly those positions become 1. The exclusive-or (XOR) does this: a bit of the result is 1 when the matching bits of x and y differ, and 0 when they match.
+The distance is about binary digits, but we are given two integers. Nothing in `5` or `3` shows where their digits differ. We need a way to look at one digit at a time.
 
-So the answer is the number of 1 bits in `x XOR y`. To count them, use one trick. Subtracting 1 from a number flips its lowest 1 bit to 0 and turns every bit below it to 1. Doing an AND with the original clears that lowest 1 bit. Repeat until nothing is left, counting the steps.
+Two small operations do it. `x & 1` gives the last binary digit of `x`. Then `x >>= 1` drops that digit, so the next one becomes the last.
 
-Take x = 5 (101) and y = 3 (011). Their XOR is 110, which is 6:
+So we read both numbers from the right, one column per pass. If the two digits differ, we add 1 to `distance`. The picture below runs this on the fourth example, `x = 18` and `y = 11`. Watch the bottom row fill up.
 
-| Current value | Binary | Clear the lowest 1 | Count |
-|---|---|---|---|
-| 6 | 110 | 110 AND 101 = 100 | 1 |
-| 4 | 100 | 100 AND 011 = 000 | 2 |
+<figure data-figure="columns"></figure>
 
-The value is now zero, so the answer is 2.
+### When to stop
 
-The loop runs once for each differing bit, and a 31-bit number has at most 31 of those. That makes the time constant, O(1), with O(1) space for two integers.
+The loop goes on while either number still has a 1. A number that has run out is 0, and its last digit is 0. Those are the zeros we would have added in front.
+
+It is a mistake to stop when the shorter number runs out. On the second example, `x = 0` and `y = 7`, that loop never starts and returns 0. The answer is 3.
+
+A fixed loop needs care too. The limit is `2^31 - 1`, which has 31 binary digits. A loop over 30 columns fails the test `one-bit-high`, where the only difference is in the highest one.
+
+### Cost
+
+There are at most 31 columns, and each takes a few steps. So this is O(1) time and O(1) space. But the loop spends a pass on every column, including those that match.
+
+## XOR, then clear the lowest 1 until none is left
+
+Look again at the bottom row of that picture. It has a 1 where the digits differ and a 0 where they match. That row is itself a number in binary, and one operation gives all of it: `x ^ y`, called exclusive or (XOR).
+
+So the answer is the number of 1s in `diff = x ^ y`. We want to go straight from one 1 to the next, without stopping at the 0s.
+
+Subtracting 1 finds the lowest 1 for us. That 1 becomes 0, and every 0 to its right becomes 1. Nothing to its left changes. For example, 24 is `11000` and 23 is `10111`.
+
+So AND the number with the one below it. AND keeps a 1 only where both have one. Everything to the left stays, and the lowest 1 is gone: `11000 & 10111` is `10000`.
+
+The picture below runs this on the same two numbers. In the top grid, each orange 1 is a column that differs. Each pass crosses one out.
+
+<figure data-figure="clear-ones"></figure>
+
+### Why it is correct
+
+Each 1 in `diff` stands for one column that differs, and no other column has one. Each pass clears one of them and leaves the others alone. The loop ends when none are left, so `count` is the number of columns that differ. If the numbers are equal, `diff` is 0 and the loop never runs.
+
+### The trap
+
+Subtracting `x` and `y` may look like another way to find where they differ. But subtraction borrows, and a borrow changes other columns. On the first example, `5 - 3` is 2, which is `10` and has a single 1. The answer is 2 columns, and `5 ^ 3` is `110`.
+
+### Cost
+
+There is one pass for each column that differs. That is 3 passes in the picture, where comparing columns took 5. At most all 31 columns differ, so this is O(1) time. It keeps a few integers, so it is O(1) space.

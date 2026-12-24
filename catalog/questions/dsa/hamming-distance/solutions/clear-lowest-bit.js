@@ -4,12 +4,15 @@
  * @return {number}
  */
 function hammingDistance(x, y) {
-    // The differing positions are the set bits of x ^ y. Clearing the lowest set bit each time counts them.
-    let diff = x ^ y;
+    // x ^ y has a 1 exactly where the two numbers differ. Each pass clears its lowest 1, so the passes count them.
+    const diff = x ^ y;
+    let remaining = diff;
     let count = 0;
-    while (diff !== 0) {
-        diff &= diff - 1;
+    while (remaining !== 0) {
         count++;
+        const below = remaining - 1;
+        const rest = remaining & below;
+        remaining = rest;
     }
     return count;
 }

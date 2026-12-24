@@ -1,12 +1,15 @@
 class Solution {
 public:
     int hammingDistance(int x, int y) {
-        // The differing positions are the set bits of x ^ y. Clearing the lowest set bit each time counts them.
+        // x ^ y has a 1 exactly where the two numbers differ. Each pass clears its lowest 1, so the passes count them.
         int diff = x ^ y;
+        int remaining = diff;
         int count = 0;
-        while (diff != 0) {
-            diff &= diff - 1;
+        while (remaining != 0) {
             count++;
+            int below = remaining - 1;
+            int rest = remaining & below;
+            remaining = rest;
         }
         return count;
     }
