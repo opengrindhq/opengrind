@@ -1,8 +1,8 @@
-Decide whether a given integer is a power of four.
+You are given an integer `n`. Return `true` if it is a power of four, and `false` otherwise.
 
-A number counts as a power of four when it equals 4 raised to a whole number of zero or more. Negative numbers never count.
+A power of four is 4 raised to an exponent of 0 or more: 1, 4, 16, 64 and so on. Zero and negative numbers are never powers of four.
 
-Return `true` if the number is a power of four, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

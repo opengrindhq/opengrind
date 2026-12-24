@@ -3,5 +3,15 @@
  * @return {boolean}
  */
 function isPowerOfFour(n) {
-    return n > 0 && (n & (n - 1)) === 0 && (n & 0x55555555) !== 0;
+    if (n <= 0) {
+        return false;
+    }
+    const below = n - 1;      // the lowest 1 becomes 0, and the 0s after it become 1s
+    const shared = n & below; // n without its lowest 1
+    if (shared !== 0) {
+        return false;         // n has a second 1
+    }
+    const evens = 0x55555555; // a 1 at every even position: 0, 2, 4, up to 30
+    const kept = n & evens;   // the only 1 of n, if its position is even
+    return kept !== 0;
 }
