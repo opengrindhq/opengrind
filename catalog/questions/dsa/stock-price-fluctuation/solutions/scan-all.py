@@ -6,7 +6,8 @@ class StockPrice:
         self.prices[timestamp] = price
 
     def current(self):
-        return self.prices[max(self.prices)]
+        latest = max(self.prices)
+        return self.prices[latest]
 
     def maximum(self):
         return max(self.prices.values())
