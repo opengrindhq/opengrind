@@ -6,11 +6,11 @@ class TwoSum:
         self.counts[number] = self.counts.get(number, 0) + 1
 
     def find(self, value):
-        for x, c in self.counts.items():
-            y = value - x
-            if y == x:
-                if c >= 2:
+        for x, copies in self.counts.items():
+            partner = value - x
+            if partner == x:
+                if copies >= 2:
                     return True
-            elif y in self.counts:
+            elif partner in self.counts:
                 return True
         return False

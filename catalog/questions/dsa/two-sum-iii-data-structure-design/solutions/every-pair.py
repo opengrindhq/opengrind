@@ -9,6 +9,7 @@ class TwoSum:
         n = len(self.numbers)
         for i in range(n):
             for j in range(i + 1, n):
-                if self.numbers[i] + self.numbers[j] == value:
+                total = self.numbers[i] + self.numbers[j]
+                if total == value:
                     return True
         return False
