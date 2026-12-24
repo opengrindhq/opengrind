@@ -1,9 +1,43 @@
+## Climb from each leaf
+
+A path must run all the way from the root to a leaf. The hard part is that paths share their upper nodes, and a node can't tell which leaf you are heading for.
+
+The direct way is to add up each path on its own. Walk the tree once to note every node's parent and collect the leaves. Then climb from each leaf to the root, adding the values. If one total equals the target, the answer is true.
+
+The picture below does this on the fourth example. Orange marks a value that has been added before.
+
+<figure data-figure="climb"></figure>
+
+This is correct, because every path ends at one leaf and every leaf gets its own sum. But leaves that share the top of the tree add the same values again.
+
+With `n` nodes and a tree of height `h`, that is O(n × h) time in the worst case. A tree of 5,000 nodes can have a long spine with a leaf at every level, and then the climbs take about 3 million additions. The parents take O(n) space.
+
 ## Carry the leftover down
 
-Start at the root with the target minus the root's value. That number is what the rest of the path still has to add up to. Every time the walk steps to a child, subtract the child's value from the leftover it carries.
+Go the other way, from the root down. Then the shared part is worked out once. A node hands its children one number, and they need nothing else about the nodes above.
 
-When the walk reaches a leaf, the question is simple: is the leftover exactly zero? If so, the path from the root to that leaf adds up to the target. A node that still has children is not an answer, so the walk keeps going.
+That number is the leftover: the target minus the values on the path so far. Stepping to a child takes the child's value away from it. At a leaf the path is complete, so there is one question left: is the leftover exactly zero?
 
-Take the tree `[2, 3, 4, 1, null, null, 6]` with target 12. The root starts with leftover 10. Its children get 7 (node 3) and 6 (node 4). Node 3 has a child 1, which is a leaf with leftover 7 - 1 = 6, not zero. Node 4 has a child 6, which gives leftover 0 at a leaf: the path 2, 4, 6 works.
+The picture below runs it on the same tree. The stack holds the nodes still waiting, each with its own leftover. Watch what happens at 3 and at 5.
 
-The walk visits each node once: O(n) time. The explicit stack holds at most the nodes along one branch and their siblings, so O(n) space in the worst case. Using a stack instead of recursion means a chain of 5000 nodes cannot run out of call frames.
+<figure data-figure="carry"></figure>
+
+Following one branch to its end before the next is depth-first search.
+
+### Why it's correct
+
+Every node waits with its own leftover, so one branch never changes another's. If no leaf matches, every node is taken once, so every leaf is checked. If one does, its values add up to exactly the target.
+
+Three slips break this:
+
+- **Checking a node that has children.** On `any-node-trap`, a root of 5 with one child of 5 and target 5, the root alone matches. The only path adds up to 10, so the answer is false.
+- **Taking a node with one child for a leaf.** On `single-child-trap`, a root of 1 with a left child of 2 and target 1, the path must go on to 2. A leaf has no child on either side.
+- **Giving up when the leftover falls below zero.** Values can be negative. On `negative-hit`, the leftover goes from -5 at the start to -2 at the root, and reaches 0 at the leaf -2.
+
+An empty tree has no leaf, so the answer is false even when the target is 0.
+
+### Cost
+
+Each node is taken off the stack at most once, with constant work. That is O(n) time.
+
+The stack holds at most one waiting node for each level, plus the one coming next. That is O(h) space, or O(n) when the tree is one long spine with a leaf beside every level. Because the stack is our own, a chain of 5,000 nodes can't run out of recursion.
