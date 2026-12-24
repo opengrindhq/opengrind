@@ -8,8 +8,11 @@ class UndergroundSystem:
 
     def check_out(self, id, station_name, t):
         start, t_in = self.tapped_in.pop(id)
-        self.trips.append((start, station_name, t - t_in))
+        duration = t - t_in
+        self.trips.append((start, station_name, duration))
 
     def get_average_time(self, start_station, end_station):
-        times = [duration for start, end, duration in self.trips if start == start_station and end == end_station]
-        return sum(times) / len(times)
+        # Read every finished trip, and keep the times of those that went this way.
+        times = [time for start, end, time in self.trips if start == start_station and end == end_station]
+        total = sum(times)
+        return total / len(times)
