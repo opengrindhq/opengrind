@@ -13,7 +13,7 @@ Two calls to `rand7` give 49 equally likely numbers. The first 40 make four full
 3. How could you give every pair its own number from 1 to 49? What goes wrong if you add the two draws?
 4. Show `shares` up to the 49 pairs. Which answer does each number give?
 5. Which answer gets fewer numbers than the others? Now show the short column.
-6. What is the largest amount of numbers you can keep so that every answer gets the same count? Show the row left out.
+6. What is the most numbers you can keep so that every answer gets the same count? Show the row left out.
 7. What do you do when a pair lands on that row? Show `draw`, then step through it.
 8. Why is it still fair after a refused pair?
 9. On average, how many calls to `rand7` does one answer take?
