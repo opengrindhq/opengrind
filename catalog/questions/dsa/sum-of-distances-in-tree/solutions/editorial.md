@@ -1,22 +1,55 @@
 ## Walk out from every node
 
-For each node, run a breadth-first walk over the whole tree. The walk reaches each other node once, and its distance from the start is the number of steps it took. Add those distances up for that node. Doing this for every node gives every answer.
+The distances from one node are easy to add up. The hard part is that we need a total for all 30,000 nodes, and each total covers the whole tree.
 
-This is O(n²) time and O(n) space. At 30,000 nodes it does far more work than the problem needs, because each walk repeats most of the work of the walks before it.
+The simplest way is one walk per node. Go outward from the start, nearest nodes first (breadth-first search), and add up the distances as you reach the nodes. In a tree there is only one path to each node, so every distance is right.
+
+The picture below does this for the first example. Watch how each step fills one row, then compare the rows of two joined nodes.
+
+<figure data-figure="every-start"></figure>
+
+Each walk visits all `n` nodes, and there are `n` walks, so the time is O(n²). For 30,000 nodes that is 900 million visits. The space is O(n) for the neighbour lists and the current walk.
+
+The waste is that every walk starts from nothing, although the row next to it is almost the same.
 
 ## Count each subtree, then move the totals to the children
 
-Root the tree at node 0. For every node, count the nodes in the part of the tree below it, its subtree. Also add up the distances from node 0 to every node, which gives the answer for node 0.
+Say we know the total for one node. When we cross an edge to its neighbour, every distance changes by exactly 1. The nodes on the neighbour's side get one step closer, and all the others get one step further.
 
-Now take one edge, from a parent to a child. Going across it changes the distance to every node. The `size` nodes below the child get one step closer, and the other `n - size` nodes get one step further. So the child's answer is the parent's answer plus `(n - size) - size`, which is `n - 2 × size`.
+The picture below crosses one edge of the fourth example. Watch the two colours, then the row of changes.
 
-Each node is counted once and passed down once, so the work is O(n) time and O(n) space. The walks go level by level, not by recursion, so a long line of nodes can't run out of depth.
+<figure data-figure="one-edge"></figure>
 
-Walking through the line `0 - 2 - 1` (edges `[0, 2]` and `[2, 1]`):
+So we need just one full total, and the number of nodes beyond each edge. Then every other total takes one small sum. Moving the answer from one root to the next like this is called **rerooting**.
 
-- Rooted at 0, the subtree sizes are 3 for node 0, 2 for node 2, and 1 for node 1.
-- The distances from node 0 are 0, 1 and 2, which total 3. So `answer[0] = 3`.
-- Node 2 is a child of 0 with size 2: `answer[2] = 3 + 3 - 4 = 2`.
-- Node 1 is a child of 2 with size 1: `answer[1] = 2 + 3 - 2 = 3`.
+### First pass: from the bottom up
 
-So `answer[1] = 3`, and the answer is `[3, 3, 2]`.
+Hang the tree from node 0. Walk outward once to record each node's parent, its depth, and the order in which we reached the nodes.
+
+A node together with everything below it is its **subtree**. That is exactly the far side of the edge above it. Going through the order backwards, each node adds its size to its parent. A node's children always come after it in the order, so its size is complete when its turn comes.
+
+<figure data-figure="count-below"></figure>
+
+### Second pass: from the root down
+
+The depths are the distances from node 0, so their sum is node 0's total. Now go through the order forwards. When we cross from a parent to a child `u`, `size[u]` nodes get closer and `n - size[u]` get further:
+
+`answer[u] = answer[parent] + (n - size[u]) - size[u]`
+
+This is often written `answer[parent] + n - 2 * size[u]`. In the picture below, watch the total fall while most nodes lie ahead, and rise once they are behind.
+
+<figure data-figure="reroot"></figure>
+
+### Why it's correct
+
+A path to a node on the child's side starts by crossing the edge, so starting past it saves one step. A path to any other node now has to cross it first, which adds one. There are no other nodes, so the sum is exact. Each parent's total is right before its children use it, all the way down from node 0.
+
+### Two near misses
+
+The parent's total must be ready first. Going through the nodes as 0, 1, 2 and so on breaks this, because a parent can have a larger number than its child. On `shuffled-path`, node 1 hangs from node 3. That order reads node 3's total while it is still 0, and gives node 1 a total of 3, not 10.
+
+The other is a recursive walk, which needs one nested call for each level. With 30,000 nodes in one line, that can run out of stack: Python stops at about 1,000 calls by default. Our walk uses a list, so a deep tree is no problem.
+
+### Cost
+
+One walk, one pass back and one pass forward each touch every node once. The time is O(n). The neighbour lists, parents, depths, sizes and totals take O(n) space.

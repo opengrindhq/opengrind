@@ -18,14 +18,18 @@ def sum_of_distances_in_tree(n: int, edges: list[list[int]]) -> list[int]:
                 depth[v] = depth[u] + 1
                 order.append(v)
 
-    # size[u] is the number of nodes in the subtree under u.
+    # size[u] counts u and every node below it. Going backwards, u is complete before it is added to its parent.
     size = [1] * n
     for u in reversed(order[1:]):
-        size[parent[u]] += size[u]
+        p = parent[u]
+        size[p] += size[u]
 
     answer = [0] * n
     answer[0] = sum(depth)
     for u in order[1:]:
-        # Moving across the edge into u brings size[u] nodes one step closer and the other n - size[u] one step further.
-        answer[u] = answer[parent[u]] + n - 2 * size[u]
+        # Crossing the edge from p to u brings u's side one step closer and takes every other node one step further.
+        p = parent[u]
+        closer = size[u]
+        further = n - closer
+        answer[u] = answer[p] + further - closer
     return answer
