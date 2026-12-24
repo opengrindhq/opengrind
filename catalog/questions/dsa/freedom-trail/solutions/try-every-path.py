@@ -4,13 +4,19 @@ def find_rotate_steps(ring: str, key: str) -> int:
     for i, ch in enumerate(ring):
         copies.setdefault(ch, []).append(i)
 
-    def turn(a: int, b: int) -> int:
-        d = abs(a - b)
-        return min(d, r - d)
-
+    # Fewest steps to spell key[i:] when dial position at is under the pointer.
     def spell(i: int, at: int) -> int:
         if i == len(key):
             return 0
-        return min(turn(at, p) + 1 + spell(i + 1, p) for p in copies[key[i]])
+        letter = key[i]
+        best = float("inf")
+        for to in copies[letter]:
+            gap = abs(at - to)
+            turns = min(gap, r - gap)  # the shorter way round
+            after = spell(i + 1, to)
+            total = turns + 1 + after
+            best = min(best, total)
+        return best
 
-    return spell(0, 0)
+    fewest = spell(0, 0)
+    return fewest

@@ -1,26 +1,35 @@
 ## Pattern
 
-A path through choices, where each choice leads to a smaller problem that depends only on the choice made. Work from the end of the word, so each step is a lookup.
+Dynamic programming over a word and a position: one cost for each letter still to spell and each place the pointer can be. Fill it from the end of the word, so the rest is always known.
 
 ## Key insight
 
-The cost of spelling the rest of the word depends only on the next letter and where the pointer is. So if you know, for each dial position, the cheapest way to spell the rest, you can find the cheapest way to spell one more letter. Each letter can be reached from many copies on the dial, and you take the cheapest copy.
+The cost of the rest of the word depends only on which letter comes next and which position is under the pointer, not on how you got there. So work it out once for each pair. Each cost is the cheapest choice of turns, plus one press, plus the rest from where you land.
 
 ## Questions that lead there
 
-1. Which part of the cost depends on the choices you made earlier? Which part doesn't?
-2. If you knew the cheapest way to spell the rest of the word from every dial position, how would you pick the next letter's copy?
-3. Why must you look at the cost of the rest, not just the cost of the next move?
-4. A dial position has a circular distance to every other position. Which direction should a move take?
-5. How many table cells are there, and how much work does each one take?
+1. Show `question`. How many turns to the c? Which way would you go to reach the e?
+2. What if a letter sits at two positions? Which one would you take?
+3. Show `nearest`, then step through it. What did the nearer t cost at the next letter?
+4. So what must you know about a position, besides how far it is?
+5. How would you find the best way with no cleverness at all? Show `every-choice`, then step through it.
+6. Look at the two orange boxes. What question does each one ask? Can their answers differ?
+7. So which two facts decide the cost of the rest of the word?
+8. Which row of costs could you fill in with no work at all?
+9. Show `costs`, then step through the row for the last letter. Where does each cell get its rest from?
+10. Step through the other rows. Why does a cell compare both x's and not just the nearer one?
+11. Which cell is the answer, and why that one?
+12. How many cells are there for 100 letters on the dial and 100 in the word? How much work is each?
 
 ## Traps
 
-- **Taking the nearest copy.** When two copies are equally near, the one you pick changes what comes next. Let them run `greedy-trap`.
-- **Turning one way only.** A letter just behind the pointer is close in the other direction. Let them run `one-way-trap`.
+- **Taking the nearest copy.** Ask: "Where does that leave you for the next letter?" Let them run `example-4`, or `greedy-trap` where both copies are equally near.
+- **Turning one way only.** Ask: "What is next to the first letter on the other side?" Let them run `one-way-trap`.
+- **Skipping the press.** Ask: "The letter is already on top. Is it spelled yet?" Let them run `all-same`.
+- **Writing new costs over the old row.** Ask: "Which row should this cell read, and is it still there?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Circular distance on a ring: the shorter of going forward and going back.
-- Filling a table from the end of a sequence, so each row only needs the row after it.
-- Taking a minimum over several options that all lead to smaller problems.
+- Distance on a circle: the smaller of going forward and going back.
+- Recursion that tries every choice and keeps the smallest result.
+- Filling a table one row at a time, where each row reads the one before it.

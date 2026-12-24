@@ -1,5 +1,5 @@
 def find_rotate_steps(ring: str, key: str) -> int:
-    # Wrong on purpose: the dial only ever turns clockwise, so every move counts the steps going forward.
+    # Wrong on purpose: the dial only ever turns one way, so every move counts the steps going forward.
     r = len(ring)
     copies = {}
     for i, ch in enumerate(ring):
