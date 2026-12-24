@@ -1,16 +1,45 @@
 ## Scan every stored key on each sum
 
-Keep each key with its value. For a sum, go through every key, and add up the values of those that start with the prefix. Inserting is a single assignment, so it is O(1). A sum checks every stored key, so it costs O(k times L) for `k` keys of length up to `L`.
+A key is stored whole, but a sum asks about the way it starts. Nothing in a plain list of keys says which ones start the same.
 
-This is correct, and with at most 50 calls the work is tiny. It is the simplest version to write first.
+The simplest way is to keep each key with its value in a hash map, a store that finds a value by its key. An insert is one write. A sum reads every key and adds up the values of those that start with the prefix.
+
+The picture below runs the third example. On each sum, every key is tinted, because every key is read: green if it matches, blue if it doesn't.
+
+<figure data-figure="scan"></figure>
+
+It is always right, because every sum starts from the stored values. With at most 50 calls it is also fast enough here.
+
+But the work grows with the number of keys. A sum over `k` keys, with a prefix of `P` letters, costs O(k × P) time. With a million keys stored, every sum reads a million keys. An insert costs O(L) for a key of `L` letters, and the space is the letters stored.
 
 ## Store running sums along a trie
 
-Build a tree with one level per letter. Each node stands for a prefix, and each full key ends at its own node. Every node also keeps the total of all the values stored at or below it.
+A sum throws its answer away, so the next one starts again. We could keep the total for each prefix ready instead. Then an insert must bring the totals of its key's prefixes up to date.
 
-- `insert(key, val)` works out how much the value changed, which is the new value minus the old one for that key (zero if the key is new). It adds that change to every node on the key's path, so each total stays right.
-- `sum(prefix)` walks down the tree along the prefix's letters. If a letter is missing, nothing starts with the prefix, so the answer is 0. Otherwise the answer is the total at the node reached.
+A key of `L` letters has only `L` prefixes, and each is the one before it plus a letter. So store the letters as a tree, with one node per letter. A key's prefixes are the nodes on its path from the root, and keys that start the same share those nodes. This tree is called a trie, or prefix tree. Here each node also keeps a total: the sum of the keys that pass through it or end at it.
 
-On the first example, `car` 5 then `cart` 7, then `sum("ca")`: the node for `c`, then `a`, holds 5 after the first insert. The second insert adds 7 to every node on the path `c`, `a`, `r`, `t`, so the node for `ca` holds 12. The answer is 12.
+### Insert the change
 
-Each insert walks one key, O(L). Each sum walks one prefix, O(P). Both are small here, since keys and prefixes are at most 50 letters.
+An insert follows its key's letters and adds to the total at each node. What it adds is the change in the key's value: the new value minus the old one, or minus 0 for a new key. So the current value of each key is kept too, in a hash map.
+
+The picture below steps through the four inserts, one letter at a time. Watch the last two steps. The key `be` goes from 5 to 2, so each node on its path gets −3.
+
+<figure data-figure="letters"></figure>
+
+### Read the total
+
+A sum walks down the letters of its prefix and returns the total where it stops. If a letter has no node, no key starts that way, and the answer is 0.
+
+The picture below runs all seven calls. After the overwrite, `sum("be")` walks the same two nodes as before and reads 9 instead of 12.
+
+<figure data-figure="totals"></figure>
+
+### Why it is correct
+
+A key passes through a node, or ends at it, exactly when it starts with the letters on the path to that node. So each node's total covers every key with that prefix and no other. An insert keeps this true, because it changes only one key's value, and it adds that change at every node on the key's path.
+
+The trap is adding the whole new value on an overwrite. Then the old value is still counted. In the `overwrite-trap` test, `same` goes from 5 to 1, and that slip answers 6 instead of 1.
+
+### Cost
+
+An insert takes one step per letter of its key, O(L). A sum takes one step per letter of its prefix, O(P). Neither depends on how many keys are stored. The space is one node for each letter not shared with an earlier key, plus the hash map of values. Both are at most the total letters stored.

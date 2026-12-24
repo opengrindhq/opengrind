@@ -6,22 +6,25 @@ class MapSum {
     }
 
     insert(key, val) {
-        const delta = val - (this.values.get(key) ?? 0);
+        const old = this.values.get(key) ?? 0;
+        const change = val - old;  // an overwrite adds only the difference
         this.values.set(key, val);
         let node = this.root;
-        node.total += delta;
+        node.total += change;  // the root is on every key's path
         for (const ch of key) {
             if (!node.next.has(ch)) node.next.set(ch, { next: new Map(), total: 0 });
             node = node.next.get(ch);
-            node.total += delta;
+            const before = node.total;
+            const total = before + change;
+            node.total = total;
         }
     }
 
     sum(prefix) {
         let node = this.root;
         for (const ch of prefix) {
+            if (!node.next.has(ch)) return 0;  // no key goes this way
             node = node.next.get(ch);
-            if (node === undefined) return 0;
         }
         return node.total;
     }
