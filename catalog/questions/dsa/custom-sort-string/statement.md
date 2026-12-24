@@ -1,8 +1,12 @@
-Two strings are given. `order` lists some lowercase letters in a custom order, and every letter in it is different from the others. `s` is the text to rearrange.
+You are given two strings of lowercase letters. The letters of `order` are all different, and they set a custom sequence. The string `s` is the text to rearrange.
 
-Rearrange the letters of `s` so that when two letters both appear in `order`, they come out in the same sequence as they do in `order`. If letter `x` comes before letter `y` in `order`, then every `x` in the result must come before every `y`. Letters that do not appear in `order` may go anywhere in the result.
+<figure data-figure="question"></figure>
 
-Return any rearrangement of `s` that follows this rule.
+Rearrange the letters of `s` to follow that sequence. If letter `x` comes before letter `y` in `order`, every `x` in the result must come before every `y`.
+
+Keep every copy of every letter of `s`, and add none. A letter of `s` that is not in `order` may go anywhere in the result. A letter of `order` that is not in `s` is not used.
+
+Return any result that follows these rules.
 
 ## Constraints
 
