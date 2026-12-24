@@ -39,7 +39,7 @@ Three near-misses fail:
 
 - **Only upright rectangles.** On `[[3, 0], [4, 2], [1, 1], [2, 3]]`, a search for sides along the axes returns 0. The turned square has area 5.
 - **Only the middle.** On `[[0, 3], [4, 3], [2, 6], [2, 0]]`, the two lines cross at one middle but are 4 and 6 long. Matching the middle alone returns 12. The answer is 0.
-- **32-bit numbers.** With coordinates up to 40000, a squared length can reach 3.2 billion. That is more than a 32-bit integer holds, so use 64 bits.
+- **32-bit numbers.** With coordinates up to 40000, each product in the cross product can reach 1.6 billion, and their difference 3.2 billion. That is more than a 32-bit integer holds, so use 64 bits.
 
 ### Cost
 

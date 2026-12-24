@@ -23,7 +23,7 @@ A rectangle's diagonals share their middle and are equally long, and any two pai
 
 - **Only upright rectangles.** Ask: "Does a square turned on its corner count?" Let them run `diamond-square`.
 - **Matching only the middle.** Ask: "Must the two diagonals be equally long?" Let them run `same-midpoint`.
-- **Overflow in the squared length.** Ask: "How big can a squared length get here?" Let them run `limit-square`.
+- **Overflow in the area.** Ask: "How big can the cross product get here?" Let them run `limit-square`.
 - **Starting the best area at 0.** Ask: "What does the first rectangle do to that value?" Let them run `axis-square`.
 
 ## Prerequisites
