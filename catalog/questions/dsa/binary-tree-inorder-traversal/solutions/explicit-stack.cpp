@@ -13,10 +13,10 @@ public:
                 pending.push(node);
                 node = node->left;
             }
-            node = pending.top();
+            TreeNode* top = pending.top();
             pending.pop();
-            result.push_back(node->val);
-            node = node->right;
+            result.push_back(top->val);
+            node = top->right;
         }
         return result;
     }

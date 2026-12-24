@@ -11,9 +11,9 @@ function inorderTraversal(root) {
             pending.push(node);
             node = node.left;
         }
-        node = pending.pop();
-        result.push(node.val);
-        node = node.right;
+        const top = pending.pop();
+        result.push(top.val);
+        node = top.right;
     }
     return result;
 }

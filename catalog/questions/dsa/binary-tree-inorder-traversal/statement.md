@@ -1,8 +1,14 @@
-A binary tree is made of nodes. Each node holds a value and may have a left child and a right child, each of which is a node or nothing.
+You are given the root of a binary tree. Each node holds an integer, and has up to two children: a left one and a right one. Either can be missing. Values can repeat.
 
-Visit the tree in this order: for every node, first everything in its left subtree, then the node itself, then everything in its right subtree.
+Return the values of all the nodes in inorder. For every node, that means:
 
-Given the root of a tree, return the values in the order they are visited. An empty tree gives an empty list.
+1. first, everything in its left subtree;
+2. then, the node itself;
+3. last, everything in its right subtree.
+
+The same order holds inside each subtree. An empty tree gives an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
