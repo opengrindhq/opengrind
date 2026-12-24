@@ -1,8 +1,13 @@
-An editor starts with a single `A` on its screen. Two keys change the text, and each press counts as one step.
+A screen shows a single letter `A`. You have two keys, and each press is one step.
 
-The first key copies everything on the screen into a clipboard, replacing whatever the clipboard held before. Partial copies are not possible. The second key pastes the clipboard's contents onto the end of the screen. The clipboard starts empty, so nothing can be pasted until something has been copied.
+- **Copy** puts everything on the screen into the clipboard, replacing what it held. It can't copy only a part.
+- **Paste** adds the clipboard's letters to the end of the screen. The clipboard keeps them, so you can paste again.
 
-Given `n`, return the fewest steps needed so that the screen shows exactly `n` letters `A`.
+The clipboard starts empty, so the first useful press is a copy.
+
+<figure data-figure="question"></figure>
+
+Given an integer `n`, return the fewest steps that leave exactly `n` letters `A` on the screen. If `n` is 1, the answer is 0.
 
 ## Constraints
 
