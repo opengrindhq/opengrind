@@ -29,7 +29,7 @@ Sometimes no choice gives a product above zero. The three largest still win:
 - If every value is negative, we want the product closest to zero. The three largest values are the closest to zero.
 - Otherwise the list is just two positives and one negative. There is only one choice.
 
-The picture below runs the same code on a list of negatives.
+The picture below works out both products on a list of negatives.
 
 <figure data-figure="all-below-zero"></figure>
 
