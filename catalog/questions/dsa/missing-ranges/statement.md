@@ -1,8 +1,10 @@
-You are given two bounds, `lower` and `upper`, and a list `nums` of distinct integers in increasing order. Every number in `nums` lies between the two bounds, both included.
+You are given two bounds, `lower` and `upper`, and a list `nums` of distinct integers in increasing order. Every number in `nums` lies between the bounds, which are both included. The list may be empty.
 
-Picture every integer from `lower` to `upper`. The ones that do not appear in `nums` are the gaps you must report.
+An integer from `lower` to `upper` is missing if it is not in `nums`. Return the fewest ranges that together cover every missing integer and nothing else.
 
-Group those gaps into as few ranges as possible. Each range is written as `[start, end]`, with both ends included, so a single gap number `x` is written as `[x, x]`. Return the ranges in increasing order. If every number in the bounds appears in `nums`, return an empty list.
+Write each range as `[start, end]`, with both ends included. A missing integer `x` with no missing neighbour is written as `[x, x]`. Return the ranges in increasing order. If nothing is missing, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
