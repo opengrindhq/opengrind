@@ -4,7 +4,7 @@
 
 So try everything, shortest programs first. What the car can do next depends only on its position and its speed. Call that pair a state. From each state, try `A` and try `R`.
 
-Step through the picture, which looks for position 2. Each cell is a state, and its number is the fewest instructions that reach it. The orange state is taken from the front of a queue, a waiting line. New states join the back. Blue states are one instruction further than the orange one.
+Step through the picture, which looks for position 2. Each cell is a state, and its number is the fewest instructions that reach it. The orange state is taken from the front of a queue, a waiting line. The blue states are where `A` and `R` lead from it. New ones join the back.
 
 <figure data-figure="states"></figure>
 
