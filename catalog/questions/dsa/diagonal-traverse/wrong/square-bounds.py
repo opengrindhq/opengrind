@@ -1,5 +1,5 @@
 def find_diagonal_order(mat: list[list[int]]) -> list[int]:
-    # Wrong on purpose: bounds the rows by the number of columns, which only works for square matrices.
+    # Wrong on purpose: bounds the rows by the number of columns, so a matrix with more rows than columns loses its last rows.
     m, n = len(mat), len(mat[0])
     out = []
     for d in range(m + n - 1):

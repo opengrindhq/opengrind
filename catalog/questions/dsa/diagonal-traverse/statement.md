@@ -1,15 +1,16 @@
-You are given a matrix with m rows and n columns. List all of its elements along its diagonals, one diagonal after another, alternating direction.
+You are given a grid of integers `mat` with `m` rows and `n` columns. Either can be 1, and values can repeat.
 
-Call the cells whose row number plus column number is the same one diagonal, numbered by that sum. Start with diagonal 0, which is only the top-left cell. Then take diagonal 1, diagonal 2, and so on, up to the bottom-right cell.
+Return all its values as one list, reading the grid one diagonal at a time.
 
-Walk the cells of an odd-numbered diagonal from its top-right end down to its bottom-left end. Walk the cells of an even-numbered diagonal from its bottom-left end up to its top-right end.
+Each diagonal here runs down and to the left: its next cell is one row lower and one column to the left. Number the diagonals from 0, starting at the top-left corner and ending at the bottom-right one. Diagonal 0 is the top-left cell alone.
 
-Return the elements in the order you visit them.
+- Read an even-numbered diagonal **up**, from its bottom-left end to its top-right end.
+- Read an odd-numbered diagonal **down**, from its top-right end to its bottom-left end.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `m == mat.length`
-- `n == mat[i].length`
 - `1 <= m, n <= 10^4`
 - `1 <= m * n <= 10^4`
 - `-10^5 <= mat[i][j] <= 10^5`
