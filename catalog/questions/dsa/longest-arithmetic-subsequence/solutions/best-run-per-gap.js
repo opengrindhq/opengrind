@@ -5,13 +5,15 @@ function longestArithSeqLength(nums) {
     const runs = [];
     for (let j = 0; j < n; j++) {
         const here = new Map();
+        runs.push(here);
         for (let i = 0; i < j; i++) {
             const step = nums[j] - nums[i];
-            const length = (runs[i].get(step) ?? 1) + 1;
-            if (length > (here.get(step) ?? 0)) here.set(step, length);
+            const before = runs[i].get(step) ?? 1;  // no run at i: nums[i] alone counts 1
+            const length = before + 1;
+            const kept = here.get(step) ?? 0;  // an equal number earlier may have given this step
+            here.set(step, Math.max(kept, length));
+            best = Math.max(best, here.get(step));
         }
-        runs.push(here);
-        for (const v of here.values()) best = Math.max(best, v);
     }
     return best;
 }
