@@ -1,27 +1,31 @@
 ## Pattern
 
-Walk the tree one row at a time. The answer is the first node of the last row.
+Breadth-first search: walk the tree one row at a time, building each row from the row above. The last row built is the deepest.
 
 ## Key insight
 
-Rows keep their left-to-right order, so the first node of the deepest row is the one wanted. Each row is built from the row above, so nothing older needs remembering.
+One row, read left to right, gives the next row in left-to-right order. So when a row has no children at all, it is the deepest, and its first node is the answer.
 
 ## Questions that lead there
 
-1. Which row holds the answer? How can you tell when you have reached the last one?
-2. Inside one row, which node do you want? Where does it sit in the order you visit the row?
-3. If you start at the root, how do you know when you have reached the bottom?
-4. Can a node on a shallower row ever beat one on a deeper row? Why not?
-5. Once you have a row's children, do you still need the row itself?
-6. How much memory does the widest row take?
+1. Show `question`, the tree first. Which row is the deepest? Which node on it do you want?
+2. What if you only followed left children from the root? Show `left-side`, then step through it. Why is 40 the wrong answer, although it is further left?
+3. Suppose you hold every node of one row, left to right. Where are the nodes of the next row?
+4. In what order must you add the children, so that the next row also reads left to right?
+5. Show `rows` at the start, then step through it. Node 40 has no child. Why doesn't the walk stop there?
+6. Once a deeper row exists, can any node of the row above still be the answer?
+7. How do you know that you have reached the deepest row? Which node of it do you return?
+8. How many rows are held at once, and which shape of tree makes them widest?
 
 ## Traps
 
-- **Taking the last node of the walk.** Ask: "Which node is last when the bottom row has two nodes?" Let them run `bottom-row-split`.
-- **Preferring the later node on the bottom row.** Ask what `>=` does when two nodes share a depth. Let them run `negative-bottom`.
-- **Following the left branch.** Ask what happens when the left branch stops above the bottom row. Let them run `deep-right-leaf`.
+- **Following only left children.** Ask: "What if the left side stops above the deepest row?" Let them run `deep-right-leaf`.
+- **Returning the last node read.** Ask: "Which end of the deepest row is read last?" Let them run `bottom-row-split`.
+- **Letting a later node at the same depth win.** In a walk that goes down the left side first, ask what "at least as deep" does when two nodes share a depth. Let them run `negative-bottom`.
+- **Stopping when the first node of a row has no child.** Ask: "Could another node in this row still have one?" Let them run `example-4`.
 
 ## Prerequisites
 
-- Binary trees and their left and right children.
-- Visiting every node once, level by level or depth first.
+- Binary trees: a node, its left and right children, and its depth below the root.
+- Building one list while reading another.
+- Reading a tree written as a list one row at a time, with `null` for a missing child.
