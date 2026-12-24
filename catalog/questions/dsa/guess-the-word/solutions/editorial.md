@@ -1,6 +1,6 @@
 ## Guess the word that splits the rest best
 
-A guess costs one of ten tries, and the list can hold a hundred words. So each reply has to rule out many words at once.
+You may get only ten guesses, and the list can hold a hundred words. So each reply has to rule out many words at once.
 
 Start with what a reply says. Guess `gutter` and get 2. The secret then shares exactly 2 places with `gutter`. A word that shares 1 is out. A word that shares 4 is out as well, because as the secret it would have replied 4.
 
@@ -26,9 +26,9 @@ Planning for the worst outcome like this is called minimax: make the maximum los
 
 ### Why it always ends, and what it doesn't promise
 
-A wrong guess shares all 6 places with itself, and the reply was lower. So it never stays, and the list shrinks each round. The secret stays, so it is guessed in the end.
+A wrong guess shares all 6 places with itself, and the reply was lower. So it never stays, and the list shrinks each round. The secret always stays, so with enough guesses it is found.
 
-This is a greedy choice: it looks one guess ahead, not at the whole game. It can't promise ten guesses for every possible list. A hundred words that never share a place would beat any plan. It does fit the tests: `greedy-trap` takes 5 guesses.
+This is a greedy choice: it looks one guess ahead, not at the whole game. So it can't promise ten guesses for every list. Take 26 words where no two share a place. Each guess then rules out only itself. On the tests it fits easily: `greedy-trap` takes 5 guesses.
 
 Keep words by equality, never by "at least the reply". A guessed word shares 6 places with itself, so "at least" keeps it. On `secret-last`, that mistake guesses the same word until the tries run out.
 
