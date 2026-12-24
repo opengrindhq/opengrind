@@ -1,11 +1,13 @@
-A singly linked list has distinct values, and you are given one node in it. You are not given the head of the list, so you cannot reach the nodes that come before the given node.
+You are given one node of a singly linked list. You are not given the head, and no link leads back to the nodes before yours.
 
-Remove the given node from the list. The values before it and after it keep their order, and the list ends up one node shorter. The given node is never the last node, so a node always follows it.
+Remove your node's value from the list. All the other values stay, in the same order, and the list ends up one node shorter.
 
-The result is the whole list's values, in order, read from its first node after the removal. The first node's position never changes, even when the given node is the first one.
+Change the list in place and return nothing. The caller still holds the first node, and reads the list from it afterwards. Only the values are checked, not which node holds each one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The list has at least 2 and at most 1000 nodes.
-- Each value is between -1000 and 1000, and no two nodes share a value.
-- The node to remove is in the list and is not the last node.
+- The list has between 2 and 1,000 nodes.
+- Each value is an integer between -1,000 and 1,000, and no two nodes share a value.
+- Your node is in the list and is never the last one.
