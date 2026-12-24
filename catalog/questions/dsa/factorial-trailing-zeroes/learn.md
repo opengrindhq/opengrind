@@ -22,7 +22,7 @@ A zero at the end needs a 2 and a 5 together, and the 2s never run out first. So
 - **Counting only the multiples of 5.** Ask: "How many 5s does 25 hold?" Let them run `trap-twenty-five`.
 - **Stopping at the second power.** Ask: "What about 125? How many 5s does it hold?" Let them run `trap-one-twenty-five`.
 - **Stopping one pass early,** when the power equals n. Ask: "With n equal to 25, is 25 itself in the product?" Let them run `trap-twenty-five`.
-- **Multiplying out the factorial.** A 64-bit integer is too small from 21 on, so the last digits are wrong. Let them run `example-1` that way.
+- **Multiplying out the factorial.** In C++ or Java, a 64-bit integer is too small from 21 on, so the last digits are wrong. Let them run `example-1` that way.
 
 ## Prerequisites
 
