@@ -25,7 +25,7 @@ A linked depth is already a list of its nodes in order, so walking it meets the 
 - **Looking only at the next parent for a neighbour.** Ask what happens when that parent has no children. Let them run `example-3`.
 - **Starting the next depth under the leftmost parent only.** Ask what happens when that parent has no children. Let them run `example-3`, where 5 should link to 10.
 - **Assuming both children exist.** Ask what the code does when a node has no left child. Let them run `gap-children`.
-- **Keeping `prev` from the depth above.** Ask what the last node of a depth would then link to. Let them run `example-2`.
+- **Not clearing the last child found before each new depth.** Ask what the last node of a depth would then link to. Let them run `example-2`.
 
 ## Prerequisites
 
