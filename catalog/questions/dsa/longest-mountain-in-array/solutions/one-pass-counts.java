@@ -11,9 +11,10 @@ class Solution {
                 up++;
             } else if (arr[i] < arr[i - 1] && up > 0) {
                 down++;
-                best = Math.max(best, up + down + 1);
+                int length = up + 1 + down;
+                best = Math.max(best, length);
             } else {
-                // A flat step breaks every piece.
+                // A level step, or a fall with no climb before it: start again here.
                 up = 0;
                 down = 0;
             }

@@ -9,5 +9,6 @@ def longest_mountain(arr):
         while end + 1 < n and arr[end + 1] < arr[end]:
             end += 1
         if top > start and end > top:
-            best = max(best, end - start + 1)
+            length = end - start + 1
+            best = max(best, length)
     return best
