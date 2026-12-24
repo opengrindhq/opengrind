@@ -1,6 +1,8 @@
-You have a list of bits, `nums`, and a window size `k`. In a single move, choose any block of `k` consecutive bits and toggle each bit (0 becomes 1, and 1 becomes 0).
+You have a list of bits, `nums`, and a number `k`. In one move, you pick any `k` consecutive bits and flip each of them: `0` becomes `1`, and `1` becomes `0`. A block may overlap blocks you flipped before.
 
-Find the fewest moves needed to transform every entry into 1. If reaching a state with no zeros is unreachable, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the fewest moves that turn every bit into `1`. If no moves can do that, return `-1`.
 
 ## Constraints
 

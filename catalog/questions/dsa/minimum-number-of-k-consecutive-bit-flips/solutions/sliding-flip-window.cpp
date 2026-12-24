@@ -13,7 +13,8 @@ public:
             if (i >= k) {
                 activeFlips ^= flipped[i - k];
             }
-            if ((nums[i] ^ activeFlips) == 0) {
+            int current = nums[i] ^ activeFlips;
+            if (current == 0) {
                 if (i + k > n) {
                     return -1;
                 }
