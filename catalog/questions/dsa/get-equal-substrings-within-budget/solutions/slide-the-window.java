@@ -4,12 +4,15 @@ class Solution {
         int total = 0;
         int best = 0;
         for (int right = 0; right < s.length(); right++) {
-            total += Math.abs(s.charAt(right) - t.charAt(right));
+            int cost = Math.abs(s.charAt(right) - t.charAt(right));
+            total += cost;
             while (total > maxCost) {
-                total -= Math.abs(s.charAt(left) - t.charAt(left));
+                int dropped = Math.abs(s.charAt(left) - t.charAt(left));
                 left++;
+                total -= dropped;
             }
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         return best;
     }
