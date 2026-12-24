@@ -1,5 +1,8 @@
 def max_dist_to_closest(seats: list[int]) -> int:
-    people = [i for i, seat in enumerate(seats) if seat == 1]
+    people = []
+    for i, seat in enumerate(seats):
+        if seat == 1:
+            people.append(i)
     # Each end run has one person nearby, so its best seat is the one at the end of the row.
     before = people[0]
     after = len(seats) - 1 - people[-1]
