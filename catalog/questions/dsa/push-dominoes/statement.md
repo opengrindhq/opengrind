@@ -1,8 +1,12 @@
-There are `n` dominoes standing upright in a line. At the start, some of them are pushed: `L` means a domino is pushed to the left, `R` means it is pushed to the right, and `.` means it is not pushed.
+A line of `n` dominoes stands upright. The string `dominoes` says what happens to each one at the start: `L` means it is pushed left, `R` means it is pushed right, and `.` means it is left standing.
 
-Every second, a falling domino knocks over the standing domino beside it in the direction it is falling. A standing domino that is pushed from both sides in the same second stays standing, because the two pushes cancel out. A domino that was pushed at the start keeps its direction. A domino that has already fallen, or is falling, adds no extra push to the ones around it.
+<figure data-figure="question"></figure>
 
-Return the final state of every domino once nothing else falls: `L` or `R` for each domino that fell, and `.` for each one still standing.
+Every second, each falling domino pushes the domino next to it, in the direction it falls. A standing domino pushed from one side falls that way.
+
+A standing domino pushed from both sides in the same second stays standing, because the two pushes cancel out. A domino that is falling or has fallen never changes direction.
+
+Return the line once nothing else falls, as a string of the same length: `L` or `R` for each fallen domino, and `.` for each one still standing.
 
 ## Constraints
 
