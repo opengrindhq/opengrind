@@ -1,12 +1,14 @@
 function maximumProduct(nums) {
-  let t1 = -Infinity, t2 = -Infinity, t3 = -Infinity;
-  let m1 = Infinity, m2 = Infinity;
+  const top = [-Infinity, -Infinity, -Infinity]; // the three largest values, biggest first
+  const low = [Infinity, Infinity];              // the two smallest values, smallest first
   for (const x of nums) {
-    if (x > t1) { t3 = t2; t2 = t1; t1 = x; }
-    else if (x > t2) { t3 = t2; t2 = x; }
-    else if (x > t3) { t3 = x; }
-    if (x < m1) { m2 = m1; m1 = x; }
-    else if (x < m2) { m2 = x; }
+    if (x > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = x; }
+    else if (x > top[1]) { top[2] = top[1]; top[1] = x; }
+    else if (x > top[2]) { top[2] = x; }
+    if (x < low[0]) { low[1] = low[0]; low[0] = x; }
+    else if (x < low[1]) { low[1] = x; }
   }
-  return Math.max(t1 * t2 * t3, m1 * m2 * t1);
+  const right = top[0] * top[1] * top[2];
+  const both = low[0] * low[1] * top[0];
+  return Math.max(right, both);
 }
