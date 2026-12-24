@@ -1,28 +1,31 @@
 ## Pattern
 
-Count pieces of a sequence that satisfy a rule, where a long piece that satisfies the rule also contains many shorter ones that do.
+Dynamic programming over where a part ends: the count for each end comes from the count for the end before it.
 
 ## Key insight
 
-Inside one run of equal gaps, a run of `k` values holds `(k - 2)(k - 1) / 2` arithmetic parts. Each new value that extends the run adds one more part for every part that ends just before it, so the count can grow by a running total. When the gap changes, the run breaks and the count starts again from zero.
+When a value keeps the gap, every arithmetic part that ended at the previous value stretches to take it in, and the last three values make one new part. So the count of parts ending here is one more than before. When the gap changes, that count is 0.
 
 ## Questions that lead there
 
-1. What is the smallest arithmetic part, and how many values does it have?
-2. In a run of equal gaps, how many parts end at its third value? At its fourth?
-3. When a new value extends the run, how many parts gain it as their last value?
-4. What happens to that count when the gap changes?
-5. Can you keep one running count and one total, without checking every subarray?
+1. Show `question`. What is the shortest part that can count, and which gaps must match in it?
+2. How would you count the parts with no cleverness? Show `every-part`, then step through it.
+3. Which work gets repeated for two parts with the same start?
+4. Once one value breaks the gap, why is there no point stretching further? Show `stretch`, then step through it.
+5. Now read the grid by column: fix where a part ends. A new value keeps the gap. What happens to the parts that ended one step ago?
+6. Is there also a part that ends here and wasn't there before, in any form?
+7. So how does the count of parts ending here change? Show `ending-here`, then step through it up to the 30.
+8. The 31 arrives, and the gap changes. Can any part of three or more values end here?
+9. How do you get the answer from these counts, and how many of them must you keep?
 
 ## Traps
 
-- **Counting each run once.** Ask: "In `2, 4, 6, 8, 10`, how many arithmetic parts are there?" Let them run `long-run`.
-- **Never resetting the count.** Let them run `gap-changes` to see a count that keeps growing after the gap changes.
-- **Short arrays.** A single value and two values have no parts. Let them run `single-value` and `two-values`.
-- **Repeated values.** Equal values have a gap of zero, which still counts. Let them run `all-equal-triple`.
+- **Counting each stretch once.** Ask how many parts fit inside a stretch of five values. Let them run `long-run`.
+- **Never going back to 0.** Ask which earlier values can share a part with the first value after the gap changes. Let them run `gap-changes`.
+- **Adding one instead of the whole count.** Ask how many parts end at the fourth equal value. Let them run `zero-run`.
+- **Starting one value too early.** Ask which two gaps the code compares at the second value. Let them run `all-equal-triple`.
 
 ## Prerequisites
 
-- Subarrays as contiguous pieces of an array.
-- A running total that you update as you move along the array.
-- Thinking about how a count changes when a run grows by one.
+- Arrays, and subarrays as parts with nothing skipped.
+- Keeping a total while moving along an array.
