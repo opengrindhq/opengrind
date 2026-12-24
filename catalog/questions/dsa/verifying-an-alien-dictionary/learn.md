@@ -1,23 +1,30 @@
 ## Pattern
 
-Turn each letter into its place in the custom order, then compare neighbouring words the usual way.
+Look up each letter's place in the custom order, then compare each word with the one after it.
 
 ## Key insight
 
-Once every letter is a number, sorted words follow the usual rules. Find where two neighbours first differ. If they never differ, the pair is out of order only when the first word is the longer one. Sorted order is transitive, so checking neighbours is enough.
+The first letters that differ decide a pair, and their places in the order say which word goes first. If no letter differs, the longer word must not be first. When each word goes before the next or equals it, the whole list is sorted, so no other pair needs a check.
 
 ## Questions that lead there
 
-1. For two neighbouring words, where do they first differ?
-2. Which of those two letters comes first in the custom order? How can you find that without searching the order every time?
-3. What if one word ends before any difference shows up?
-4. Do you need to compare words that are not next to each other?
+1. Show `question`. Look at rate and race. Where do they first differ, and which of those two letters is earlier in this order?
+2. How could you compare two letters without searching the order each time?
+3. What is the simplest check for the whole list? Show `every-pair`, then step through it.
+4. How much of a pair do you have to read? Show `first-difference`, then step through it.
+5. If rat goes before rate, and rate goes before race, do you have to compare rat with race?
+6. So which pairs are left to check? Show `neighbours`, then step through it. Ask why each crossed pair is safe to skip.
+7. What if one word ends and no letter has differed? Show `word-runs-out`, then step through it.
+8. What should happen when two neighbouring words are equal?
 
 ## Traps
 
-- **Treating a prefix as out of order.** Ask: "If the shorter word comes first, is the list still sorted?" Let them run `prefix-first`.
-- **Using the usual alphabet.** Ask: "Which letter comes first in this alphabet?" Let them run `reversed-alphabet`.
+- **Accepting a longer word before its own start.** Ask: "No letter differs here. Which word should go first?" Let them run `deep-prefix`.
+- **Treating every shared start as out of order.** Ask: "The shorter word is first. Is that wrong?" Let them run `prefix-first`.
+- **Using the usual alphabet.** Ask: "Which letter comes first in this order?" Let them run `reversed-alphabet`.
 - **Looking only at first letters.** Ask: "What if the first letters match?" Let them run `first-letter-trap`.
+- **Reading on after the first difference.** Ask: "Can a later letter change the result?" Let them run `later-letters-ignored`.
+- **Rejecting equal words.** Let them run `equal-pair`.
 
 ## Prerequisites
 
