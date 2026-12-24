@@ -7,7 +7,8 @@ public:
         long long rest = x < 0 ? -(long long)x : (long long)x;
         long long flipped = 0;
         while (rest > 0) {
-            flipped = flipped * 10 + rest % 10;
+            long long digit = rest % 10;
+            flipped = flipped * 10 + digit;
             rest /= 10;
         }
         long long result = x < 0 ? -flipped : flipped;

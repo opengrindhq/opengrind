@@ -1,6 +1,12 @@
-Take a signed 32-bit integer `x` and flip its decimal digits end for end. A negative number keeps its minus sign in front. A trailing zero of `x` becomes a leading zero of the flipped number, and a leading zero simply disappears.
+You get a signed 32-bit integer `x`. Reverse the order of its digits and return the result.
 
-If the flipped number does not fit in a signed 32-bit integer, the answer is `0`.
+<figure data-figure="question"></figure>
+
+- A negative number keeps its minus sign in front.
+- Zeros at the end of `x` would come first in the result, so they disappear.
+- If the result does not fit in a signed 32-bit integer, return `0`.
+
+A signed 32-bit integer holds any value from `-2^31` to `2^31 - 1`.
 
 ## Constraints
 

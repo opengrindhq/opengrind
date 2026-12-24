@@ -6,7 +6,8 @@ function reverse(x) {
     let rest = Math.abs(x);
     let flipped = 0;
     while (rest > 0) {
-        flipped = flipped * 10 + (rest % 10);
+        const digit = rest % 10;
+        flipped = flipped * 10 + digit;
         rest = Math.floor(rest / 10);
     }
     const result = x < 0 ? -flipped : flipped;

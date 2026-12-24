@@ -3,7 +3,8 @@ class Solution {
         long rest = Math.abs((long) x);
         long flipped = 0;
         while (rest > 0) {
-            flipped = flipped * 10 + rest % 10;
+            long digit = rest % 10;
+            flipped = flipped * 10 + digit;
             rest /= 10;
         }
         long result = x < 0 ? -flipped : flipped;
