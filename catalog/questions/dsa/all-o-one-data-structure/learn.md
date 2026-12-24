@@ -1,26 +1,35 @@
 ## Pattern
 
-Keep the counts in order as they change, so the two ends of the order are always the answers.
+Group the keys by count, and keep the groups in order as the counts change. Then the highest and the lowest are always at the two ends, and a hash map finds any key's group without a search.
 
 ## Key insight
 
-A count only ever moves by one. So when a key's count changes, its new place is next to its old place. Keep one group per count that is in use, in count order, and the lowest and highest groups give the answers in constant time.
+A call changes one count by exactly 1. So the key's new group is right next to its old one, or belongs in the gap beside it. The order can be kept with a few link changes, and no sorting.
 
 ## Questions that lead there
 
-1. How would you answer a query right now? What does it cost when there are many keys?
-2. When one key's count goes up by one, where does it end up among the other counts?
-3. Why is it enough to keep one group per count, not one per key?
-4. How do you find the group a key is in, and the group it moves to?
-5. When a group empties, what happens to the lowest or highest answer?
+1. Show `question`. After the first three calls to `inc`, which key is highest, and which is lowest?
+2. What is the simplest thing to store, and how would you answer a query from it? Show `scan`, then step through it.
+3. At `get_max_key()`, how many counts were read? What if 25,000 keys are stored and 25,000 queries follow?
+4. Could you remember only the highest and the lowest key? What happens when `dec` removes the lowest one?
+5. When one call changes a key's count, by how much does it move? What happens to the other keys' counts?
+6. Put keys with the same count in one bucket, and line the buckets up by count. Where can a key at count 2 go after one `inc`?
+7. Show `buckets`, then step through it. At the second `inc("ant")`, why is a new bucket needed?
+8. At the second `inc("bee")`, why does bucket 1 have to go?
+9. Where do you read the highest key, and the lowest?
+10. How do you get from a key to its bucket without looking through them all?
+11. At `dec("cat")`, the lowest bucket goes away. How is the new lowest found?
+12. To put a bucket in or take one out in the middle, what must each bucket know about its neighbours?
 
 ## Traps
 
-- **Keeping a key at zero.** Ask whether a key with no count should still be stored. Let them run `zero-count-trap`.
-- **Ties.** Several keys can share the top count, and any one of them is right. Let them run `three-way-tie`.
-- **Empty structure.** A query on nothing returns an empty string. Let them run `empty-start-queries`.
+- **Keeping a key at count 0.** Ask what the lowest key is after a key is taken off completely. Let them run `zero-count-trap`.
+- **Joining the next bucket without checking its count.** Ask which bucket a new key joins when the only bucket is for count 2. Let them run `example-1`.
+- **Leaving an empty bucket in the list.** Ask what a query would read from it. Let them run `example-2`.
+- **Putting the lower bucket on the wrong side when a count goes down.** Ask which two buckets the new one belongs between. Let them run `example-4`.
+- **Nothing stored.** Ask what a query returns on a brand-new counter. Let them run `empty-start-queries`.
 
 ## Prerequisites
 
-- Hash maps and sets, with constant-time lookup on average.
-- Doubly linked lists, including sentinel nodes at both ends.
+- Hash maps and sets: finding, adding and removing in one step on average.
+- Doubly linked lists: putting a node in or taking one out by changing the links beside it.
