@@ -7,11 +7,13 @@ function addStrings(num1, num2) {
     let i = num1.length - 1, j = num2.length - 1, carry = 0;
     const digits = [];
     while (i >= 0 || j >= 0 || carry) {
-        let total = carry;
-        if (i >= 0) total += num1.charCodeAt(i--) - 48;
-        if (j >= 0) total += num2.charCodeAt(j--) - 48;
-        digits.push(String.fromCharCode(48 + total % 10));
+        let x = 0, y = 0;
+        if (i >= 0) x = num1.charCodeAt(i--) - 48;
+        if (j >= 0) y = num2.charCodeAt(j--) - 48;
+        const total = x + y + carry;
+        const digit = total % 10;
         carry = Math.floor(total / 10);
+        digits.push(digit);
     }
     return digits.reverse().join("");
 }
