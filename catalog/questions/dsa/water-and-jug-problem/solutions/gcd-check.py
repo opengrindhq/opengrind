@@ -3,5 +3,7 @@ def can_measure_water(x: int, y: int, target: int) -> bool:
         return False
     a, b = x, y
     while b:
-        a, b = b, a % b
-    return target % a == 0
+        left = a % b
+        a, b = b, left
+    over = target % a
+    return over == 0
