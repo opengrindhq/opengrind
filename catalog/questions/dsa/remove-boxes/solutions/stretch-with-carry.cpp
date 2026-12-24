@@ -23,10 +23,19 @@ private:
         }
         int& cached = memo[left][right][carried];
         if (cached >= 0) return cached;
-        int best = (carried + 1) * (carried + 1) + solve(left + 1, right, 0);
+        // The front block goes now.
+        int block = carried + 1;
+        int score = block * block;
+        int rest = solve(left + 1, right, 0);
+        int alone = score + rest;
+        int best = alone;
+        // Or it waits for a later box of its colour, and everything between is cleared first.
         for (int mid = left + 1; mid <= right; mid++) {
             if (b[mid] == b[left]) {
-                best = max(best, solve(left + 1, mid - 1, 0) + solve(mid, right, carried + 1));
+                int between = solve(left + 1, mid - 1, 0);
+                int joined = solve(mid, right, block);
+                int together = between + joined;
+                best = max(best, together);
             }
         }
         memo[left][right][carried] = best;

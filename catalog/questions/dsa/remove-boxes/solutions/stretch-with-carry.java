@@ -17,11 +17,19 @@ class Solution {
             carried++;
         }
         if (memo[left][right][carried] >= 0) return memo[left][right][carried];
-        int best = (carried + 1) * (carried + 1) + solve(boxes, memo, left + 1, right, 0);
+        // The front block goes now.
+        int block = carried + 1;
+        int score = block * block;
+        int rest = solve(boxes, memo, left + 1, right, 0);
+        int alone = score + rest;
+        int best = alone;
+        // Or it waits for a later box of its colour, and everything between is cleared first.
         for (int mid = left + 1; mid <= right; mid++) {
             if (boxes[mid] == boxes[left]) {
-                best = Math.max(best, solve(boxes, memo, left + 1, mid - 1, 0)
-                        + solve(boxes, memo, mid, right, carried + 1));
+                int between = solve(boxes, memo, left + 1, mid - 1, 0);
+                int joined = solve(boxes, memo, mid, right, block);
+                int together = between + joined;
+                best = Math.max(best, together);
             }
         }
         memo[left][right][carried] = best;
