@@ -3,13 +3,13 @@ function deepestLeavesSum(root) {
   let total = 0;
   while (level.length > 0) {
     total = 0;
-    const next = [];
+    const below = [];
     for (const node of level) {
       total += node.val;
-      if (node.left) next.push(node.left);
-      if (node.right) next.push(node.right);
+      if (node.left) below.push(node.left);
+      if (node.right) below.push(node.right);
     }
-    level = next;
+    level = below;
   }
   return total;
 }
