@@ -22,7 +22,7 @@ The longest jump went past the index that mattered. So we keep the search, and r
 
 The first index taken with some value, at `d` jumps, puts its whole group at `d + 1` jumps or fewer. Any other index with that value is taken later, at `d` jumps or more. From there, the group would cost at least `d + 1`. A second reading can't improve anything, so read each group once and drop it.
 
-The picture below runs this on the first example, one round at a time. A round is every index at the same number of jumps. Watch the groups disappear as they are read, and compare the list of reads with the one above.
+The picture below runs this on the first example, one index at a time, round by round. A round is every index at the same number of jumps. Watch the groups disappear as they are read, and compare the list of reads with the one above.
 
 <figure data-figure="once"></figure>
 
