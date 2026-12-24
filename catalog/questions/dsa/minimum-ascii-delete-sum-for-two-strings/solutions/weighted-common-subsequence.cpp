@@ -6,23 +6,30 @@ using namespace std;
 class Solution {
 public:
     int minimumDeleteSum(string s1, string s2) {
-        int m = s1.size(), n = s2.size();
-        // prev[j]: the most valuable common subsequence of the first i-1 letters of s1 and the first j letters of s2
-        vector<int> prev(n + 1, 0), cur(n + 1, 0);
+        int m = (int)s1.size(), n = (int)s2.size();
         int total = 0;
         for (char c : s1) total += c;
         for (char c : s2) total += c;
+        // above[j]: the most value the first i - 1 letters of s1 and the first j letters of s2 can both keep.
+        vector<int> above(n + 1, 0), row(n + 1, 0);
         for (int i = 1; i <= m; i++) {
-            cur[0] = 0;
+            char a = s1[i - 1];
+            int value = a;
+            row[0] = 0;
             for (int j = 1; j <= n; j++) {
-                if (s1[i - 1] == s2[j - 1]) {
-                    cur[j] = prev[j - 1] + s1[i - 1];
+                char b = s2[j - 1];
+                int diag = above[j - 1], up = above[j], left = row[j - 1];
+                if (a == b) {
+                    // Keep the pair: it adds its value to the best without both letters.
+                    row[j] = diag + value;
                 } else {
-                    cur[j] = max(prev[j], cur[j - 1]);
+                    // They can't be kept as a pair: leave out a (up) or leave out b (left).
+                    row[j] = max(up, left);
                 }
             }
-            swap(prev, cur);
+            swap(above, row);
         }
-        return total - 2 * prev[n];
+        // A kept letter is saved in both strings, so its value comes off the total twice.
+        return total - 2 * above[n];
     }
 };
