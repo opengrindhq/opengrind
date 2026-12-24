@@ -38,6 +38,8 @@ If `k` is 0, she never draws and ends on 0, so the answer is 1.
 
 Otherwise her last draw starts from `k - 1` at most. The highest total she can end on is `k - 1 + max_pts`. If `n` is at least that, she can't go past it, and the answer is 1 again. The code returns early in both cases.
 
+The early return also protects the subtraction. Without it, the loop could run far enough to take out a total that never joined. With `n = 6`, `k = 4` and `max_pts = 1`, that gives 0 instead of 1.
+
 ### Cost
 
 Each total takes one division, at most one addition to the sum and at most one subtraction. That is O(n) time. The row of chances takes O(n) space.
