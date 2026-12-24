@@ -11,22 +11,26 @@ function strongPasswordChecker(password) {
     }
     if (n < 6) return Math.max(6 - n, missing);
     let replace = 0;  // replacements the stretches need
-    for (const L of stretches) replace += Math.floor(L / 3);
+    for (const L of stretches) {
+        const breaks = Math.floor(L / 3);  // every third character of the stretch
+        replace += breaks;
+    }
     if (n <= 20) return Math.max(missing, replace);
-    let extra = n - 20;  // deletions the length forces
-    // Cheapest first: 1 deletion for remainder 0, 2 for remainder 1, 3 otherwise.
-    const costs = [1, 2, 3];
-    for (let r = 0; r < 3; r++) {
+    const forced = n - 20;  // deletions the length forces
+    let extra = forced;  // the ones not spent yet
+    // Every replacement saved is worth the same, so pay for the cheapest ones first.
+    for (let cost = 1; cost <= 3; cost++) {
         for (let idx = 0; idx < stretches.length; idx++) {
             const L = stretches[idx];
-            if (L % 3 === r && extra >= costs[r]) {
-                extra -= costs[r];
-                stretches[idx] = L - costs[r];
+            const need = L % 3 + 1;  // deletions that take its last replacement away
+            if (need === cost && extra >= cost) {
+                extra -= cost;
+                stretches[idx] = L - cost;
                 replace--;
             }
         }
     }
     // Once those are used up, every three more deletions save one more replacement.
     replace -= Math.min(Math.floor(extra / 3), replace);
-    return (n - 20) + Math.max(missing, replace);
+    return forced + Math.max(missing, replace);
 }

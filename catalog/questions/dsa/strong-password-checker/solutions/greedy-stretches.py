@@ -13,18 +13,22 @@ def strong_password_checker(password: str) -> int:
         i = j
     if n < 6:
         return max(6 - n, missing)
-    replace = sum(L // 3 for L in stretches)  # replacements the stretches need
+    replace = 0  # replacements the stretches need
+    for idx, L in enumerate(stretches):
+        breaks = L // 3  # every third character of the stretch
+        replace += breaks
     if n <= 20:
         return max(missing, replace)
-    extra = n - 20  # deletions the length forces
-    # A deletion can shorten a stretch so that it needs one fewer replacement. The cheapest of these come first:
-    # 1 deletion when the length leaves remainder 0, 2 when it leaves remainder 1, 3 otherwise.
-    for remainder, cost in ((0, 1), (1, 2), (2, 3)):
+    forced = n - 20  # deletions the length forces
+    extra = forced  # the ones not spent yet
+    # Every replacement saved is worth the same, so pay for the cheapest ones first.
+    for cost in (1, 2, 3):
         for idx, L in enumerate(stretches):
-            if L % 3 == remainder and extra >= cost:
+            need = L % 3 + 1  # deletions that take its last replacement away
+            if need == cost and extra >= cost:
                 extra -= cost
                 stretches[idx] = L - cost
                 replace -= 1
     # Once those are used up, every three more deletions save one more replacement.
     replace -= min(extra // 3, replace)
-    return (n - 20) + max(missing, replace)
+    return forced + max(missing, replace)

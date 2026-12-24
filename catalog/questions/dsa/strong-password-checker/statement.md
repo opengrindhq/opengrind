@@ -1,12 +1,18 @@
 A password is strong when all of these hold:
 
-- It is at least 6 and at most 20 characters long.
-- The password must include a lowercase letter, an uppercase letter and a digit.
+- It has at least 6 and at most 20 characters.
+- It has at least one lowercase letter, one uppercase letter and one digit.
 - No character appears three times in a row.
 
-Given a password, return the fewest edits that turn it into a strong one. An edit inserts one character, deletes one character, or replaces one character with a different character. A password that is already strong needs no edits, so the answer is 0.
+The password below breaks two of these rules.
+
+<figure data-figure="question"></figure>
+
+One edit inserts a character anywhere, deletes a character, or replaces a character with a different one.
+
+Given `password`, return the fewest edits that make it strong. If it is already strong, return 0.
 
 ## Constraints
 
 - `1 <= password.length <= 50`
-- `password` has only letters, digits, `.` and `!`.
+- `password` has only English letters, digits, `.` and `!`.
