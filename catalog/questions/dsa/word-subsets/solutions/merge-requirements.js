@@ -15,7 +15,8 @@ function wordSubsets(words1, words2) {
     for (const a of words1) {
         const have = new Array(26).fill(0);
         for (const ch of a) have[ch.charCodeAt(0) - 97]++;
-        if (need.every((v, c) => have[c] >= v)) out.push(a);
+        const ok = need.every((asks, c) => have[c] >= asks); // enough copies of every letter
+        if (ok) out.push(a);
     }
     return out;
 }

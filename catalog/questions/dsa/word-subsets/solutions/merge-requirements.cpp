@@ -18,8 +18,11 @@ public:
             vector<int> have(26, 0);
             for (char ch : a) have[ch - 'a']++;
             bool ok = true;
-            for (int c = 0; c < 26 && ok; c++) {
-                if (have[c] < need[c]) ok = false;
+            for (int c = 0; c < 26; c++) {
+                if (have[c] < need[c]) {
+                    ok = false;  // too few copies of letter c
+                    break;
+                }
             }
             if (ok) out.push_back(a);
         }
