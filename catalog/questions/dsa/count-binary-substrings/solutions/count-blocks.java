@@ -6,7 +6,8 @@ class Solution {
         for (int i = 0; i < s.length(); i++) {
             cur++;
             if (i + 1 == s.length() || s.charAt(i + 1) != s.charAt(i)) {
-                total += Math.min(prev, cur);
+                int shorter = Math.min(prev, cur);
+                total += shorter;
                 prev = cur;
                 cur = 0;
             }
