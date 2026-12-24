@@ -1,2 +1,7 @@
 def gray_code(n):
-    return [i ^ (i >> 1) for i in range(1 << n)]
+    seq = []
+    for i in range(1 << n):
+        half = i >> 1
+        value = i ^ half
+        seq.append(value)
+    return seq
