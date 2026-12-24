@@ -1,10 +1,12 @@
-You are given a grid of integers with `m` rows and `n` columns. You start with 0 points.
+You are given a grid of integers, `points`, with `m` rows and `n` columns. Pick exactly one cell in every row.
 
-From each row you must pick exactly one cell. Picking the cell at row `r`, column `c` adds `points[r][c]` to your score.
+Each cell you pick adds its value to your score. Moving sideways costs points: if you pick column `c1` in one row and column `c2` in the next, you lose `abs(c1 - c2)` points.
 
-Between two rows that sit next to each other, you lose points for moving sideways. If you pick column `c1` in row `r` and column `c2` in row `r + 1`, your score drops by `abs(c1 - c2)`.
+Return the largest score you can get. It can be too large for a 32-bit integer.
 
-Return the largest score you can reach.
+The picture shows one way to pick, with what each move costs.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

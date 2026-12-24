@@ -1,17 +1,51 @@
 ## Check every column in the row above
 
-Each row gets one pick. The cell chosen in a row can come from any column of the row above, and it pays the distance between the two columns. So for each cell, try every cell in the row above, subtract the distance, and keep the best. Carry that best score into the next row.
+The biggest value in a row may be a bad pick. It can leave you far from a bigger value below. So no row can be decided on its own.
 
-This is correct, since every pick is considered, but each row costs about `n²` steps. With 10⁵ cells in a square grid, or two rows of 50,000 cells, that is too slow. Time is O(m n²) and space is O(n).
+Go down the rows, and keep one score for each column: the best total of any path that ends there. After the first row, these scores are just its values.
+
+To pick a cell in the next row, you may come from any column above. A score loses one point for each column it moves. Take the largest one that arrives, and add the cell's own value. A smaller arrival could only end lower, so it is safe to forget it.
+
+The picture below does this for two rows of five columns. Each step fills one line of the square: what every score is worth once it reaches that column.
+
+<figure data-figure="every-column"></figure>
+
+After the last row, the largest score is the answer. Building up answers row by row like this is called dynamic programming.
+
+Each cell looks at `n` columns, so the time is O(m n²). With two rows of 50,000 columns, that is 2.5 billion moves, which is too slow. The scores take O(n) space.
 
 ## Sweep each row from both sides
 
-Let `best[c]` be the highest score that ends at column `c` in the row just finished. For the next row, the score that can be carried into column `c` comes from some column `k`, and it loses `|c - k|` points. Split this into two cases.
+Most of that square repeats itself. The picture below shows the same square again, but looks only at scores that come from the left. Compare the blue numbers with the grey ones above them.
 
-For `k <= c`, the loss is `c - k`. Sweep from the left: `fromLeft[c] = max(best[c], fromLeft[c - 1] - 1)`. Each step to the right loses one point, so the running value stays correct.
+<figure data-figure="one-less"></figure>
 
-For `k >= c`, do the same from the right: `fromRight[c] = max(best[c], fromRight[c + 1] - 1)`.
+One column further costs every one of those scores exactly one point. So the largest stays the largest. We don't need to look at all of them again. Take the result of the column before, subtract 1, and compare it with this column's own score.
 
-The new score of a cell is its own value plus the larger of the two sweeps. Time is O(m n) and space is O(n). The tallest grid's answer is 10 billion, so the total needs 64-bit integers.
+That makes one walk across the row, called a sweep. Watch the line below. It slopes down one point per column, until a column stands taller than the line and takes over.
 
-Take `points = [[3, 0, 5], [1, 4, 0], [2, 2, 6]]`. The first row gives `best = [3, 0, 5]`. For the second row, `fromLeft = [3, 2, 5]` and `fromRight = [3, 4, 5]`, so the new scores are `[4, 8, 5]`. For the third row, `fromLeft = [4, 8, 7]` and `fromRight = [7, 8, 5]`, so the scores are `[9, 10, 13]`. The answer is 13.
+<figure data-figure="left-sweep"></figure>
+
+This walk only sees scores that come from the left. A second one, from the other end, sees those that come from the right.
+
+<figure data-figure="right-sweep"></figure>
+
+Now every column knows the most that can arrive from each side. Take the larger, and add the cell's own value.
+
+<figure data-figure="add-row"></figure>
+
+The new scores then take the place of the old ones, and the next row starts with two new sweeps.
+
+### Why nothing is missed
+
+Every column above is to the left, to the right, or straight above. The left sweep covers the first kind, and the right sweep the second. Both include the score straight above, which arrives with no loss.
+
+One sweep is not enough. In the example, a left sweep alone returns 13, because it never sees the 5 move one column left to the 10. The answer is 14.
+
+The score also has to pay for the move. Adding up the largest value of each row ignores that. On `[[9, 0], [0, 9]]` it gives 18, but the answer is 17.
+
+### Cost
+
+Each row takes two sweeps and one pass of sums, a constant amount of work per cell. So the time is O(m n). We keep a few lists of `n` scores, which is O(n) space.
+
+In C++ and Java, use 64-bit integers. A grid of 100,000 rows with 100,000 in each reaches 10 billion.
