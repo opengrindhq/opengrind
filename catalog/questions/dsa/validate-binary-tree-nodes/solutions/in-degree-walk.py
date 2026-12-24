@@ -1,19 +1,21 @@
 def validate_binary_tree_nodes(n: int, left_child: list[int], right_child: list[int]) -> bool:
-    parents = [0] * n
-    for child in left_child + right_child:
-        if child != -1:
-            parents[child] += 1
-    if max(parents) > 1:
+    parent_count = [0] * n
+    for parent in range(n):
+        for child in (left_child[parent], right_child[parent]):
+            if child != -1:
+                parent_count[child] += 1
+    if max(parent_count) > 1:
         return False
-    roots = [i for i in range(n) if parents[i] == 0]
+    roots = [i for i in range(n) if parent_count[i] == 0]
     if len(roots) != 1:
         return False
-    seen = 0
-    stack = [roots[0]]
+    root = roots[0]
+    stack = [root]
+    reached = 0
     while stack:
         node = stack.pop()
-        seen += 1
+        reached += 1
         for child in (left_child[node], right_child[node]):
             if child != -1:
                 stack.append(child)
-    return seen == n
+    return reached == n
