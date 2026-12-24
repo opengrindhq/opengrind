@@ -3,13 +3,13 @@ using namespace std;
 class Solution {
 public:
     int tribonacci(int n) {
-        // The newest term can pass the int range after the last step, so keep the sums in 64 bits.
-        long long first = 0, second = 1, third = 1;
-        for (int i = 0; i < n; i++) {
-            long long next = first + second + third;
+        // third runs two terms past the answer and can pass the int range, so keep the sums in 64 bits.
+        long long first = 0, second = 1, third = 1;  // terms 0, 1 and 2
+        for (int term = 0; term < n; term++) {  // first stands on this term
+            long long total = first + second + third;
             first = second;
             second = third;
-            third = next;
+            third = total;
         }
         return (int)first;
     }
