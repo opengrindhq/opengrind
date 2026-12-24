@@ -5,15 +5,20 @@ using namespace std;
 class Solution {
 public:
     string reverseStr(string s, int k) {
-        for (size_t start = 0; start < s.size(); start += 2 * k) {
-            size_t left = start;
-            size_t right = min(start + k, s.size()) - 1;
+        string letters = s;
+        int n = letters.size();
+        for (int start = 0; start < n; start += 2 * k) {
+            // The flipped stretch stops after k letters, or at the string's end if that comes first.
+            int end = min(start + k, n);
+            int left = start, right = end - 1;
             while (left < right) {
-                swap(s[left], s[right]);
+                char first = letters[left], last = letters[right];
+                letters[left] = last;
+                letters[right] = first;
                 left++;
                 right--;
             }
         }
-        return s;
+        return letters;
     }
 };
