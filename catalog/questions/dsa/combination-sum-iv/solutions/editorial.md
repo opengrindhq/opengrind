@@ -10,7 +10,7 @@ The picture below uses the last example, 2, 3 and 5 with a target of 7. Each lin
 
 This is correct, because every number that fits is tried in every place. Two different sequences part at some line, so none is counted twice.
 
-It is also slow. It finds the sequences one at a time, and there can be billions. For 1 and 2 with a target of 40, there are 165,580,141. In the worst case the work is O(2^target), when every number up to the target is in the list. The recursion goes up to `target` calls deep, so it takes O(target) space.
+It is also slow. It finds the sequences one at a time, and there can be billions. For 1 and 2 with a target of 40, there are 165,580,141. In the worst case, when every number up to the target is in the list, there are about 2^target calls, and each one loops over all `n` numbers. So the time is O(n * 2^target). The recursion goes up to `target` calls deep, so it takes O(target) space.
 
 ## Keep a count for every total
 
