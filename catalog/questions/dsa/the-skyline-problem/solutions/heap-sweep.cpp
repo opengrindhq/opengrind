@@ -22,6 +22,7 @@ public:
             if (negHeight != 0) heap.push({negHeight, right});
             long long height = -heap.top().first;
             if (!keys.empty() && keys.back()[1] == height) continue;
+            // Never two points at one x. In this order the first edge at x already settles the height.
             if (!keys.empty() && keys.back()[0] == x) {
                 keys.back()[1] = height;
                 if (keys.size() > 1 && keys[keys.size() - 2][1] == height) keys.pop_back();

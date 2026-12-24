@@ -1,10 +1,12 @@
-A row of buildings stands on flat ground. Building `i` is a solid block that runs from `left[i]` to `right[i]` along the ground, and it is `height[i]` tall. The input gives each one as `[left, right, height]`, and the list is sorted by `left`.
+Buildings stand on flat ground. Each one is a solid block, given as `[left, right, height]`: it covers the ground from `left` to `right` and is `height` tall. The list is sorted by `left`. Buildings may overlap, touch or have the same `left`.
 
-Seen from far away, the buildings make one silhouette, with a stepped outline along the top. Return that outline as a list of key points `[x, y]`, sorted by `x`.
+Seen from far away, the buildings merge into one shape. Return the outline of that shape as a list of key points `[x, y]`, sorted by `x`.
 
-Walk the outline from left to right. Each time its height changes, record the position where the change happens and the new height. Where the outline drops to the ground between two blocks, record a height of 0 at that position. The last key point always has height 0, at the right edge of the rightmost building.
+<figure data-figure="question"></figure>
 
-If the height does not change at some position, record nothing there. Two key points in a row never share the same height, and no position appears in more than one key point.
+- Walk along the outline from left to right. Each time its height changes, record a key point: the position `x` of the change and the new height `y`.
+- Where the outline comes down to the ground, `y` is 0. The last key point is always like this, at the right edge of the building that ends last.
+- Where the height stays the same, record nothing. Two key points in a row never have the same height.
 
 ## Constraints
 
