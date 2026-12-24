@@ -18,7 +18,8 @@ public:
         }
         int cows = 0;
         for (int d = 0; d < 10; d++) {
-            cows += min(secretLeft[d], guessLeft[d]);
+            int pairs = min(secretLeft[d], guessLeft[d]); // each pair uses one d from each string
+            cows += pairs;
         }
         return to_string(bulls) + "A" + to_string(cows) + "B";
     }

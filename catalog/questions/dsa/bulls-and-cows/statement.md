@@ -1,9 +1,13 @@
-You and a friend play a guessing game with digit strings. Your friend writes a secret string of digits. You guess another string of the same length, and for each guess you give a hint with two counts:
+Your friend writes down a secret string of digits. You guess with a string of the same length, `guess`. Work out the hint your friend should give for that guess. It holds two counts:
 
-- The number of bulls: positions where the guess and the secret hold the same digit.
-- The number of cows: digits in the guess that also appear in the secret but in a different position. Each digit in the secret can be paired with at most one digit in the guess, and digits that already form a bull do not count again.
+- **Bulls:** positions where `guess` and `secret` hold the same digit.
+- **Cows:** other digits of the guess that pair with an equal digit at a different position in the secret.
 
-Report the result as one string shaped like `xAyB`: the bull count, then `A`, then the cow count, then `B`. Either string may repeat digits.
+Each digit of the secret can be used once, for a bull or for a cow. Bulls are counted first. Then as many cows are counted as can be paired from what is left. Either string may repeat digits or start with `0`.
+
+<figure data-figure="question"></figure>
+
+Return the hint as a string shaped like `xAyB`, where `x` is the number of bulls and `y` the number of cows. A count of zero is still written, as in `0A0B`.
 
 ## Constraints
 
