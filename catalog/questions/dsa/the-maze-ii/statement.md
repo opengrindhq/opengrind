@@ -10,6 +10,6 @@ The distance is the number of cells the ball moves over in all its rolls. The st
 
 ## Constraints
 
-- The maze has between `1` and `100` rows, and between `1` and `100` columns.
+- The maze has at most `100` rows and `100` columns.
 - Every cell on the border of the maze is a wall.
 - The start and the destination are different empty cells.
