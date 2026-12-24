@@ -3,7 +3,9 @@ class Solution {
         int best = 1;
         int run = 1;
         for (int i = 1; i < nums.length; i++) {
-            if (nums[i] > nums[i - 1]) {
+            int before = nums[i - 1];
+            int value = nums[i];
+            if (value > before) {
                 run++;
             } else {
                 run = 1;

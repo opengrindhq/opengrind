@@ -1,6 +1,10 @@
-Given an array of integers `nums`, return the length of its longest continuous increasing run (the longest continuous increasing subsequence).
+You are given a list of integers `nums`. An increasing run is a block of neighbouring values where each value is strictly greater than the one just before it.
 
-A continuous increasing run is a block of neighbouring values, read left to right, where each value is strictly greater than the one before it. Values that are equal to the one before, or lower than it, end a run. A single value on its own is a run of length 1.
+<figure data-figure="question"></figure>
+
+Return the length of the longest increasing run.
+
+A single value on its own is a run of length 1. Two equal values in a row can't be in the same run.
 
 ## Constraints
 
