@@ -1,14 +1,18 @@
-You have `buckets` buckets of liquid, where exactly one bucket contains poison and the rest contain fresh water.
+You have `buckets` buckets of liquid. Exactly one holds poison, and the rest hold water. They all look the same, so you use test pigs to find the poisoned one.
 
-To identify the poisoned bucket, you can feed samples to test pigs:
-- In each round of testing, you choose which live pigs drink from which buckets. A pig may taste any selection of buckets simultaneously. A bucket can be tasted by multiple pigs.
-- Tasting takes no time. Once pigs drink, you must wait `minutes_to_die` minutes to observe the results.
-- Any pig that tasted the poisoned bucket dies after `minutes_to_die` minutes. Surviving pigs can participate in subsequent rounds.
-- You have at most `minutes_to_test` minutes in total.
+You test in rounds:
 
-Testing is sequential: you feed, wait exactly `minutes_to_die` minutes, see which pigs died, and only then feed again. Pigs that died cannot be used again.
+- At the start of a round, you choose which living pigs drink from which buckets. A pig may drink from any number of buckets, and many pigs may drink from the same bucket. Drinking takes no time.
+- You then wait `minutes_to_die` minutes. Every pig that drank from the poisoned bucket in this round dies, and every other pig stays healthy.
+- After the wait, you see which pigs died. Only then can the next round start.
 
-Return the minimum number of pigs required to guarantee finding the poisoned bucket within the allotted time. If only one bucket exists, it is already known to be the poisoned one, so the answer is `0`.
+You have `minutes_to_test` minutes in all. A round counts only if its full wait fits in that time.
+
+Return the smallest number of pigs that always lets you find the poisoned bucket in time, whichever bucket it is.
+
+If there is only one bucket, it must be the poisoned one, so the answer is `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
