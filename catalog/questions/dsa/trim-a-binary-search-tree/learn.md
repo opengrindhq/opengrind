@@ -23,7 +23,7 @@ Everything on a node's left is smaller than it, and everything on its right is l
 - **Dropping a node with everything under it.** A node out of range can still have nodes in range below it. Let them run `rebuild-trap`.
 - **Moving up a child without checking it.** Ask: "The child of a removed node takes its place. Is that child in range?" Let them run `example-4`.
 - **Checking only the root.** Nodes further down can be out of range too. Let them run `deep-cut`.
-- **Going to the wrong side.** When the root is below `low`, the answer is on its right. Let them run `root-too-small`.
+- **Going to the wrong side.** When the root is too small, the answer is on its right. Let them run `root-too-small`.
 - **Reading the value of an empty tree.** When no node is in range, the search for a new root runs off the end. Let them run `nothing-left`.
 
 ## Prerequisites
