@@ -1,6 +1,10 @@
-You get a list of whole numbers, `nums`, and a target number, `k`. In one operation, you choose two different positions in the list whose values add up to `k`, and remove both values. A removed value is gone, so it can't be used again.
+You get a list of whole numbers, `nums`, and a target, `k`. Values in the list can repeat.
 
-Return the most operations you can make.
+In one operation, you pick two different positions whose values add up to `k`, and remove both values. A removed value can't be used again.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of operations you can make. If no two values add up to `k`, return 0.
 
 ## Constraints
 

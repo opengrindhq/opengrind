@@ -9,11 +9,14 @@ class Solution {
             int x = entry.getKey();
             int countX = entry.getValue();
             int partner = k - x;
+            int countPartner = counts.getOrDefault(partner, 0);
+            int pairs = 0;  // a pair is counted once, at the smaller value
             if (x == partner) {
-                operations += countX / 2;
-            } else if (x < partner && counts.containsKey(partner)) {
-                operations += Math.min(countX, counts.get(partner));
+                pairs = countX / 2;  // each pair takes two copies
+            } else if (x < partner) {
+                pairs = Math.min(countX, countPartner);
             }
+            operations += pairs;
         }
         return operations;
     }

@@ -6,11 +6,14 @@ function maxOperations(nums, k) {
   let operations = 0;
   for (const [x, countX] of counts) {
     const partner = k - x;
+    const countPartner = counts.get(partner) || 0;
+    let pairs = 0; // a pair is counted once, at the smaller value
     if (x === partner) {
-      operations += Math.floor(countX / 2);
-    } else if (x < partner && counts.has(partner)) {
-      operations += Math.min(countX, counts.get(partner));
+      pairs = Math.floor(countX / 2); // each pair takes two copies
+    } else if (x < partner) {
+      pairs = Math.min(countX, countPartner);
     }
+    operations += pairs;
   }
   return operations;
 }

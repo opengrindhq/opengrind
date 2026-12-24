@@ -6,9 +6,12 @@ def max_operations(nums: list[int], k: int) -> int:
     operations = 0
     for x, count_x in counts.items():
         partner = k - x
+        count_partner = counts[partner]  # 0 when the partner isn't in the list
         if x == partner:
-            operations += count_x // 2
-        elif x < partner and partner in counts:
-            # Count each pair of groups once, from the smaller side.
-            operations += min(count_x, counts[partner])
+            pairs = count_x // 2  # each pair takes two copies
+        elif x < partner:
+            pairs = min(count_x, count_partner)
+        else:
+            pairs = 0  # counted once, at the smaller value
+        operations += pairs
     return operations
