@@ -51,6 +51,6 @@ This version doesn't need an exact count. It runs the same search for a fixed 10
 
 It is safe because `hi` always counts at least `k` fractions and `lo` always counts fewer. So the answer is above `lo` and at most `hi` in every round. Once the range is too narrow for two fractions, the only one inside it is the answer. That makes it the largest fraction at most `hi`, and one last count at `hi` finds it.
 
-About 30 rounds are enough for this list, and 100 leaves plenty to spare. Too few rounds go wrong. In `close-values`, five rounds leave four fractions in the range, and the largest of them is 2/997. The answer is 1/997.
+About 30 rounds are enough for any list within the limits, and 100 leaves plenty to spare. Too few rounds go wrong. In `close-values`, five rounds leave four fractions in the range, and the largest of them is 2/997. The answer is 1/997.
 
 Each round is one count, so the time is O(n) per round for a fixed number of rounds. Only a few numbers are kept, so space is O(1).
