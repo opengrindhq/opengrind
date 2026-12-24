@@ -1,14 +1,20 @@
-A campus is drawn on a grid. There are `n` workers and `m` bikes, and every worker needs its own bike. Positions are given as whole-number points, and every worker and bike sits at a different point.
+A campus has `n` workers and `m` bikes, each at its own point `[x, y]`. Every worker needs a bike of their own.
 
-Assign bikes one at a time. At each step, look at all workers and bikes that are still free. Pick the worker and bike pair with the smallest Manhattan distance between them. When two or more pairs tie on that distance, the one with the lower worker index wins. If they still tie, the lower bike index wins. Give that bike to that worker, and repeat until every worker has a bike.
+Bikes are handed out one at a time. Each time, look at every worker without a bike and every bike not yet taken. Match the worker and bike that are closest to each other. Repeat until every worker has a bike.
 
-The Manhattan distance between points `(x1, y1)` and `(x2, y2)` is `|x1 - x2| + |y1 - y2|`.
+If several pairs are equally close, choose the one with the lower worker index. If there is still a tie, choose the one with the lower bike index.
 
-Return a list `answer` with one entry per worker. Entry `i` holds the index of the bike given to worker `i`.
+Distance is the Manhattan distance: between `[x1, y1]` and `[x2, y2]` it is `|x1 - x2| + |y1 - y2|`.
+
+Return a list `answer`, where `answer[i]` is the index of the bike given to worker `i`. Indices start at 0.
+
+The picture shows the fourth example. `W0` is worker 0 and `B0` is bike 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= m <= 1000`
-- `workers[i]` and `bikes[j]` each hold two values, `x` then `y`
-- `0 <= x, y < 1000` for every worker and bike
-- Every worker and bike position is different from all the others
+- `workers[i]` and `bikes[j]` are `[x, y]`, two integers
+- `0 <= x, y < 1000`
+- No two points are the same, whether worker or bike
