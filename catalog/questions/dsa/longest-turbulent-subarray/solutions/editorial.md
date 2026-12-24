@@ -1,24 +1,54 @@
 ## Start a run at every element and extend it
 
-Pick each position as a starting point. From there, walk right while the array keeps flipping between rises and falls. Stop when two neighbours are equal, or when two steps go the same way in a row. Record how long the run got, and keep the longest one seen.
+A run can start anywhere, and nothing in the array says where the longest one begins.
 
-This is correct, and easy to reason about. But a long zigzag makes every starting point walk almost to the end, so the same steps are checked again and again. For 40,000 elements that can mean hundreds of millions of steps, which is too slow in the worst case.
+So try every start. From each one, walk right while rises and falls take turns. Stop when two neighbours are equal, or when two steps in a row go the same way. Keep the longest run found.
 
-Time is O(n²) in the worst case. Space is O(1).
+The picture below does this on the fourth example, one start at a time. Watch the last rows of the grid.
+
+<figure data-figure="every-start"></figure>
+
+It is correct, because every start is tried. But the starts at positions 3 to 6 all walk the same steps to the end. When one zigzag fills an array of 40,000 values, that adds up to about 800 million steps. The time is O(n²) and the space is O(1). We need to use each step once.
 
 ## Track two running lengths in one pass
 
-The only thing that matters for the next step is which way the last step went. So keep two numbers as you walk the array. One is the longest valid run ending here with a rise. The other is the longest valid run ending here with a fall.
+Look at a run from its end. Can the next value join it? That depends on one thing only: whether the run's last step was a rise or a fall. How it began doesn't matter.
 
-When the next step is a rise, the new rise-run is one more than the fall-run before it, since a rise can only follow a fall. The fall-run restarts at one. When the next step is a fall, the roles swap. When two neighbours are equal, both lengths restart at one, because no run can cross an equal pair.
+So at each position, keep two lengths:
 
-Walk through [7, 2, 9, 4, 4]. Start with both lengths at 1.
+- `up`: the longest run ending here whose last step rose.
+- `down`: the longest run ending here whose last step fell.
 
-- 7 to 2 is a fall. The fall-run is 1 plus the rise-run of 1, so it is 2. The rise-run restarts at 1. Best so far: 2.
-- 2 to 9 is a rise. The rise-run is 1 plus the fall-run of 2, so it is 3. Best: 3.
-- 9 to 4 is a fall. The fall-run is 1 plus the rise-run of 3, so it is 4. Best: 4.
-- 4 to 4 is equal. Both lengths restart at 1. The best stays 4.
+A value alone counts as 1 in both. Then each new value has three cases:
 
-The answer is 4.
+- **It rises.** A rise can only follow a fall, so `up = down + 1`. No run ending here last fell, so `down = 1`.
+- **It falls.** The same with the roles swapped: `down = up + 1`, and `up = 1`.
+- **It is equal.** No run can hold both values, so `up` and `down` go back to 1.
 
-Time is O(n) and space is O(1).
+The picture below walks the same example. Watch the blue cells in the grid: while a run goes on, they switch rows at every step. When two rises come in a row, the old run is crossed out, and the new length builds on the 1 in the other row.
+
+<figure data-figure="two-lengths"></figure>
+
+The longest run is 5, 8, 4, 7, 2, so the answer is 5. Each length is built only from the one before it, which makes this a small dynamic programming solution.
+
+### Why nothing is missed
+
+Every run ends at some position, and its last step is a rise, a fall, or no step at all. At each position we hold the longest of each kind. So the longest run of all is counted where it ends.
+
+A second rise in a row doesn't throw everything away. The two values of that step still make a run, so the length goes back to 2, not 1. In the example, the 5 that the old run ended on starts the longest one.
+
+### The traps
+
+An equal pair must set both lengths back to 1. The picture below runs code that leaves them alone, on `[2, 5, 5, 1]`. It returns 3, but the answer is 2.
+
+<figure data-figure="carried-over"></figure>
+
+It is also not enough for neighbours to differ. On `[2, 6, 9, 15, 20]` every pair differs, but the array only climbs, so the answer is 2 and not 5.
+
+The order of the two updates matters as well. On a fall, `down` needs the old `up`. Set `up` back to 1 first, and `down` is never more than 2. On the first example, that code returns 3 instead of 4.
+
+### The cost
+
+The walk does constant work at each value, so the time is O(n). It keeps three numbers, so the space is O(1).
+
+A sliding window works too: move its start whenever two neighbours are equal or a step repeats the last direction. The cost is the same.
