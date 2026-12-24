@@ -1,11 +1,14 @@
 function plusOne(digits) {
-    for (let i = digits.length - 1; i >= 0; i--) {
-        if (digits[i] < 9) {
-            digits[i]++;
-            return digits;
+    const result = digits.slice();
+    for (let i = result.length - 1; i >= 0; i--) {
+        const digit = result[i];
+        const total = digit + 1;
+        if (digit < 9) {
+            result[i] = total;
+            return result;
         }
-        digits[i] = 0;
+        result[i] = 0; // total is 10: write 0 and add one to the digit on the left
     }
-    digits.unshift(1);
-    return digits;
+    result.unshift(1); // every digit was 9
+    return result;
 }
