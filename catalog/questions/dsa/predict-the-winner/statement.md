@@ -1,10 +1,14 @@
-You are given an array of non-negative integers. Two players play a game with it. The first player moves first, and the players alternate.
+Two players play a game with `nums`, a row of non-negative integers. They take turns, and the first player moves first.
 
-On each turn, a player takes either the first or the last number still left in the array and adds it to their own score. The game ends when the array is empty.
+On a turn, a player takes the number at either end of what is left of the row. That number is added to the player's score. The game ends when no numbers are left.
 
-Both players want the highest final score they can get, and both play as well as they can.
+Both players play as well as they can, each trying to finish with the highest score possible.
 
-Return `true` if the first player finishes with a score at least as high as the second player's. A tie counts as a win for the first player.
+<figure data-figure="question"></figure>
+
+Return `true` if the first player's final score is at least the second player's, and `false` otherwise. A tie counts as a win for the first player.
+
+Numbers can repeat, and a number can be 0.
 
 ## Constraints
 
