@@ -2,7 +2,7 @@ class Solution {
     public int shortestPath(int[][] grid, int k) {
         int m = grid.length;
         int n = grid[0].length;
-        // A shortest route has m + n - 2 steps, so it passes at most m + n - 3 cells between the corners.
+        // A route that only goes down and right has m + n - 3 cells between the corners. More removals never help.
         int limit = Math.max(0, Math.min(k, m + n - 3));
         int width = limit + 1;
         boolean[] seen = new boolean[m * n * width];

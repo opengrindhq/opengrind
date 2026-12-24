@@ -8,7 +8,7 @@ public:
     int shortestPath(std::vector<std::vector<int>>& grid, int k) {
         int m = grid.size();
         int n = grid[0].size();
-        // A shortest route has m + n - 2 steps, so it passes at most m + n - 3 cells between the corners.
+        // A route that only goes down and right has m + n - 3 cells between the corners. More removals never help.
         int limit = std::max(0, std::min(k, m + n - 3));
         int width = limit + 1;
         std::vector<char> seen((size_t)m * n * width, 0);
