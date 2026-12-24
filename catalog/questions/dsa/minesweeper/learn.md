@@ -25,7 +25,7 @@ A blank has no mine around it, so every cell around it is safe to open and the r
 - **Forgetting the clicked mine.** Ask what their loop does when the first cell is an `M`. Let them run `one-mine-cell`.
 - **Letting a digit spread the reveal.** Ask what a digit tells you about the cells around it. Let them run `single-digit-blocks`.
 - **Opening a cell again when it comes off a second time.** The board still comes out right, but the work explodes. Let them run `open-field`.
-- **Recursing on a big empty board.** In Python the calls nest too deep. Let them run `open-field`.
+- **Recursing on a big empty board.** Ask how deep the calls can nest on a 50 by 50 board with one mine, against Python's default limit of 1,000. The tests here raise that limit, so running `open-field` won't show it.
 
 ## Prerequisites
 

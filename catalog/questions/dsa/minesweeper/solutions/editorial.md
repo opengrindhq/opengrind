@@ -39,7 +39,7 @@ One missed corner does two kinds of harm. The cell shows a blank where it should
 
 ### Why not recursion
 
-A recursive version is shorter: opening a blank calls itself on each cell around it. But the calls can nest one deeper for every blank in a chain. On test `open-field`, a 50 by 50 board with one mine, that passes Python's default limit and the run fails. The queue has no such limit.
+A recursive version is shorter: opening a blank calls itself on each cell around it. But the calls can nest one deeper for every blank in a chain. On test `open-field`, a 50 by 50 board with one mine, that passes Python's default limit of 1,000. The tests here raise that limit, but a real program may not. The queue has no such limit.
 
 ### Cost
 
