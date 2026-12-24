@@ -6,14 +6,6 @@
 #include <vector>
 using namespace std;
 
-static bool isPalin(const string& t) {
-    return equal(t.begin(), t.end(), t.rbegin());
-}
-
-static string reversedCopy(const string& t) {
-    return string(t.rbegin(), t.rend());
-}
-
 class Solution {
 public:
     vector<vector<int>> palindromePairs(vector<string>& words) {
@@ -25,18 +17,19 @@ public:
         for (int i = 0; i < (int)words.size(); i++) {
             const string& w = words[i];
             for (int p = 0; p <= (int)w.size(); p++) {
-                string left = w.substr(0, p);
-                string right = w.substr(p);
-                if (isPalin(right)) {
-                    auto it = index.find(reversedCopy(left));
-                    if (it != index.end() && it->second != i) {
-                        found.insert({i, it->second});
+                string left = w.substr(0, p), right = w.substr(p);
+                string leftBack(left.rbegin(), left.rend());
+                string rightBack(right.rbegin(), right.rend());
+                if (right == rightBack) {
+                    auto after = index.find(leftBack);
+                    if (after != index.end() && after->second != i) {
+                        found.insert({i, after->second});
                     }
                 }
-                if (isPalin(left)) {
-                    auto it = index.find(reversedCopy(right));
-                    if (it != index.end() && it->second != i) {
-                        found.insert({it->second, i});
+                if (left == leftBack) {
+                    auto before = index.find(rightBack);
+                    if (before != index.end() && before->second != i) {
+                        found.insert({before->second, i});
                     }
                 }
             }

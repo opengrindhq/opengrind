@@ -1,12 +1,16 @@
-You get a list `words` of distinct strings. Two different positions `i` and `j` form a palindrome pair when the word at `i` followed by the word at `j` reads the same forwards and backwards. Order matters, so `(i, j)` and `(j, i)` are separate pairs when both work. The two positions must differ.
+You get a list `words` of lowercase words, all different. One of them may be the empty word.
 
-Return every palindrome pair as a list `[i, j]`. The pairs can come back in any order.
+Two different positions `i` and `j` are a palindrome pair when `words[i]` followed directly by `words[j]` reads the same forwards and backwards. Order matters: `[i, j]` and `[j, i]` are separate pairs, and each counts only if its own joined text works.
 
-Your algorithm must run in O(n · m²) time, where n is the number of words and m is the length of the longest word.
+<figure data-figure="question"></figure>
+
+Return every palindrome pair as `[i, j]`, each one once, in any order. If there are none, return an empty list.
+
+Your solution must run in O(n · m²) time, where `n` is the number of words and `m` is the length of the longest one.
 
 ## Constraints
 
 - `1 <= words.length <= 5000`
 - `0 <= words[i].length <= 300`
-- `words[i]` consists of lowercase English letters
-- All the words are distinct.
+- Each word uses only the lowercase letters `a` to `z`.
+- All the words are different.
