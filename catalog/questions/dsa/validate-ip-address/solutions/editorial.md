@@ -1,20 +1,53 @@
 ## Split on the separator and check each part
 
-The separator tells you which address type to test. Cut the string on dots. If you get exactly four parts, check each one: it must be one to three digits, it must be a number from 0 to 255, and it must not start with a zero unless it is exactly `0`. If all four pass, the answer is `"IPv4"`.
+Nothing here is hard to compute. What's hard is accepting no string that is slightly wrong: a dot too many, a zero in front, a `g` among the hex digits.
 
-If that fails, cut the string on colons. If you get exactly eight groups, check each one: it must be one to four hex digits. If all eight pass, the answer is `"IPv6"`. Otherwise the answer is `"Neither"`.
+So don't read the string as a whole. Ask two plain questions. How many pieces does it have? Does every piece keep its rules?
 
-Keeping empty parts matters. Cutting `"1.2.3.4."` on dots gives five parts, one of them empty, so it fails the count of four. Some languages drop the trailing empty part unless you ask them to keep it.
+### Count the pieces first
 
-On the example `"1.2.3.04"`, the cut on dots gives `1`, `2`, `3` and `04`:
+Cut the string at every dot. IPv4 needs exactly 4 pieces. If the count is right, check the pieces. If not, or if a piece fails, cut the original string at every colon. IPv6 needs exactly 8.
 
-| Part | Length 1 to 3 | Digits only | Leading zero | At most 255 | Passes |
-|---|---|---|---|---|---|
-| 1 | yes | yes | no | yes | yes |
-| 2 | yes | yes | no | yes | yes |
-| 3 | yes | yes | no | yes | yes |
-| 04 | yes | yes | yes | yes | no |
+The cut must keep empty pieces. `1.2.3.4.` ends with a dot, so it has 5 pieces, and the last is empty. That is one too many. The picture below runs a wrong version that throws the empty piece away.
 
-The last part fails the leading zero rule, so the string is not IPv4. Cutting on colons gives one group, not eight, so it is not IPv6 either. The answer is `"Neither"`.
+<figure data-figure="lost-piece"></figure>
 
-Each character is looked at a fixed number of times, so the time is O(L) for a string of length L. The split makes a list of parts, so the extra space is O(L).
+Java's plain `split` makes this mistake: it drops empty pieces at the end. The Java code passes `-1` to keep them.
+
+### Check each IPv4 part
+
+With four parts, each must keep three rules:
+
+- It is 1 to 3 characters, all digits.
+- It has no extra zero in front. The part `0` itself is fine.
+- Its value is at most 255.
+
+The picture below runs the first example. Each step fills one row.
+
+<figure data-figure="four-parts"></figure>
+
+The zero rule is the easy one to miss. As a number, `00` is 0, which is in range. But an address allows only one way to write each number. The picture below runs the third example, `1.2.3.04`. Compare its last part with the `0` above.
+
+<figure data-figure="broken-part"></figure>
+
+The length rule has a second job. It runs before the part is turned into a number, so an empty or very long part can't crash that step.
+
+### Check each IPv6 group
+
+A group keeps only two rules: 1 to 4 characters, and every one a hex digit. Zeros in front are allowed, and any value that fits in four digits is fine.
+
+So `2001`, `db8` and `0` in the second example are all good groups.
+
+Checking the length alone is not enough. The picture below runs a version that does only that.
+
+<figure data-figure="not-hex"></figure>
+
+### Why it is correct
+
+The code returns `"IPv4"` only after the count and every part's rules hold. Those are all the rules the task gives for IPv4. The same is true of `"IPv6"`. Anything left over broke a rule of both kinds, so it is `"Neither"`.
+
+The order of the two tests doesn't matter. An IPv4 part can't hold a colon and an IPv6 group can't hold a dot, so no string passes both.
+
+### Cost
+
+Let `L` be the length of the string. Each cut reads every character once, and each check reads a piece once. That is O(L) time. The pieces are copies of the string's characters, so the space is O(L).
