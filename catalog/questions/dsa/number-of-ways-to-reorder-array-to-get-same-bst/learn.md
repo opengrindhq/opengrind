@@ -24,7 +24,7 @@ The two sides of a node are never compared with each other, so they can be mixed
 - **Counting only at the root.** Let them run `nine-balanced`. Ask: "Can two values on the same side swap places without changing the tree?"
 - **Thinking each side's order is fixed.** On the first example, ask whether 1 and 3 can swap. They can. Only a node and the nodes above it have a fixed order.
 - **Counting the original.** Let them run `two-rising`. Ask how many other orders build that tree.
-- **Forgetting the modulus until the end.** Let them run `large-balanced`. Ask how big the product gets on the way.
+- **Forgetting the modulus until the end.** Ask how big the product gets on the way. In C++, Java or JavaScript, let them run `large-balanced`.
 
 ## Prerequisites
 
