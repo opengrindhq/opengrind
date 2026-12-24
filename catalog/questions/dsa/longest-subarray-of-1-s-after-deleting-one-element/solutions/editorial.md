@@ -20,7 +20,7 @@ That stretch can hold one 0, the one removed. It can't hold two, because the oth
 
 Now keep such a stretch, called a window, from `left` to `right`, and count its zeros. Move `right` one box at a time. While the count is 2, move `left` forward, and lower the count when it passes a 0. This is a sliding window.
 
-The grid below has a cell for every stretch: its row is the start, its column the end. A cross in the list is the 0 to remove. Watch what happens at position 5. `left` passes a 1 and then the older 0, and a whole block of stretches turns red at once.
+The grid below has a cell for every stretch: its row is the start, its column the end. A cross in the list is the 0 to remove. Once the window has moved past it, that 0 no longer counts. Watch what happens at position 5. `left` passes a 1 and then the older 0, and a whole block of stretches turns red at once.
 
 <figure data-figure="window"></figure>
 
