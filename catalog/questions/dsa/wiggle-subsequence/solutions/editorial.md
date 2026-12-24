@@ -25,7 +25,7 @@ So one value is kept wherever the line turns, plus the two ends. We no longer lo
 - **Down:** `down = up + 1`.
 - **Flat:** nothing changes.
 
-Here `up` and `down` are the longest zigzags so far, wherever they end. The picture below walks the same example. Watch the value just before each step: it turns green when the line turns after it, and is crossed out when it doesn't.
+Here `up` and `down` are the longest zigzags so far, wherever they end. The picture below walks the same example. Watch the value just before each step: it turns green when it is kept, and is crossed out when it is dropped.
 
 <figure data-figure="turns"></figure>
 
