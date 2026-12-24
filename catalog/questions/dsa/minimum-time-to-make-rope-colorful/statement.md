@@ -1,8 +1,10 @@
 A rope holds `n` balloons in a row. Balloon `i` has the colour `colors[i]`, and taking it off the rope costs `needed_time[i]` seconds.
 
-Bob wants the rope to be colourful: no two neighbouring balloons on the rope may share a colour. He may take off any balloons he likes, and each one costs its own time.
+<figure data-figure="question"></figure>
 
-Return the least total number of seconds Bob needs to spend so that the rope is colourful.
+Bob wants no two neighbouring balloons to share a colour. He may take off any balloons, one at a time. The balloons left keep their order, and two of them become neighbours when every balloon between them is gone.
+
+Return the least total number of seconds Bob needs. If the rope already has no two neighbours alike, that is `0`.
 
 ## Constraints
 
