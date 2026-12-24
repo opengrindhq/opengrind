@@ -25,7 +25,7 @@ Two negatives multiply to a positive. So the best product is either the three la
 - **Taking the three biggest sizes.** Ask what sign the product has. Let them run `one-big-negative`.
 - **Taking only the two smallest with the largest.** Ask what happens when every value is positive. Let them run `all-positive-trap`.
 - **Starting the best product at 0.** Ask what the answer is when every value is negative. Let them run `example-3`.
-- **Losing a value when a new largest arrives.** The old first and second both move down. Ask where the old first goes. Let them run `unsorted-typical` and `sorted-large`.
+- **Losing a value when a new largest arrives.** The old first and second both move down. Ask where the old first goes. Let them run `all-positive-trap`.
 
 ## Prerequisites
 
