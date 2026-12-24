@@ -16,7 +16,7 @@ The numbers left are always evenly spaced, so the first number, the gap and the 
 6. What does one pass do to the count, and to the gap?
 7. A pass from the left has just started. What happens to the first number?
 8. Now a pass from the right, over 5 numbers. Say "out, stays" along the row. What happens to the first number? Show `first-and-gap`, then step through it.
-9. Try the same with 6 numbers. What changes? Show `first-stays`, then step through it.
+9. Try the same with 4 numbers. What changes? Show `first-stays`, then step through it.
 10. When do you stop, and which value is the answer?
 
 ## Traps

@@ -12,7 +12,7 @@ Each pass halves the row, so the work is 10 + 5 + 2, always less than `2n`. That
 
 ## Track the first number and the gap
 
-Look at the rows in that picture again. After every pass, the numbers left are evenly spaced. Taking every other number from an even row leaves another even row, with twice the gap.
+Look at the rows in that picture again. After every pass, the numbers left are evenly spaced. Taking every other number from an evenly spaced row leaves another one, with twice the gap.
 
 So three values describe the whole row: its first number, the gap between neighbours, and how many are left. We never need the row itself.
 
@@ -28,7 +28,7 @@ The picture below makes the same passes on `n = 10`. In the second pass 5 number
 
 <figure data-figure="first-and-gap"></figure>
 
-Now run it on `n = 12`. The second pass meets 6 numbers, an even count, so the last turn is "stays". The green number doesn't move.
+Now run it on `n = 9`. The second pass meets 4 numbers, an even count, so the last turn is "stays". The green number doesn't move.
 
 <figure data-figure="first-stays"></figure>
 
