@@ -4,11 +4,16 @@ def min_paint_cost(costs: list[list[int]]) -> int:
 
     def cheapest_from(house: int, before: int) -> int:
         # The least cost of this house and every one after it, when the house before has color `before`.
-        answer = min(
-            costs[house][color] + (cheapest_from(house + 1, color) if house < last else 0)
-            for color in range(k)
-            if color != before
-        )
-        return answer
+        if house == last:
+            return min(costs[house][color] for color in range(k) if color != before)
+        best = float("inf")
+        for color in range(k):
+            if color == before:
+                continue
+            rest = cheapest_from(house + 1, color)
+            total = costs[house][color] + rest
+            best = min(best, total)
+        return best
 
-    return cheapest_from(0, -1)  # nothing stands before the first house
+    answer = cheapest_from(0, -1)  # nothing stands before the first house
+    return answer

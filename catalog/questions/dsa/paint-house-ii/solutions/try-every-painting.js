@@ -8,14 +8,21 @@ function minPaintCost(costs) {
 
     // The least cost of this house and every one after it, when the house before has color `before`.
     function cheapestFrom(house, before) {
-        let answer = Infinity;
+        let best = Infinity;
+        if (house === last) {
+            for (let color = 0; color < k; color++)
+                if (color !== before) best = Math.min(best, costs[house][color]);
+            return best;
+        }
         for (let color = 0; color < k; color++) {
             if (color === before) continue;
-            const rest = house < last ? cheapestFrom(house + 1, color) : 0;
-            answer = Math.min(answer, costs[house][color] + rest);
+            const rest = cheapestFrom(house + 1, color);
+            const total = costs[house][color] + rest;
+            best = Math.min(best, total);
         }
-        return answer;
+        return best;
     }
 
-    return cheapestFrom(0, -1);  // nothing stands before the first house
+    const answer = cheapestFrom(0, -1);  // nothing stands before the first house
+    return answer;
 }

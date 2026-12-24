@@ -34,7 +34,7 @@ Look at which total was the smallest for each new color. For almost every color 
 
 That one color needs a backup, and the backup is the second cheapest total. So the next house needs just two totals, and the color of the cheapest one.
 
-The picture below uses the fourth example, with four colors. Watch two things. Each finished line is cut down to two totals. Then the next line is built from those two alone.
+The picture below uses the fourth example, with four colors. A total is blue when it is the cheapest or adds the cheapest, and orange for the second. Watch two things. Each finished line is cut down to two totals. Then the next line is built from those two alone.
 
 <figure data-figure="two-totals"></figure>
 
