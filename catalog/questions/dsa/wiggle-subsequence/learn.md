@@ -20,9 +20,9 @@ A climb gives a zigzag only one rise, however long the climb is, and its highest
 
 ## Traps
 
-- **Counting equal neighbours as a turn.** Ask: "Can a zigzag keep both values of a flat pair?" Let them run `flat-trap`, then show `flat-steps`.
+- **Counting equal neighbours as a turn.** Ask: "Can a zigzag keep both values of a flat pair?" Let them run `flat-trap`, then show the picture of the wrong idea and step through it.
 - **Assuming the first step goes up.** Ask: "What if the list starts by rising, and the count never starts?" Let them run `rising-start`.
-- **Returning only `up`.** Ask which way the last step of the best zigzag goes. Let them run `example-1`, which ends with a fall.
+- **Returning only the length that ends with a rise.** Ask which way the last step of the best zigzag goes. Let them run `example-1`, which ends with a fall.
 
 ## Prerequisites
 
