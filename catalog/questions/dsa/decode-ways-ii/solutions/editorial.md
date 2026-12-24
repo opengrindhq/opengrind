@@ -8,7 +8,7 @@ The picture below runs this on `*6`. Watch the blue row. Every box there made th
 
 <figure data-figure="every-walk"></figure>
 
-It is correct, because every choice is tried and two different walks never give the same pieces. But a star multiplies the walks by nine or more. For `n` characters there can be about 10^n walks, so the time is O(11^n). The walks still waiting, each with its pieces so far, take O(n²) space.
+It is correct, because every choice is tried and two different walks never give the same pieces. But a star multiplies the walks by nine or more. For `n` stars there are more than 10^n walks but fewer than 11^n, so the time is O(11^n). The walks still waiting, each with its pieces so far, take O(n²) space.
 
 ## Two running counts
 
