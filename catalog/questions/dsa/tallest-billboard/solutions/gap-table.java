@@ -7,13 +7,13 @@ class Solution {
         Arrays.fill(best, -1);
         best[0] = 0;
         for (int rod : rods) {
-            int[] nxt = best.clone();  // leaving this rod out keeps every entry
+            int[] before = best.clone();  // best still holds these too: leaving the rod out
             for (int gap = 0; gap <= total; gap++) {
-                int shorter = best[gap];
+                int shorter = before[gap];
                 if (shorter < 0) continue;
                 // the rod joins the taller post: the gap grows, the shorter post stays
                 int wider = gap + rod;
-                nxt[wider] = Math.max(nxt[wider], shorter);
+                best[wider] = Math.max(best[wider], shorter);
                 // the rod joins the shorter post; if that passes the taller one, the posts swap roles
                 int newGap, newShorter;
                 if (rod <= gap) {
@@ -23,9 +23,8 @@ class Solution {
                     newGap = rod - gap;
                     newShorter = shorter + gap;
                 }
-                nxt[newGap] = Math.max(nxt[newGap], newShorter);
+                best[newGap] = Math.max(best[newGap], newShorter);
             }
-            best = nxt;
         }
         return best[0];
     }

@@ -28,7 +28,7 @@ So keep a table with one entry per gap. For each rod, copy the table, because th
 - **On the shorter post, when the rod is no longer than the gap.** The gap shrinks by the rod. The shorter post grows by the rod.
 - **On the shorter post, when the rod is longer than the gap.** It passes the other post, so the two swap roles. The new gap is `rod - gap`. The old taller post is now the shorter one, at `shorter + gap`.
 
-A box in the new table changes only when the new height beats the one there. The picture below runs this on the same three rods. Follow the arrows from the upper row to the lower one.
+A box in the new table changes only when the new height beats the one there. The picture below runs this on the same three rods. The old boxes hold the table before the current rod, and the new boxes the table with it. A blue arrow puts the rod on the shorter post, an orange one on the taller post.
 
 <figure data-figure="moves"></figure>
 

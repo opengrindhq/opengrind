@@ -11,13 +11,13 @@ public:
         vector<int> best(total + 1, -1);
         best[0] = 0;
         for (int rod : rods) {
-            vector<int> nxt = best;  // leaving this rod out keeps every entry
+            vector<int> before = best;  // best still holds these too: leaving the rod out
             for (int gap = 0; gap <= total; gap++) {
-                int shorter = best[gap];
+                int shorter = before[gap];
                 if (shorter < 0) continue;
                 // the rod joins the taller post: the gap grows, the shorter post stays
                 int wider = gap + rod;
-                nxt[wider] = max(nxt[wider], shorter);
+                best[wider] = max(best[wider], shorter);
                 // the rod joins the shorter post; if that passes the taller one, the posts swap roles
                 int newGap, newShorter;
                 if (rod <= gap) {
@@ -27,9 +27,8 @@ public:
                     newGap = rod - gap;
                     newShorter = shorter + gap;
                 }
-                nxt[newGap] = max(nxt[newGap], newShorter);
+                best[newGap] = max(best[newGap], newShorter);
             }
-            best = nxt;
         }
         return best[0];
     }
