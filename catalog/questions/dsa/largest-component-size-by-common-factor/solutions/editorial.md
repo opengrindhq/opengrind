@@ -48,6 +48,6 @@ The number 1 has no primes, so it is never joined. It still counts as a group of
 
 ### Cost
 
-The sieve takes O(M log log M) time. No value up to 100,000 has more than six different primes, so there are few joins. While finding a root, the code points each value it passes at its grandparent. This is **path halving**, and it keeps later walks short, close to constant on average. Dividing out the primes takes at most log M steps a number.
+The sieve takes O(M log log M) time. No value up to 100,000 has more than six different primes, so there are few joins. While finding a root, the code points each value it passes at its grandparent. This is **path halving**, and it keeps later walks short. Dividing out the primes takes at most log M steps a number.
 
 Together that is about O(M log log M + n log M) time. The lists of smallest primes and parents take O(M) space.
