@@ -5,13 +5,13 @@ def largest_values(root):
         best = None
         stack = [(root, 0)] if root is not None else []
         while stack:
-            node, d = stack.pop()
-            if d == depth and (best is None or node.val > best):
+            node, here = stack.pop()
+            if here == depth and (best is None or node.val > best):
                 best = node.val
-            if node.left is not None:
-                stack.append((node.left, d + 1))
-            if node.right is not None:
-                stack.append((node.right, d + 1))
+            for child in (node.left, node.right):
+                if child is not None:
+                    stack.append((child, here + 1))
+        # No node is this deep, so the row above was the last one.
         if best is None:
             return result
         result.append(best)

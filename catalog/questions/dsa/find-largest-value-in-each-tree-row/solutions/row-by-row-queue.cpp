@@ -9,6 +9,7 @@ public:
         vector<TreeNode*> row;
         if (root != nullptr) row.push_back(root);
         while (!row.empty()) {
+            // Start from a value in this row, not from 0: every value may be negative.
             int best = row[0]->val;
             vector<TreeNode*> nextRow;
             for (TreeNode* node : row) {

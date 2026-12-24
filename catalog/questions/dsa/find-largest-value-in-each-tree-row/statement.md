@@ -1,8 +1,12 @@
-A binary tree is a set of nodes. Each node has a value and at most two children, a left child and a right child. The root is the top node.
+You are given the root of a binary tree. Each node holds an integer, which can be negative, and values may repeat.
 
-The rows of a tree are its levels, counted from the top. Row 0 holds only the root, row 1 holds the root's children, row 2 holds their children, and so on.
+The root is alone in row 0. Its children are in row 1, their children in row 2, and so on.
 
-Given the root, return one value per row, from the top row down. Each value is the largest value in that row. An empty tree has no rows, so return an empty list.
+Return a list with the largest value in each row, from the top row down. An empty tree has no rows, so return an empty list.
+
+<figure data-figure="question"></figure>
+
+In the examples the tree is written as a list, one row at a time from the top, each row left to right. `null` marks a missing child. A missing node has no entries of its own, and `null` entries at the end are left out.
 
 ## Constraints
 

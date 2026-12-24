@@ -4,7 +4,8 @@ class Solution {
         List<TreeNode> row = new ArrayList<>();
         if (root != null) row.add(root);
         while (!row.isEmpty()) {
-            int best = Integer.MIN_VALUE;
+            // Start from a value in this row, not from 0: every value may be negative.
+            int best = row.get(0).val;
             List<TreeNode> nextRow = new ArrayList<>();
             for (TreeNode node : row) {
                 best = Math.max(best, node.val);
