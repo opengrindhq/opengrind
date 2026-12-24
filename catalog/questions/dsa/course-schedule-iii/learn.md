@@ -1,27 +1,32 @@
 ## Pattern
 
-Pick items in a fixed order, and keep a pool of what you have taken so far. When the pool stops fitting, give up the item that frees the most room.
+Go through the items in a fixed order and take each one. When the plan stops fitting, give up the item that frees the most room. A max-heap finds it.
 
 ## Key insight
 
-Courses sorted by last day can be taken in that order without losing anything. If a late course makes the schedule overrun, the longest course taken so far is the one to give up: it frees the most time, and the courses you keep still meet their last days.
+Taking courses in order of last day loses nothing. When a course makes the plan late, one has to go. The longest one frees the most days, and every course after it only starts earlier.
 
 ## Questions that lead there
 
-1. If you could only take one course, which one would you pick?
-2. Sort the courses by something. Does that order ever let a late course slip through?
-3. Take a course that makes you late. What would you have to give up to fix it?
-4. Which of the courses you have taken would free the most time?
-5. How do you find that course quickly, every time you need one?
+1. Show `question`. Could she take all five courses? How do you know?
+2. Two courses are both in the plan. One is due sooner. Which should go first, and why does that never hurt?
+3. With that order fixed, what do you need to remember about the courses taken so far?
+4. Show `every-total`, then step through it. Why do the green cells stop at the course's last day?
+5. How many cells is that for 10,000 courses and 10,000 days?
+6. Try keeping only one plan: take each course that still fits. Show `never-give-up`, then step through it. Which course caused the trouble?
+7. You find out too late that a course was a bad choice. What could you do about it?
+8. One course has to go. Each counts as one, so which would you give up?
+9. What happens to the courses after it? Can any of them become late?
+10. Show `give-up-longest`, then step through it. How do you find the longest course quickly each time?
 
 ## Traps
 
-- **Taking the shortest courses first.** Ask whether a short course can make another one late. Let them run `short-first-trap`.
+- **Taking the shortest courses first.** Ask which of two courses is due sooner, and what happens if it waits. Let them run `short-first-trap`.
 - **Never giving up a course.** Ask what a long course taken early costs the ones after it. Let them run `deadline-order-trap`.
 - **Rejecting a course that ends exactly on its last day.** Ask whether finishing on the last day counts. Let them run `single-fits`.
 
 ## Prerequisites
 
 - Sorting a list of pairs by one field.
-- Heaps: adding a value and taking out the largest or smallest.
+- Heaps: adding a value and taking out the largest.
 - Saying why a greedy choice is safe, at least informally.
