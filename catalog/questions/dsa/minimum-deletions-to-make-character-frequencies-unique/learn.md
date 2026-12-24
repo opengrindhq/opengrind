@@ -21,7 +21,7 @@ Two equal counts can't both stay, so one must lose a character. They are alike, 
 
 ## Traps
 
-- **Lowering once.** Ask whether the new count can already belong to another letter. Show the picture of the pile that drops only once, then let them run `three-pairs`.
+- **Lowering once.** Ask whether the new count can already belong to another letter. Show the picture lowered-once, then let them run `three-pairs`.
 - **Counting zero as taken.** Ask what a letter with no copies left still blocks. Let them run `three-singles`.
 
 ## Prerequisites
