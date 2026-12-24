@@ -1,8 +1,12 @@
 You have a list of envelopes. Envelope `i` is given as `envelopes[i] = [w, h]`, where `w` is its width and `h` is its height.
 
-One envelope can go inside another only when it is strictly narrower and strictly shorter than the outer one. Envelopes cannot be turned, so width stays width and height stays height.
+One envelope fits inside another only when it is strictly narrower and strictly shorter. If the widths are equal, or the heights are equal, it does not fit. Envelopes cannot be turned.
 
-Nest as many envelopes as you can, one inside the next, and return how many are in the largest nest.
+A nest is a set of envelopes, each one inside the next. Return how many envelopes the largest nest holds. One envelope alone is a nest of 1.
+
+The picture below draws the envelopes of the first example. Each dot is the top right corner of an envelope whose bottom left corner is the grey dot at 0. One envelope is shaded.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
