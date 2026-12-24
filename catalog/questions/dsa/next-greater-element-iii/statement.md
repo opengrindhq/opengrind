@@ -1,8 +1,10 @@
-Take a positive whole number `n`. Rearrange its digits, using each digit exactly once, to make a new number that is larger than `n`. Return the smallest number you can make this way.
+You are given a positive integer `n`. Rearrange its digits to make the smallest number that is larger than `n`, and return it.
 
-If no rearrangement is larger than `n`, return `-1`.
+<figure data-figure="question"></figure>
 
-The answer must fit in a signed 32-bit integer. If the smallest larger rearrangement is too big for that, return `-1` as well.
+Use each digit of `n` exactly once.
+
+Return `-1` if no rearrangement is larger than `n`. Also return `-1` if the smallest larger one does not fit in a signed 32-bit integer.
 
 ## Constraints
 
