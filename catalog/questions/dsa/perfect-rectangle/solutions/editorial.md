@@ -44,4 +44,4 @@ An odd number is never zero, so there is no gap. If the areas also match, no squ
 
 ### Cost
 
-Each piece costs four set operations, so the time is O(n) on average with a hash set. The C++ code uses an ordered set, which makes it O(n log n). The set can hold up to four points for each piece, so the space is O(n).
+Each piece costs four set operations, so the time is O(n) on average with a hash set. The C++ code packs each point into one number to hash it. The set can hold up to four points for each piece, so the space is O(n).
