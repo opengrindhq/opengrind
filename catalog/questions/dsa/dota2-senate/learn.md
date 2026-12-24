@@ -1,26 +1,32 @@
 ## Pattern
 
-Two lines of competitors, and the front of each line settles the next pairing.
+Two queues, one for each party, where the two fronts meet and the earlier turn wins.
 
 ## Key insight
 
-Between two opposing senators, the one who acts first wins: he bans the other before the other can act. So only the front of each party's line matters. The winner is sent back to the end of his line, so he waits behind everyone already queued.
+The best senator to ban is the next opponent due to vote, and he is always at the front of his party's line. The winner has used his vote, so he goes to the back with his turn number plus `n`.
 
 ## Questions that lead there
 
-1. Between two senators of different parties, which one decides the pairing, and why?
-2. Does the outcome depend on how many senators each party has, or on where they sit?
-3. Once a pairing is decided, which senator still has something to do, and when does he act next?
-4. If the winner goes back in line at his old position, whose turn does he take, and is that fair to the senators who were already waiting?
-5. What does each party's line look like after many rounds, and how do you tell which party has someone left?
+1. Show `question`. Who votes first, and whom could he ban?
+2. Which opponent is the most dangerous one to leave alone? Why is it the next one due to vote?
+3. Show `one-round`, then step through it. Why do seats 2 and 3 never vote?
+4. At seat 4, where does the search go once it reaches the end?
+5. With one `D` and 9,999 `R`s, what does each `R` do after the `D` is banned?
+6. The search always finds the first opponent still waiting. How could you keep that senator ready, with no search?
+7. Show `fronts` at its first step. Between two fronts, who votes first, and what happens to the other?
+8. The winner will vote again next round. What turn number puts him after everyone who is waiting?
+9. Step through the rest of `fronts`. Why does turn 4 beat the senator who won the first meeting?
+10. What if the winner kept his old number? Show `old-number`, then step through it.
+11. When do you stop, and which party do you return?
 
 ## Traps
 
-- **Counting the parties.** Equal numbers still have a winner, and the order decides it. Let them run `count-trap`.
-- **Putting the winner back at his old position.** He then acts before senators who were waiting longer. Let them run `index-trap`.
-- **Simulating every round on the largest input.** It is correct but far too slow. Let them run `skew-max`.
+- **Counting the parties.** Ask: "Four against four. Who wins?" Let them run `count-trap`.
+- **Sending the winner back with his old number.** He votes twice in one round. Let them run `index-trap`, then use the picture from question 10.
+- **Searching for the opponent every time.** It is correct but too slow. Let them run `skew-max`.
 
 ## Prerequisites
 
-- Queues: taking from the front and adding to the back, both in constant time.
-- Comparing positions in a string to tell who acts first.
+- A queue: take from the front and add to the back, both in constant time.
+- Reading a string by position.
