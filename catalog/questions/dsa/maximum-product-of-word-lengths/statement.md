@@ -1,8 +1,10 @@
-You are given a list of words. Every word uses only the letters `a` to `z`.
+You are given a list of words, `words`. Pick two of them, at different positions, that have no letter in common.
 
-Pick two words from different positions in the list that share no letter. The score of that pair is the length of the first word times the length of the second.
+The score of the pair is the length of one word times the length of the other. Return the highest score any such pair can have. If every two words share a letter, return `0`.
 
-Return the highest score you can make from such a pair. If every pair of words has a letter in common, return 0.
+<figure data-figure="question"></figure>
+
+A letter that appears twice in a word counts twice in its length. The same word can appear more than once in the list.
 
 ## Constraints
 
