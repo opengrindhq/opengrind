@@ -1,13 +1,15 @@
-A bank's floor plan is a grid of rows and columns. The plan is given as a list of strings, one per row. A `'1'` marks a cell with a security device, and a `'0'` marks an empty cell.
+A bank's floor plan is a grid, given as a list of strings, one string per row. A `'1'` is a cell with a security device. A `'0'` is an empty cell.
+
+<figure data-figure="question"></figure>
 
 A laser beam joins two devices when both of these hold:
 
-- The two devices sit in different rows, `r1` and `r2`, with `r1 < r2`.
-- No row strictly between `r1` and `r2` contains a device.
+- The two devices are in different rows.
+- No row strictly between those two rows contains a device.
 
-Beams are independent. Each beam is counted on its own, even when two beams share a device.
+There is one beam for every such pair of devices, so a device can be part of many beams. The columns don't matter.
 
-Find how many laser beams the bank contains, and return that count.
+Return the total number of laser beams in the bank. If no two devices can be joined, return `0`.
 
 ## Constraints
 

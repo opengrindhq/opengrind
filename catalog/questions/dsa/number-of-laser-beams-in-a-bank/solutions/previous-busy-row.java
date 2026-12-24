@@ -8,7 +8,8 @@ class Solution {
                 if (row.charAt(j) == '1') count++;
             }
             if (count == 0) continue;
-            total += previous * count;
+            int beams = previous * count;
+            total += beams;
             previous = count;
         }
         return total;

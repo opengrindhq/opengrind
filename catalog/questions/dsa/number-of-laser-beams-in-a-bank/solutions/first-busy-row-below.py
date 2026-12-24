@@ -4,9 +4,10 @@ def number_of_beams(bank: list[str]) -> int:
     for i, count in enumerate(counts):
         if count == 0:
             continue
-        # Only the nearest busy row below can be reached; any busier row beyond it is blocked.
+        # The first busy row below blocks every beam that would go past it.
         for j in range(i + 1, len(counts)):
-            if counts[j]:
-                total += count * counts[j]
+            if counts[j] > 0:
+                beams = count * counts[j]
+                total += beams
                 break
     return total
