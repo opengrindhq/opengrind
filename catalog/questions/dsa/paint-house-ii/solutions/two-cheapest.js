@@ -3,14 +3,18 @@
  * @return {number}
  */
 function minPaintCost(costs) {
-    let low = 0, second = 0, lowColor = -1;
+    const k = costs[0].length;
+    // The house before: its cheapest total, that total's color, and the cheapest total in any other color.
+    let low = 0, lowColor = -1, second = 0;
     for (const row of costs) {
-        const dp = row.map((cost, c) => cost + (c === lowColor ? second : low));
+        const totals = row.map((cost, color) => cost + (color === lowColor ? second : low));
         lowColor = 0;
-        for (let c = 1; c < dp.length; c++) if (dp[c] < dp[lowColor]) lowColor = c;
-        low = dp[lowColor];
-        second = Infinity;
-        for (let c = 0; c < dp.length; c++) if (c !== lowColor) second = Math.min(second, dp[c]);
+        for (let color = 1; color < k; color++) if (totals[color] < totals[lowColor]) lowColor = color;
+        low = totals[lowColor];
+        let secondColor = lowColor === 0 ? 1 : 0;
+        for (let color = 0; color < k; color++)
+            if (color !== lowColor && totals[color] < totals[secondColor]) secondColor = color;
+        second = totals[secondColor];
     }
     return low;
 }
