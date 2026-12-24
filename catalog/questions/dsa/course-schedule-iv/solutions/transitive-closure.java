@@ -1,21 +1,27 @@
 class Solution {
     public List<Boolean> checkIfPrerequisite(int numCourses, int[][] prerequisites, int[][] queries) {
         boolean[][] reach = new boolean[numCourses][numCourses];
-        for (int[] pre : prerequisites) {
-            reach[pre[0]][pre[1]] = true;
+        for (int[] pair : prerequisites) {
+            reach[pair[0]][pair[1]] = true;
         }
+        // Let each course take a turn as the middle stop: every course before it now reaches every course after it.
         for (int mid = 0; mid < numCourses; mid++) {
-            for (int start = 0; start < numCourses; start++) {
-                if (!reach[start][mid]) continue;
-                for (int end = 0; end < numCourses; end++) {
-                    if (reach[mid][end]) reach[start][end] = true;
+            List<Integer> before = new ArrayList<>();
+            List<Integer> after = new ArrayList<>();
+            for (int course = 0; course < numCourses; course++) {
+                if (reach[course][mid]) before.add(course);
+                if (reach[mid][course]) after.add(course);
+            }
+            for (int start : before) {
+                for (int end : after) {
+                    reach[start][end] = true;
                 }
             }
         }
-        List<Boolean> result = new ArrayList<>();
+        List<Boolean> answers = new ArrayList<>();
         for (int[] query : queries) {
-            result.add(reach[query[0]][query[1]]);
+            answers.add(reach[query[0]][query[1]]);
         }
-        return result;
+        return answers;
     }
 }
