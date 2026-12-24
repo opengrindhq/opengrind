@@ -1,10 +1,14 @@
-A tree is a connected set of nodes joined by links, with no cycles. Between any two nodes there is exactly one path.
+A tree is a set of nodes joined by links, with exactly one path between any two nodes.
 
-The tree has `n` nodes, labelled from `0` to `n - 1`. You are given `edges`, where `edges[i] = [a, b]` is a link between nodes `a` and `b`. There are `n - 1` links in all.
+You are given a tree of `n` nodes, labelled from `0` to `n - 1`. Each `edges[i] = [a, b]` is a link between nodes `a` and `b`. It works in both directions.
 
-Any node can be chosen as the root. The height of the tree with that root is the number of links on the longest path from the root down to a leaf. A root that gives the smallest possible height is a best root.
+You may choose any node as the root. The height of the tree is then the number of links on the longest path that starts at the root.
 
-Return every best root. The answer can be in any order.
+<figure data-figure="question"></figure>
+
+Return every root that gives the smallest possible height, in any order.
+
+A tree with one node has no links, and its only node is the answer.
 
 ## Constraints
 
@@ -12,4 +16,4 @@ Return every best root. The answer can be in any order.
 - `edges.length == n - 1`
 - `0 <= a, b < n` for every link `[a, b]`
 - `a != b`
-- The given links form a tree, with no link repeated.
+- The links form a tree, with no link repeated.
