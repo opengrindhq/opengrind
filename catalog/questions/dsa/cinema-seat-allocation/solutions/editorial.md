@@ -8,7 +8,7 @@ Start with one row. Two groups fit only in seats 2 to 5 and seats 6 to 9, becaus
 - **One**, when that fails but any of the three sets is free.
 - **None**, when each set has a taken seat.
 
-No group spans two rows, so each row can be judged alone. The simplest way walks through all of them and adds up. The picture below does it for the fourth example. Green sets are free in this row, and red ones are blocked.
+No group spans two rows, so each row can be judged alone. The simplest way walks through all of them and adds up. The picture below does it for the fourth example. Green sets are free in this row, and red ones are blocked. A grey set is free but not needed.
 
 <figure data-figure="every-row"></figure>
 
