@@ -1,6 +1,7 @@
 def delete_node(node):
-    while node.next.next is not None:
-        node.val = node.next.val
-        node = node.next
-    node.val = node.next.val
-    node.next = None
+    current = node
+    while current.next.next is not None:
+        current.val = current.next.val
+        current = current.next
+    current.val = current.next.val
+    current.next = None

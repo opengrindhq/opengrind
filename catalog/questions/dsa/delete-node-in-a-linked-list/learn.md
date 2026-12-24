@@ -1,26 +1,30 @@
 ## Pattern
 
-Change the given node to look like its successor, then route around the successor.
+Deleting in a singly linked list without the node before: take over the next node's value, then unlink the next node instead.
 
 ## Key insight
 
-You cannot reach the node before the given one, so you cannot unlink the given node the usual way. Overwriting its value with the next value, and linking past the next node, gives the same list in constant time.
+The link into the given node is out of reach, but the link into the next node is not. Once the given node holds the next value, the next node is the spare one, and we can cut it out.
 
 ## Questions that lead there
 
-1. What do you have, and what can you not reach?
-2. To remove a node in the usual way, you change the link of the node before it. Which link can you change instead?
-3. After you copy a value, which node now holds the value that was in the next node?
-4. Why does the guarantee that the node is not last matter?
-5. How would the deletion look if you could reach the head?
-6. What does the list look like to the caller after both changes?
+1. Show `question`. How do you normally remove a node from a linked list, and whose link changes?
+2. Can you reach that node here? So what about the given node can you still change?
+3. How would you remove an item from the middle of an array? Could the list do the same?
+4. Show `shift`, then step through it. After each copy, which value is there twice?
+5. How many values did that write, and how many for a list of 1,000 nodes?
+6. Go back to the step right after the first copy. What is still wrong with the list?
+7. Which node is the spare one now, and who holds the link into it? Show `copy-one`, then step through it.
+8. What if only one node follows the given one? Show `near-end`, then step through it.
+9. Why does the question promise that the given node is never the last?
 
 ## Traps
 
-- **Unlinking before copying.** Ask: "Which node's value are you reading after you change the link?" Let them run `middle-node`.
-- **Special-casing the last node.** Ask: "Which values are left in the list when you drop the last node?" Let them run `second-to-last-trap`.
+- **Changing the link before copying.** Ask: "Which node does your code read the value from now?" Let them run `middle-node`.
+- **Cutting off the last node when it comes right after the given one.** Ask: "Which value did you lose, and which one is still there?" Let them run `second-to-last-trap`.
+- **Copying the value and stopping there.** Ask: "How many nodes does the list have now?" Let them run `two-nodes`.
 
 ## Prerequisites
 
-- Singly linked lists and next links.
-- The difference between a node's value and the link that follows it.
+- A singly linked list: each node has a value and a link to the next node.
+- Removing a node by linking the node before it to the node after it.
