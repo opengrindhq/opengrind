@@ -1,6 +1,14 @@
-Given an array of integers, find the length of the longest run of neighbouring elements in which the array keeps rising and falling in turn.
+Given an array of integers `arr`, find the length of the longest turbulent run.
 
-A run of one element always counts. A run of two counts when its two elements differ. In a longer run, each step must go the opposite way to the step before it, so a rise is always followed by a fall, and a fall by a rise. Two equal neighbours can never sit in the same run of two or more.
+A run is one or more neighbouring elements. It is turbulent when its steps take turns: every rise is followed by a fall, and every fall by a rise.
+
+- A run may start with a rise or with a fall.
+- Two equal neighbours are neither a rise nor a fall, so no turbulent run holds both.
+- A single element is a turbulent run of length 1.
+
+<figure data-figure="question"></figure>
+
+Return the length of the longest turbulent run.
 
 ## Constraints
 
