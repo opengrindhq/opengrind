@@ -1,20 +1,23 @@
 class MyHashMap {
     // The index is the key; -1 marks a key with no value.
-    private final int[] values = new int[1000001];
+    private final int[] _values = new int[1000001];
 
     public MyHashMap() {
-        Arrays.fill(values, -1);
+        int missing = -1;
+        Arrays.fill(_values, missing);
     }
 
     public void put(int key, int value) {
-        values[key] = value;
+        _values[key] = value;
     }
 
     public int get(int key) {
-        return values[key];
+        int value = _values[key];
+        return value;
     }
 
     public void remove(int key) {
-        values[key] = -1;
+        int missing = -1;
+        _values[key] = missing;
     }
 }
