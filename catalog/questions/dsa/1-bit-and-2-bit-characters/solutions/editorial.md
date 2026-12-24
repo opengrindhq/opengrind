@@ -37,3 +37,5 @@ The first character starts at position 0. After that, each start is fixed by the
 ### Cost
 
 Each step moves at least one bit to the right, so a list of `n` bits takes at most `n - 1` steps. That is O(n) time. Only two positions and a length are stored, so the space is O(1).
+
+This is a greedy left-to-right scan: each start is forced by the one before it.
