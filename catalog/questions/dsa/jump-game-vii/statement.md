@@ -1,11 +1,10 @@
-You are given a binary string `s`, where each character is `'0'` or `'1'`, and two whole numbers, `min_jump` and `max_jump`.
+You are given a string `s` of `'0'` and `'1'` characters, and two integers, `min_jump` and `max_jump`.
 
-You start at position 0, which holds `'0'`. From position `i` you may jump to position `j` when both of these hold:
+<figure data-figure="question"></figure>
 
-- `i + min_jump <= j <= i + max_jump`, and
-- `j` is a position inside the string, and `s[j]` is `'0'`.
+You start at position 0, which always holds `'0'`. Each jump goes forward by at least `min_jump` and at most `max_jump` places. It must land inside the string, on a position that holds `'0'`.
 
-Return `true` if you can land on the last position, and `false` otherwise.
+Return `true` if you can reach the last position, and `false` otherwise.
 
 ## Constraints
 
