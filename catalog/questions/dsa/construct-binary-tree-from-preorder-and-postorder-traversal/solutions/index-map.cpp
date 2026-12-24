@@ -13,11 +13,18 @@ public:
 private:
     TreeNode* build(vector<int>& preorder, unordered_map<int, int>& position, int preStart, int postStart, int size) {
         if (size == 0) return nullptr;
-        TreeNode* root = new TreeNode(preorder[preStart]);
-        if (size == 1) return root;
-        int leftSize = position[preorder[preStart + 1]] - postStart + 1;
+        int value = preorder[preStart];
+        if (size == 1) {
+            TreeNode* leaf = new TreeNode(value);
+            return leaf;
+        }
+        int leftRoot = preorder[preStart + 1];
+        int leftEnd = position[leftRoot];
+        int leftSize = leftEnd - postStart + 1;
+        int rightSize = size - 1 - leftSize;
+        TreeNode* root = new TreeNode(value);
         root->left = build(preorder, position, preStart + 1, postStart, leftSize);
-        root->right = build(preorder, position, preStart + 1 + leftSize, postStart + leftSize, size - 1 - leftSize);
+        root->right = build(preorder, position, preStart + 1 + leftSize, postStart + leftSize, rightSize);
         return root;
     }
 };

@@ -1,21 +1,47 @@
 ## Split the lists around the left root
 
-The first preorder value is the root. The next preorder value starts the left side, if there is one. Find that value in the postorder list. Everything up to and including it in postorder belongs to the left side, because a side finishes with its own root in postorder. The rest of postorder, minus the final root, is the right side.
+The root is easy to find: it is first in preorder and last in postorder. The hard part is the rest. Neither list says where the left side stops and the right side starts.
 
-So the left side has `index + 1` values. Cut both lists there, build each side the same way, and attach both under the root. This is correct. Each cut uses a search and a copy of the lists, so the work is O(n²) time and space. At 30 nodes that is trivial.
+Look at the value just after the root in preorder. Preorder goes to the left side next, and that side starts with its own root. Call this value the left root.
+
+Now find the left root in postorder. There, a side ends with its own root. So the left side is everything up to and including that value. Count those values, cut both lists after that many, and the rest is the right side.
+
+Each side is now the same question on shorter lists, so a function can call itself on each one. A piece with one value is a leaf. An empty piece means no child.
+
+The picture below runs this on the first example. Watch the orange value: it opens the left side in one list and closes it in the other.
+
+<figure data-figure="pieces"></figure>
+
+### When there is only one child
+
+A node with one child has no sure left or right. Hang the child on either side, and both lists come out the same. So taking the next value as the left root is always safe. If it is the only child, its side ends just before the root in postorder, and the right side comes out empty.
+
+This is why the question accepts any tree that fits. The second example, `[1, 2]` and `[2, 1]`, has two answers.
+
+### Cost
+
+Every piece searches its postorder list and copies both lists. On a chain, where each node has one child, the pieces hold n values, then n − 1, then n − 2. That adds up to about n²/2, so the time is O(n²). The copies on a chain are all held at once, so the space is O(n²) too.
 
 ## Look up positions in a map
 
-The search in the first approach always finds the same place, so store each value's postorder position once in a map. Then the tree can be built from index ranges, without copying any list.
+Both wastes can go. The search always asks where a value sits in postorder, and that never changes. So store every value's position in a map once, before building.
 
-For a piece of the tree, keep a start in preorder and a start in postorder, plus its size. The root is the preorder value at the start. If the size is more than one, the next preorder value is the left root. Its postorder position minus the postorder start, plus one, gives the left size. The left piece uses the next `left size` preorder values and the first `left size` postorder values. The right piece takes what remains.
+The copies can go too. A piece is always an unbroken run of values in each list. Three numbers describe it: where it starts in preorder, where it starts in postorder, and its size.
 
-Take `preorder = [6, 4, 5, 8, 7]` and `postorder = [5, 4, 7, 8, 6]`:
+The left size now needs one sum. The map gives the left root's position in the whole list, so take away where this piece starts. Then add one, because the left root itself counts.
 
-| Piece | Preorder start | Postorder start | Size | Root | Left size |
-|---|---|---|---|---|---|
-| Whole tree | 0 | 0 | 5 | 6 | next preorder value 4 is at postorder index 1, so 1 - 0 + 1 = 2 |
-| Left: 4, 5 | 1 | 0 | 2 | 4 | 5 is at postorder index 0, so 0 - 0 + 1 = 1 |
-| Right: 8, 7 | 3 | 2 | 2 | 8 | 7 is at postorder index 2, so 2 - 2 + 1 = 1 |
+The picture below makes the same cuts on the same example. Watch the piece with root 8. It starts at position 2 in postorder, so the start matters in the sum.
 
-Each value is visited once, and each visit does one map lookup. The work is O(n) time and O(n) space.
+<figure data-figure="ranges"></figure>
+
+The left piece starts one place after the root in preorder, and at the same place in postorder. The right piece starts `left_size` places further on in both lists.
+
+### Why it is correct
+
+Each cut gives every side its own values, in both lists. The left piece is built to match its part of the lists, and so is the right. Put the root before them in preorder and after them in postorder, and the whole lists match.
+
+Two slips break the sum. Leaving out the `+ 1` counts the left side without its own root. On the `full-three` test, that makes the left side empty and hangs 1 on the right. Forgetting to take away the start works while a piece starts at 0, then fails on the first right side with something below it.
+
+### Cost
+
+Filling the map takes one pass. After that each node does one lookup and a few sums, so the time is O(n). The map holds n positions. The calls go as deep as the tree is tall, at most n, so the space is O(n).
