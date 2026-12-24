@@ -11,8 +11,9 @@ class Solution:
         while node:
             count += 1
             node = node.next
+        # Every position from 0 to count - 1 is equally likely.
         steps = random.randrange(count)
         node = self.head
-        for _ in range(steps):
+        for step in range(1, steps + 1):
             node = node.next
         return node.val
