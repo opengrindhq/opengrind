@@ -1,26 +1,33 @@
 ## Pattern
 
-Two walkers move along the same list at different speeds, so that when the faster one reaches the end the slower one is at a known place.
+Fast and slow pointers. Two pointers walk the same list, one at twice the speed of the other. When the fast one runs out of list, the slow one is on the middle node.
 
 ## Key insight
 
-If one pointer moves twice as fast, then when it reaches the end the other has covered half the list. The only thing left to decide is which middle node the slower one stops on for an even count.
+`slow` has always followed half as many links as `fast`. So the end of the list, which `fast` finds, tells us where the middle is without a count.
 
 ## Questions that lead there
 
-1. How would you find the middle if you knew how many nodes there are?
-2. Can you find that position without counting?
-3. If one pointer moves two nodes for each node the other moves, where is the slow one when the fast one ends?
-4. What does the loop check, and what happens for an even count?
-5. Which of the two middle nodes does the question want?
+1. Show `question`. Which node is the middle of five? Which one do we return when there are six?
+2. What do we hand back: a value, a new list, or a node?
+3. How would you find the middle with no cleverness at all? Show `count`, then step through it.
+4. With `count` nodes, how many links from the head is the middle? Try it for five nodes and for six.
+5. What was the first walk for? Is there a way to know you are halfway without the count?
+6. If one pointer follows two links each time another follows one, where is the slow one when the fast one runs out of list? Show `walk`, then step through it.
+7. Look at the two rows under the list. What stays true about them at every step?
+8. Where does `fast` stop when the count is even? Show `walk-even`, then step through it.
+9. So what does the loop have to check before `fast` moves?
+10. What happens with only one node?
 
 ## Traps
 
-- **Stopping on the first middle node.** Ask which node the question wants for an even count. Let them run `first-middle-trap`.
-- **Rounding the half-count up.** Ask how many steps reach the middle of five nodes. Let them run `ceil-trap`.
-- **Forgetting the single node.** Check what the fast pointer does on a list of one. Let them run `one-node`.
+- **Stopping on the first middle node.** The loop ends a pass early on an even count. Ask which of the two middle nodes the question wants. Let them run `first-middle-trap`.
+- **Rounding the half up.** Ask how many links lead from the head to the middle of five nodes. Let them run `ceil-trap`.
+- **Checking only that the fast pointer has a next node.** On an even count the fast pointer ends up past the last node, where there is no next to ask for. Let them run `four-nodes`.
+- **Checking only the fast pointer itself.** On an odd count it is on the last node and can't follow two links. Let them run `one-node`.
 
 ## Prerequisites
 
-- Walking a linked list node by node, and following next links.
-- Using a loop with two variables that move at different rates.
+- Linked lists: following `next` from node to node, and knowing that the last node links to nothing.
+- Variables that hold a node, and moving them along the list.
+- Dividing by two and rounding down.
