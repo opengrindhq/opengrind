@@ -36,7 +36,8 @@ class MyLinkedList:
         prev = self.head
         for _ in range(index):
             prev = prev.next
-        prev.next = Cell(val, prev.next)
+        added = Cell(val, prev.next)  # its own link first
+        prev.next = added
         self.size += 1
 
     def delete_at_index(self, index: int) -> None:
@@ -45,7 +46,8 @@ class MyLinkedList:
         prev = self.head
         for _ in range(index):
             prev = prev.next
-        prev.next = prev.next.next
+        gone = prev.next
+        prev.next = gone.next
         if index == self.size - 1:
             self.tail = prev
         self.size -= 1
