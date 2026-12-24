@@ -1,12 +1,13 @@
 function swapNodes(head, k) {
+    const gap = k - 1; // the k-th node from the end is this many links before the last node
     let first = head;
-    for (let i = 1; i < k; i++) {
+    for (let taken = 1; taken <= gap; taken++) {
         first = first.next;
     }
-    // The second node starts at the head. The scout runs ahead to the last node, and second moves with it.
-    let second = head;
+    // scout starts gap links ahead of second. They move together, so the gap never changes.
     let scout = first;
-    while (scout.next != null) {
+    let second = head;
+    while (scout.next !== null) {
         scout = scout.next;
         second = second.next;
     }

@@ -1,11 +1,12 @@
 def swap_nodes(head, k):
-    values = []
     node = head
+    values = []
     while node is not None:
         values.append(node.val)
         node = node.next
-    last = len(values) - k
-    values[k - 1], values[last] = values[last], values[k - 1]
+    front = k - 1
+    back = len(values) - k
+    values[front], values[back] = values[back], values[front]
     node = head
     for value in values:
         node.val = value
