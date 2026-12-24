@@ -1,8 +1,10 @@
-A sequence zigzags when each step goes strictly up or strictly down, and the steps alternate between the two. A single value zigzags. Two values that differ also zigzag. Two equal neighbours do not, because a step of zero is neither up nor down.
+A list zigzags when its steps go up, down, up, down, and so on. The first step may go either way. Each step must be strictly up or strictly down, so two equal values can't sit side by side. A single value counts as a zigzag of length 1.
 
-A subsequence keeps some of the values, in their original order, and drops the rest.
+You are given a list of integers `nums`. Drop any values you like, and keep the rest in their original order. Return the length of the longest zigzag you can leave.
 
-Given a list of whole numbers, return the length of the longest subsequence that zigzags.
+The picture below shows the first example, with its values joined by a line.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
