@@ -9,6 +9,7 @@ public:
             return 0;
         }
         int total = 0;
+        // Each entry pairs a node with whether it is the left child of its parent. The root has no parent.
         vector<pair<TreeNode*, bool>> stack;
         stack.push_back({root, false});
         while (!stack.empty()) {

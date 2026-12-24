@@ -4,6 +4,8 @@ class Solution {
             return 0;
         }
         int total = 0;
+        // The two stacks move together: lefts says whether each node is the left child of its parent.
+        // The root has no parent.
         Deque<TreeNode> nodes = new ArrayDeque<>();
         Deque<Boolean> lefts = new ArrayDeque<>();
         nodes.push(root);
