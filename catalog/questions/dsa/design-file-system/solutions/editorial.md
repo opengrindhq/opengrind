@@ -1,18 +1,40 @@
 ## Replay the history on every call
 
-Keep the list of successful creates in order. On every call, replay that whole list from the start into a fresh table, checking each parent as it goes, then answer the create or read from the table. The rules are all met, because the table always matches the history. But each call replays every earlier create, so with up to 10,000 calls the total work is in the order of the number of calls times the number of entries. That is too slow for the largest test.
+A create depends on what came before it. Its path must be new, and its parent must already be there. So the file system has to remember which creates worked.
+
+The simplest memory is a list of those creates, in order. On every call, go through the list from the start and rebuild a table: each path that exists, with its value. Then answer the call from the table.
+
+The picture below runs the fourth example, one call at a time. Each row of the grid belongs to one call. Its tinted cells are the earlier creates that call had to do again.
+
+<figure data-figure="replay"></figure>
+
+It is always right, because the table is rebuilt from exactly the creates that worked. But the last two reads build the very same table twice. After 10,000 creates that all work, about 50 million old creates have been done again.
+
+One call costs O(entries × L) time, where `entries` is the number of paths created and L is the length of a path. The list takes O(entries × L) space.
 
 ## Map from full path to value
 
-Keep a map from each full path to its value. The root needs no entry, because it always exists. The parent of a path is the same text with its last name cut off, which is the text before the last slash. A create checks two things with lookups: the path is not already present, and its parent is present or is the root. Only then does it store the value and return true. A read is one lookup, and a path that is not in the map gives -1.
+The table never needed rebuilding. A failed create changes nothing, a read changes nothing, and a create that works adds one entry. So keep one table from call to call. A table that finds an entry by its key in one lookup is called a hash map. Here the key is the full path.
 
-Each call costs time in the length of the path, which is at most 100 characters, plus one lookup. So the total is O(calls * L) time for paths of length L, with O(entries) space.
+The parent is easy to find too. It is the same text, cut at its last slash. So a create needs at most two lookups:
 
-## Walkthrough
+1. Is `path` already in the map? Then return `false`.
+2. Is the parent in the map, or is it the root? If neither, return `false`. Otherwise store the value and return `true`.
 
-Take the first example:
+The picture below makes the same seven calls. Watch where the cut falls, and whether the part before it is in the table.
 
-- `create_path("/leaf", 1)`: the parent is the root, which is present, so the entry is stored and the answer is true.
-- `create_path("/leaf/x", 2)`: the parent `/leaf` is present, so it is stored and the answer is true.
-- `create_path("/a/b", 3)`: the parent `/a` is missing, so nothing is stored and the answer is false.
-- The two reads return 1 and 2.
+<figure data-figure="lookups"></figure>
+
+`/us/ny/nyc` is refused the first time, because `/us/ny` is missing. The same call works once `/us/ny` is there. A read is one lookup of the whole path. `/ny` is not found, even though `/us/ny` ends the same way.
+
+### Why checking only the parent is enough
+
+`/us/ny` got into the map only because `/us` was already there. Nothing is ever deleted. So if a parent is in the map, every path above it is too.
+
+The root is the one exception. No call creates it, so it is never in the map. A path with only one slash has the root as its parent, and the code lets it through. Forget that, and even the first create of `/x` fails, as the `one-level` test shows.
+
+The other slips are about what a failed create leaves behind. Skip the parent check and `gap-refused` accepts a path with a gap above it. Store the value before checking and `second-create-keeps` loses the first value.
+
+### Cost
+
+Hashing, cutting and comparing a path all read its letters. So each call takes O(L) time on average, however many paths are stored. L is at most 100 here. The map stores each path in full, so the space is O(entries × L).
