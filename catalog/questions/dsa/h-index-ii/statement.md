@@ -1,11 +1,13 @@
-A researcher has published some papers. The list `citations` gives how many times each paper has been cited. The list is sorted from the fewest citations to the most.
+You are given a list `citations`, one number for each paper a researcher has written. `citations[i]` is how many times paper `i` has been cited. The list is sorted from the fewest citations to the most.
 
-The h-index is the largest number `h` such that the researcher has at least `h` papers that each have at least `h` citations.
+The researcher's **h-index** is the largest integer `h` for which at least `h` of the papers have `h` or more citations each. Return it. If no paper has been cited, the answer is `0`.
 
-Return the researcher's h-index. Your algorithm must run in logarithmic time in the length of the list.
+<figure data-figure="question"></figure>
+
+Your algorithm must run in O(log n) time, where `n` is the number of papers.
 
 ## Constraints
 
 - `1 <= citations.length <= 10^5`
 - `0 <= citations[i] <= 1000`
-- `citations` is sorted in non-decreasing order.
+- `citations` is sorted from smallest to largest. Counts can repeat.

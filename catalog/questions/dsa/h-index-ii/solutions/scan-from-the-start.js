@@ -1,0 +1,14 @@
+/**
+ * @param {number[]} citations
+ * @return {number}
+ */
+function hIndex(citations) {
+    const n = citations.length;
+    for (let i = 0; i < n; i++) {
+        const papers = n - i;  // the papers from i to the end; paper i has the fewest citations of them
+        if (citations[i] >= papers) {
+            return papers;
+        }
+    }
+    return 0;
+}
