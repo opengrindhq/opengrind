@@ -1,21 +1,49 @@
 ## Try every order, operator and bracketing
 
-With four cards, every expression has one of five bracket shapes. Try each order of the cards and each choice of three operators. For each one, evaluate all five shapes, and report true if any of them equals 24. Skip a shape that divides by zero.
+The cards can go in any order, with any operators between them. Brackets can then change the value again. There is no sign of which choice leads to 24.
 
-There are 24 orders, 64 operator choices and 5 shapes, so about 7,700 evaluations. The time and space are constant, because the input always has four cards. The method is complete, but it writes out every shape by hand.
+The simplest way is to try them all. Take one order of the cards and three operators. Four numbers can be bracketed in only five ways, so work out all five. The picture below does this for the first example.
+
+<figure data-figure="five-shapes"></figure>
+
+There are 24 orders, 64 choices of operators and 5 shapes. That makes at most 7,680 values, which is quick. A shape that divides by zero has no value, so skip it.
+
+Nothing is missed, but every shape is written out by hand. It is easy to forget one, such as the shape made of two pairs. Five cards would need 14 shapes, all of them new code.
 
 ## Combine two cards at a time
 
-Every expression is built by combining two numbers into one, then combining that result with another number, until one number is left. So take any two of the current numbers, combine them with one operation, and recurse on the list that is one shorter. When one number is left, check whether it is 24.
+Look at any finished expression. One of its operations runs first, and that operation takes two numbers and leaves one. So we have a list with one number fewer, and the same question to ask about it.
 
-Try both orders of each pair. That makes `a − b` and `b − a` both appear, and `a ÷ b` and `b ÷ a` too, skipping division by zero. The brackets come from the order of the combining, so they never have to be written out.
+**Combining two numbers turns the question into the same question on a shorter list.** The picture below follows one route. Watch the brackets on the right. They come from the order of combining, and nobody picks them.
 
-Walk through `[1, 3, 4, 6]`:
+<figure data-figure="shorter-list"></figure>
 
-- Combine 3 and 4 into 3 ÷ 4 = 0.75. The list is now 1, 0.75, 6.
-- Combine 1 and 0.75 into 1 − 0.75 = 0.25. The list is now 0.25 and 6.
-- Combine 6 and 0.25 into 6 ÷ 0.25 = 24.
+We don't know which pair goes first, so we try each one. Combine the pair, then solve the shorter list with a recursive call. If that call fails, come back and try the next result. When one number is left, compare it with 24.
 
-So the answer is true. The expression is 6 ÷ (1 − 3 ÷ 4).
+The picture below runs the whole search on the first example. Watch the grid: a list of two numbers is finished once its eight results are in.
 
-For four cards this does a fixed amount of work, so time and space are constant. The Python code uses exact fractions. The other languages use floating point with a small tolerance, which is safe here, because the values stay small and a non-24 result is never that close to 24.
+<figure data-figure="every-pair"></figure>
+
+Searching like this, and undoing a choice that fails, is called backtracking.
+
+### Why nothing is missed
+
+Every expression has a first operation, then a second, then a third. The search tries every pair with every operation at each of those points. So it passes through every expression, whatever its brackets.
+
+The two loops pick each pair in both orders. That matters for `-` and `/`. The cards `2, 2, 3, 5` have the route 3 × (2 × 5 − 2). It needs 10 − 2, so code that only tries 2 − 10 loses it.
+
+### Keep the fractions
+
+Some cards reach 24 only through a fraction. The picture below takes the route found for the third example.
+
+<figure data-figure="keep-fractions"></figure>
+
+The Python code holds exact fractions. The other languages hold decimals, which are slightly off, so they accept a result within a millionth of 24. That is safe here: the nearest miss four cards can make is 1/9 away.
+
+Division by zero needs a check too. The cards `1, 1, 1, 1` make 1 − 1 = 0 straight away. The code leaves out `a / b` whenever `b` is zero.
+
+### Cost
+
+A list of four has 12 ordered pairs, a list of three has 6 and a list of two has 2. Each pair gives at most four results. That is at most 48 × 24 × 8 = 9,216 final numbers.
+
+The input always has four cards, so this is O(1) time. The calls go four deep at most, so it is O(1) space. With `n` cards the work would grow very fast, because each extra card multiplies it by every pair in a longer list.
