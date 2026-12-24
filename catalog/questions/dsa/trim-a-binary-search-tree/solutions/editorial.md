@@ -2,7 +2,7 @@
 
 A node out of range must go, but some of the nodes under it may have to stay. So we can't cut it off with everything below it.
 
-We could write down every value in range and build a new tree from them. That works, but it looks at every node, even in parts of the tree where nothing can stay. It never uses the order of the tree.
+We could write down every value in range, each node before the nodes under it, and insert them one by one into a new tree. That works, but it looks at every node, even in parts of the tree where nothing can stay. It never uses the order of the tree.
 
 ### One look settles a whole side
 
