@@ -6,7 +6,7 @@ One way is to count a ship the first time you touch it, then mark all of it. Sca
 
 This works because ships never touch side to side or top to bottom. The cells you can reach from one ship cell are exactly that ship, and nothing else.
 
-The picture below runs this on the fourth example. The second grid holds the marks. Watch the whole top row get marked at the ship's first cell. The scan then skips the other two cells.
+The picture below runs this on the fourth example. The second grid holds the marks. Watch all three cells of the ship in the top row get marked at its first cell. The scan then skips the other two cells.
 
 <figure data-figure="flood"></figure>
 
