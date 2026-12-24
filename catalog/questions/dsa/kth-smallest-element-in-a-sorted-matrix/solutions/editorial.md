@@ -1,13 +1,54 @@
 ## Copy every cell and sort
 
-Put all n × n cells into one list, sort it, and read the entry at position k, counting from one. This is correct. It takes O(n^2 log n) time, and the list holds every cell, so the extra space is O(n^2). The memory limit rules this out.
+Every row and every column is in order, but the grid as a whole is not. The next value after a cell may be to its right, below it, or somewhere else entirely.
+
+The simplest way is to forget the rows. Put every cell into one list, sort it, and read place `k`. The picture below does this on the last example.
+
+<figure data-figure="sort-cells"></figure>
+
+It is correct, but the list holds all `n × n` cells. That is O(n²) space, which the question rules out, and O(n² log n) time. It also sorts cells that were already in order along each row.
 
 ## Merge the rows with a heap
 
-Each row is already sorted, so the smallest cell not yet taken is always the first unused cell of some row. Put the first cell of every row in a min-heap. Pop the smallest, then push the cell to its right in the same row. After k pops, the last value popped is the answer. The heap holds at most n cells, so the space is O(n). The time is O(n + k log n), which does more work than the value search when k is large.
+We don't need all the cells in order, only the first `k`. Call the first cell not yet taken in a row its front. A row is sorted, so its front is the smallest cell it has left. That means the smallest cell left in the whole grid is one of the fronts.
+
+So keep only the fronts. A min-heap is a structure that hands back its smallest item quickly. Take the smallest front, then put the next cell of that row in its place. The k-th cell taken is the answer. The picture below runs this; watch the blue cells move right.
+
+<figure data-figure="merge-rows"></figure>
+
+Forgetting to put the next cell in loses the rest of the row. On `negative-grid` that mistake returns -7, but the answer is -8.
+
+The heap never holds more than `n` cells, so space is O(n). Building it takes O(n) time and each of the `k` steps takes O(log n), so the time is O(n + k log n). But `k` can be as large as `n²`, so we may still take every cell.
 
 ## Search over the values
 
-The answer is a value in the grid. Start the search at the smallest cell, which is the top-left, and end at the largest, which is the bottom-right. For a guess x, count the cells at or below x. Start at the top-right corner of the grid. In each row, move left while the cell is bigger than x, then add the number of cells left in the row. Because each column is sorted, the column position never has to move right, so one walk counts them all in O(n) time. If the count is at least k, the answer is x or smaller. Otherwise it is larger. The search makes about log(max - min) guesses, so the time is O(n log(max - min)) and the extra space is O(1).
+Instead of finding which cell is the answer, guess its value. Say the guess is 7. Count the cells that are 7 or less. The count tells us which side of the guess the answer is on.
 
-Take the grid 2, 4 over 6, 8 with k equal to 3. The search starts at 2 and 8, and tries 5. Only 2 and 4 are at or below 5, so the count is 2, too few. It tries 7. Now 2, 4 and 6 count, so the count is 3, enough. The search narrows to 6, and 6 is the answer.
+The count is cheap, because the grid is sorted both ways. Start at the top right. If a cell is too big, so is everything below it, and the column is done for every later row. If it is small enough, so is everything to its left, and the row is counted. The picture below counts for the guess 7.
+
+<figure data-figure="one-count"></figure>
+
+A bigger guess never counts fewer cells. The picture below shows the count at every guess. Watch where the columns first reach the top of the orange band.
+
+<figure data-figure="count-grows"></figure>
+
+We want the first guess whose count reaches `k`, and we don't need all those counts to find it. Keep two values, `lo` and `hi`, with the answer always between them. Start them at the smallest cell, top left, and the largest, bottom right. Then count at the middle value, `mid`.
+
+- If the count reaches `k`, the answer is `mid` or less. Move `hi` onto `mid`, which may be the answer.
+- If the count is too small, the answer is above `mid`. Move `lo` to `mid + 1`.
+
+Stop when `lo` and `hi` meet. The picture below runs this on the same example.
+
+<figure data-figure="halve-values"></figure>
+
+Halving a range of possible answers like this is called binary search on the answer.
+
+### Why the answer is in the grid
+
+A guess need not be in any cell, but the final value always is. It is the first value whose count reaches `k`. A count only goes up at a value some cell holds.
+
+So a count of exactly `k` is no reason to stop early. In the example, 7 counts 5 cells and `k` is 5, yet no cell holds 7. The answer is 6.
+
+### Cost
+
+One count moves left at most `n` times and down `n` times, so it takes O(n) time. Each count halves the range of values, and the widest range, two billion, takes about 31 counts. That is O(n log(max − min)) time. Only a few numbers are kept, so space is O(1).
