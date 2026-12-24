@@ -1,6 +1,10 @@
-Given a list `nums` of different positive whole numbers and a positive whole number `target`, count the sequences of numbers from `nums` whose sum is `target`. Any number may be used as many times as you like. Two sequences are different when their numbers come in a different order, so `1 + 2` and `2 + 1` count as two sequences.
+You are given a list `nums` of different positive integers and a positive integer `target`. Count the sequences of numbers from `nums` that add up to exactly `target`.
 
-Return the count. You can assume the count fits in a signed 32-bit integer.
+A number may be used any number of times in a sequence. Order matters: `1 + 2` and `2 + 1` are two different sequences.
+
+Return the count, or `0` if no sequence adds up to `target`. The tests are chosen so that the count fits in a signed 32-bit integer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -3,5 +3,8 @@ def combination_sum4(nums: list[int], target: int) -> int:
     ways = [1] + [0] * target
     for x in nums:
         for total in range(x, target + 1):
-            ways[total] += ways[total - x]
+            before = ways[total]
+            rest = total - x
+            added = ways[rest]
+            ways[total] = before + added
     return ways[target]
