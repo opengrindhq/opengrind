@@ -1,13 +1,17 @@
 def max_average_ratio(classes: list[list[int]], extra_students: int) -> float:
+    n = len(classes)
     passes = [c[0] for c in classes]
     totals = [c[1] for c in classes]
+    ratios = [passes[i] / totals[i] for i in range(n)]
     for _ in range(extra_students):
-        best, best_gain = 0, -1.0
-        for i in range(len(classes)):
-            p, t = passes[i], totals[i]
-            gain = (p + 1) / (t + 1) - p / t
-            if gain > best_gain:
-                best, best_gain = i, gain
+        # What each class's ratio would be with this student in it.
+        raised = [(passes[i] + 1) / (totals[i] + 1) for i in range(n)]
+        best = 0  # the class whose ratio would rise the most
+        for i in range(1, n):
+            if raised[i] - ratios[i] > raised[best] - ratios[best]:
+                best = i
         passes[best] += 1
         totals[best] += 1
-    return sum(passes[i] / totals[i] for i in range(len(classes))) / len(classes)
+        ratios[best] = raised[best]
+    average = sum(ratios) / n
+    return average
