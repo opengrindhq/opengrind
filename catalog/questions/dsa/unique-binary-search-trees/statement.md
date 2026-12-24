@@ -1,8 +1,12 @@
-Each of the values 1 to n goes into exactly one node of a binary search tree. In such a tree, every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger.
+You are given an integer `n`. Count the different binary search trees that hold the values 1 to `n`, each exactly once.
 
-Because that rule fixes where every value goes once the shape is chosen, two such trees differ only when their shapes differ. Count the different shapes that can hold the values 1 to n.
+In a binary search tree, every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger.
 
-Return the count.
+Two trees are different when their shapes are different. Once the shape is chosen, the rule above fixes where every value goes.
+
+<figure data-figure="question"></figure>
+
+Return how many different trees there are.
 
 ## Constraints
 
