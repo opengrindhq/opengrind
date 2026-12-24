@@ -1,6 +1,10 @@
-A row of dominoes lies in order. Domino `i` shows `tops[i]` on its top half and `bottoms[i]` on its bottom half, each a number from 1 to 6. You may turn any domino over, which swaps its top and bottom numbers.
+Dominoes stand side by side in a row. Domino `i` shows `tops[i]` on its top half and `bottoms[i]` on its bottom half. Each is a number from 1 to 6.
 
-Turn as few dominoes as possible so that every top half shows the same number, or every bottom half shows the same number. Return that number of turns. If no turns can do it, return -1.
+<figure data-figure="question"></figure>
+
+A turn takes one domino and swaps its top and bottom numbers. The dominoes stay in their places.
+
+Return the fewest turns after which every top half shows the same number, or every bottom half shows the same number. If one row already does, return 0. If no turns can do it, return -1.
 
 ## Constraints
 

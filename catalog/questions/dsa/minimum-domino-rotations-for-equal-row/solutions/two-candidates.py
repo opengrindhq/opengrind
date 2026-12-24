@@ -1,10 +1,20 @@
-def min_domino_rotations(tops, bottoms):
+def min_domino_rotations(tops: list[int], bottoms: list[int]) -> int:
     best = -1
-    for x in {tops[0], bottoms[0]}:
-        if any(t != x and b != x for t, b in zip(tops, bottoms)):
-            continue
-        # Dominoes whose top is not x must be turned to bring x up, and the same for the bottom row.
-        cost = min(sum(t != x for t in tops), sum(b != x for b in bottoms))
-        if best == -1 or cost < best:
-            best = cost
+    # The shared number must show on the first domino, so only its two halves can be it.
+    for x in [tops[0], bottoms[0]]:
+        feasible = True
+        top_turns = 0  # turns that make every top half x
+        bottom_turns = 0  # turns that make every bottom half x
+        for i in range(len(tops)):
+            if tops[i] != x and bottoms[i] != x:
+                feasible = False
+                break
+            if tops[i] != x:
+                top_turns += 1
+            if bottoms[i] != x:
+                bottom_turns += 1
+        if feasible:
+            cost = min(top_turns, bottom_turns)
+            if best == -1 or cost < best:
+                best = cost
     return best

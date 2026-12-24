@@ -1,19 +1,36 @@
 ## Try the two numbers on the first domino
 
-The shared number must show on the first domino, so it is either the top half or the bottom half of that domino. There are only two candidates.
+Each domino can be turned or left alone. That is two choices per domino, so `n` dominoes have `2^n` patterns of turns. Twenty dominoes already have over a million, so we can't try them all.
 
-For a candidate `x`, first check that every domino shows `x` on one of its halves. A domino that shows neither can never be fixed, so the candidate fails. If every domino passes, count two things:
+Choose the final number instead. Suppose it is `x`. Then every domino must show `x` in the finished row. A turn only swaps a domino's two halves, so `x` must be on one of them from the start.
 
-- the dominoes whose top is not `x`. Each one must be turned, and turning it brings `x` up. This is the cost of making the top row all `x`.
-- the dominoes whose bottom is not `x`. This is the cost of making the bottom row all `x`.
+That holds for the first domino too. It has only two halves, so **the final number is one of the two numbers on the first domino**. The other numbers need no check.
 
-The cheaper of the two is the cost for `x`. Keep the smallest cost over the two candidates, or return -1 if neither candidate passes the check.
+Now take one of the two and call it `x`. Look at each domino once:
 
-The time is O(n): two candidates, each with a few passes over the dominoes. The space is O(1).
+- **`x` is on neither half.** No turn can bring it up. Rule out `x` and stop.
+- **`x` is only at the bottom.** The top row needs this domino turned. The bottom row doesn't.
+- **`x` is only on top.** The bottom row needs it turned. The top row doesn't.
+- **`x` is on both halves.** Neither row needs a turn.
 
-Walk through `tops = [3, 3, 1, 3]`, `bottoms = [1, 2, 3, 3]`. The first domino is (3, 1), so the candidates are 3 and 1.
+So keep two counts, one for making every top `x` and one for making every bottom `x`. If no domino rules out `x`, the smaller count is its cost.
 
-- For 3, every domino shows 3 somewhere. The top row has one domino that is not 3, so the top costs 1. The bottom row has two dominoes that are not 3, so it costs 2. The cost for 3 is 1.
-- For 1, the second domino (3, 2) shows neither 1 nor 2, so 1 fails.
+The picture below runs this on the third example. Watch the number 5 fail on domino 2, which shows 6 twice. Then watch the two counts grow separately for 6.
 
-The answer is 1.
+<figure data-figure="two-numbers"></figure>
+
+### Why it's correct
+
+No possible number is skipped, because the final number must be on the first domino. The counts can't be beaten either. For a chosen number and row, each counted domino must be turned, and turning the others would not help.
+
+Sometimes both numbers survive. Then every domino holds the same two numbers, one on each half. Making all tops one of them makes all bottoms the other, so both numbers cost the same. The code still compares them, which is harmless.
+
+### What goes wrong
+
+- **Trying only the first top.** On `tops = [1, 1, 2]` and `bottoms = [2, 2, 2]`, the number 1 fails on the last domino. But the bottom row is already all 2, so the answer is 0, not -1.
+- **Counting without checking.** On `tops = [1, 2]` and `bottoms = [3, 4]`, one top differs from 1. That looks like one turn, but the second domino has no 1 to bring up. The answer is -1.
+- **Counting for the top row only.** On `tops = [5, 1, 2, 3]` and `bottoms = [1, 5, 5, 5]`, making every top 5 takes 3 turns. Making every bottom 5 takes 1.
+
+### Cost
+
+There are at most two numbers to check, and each check reads every domino at most once. That is O(n) time. We store a few counters and no lists, so it is O(1) space.
