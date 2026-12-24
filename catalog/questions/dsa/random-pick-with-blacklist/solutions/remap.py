@@ -4,15 +4,18 @@ import random
 class Solution:
     def __init__(self, n, blacklist, blacklist_size):
         self.size = n - blacklist_size
+        self.standins = {}
         blocked = set(blacklist)
-        # Free values at or above the new range, in increasing order.
-        free_tail = iter(x for x in range(self.size, n) if x not in blocked)
-        # Each blacklisted value inside the range is replaced by a free value outside it.
-        self.remap = {}
+        # The next value past the draws that may be free.
+        candidate = self.size
         for b in blacklist:
             if b < self.size:
-                self.remap[b] = next(free_tail)
+                while candidate in blocked:
+                    candidate += 1
+                free = candidate
+                self.standins[b] = free
+                candidate = free + 1
 
     def pick(self):
         r = random.randrange(self.size)
-        return self.remap.get(r, r)
+        return self.standins.get(r, r)

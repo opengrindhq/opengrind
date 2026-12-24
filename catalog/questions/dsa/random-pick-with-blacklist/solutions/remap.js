@@ -1,20 +1,22 @@
 class Solution {
   constructor(n, blacklist, blacklistSize) {
     this.size = n - blacklistSize;
-    this.remap = new Map();
+    this.standins = new Map();
     const blocked = new Set(blacklist);
-    // The next free value at or above the new range.
+    // The next value past the draws that may be free.
     let candidate = this.size;
     for (const b of blacklist) {
       if (b < this.size) {
         while (blocked.has(candidate)) candidate++;
-        this.remap.set(b, candidate++);
+        const free = candidate;
+        this.standins.set(b, free);
+        candidate = free + 1;
       }
     }
   }
 
   pick() {
     const r = Math.floor(Math.random() * this.size);
-    return this.remap.has(r) ? this.remap.get(r) : r;
+    return this.standins.has(r) ? this.standins.get(r) : r;
   }
 }

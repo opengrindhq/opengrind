@@ -6,19 +6,21 @@ using namespace std;
 
 class Solution {
     int size;
-    unordered_map<int, int> remap;
+    unordered_map<int, int> standins;
     mt19937 gen;
 
 public:
     Solution(int n, vector<int>& blacklist, int blacklistSize)
         : size(n - blacklistSize), gen(random_device{}()) {
         unordered_set<int> blocked(blacklist.begin(), blacklist.end());
-        // The next free value at or above the new range.
+        // The next value past the draws that may be free.
         int candidate = size;
         for (int b : blacklist) {
             if (b < size) {
                 while (blocked.count(candidate)) candidate++;
-                remap[b] = candidate++;
+                int free = candidate;
+                standins[b] = free;
+                candidate = free + 1;
             }
         }
     }
@@ -26,7 +28,7 @@ public:
     int pick() {
         uniform_int_distribution<int> dist(0, size - 1);
         int r = dist(gen);
-        auto it = remap.find(r);
-        return it == remap.end() ? r : it->second;
+        auto it = standins.find(r);
+        return it == standins.end() ? r : it->second;
     }
 };
