@@ -1,6 +1,10 @@
-Given a list of integers, arrange them from smallest to largest and return the result.
+Given a list of integers `nums`, return the same values in order from smallest to largest.
 
-The list may contain negative numbers and repeated values, and repeated values must all appear in the output. Do not use the language's built-in sort. Your method must run in O(n log n) time, and it should use as little extra memory as you can.
+<figure data-figure="question"></figure>
+
+Values can be negative, and they can repeat. Every copy stays in the output.
+
+Write the sort yourself: don't use your language's built-in one. It must run in O(n log n) time and use as little extra memory as you can.
 
 ## Constraints
 
