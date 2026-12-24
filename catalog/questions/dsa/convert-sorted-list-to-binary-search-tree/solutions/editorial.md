@@ -8,7 +8,7 @@ The middle value works. It leaves the same number of values on each side, or one
 
 A list has no positions to jump to, so finding the middle takes a walk. Move `slow` one link at a time and `fast` two. When `fast` runs out, `slow` is halfway. To build a part, remember its first node, `start`, and the node just past its end, `stop`.
 
-The picture below does this on `[2, 4, 5, 8, 12, 15]`. Each value stands in its own column, in the list and in the tree. Watch the strips: each one is a walk.
+The picture below does this on `[2, 4, 5, 8, 12, 15]`. Watch the grid under the list. It has a row for each level of the tree, and the walked values add up.
 
 <figure data-figure="walk"></figure>
 
@@ -22,7 +22,7 @@ Each level of the tree walks nearly the whole list again, and there are about lo
 
 All that repeated walking answers one question: where is the middle? We can avoid asking it.
 
-Look at the tree in the picture again, column by column. Read from left to right, its values are the list. That order is left part, root, right part, and it is called an in-order walk. So if we build the tree in that order, each new root is simply the next value in the list.
+Look at the finished tree again. Read from left to right, its values are the list. That order is left part, root, right part, and it is called an in-order walk. So if we build the tree in that order, each new root is simply the next value in the list.
 
 We still need to know how large each part is. Walk the list once to count it. A part of `count` nodes gives `count // 2` to its left, one to its root, and the rest to its right.
 
@@ -32,7 +32,7 @@ Then build a part in this order:
 2. Take the value at `cursor` as the root, and move `cursor` on.
 3. Build its right part from the values that follow.
 
-The picture below runs this on the same six values. Orange places are waiting for their left part. Watch the green ones: they fill from left to right, as the list is read.
+The picture below runs this on the same six values. Orange marks a part whose count is being split. Watch the green places: they fill from left to right, as the list is read.
 
 <figure data-figure="build"></figure>
 
