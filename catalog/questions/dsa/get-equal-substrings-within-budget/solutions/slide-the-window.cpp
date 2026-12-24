@@ -10,12 +10,15 @@ public:
         int total = 0;
         int best = 0;
         for (int right = 0; right < (int)s.size(); right++) {
-            total += abs(s[right] - t[right]);
+            int cost = abs(s[right] - t[right]);
+            total += cost;
             while (total > maxCost) {
-                total -= abs(s[left] - t[left]);
+                int dropped = abs(s[left] - t[left]);
                 left++;
+                total -= dropped;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }

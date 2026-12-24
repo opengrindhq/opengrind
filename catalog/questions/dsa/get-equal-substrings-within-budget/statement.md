@@ -1,8 +1,12 @@
-Two strings `s` and `t` have the same length, and there is a spending limit `max_cost`.
+You are given two strings of the same length, `s` and `t`, and a budget, `max_cost`.
 
-Each position can be fixed by replacing the letter in `s` with the letter in `t` at that spot. The price of one fix is the absolute difference between the two character codes. The price of a block of consecutive positions is the sum of its single prices.
+Changing the letter at one position of `s` into the letter at the same position of `t` costs the distance between the two letters in the alphabet. Changing `a` to `d` costs 3, and so does `d` to `a`. A letter that stays the same costs 0.
 
-Report how many letters the longest affordable block holds. A block can be used only if its price is at most `max_cost`. If no single position is affordable, report 0.
+Pick a substring of `s`, a run of neighbouring positions, and change every letter in it. The cost is the sum of its letters' costs, and it must be at most `max_cost`.
+
+Return the length of the longest substring you can change this way. If no single letter fits the budget, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

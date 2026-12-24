@@ -4,9 +4,11 @@ def equal_substring(s: str, t: str, max_cost: int) -> int:
     total = 0
     best = 0
     for right in range(len(s)):
-        total += abs(ord(s[right]) - ord(t[right]))
+        cost = abs(ord(s[right]) - ord(t[right]))
+        total += cost
         if total > max_cost:
             left = right + 1
             total = 0
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best
