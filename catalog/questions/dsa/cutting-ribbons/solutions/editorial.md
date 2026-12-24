@@ -43,7 +43,7 @@ A length is crossed out for one of two reasons. It gives too few pieces, or a lo
 
 ### When no length works
 
-Sometimes even length 1 gives too few pieces. The picture below runs `one-piece-short`, where two ribbons hold 7 units and we want 8 pieces.
+Sometimes even length 1 gives too few pieces. The picture below runs ribbons of 5 and 2. They hold 7 units, and we want 8 pieces.
 
 <figure data-figure="none-works"></figure>
 
