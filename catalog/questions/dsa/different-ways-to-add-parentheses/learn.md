@@ -20,7 +20,7 @@ Every way of grouping has exactly one operator that runs last. It cuts the expre
 
 ## Traps
 
-- **Going from left to right.** One pass gives one value, but this expression has five ways. Let them run `precedence-trap`.
+- **Going from left to right.** One pass gives one value, but `4*2-3*5` has five ways. Let them run `precedence-trap`.
 - **Only cutting off the last number.** The right side can be longer than one number. Let them run `right-group-trap`.
 - **Removing repeated values.** The answer has one entry for each way, not for each value. Let them run `triple-sum`.
 - **Joining the sides in the wrong order.** Ask whether `a - b` and `b - a` are the same. Let them run `one-operator`.
