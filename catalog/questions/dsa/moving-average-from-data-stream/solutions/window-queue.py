@@ -12,4 +12,5 @@ class MovingAverage:
         self.total += val
         if len(self.window) > self.size:
             self.total -= self.window.popleft()
-        return self.total / len(self.window)
+        held = len(self.window)
+        return self.total / held

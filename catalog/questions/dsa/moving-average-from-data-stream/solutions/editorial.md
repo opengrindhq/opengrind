@@ -1,23 +1,51 @@
 ## Add up the window on every call
 
-Keep every value in a list. On each call, take the last `size` values, add them up, and divide by how many there are. The average is right, but each call adds up to `size` numbers again. With a window of 10,000 and 10,000 calls that is O(size) time per call, so O(n * size) overall, and O(n) space for the list.
+Each call asks about a different group of values. The newest one is in, and an older one may be out.
+
+The simplest way is to keep every value in a list. On each call, take the last `size` values, add them up, and divide by how many there are. This group of the latest values is called the window.
+
+The picture below runs the fourth example, where `size` is 4. Each row of the grid is a call, and blue marks the values that call adds up. Compare each row with the one above it.
+
+<figure data-figure="add-again"></figure>
+
+The first three calls have fewer than four values, so they add up all they have. That is why we divide by the number of values added, not by `size`.
+
+Every answer is right. But from one row to the next, almost all the blue cells are the same. Each call adds them up again from nothing.
+
+A call takes O(size) time. With `size` at 10,000 and 10,000 calls, that is about 50 million additions. The list keeps all `n` values ever added, so the space is O(n).
 
 ## Queue with a running total
 
-Keep the last `size` values in a queue, in arrival order, along with their total. On each call:
+From one call to the next, the window changes very little. One value joins, and at most one leaves. Everything between them stays.
 
-1. Add the new value to the queue and to the total.
-2. If the queue now holds more than `size` values, remove the oldest one from the front and from the total.
+So we keep the total from the last call and change it. Add the value that joins, and take away the value that leaves.
+
+To take a value away, we must know which one it is. It is always the oldest in the window, because values leave in the order they came. So keep the window in a queue, a line where values join at the back and leave from the front.
+
+Each call does three things:
+
+1. Add the new value to the back of the queue and to the total.
+2. If the queue now holds more than `size` values, remove the front one and take it away from the total.
 3. Return the total divided by the number of values in the queue.
 
-Each call adds one value and removes at most one, so the work is O(1) per call. The queue holds at most `size` values, so the space is O(size).
+The picture below runs the same example. Watch each row of the grid. Blue joins the total, red leaves it, and the grey values are not touched.
 
-Walk through the first example, `size = 2` with values 4, -2, 7:
+<figure data-figure="one-in-one-out"></figure>
 
-| Call | Queue after the call | Total | Average |
-|---|---|---|---|
-| 4 | [4] | 4 | 4.0 |
-| -2 | [4, -2] | 2 | 1.0 |
-| 7 | [-2, 7] (4 removed) | 5 | 2.5 |
+A window of fixed length that moves along the values like this is called a sliding window. The total we carry along is a running total.
 
-The queue never holds more than two values, so the old value 4 leaves as soon as 7 arrives.
+### Why it's correct
+
+After every call, the total is exactly the sum of the queue, because each value joins and leaves both together. The queue is exactly the last `size` values, or all of them while there are fewer. So the division gives the average we want.
+
+Three near-misses break this:
+
+- **Dividing by `size` from the start.** With `size = 5` and a first value of 3, the average is 3. Dividing by 5 gives 0.6.
+- **Never removing a value.** With `size = 2` and values 10, 20, 30, the last answer is 25. Averaging all three gives 20.
+- **Removing one call too early.** Remove only when the queue holds more than `size` values. With `size = 1`, removing at exactly `size` empties the queue, and we divide by zero.
+
+### Cost
+
+A call adds one value and removes at most one, whatever the size. That is O(1) time per call. The queue never holds more than `size + 1` values, so the space is O(size).
+
+In JavaScript, `shift` on a long array may move every value after the first, so that step isn't promised to be O(1). At 10,000 values it is still fast. An array of `size` slots, where each new value overwrites the oldest one, avoids it.
