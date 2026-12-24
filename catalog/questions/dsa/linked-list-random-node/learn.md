@@ -23,7 +23,7 @@ A linked list has no length and no index. Copy its values into an array and ever
 - **A range that runs past the end.** Ask which indexes exist for three values. Let them run `three-node-long-run`.
 - **Leaving out the first node.** Ask whether the head can ever be the answer. Let them run `one-node-many-calls`.
 - **Walking the list on every call.** Ask how many nodes 10,000 calls read. Let them run `max-random`.
-- **Taking over on a coin flip.** In the single walk, ask what chance the third node should have. Go back to the third row of `shares`. No test measures the exact chances, so they must reason it out.
+- **Taking over on a coin flip.** In the single walk, ask what chance the third node should have. Go back to the picture of twelve walks, after three nodes. No test measures the exact chances, so they must reason it out.
 
 ## Prerequisites
 

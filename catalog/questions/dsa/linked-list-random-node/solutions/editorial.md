@@ -46,6 +46,8 @@ An array knows its length and reaches any slot in one step. A call draws one ind
 
 <figure data-figure="pick"></figure>
 
+This run returns 8, 8 and 4, where the example shows 8, 8 and 15. Both are right, because the draws are random.
+
 ### Why it is fair
 
 Every node fills exactly one slot, so a fair draw among the slots is a fair draw among the nodes. Repeated values keep a slot each. In `[0, 0, 0, 1, 0]`, a 0 should come back four times in five. Storing only the different values would break that.
