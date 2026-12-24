@@ -21,9 +21,9 @@ Fix one value. Put a pointer called left on the smallest value after it, and one
 - **Below the target:** right is the largest partner left has. Swap in any smaller partner and the sum gets no higher, so it is below too. Left has `right - left` partners, so count that many triples at once. Left is finished, so move it up.
 - **Not below the target:** left is the smallest partner right has. Any other partner gives a sum no lower, so none of them counts. Right is finished, so move it down.
 
-When the pointers meet, fix the next value. Walking two ends toward each other like this is called two pointers.
+One trip of left and right toward each other, until they meet, is a sweep. Then fix the next value and sweep again. Moving two ends inward like this is called two pointers.
 
-The picture below runs this on the same list, now sorted. Watch the second sum: it turns two cells green, and one of them is never added. A sum that is not below the target crosses out the rest of its column for that fixed value. Brute force added ten triples; here six sums settle all ten.
+The picture below runs this on the same list, now sorted. Watch the second sum: it turns two cells green, and one of them is never added. A sum that is not below the target crosses out the rest of its column for that fixed value: those sums are no lower. Brute force added ten triples; here six sums settle all ten.
 
 <figure data-figure="sweep"></figure>
 
