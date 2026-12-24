@@ -3,7 +3,9 @@ class Codec:
         self.long_by_short = {}
 
     def encode(self, long_url):
-        short_url = "tiny/" + str(len(self.long_by_short) + 1)
+        # A new number for every call, so no two calls can share a name.
+        number = len(self.long_by_short) + 1
+        short_url = "tiny/" + str(number)
         self.long_by_short[short_url] = long_url
         return short_url
 

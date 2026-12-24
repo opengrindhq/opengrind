@@ -1,15 +1,22 @@
-Design a pair of methods that shorten web addresses and restore them. In this problem a web address is called a URL.
+A web address is called a URL. Write a class that turns a long URL into a short string, and turns that short string back into the URL.
 
-Implement the class `Codec` with two methods:
+Implement the class `Codec`:
 
-- `encode(long_url)` returns a short string that stands for the URL.
-- `decode(short_url)` returns the original URL, for a short string that this same object returned from `encode`.
+- `Codec()` makes an object with nothing encoded yet.
+- `encode(long_url)` returns a short string that stands for `long_url`.
+- `decode(short_url)` returns the URL that `short_url` stands for, exactly as it was given to `encode`.
 
-There is no rule for how the short string looks. What matters is the round trip: decoding a short string must give back exactly the URL that was encoded. If the same URL is encoded twice, the two calls may return the same short string or different ones; each must decode to that URL.
+You choose what the short strings look like. Only the URLs that come back are checked. A short string must keep working after other URLs are encoded.
+
+The same URL may be encoded more than once. Those calls may return the same short string or different ones, but each must decode to that URL.
+
+The picture shows the calls of the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= length of a URL <= 10^4`
-- Every URL is a valid URL.
-- `decode` is only called with strings that `encode` returned for this object.
-- At most 1000 calls to `encode` and `decode` are made in total.
+- `1 <= long_url.length <= 10^4`
+- Every `long_url` is a valid URL. It may hold characters outside plain English, such as `é`.
+- `decode` is only called with strings that `encode` returned from this same object.
+- There are at most 1000 calls to `encode` and `decode` in total.
