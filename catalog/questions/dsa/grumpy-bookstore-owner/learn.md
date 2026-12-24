@@ -21,7 +21,7 @@ Visitors of calm minutes are happy whichever run is picked, so they are added on
 
 ## Traps
 
-- **The busiest run.** Ask whether a crowded run always saves the most people. Show `busiest` and step through it, then let them run `total-visitors-trap`.
+- **The busiest run.** Ask whether a crowded run always saves the most people. Step through the picture of the busiest run, then let them run `total-visitors-trap`.
 - **Counting twice.** Ask which visitors inside the run were already added as calm. Let them run `double-count-trap`.
 - **A run one minute short.** Ask how many minutes the technique lasts, and how many their run covers. Let them run `run-one-short-trap`.
 - **Nothing leaves.** Ask what happens to the saving when the run moves off a grumpy minute. Let them run `all-grumpy-rising`.
