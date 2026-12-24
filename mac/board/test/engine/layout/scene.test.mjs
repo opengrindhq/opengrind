@@ -8,6 +8,7 @@ import { itemBounds } from "../../../src/engine/layout/frame.js";
 import { placeMarks } from "../../../src/engine/layout/marks.js";
 import { layout } from "../../../src/engine/layout/index.js";
 import STYLE from "../../../src/engine/layout/style.json" with { type: "json" };
+import { runOne } from "../../tools/layout-all.mjs";
 import { IDS, validator } from "../validate.mjs";
 import { ROOMS, layOut, limit, planOf, resolvedFor, resolvedOf, words, gate } from "./written.mjs";
 
@@ -32,6 +33,15 @@ describe("layout/scene", () => {
         assert.deepEqual(validate(IDS.laid, laid), [], `${name} ${room}`);
         assert.deepEqual(gate(check(laid, [], room), name, room), [], `${name} ${room}`);
       }
+    }
+  });
+
+  test("a chart's closed ends stay filled when it is one figure among several", async () => {
+    const lists = { id: "lists", form: "chart", chart: { x: { label: "number line", kind: "number" }, bands: [{ id: "second", label: "second", ends: "closed", tone: "c1", spans: [{ start: 1, end: 6 }] }] } };
+    for (const figure of [{ format: 1, made: "writer", title: "a chart", ...lists }, scene([lists, note("right")])]) {
+      const out = await runOne(figure, { values: {} }, "lesson");
+      const dots = out.laid.items.filter((it) => it.t === "box" && it.shape === "ellipse");
+      assert.deepEqual(dots.map((it) => [it.fill, it.solid]), [["c1", true], ["c1", true]]);
     }
   });
 
