@@ -10,7 +10,7 @@ class Solution {
         }
         Arrays.sort(workers, (a, b) -> Integer.compare(b[0], a[0]));
 
-        PriorityQueue<Integer> minHeap = new PriorityQueue<>();
+        PriorityQueue<Integer> heap = new PriorityQueue<>();
         long speedSum = 0;
         long best = 0;
 
@@ -18,13 +18,17 @@ class Solution {
             int eff = w[0];
             int spd = w[1];
 
-            minHeap.add(spd);
+            heap.add(spd);
             speedSum += spd;
-            if (minHeap.size() > k) {
-                speedSum -= minHeap.poll();
+            if (heap.size() > k) {
+                // The slowest leaves. k others at least as fast are held, and they stay allowed.
+                int dropped = heap.poll();
+                speedSum -= dropped;
             }
 
-            best = Math.max(best, speedSum * eff);
+            // Everyone held has an efficiency of at least eff.
+            long performance = speedSum * eff;
+            best = Math.max(best, performance);
         }
 
         return (int) (best % 1000000007L);
