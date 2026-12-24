@@ -22,7 +22,7 @@ A piece's sum is the running total at its end minus the running total just befor
 ## Traps
 
 - **Forgetting the empty start.** Ask: "Which earlier total does a piece from the first number pair with?" Let them run `single-hit`.
-- **A negative remainder.** Ask: "Do -1 and 2 leave the same remainder when you divide by 3?" Let them run `negative-then-positive`, then show `signed-remainder`. Python's `%` has no such trap.
+- **A negative remainder.** Ask: "Do -1 and 2 leave the same remainder when you divide by 3?" Let them run `negative-then-positive`, then show the picture of the minus sign and step through it. Python's `%` has no such trap.
 - **Remembering only whether a remainder was seen.** Ask: "If it came up twice, how many pieces end here?" Let them run `matches-twice`.
 - **Counting only sums of exactly k.** Zero, -k and 2k are multiples too. Let them run `example-1`.
 
