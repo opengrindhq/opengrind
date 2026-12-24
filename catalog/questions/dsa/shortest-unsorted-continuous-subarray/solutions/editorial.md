@@ -28,13 +28,13 @@ We only need the two ends, and we can find them without sorting. **Take any two 
 
 So the right end is the last position with a larger value somewhere before it. We don't have to look back at them all. The largest value so far is enough: if that isn't larger, nothing is.
 
-The picture below scans from the left and draws that largest value as a blue line. A column that ends below the line must be in the run.
+The picture below scans from the left and draws that largest value as a blue line. A column that is below the line when the scan reaches it must be in the run.
 
 <figure data-figure="right-end"></figure>
 
 This scan marks the 4, the 5 and the 3, but never the 6. The 6 is the reason the others are marked. The left end is the first position with a smaller value somewhere after it, and only a scan from the right can see that.
 
-So scan back, keeping the smallest value so far. Now a column that rises above the line must be in the run.
+So scan back, keeping the smallest value so far. Now a column that is above the line when the scan reaches it must be in the run.
 
 <figure data-figure="left-end"></figure>
 
