@@ -1,14 +1,19 @@
-You are given an `m x n` grid of integers where each cell contains a directional indicator:
-- `1`: move to the right neighbor `(r, c + 1)`
-- `2`: move to the left neighbor `(r, c - 1)`
-- `3`: move to the neighbor below `(r + 1, c)`
-- `4`: move to the neighbor above `(r - 1, c)`
+You are given an `m x n` grid of integers. Each cell holds an arrow, written as a number:
 
-Some indicators may point outside the grid boundaries.
+- `1` points right, to `(r, c + 1)`
+- `2` points left, to `(r, c - 1)`
+- `3` points down, to `(r + 1, c)`
+- `4` points up, to `(r - 1, c)`
 
-You start at the top-left cell `(0, 0)` and want to reach the bottom-right cell `(m - 1, n - 1)`. A route is valid if following the arrows from `(0, 0)` leads to `(m - 1, n - 1)`. You can redirect the indicator in any cell to point to any of its four adjacent neighbors at a cost of `1` per cell changed.
+An arrow may point outside the grid.
 
-Return the minimum total cost needed to ensure at least one valid route exists from `(0, 0)` to `(m - 1, n - 1)`.
+You start at the top-left cell `(0, 0)` and may only move the way a cell's arrow points. The goal is the bottom-right cell `(m - 1, n - 1)`. Before you start, you may change arrows. Changing one cell's arrow to any other direction costs `1`.
+
+Return the smallest total cost that lets you reach the bottom-right cell. If the arrows already lead there, or the grid is a single cell, that is `0`.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
