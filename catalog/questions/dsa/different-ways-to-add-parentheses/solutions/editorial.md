@@ -1,15 +1,45 @@
 ## Split at every operator
 
-Any operator in the expression can be the last one performed. Once it is chosen, the expression splits into two smaller expressions, the part before it and the part after it, and each of those is worked out the same way.
+Parentheses can go in many places, and it is hard to list the ways without missing one or counting one twice. Longer expressions make it worse: 9 operators can be grouped in 4,862 ways.
 
-So the method is: if the expression is a single number, its value is the answer. Otherwise, for every operator, take every value of the left part and every value of the right part, and combine each pair with that operator. Collect everything.
+So don't place parentheses. Ask which operator runs last. Every way has exactly one last operator, and by the time it runs, each of its sides has become a single number. The picture below shows both choices for `1+2*3`.
 
-Take example 1, `1+2*3`. Split at the `+`: the left part is `1`, which gives 1, and the right part is `2*3`, which gives 6. That gives 1 + 6 = 7. Split at the `*`: the left part is `1+2`, which gives 3, and the right part is `3`, which gives 3. That gives 3 × 3 = 9. The answer is 7 and 9.
+<figure data-figure="last-one"></figure>
 
-The time is O(n × C), where C is the Catalan number for the operators, since that is how many groupings there are. The space is the same, for the answer and the pieces built along the way.
+Each side is a smaller expression, so it has values of its own. Find them the same way. Then join every left value with every right value, using the last operator. A piece with no operator is just a number, and that is where the cutting stops.
 
-## Remember each piece
+The picture below runs this on the first example. Watch the top box: it needs the values of its two sides before it can make its own.
 
-The same piece of the expression can come up under many different splits. Each time, the values for it are the same. So keep a table of the values for each piece, keyed by where the piece starts and ends. The first time a piece is needed, work it out and store it. After that, read it from the table.
+<figure data-figure="every-cut"></figure>
 
-The steps are the same as before, so the bound stays O(n × C). The gain is that a repeated piece costs nothing the second time. With short expressions like the ones here, the difference is small, and the answer itself is what dominates the work.
+Cutting a problem into separate parts and joining their answers is called divide and conquer.
+
+### Why nothing is missed
+
+Two ways with different last operators are different ways. With the same last operator, a way is one choice for the left side and one for the right. The sides don't affect each other, so every pair is a way of its own, and each is made once.
+
+That is also why equal values stay. On `3+3+3` both ways give 9, so the answer is `[9, 9]`. Removing repeats would lose a way.
+
+Keep the sides in order. `a - b` is not `b - a`, and swapping them turns `9-40` into 31 instead of -31.
+
+### Cost
+
+Call the length `n` and the number of ways `C`. `C` is a Catalan number, the count of ways to group a row of items in pairs, and it grows up to fourfold with each operator. Time is at most O(n · C). The answer alone holds `C` values, so no method that lists them can avoid that growth. Space is O(C) for the lists, and the calls go at most `n` deep.
+
+## Split at every operator and remember each piece
+
+The first method works out the same piece again and again. In `4*2-3*5`, the piece `2-3` is needed inside `2-3*5` and again inside `4*2-3`. With 9 operators it makes 19,683 calls, but there are only 55 different pieces.
+
+A piece's values depend only on its own text, not on what is around it. So work each piece out once and keep its list, under the places where the piece starts and ends. This is called memoization.
+
+The picture below runs it on `4*2-3*5`. Each cell of the grid is one piece. Watch the blue and orange cells: late in the run, whole pieces are read back instead of being worked out again.
+
+<figure data-figure="pieces"></figure>
+
+When a side has two values, both are used. The last cut joins -4 and 5 with the 5 on the right, which makes -20 and 25. The answer has five values, and -20 is in it twice.
+
+Name a piece by its start and end, not by its values. Two pieces can share a value and still be different.
+
+### Cost
+
+There are O(n²) pieces, and each is worked out once. The time bound is still O(n · C), because the whole expression must make all `C` of its values. What goes away is the repeated work below it. The kept lists take O(C) space in all, since the shorter pieces have far fewer values than the whole.
