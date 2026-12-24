@@ -1,20 +1,46 @@
 ## Try every path
 
-Walk every route from the start that never revisits a cell, and keep the shortest route that ends on food. This is correct, but the number of routes on an open grid grows very fast, so it only works on tiny grids. Reject it for grids near 200 by 200.
+There may be several food cells and many ways to each. The food that looks nearest may be behind an obstacle, and the first route we find may be a long one.
+
+The simplest way is to try every route. From the start, step to a neighbour, then to one of its neighbours, and so on. Mark each cell of the current route as used, so the route never crosses itself. A route ends at food or where no neighbour is left. On the way back, free each cell, because another route may need it. Keep the fewest moves that reached food.
+
+The picture below does this on the fourth example. Each way down the tree is one route.
+
+<figure data-figure="every-route"></figure>
+
+It is correct, because no route is skipped. But this small grid has six cells we can enter, and the tree enters a cell 11 times. Up to four ways lead on from every cell, so the time can grow like O(4^(m × n)). The marks and the current route take O(m × n) space.
 
 ## Breadth-first search from the start
 
-Expand outward from the start one move at a time. Every cell at distance 1 is visited before any cell at distance 2, and so on. Mark a cell as seen the moment you add it to the line, so no cell is added twice. The first food cell that comes off the line is the nearest one, and its distance is the answer. If the line empties first, no food is reachable and the answer is -1.
+Most of that work enters the same cells again. It is tempting to enter each cell once and stop at the first food. The picture below tries that on the test `long-way-first`. The walk goes as deep as it can before it tries another way, which is called depth-first search.
 
-Take the first example, a 3 by 3 grid with the start in the top left and food in the middle of the right column, with an obstacle in the centre.
+<figure data-figure="first-found"></figure>
 
-| Step | Cell taken off the line | Distance | Cells added |
-|---|---|---|---|
-| 1 | start (0, 0) | 0 | (0, 1), (1, 0) |
-| 2 | (0, 1) | 1 | (0, 2) |
-| 3 | (1, 0) | 1 | (2, 0) |
-| 4 | (0, 2) | 2 | (1, 2) is food, added at distance 3 |
-| 5 | (2, 0) | 2 | (2, 1) |
-| 6 | (1, 2) | 3 | food, so the answer is 3 |
+It returned 6, but the answer is 4. Entering each cell once is a good idea. The order was wrong.
 
-Each cell is added once, so the work is proportional to the number of cells: O(m * n) time and O(m * n) space.
+So visit cells in order of distance: everything one move away, then everything two moves away. Then the first food we come to is the nearest.
+
+A queue keeps that order. It is a line where cells join at the back and leave from the front. It begins with the start cell, numbered 0. Take the front cell off. Each neighbour that has no number and is not an obstacle gets one more, and joins the back. This is called breadth-first search.
+
+The picture below runs it on the fourth example again. Watch both food cells. The top one is still waiting with a 3 when the other comes off with a 2.
+
+<figure data-figure="layers"></figure>
+
+### Why the first food off is the nearest
+
+Taking off a cell numbered `k` only adds cells numbered `k + 1`, and they go to the back. So cells leave the queue in order of their numbers, and those numbers never go down.
+
+A cell gets its number from the first neighbour that comes off. No neighbour has a smaller number, so no later one could give it a better route. When food comes off, every cell still waiting is at least as far away.
+
+### When no food can be reached
+
+Then the queue runs empty before any food comes off. In the second example, the start comes off first. Its only neighbour is an obstacle, so nothing joins. Every cell the start can reach has come off by then, so the answer is -1.
+
+### Traps
+
+- **Walking straight at the food.** On `detour-around-wall`, every route first moves away from the food. A walk that only steps closer gives up, but the answer is 6.
+- **Numbering a cell when it leaves the queue.** Number it when it joins. Otherwise two neighbours can both add it, and the same work is done again.
+
+### Cost
+
+Each cell joins the queue at most once, and checks four neighbours when it leaves. There are m × n cells, so the time is O(m × n). The numbers and the queue take O(m × n) space.

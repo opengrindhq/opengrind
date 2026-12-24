@@ -1,20 +1,21 @@
 def shortest_path_to_food(grid):
     m, n = len(grid), len(grid[0])
-    start = next((r, c) for r in range(m) for c in range(n) if grid[r][c] == "*")
-    best = [-1]
-    seen = {start}
+    best = -1
+    seen = [[False] * n for _ in range(m)]
 
     def walk(r, c, steps):
+        nonlocal best
         if grid[r][c] == "#":
-            if best[0] == -1 or steps < best[0]:
-                best[0] = steps
+            if best == -1 or steps < best:
+                best = steps
             return
+        seen[r][c] = True
         for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nr, nc = r + dr, c + dc
-            if 0 <= nr < m and 0 <= nc < n and (nr, nc) not in seen and grid[nr][nc] != "X":
-                seen.add((nr, nc))
+            if 0 <= nr < m and 0 <= nc < n and not seen[nr][nc] and grid[nr][nc] != "X":
                 walk(nr, nc, steps + 1)
-                seen.remove((nr, nc))
+        seen[r][c] = False  # another route may need this cell
 
-    walk(start[0], start[1], 0)
-    return best[0]
+    r, c = next((r, c) for r in range(m) for c in range(n) if grid[r][c] == "*")
+    walk(r, c, 0)
+    return best
