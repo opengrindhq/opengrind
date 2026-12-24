@@ -1,28 +1,32 @@
 ## Pattern
 
-Prerequisites form a graph with no cycles. Answer many questions about reachability by building the answer for every pair once, instead of walking the graph for each question.
+Many yes-or-no questions about who reaches whom in a graph. Work out every pair once in a table, letting each node take a turn as the middle stop. This is the transitive closure, filled by Warshall's algorithm.
 
 ## Key insight
 
-A chain of prerequisites is a path in the graph. If course `u` reaches a middle course `m`, and `m` reaches `v`, then `u` reaches `v`. Trying each course in turn as the middle stop finds every chain, so one table answers every query.
+If course `u` reaches a middle stop, and the stop reaches `v`, then `u` reaches `v`. Give every course one turn as the stop, and each longer chain is joined from two halves the table already holds.
 
 ## Questions that lead there
 
-1. If there is a chain from 0 to 3 through 1 and 2, which pairs of courses does that chain already prove?
-2. Does a query about 0 and 3 depend on whether 0 and 3 are listed directly?
-3. If you answer each query by walking from its first course, how many walks does 10,000 queries make?
-4. Could the same walks be shared? What do you need to remember about each course?
-5. Suppose you have tried courses 0 to 2 as middle stops. Which pairs are now known? What changes when course 3 becomes a stop?
-6. Once every pair is known, what does one query cost?
+1. Show `question`. Course 0 and course 4 are in no pair together. Must 0 still come before 4? How can you tell?
+2. How would you answer one query with no cleverness at all? Show `walks`, then step through it.
+3. Two of those walks start at course 3. What did the second one learn that the first could have kept?
+4. There can be 10,000 queries. How many different pairs do 100 courses make?
+5. So what could we work out once, before looking at any query? What do we already know about it from the input?
+6. Say course 1 reaches 2, and 2 reaches 4. Which pair does that prove? Show `turns` at its start.
+7. Let one course at a time be the stop. Which cells say who reaches it, and which say who it reaches? Step through `turns`.
+8. On course 2's turn, 0 reaches 4 through two middle courses. Why was joining two halves enough?
+9. What if we pick the pair first and then try every stop for it? Show `too-early`, then step through it.
 
 ## Traps
 
-- **Checking only direct prerequisites.** Ask: "Must course 0 come before course 3 in this chain?" Let them run `chain-of-four`.
-- **Reading a pair in either order.** Ask: "Does a link from 3 to 0 say anything about 0 and 3?" Let them run `chain-reversed`.
-- **Putting the middle stop in the innermost loop.** Ask: "When you reach the pair 0 and 1, is the pair 0 and 2 already marked?" Let them run `jumbled-order`.
+- **Checking only the listed pairs.** Ask: "Course 0 comes before 1, and 1 before 2. What about 0 and 2?" Let them run `chain-of-four`.
+- **Answering true when the courses are linked in either order.** Ask: "The chain runs from 3 to 0. Must 0 come before 3?" Let them run `chain-reversed`.
+- **Putting the middle stop in the innermost loop.** Ask: "When you try the pair 0 and 1, do you know 0 and 2 yet?" Let them run `jumbled-chain`.
+- **Keeping the seen marks from one query to the next.** Ask: "Course 2 was marked by the first walk. Can the walk from 1 still go through it?" Let them run `chain-of-four`.
 
 ## Prerequisites
 
-- Graphs as lists of arrows, and walking them with a stack or a queue.
-- Topological order, and why a prerequisite graph with no cycles has a valid order.
-- Nested loops over a table of pairs.
+- Graphs as nodes and arrows, and a walk with a stack that marks what it has seen.
+- A table with a row and a column for each node.
+- Nested loops.
