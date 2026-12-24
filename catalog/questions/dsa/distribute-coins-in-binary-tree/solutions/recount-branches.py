@@ -10,13 +10,15 @@ def distribute_coins(root):
     moves = 0
 
     def visit(node):
+        # Price the edge above each child, then go down into that child.
         nonlocal moves
         if node is None:
             return
         for child in (node.left, node.right):
             if child is not None:
                 coins, nodes = branch(child)
-                moves += abs(coins - nodes)
+                gap = abs(coins - nodes)
+                moves += gap
                 visit(child)
 
     visit(root)
