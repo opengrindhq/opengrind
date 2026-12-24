@@ -8,13 +8,13 @@ A swap changes only the two positions it picks. So the positions where `s` and `
 
 ### When the strings differ
 
-Walk both strings together and write down each position that differs. The picture below does this on the first example. Watch the arrows at the last step: they show where the swap would carry each letter.
+Walk both strings together and write down each position that differs. The picture below does this on the first example. Watch the small box at the last step: it sets the letter the swap brings over the letter `goal` wants.
 
 <figure data-figure="crossing"></figure>
 
 With two positions on the list, only one swap is worth checking. Any other swap leaves at least one of the two wrong. The letters must cross over: each one must be what `goal` wants at the other position.
 
-Counting to two is not enough. Next, `stone` and `stopr` also differ at two positions, but the arrows land on the wrong letters.
+Counting to two is not enough. Next, `stone` and `stopr` also differ at two positions, but the swap brings the wrong letters.
 
 <figure data-figure="no-crossing"></figure>
 
