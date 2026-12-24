@@ -1,11 +1,11 @@
 def h_index(citations: list[int]) -> int:
     n = len(citations)
-    lo, hi = 0, n  # the first position that passes the test lies in [lo, hi]
+    lo, hi = 0, n  # the first position that passes the test lies in [lo, hi]; n means none passes
     while lo < hi:
         mid = (lo + hi) // 2
-        # The papers from mid to the end are n - mid in number, so they all have at least n - mid citations
-        # when this passes; the test only flips once, from fail to pass, because the list is sorted.
-        if citations[mid] >= n - mid:
+        papers = n - mid  # the papers from mid to the end; the paper at mid has the fewest citations of them
+        # Once this passes at a position, it passes at every later one, because the list is sorted.
+        if citations[mid] >= papers:
             hi = mid
         else:
             lo = mid + 1
