@@ -1,27 +1,32 @@
 ## Pattern
 
-Use the order of a search tree to decide a whole side at once. One check at a node can throw away everything on one side.
+Use the order of a search tree to settle a whole side with one look, then solve the same task on what is left.
 
 ## Key insight
 
-Everything on the left of a node is smaller than it and everything on the right is larger. So if a node is below the range, its whole left side is too, and the answer can only come from the right. Once you know which side to keep, the problem is the same on that side, on a smaller tree.
+Everything on a node's left is smaller than it, and everything on its right is larger. So a node below the range rules out its whole left side, and a node above the range rules out its whole right side. What is left of the other side takes the node's place.
 
 ## Questions that lead there
 
-1. If the root is outside the range, do you have to look at both of its sides?
-2. Suppose the root is below `low`. What can you say about every node on its left?
-3. A node is removed. What happens to the in-range nodes that were under it?
-4. Can a node deep in the tree be outside the range even when the root is fine?
-5. When a node stays, what is left to do with its two sides?
+1. Show `question`. Which nodes have to go, and which one has a child that must stay?
+2. Can you cut off a node out of range with everything under it? Show `lost-nodes`, then step through it.
+3. Take a node below `low`. What do you know about every node on its left? What about its right?
+4. What is the matching rule for a node above `high`?
+5. When a node is in range, can you skip either side? Show `rule-out`, then step through it, asking which side goes before each step.
+6. Look at 2 and 4 in that picture. Both go, one under the other. What ends up in the place of 2?
+7. If one call trims a side, what should it hand back to the call above it? Show `hand-back`, then step through it.
+8. What does a call hand back when nothing in its part is in range?
+9. Which nodes were never looked at? How many can that be at worst?
 
 ## Traps
 
-- **Dropping a subtree.** A removed node can still have in-range nodes under it. Let them run `rebuild-trap`.
+- **Dropping a node with everything under it.** A node out of range can still have nodes in range below it. Let them run `rebuild-trap`.
+- **Moving up a child without checking it.** Ask: "The child of a removed node takes its place. Is that child in range?" Let them run `example-4`.
 - **Checking only the root.** Nodes further down can be out of range too. Let them run `deep-cut`.
-- **Forgetting that nothing may be left.** When every node is out of range, the answer is an empty tree. Let them run `nothing-left`.
-- **Swapping the sides.** A root below the range sends you to the right side, not the left. Let them run `root-too-small`.
+- **Going to the wrong side.** When the root is too small, the answer is on its right. Let them run `root-too-small`.
+- **Reading the value of an empty tree.** When no node is in range, the search for a new root runs off the end. Let them run `nothing-left`.
 
 ## Prerequisites
 
-- Binary search trees: left is smaller, right is larger.
-- Recursion over a tree, and rebuilding a result from its subtrees.
+- Binary search trees: smaller values on the left, larger ones on the right.
+- A function that calls itself on a smaller tree, and uses what comes back.

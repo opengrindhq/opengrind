@@ -7,7 +7,9 @@ def trim_bst(root: TreeNode, low: int, high: int) -> TreeNode:
     if root is None:
         return None
     if root.val < low or root.val > high:
-        return None
-    root.left = trim_bst(root.left, low, high)
-    root.right = trim_bst(root.right, low, high)
-    return root
+        kept = None
+    else:
+        root.left = trim_bst(root.left, low, high)
+        root.right = trim_bst(root.right, low, high)
+        kept = root
+    return kept

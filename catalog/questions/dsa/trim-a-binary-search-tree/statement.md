@@ -1,12 +1,15 @@
-You are handed the root of a binary search tree, together with two bounds, low and high. Trim the tree so that every value left in it lies between low and high, inclusive.
+In a binary search tree, every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger.
 
-Trimming removes the nodes that fall outside the range. It must not change how the remaining nodes relate to each other: if a node stays, every node below it that also stays must still be below it. When a node is removed, the part of the tree beneath it that is still in range takes its place.
+You get the root of such a tree and two integers, `low` and `high`. Remove every node whose value is not from `low` to `high`, both ends included.
 
-Return the root of the trimmed tree. The root can change. The answer is unique. If no node is in range, the trimmed tree is empty, and you return an empty tree.
+The nodes that stay keep their places relative to each other: if one was below another before, it still is. There is always exactly one tree that does this.
+
+<figure data-figure="question"></figure>
+
+Return the root of the trimmed tree. It can be a different node from the one you were given. If no value is in range, return an empty tree.
 
 ## Constraints
 
-- The number of nodes is in the range [1, 10^4].
-- Each value is a whole number from 0 to 10^4, and no two nodes hold the same value.
-- The tree is a valid binary search tree.
-- 0 <= low <= high <= 10^4
+- The tree has between 1 and `10^4` nodes.
+- `0 <= Node.val <= 10^4`, and no two nodes share a value.
+- `0 <= low <= high <= 10^4`
