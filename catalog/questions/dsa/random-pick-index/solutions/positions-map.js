@@ -15,7 +15,8 @@ class Solution {
    * @return {number}
    */
   pick(target) {
-    const list = this.positions.get(target);
-    return list[Math.floor(Math.random() * list.length)];
+    const matches = this.positions.get(target);
+    const slot = Math.floor(Math.random() * matches.length);
+    return matches[slot];
   }
 }

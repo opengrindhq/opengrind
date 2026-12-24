@@ -4,12 +4,14 @@ class Solution {
 
     public Solution(int[] nums) {
         for (int i = 0; i < nums.length; i++) {
-            positions.computeIfAbsent(nums[i], key -> new ArrayList<>()).add(i);
+            int value = nums[i];
+            positions.computeIfAbsent(value, key -> new ArrayList<>()).add(i);
         }
     }
 
     public int pick(int target) {
-        List<Integer> list = positions.get(target);
-        return list.get(random.nextInt(list.size()));
+        List<Integer> matches = positions.get(target);
+        int slot = random.nextInt(matches.size());
+        return matches.get(slot);
     }
 }

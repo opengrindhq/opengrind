@@ -12,6 +12,7 @@ class Solution:
             if value == target:
                 seen += 1
                 # The newest match takes the answer with chance one over the number of matches seen so far.
-                if random.randint(1, seen) == 1:
+                draw = random.randint(1, seen)
+                if draw == 1:
                     answer = i
         return answer
