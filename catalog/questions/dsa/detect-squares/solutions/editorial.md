@@ -1,17 +1,47 @@
-## Try every stored point as the corner across from the query
+## Keep every point in a list and scan it for the other corners
 
-A square is fixed once you know the corner across from the query. So for a query `(x, y)`, look at each stored point `(px, py)`. It can be that corner only if it is off the query's row and column by the same amount, that is `|px - x| = |py - y|` and `px != x`. Then the other two corners are `(px, y)` and `(x, py)`. The square is complete if both are stored.
+A square needs three stored points, and there may be thousands to pick from. Trying every group of three is hopeless.
 
-The straightforward version keeps every point in a list. For each candidate it scans the whole list to count the other two corners. That is O(n²) per count, which is too slow at the limits.
+But one stored point settles the rest. Take the corner across from the query, the one that shares no side with it. If the query is `(3, 3)` and that corner is `(5, 5)`, the other two must be `(5, 3)` and `(3, 5)`. There is no choice left.
 
-## Keep a count for each distinct point
+Which points can be that corner? A square is as wide as it is high. So the point must be as far to the side of the query as it is up or down, and not at the query itself.
 
-Store a count for each distinct point, so a repeated point adds one to its count instead of a second entry. Then, for a query, go through the distinct points once. For each candidate, the number of squares it makes is:
+So keep every added point in a list. For a query, try each entry as the corner across. If it fits, read the whole list for each of the other two corners. The copies found multiply: any copy of one goes with any copy of the other.
 
-the count of the candidate × the count of `(px, y)` × the count of `(x, py)`
+The picture below runs the count of the fourth example. Watch the brace: each one is two more reads of the list.
 
-Each copy of the candidate is a separate point, so the product multiplies them in. A missing corner has count 0, so it contributes nothing.
+<figure data-figure="scan"></figure>
 
-On the first example, after adding `(2, 2)`, `(2, 6)` and `(6, 2)`, the query `(6, 6)` finds one candidate: `(2, 2)`, which is on the diagonal with side 4. Its other corners `(2, 6)` and `(6, 2)` each have count 1, so the answer is 1 × 1 × 1 = 1. The query `(4, 4)` has three candidates, `(2, 2)`, `(2, 6)` and `(6, 2)`, but for each one a needed corner is not stored (for `(2, 2)` they are `(2, 4)` and `(4, 2)`), so its count is 0 and the answer is 0.
+The answer is right, but the second copy of `(5, 5)` repeats all the work of the first. With many copies, nearly every entry may need two reads. One count takes O(n²) time for n stored points, and the list takes O(n) space. That is too slow for 1,500 queries on 1,500 points.
 
-Each add is O(1). Each count is O(d), where d is the number of distinct points stored. With at most 3000 calls in total, this fits the limits.
+## Count each distinct point, and check only the points across from the query
+
+All we ever ask about a corner is how many copies of it are stored. So keep that number, and no list has to be read.
+
+Store a hash map from each distinct point to its number of copies. A hash map finds the value kept for a key in about one step. Adding a point adds one to its count.
+
+For a query, try each distinct point once as the corner across. If it fits, look up the other two corners. The number of squares is:
+
+`copies of the corner across × copies of the second corner × copies of the third`
+
+A corner that isn't stored has 0 copies, so the product is 0 on its own.
+
+The picture below runs the same query. Watch the two blue rows: they are the only entries a square needs looked up.
+
+<figure data-figure="counts"></figure>
+
+### Why it is correct
+
+Every square with the query as a corner has exactly one corner across from it. We try each stored place as that corner once. So no square is missed, and none is counted twice. The product counts each way to pick one copy of every corner.
+
+### The traps
+
+- **Copies.** On the test `duplicates-corners`, the corner `(0, 0)` is stored twice, so the answer is 2. A set keeps it once and returns 1.
+- **No area.** On `trap-query-on-point`, the query is a stored point. It is 0 to the side and 0 up, which are equal. Without the check that the side is above zero, the code finds 8 squares there. The answer is 0.
+- **Turned squares.** A square standing on its tip never counts, because its sides aren't parallel to the axes.
+
+### Cost
+
+An `add` changes one count, so it takes O(1) time on average. A `count` tries each of the d distinct points once, with at most two lookups each. That is O(d) time on average. The map takes O(d) space.
+
+With 3,000 calls, the most work is about 1,500 queries on 1,500 points: 2.25 million steps.

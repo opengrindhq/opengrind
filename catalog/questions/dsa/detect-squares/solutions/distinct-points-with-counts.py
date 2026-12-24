@@ -3,7 +3,7 @@ from collections import Counter
 
 class DetectSquares:
     def __init__(self):
-        self.counts = Counter()
+        self.counts = Counter()  # (x, y) -> how many copies are stored
 
     def add(self, point):
         self.counts[(point[0], point[1])] += 1
@@ -11,10 +11,14 @@ class DetectSquares:
     def count(self, point):
         x, y = point
         ways = 0
-        for (px, py), c in self.counts.items():
-            # Only a point at a 45-degree line from the query, with a positive side, can be the corner across from it.
-            if px == x or abs(px - x) != abs(py - y):
-                continue
-            # The other two corners must both be stored. Looking up a missing point gives 0.
-            ways += c * self.counts[(px, y)] * self.counts[(x, py)]
+        for (px, py), copies in self.counts.items():
+            width, height = abs(px - x), abs(py - y)
+            squares = 0
+            # Equal and above zero: this point can be the corner across from the query.
+            if width == height and width > 0:
+                # The other two corners have no choice left. Looking up a missing point gives 0.
+                on_row = self.counts[(px, y)]
+                on_column = self.counts[(x, py)]
+                squares = copies * on_row * on_column
+            ways += squares
         return ways
