@@ -20,7 +20,7 @@ The next digit depends only on the last one. So all that matters is how many num
 
 ## Traps
 
-- **Making `n` jumps.** Ask: "How many jumps does a number of length 1 take?" Let them run `one-digit`.
+- **Making n jumps.** Ask: "How many jumps does a number of length 1 take?" Let them run `one-digit`.
 - **Giving 5 a jump.** Ask: "From 5, where does an L land?" Let them run `five-digits`.
 - **Writing new counts over old ones.** Ask: "When you work out 4, is the count for 0 still the old one?" Let them run `two-digits`.
 - **Taking the wrong modulus.** Ask: "Which number does the statement say to use?" Let them run `mod-trap`.
