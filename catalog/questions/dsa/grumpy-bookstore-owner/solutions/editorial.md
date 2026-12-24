@@ -18,7 +18,7 @@ Split the day's visitors into two groups. Visitors of calm minutes are happy wha
 
 Two neighbouring runs share all but two minutes. When the run moves one minute to the right, one minute joins and one leaves. We keep what the run saves, add the joining minute and take off the leaving one. A calm minute counts as 0 both ways.
 
-In the picture below, watch the grid: each row reads only one new cell, in blue. The grey cells were already counted.
+In the picture below, watch the grid: after the first row, each row adds only one new cell, in blue. The grey cells were already counted.
 
 <figure data-figure="slide"></figure>
 
