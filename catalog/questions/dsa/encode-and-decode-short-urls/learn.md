@@ -1,26 +1,31 @@
 ## Pattern
 
-Hand out an opaque name for each item, and keep a table from name back to item.
+Hand out a new name for each item, and keep a hash map from the name back to the item.
 
 ## Key insight
 
-The short string has no meaning of its own. It only has to be different for each URL and be found again later. A counter gives distinct names, and a map from name to URL gives the original back. Deriving the name from the URL is the trap, because two different URLs can produce the same name.
+The short string is only a name. It doesn't have to come from the URL. It has to be new each time, and the object has to remember which URL it stands for. The next number is always new, and a map finds the URL again.
 
 ## Questions that lead there
 
-1. Does the short string have to come from the URL? What does it have to do?
-2. If you derive it from the URL, what happens when two URLs share the part you used?
-3. Where do you keep the pairs, and how do you find a URL from its short string?
-4. After a second URL is encoded, can the first still be decoded correctly?
-5. How do you make sure no two URLs get the same short string?
+1. Show `question`. What must come back from the third call? Does it matter what the short string looks like?
+2. Could decode work out a long URL from a short string alone? So what must the object keep?
+3. What would you store on encode, and what would you look up on decode?
+4. Suppose the short string is the last six characters of the URL. Show `cut-name`, then step through it. Where is the first URL after the second encode?
+5. Would a longer piece of the URL be safe?
+6. Does the short string have to come from the URL at all? What is the one thing it must be?
+7. What could you hand out that is certain to be new each time? Show `numbered`, then step through it.
+8. Where does each number come from? Why can it never be one that is already used?
+9. The shop URL comes a second time. What happens, and do both of its names still work?
 
 ## Traps
 
-- **Deriving the name from the URL.** Ask what happens when two URLs end the same way. Let them run `shared-tail`.
+- **Cutting the name from the URL.** Ask what happens when two URLs end the same way. Let them run `shared-tail`.
 - **Remembering only the last URL.** Ask which URL an older short string should give back. Let them run `two-urls-different-tails`.
-- **Forgetting to store before returning.** Ask what a decode of a short string that was never stored should give. Let them run `single-url`.
+- **Returning the short string without storing the pair.** Ask where decode will find the URL. Let them run `single-url`.
+- **Using the URL's length as its number.** Ask whether two different URLs can be equally long. Let them run `decode-in-reverse`.
 
 ## Prerequisites
 
-- Hash maps: store a value under a key and look it up later.
-- Designing a small class around its state, with methods that share that state.
+- Hash maps: store a value under a key, and find it again in one step on average.
+- A small class whose methods share the data it keeps.

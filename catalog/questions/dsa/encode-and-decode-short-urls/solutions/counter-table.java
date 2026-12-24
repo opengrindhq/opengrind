@@ -2,8 +2,9 @@ class Codec {
     private final Map<String, String> longByShort = new HashMap<>();
 
     public String encode(String longUrl) {
-        // A new name for every URL, so no two URLs can share one.
-        String shortUrl = "tiny/" + (longByShort.size() + 1);
+        // A new number for every call, so no two calls can share a name.
+        int number = longByShort.size() + 1;
+        String shortUrl = "tiny/" + number;
         longByShort.put(shortUrl, longUrl);
         return shortUrl;
     }

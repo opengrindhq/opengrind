@@ -4,8 +4,9 @@ class Codec {
     }
 
     encode(longUrl) {
-        // A new name for every URL, so no two URLs can share one.
-        const shortUrl = `tiny/${this.longByShort.size + 1}`;
+        // A new number for every call, so no two calls can share a name.
+        const number = this.longByShort.size + 1;
+        const shortUrl = `tiny/${number}`;
         this.longByShort.set(shortUrl, longUrl);
         return shortUrl;
     }
