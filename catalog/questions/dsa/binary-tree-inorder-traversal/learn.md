@@ -20,7 +20,7 @@ The node passed most recently is the next one to record, because it sits in the 
 
 ## Traps
 
-- **Recording before the left side.** Ask whether 6 or 5 comes first when 5 is the left child of 6. Let them run `preorder-trap`.
+- **Recording before the left side.** Ask which comes first in a new tree, where 5 is the left child of 6. Let them run `preorder-trap`.
 - **Dropping the right side.** Ask what happens to a node whose only child is on the right. Let them run `forget-right-trap`.
 - **Right side first.** Ask which side the order starts with. Let them run `mirror-trap`.
 - **Stopping when the stack is empty.** Ask what is left after the root of a chain of right children is recorded. Let them run `right-chain`.
