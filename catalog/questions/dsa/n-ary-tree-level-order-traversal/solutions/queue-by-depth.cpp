@@ -10,6 +10,7 @@ public:
         queue<Node*> pending;
         pending.push(root);
         while (!pending.empty()) {
+            // Count first: every node waiting now is at the same depth.
             int size = pending.size();
             vector<int> level;
             for (int i = 0; i < size; i++) {

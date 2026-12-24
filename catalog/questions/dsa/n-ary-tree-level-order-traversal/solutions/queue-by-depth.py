@@ -5,12 +5,14 @@ def level_order(root):
     if root is None:
         return []
     levels = []
-    queue = deque([root])
-    while queue:
+    pending = deque([root])
+    while pending:
+        # Count first: every node waiting now is at the same depth.
+        size = len(pending)
         level = []
-        for _ in range(len(queue)):
-            node = queue.popleft()
+        for i in range(size):
+            node = pending.popleft()
             level.append(node.val)
-            queue.extend(node.children)
+            pending.extend(node.children)
         levels.append(level)
     return levels

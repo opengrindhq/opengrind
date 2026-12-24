@@ -5,6 +5,7 @@ class Solution {
         Deque<Node> pending = new ArrayDeque<>();
         pending.add(root);
         while (!pending.isEmpty()) {
+            // Count first: every node waiting now is at the same depth.
             int size = pending.size();
             List<Integer> level = new ArrayList<>();
             for (int i = 0; i < size; i++) {
