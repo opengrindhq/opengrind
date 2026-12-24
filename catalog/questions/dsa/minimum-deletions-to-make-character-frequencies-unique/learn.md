@@ -1,27 +1,31 @@
 ## Pattern
 
-Count first, then fix the clashes in one pass over the counts, biggest first.
+Greedy on the counts: finish them one by one, and drop each to the nearest free number.
 
 ## Key insight
 
-Only the counts matter. A count that is already taken can stay where it is, so settle the big counts first. Each count that clashes drops to the nearest free number below it, and every step down costs one deletion.
+Two equal counts can't both stay, so one must lose a character. They are alike, so it doesn't matter which. Every deletion made for that reason is forced, so the total is the fewest.
 
 ## Questions that lead there
 
-1. Two letters that appear the same number of times are a problem. How would you find those letters?
-2. Forget the letters for a moment. What does the list of counts look like?
-3. If two counts clash, which one can you change, and does it matter which one you pick?
-4. Suppose you handle a small count first. Could a bigger count then be forced to move?
-5. What happens when a count drops to zero? Does the letter still clash with anything?
-6. So what order should the counts be handled in, and what does each step cost?
+1. Show `question`. Which letters break the rule, and what is one deletion that fixes it?
+2. Does it matter where in the string a letter stands? What is the only thing we need to know about each letter?
+3. Show `one-clash` at its start. Two piles are equally high. Can both stay as they are?
+4. Which of the two should lose a square? What heights are left in each case?
+5. Step through `one-clash`. Pile b leaves one clash. Where does it land?
+6. Why can no other plan use fewer deletions?
+7. After each deletion the code compares every pair again. If we finish the piles one at a time, what do we need to remember?
+8. Show `free-height`, then step through it. How does a pile know when to stop dropping?
+9. The last two piles both reach zero. Why is that allowed?
+10. Would another order of the piles change the total?
 
 ## Traps
 
-- **Lowering once.** Ask whether the new count can already belong to someone else. Let them run `three-pairs`.
-- **Counting zero as taken.** Ask what a letter with no characters left still blocks. Let them run `three-singles`.
+- **Lowering once.** Ask whether the new count can already belong to another letter. Show the picture of the pile that drops only once, then let them run `three-pairs`.
+- **Counting zero as taken.** Ask what a letter with no copies left still blocks. Let them run `three-singles`.
 
 ## Prerequisites
 
 - Counting how often each item appears.
 - Sorting a short list.
-- Sets for checking whether a value is already used.
+- A set, to check whether a value is already used.
