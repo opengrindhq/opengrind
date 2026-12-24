@@ -49,4 +49,4 @@ A term is added only after the `+` or `-` that ends it. Every `*` and `/` that b
 
 ### Cost
 
-Each character is read once, so this is O(n) time. The code keeps the total, the open term, one number and one operator, however long the string is. Beyond the string itself, that is O(1) space. The Python, Java and JavaScript code copies the string to add the extra `+`; applying the last operator after the loop avoids that copy.
+Each character is read once, so this is O(n) time. The code keeps the total, the open term, one number and one operator, however long the string is. Beyond the string itself, that is O(1) space. The code copies the string to add the extra `+`; applying the last operator after the loop avoids that copy.
