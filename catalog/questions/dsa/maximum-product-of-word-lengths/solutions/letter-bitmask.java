@@ -3,15 +3,21 @@ class Solution {
         int n = words.length;
         int[] masks = new int[n];
         for (int i = 0; i < n; i++) {
-            for (char ch : words[i].toCharArray()) {
-                masks[i] |= 1 << (ch - 'a');
+            int mask = 0;
+            for (int k = 0; k < words[i].length(); k++) {
+                mask |= 1 << (words[i].charAt(k) - 'a');
             }
+            masks[i] = mask;
         }
         int best = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
-                if ((masks[i] & masks[j]) == 0) {
-                    best = Math.max(best, words[i].length() * words[j].length());
+                int left = masks[i];
+                int right = masks[j];
+                int both = left & right;
+                if (both == 0) {
+                    int score = words[i].length() * words[j].length();
+                    best = Math.max(best, score);
                 }
             }
         }

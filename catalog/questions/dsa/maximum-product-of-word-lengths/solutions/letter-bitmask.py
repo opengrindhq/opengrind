@@ -1,14 +1,18 @@
 def max_product(words: list[str]) -> int:
-    masks = []
-    for word in words:
+    n = len(words)
+    masks = [0] * n
+    for i, word in enumerate(words):
         mask = 0
         for ch in word:
             mask |= 1 << (ord(ch) - ord("a"))
-        masks.append(mask)
+        masks[i] = mask
     best = 0
-    n = len(words)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            if (masks[i] & masks[j]) == 0:
-                best = max(best, len(words[i]) * len(words[j]))
+            left = masks[i]
+            right = masks[j]
+            both = left & right
+            if both == 0:
+                score = len(words[i]) * len(words[j])
+                best = max(best, score)
     return best

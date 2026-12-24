@@ -9,15 +9,21 @@ public:
         int n = words.size();
         vector<int> masks(n, 0);
         for (int i = 0; i < n; i++) {
+            int mask = 0;
             for (char ch : words[i]) {
-                masks[i] |= 1 << (ch - 'a');
+                mask |= 1 << (ch - 'a');
             }
+            masks[i] = mask;
         }
         int best = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
-                if ((masks[i] & masks[j]) == 0) {
-                    best = max(best, (int)(words[i].size() * words[j].size()));
+                int left = masks[i];
+                int right = masks[j];
+                int both = left & right;
+                if (both == 0) {
+                    int score = (int)(words[i].size() * words[j].size());
+                    best = max(best, score);
                 }
             }
         }

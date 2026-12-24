@@ -12,10 +12,14 @@ function maxProduct(words) {
         return mask;
     });
     let best = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
-            if ((masks[i] & masks[j]) === 0) {
-                best = Math.max(best, words[i].length * words[j].length);
+            const left = masks[i];
+            const right = masks[j];
+            const both = left & right;
+            if (both === 0) {
+                const score = words[i].length * words[j].length;
+                best = Math.max(best, score);
             }
         }
     }
