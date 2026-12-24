@@ -1,6 +1,10 @@
-A forest holds some rabbits. Each rabbit has one colour, but the colours cannot be seen. Some of the rabbits were asked: how many other rabbits have the same colour as you? The reply of each asked rabbit is recorded in `answers`, so `answers[i]` is the reply of the i-th asked rabbit. Rabbits that were not asked can also live in the forest.
+Every rabbit in a forest has one colour, but you can't see the colours. You ask some of the rabbits, "How many other rabbits have the same colour as you?" You ask each of them once, and all of them tell the truth.
 
-Return the least number of rabbits the forest can contain, if every reply is consistent with some colouring of the rabbits.
+`answers[i]` is what the i-th rabbit you asked said. The forest may also hold rabbits you didn't ask.
+
+Return the fewest rabbits the forest can hold for every answer to be true.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,27 +1,32 @@
 ## Pattern
 
-Counting how many items share a value, then splitting each count into full groups of a known size.
+Counting how many items share a value, then splitting each count into groups of a known size.
 
 ## Key insight
 
-Rabbits that give the same reply share a colour group, and each group holds exactly one more than the reply. So the replies can be handled one at a time. Each reply's rabbits need as many full groups as it takes to hold them, and every group in the total counts in full, even when the asked rabbits do not fill it.
+A rabbit that says `a` belongs to a colour of exactly `a + 1` rabbits. Only rabbits with the same reply can share a colour, so each reply is settled on its own. Its rabbits fill one colour after another, and the last colour counts whole even when only some of its rabbits were asked.
 
 ## Questions that lead there
 
-1. If a rabbit says 3, how many rabbits of its colour must exist in total?
-2. If five rabbits all say 3, can they all be in one colour group?
-3. What happens when there are more of them than one group can hold?
-4. Does a group that the asked rabbits only partly fill still count in full?
-5. How would you organise the counting so that each reply is handled once?
+1. Show `question`. One rabbit says 2. How many rabbits have its colour, counting itself?
+2. Can a rabbit that says 2 and a rabbit that says 3 have the same colour? Why not?
+3. Four rabbits all say 2. Can they all share one colour?
+4. So how many colours do those four need, and how many rabbits is that? Who are the ones we never asked?
+5. If equal replies stood side by side, how would you add up the forest? Show `runs`, then step through it.
+6. Why can't fewer colours do?
+7. Did the order of the replies matter, or only how many of each there were? Show `tally`, then step through it.
+8. How do you get from a count to its number of colours? Show `round-up`, then step through it.
+9. How do you write that rounding with whole-number division?
 
 ## Traps
 
-- **One group per reply.** A reply given more times than a group holds needs a second group. Let them run `trap-group-once`.
-- **Rounding the groups down.** A partly filled group still holds rabbits that exist. Let them run `trap-partial-group`.
-- **Forgetting the empty places.** The rabbits that were not asked fill the rest of a group. Ask why a reply of 7 forces eight rabbits in that colour. Let them run `typical-single`.
+- **One colour per reply.** A reply given more times than a colour has room for needs a second colour. Ask where the third rabbit goes. Let them run `trap-group-once`.
+- **Rounding down.** A colour with only some of its rabbits asked still exists. Let them run `trap-partial-group`.
+- **Counting only the asked rabbits.** Ask how many rabbits must exist when one rabbit says 7. Let them run `typical-single`.
+- **Using the reply as the size of the colour.** The rabbit left itself out. Ask what the size is for a reply of 0. Let them run `zero-only`.
 
 ## Prerequisites
 
 - Counting with a hash map.
-- Rounding up an integer division: `(c + size - 1) / size`.
-- Reasoning about a minimum by building the smallest case that works.
+- Whole-number division, and rounding it up.
+- Showing that a number is the fewest: nothing smaller fits, and this much is enough.

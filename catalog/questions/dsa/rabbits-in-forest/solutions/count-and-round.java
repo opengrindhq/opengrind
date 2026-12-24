@@ -1,13 +1,18 @@
 class Solution {
     public int numRabbits(int[] answers) {
         Map<Integer, Integer> counts = new HashMap<>();
-        for (int a : answers) counts.merge(a, 1, Integer::sum);
+        for (int reply : answers) {
+            int times = counts.getOrDefault(reply, 0) + 1;
+            counts.put(reply, times);
+        }
         int total = 0;
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            int size = entry.getKey() + 1;
-            int c = entry.getValue();
-            int groups = (c + size - 1) / size;
-            total += groups * size;
+            int a = entry.getKey();
+            int count = entry.getValue();
+            int size = a + 1; // the rabbit itself and its a others
+            int groups = (count + size - 1) / size; // rounded up
+            int rabbits = groups * size;
+            total += rabbits;
         }
         return total;
     }
