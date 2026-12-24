@@ -2,7 +2,7 @@
 
 Written on its own, a word costs its letters plus one `#`. But some words come free, because they can be read inside a longer one. The hard part is telling which.
 
-Take `span#spa#`, a string for the fourth example. The picture below reads three words out of it. Step through it and watch where each reading stops.
+Take `span#spa#`, a string for the fourth example. The picture below reads words out of it. Step through it and watch where each reading stops.
 
 <figure data-figure="reading"></figure>
 
