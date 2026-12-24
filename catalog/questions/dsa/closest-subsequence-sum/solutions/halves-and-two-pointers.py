@@ -12,8 +12,10 @@ def min_abs_difference(nums, goal):
     best = abs(goal)
     i, j = 0, len(right) - 1
     while i < len(left) and j >= 0:
-        total = left[i] + right[j]
-        best = min(best, abs(total - goal))
+        from_left, from_right = left[i], right[j]
+        total = from_left + from_right
+        gap = abs(total - goal)
+        best = min(best, gap)
         if total < goal:
             i += 1
         elif total > goal:

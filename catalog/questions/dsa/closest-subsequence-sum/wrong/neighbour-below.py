@@ -14,7 +14,9 @@ def min_abs_difference(nums, goal):
     right = sorted(subset_sums(nums[half:]))
     best = abs(goal)
     for s in subset_sums(nums[:half]):
-        k = bisect_left(right, goal - s)
+        need = goal - s
+        k = bisect_left(right, need)
         if k < len(right):
-            best = min(best, abs(s + right[k] - goal))
+            gap = abs(s + right[k] - goal)
+            best = min(best, gap)
     return best

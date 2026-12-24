@@ -7,8 +7,10 @@ function minAbsDifference(nums, goal) {
     let best = Math.abs(goal);
     let i = 0, j = right.length - 1;
     while (i < left.length && j >= 0) {
-        const total = left[i] + right[j];
-        best = Math.min(best, Math.abs(total - goal));
+        const fromLeft = left[i], fromRight = right[j];
+        const total = fromLeft + fromRight;
+        const gap = Math.abs(total - goal);
+        best = Math.min(best, gap);
         if (total < goal) {
             i++;
         } else if (total > goal) {
