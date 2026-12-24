@@ -1,20 +1,20 @@
 class Solution {
     public String reverseVowels(String s) {
         char[] chars = s.toCharArray();
-        int l = 0, r = chars.length - 1;
-        while (l < r) {
-            while (l < r && !isVowel(chars[l])) {
-                l++;
+        int left = 0, right = chars.length - 1;
+        while (left < right) {
+            while (left < right && !isVowel(chars[left])) {
+                left++;
             }
-            while (l < r && !isVowel(chars[r])) {
-                r--;
+            while (left < right && !isVowel(chars[right])) {
+                right--;
             }
-            if (l < r) {
-                char tmp = chars[l];
-                chars[l] = chars[r];
-                chars[r] = tmp;
-                l++;
-                r--;
+            if (left < right) {
+                char first = chars[left], last = chars[right];
+                chars[left] = last;
+                chars[right] = first;
+                left++;
+                right--;
             }
         }
         return new String(chars);

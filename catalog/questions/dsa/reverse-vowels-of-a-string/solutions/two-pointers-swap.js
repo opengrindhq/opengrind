@@ -1,18 +1,20 @@
 function reverseVowels(s) {
     const chars = s.split("");
     const isVowel = (c) => "aeiouAEIOU".includes(c);
-    let l = 0, r = chars.length - 1;
-    while (l < r) {
-        while (l < r && !isVowel(chars[l])) {
-            l++;
+    let left = 0, right = chars.length - 1;
+    while (left < right) {
+        while (left < right && !isVowel(chars[left])) {
+            left++;
         }
-        while (l < r && !isVowel(chars[r])) {
-            r--;
+        while (left < right && !isVowel(chars[right])) {
+            right--;
         }
-        if (l < r) {
-            [chars[l], chars[r]] = [chars[r], chars[l]];
-            l++;
-            r--;
+        if (left < right) {
+            const first = chars[left], last = chars[right];
+            chars[left] = last;
+            chars[right] = first;
+            left++;
+            right--;
         }
     }
     return chars.join("");
