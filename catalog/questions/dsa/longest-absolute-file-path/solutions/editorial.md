@@ -1,15 +1,41 @@
 ## Build the full path for every line
 
-Walk the lines in order. Keep the names on the way down to the current line. Each line has a depth, the number of leading tabs, so first cut the names back to that depth, then add the line's name. Join the names with slashes. If the line is a file, its joined path is a candidate for the answer.
+A line shows only its own name. The rest of its path is spread over earlier lines, and most of the lines above it are not on that path.
 
-This is correct and easy to follow. The cost is that each line joins its whole path again, so the time is O(L²) for a listing of length L. The space is O(L).
+The depth sorts this out. Keep the names on the path to the latest line. For a new line at depth `d`, keep the first `d` names and add the new one. Join them with slashes. If the line is a file, compare the length of that path with the best so far.
+
+The picture below runs this on the fourth example. Watch the blue boxes: they are names copied from above.
+
+<figure data-figure="whole-paths"></figure>
+
+It is correct, but it writes the same names again and again. Put many files inside a directory with a very long name, and that name is copied for each file. For a listing of `L` characters, that is O(L²) time in the worst case. The split lines and the names take O(L) space.
 
 ## Keep one path length per depth
 
-A line's path is its parent's path, plus a slash, plus its own name. So only the length of each parent matters, and the parent of a line is always the latest directory one depth up.
+The question asks for a length, never for the path. A line's path is its parent's path, a slash and its own name. So the parent's length is all we need from above.
 
-Keep a stack with one entry per depth: the path length of the latest directory at that depth. For each line, drop the entries at its depth or deeper, since they belong to an earlier branch. The top entry is now the parent. The line's length is the parent's length plus one slash plus its name. If the line is a file, that length is a candidate. If it is a directory, push the length.
+Which earlier lines can still be a parent? When a line at depth `d` arrives, every earlier line at depth `d` or deeper is finished. Nothing later can be inside it. That leaves at most one open directory at each depth above `d`, and the last of them is the parent.
 
-Take `root`, `\tdocs`, `\t\tnotes.txt`. The stack holds `4` after `root`. `docs` is at depth 1, so its length is 4 + 1 + 4 = 9, and the stack becomes `[4, 9]`. `notes.txt` is at depth 2, so its length is 9 + 1 + 9 = 19, a file, so the answer is 19.
+So keep one length for each depth. For each line:
 
-Each line is read once and pushed or popped at most once, so the time is O(L). The stack holds one entry per depth, so the space is O(D), where D is the deepest level.
+1. Drop the lengths at its depth and deeper.
+2. Add the last length left, one for the slash, and the length of the name. A top-level line has no parent, so it is only the name.
+3. For a file, compare the result with the best. For a directory, keep it.
+
+In the picture below, watch the gray block grow. The directories still white above the current line are the ones on its path.
+
+<figure data-figure="one-length"></figure>
+
+Lengths are added at the end and dropped from the end, so this list is a stack. At `photo` two lengths go at once, because two directories were left behind. The deepest file, `a.c`, isn't the answer: `b.png` has a longer path with fewer names.
+
+### Why the parent is always right
+
+A line is at most one deeper than the line before it, and a file has nothing inside it. So when a line at depth `d` arrives, there is an open directory at every depth above it. After the drop, exactly `d` lengths are left, and the last belongs to the nearest line above at depth `d - 1`. That is the parent.
+
+It is tempting to keep only one length, for the latest directory read. The picture below shows it go wrong on a small listing. The latest directory is deeper than the file, so it can't hold it.
+
+<figure data-figure="latest-directory"></figure>
+
+### Cost
+
+Each character is read a fixed number of times, and each length is added and dropped at most once. That is O(L) time. The lengths take O(D) space, where `D` is the deepest level. Splitting the listing into lines first takes O(L) space. Reading one line at a time avoids that.

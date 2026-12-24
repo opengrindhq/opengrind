@@ -1,7 +1,8 @@
 def length_longest_path(listing):
     best = 0
     last_dir = 0
-    for line in listing.split("\n"):
+    lines = listing.split("\n")
+    for line in lines:
         name = line.lstrip("\t")
         depth = len(line) - len(name)
         if "." in name:
