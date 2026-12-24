@@ -1,20 +1,43 @@
 ## Pick the largest total K times on each top call
 
-Keep one total for each player. For top, find the largest total, add it to the sum, mark it used, and repeat K times. Each pick scans every player, so one top call costs O(K * n), where n is the number of players. That is correct, and for a small board it is the quickest thing to write. Its cost grows with both K and the number of players, so it is the first approach to replace once many players are on the board and top is asked often.
+Points arrive one call at a time, and the same player can score again and again. But `top` asks about players, not calls. So the first job is to keep one number for each player: the total.
 
-## Sort the totals on each top call (optimal)
+A map from player to total does this. `addScore` reads the player's total, zero for someone new, and stores the bigger one. `reset` stores zero.
 
-Keep one total for each player. addScore adds to that player's total, and reset sets it back to 0. A player who is new starts at 0, so the first addScore is also just an addition. For top, sort all the totals from largest to smallest and add up the first K. The answer is exactly those K values.
+Now `top` has to find the K highest totals. The simplest way picks them one at a time. Copy the totals and read them all to find the highest. Add it to the sum, and mark it in the copy so it can't be picked again. Do this K times.
 
-Walking the first example, the adds are 20 and 10 for player 7, 35 for player 3 and 30 for player 9:
+The picture below runs `top(3)` on five players. Each pick fills a row of the grid, because it reads every total.
 
-| Call | Totals (player: score) | Returns |
-|---|---|---|
-| add_score(7, 20), add_score(3, 35), add_score(7, 10), add_score(9, 30) | 7: 30, 3: 35, 9: 30 | |
-| top(2) | sorted: 35, 30, 30 | 65 |
-| reset(3) | 7: 30, 3: 0, 9: 30 | |
-| top(2) | sorted: 30, 30, 0 | 60 |
-| add_score(3, 5) | 3: 5 | |
-| top(3) | sorted: 30, 30, 5 | 65 |
+<figure data-figure="pick-again"></figure>
 
-Each add and reset is O(1). Each top call is O(n log n), where n is the number of players. The space is O(n). Here there are at most 1000 players in total, so the sort is small.
+Two players have 9 there, and both count. So a pick marks one place in the copy, not every equal total.
+
+This is correct, but the same totals are read again for each pick. That is O(K × n) time per `top` call for n players, and O(n) space. With 500 players, 500 calls of `top(500)` read totals 125 million times.
+
+## Sort the totals on each top call
+
+Each pick looks for the next highest total, and starts from nothing every time. If the totals were already in order, the next highest would be the next one along. So put them in order once per `top` call, from highest to lowest, and add up the first K.
+
+The picture below makes every call of the first example. Watch player 7 score twice and still have one total. Then watch what `reset(3)` does to the next `top(2)`.
+
+<figure data-figure="sort-once"></figure>
+
+An add or a reset changes one total and does nothing else. The order is worked out fresh inside `top`, so it can never be out of date.
+
+### Why it is correct
+
+Each player has exactly one total, so no player can be counted twice. Once the totals are sorted, every total after the first K is no higher than any of the first K. Swapping one in can't raise the sum. A tie at the edge doesn't matter, because equal totals add the same amount.
+
+The common mistake is to store each `addScore` as an entry of its own. The picture below runs that idea on `trap-repeat-adds`, where one player scores 10 three times.
+
+<figure data-figure="split-score-trap"></figure>
+
+`top(1)` returns 10, but the answer is 30. No single entry holds the player's total. With more players, one player's entries can also fill several of the K places and leave better players out.
+
+Two smaller slips are common. Sorting from lowest to highest and taking the first K adds the weakest players, which `trap-takes-best-players` catches. Replacing a total instead of adding to it loses the earlier points, which `trap-later-score-counts` catches.
+
+### Cost
+
+`addScore` and `reset` are O(1) on average, one lookup and one write in the map. `top` sorts n totals, so it is O(n log n) for n players, whatever K is. The map and the sorted copy hold one number per player, so space is O(n).
+
+There can't be more players than calls, so n is under 1000 here. A fresh sort on each `top` is fast enough.

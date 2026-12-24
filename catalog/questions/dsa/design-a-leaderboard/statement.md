@@ -1,16 +1,20 @@
-Build a scoreboard that tracks points for each player.
+Build a scoreboard that keeps each player's points.
 
 Implement the class `Leaderboard`:
 
-- `Leaderboard()` starts with an empty scoreboard.
-- `addScore(playerId, score)` raises the points of `playerId` by `score`. Someone new to the board starts from zero before the points are added.
-- `top(K)` gives back the combined points of the `K` strongest players.
-- `reset(playerId)` brings the points of `playerId` down to zero. The player stays listed.
+- `Leaderboard()` starts with no players.
+- `addScore(playerId, score)` adds `score` to that player's points. A player who is not on the board yet joins with zero points first.
+- `top(K)` returns the combined points of the `K` players with the most points.
+- `reset(playerId)` sets that player's points back to zero. The player stays on the board.
+
+The picture below lists the calls of the first example, in order. Under each call is what it is given.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= playerId <= 10000`
-- `1 <= K <= 10000`, and `K` is at most the number of players on the board. Players are never removed, so this holds once a player has been added.
 - `1 <= score <= 100`
-- `reset` is only called for a player who has been added before.
-- At most 1000 calls are made in total.
+- `1 <= K`, and `K` is at most the number of players on the board.
+- `reset` is only called for a player who is on the board.
+- At most 1000 calls are made to `addScore`, `top` and `reset` together.
