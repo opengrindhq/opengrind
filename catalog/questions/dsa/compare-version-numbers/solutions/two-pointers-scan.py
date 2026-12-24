@@ -2,8 +2,8 @@ def _next_revision(text, pos):
     # Reads the number that starts at pos, and returns it with the position just past the dot after it.
     value = 0
     while pos < len(text) and text[pos] != ".":
-        value = value * 10 + int(text[pos])
-        pos += 1
+        digit = int(text[pos])
+        value, pos = value * 10 + digit, pos + 1
     return value, pos + 1
 
 

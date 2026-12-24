@@ -9,12 +9,14 @@ public:
             long long a = 0, b = 0;
             // Read each revision as a number, then step past the dot after it.
             while (i < version1.size() && version1[i] != '.') {
-                a = a * 10 + (version1[i] - '0');
+                int digit = version1[i] - '0';
+                a = a * 10 + digit;
                 i++;
             }
             i++;
             while (j < version2.size() && version2[j] != '.') {
-                b = b * 10 + (version2[j] - '0');
+                int digit = version2[j] - '0';
+                b = b * 10 + digit;
                 j++;
             }
             j++;

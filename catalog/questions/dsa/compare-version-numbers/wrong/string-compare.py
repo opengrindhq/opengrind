@@ -5,6 +5,7 @@ def compare_version(version1: str, version2: str) -> int:
     size = max(len(a), len(b))
     a += ["0"] * (size - len(a))
     b += ["0"] * (size - len(b))
-    if a == b:
-        return 0
-    return -1 if a < b else 1
+    for x, y in zip(a, b):
+        if x != y:
+            return -1 if x < y else 1
+    return 0

@@ -5,13 +5,15 @@ class Solution {
             // Read each revision as a number, then step past the dot after it.
             long a = 0;
             while (i < version1.length() && version1.charAt(i) != '.') {
-                a = a * 10 + (version1.charAt(i) - '0');
+                int digit = version1.charAt(i) - '0';
+                a = a * 10 + digit;
                 i++;
             }
             i++;
             long b = 0;
             while (j < version2.length() && version2.charAt(j) != '.') {
-                b = b * 10 + (version2.charAt(j) - '0');
+                int digit = version2.charAt(j) - '0';
+                b = b * 10 + digit;
                 j++;
             }
             j++;
