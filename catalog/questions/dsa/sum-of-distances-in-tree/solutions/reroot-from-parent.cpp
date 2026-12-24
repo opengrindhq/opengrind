@@ -27,18 +27,23 @@ public:
             }
         }
 
-        // size[u] is the number of nodes in the subtree under u.
+        // size[u] counts u and every node below it. Going backwards, u is complete before it is added to its parent.
         vector<int> size(n, 1);
         for (int i = n - 1; i >= 1; i--) {
             int u = order[i];
-            size[parent[u]] += size[u];
+            int p = parent[u];
+            size[p] += size[u];
         }
 
         vector<int> answer(n, 0);
         for (int d : depth) answer[0] += d;
         for (int i = 1; i < n; i++) {
             int u = order[i];
-            answer[u] = answer[parent[u]] + n - 2 * size[u];
+            // Crossing the edge from p to u brings u's side one step closer and takes every other node one step further.
+            int p = parent[u];
+            int closer = size[u];
+            int further = n - closer;
+            answer[u] = answer[p] + further - closer;
         }
         return answer;
     }

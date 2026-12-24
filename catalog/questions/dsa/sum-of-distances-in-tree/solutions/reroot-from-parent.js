@@ -28,18 +28,23 @@ function sumOfDistancesInTree(n, edges) {
         }
     }
 
-    // size[u] is the number of nodes in the subtree under u.
+    // size[u] counts u and every node below it. Going backwards, u is complete before it is added to its parent.
     const size = new Array(n).fill(1);
     for (let i = n - 1; i >= 1; i--) {
         const u = order[i];
-        size[parent[u]] += size[u];
+        const p = parent[u];
+        size[p] += size[u];
     }
 
     const answer = new Array(n).fill(0);
     answer[0] = depth.reduce((total, d) => total + d, 0);
     for (let i = 1; i < n; i++) {
         const u = order[i];
-        answer[u] = answer[parent[u]] + n - 2 * size[u];
+        // Crossing the edge from p to u brings u's side one step closer and takes every other node one step further.
+        const p = parent[u];
+        const closer = size[u];
+        const further = n - closer;
+        answer[u] = answer[p] + further - closer;
     }
     return answer;
 }
