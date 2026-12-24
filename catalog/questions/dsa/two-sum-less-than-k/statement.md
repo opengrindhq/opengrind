@@ -1,6 +1,8 @@
-You are given a list of positive integers `nums` and a limit `k`. Choose two different positions in the list. Their numbers add up to a total.
+You are given a list of positive integers `nums` and an integer limit `k`. Choose two different positions and add the numbers there. The two numbers may be equal, and the list can be in any order.
 
-Only totals that are strictly below `k` count. Return the largest such total. If no pair of positions has a total below `k`, return `-1`.
+Return the largest total that is strictly below `k`. If no pair has a total below `k`, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
