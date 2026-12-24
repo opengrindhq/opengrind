@@ -1,28 +1,32 @@
 ## Pattern
 
-One shared target, chosen so the total distance is smallest. Sorting makes the best target easy to spot.
+Pick one shared target so that the distances to it add up to the least. The median does it, and sorting finds the median.
 
 ## Key insight
 
-Moving the target one step toward the side with more numbers lowers the total, as long as more numbers lie on that side. The best target has as many numbers above it as below it. Once the numbers are sorted, that value is the one at the middle position.
+Lift the target a little. Every number above it gets nearer and every other number gets further, all by the same amount. So only the count on each side matters. The total stops falling at the middle number of the sorted list.
 
 ## Questions that lead there
 
-1. Pick a shared value. What does one number cost to move to it?
-2. Try three numbers and a few targets by hand. Which target wins?
-3. Move the target one step. When does the total go down, and when does it go up?
-4. Where does the target stop helping? What do the numbers on each side look like then?
-5. How do you find that spot quickly in a list that is not yet sorted?
+1. Show `question`. If every number must become 5, what does each one cost?
+2. How would you find the best target with no cleverness at all? Show `every-line`, then step through it.
+3. How many distances is that for 100,000 numbers?
+4. Now take a list that is in order. Show `slide` at its start. Lift the target from the smallest number to the next. Which numbers get nearer, and which get further?
+5. By how much does each one change? So what decides whether the total falls? Step through `slide`.
+6. When does the total stop falling? How many numbers are on each side then?
+7. The last number is far from the rest. Would moving it further away change the best target?
+8. How do you find that spot when the list comes in any order? Show `walk`, then step through it.
+9. What if the list has an even count, so two numbers share the middle?
 
 ## Traps
 
-- **Moving everything to the average.** Ask: "What happens to the average when one number is huge?" Let them run `mean-trap`.
-- **Taking the middle of the list as given.** Ask where the middle value sits before sorting. Let them run `unsorted-middle-trap`.
-- **Forgetting the sign.** A number below the target still costs moves. Let them run `zero-and-negatives`.
-- **Large answers.** Ask how big the total can get with 100,000 numbers spread out. Let them run `big-two-clusters`.
+- **Moving everything to the average.** Ask: "What does one huge number do to the average?" Let them run `mean-trap`.
+- **Taking the middle slot without sorting.** Ask what a number's place in the list says about its size. Let them run `unsorted-middle-trap`.
+- **Forgetting the absolute value.** A number below the target still costs moves, and without it the walks cancel out. Let them run `zero-and-negatives`.
+- **Adding up in 32 bits.** Ask how large the total can get with 100,000 numbers at both ends of the range. Let them run `big-two-clusters`.
 
 ## Prerequisites
 
-- Sorting a list and reading values by position.
-- Absolute value and summing distances.
-- A simple exchange argument: why moving a target one step can only help or hurt.
+- Sorting a list and reading a value by its position.
+- Absolute value as a distance.
+- Arguing that a small change can't lower a total.
