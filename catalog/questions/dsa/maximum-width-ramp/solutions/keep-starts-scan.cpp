@@ -6,16 +6,20 @@ class Solution {
 public:
     int maxWidthRamp(vector<int>& nums) {
         vector<int> starts;
-        for (int i = 0; i < (int)nums.size(); i++) {
-            if (starts.empty() || nums[i] < nums[starts.back()]) {
-                starts.push_back(i);
+        int n = nums.size();
+        for (int p = 0; p < n; p++) {
+            // A position is a useful start only if it is lower than everything before it.
+            if (starts.empty() || nums[p] < nums[starts.back()]) {
+                starts.push_back(p);
             }
         }
         int best = 0;
-        for (int j = (int)nums.size() - 1; j >= 0; j--) {
-            while (!starts.empty() && nums[starts.back()] <= nums[j]) {
-                best = max(best, j - starts.back());
+        for (int q = n - 1; q >= 0; q--) {
+            while (!starts.empty() && nums[starts.back()] <= nums[q]) {
+                int start = starts.back();  // every later q is closer to it, so it is done
                 starts.pop_back();
+                int spread = q - start;
+                best = max(best, spread);
             }
         }
         return best;
