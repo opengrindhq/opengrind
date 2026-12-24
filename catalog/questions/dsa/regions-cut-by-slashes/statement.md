@@ -1,12 +1,19 @@
-A square of unit cells, `n` rows by `n` columns, is drawn with three kinds of character in each cell: a forward slash `/`, a backslash `\`, or a space. A slash or a backslash draws one diagonal across its cell. A space draws nothing.
+A square is made of `n` rows and `n` columns of cells. `grid` is a list of `n` strings, one for each row from the top. Each character is one cell, from left to right:
 
-The drawn lines cut the square into regions. Two points belong to the same region when you can walk from one to the other without crossing a drawn line. A line can only be crossed where it is not drawn, so the open parts of neighbouring cells join up across the edges between them. Two areas that meet only at a single point, such as a corner where two lines touch, are not joined.
+- `/` draws a line from the cell's top-right corner to its bottom-left corner.
+- `\` draws a line from the cell's top-left corner to its bottom-right corner.
+- A space draws nothing.
 
-The input is a list of strings, one per row, read from the top row down. Each character in a string is one cell, read from left to right.
+The lines cut the square into regions. Two points are in the same region when you can go from one to the other inside the square without crossing or touching a line. The border between two cells is not a line, so a region can spread over many cells. Two areas that meet only at a point on a line stay separate.
 
 Return the number of regions.
 
+The picture below shows the first example, with a tint for each region.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
-- `1 <= n <= 30`, where `n` is the number of rows, and every row has exactly `n` characters.
-- Each character is `/`, `\`, or a space.
+- `1 <= n <= 30`
+- Every row has exactly `n` characters.
+- Each character is `/`, `\` or a space.
