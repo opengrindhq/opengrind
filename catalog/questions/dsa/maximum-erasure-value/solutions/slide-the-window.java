@@ -6,10 +6,13 @@ class Solution {
         int left = 0;
         int total = 0;
         int best = 0;
-        for (int x : nums) {
+        for (int right = 0; right < nums.length; right++) {
+            int x = nums[right];
+            // Drop values from the front until the old copy of x is gone.
             while (inside.contains(x)) {
-                inside.remove(nums[left]);
-                total -= nums[left];
+                int gone = nums[left];
+                inside.remove(gone);
+                total -= gone;
                 left++;
             }
             inside.add(x);

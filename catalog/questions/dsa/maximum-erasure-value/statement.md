@@ -1,6 +1,8 @@
-Consider a list `nums` of positive integers. You must erase one contiguous stretch of it (at least one value), but only if no value appears twice inside that stretch. Erasing the stretch scores the sum of its values.
+You have a list `nums` of positive integers. You erase one run of neighbouring values, at least one value long. No value may appear twice in that run. Your score is the sum of the values you erase.
 
-Return the highest score you can get from one such erasure.
+<figure data-figure="question"></figure>
+
+Return the highest score you can get.
 
 ## Constraints
 
