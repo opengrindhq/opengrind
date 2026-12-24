@@ -1,4 +1,3 @@
-#include <cstdlib>
 #include <vector>
 using namespace std;
 
@@ -10,8 +9,9 @@ public:
             int mid = lo + (hi - lo) / 2;
             int first = arr[mid];
             int after = arr[mid + k];
-            int firstGap = abs(x - first);
-            int afterGap = abs(after - x);
+            // No abs: when both values are equal and below x, the search must move right.
+            int firstGap = x - first;
+            int afterGap = after - x;
             if (firstGap > afterGap) {
                 lo = mid + 1;
             } else {

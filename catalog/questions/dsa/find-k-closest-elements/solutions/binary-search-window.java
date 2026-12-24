@@ -7,8 +7,9 @@ class Solution {
             int mid = (lo + hi) >>> 1;
             int first = arr[mid];
             int after = arr[mid + k];
-            int firstGap = Math.abs(x - first);
-            int afterGap = Math.abs(after - x);
+            // No abs: when both values are equal and below x, the search must move right.
+            int firstGap = x - first;
+            int afterGap = after - x;
             if (firstGap > afterGap) {
                 lo = mid + 1;
             } else {

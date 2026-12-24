@@ -31,7 +31,7 @@ The answer is one block, so all we need is where it starts. A block of `k` can s
 Take the block that starts at `mid`. Compare its first value, `arr[mid]`, with the value just after it, `arr[mid + k]`. Moving the block one place right trades the first for the second.
 
 - **The first value is farther from `x`.** The trade is good, so the answer starts after `mid`. Every block that starts at `mid` or before misses the nearer value.
-- **The first value is nearer, or they tie.** The trade is no better, so the answer starts at `mid` or before. Every later block misses `arr[mid]` and holds a value at least as high as `arr[mid + k]`.
+- **The first value is nearer, or two different values tie.** The trade is no better, so the answer starts at `mid` or before. Every later block misses `arr[mid]` and holds a value at least as high as `arr[mid + k]`.
 
 Each look cuts the possible starts in half. Halving a range like this is binary search. In the picture below, each row of the grid is one possible block. Watch how many rows each comparison crosses out.
 
@@ -45,13 +45,13 @@ Dropping ends took five passes on this list. Here three comparisons are enough.
 
 **`hi` moves onto `mid`, not one before it.** The block at `mid` may be the answer itself.
 
-### Where distances alone fall short: repeats
+### The trap with repeats: comparing plain distances
 
-The argument above needs `arr[mid]` and `arr[mid + k]` to be different values. When they are equal, their distances are equal too, and the tie sends the search left. If `x` is larger than both, that is the wrong way.
+The code compares `x - arr[mid]` with `arr[mid + k] - x`, with no absolute values. When `x` lies between the two, those are the two distances. When both lie on one side of `x`, one of the two is negative or zero, and the search moves toward `x`.
 
-Take `arr = [-4, -4, -4, 4]`, `k = 1` and `x = 3`. The nearest value is 4. The first comparison is -4 against -4, so the search moves left and returns -4.
+It matters when the two values are equal. Take `arr = [-4, -4, -4, 4]`, `k = 1` and `x = 3`. The nearest value is 4. The first comparison is -4 against -4. As plain distances that looks like a tie, so the search would move left and return -4.
 
-Leaving out the absolute values repairs it. Compare `x - arr[mid]` with `arr[mid + k] - x`. When both values are the same and below `x`, the first is positive and the second negative, so the search moves right. For every other pair the choice is the same as before.
+Without the absolute values it compares 7 with -7, so it moves right and finds 4.
 
 ### Cost
 

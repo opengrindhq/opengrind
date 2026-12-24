@@ -4,7 +4,7 @@ Binary search for where the answer starts. The `k` nearest values are always one
 
 ## Key insight
 
-Compare a block's first value with the value just after the block. If the first is farther from `x`, trading it for the one after is better, so the answer starts later. If not, it starts here or earlier. Either way, half the possible starts can go.
+Compare a block's first value with the value just after the block. If `x` is farther above the first than the one after is above `x`, trading them is better, so the answer starts later. If not, it starts here or earlier. Either way, half the possible starts can go.
 
 ## Questions that lead there
 
@@ -21,11 +21,11 @@ Compare a block's first value with the value just after the block. If the first 
 
 ## Traps
 
-- **Moving right on a tie.** The smaller value counts as nearer, so it must stay. Let them run `tie-equal-distance`.
+- **Moving right when two different values tie.** The smaller value counts as nearer, so it must stay. Let them run `tie-equal-distance`.
 - **Moving the high end to one before the middle.** The block at the middle may be the answer. Let them run `consecutive-run`.
 - **Looking to one side of x.** Ask where the nearest values sit around the place x would go. Let them run `one-sided-miss`.
 - **Letting a block start too late.** The last possible start is n minus k. Ask where the value after the block would be for a later start. Let them run `x-above-all`.
-- **Comparing distances when values repeat.** Equal values are equally far, which looks like a tie and sends the search left. If x is above them, the answer is to the right. Our third solution compares distances, so it gets the list in question 10 wrong. Comparing x minus the first value with the value after the block minus x gets it right.
+- **Comparing distances when values repeat.** Equal values are equally far, which looks like a tie and sends the search left. If x is above them, the answer is to the right. Comparing x minus the first value with the value after the block minus x gets it right. Let them run `repeats-below-x`.
 
 ## Prerequisites
 

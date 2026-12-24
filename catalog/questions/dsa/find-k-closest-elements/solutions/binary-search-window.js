@@ -4,8 +4,9 @@ function findClosestElements(arr, k, x) {
         const mid = (lo + hi) >> 1;
         const first = arr[mid];
         const after = arr[mid + k];
-        const firstGap = Math.abs(x - first);
-        const afterGap = Math.abs(after - x);
+        // No abs: when both values are equal and below x, the search must move right.
+        const firstGap = x - first;
+        const afterGap = after - x;
         if (firstGap > afterGap) {
             lo = mid + 1;
         } else {
