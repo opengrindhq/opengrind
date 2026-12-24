@@ -1,12 +1,12 @@
 class Codec {
     serialize(root) {
-        const out = [];
         const stack = root === null ? [] : [root];
+        const out = [];
         while (stack.length > 0) {
             const node = stack.pop();
-            out.push(String(node.val));
             if (node.right !== null) stack.push(node.right);
             if (node.left !== null) stack.push(node.left);
+            out.push(String(node.val));
         }
         return out.join(' ');
     }

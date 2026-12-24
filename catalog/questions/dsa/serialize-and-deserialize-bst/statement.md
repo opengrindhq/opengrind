@@ -1,11 +1,19 @@
-Design a `Codec` with two methods. `serialize(root)` turns a binary search tree into a string. `deserialize(data)` rebuilds the same tree from that string. The tests create a separate `Codec` for each call, so nothing can be kept between calls except what is in the string.
+Write a codec for binary search trees. A `Codec` has two methods:
 
-A binary search tree keeps every value in its left subtree below the node's value, and every value in its right subtree above it, so no value appears twice. An empty tree is a valid input.
+- `serialize(root)` turns a tree into one string.
+- `deserialize(data)` turns that string back into the same tree.
 
-There is no required format for the string.
+The rebuilt tree must have the same values, with every node in the same place.
+
+In a binary search tree, every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger. No value appears twice.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
+
+You choose the string's format. The tests call each method on a new `Codec`, so the string must hold everything needed. The tree can be empty, and an empty tree must come back empty.
 
 ## Constraints
 
-- The number of nodes is between `0` and `10^4`.
+- `0 <= number of nodes <= 10^4`
 - `0 <= Node.val <= 10^4`
-- The input tree is always a valid binary search tree.

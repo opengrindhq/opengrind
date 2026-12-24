@@ -1,15 +1,15 @@
 class Codec:
     def serialize(self, root):
         # Preorder, each value once. In a search tree the order alone fixes the shape.
-        out = []
         stack = [root] if root is not None else []
+        out = []
         while stack:
             node = stack.pop()
-            out.append(str(node.val))
             if node.right is not None:
                 stack.append(node.right)
             if node.left is not None:
                 stack.append(node.left)
+            out.append(str(node.val))
         return " ".join(out)
 
     def deserialize(self, data):

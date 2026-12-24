@@ -6,16 +6,16 @@ using namespace std;
 class Codec {
 public:
     string serialize(TreeNode* root) {
-        string out;
         vector<TreeNode*> stack;
         if (root) stack.push_back(root);
+        string out;
         while (!stack.empty()) {
             TreeNode* node = stack.back();
             stack.pop_back();
-            if (!out.empty()) out += ' ';
-            out += to_string(node->val);
             if (node->right) stack.push_back(node->right);
             if (node->left) stack.push_back(node->left);
+            if (!out.empty()) out += ' ';
+            out += to_string(node->val);
         }
         return out;
     }
