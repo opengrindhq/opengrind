@@ -1,5 +1,5 @@
 def cut_off_tree(forest: list[list[int]]) -> int:
-  if not forest or not forest[0] or forest[0][0] == 0:
+  if forest[0][0] == 0:
     return -1
   m, n = len(forest), len(forest[0])
   trees = []
@@ -11,6 +11,9 @@ def cut_off_tree(forest: list[list[int]]) -> int:
   total = 0
   cr, cc = 0, 0
   for _, tr, tc in trees:
-    total += abs(tr - cr) + abs(tc - cc)
+    rows = abs(tr - cr)
+    cols = abs(tc - cc)
+    leg = rows + cols
+    total += leg
     cr, cc = tr, tc
   return total

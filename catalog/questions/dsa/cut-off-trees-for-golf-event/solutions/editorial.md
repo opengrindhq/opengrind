@@ -1,25 +1,47 @@
 ## Breadth-first search between consecutive trees
 
-Because every tree must be cut down in strictly ascending order of height, the target destinations cannot be chosen freely. Their sequence is completely fixed: first find all cells with tree heights greater than 1, and sort their coordinates by height.
+The shortest trip through many trees looks like a route to plan: which tree first, and which way round? But you have no choice of order. The heights decide it.
 
-Once the visit order is fixed, the problem decomposes into finding the shortest walkable path between consecutive points on an unweighted grid. Starting from `(0, 0)`:
-1. Identify the location of the next shortest tree.
-2. Run a standard breadth-first search from the current position to that tree, treating cells with `0` as impassable obstacles while allowing any cell with open ground or trees to be traversed.
-3. If the search reaches the target, add the path length to the running total and update the current position. If the search finishes without reaching the target, the tree is cut off by obstacles, so return `-1`.
+So the trip splits into legs. The first goes from the start to the shortest tree, the next from there to the second shortest, and so on. Every leg ends on its tree, however you got there. One leg can't help or hurt the next, so the best trip is the best of each leg, added up.
 
-### Walkthrough
+### How long is one leg?
 
-Consider `forest = [[1, 1, 2], [0, 0, 3], [5, 1, 4]]`:
+A leg between two cells looks easy to measure: count the rows and columns between them. The picture below tries that on the fourth example. Watch the second arrow.
 
-1. Collecting and sorting all trees yields: height 2 at `(0, 2)`, height 3 at `(1, 2)`, height 4 at `(2, 2)`, and height 5 at `(2, 0)`.
-2. Start at `(0, 0)`. BFS to `(0, 2)` moves `(0, 0) -> (0, 1) -> (0, 2)`, taking 2 steps.
-3. From `(0, 2)`, BFS to `(1, 2)` steps down directly, taking 1 step.
-4. From `(1, 2)`, BFS to `(2, 2)` steps down directly, taking 1 step.
-5. From `(2, 2)`, BFS to `(2, 0)` moves `(2, 2) -> (2, 1) -> (2, 0)`, taking 2 steps.
+<figure data-figure="straight-count"></figure>
 
-Summing all legs gives `2 + 1 + 1 + 2 = 6` steps in total.
+The count ignores obstacles. It gives 5 steps, but the answer is 7. We have to look for the real way round.
 
-### Complexity
+### Search outward from where the leg starts
 
-- **Time:** `O(T * m * n)`, where `m` and `n` are grid dimensions and `T <= m * n` is the number of trees. Sorting the trees takes `O(T log T)`. Each of the `T` legs runs a breadth-first search taking `O(m * n)` time.
-- **Space:** `O(m * n)` to hold the visited grid and queue during each search.
+Give the leg's first cell the number 0. Every open neighbour is 1 step away, their new neighbours are 2, and so on, until the tree gets a number. That number is the length of the leg.
+
+A queue keeps this order. It is a line where cells join at the back and leave from the front. Take off the front cell. Each open neighbour with no number gets one more, and joins the back. This is breadth-first search.
+
+The picture below runs it for all three legs. Watch the second one go back and around the obstacle, through the cell of tree 4.
+
+<figure data-figure="search-legs"></figure>
+
+A tree that isn't cut yet is only a number above 1. The search steps on any cell that isn't 0. Cutting a tree changes nothing about where you can walk, so the code never edits the forest.
+
+### Why each leg is the shortest
+
+The queue starts with one cell, numbered 0. A cell numbered `k` only adds cells numbered `k + 1`, at the back. So cells leave the queue in order of their numbers. The first cell to reach a neighbour gives it the smallest number it can have.
+
+If the queue runs empty before the tree gets a number, no path leads there. The answer is then -1 for the whole trip, even if other trees can be reached.
+
+### Traps
+
+Don't treat taller trees as obstacles. In the row `[1, 10, 2]`, tree 10 stands between the start and tree 2. Blocking it returns -1, but the answer is 3.
+
+Check the start cell first. In the row `[0, 2]`, it is an obstacle, so the answer is -1. A search that never looks at its own first cell walks off it and returns 1.
+
+Use fresh numbers for each leg. Numbers left from the last leg count steps from the wrong cell.
+
+A leg can also take no steps. When the start cell holds the shortest tree, that tree is cut where you stand.
+
+### Cost
+
+Say the grid has `m` rows and `n` columns, with `T` trees. One search gives each cell a number at most once and looks at four neighbours, so it takes O(m × n) time. There is one search per tree, so the total is O(T × m × n). Sorting the trees takes O(T log T), which is smaller.
+
+The step numbers and the queue take O(m × n) space. The list of trees has at most one entry per cell, so it fits in the same O(m × n).
