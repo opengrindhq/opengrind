@@ -12,13 +12,13 @@ The picture below runs the fourth example, one piece per step. Watch the green r
 
 <figure data-figure="look-at-every-piece"></figure>
 
-A query is true when one piece covers all of its range. One is enough to check, because two pieces always have a gap between them.
+A query is true when one piece covers all of its range. It must be a single piece, because two pieces always have a gap between them.
 
 This is correct, but every call looks at every piece. With `k` pieces, a query costs O(k). An add also sorts the list again, so it costs O(k log k). Separate adds can leave thousands of pieces, and then each call walks thousands. The space is O(k).
 
 ## Keep sorted, separate pieces and binary-search them
 
-Look at the picture again. Most steps only copied a piece. The pieces a call changes are always next to each other, because the list is in order.
+Look at the picture again. Many steps only copied a piece that the call never touched. The pieces a call changes are always next to each other, because the list is in order.
 
 So find the first and the last of them, and leave the rest alone. The pieces are sorted and never overlap, so their starts go up, and so do their ends. We keep the two in separate lists, `starts` and `ends`, and can run a binary search on either one.
 
