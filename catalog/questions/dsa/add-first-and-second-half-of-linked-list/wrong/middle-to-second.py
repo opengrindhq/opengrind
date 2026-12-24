@@ -6,15 +6,15 @@ def add_halves(head: ListNode) -> ListNode:
         digits.append(node.val)
         node = node.next
     n = len(digits)
-    first = n // 2
-    i, j, carry = first - 1, n - 1, 0
+    split = n // 2
+    i, j, carry = split - 1, n - 1, 0
     out = []
-    while i >= 0 or j >= first or carry:
+    while i >= 0 or j >= split or carry:
         total = carry
         if i >= 0:
             total += digits[i]
             i -= 1
-        if j >= first:
+        if j >= split:
             total += digits[j]
             j -= 1
         out.append(total % 10)
@@ -24,6 +24,6 @@ def add_halves(head: ListNode) -> ListNode:
     if not out:
         out.append(0)
     result = None
-    for d in out:
-        result = ListNode(d, result)
+    for digit in out:
+        result = ListNode(digit, result)
     return result

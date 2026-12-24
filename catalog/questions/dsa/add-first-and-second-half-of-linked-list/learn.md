@@ -17,7 +17,7 @@ An addition starts at the ones digit, which is the last digit of each half. A li
 7. Where do `i` and `j` start? Show `columns`. Before each step, what will the total be, and what will be carried?
 8. What does the second half add once it has run out?
 9. `out` starts with the ones digit. How do you get a list that ends with it? Show `build`, then step through it.
-10. When both halves have run out, could there still be something to write? Try 99 + 99.
+10. When both halves have run out, could there still be something to write? Try 99 + 99, then show `last-carry` and step through it.
 11. What if the sum starts with a zero? What if every digit is a zero? Show `zeros`, then step through it.
 12. What does each node cost now, and what does the array cost in space?
 

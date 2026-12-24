@@ -24,18 +24,22 @@ Watch the last step in the picture below. The second half has run out, so only t
 
 <figure data-figure="columns"></figure>
 
+A carry can be left when both halves have run out. It is a digit of the sum too, so the loop goes on until it is written. The picture below shows this on 99 + 99.
+
+<figure data-figure="last-carry"></figure>
+
 The digits in `out` start with the ones digit, but the answer must end with it. So we build the list by putting each digit in front of the ones before it.
 
 <figure data-figure="build"></figure>
 
 ### Why it is right
 
-`i` and `j` start on the two ones digits and move together, so they always sit on the same place. Each written digit is final, because a carry only moves left. The largest total is 9 + 9 + 1 = 19, so the carry is never more than 1.
+`i` and `j` start on the two ones digits and move together, so they sit on the same place until the second half runs out. From then on, `i` moves alone. Each written digit is final, because a carry only moves left. The largest total is 9 + 9 + 1 = 19, so the carry is never more than 1.
 
 ### The traps
 
 - **The middle node.** Round down in place of up, and `odd-split-trap` fails. The list 1, 2, 3 becomes 1 + 23, but it should be 12 + 3.
-- **The last carry.** The loop must also run while a carry is left. Without that, `carry-trap` fails: 99 + 99 gives 98, but the sum is 198.
+- **The last carry.** Stop as soon as both halves run out, and `carry-trap` fails. Then 99 + 99 gives 98, but the sum is 198.
 - **Leading zeros.** A half may start with zeros, so the sum may too. Drop them from the end of `out`, but keep one digit. Otherwise `leading-zero-trap` fails: 00 + 01 gives 0, 1, but the answer is 1.
 
 The picture below shows the last rule on a list of zeros.
