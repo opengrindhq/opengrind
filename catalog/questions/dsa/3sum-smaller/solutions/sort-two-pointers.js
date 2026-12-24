@@ -4,19 +4,22 @@
  * @return {number}
  */
 function countTriplets(nums, target) {
-    const sorted = [...nums].sort((a, b) => a - b);
-    const n = sorted.length;
-    let total = 0;
+    nums = [...nums].sort((a, b) => a - b);
+    const n = nums.length;
+    let count = 0;
     for (let i = 0; i + 2 < n; i++) {
         let left = i + 1, right = n - 1;
         while (left < right) {
-            if (sorted[i] + sorted[left] + sorted[right] < target) {
-                total += right - left;  // every right position from left + 1 to right also works
+            const partners = right - left;  // every position after left, up to right
+            const tripleSum = nums[i] + nums[left] + nums[right];
+            if (tripleSum < target) {
+                // Below the target with the largest partner, so below it with every partner.
+                count += partners;
                 left++;
             } else {
                 right--;
             }
         }
     }
-    return total;
+    return count;
 }
