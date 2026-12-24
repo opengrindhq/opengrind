@@ -4,7 +4,9 @@ class Solution {
         int[][] table = new int[m + 1][n + 1];
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
-                table[r + 1][c + 1] = mat[r][c] + table[r][c + 1] + table[r + 1][c] - table[r][c];
+                int up = table[r][c + 1], side = table[r + 1][c], shared = table[r][c];
+                int total = mat[r][c] + up + side - shared;
+                table[r + 1][c + 1] = total;
             }
         }
         int[][] answer = new int[m][n];
@@ -12,8 +14,9 @@ class Solution {
             int r1 = Math.max(0, i - k), r2 = Math.min(m - 1, i + k);
             for (int j = 0; j < n; j++) {
                 int c1 = Math.max(0, j - k), c2 = Math.min(n - 1, j + k);
-                answer[i][j] = table[r2 + 1][c2 + 1] - table[r1][c2 + 1]
-                             - table[r2 + 1][c1] + table[r1][c1];
+                int whole = table[r2 + 1][c2 + 1];
+                int above = table[r1][c2 + 1], left = table[r2 + 1][c1], corner = table[r1][c1];
+                answer[i][j] = whole - above - left + corner;
             }
         }
         return answer;
