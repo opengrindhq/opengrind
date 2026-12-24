@@ -13,6 +13,7 @@ class Solution:
     def shuffle(self):
         arr = self.current
         for i in range(len(arr) - 1, 0, -1):
-            j = random.randint(0, i)
+            free = i + 1  # positions 0 to i hold the values not placed yet
+            j = random.randrange(free)
             arr[i], arr[j] = arr[j], arr[i]
         return list(arr)

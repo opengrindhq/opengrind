@@ -15,7 +15,8 @@ class Solution {
 
     public int[] shuffle() {
         for (int i = current.length - 1; i > 0; i--) {
-            int j = rng.nextInt(i + 1);
+            int free = i + 1;  // positions 0 to i hold the values not placed yet
+            int j = rng.nextInt(free);
             int t = current[i];
             current[i] = current[j];
             current[j] = t;
