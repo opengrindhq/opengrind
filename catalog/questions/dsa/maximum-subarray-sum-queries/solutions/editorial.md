@@ -53,7 +53,7 @@ Any subarray of two joined stretches lies in the left one, lies in the right one
 
 Leaving out the crossing case is the usual slip. On `[1, 2, 3]` it returns 3, but the whole list sums to 6.
 
-Order matters too. Joining the right part before the left returns 9 on Example 4, not 8, because it puts values side by side that aren't neighbours.
+Order matters too. If a query joins its right part before its left, it returns 9 on Example 4, not 8, because it puts values side by side that aren't neighbours.
 
 The last slip is counting a part outside the range as four zeros. That lets a sum be empty. On `[-3, -1, -4, -1, -5]`, the range 1 to 3 then gives 0, but the answer is -1. So a part outside the range hands up nothing at all, and the join returns the other part unchanged.
 
