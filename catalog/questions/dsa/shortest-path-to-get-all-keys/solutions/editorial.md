@@ -4,7 +4,7 @@ You must pick up every key, but nobody tells you in which order. A lock may also
 
 Whatever route you take, it picks up the keys in some order. So try them all. Between two pickups you just want the shortest walk through the locks you can open so far. A plain search outwards from one cell finds it. Add up the walks of each order, and keep the smallest total.
 
-The picture below walks one order on the fourth example, `Ab@aBcC`, then starts another that gets stuck. A stuck order is thrown out.
+The picture below walks one order on the fourth example, `Ab@aBc`, then starts another that gets stuck. A stuck order is thrown out.
 
 <figure data-figure="one-order"></figure>
 
@@ -42,7 +42,7 @@ Skipping a state seen before is safe. It has the same cell and the same keys, so
 
 ### Traps
 
-- Remembering how many keys are held is not enough. On `Ab@aBcC`, the start with `a` comes first. The start with `b` looks the same by count and is dropped. That search returns 7, but the answer is 5.
+- Remembering how many keys are held is not enough. On `Ab@aBc`, the start with `a` comes first. The start with `b` looks the same by count and is dropped. That search returns 7, but the answer is 5.
 - Always walking to the nearest key can also lose. On test `trap-nearest-key`, keys `a` and `c` are both one step away. Taking `a` first costs 5 steps, and the best order costs 4.
 
 ### Cost
