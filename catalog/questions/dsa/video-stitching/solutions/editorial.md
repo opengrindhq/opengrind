@@ -8,7 +8,7 @@ To check a set, sort its clips by start and keep `reach`, the end of the covered
 
 <figure data-figure="every-set"></figure>
 
-This is correct, but the number of sets doubles with every clip. Checking them all is O(2ⁿ × n log n) time, and O(n) space for the set being checked. At 100 clips it never finishes.
+This is correct, but the number of sets doubles with every clip. Checking them all is O(2ⁿ × n log n) time, and O(n) space for the set being checked. With 100 clips, the worst case never finishes.
 
 ## Cover each prefix of the event
 
