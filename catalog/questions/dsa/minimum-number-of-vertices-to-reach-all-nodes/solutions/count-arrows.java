@@ -1,16 +1,16 @@
+import java.util.*;
+
 class Solution {
     public int[] findSmallestSetOfVertices(int n, int[][] edges) {
         int[] arrowsIn = new int[n];
-        for (int[] e : edges) arrowsIn[e[1]]++;
-        int count = 0;
-        for (int v = 0; v < n; v++) {
-            if (arrowsIn[v] == 0) count++;
+        for (int[] e : edges) {
+            int v = e[1];
+            arrowsIn[v]++;
         }
-        int[] starts = new int[count];
-        int k = 0;
+        List<Integer> starts = new ArrayList<>();
         for (int v = 0; v < n; v++) {
-            if (arrowsIn[v] == 0) starts[k++] = v;
+            if (arrowsIn[v] == 0) starts.add(v);
         }
-        return starts;
+        return starts.stream().mapToInt(Integer::intValue).toArray();
     }
 }

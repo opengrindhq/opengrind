@@ -1,27 +1,32 @@
 ## Pattern
 
-Reading a graph as a list of links and asking which nodes nothing points at.
+Counting the links that end at each node of a graph (its in-degree), and reading the answer from the zeros.
 
 ## Key insight
 
-A node that some link points at is always reached from another node, so it never has to be a starting point. Only the nodes that no link points at must be starts. Counting the links into each node finds them in one pass.
+A node that some link ends at never has to be a start: whatever reaches the other end of that link reaches it too. A node that no link ends at can't be reached from anywhere else, so it must be a start. One pass over the links tells the two apart.
 
 ## Questions that lead there
 
-1. If you start from node 4 and nothing else, which nodes can you reach?
-2. Is there a node that you could reach from somewhere else? Would you need to start from it?
-3. Is there a node that nothing points at? Can anything reach it?
-4. How can you tell, in one pass over the links, which nodes something points at?
-5. Once you have that, which nodes must be starts?
+1. Show `question`. If you start at node 2 and nowhere else, which nodes do you reach?
+2. Which nodes are still not reached? Look at node 5. What could ever reach it?
+3. Take just node 3. Do you have to start there? How could you check? Show `walk-back`, then step through it.
+4. The walk back from 1 and the walk back from 3 visit some of the same nodes. How much work is that on one chain of 100,000 nodes?
+5. When a walk back finds something, how soon does it find the first node? So what is the least you need to know about a node?
+6. How could you learn that for every node in one pass over the links? Show `count-links`, then step through it.
+7. Which nodes must be starts now? Show `read-counts`, then step through it.
+8. Take a crossed-out node and walk backwards from it. Why must the walk end, and where?
+9. Could you keep just a set of starts, with no counts? Show `comes-back`, then step through it.
 
 ## Traps
 
-- **Looking only at nodes named in a link.** A node with no links at all must still be a start. Let them run `isolated-nodes`.
-- **Taking a node out and forgetting it can come back.** Ask what happens to a node after a later link starts from it. Let them run `chain-of-five`.
-- **Searching backwards from every node.** It is correct, but it repeats the same walks. Ask how much work the whole graph takes, and let them time it on `max-long-path`.
+- **Taking a node out and letting it come back.** Ask what happens to a node when a later link leaves it. Let them run `chain-of-five`.
+- **Looking only at nodes named in a link.** A node with no links must still be a start. Let them run `isolated-nodes`.
+- **Counting the wrong end of each link.** That finds the nodes with no link going out. Let them run `star-out`.
+- **Walking backwards from every node.** It is correct, but it repeats the same walks. Let them time it on `max-long-path`.
 
 ## Prerequisites
 
-- Lists of pairs, and reading a link as "from one node to another".
-- Simple counting with an array indexed by node.
-- Following links one step at a time, from a start to every node it reaches.
+- Reading a list of pairs as links from one node to another.
+- Counting with a list indexed by node.
+- Following links one at a time from a node.

@@ -1,4 +1,4 @@
-def find_smallest_set_of_vertices(n, edges):
+def find_smallest_set_of_vertices(n: int, edges: list[list[int]]) -> list[int]:
     parents = [[] for _ in range(n)]
     for u, v in edges:
         parents[v].append(u)
@@ -13,6 +13,7 @@ def find_smallest_set_of_vertices(n, edges):
                 if p not in seen:
                     seen.add(p)
                     stack.append(p)
-        if len(seen) == 1:
+        others = len(seen) - 1
+        if others == 0:
             starts.append(v)
     return starts
