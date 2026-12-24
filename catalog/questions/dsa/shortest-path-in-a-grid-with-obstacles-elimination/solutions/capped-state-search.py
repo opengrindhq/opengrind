@@ -3,7 +3,7 @@ from collections import deque
 
 def shortest_path(grid, k):
     m, n = len(grid), len(grid[0])
-    # A shortest route has m + n - 2 steps, so it passes at most m + n - 3 cells between the corners.
+    # A route that only goes down and right has m + n - 3 cells between the corners. More removals never help.
     limit = max(0, min(k, m + n - 3))
     width = limit + 1
     seen = bytearray(m * n * width)
@@ -13,8 +13,7 @@ def shortest_path(grid, k):
         r, c, used, steps = queue.popleft()
         if r == m - 1 and c == n - 1:
             return steps
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
             if 0 <= nr < m and 0 <= nc < n:
                 nu = used + grid[nr][nc]
                 if nu <= limit:

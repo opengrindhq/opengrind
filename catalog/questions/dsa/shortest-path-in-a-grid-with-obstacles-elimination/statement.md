@@ -1,10 +1,14 @@
-You are given a grid with `m` rows and `n` columns. Each cell is either empty (0) or an obstacle (1). You can step up, down, left or right, one cell at a time. Stepping onto an obstacle is allowed, but it uses up one of your removals, because that obstacle is taken out of the grid for good. Each step counts, including the steps onto obstacles.
+You are given a grid with `m` rows and `n` columns. Each cell is empty (`0`) or an obstacle (`1`).
 
-You may use at most `k` removals in total. Return the fewest steps needed to go from the top-left cell to the bottom-right cell. If it cannot be done with at most `k` removals, return -1.
+You start at the top-left cell and want to reach the bottom-right cell. Each step goes up, down, left or right to a neighbouring cell. You may step onto an obstacle by removing it, which uses one of your `k` removals. That step counts like any other.
+
+<figure data-figure="question"></figure>
+
+Return the fewest steps needed, using at most `k` removals. If you can't reach the bottom-right cell, return `-1`. In a grid of one cell you are already there, so the answer is `0`.
 
 ## Constraints
 
 - `1 <= m, n <= 40`
 - `1 <= k <= m * n`
-- Each `grid[i][j]` is 0 or 1.
+- Each `grid[i][j]` is `0` or `1`.
 - `grid[0][0] = 0` and `grid[m - 1][n - 1] = 0`

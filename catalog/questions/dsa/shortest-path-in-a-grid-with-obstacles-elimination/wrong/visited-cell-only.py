@@ -10,8 +10,7 @@ def shortest_path(grid, k):
         r, c, used, steps = queue.popleft()
         if r == m - 1 and c == n - 1:
             return steps
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
             if 0 <= nr < m and 0 <= nc < n:
                 nu = used + grid[nr][nc]
                 if nu <= k and (nr, nc) not in seen:
