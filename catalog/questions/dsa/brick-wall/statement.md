@@ -1,14 +1,16 @@
-A wall is built from rows of bricks, stacked one on top of another. Every brick is one unit tall. Within one row the bricks can have different widths, but every row adds up to the same total width. Row `i` is given as `wall[i]`, the list of its brick widths from left to right.
+A wall is built from rows of bricks, one row on top of another. `wall[i]` lists the brick widths of row `i`, from left to right. The widths can differ, but every row adds up to the same total.
 
-Draw one straight vertical line from the top of the wall to the bottom. The line crosses a brick when it passes through the brick's inside. Where the line runs exactly along the join between two bricks, it crosses neither of them.
+Draw one straight vertical line from the top of the wall to the bottom. The line crosses a brick when it passes through the brick's inside. Where it runs exactly along the join between two neighbouring bricks of a row, it crosses no brick in that row.
 
-The line may not run along the left or right side of the wall. That would cross no bricks at all, so it isn't allowed.
+The line may stand at any position inside the wall. It may not run along the wall's left or right side.
 
 Return the fewest bricks that such a line can cross.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= wall.length <= 10^4`
-- `1 <= wall[i].length`, and the total number of bricks over all rows is at most `2 * 10^4`
-- every row has the same total width
+- `1 <= wall[i].length`, and all the rows together hold at most `2 * 10^4` bricks
 - `1 <= wall[i][j] <= 2^31 - 1`
+- every row has the same total width, which can be more than `2^31 - 1`
