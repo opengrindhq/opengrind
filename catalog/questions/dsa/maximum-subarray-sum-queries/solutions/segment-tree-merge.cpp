@@ -3,45 +3,56 @@
 #include <vector>
 using namespace std;
 
+// One stretch of the list, summed up in four numbers.
 struct Node {
-    long long t, p, s, b;
+    long long total, prefix, suffix, best;
 };
-
-static optional<Node> combineNodes(const optional<Node>& a, const optional<Node>& b) {
-    if (!a) return b;
-    if (!b) return a;
-    return Node{a->t + b->t, max(a->p, a->t + b->p), max(b->s, b->t + a->s), max({a->b, b->b, a->s + b->p})};
-}
 
 class Solution {
 public:
     vector<long long> maxSubarrayQueries(vector<int>& arr, vector<vector<int>>& queries) {
         int n = arr.size();
+        // The children of a node are at 2 * node and 2 * node + 1.
         tree.assign(4 * n, Node{0, 0, 0, 0});
         build(arr, 1, 0, n - 1);
-        vector<long long> out;
-        for (auto& q : queries) out.push_back(query(1, 0, n - 1, q[0], q[1])->b);
-        return out;
+        vector<long long> answers;
+        for (auto& q : queries) answers.push_back(query(1, 0, n - 1, q[0], q[1])->best);
+        return answers;
     }
 
 private:
     vector<Node> tree;
 
-    void build(const vector<int>& arr, int node, int lo, int hi) {
+    // nullopt is a part with nothing of the range in it.
+    static optional<Node> join(const optional<Node>& a, const optional<Node>& b) {
+        if (!a) return b;
+        if (!b) return a;
+        long long crossing = a->suffix + b->prefix;
+        return Node{a->total + b->total,
+                    max(a->prefix, a->total + b->prefix),
+                    max(b->suffix, b->total + a->suffix),
+                    max({a->best, b->best, crossing})};
+    }
+
+    Node build(const vector<int>& arr, int node, int lo, int hi) {
         if (lo == hi) {
             tree[node] = Node{arr[lo], arr[lo], arr[lo], arr[lo]};
-            return;
+            return tree[node];
         }
         int mid = (lo + hi) / 2;
-        build(arr, 2 * node, lo, mid);
-        build(arr, 2 * node + 1, mid + 1, hi);
-        tree[node] = *combineNodes(tree[2 * node], tree[2 * node + 1]);
+        Node left = build(arr, 2 * node, lo, mid);
+        Node right = build(arr, 2 * node + 1, mid + 1, hi);
+        Node joined = *join(left, right);
+        tree[node] = joined;
+        return joined;
     }
 
     optional<Node> query(int node, int lo, int hi, int l, int r) {
         if (r < lo || hi < l) return nullopt;
         if (l <= lo && hi <= r) return tree[node];
         int mid = (lo + hi) / 2;
-        return combineNodes(query(2 * node, lo, mid, l, r), query(2 * node + 1, mid + 1, hi, l, r));
+        optional<Node> left = query(2 * node, lo, mid, l, r);
+        optional<Node> right = query(2 * node + 1, mid + 1, hi, l, r);
+        return join(left, right);
     }
 };
