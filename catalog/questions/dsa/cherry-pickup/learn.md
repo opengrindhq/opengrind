@@ -1,27 +1,32 @@
 ## Pattern
 
-Two routes that move in step through a grid, sharing the same cells where they cross.
+Two trips over one grid, where the second depends on the first. Turn the second round so both start together, then keep the best total for each pair of rows. This is dynamic programming over a pair of positions.
 
 ## Key insight
 
-Walking the way back backwards turns the round trip into two walkers that both go from the top-left to the bottom-right. Because they move together, their positions after each move can be stored as a pair of rows. A cell both walkers stand on at once is only one cell.
+The way back, read from its other end, is one more right-and-down trip from the top-left. Two walkers in step reach a cell only after the same number of moves, so they share a cherry only when they stand on it together. Their two rows say where both are.
 
 ## Questions that lead there
 
-1. Write out the round trip in your own words. Which cells does it visit twice, and which cherries can it pick twice?
-2. Suppose you pick the best trip out first. What can that do to the trip back?
-3. Walk the return trip backwards. What kind of route is it now?
-4. After 3 moves, where can each walker be? Is one row number enough to say where a walker is?
-5. What is the most cherries the two walkers can have by the time both are at the bottom-right corner? How do you build that from earlier moves?
-6. What happens when both walkers are on one cherry?
+1. Show `question`. Which cherries can the way back still pick, once the way out is done?
+2. How would you find the best round trip with no cleverness at all? Show `every-trip`, then step through it.
+3. How many trips out are there on a 50 by 50 field, roughly?
+4. What if you keep only the best trip out? Let them guess, then show `best-first` and step through it.
+5. The way back goes left and up. What kind of trip is it if you read it from its other end? Show `turn-round`, one stage at a time.
+6. A walker has made `t` moves and stands in row `r`. Which column is it in?
+7. So can a walker step on a cherry that the other one took earlier?
+8. Two different pairs of walks end in the same two rows. Which one can you drop, and why?
+9. Which pairs one move ago can a pair come from? Show `pair-rows`, then step through it.
+10. What does a pair add when both rows are the same?
 
 ## Traps
 
 - **Taking the best trip out first.** Ask: "What does that trip leave for the way back?" Let them run `greedy-trap`.
-- **Counting a shared cell twice.** Ask: "When both walkers stand on the same cherry, how many do they pick?" Let them run `shared-cherry-trap`.
-- **Counting the start cell twice.** On a one-cell grid both walkers stand on that cell from the start. Ask how many cherries the trip picks. Let them run `single-cherry`.
+- **Counting a shared cell twice.** Ask: "Both walkers stand on one cherry. How many do they pick?" Let them run `shared-cherry-trap`.
+- **Counting the start cell twice.** Both walkers begin on it. Ask how many cherries a one-cell field gives. Let them run `single-cherry`.
+- **Treating a pair no walk reaches as a total of 0.** Ask what a 0 in the table claims about that pair. Let them run `example-3`.
 
 ## Prerequisites
 
-- Grid dynamic programming with right and down moves.
-- Keeping a table over the state of several things at once.
+- The best total along one right-and-down trip through a grid.
+- A table where each entry comes from a few entries of the table before it.
