@@ -1,28 +1,33 @@
 ## Pattern
 
-Sort the values into slices of equal width. The biggest step must sit between slices, so only each slice's ends are needed.
+Bucket sort without the sorting: cut the range into equal buckets, and keep only the two end values of each.
 
 ## Key insight
 
-With n values there are n - 1 steps covering the range, so the biggest step is at least the width of a slice. A step inside a slice is always smaller, so the answer is a step between two slices that have values in them.
+The largest gap is at least the average gap. Make each bucket that wide, and no gap inside a bucket can win. Only gaps from one bucket to a later one are left to measure.
 
 ## Questions that lead there
 
-1. Once the list is sorted, what does the answer look like?
-2. If the values were spread evenly, how big would each step be? Could the biggest step be bigger than that?
-3. How wide can a slice be, if you want no step to hide inside one?
-4. What do you need to keep about a slice, to know the steps across it?
-5. What happens to a step that crosses a slice with no values in it?
-6. What must you check before dividing by the slice width?
+1. Show `question`. The list is in any order. Which two values are neighbours on the line?
+2. How would you find the largest gap with no time limit? Show `ordered-scan`, then step through it.
+3. What does sorting cost, and what does it work out that we never use?
+4. Eight values run from 2 to 23. How many gaps are there, and what do they add up to? Show `even-steps` with the equal gaps.
+5. Could every gap be smaller than 3? Now show the real gaps.
+6. If we cut the line every 3, how far apart can two values in one piece be? Show the buckets.
+7. So which values of a bucket can be an end of the largest gap?
+8. How do you find a value's bucket without searching? Show `fill`, then step through it.
+9. With the buckets full, which gaps are left to measure? Show `walk`, then step through it.
+10. What if every value is the same?
 
 ## Traps
 
-- **Comparing neighbouring slices only.** Ask: "What happens to the step that crosses an empty slice?" Let them run `empty-bucket-gap`.
-- **Rounding the slice width down.** Ask: "How wide is a slice when the range is shorter than the number of steps?" Let them run `dense-range`.
-- **Assuming the values are spread evenly.** Ask: "If the values are uneven, is the average step still the biggest?" Let them run `uneven-spread`.
+- **Comparing only buckets side by side.** Ask: "What happens to a gap that crosses an empty bucket?" Let them run `empty-bucket-gap`.
+- **Rounding the width down.** Ask: "How wide is a bucket when the range is smaller than the number of gaps?" Let them run `dense-range`.
+- **Forgetting equal values.** Ask: "What is the width when the smallest and largest values are the same?" Let them run `two-equal`.
+- **Returning the average gap.** Ask: "Is the largest gap ever above the average?" Let them run `uneven-spread`.
 
 ## Prerequisites
 
-- Sorting, and why sorting gives neighbours.
-- Integer division and rounding up.
-- Keeping a running minimum and maximum.
+- Sorting, and why it puts neighbours side by side.
+- Integer division, and rounding up.
+- Keeping a smallest and a largest value as you go.

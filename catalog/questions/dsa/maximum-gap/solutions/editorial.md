@@ -1,27 +1,51 @@
 ## Sort, then compare neighbours
 
-Sort the values and take the largest step between neighbours. This is correct, but sorting takes O(n log n) time and the statement asks for linear time.
+The answer is about neighbours in increasing order, but the list comes in any order. Two values far apart in `nums` may be neighbours on the line.
+
+The simplest way is to sort first. Then neighbours sit side by side, and one pass measures every gap.
+
+The picture below does this on the fourth example. Watch the shaded stretch: a gap is an empty stretch of the line.
+
+<figure data-figure="ordered-scan"></figure>
+
+This is correct, because every pair of neighbours is measured. But sorting takes O(n log n) time, and the question asks for O(n). The sorted copy takes O(n) space.
+
+Sorting also does more than we need. It puts every value in its exact place, even the ones packed closely together. We only want the largest gap.
 
 ## Split the range into equal buckets
 
-The key fact: `n` values give `n - 1` steps, and those steps must cover the whole range from the smallest value to the largest. So the biggest step is at least `size = ceil((max - min) / (n - 1))`.
+Can we rule out most gaps before measuring them? We can, if we know how large the answer must be.
 
-Cut the range into buckets that are `size` wide. There are at most `n` of them. Two values in the same bucket are less than `size` apart, so the biggest step never lies inside a bucket. It lies between two non-empty buckets.
+The picture below works that out without sorting. Eight values leave 7 gaps, and together they fill the distance from 2 to 23. That is 21, so the average gap is 3. The largest gap can't be below the average.
 
-So keep only each bucket's smallest and largest value. Walk the buckets in order, skip the empty ones, and compare each bucket's smallest value with the previous non-empty bucket's largest value.
+<figure data-figure="even-steps"></figure>
 
-Walk through example 1, `[5, 1, 4, 9, 2]`. The smallest value is 1 and the largest is 9, so `size = ceil(8 / 4) = 2`. Each value goes into bucket `(x - 1) // 2`:
+So cut the line into pieces 3 wide, called buckets. Values are whole numbers, so two in the same bucket differ by 2 at most. The largest gap always runs from one bucket to a later one.
 
-| Bucket | Covers | Values | Smallest | Largest |
-|---|---|---|---|---|
-| 0 | 1 to 2 | 1, 2 | 1 | 2 |
-| 1 | 3 to 4 | 4 | 4 | 4 |
-| 2 | 5 to 6 | 5 | 5 | 5 |
-| 3 | 7 to 8 | none | | |
-| 4 | 9 to 10 | 9 | 9 | 9 |
+For such a gap, only two values of each bucket matter: its smallest and its largest. Nothing needs sorting inside a bucket.
 
-Walk the non-empty buckets: `4 - 2 = 2`, then `5 - 4 = 1`, then `9 - 5 = 4`. The answer is 4.
+First, fill the buckets. Subtracting the smallest value and dividing by the width gives a value's bucket at once. In the picture below, watch the second 3 arrive last and change nothing.
 
-Each value is placed once and there are at most `n` buckets, so the time is O(n) and the extra space is O(n). If every value is equal, the width would be zero, so that case returns 0 first.
+<figure data-figure="fill"></figure>
 
-Do not compare a bucket with the next bucket by index only. Bucket 3 is empty, so the step from 5 to 9 crosses it.
+Then walk the buckets from left to right. At each one that has values, subtract the last value seen from its smallest value.
+
+<figure data-figure="walk"></figure>
+
+The largest gap is 6, from 17 to 23. Putting values into equal ranges like this is the idea behind bucket sort. Here the last step, sorting inside each bucket, isn't needed.
+
+### Why nothing is missed
+
+Every gap is either inside a bucket or between two buckets that have values, with only empty ones between them. The first kind is smaller than the bucket width, and the answer is at least that width. The walk measures all of the second kind.
+
+The empty buckets matter. Comparing each bucket only with the one right after it misses every gap that crosses an empty one. On `nums = [0, 2, 3, 10, 11]` that mistake returns 1, but the answer is 7.
+
+### The width
+
+The width is the range divided by `n - 1`, rounded up. Rounding up is safe: gaps are whole numbers, so the largest is at least the average rounded up.
+
+Rounding down can give a width of 0. In `nums = [4, 2, 3, 3, 2, 5, 4]` the range is 3 and there are 6 gaps, so `3 // 6` is 0, and the next division fails. If all the values are equal, even rounding up gives 0, so return 0 before dividing.
+
+### Cost
+
+One pass finds the smallest and largest values, one fills the buckets, and one walks them. There are at most `n` buckets, because `n - 1` of them already cover the range and the largest value may need one more. So this is O(n) time and O(n) space.
