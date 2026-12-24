@@ -40,4 +40,4 @@ Counting this way, by the value of each digit's place, is often called digit cou
 
 The loop runs once for each digit of `n`, at most ten times here. Each pass is a few sums, so this is O(log n) time. Only a few numbers are stored, so it is O(1) space.
 
-The answer fits in 32 bits, but `place` does not. For `n` = 10⁹, the last pass works out 10¹⁰, so C++ and Java need a 64-bit integer for it.
+The answer fits in 32 bits, but `place` does not. For `n` = 10⁹, the last pass works out 10¹⁰, so C++ and Java keep it in a 64-bit integer.
