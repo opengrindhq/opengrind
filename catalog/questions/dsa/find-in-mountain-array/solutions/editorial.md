@@ -1,13 +1,52 @@
 ## Scan from the left
 
-Read the values from index 0 and stop at the first match. The answer is right, and on a short array it fits the call limit. On a long array it doesn't: a target near the far end takes thousands of calls, and the limit is one hundred.
+Your code can't see the values. It can only ask for one at a time, and it gets 100 asks.
+
+The simplest way reads index 0, then 1, and stops at the first match. That is the smallest index, so the answer is right.
+
+But there can be 10,000 values. On `large-target-on-fall` the target is at index 5179, so the scan needs 5,180 calls. That is O(n) time and O(1) space, and far past the limit. Each call must rule out about half of what is left.
 
 ## Find the peak, then search each side
 
-Compare the value at `mid` with the value at `mid + 1`. If it rises, the highest value is to the right. If it falls, the highest value is at `mid` or to the left. Each probe halves the range, so this takes about log2 of the length steps, and each step makes two calls.
+The values as a whole are not in order. But each side of the highest value is: the left side only rises, and the right side only falls. A binary search works on a side like that. So first find the highest value, the peak.
 
-Once the peak index is known, the rising side (indices 0 to the peak) is sorted in ascending order. Run a normal binary search there. If it finds the target, that index is the smallest answer, so return it. Otherwise search the falling side (after the peak), which is sorted in descending order, so the comparison goes the other way.
+### Two reads show the slope
 
-On `[0, 3, 6, 9, 7, 4, 3]` with target 3, the peak search probes index 3 (9 against 7, a fall), then index 1 (3 against 6, a rise), then index 2 (6 against 9, a rise). The peak is index 3. The rising search checks index 1 first, finds 3, and returns 1 without looking at the falling side.
+One value alone says nothing about where the peak is. Two values side by side do. Read `mid` and the index after it:
 
-Time is O(log n) and space is O(1). For 10,000 values, that is about 56 calls, well under the limit of 100.
+- **The second is larger.** We are still climbing, so the peak is after `mid`.
+- **The second is smaller.** The way down has begun, so the peak is at `mid` or before it.
+
+Either way, about half the range is gone. The picture below runs this on the fourth example. The columns show the mountain, and the cells show what the code has read. Watch the crosses close in on the peak.
+
+<figure data-figure="find-peak"></figure>
+
+A fall keeps `mid`, because `mid` may be the peak itself. A climb can drop `mid`, because the value after it is larger.
+
+### Search the rising side first
+
+Now each side is a list in order, and a binary search can look for the target in it. Read the middle of the side. If it isn't the target, it tells us which half can't hold it.
+
+The two sides run in opposite directions, so the same read means opposite things. Take a middle value above the target. On the rising side, the target can only be before it. On the falling side, it can only be after it.
+
+The picture below continues the fourth example, looking for 4.
+
+<figure data-figure="search-sides"></figure>
+
+Every index on the rising side is smaller than every index on the falling side. So a match on the rising side is the answer, and we can stop there. We search the falling side only when the rising side has no match.
+
+Each side holds a value at most once, because it never repeats while it rises or falls. So the first match in a side is its only one.
+
+### The trap: the falling side first
+
+The target can be on both sides. The picture below looks for 3 in the first example, on the falling side first.
+
+<figure data-figure="falling-first"></figure>
+
+It returns 6, but the answer is 1. The right order finds 3 at index 1 and never searches the falling side.
+
+### Cost
+
+Halving 10,000 values down to one takes at most 14 steps. The peak search makes two calls at each step, so at most 28. Each side then takes at most 14 more, one call a step. That is 56 calls at most, well inside 100.
+
+So the time is O(log n), and we keep only a few numbers, so the space is O(1). On a list as short as the fourth example the scan makes fewer calls. The halving pays off as the list grows.
