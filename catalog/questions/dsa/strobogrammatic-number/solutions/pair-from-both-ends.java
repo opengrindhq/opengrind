@@ -2,7 +2,9 @@ class Solution {
     public boolean isStrobogrammatic(String num) {
         int lo = 0, hi = num.length() - 1;
         while (lo <= hi) {
-            if (turn(num.charAt(lo)) != num.charAt(hi)) return false;
+            char digit = num.charAt(lo), opposite = num.charAt(hi);
+            char partner = turn(digit); // '?' when the digit can't be turned
+            if (partner != opposite) return false;
             lo++;
             hi--;
         }
