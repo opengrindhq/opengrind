@@ -1,6 +1,14 @@
-You get the head of a list of top-level nodes. Each top-level node has a `next` pointer to the next top-level node, and a `child` pointer. Every top-level node starts a chain of nodes linked by `child` pointers. Each chain is sorted in non-decreasing order. Only top-level nodes use `next`.
+You are given a linked list where every node starts a chain of its own.
 
-Flatten everything into one sorted list and return the node values in order.
+- Each node in the main list is a **top-level node**. Its `next` pointer leads to the next top-level node.
+- Every node has a `child` pointer. Following `child` from a top-level node gives its **chain**, which includes that node.
+- Only top-level nodes use `next`.
+
+Each chain is sorted in non-decreasing order. The top-level nodes themselves may be in any order.
+
+Given `head`, the first top-level node, return the values of all nodes, from every chain, as one list in non-decreasing order. A value that appears several times appears that many times in the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

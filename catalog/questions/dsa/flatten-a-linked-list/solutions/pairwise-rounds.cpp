@@ -31,8 +31,13 @@ public:
         while (chains.size() > 1) {
             vector<Node*> paired;
             for (size_t i = 0; i < chains.size(); i += 2) {
-                if (i + 1 < chains.size()) paired.push_back(mergeChains(chains[i], chains[i + 1]));
-                else paired.push_back(chains[i]);
+                Node* left = chains[i];
+                if (i + 1 < chains.size()) {
+                    Node* right = chains[i + 1];
+                    paired.push_back(mergeChains(left, right));
+                } else {
+                    paired.push_back(left);  // no partner this round: carry it over
+                }
             }
             chains = paired;
         }
