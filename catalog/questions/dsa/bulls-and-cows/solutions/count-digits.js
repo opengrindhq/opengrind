@@ -17,7 +17,8 @@ function getHint(secret, guess) {
     }
     let cows = 0;
     for (let d = 0; d < 10; d++) {
-        cows += Math.min(secretLeft[d], guessLeft[d]);
+        const pairs = Math.min(secretLeft[d], guessLeft[d]); // each pair uses one d from each string
+        cows += pairs;
     }
     return `${bulls}A${cows}B`;
 }
