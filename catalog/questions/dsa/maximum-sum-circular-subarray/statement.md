@@ -1,8 +1,10 @@
-A ring of numbers is given as `nums`. The ring joins the last number back to the first, so a run of neighbouring numbers can wrap around the end of the list.
+You are given a list of integers, `nums`, that forms a ring: the last number is next to the first. The numbers can be negative, zero or positive, and values can repeat.
 
-Find the largest total of one run of neighbouring numbers. A run must hold at least one number. A run may be the whole ring, but no number may appear in it twice.
+A run is one or more neighbouring numbers in the ring. It may go past the last number and carry on at the first. It may hold the whole ring, but it uses each place at most once. Its total is the sum of its numbers.
 
-Return that largest total.
+<figure data-figure="question"></figure>
+
+Return the largest total any run has. When every number is negative, the answer is negative too.
 
 ## Constraints
 
