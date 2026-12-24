@@ -1,13 +1,16 @@
-A calendar takes bookings. Each booking is a span of time `[start_time, end_time)`: it covers every moment from `start_time` up to, but not including, `end_time`. Two spans that only meet at an end point do not overlap.
+A calendar takes bookings, one at a time. A booking covers every moment from `start_time` up to, but not including, `end_time`. So two bookings do not overlap when one ends exactly where the other starts.
 
-A moment covered by `k` bookings at once is a `k`-fold overlap. Every booking made so far stays on the calendar.
+Bookings may overlap, and every booking stays on the calendar. After each new one, report how many bookings overlap at the busiest moment so far.
+
+<figure data-figure="question"></figure>
 
 Implement the class `MyCalendarThree`:
 
-- `MyCalendarThree()` starts with an empty calendar.
-- `int book(int start_time, int end_time)` adds the booking, then returns the largest `k` such that some moment is covered by `k` bookings.
+- `MyCalendarThree()` creates an empty calendar.
+- `book(start_time, end_time)` adds the booking. Then it returns the largest number of bookings that cover any one moment, over the whole calendar.
 
 ## Constraints
 
 - `0 <= start_time < end_time <= 10^9`
-- At most `400` calls are made to `book`.
+- `start_time` and `end_time` are integers.
+- At most 400 calls are made to `book`.

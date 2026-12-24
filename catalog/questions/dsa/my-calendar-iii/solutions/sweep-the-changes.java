@@ -11,7 +11,8 @@ class MyCalendarThree {
         changes.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
         int running = 0, best = 0;
         for (int[] c : changes) {
-            running += c[1];
+            int time = c[0], change = c[1];
+            running += change;
             best = Math.max(best, running);
         }
         return best;

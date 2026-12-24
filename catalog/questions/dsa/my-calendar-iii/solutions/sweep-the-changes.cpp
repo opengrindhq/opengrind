@@ -15,8 +15,8 @@ public:
         changes.push_back({endTime, -1});
         sort(changes.begin(), changes.end());
         int running = 0, best = 0;
-        for (const auto& c : changes) {
-            running += c.second;
+        for (const auto& [time, change] : changes) {
+            running += change;
             best = max(best, running);
         }
         return best;
