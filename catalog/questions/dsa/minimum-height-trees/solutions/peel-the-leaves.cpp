@@ -1,4 +1,4 @@
-#include <set>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
@@ -10,7 +10,7 @@ public:
             for (int v = 0; v < n; v++) all.push_back(v);
             return all;
         }
-        vector<set<int>> adj(n);
+        vector<unordered_set<int>> adj(n);
         for (auto& e : edges) {
             adj[e[0]].insert(e[1]);
             adj[e[1]].insert(e[0]);
