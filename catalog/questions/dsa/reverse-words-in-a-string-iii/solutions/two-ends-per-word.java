@@ -1,14 +1,17 @@
 class Solution {
     public String reverseWords(String s) {
         char[] chars = s.toCharArray();
+        int n = chars.length;
         int start = 0;
-        for (int i = 0; i <= chars.length; i++) {
-            if (i == chars.length || chars[i] == ' ') {
-                int lo = start, hi = i - 1;
+        for (int i = 0; i <= n; i++) {
+            // A space ends a word, and so does the end of the line.
+            if (i == n || chars[i] == ' ') {
+                int end = i - 1;
+                int lo = start, hi = end;
                 while (lo < hi) {
-                    char tmp = chars[lo];
-                    chars[lo] = chars[hi];
-                    chars[hi] = tmp;
+                    char first = chars[lo], last = chars[hi];
+                    chars[lo] = last;
+                    chars[hi] = first;
                     lo++;
                     hi--;
                 }
