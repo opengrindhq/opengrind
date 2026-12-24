@@ -1,10 +1,12 @@
-You get a paragraph of text and a list of banned words. Find the word that appears most often in the paragraph and is not banned.
+You get a paragraph of text and a list of banned words. Return the word that appears most often in the paragraph and is not banned, in lower case.
 
-A word is a run of letters. Every other character separates words: spaces, and also the marks `!` `?` `'` `,` `;` and `.`. Capital letters do not matter, so `Ball`, `ball` and `BALL` are the same word. Banned words are given in lower case, and a word is banned whatever capitals it is written with.
+A word is an unbroken run of letters. Every other character separates words: a space, or one of the marks `!` `?` `'` `,` `;` `.`. So `it's` is two words, `it` and `s`.
 
-It is guaranteed that at least one word is not banned, and that exactly one allowed word has the highest count.
+Capital letters don't matter: `Ball`, `ball` and `BALL` are the same word. A banned word is banned in any mix of capitals.
 
-Return that word in lower case.
+<figure data-figure="question"></figure>
+
+At least one word in the paragraph is not banned, and exactly one of those words has the highest count.
 
 ## Constraints
 
