@@ -6,9 +6,10 @@ function minOperations(nums, x) {
   let best = -1;
   for (let left = 0; left <= n; left++) {
     if (prefix[left] > x) break;
+    const start = left; // what is left over starts here
     const need = x - prefix[left];
     let takenRight = 0;
-    for (let right = 0; right <= n - left; right++) {
+    for (let right = 0; right <= n - start; right++) {
       const firstRight = n - right; // the values from here on are taken from the right
       if (right > 0) takenRight += nums[firstRight];
       if (takenRight === need) {

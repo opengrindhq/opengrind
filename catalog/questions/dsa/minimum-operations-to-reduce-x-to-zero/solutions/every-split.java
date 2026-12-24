@@ -7,9 +7,10 @@ class Solution {
         int best = -1;
         for (int left = 0; left <= n; left++) {
             if (prefix[left] > x) break;
+            int start = left;  // what is left over starts here
             int need = x - prefix[left];
             int takenRight = 0;
-            for (int right = 0; right <= n - left; right++) {
+            for (int right = 0; right <= n - start; right++) {
                 int firstRight = n - right;  // the values from here on are taken from the right
                 if (right > 0) takenRight += nums[firstRight];
                 if (takenRight == need) {

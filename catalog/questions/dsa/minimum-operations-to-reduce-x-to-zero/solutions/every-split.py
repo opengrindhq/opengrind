@@ -8,9 +8,10 @@ def min_operations(nums, x):
     for left in range(n + 1):
         if prefix[left] > x:
             break
+        start = left  # what is left over starts here
         need = x - prefix[left]
         taken_right = 0
-        for right in range(n - left + 1):
+        for right in range(n - start + 1):
             first_right = n - right  # the values from here on are taken from the right
             if right > 0:
                 taken_right += nums[first_right]
