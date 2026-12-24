@@ -16,8 +16,14 @@ def longest_zig_zag(root):
     right_len = {}
     best = 0
     for node in reversed(order):
-        key = id(node)
-        left_len[key] = 1 + right_len[id(node.left)] if node.left is not None else 0
-        right_len[key] = 1 + left_len[id(node.right)] if node.right is not None else 0
-        best = max(best, left_len[key], right_len[key])
+        go_left = go_right = 0
+        if node.left is not None:
+            after_left = right_len[id(node.left)]
+            go_left = 1 + after_left
+        if node.right is not None:
+            after_right = left_len[id(node.right)]
+            go_right = 1 + after_right
+        left_len[id(node)] = go_left
+        right_len[id(node)] = go_right
+        best = max(best, go_left, go_right)
     return best

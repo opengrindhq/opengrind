@@ -19,9 +19,18 @@ class Solution {
         int best = 0;
         for (int i = order.size() - 1; i >= 0; i--) {
             TreeNode node = order.get(i);
-            leftLen.put(node, node.left != null ? 1 + rightLen.get(node.left) : 0);
-            rightLen.put(node, node.right != null ? 1 + leftLen.get(node.right) : 0);
-            best = Math.max(best, Math.max(leftLen.get(node), rightLen.get(node)));
+            int goLeft = 0, goRight = 0;
+            if (node.left != null) {
+                int afterLeft = rightLen.get(node.left);
+                goLeft = 1 + afterLeft;
+            }
+            if (node.right != null) {
+                int afterRight = leftLen.get(node.right);
+                goRight = 1 + afterRight;
+            }
+            leftLen.put(node, goLeft);
+            rightLen.put(node, goRight);
+            best = Math.max(best, Math.max(goLeft, goRight));
         }
         return best;
     }

@@ -24,9 +24,18 @@ public:
         int best = 0;
         for (int i = (int)order.size() - 1; i >= 0; i--) {
             TreeNode* node = order[i];
-            leftLen[node] = node->left ? 1 + rightLen[node->left] : 0;
-            rightLen[node] = node->right ? 1 + leftLen[node->right] : 0;
-            best = max(best, max(leftLen[node], rightLen[node]));
+            int goLeft = 0, goRight = 0;
+            if (node->left) {
+                int afterLeft = rightLen[node->left];
+                goLeft = 1 + afterLeft;
+            }
+            if (node->right) {
+                int afterRight = leftLen[node->right];
+                goRight = 1 + afterRight;
+            }
+            leftLen[node] = goLeft;
+            rightLen[node] = goRight;
+            best = max(best, max(goLeft, goRight));
         }
         return best;
     }
