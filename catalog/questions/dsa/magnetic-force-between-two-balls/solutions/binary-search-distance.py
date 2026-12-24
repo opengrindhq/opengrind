@@ -1,21 +1,17 @@
 def max_distance(position: list[int], m: int) -> int:
     spots = sorted(position)
-
-    def fits(force: int) -> bool:
-        count, last = 1, spots[0]
+    low, high = 1, spots[-1] - spots[0]
+    while low < high:
+        mid = (low + high + 1) // 2  # round up, so moving low onto mid always shrinks the range
+        balls = [spots[0]]
         for spot in spots[1:]:
-            if spot - last >= force:
-                count += 1
-                last = spot
-                if count == m:
-                    return True
-        return False
-
-    lo, hi = 1, spots[-1] - spots[0]
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if fits(mid):
-            lo = mid
+            apart = spot - balls[-1]
+            if apart >= mid:
+                balls.append(spot)
+                if len(balls) == m:
+                    break
+        if len(balls) == m:
+            low = mid  # mid fits, so every narrower gap does too; mid may still be the widest
         else:
-            hi = mid - 1
-    return lo
+            high = mid - 1  # mid is too wide, so every wider gap is too
+    return low

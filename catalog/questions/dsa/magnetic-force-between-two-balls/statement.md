@@ -1,8 +1,12 @@
-A shelf holds baskets at several positions along a line, given in `position`. No two baskets share a position.
+A shelf has baskets at different places along a line. `position` lists the place of each basket, in any order, and no two baskets share a place.
 
-You have `m` balls and must put each ball in a different basket, one ball per basket. The magnetic force between two balls is the distance between their baskets' positions. Choose the baskets so that the smallest force between any two balls is as large as possible.
+You have `m` balls. Put each ball in a basket, at most one ball to a basket.
 
-Return that largest possible smallest force.
+The magnetic force between two balls is the distance between their baskets. Balls at 4 and 10 have a force of 6 between them.
+
+<figure data-figure="question"></figure>
+
+Choose the baskets so that the smallest force between any two balls is as large as possible. Return that smallest force.
 
 ## Constraints
 

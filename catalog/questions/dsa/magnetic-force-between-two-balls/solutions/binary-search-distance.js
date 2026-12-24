@@ -1,17 +1,15 @@
 function maxDistance(position, m) {
     const spots = [...position].sort((a, b) => a - b);
-    let lo = 1, hi = spots[spots.length - 1] - spots[0];
-    while (lo < hi) {
-        const mid = lo + Math.floor((hi - lo + 1) / 2);
-        let count = 1, last = spots[0];
-        for (let i = 1; i < spots.length && count < m; i++) {
-            if (spots[i] - last >= mid) {
-                count++;
-                last = spots[i];
-            }
+    let low = 1, high = spots[spots.length - 1] - spots[0];
+    while (low < high) {
+        const mid = low + Math.floor((high - low + 1) / 2);  // round up, so moving low onto mid always shrinks the range
+        const balls = [spots[0]];
+        for (let i = 1; i < spots.length && balls.length < m; i++) {
+            const apart = spots[i] - balls[balls.length - 1];
+            if (apart >= mid) balls.push(spots[i]);
         }
-        if (count >= m) lo = mid;
-        else hi = mid - 1;
+        if (balls.length === m) low = mid;  // mid fits, so every narrower gap does too
+        else high = mid - 1;                // mid is too wide, so every wider gap is too
     }
-    return lo;
+    return low;
 }
