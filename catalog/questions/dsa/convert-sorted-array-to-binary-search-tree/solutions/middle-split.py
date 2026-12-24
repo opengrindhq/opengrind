@@ -1,8 +1,12 @@
 def sorted_array_to_bst(nums):
     def build(lo, hi):
+        # Builds the tree for nums[lo..hi], both ends included.
         if lo > hi:
             return None
         mid = (lo + hi) // 2
-        return TreeNode(nums[mid], build(lo, mid - 1), build(mid + 1, hi))
+        node = TreeNode(nums[mid])
+        node.left = build(lo, mid - 1)
+        node.right = build(mid + 1, hi)
+        return node
 
     return build(0, len(nums) - 1)
