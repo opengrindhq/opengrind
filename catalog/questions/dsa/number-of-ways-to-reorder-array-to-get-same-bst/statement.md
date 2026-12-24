@@ -1,10 +1,12 @@
-You are given `nums`, a permutation of the integers from 1 to n. Feed its values one at a time, in order, into a search tree that starts with no nodes, where each value goes left or right of the nodes already placed.
+`nums` holds each integer from 1 to `n` exactly once. Insert its values one by one, in order, into an empty binary search tree. Each value starts at the root and moves left when it is smaller than the node it meets, right when it is larger. It becomes a new node at the first empty place it reaches.
 
-Consider every rearrangement of those same values. Some rearrangements, fed through the same process, end with a tree identical to the one from `nums`. Count those rearrangements, leaving out `nums` itself.
+Other orders of the same values may build exactly the same tree. Count them, leaving out `nums` itself.
 
-Report the total after taking its remainder when divided by 10^9 + 7.
+The count can be very large, so return it modulo 10^9 + 7. If no other order builds the tree, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 1000`
-- `nums` is a permutation of the integers from 1 to `nums.length`.
+- `nums` holds every integer from 1 to `nums.length` exactly once.

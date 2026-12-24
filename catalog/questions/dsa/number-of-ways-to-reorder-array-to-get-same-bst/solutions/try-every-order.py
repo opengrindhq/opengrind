@@ -3,29 +3,26 @@ from itertools import permutations
 MOD = 10**9 + 7
 
 
-def build(seq):
-    # The tree as a set of (value, left child, right child), so two trees compare by shape.
-    left, right = {}, {}
-    root = seq[0]
-    for v in seq[1:]:
+def build(order):
+    # Each node is a small dict, so two trees are equal when every value and every link is.
+    root = {"val": order[0], "left": None, "right": None}
+    for v in order[1:]:
         cur = root
         while True:
-            if v < cur:
-                if cur in left:
-                    cur = left[cur]
-                else:
-                    left[cur] = v
-                    break
-            else:
-                if cur in right:
-                    cur = right[cur]
-                else:
-                    right[cur] = v
-                    break
-    return frozenset((v, left.get(v), right.get(v)) for v in seq)
+            side = "left" if v < cur["val"] else "right"
+            if cur[side] is None:
+                cur[side] = {"val": v, "left": None, "right": None}
+                break
+            cur = cur[side]
+    return root
 
 
 def num_of_ways(nums: list[int]) -> int:
     target = build(nums)
-    count = sum(1 for p in permutations(nums) if build(p) == target)
-    return (count - 1) % MOD
+    count = 0
+    for order in permutations(nums):
+        tree = build(order)
+        same = tree == target
+        if same:
+            count += 1
+    return (count - 1) % MOD  # nums itself is one of the matches
