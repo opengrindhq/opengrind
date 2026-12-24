@@ -13,7 +13,7 @@ The range that ends first is finished. Every later range of the other list start
 3. What happens to that rule when the two ranges share nothing?
 4. How would you find every shared part with no cleverness at all? Show `every-pair`, then step through it.
 5. How many pairs is that with a thousand ranges in each list? How many of them looked worth comparing?
-6. Show `walk` and stop at the first step. Which of the two ranges ends first?
+6. Show `walk`, but do not step yet. Of the two boxed ranges, which ends first?
 7. Where must the next range of the other list start? Can the range that ended first reach it?
 8. So which range can you drop, and which must you keep? Step through the rest of `walk`.
 9. What if both ranges end at the same number?
