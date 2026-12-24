@@ -1,11 +1,43 @@
-## Try each root
+## Try each value as the root
 
-Each tree has a root, and the search-tree rule fixes the rest. Every value below the root must be in the left subtree, and every value above it in the right subtree. So for a root r, the left side is a tree on the values 1 to r - 1, and the right side is a tree on r + 1 to n.
+Drawing the trees by hand works for 2 or 3 values. For 8 values there are 1,430 trees. It is easy to miss one, or to draw one twice.
 
-For each root, build every tree for the smaller range and every tree for the larger range. Then join each left tree and each right tree under the root. Every pair gives a different valid tree, and every valid tree shows up exactly once, so the list of all pairs is the answer.
+So don't draw whole trees. Ask only which value is at the root. Once that is chosen, the search rule settles the sides: smaller values go left, larger values go right. All that is left to choose is the shape of each side.
 
-The same rule builds the smaller ranges. An empty range gives one empty tree, which lets a node have no left child or no right child. Without that empty tree, every tree with a missing child would vanish.
+How do the two sides combine? The picture below puts 3 at the root of five values. Watch what stays the same along a row, and down a column.
 
-Walk through n = 4. Root 1 has the values 2, 3 and 4 on its right. Three values make 5 trees, so root 1 gives 5. Root 2 has 1 on the left, which is one tree, and 3 and 4 on the right, which make 2 trees, so root 2 gives 1 · 2 = 2. Root 3 has 1 and 2 on the left, which make 2 trees, and 4 on the right, which is one tree, so it gives 2 · 1 = 2. Root 4 mirrors root 1 and gives 5. The total is 5 + 2 + 2 + 5 = 14.
+<figure data-figure="pairs"></figure>
 
-Complexity: the number of trees is the nth Catalan number, C(n), which is 1,430 for n = 8. Each tree has n nodes to write out, so the time is O(n · C(n)). The answer takes O(C(n)) space.
+Neither side limits the other. So every left tree goes with every right tree, and each pair is a tree of its own.
+
+Where do the side trees come from? Each side is a run of values, such as 4 to 5. That is the same question on a smaller range, so ask it the same way. A function that asks itself a smaller question like this is recursive.
+
+The asking stops at a range with no values. It has exactly one tree, the empty one. The picture below shows every range asked for with two values. Watch the ranges with no values: each still gives 1 tree.
+
+<figure data-figure="two-values"></figure>
+
+Now three values. Watch the trees made for a smaller range come back as a blue or an orange side.
+
+<figure data-figure="three-values"></figure>
+
+Splitting a problem into separate parts and joining their answers is called divide and conquer.
+
+### Why each tree appears once
+
+Take any valid tree. Its root is one of the values we try. Its two sides are trees on the smaller and the larger values, so both are in our lists, and their pair gets joined. Nothing is missed.
+
+Nothing repeats either. Two trees with different roots differ. With the same root, two different pairs differ on at least one side.
+
+### Two easy mistakes
+
+An empty range must return a list holding one empty tree, not an empty list. With an empty list there is nothing to join, so no tree is ever made. Even `n = 1` returns nothing.
+
+Use all the pairs. Joining each left tree with only the first right tree gives 4 trees for `n = 3`. One of the two trees with 1 at the root is lost.
+
+### Cost
+
+The number of trees is a Catalan number, `C(n)`. It grows close to fourfold with each extra value, and no method can avoid making that many trees.
+
+Each join makes one node and takes constant time, because trees share their sides instead of copying them. All the joins together, smaller ranges included, come to O(C(n)). For `n = 8` that is 7,832 joins for 1,430 trees. Writing the trees out takes `n` steps for each, so the total is O(n · C(n)) time.
+
+The nodes made take O(C(n)) space. The calls go at most `n + 1` deep.
