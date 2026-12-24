@@ -1,8 +1,10 @@
-You get an array `arr` of integers and a number `target`. Count the triples of indices `i < j < k` whose values add up to the target, so that `arr[i] + arr[j] + arr[k] == target`.
+You get an array `arr` of integers and an integer `target`. Count the index triples `i < j < k` whose values add up to the target: `arr[i] + arr[j] + arr[k] == target`.
 
-Two triples are different when their indices differ, even if their values are the same.
+<figure data-figure="question"></figure>
 
-The count can grow large, so return it modulo 1000000007 (that is, 10^9 + 7).
+Values can repeat. Two triples are different when their indices differ, even if their values are the same.
+
+The count can be very large, so return its remainder after dividing by 1000000007 (that is, 10^9 + 7). If no triple adds up to the target, return 0.
 
 ## Constraints
 

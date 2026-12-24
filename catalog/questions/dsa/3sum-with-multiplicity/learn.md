@@ -1,27 +1,32 @@
 ## Pattern
 
-Count by value: group equal numbers, then count the combinations of values that hit a target.
+Count the copies of each value, then go over choices of values instead of positions.
 
 ## Key insight
 
-Equal values can be swapped for each other, so only the number of copies of each value matters. A triple of values turns into a product of counts, with a choose step for each value that repeats.
+Equal values can stand in for each other, so only the number of copies matters. Three chosen values give a product of copies, and a value used twice or three times gives pairs or threes of its copies.
 
 ## Questions that lead there
 
-1. Write the three-loop version. How many triples does it check when there are 3,000 values?
-2. Which values can appear at all? What is the range of possible values?
-3. If you know how many times each value appears, can you count triples without visiting each index triple?
-4. What changes in the count when the same value shows up two or three times in one triple?
-5. How many distinct pairs of positions does a value that appears four times have?
+1. Show `question`. Are two triples with the same values but different positions one triple or two?
+2. How would you count with no cleverness at all? Show `every-triple`, then step through it.
+3. How many index triples is that for 3,000 numbers?
+4. Look at the green cells of `every-triple`. What do all the hits have in common?
+5. If you know there are two 0s and three 4s, do you still need their positions?
+6. With 2 copies of one value, 3 of another and 5 of a third, how many index triples take one of each?
+7. Now one value is used twice. Is it still a plain product? Show `equal-pair`, then step through it.
+8. And when all three values are equal? Show `equal-three`, then step through it.
+9. How many different values can appear? Once `a` and `b` are chosen, what is left to choose?
+10. How do you make sure 0, 0, 4 and 0, 4, 0 are not both counted? Show `by-value`, then step through it.
 
 ## Traps
 
-- **Multiplying counts for repeated values.** Ask: "If the same value is used twice, how many distinct pairs of its positions are there?" Let them run `equal-values-trap`.
-- **Choosing a pair from the larger repeated value.** Ask: "With the values 1, 5, 5, 5, how many ways make 11?" Let them run `low-then-pair`.
-- **Forgetting the modulo.** Ask how big the count gets when all 3,000 values are 100. Let them run `hundred-all`.
+- **Multiplying the copies when values are equal.** Ask: "Can one position be used twice? Is positions 1 and 3 a different pair from 3 and 1?" Let them run `equal-values-trap`.
+- **Pairing the wrong value.** The equal two may be the larger ones. Ask: "With 1, 5, 5, 5, 9, how many ways make 11?" Let them run `low-then-pair`.
+- **Forgetting the remainder.** Ask how big the count gets when all 3,000 values are 100. Let them run `hundred-all`.
 
 ## Prerequisites
 
-- Counting occurrences with an array or a map.
-- Choosing k items from n, and multiplying independent counts.
-- Sorting or ordering values so each combination is counted once.
+- Counting how often something appears, with an array or a map.
+- Multiplying independent choices.
+- Nested loops that go in rising order, so each choice comes up once.
