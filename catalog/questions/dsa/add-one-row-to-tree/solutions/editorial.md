@@ -14,13 +14,13 @@ The picture below shows what one such node gets, on the first example. Watch the
 
 Keep a list, `level`, that starts with only the root, which is level 1. Replace it with the children of its nodes, and it holds level 2. Do this `depth - 2` times, and it holds level `depth - 1`. When `depth` is 2, that is no replacements at all: the root is the node above the new row.
 
-The picture below does this for a new row at level 3.
+The picture below does this for a new row at level 3. The two wrong versions further down walk the same way, and go wrong only after it.
 
 <figure data-figure="walk-down"></figure>
 
 Walking a tree one level at a time like this is called breadth-first search, or level-order traversal.
 
-Then make two new nodes for each node in the list. The new left node takes the old left subtree on its left. The new right node takes the old right subtree on its right. Read each old child before you replace it, or its subtree is lost.
+Then give each node in the list two new children. The new left child takes the old left subtree on its left. The new right child takes the old right subtree on its right. Read each old child before you replace it, or its subtree is lost.
 
 ### When depth is 1
 
@@ -30,9 +30,9 @@ The top level has no level above it, so the rule needs one special case. It come
 
 ### Why nothing is missed
 
-Every node below the root is a child of a node one level up. So if the list holds a whole level, its children are the whole next level. The new row then goes under every node it should. Each old subtree is linked under exactly one new node, so no old node is lost.
+Every node below the root is a child of a node one level up. So if the list holds a whole level, its children are the whole next level. The new row then goes under every node it should. Each old subtree is linked under exactly one new child, so no old node is lost.
 
-The new row may even be one level below the deepest leaves. The same steps work there: in the `three-level-row` test, all four nodes in the list are leaves, and nothing hangs under the new nodes.
+The new row may even be one level below the deepest leaves. The same steps work there: in the `three-level-row` test, all four nodes in the list are leaves, and nothing hangs under the new children. It looks like the red gap in the next picture, filled in under every leaf.
 
 ### Two ways to get it wrong
 
@@ -46,6 +46,6 @@ The other mistake is to move the old left subtree and forget the right one. The 
 
 ### Cost
 
-The walk visits only the nodes down to level `depth - 1`, and each new node takes constant work. For a row near the top, that is a few nodes, not the whole tree. For a row near the bottom it can be every node, so the time is still O(n), the same as copying the tree.
+The walk visits only the nodes down to level `depth - 1`, and each new child takes constant work. For a row near the top, that is a few nodes, not the whole tree. For a row near the bottom it can be every node, so the time is still O(n), the same as copying the tree.
 
 The list holds one level at a time, and the widest level can hold about half the nodes. So the extra space is O(n) in the worst case. No recursion is used, so a tree 10,000 levels deep is safe.

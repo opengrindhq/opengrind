@@ -4,7 +4,7 @@ Find all the nodes on one level of a tree, then change the children of those nod
 
 ## Key insight
 
-Only the nodes on the level just above the new row get new children. Each old subtree moves down as one piece, under the new node on its own side, so nothing inside it changes.
+Only the nodes on the level just above the new row get new children. Each old subtree moves down as one piece, under the new child on its own side, so nothing inside it changes.
 
 ## Questions that lead there
 
