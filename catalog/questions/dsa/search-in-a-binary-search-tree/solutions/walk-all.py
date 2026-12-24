@@ -4,7 +4,8 @@ def search_b_s_t(root: TreeNode, val: int) -> TreeNode:
         node = stack.pop()
         if node is None:
             continue
-        if node.val == val:
+        value = node.val
+        if value == val:
             return node
         stack.append(node.left)
         stack.append(node.right)
