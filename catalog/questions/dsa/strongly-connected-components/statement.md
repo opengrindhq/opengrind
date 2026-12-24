@@ -1,12 +1,16 @@
-A directed graph has `n` vertices, numbered from `0` to `n - 1`. Edge `i` goes from `edges[i][0]` to `edges[i][1]`.
+A directed graph has `n` vertices, numbered `0` to `n - 1`. Each entry `[a, b]` in `edges` is a one-way edge from vertex `a` to vertex `b`.
 
-Two vertices belong to the same strongly connected component when each one can reach the other by following edges in their direction. Every vertex belongs to exactly one component. A vertex that no other vertex can reach back to forms a component of its own.
+Two vertices are in the same strongly connected component when each can reach the other by following edges in their direction. Every vertex is in exactly one component. A vertex that shares a component with no other is a component of its own.
 
 Return the number of strongly connected components.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 5000`
 - `0 <= edges.length <= 10^5`
-- `0 <= edges[i][0], edges[i][1] <= n - 1`
-- Self-loops and repeated edges may appear.
+- `0 <= a, b <= n - 1` for each edge
+- An edge can lead from a vertex to itself, and an edge can appear more than once.

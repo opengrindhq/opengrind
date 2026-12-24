@@ -13,6 +13,7 @@ class Solution {
         index = new int[n];
         low = new int[n];
         Arrays.fill(index, -1);
+        Arrays.fill(low, -1);
         onStack = new boolean[n];
         stack = new int[n];
         top = 0;
@@ -25,24 +26,25 @@ class Solution {
     }
 
     private void visit(int v) {
-        index[v] = low[v] = timer++;
         stack[top++] = v;
         onStack[v] = true;
+        int reach = timer++; // the smallest number this part has an edge back to
+        index[v] = low[v] = reach;
         for (int to : adj.get(v)) {
             if (index[to] == -1) {
                 visit(to);
-                low[v] = Math.min(low[v], low[to]);
+                low[v] = reach = Math.min(reach, low[to]);
             } else if (onStack[to]) {
-                low[v] = Math.min(low[v], index[to]);
+                low[v] = reach = Math.min(reach, index[to]);
             }
         }
-        if (low[v] == index[v]) {
-            count++;
+        if (reach == index[v]) {
             int w;
             do {
                 w = stack[--top];
                 onStack[w] = false;
             } while (w != v);
+            count++;
         }
     }
 }

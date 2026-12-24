@@ -8,7 +8,7 @@ public:
         adj.assign(n, {});
         for (auto& e : edges) adj[e[0]].push_back(e[1]);
         index.assign(n, -1);
-        low.assign(n, 0);
+        low.assign(n, -1);
         onStack.assign(n, false);
         stk.clear();
         timer = 0;
@@ -26,25 +26,26 @@ private:
     int timer, count;
 
     void visit(int v) {
-        index[v] = low[v] = timer++;
         stk.push_back(v);
         onStack[v] = true;
+        int reach = timer++;  // the smallest number this part has an edge back to
+        index[v] = low[v] = reach;
         for (int to : adj[v]) {
             if (index[to] == -1) {
                 visit(to);
-                low[v] = min(low[v], low[to]);
+                low[v] = reach = min(reach, low[to]);
             } else if (onStack[to]) {
-                low[v] = min(low[v], index[to]);
+                low[v] = reach = min(reach, index[to]);
             }
         }
-        if (low[v] == index[v]) {
-            count++;
+        if (reach == index[v]) {
             int w;
             do {
                 w = stk.back();
                 stk.pop_back();
                 onStack[w] = false;
             } while (w != v);
+            count++;
         }
     }
 };
