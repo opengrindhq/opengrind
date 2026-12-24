@@ -4,7 +4,10 @@ class BrowserHistory:
         self.pos = 0
 
     def visit(self, url):
-        self.pages = self.pages[: self.pos + 1] + [url]
+        # Copy the pages up to the current one, then add the new page after them.
+        kept = self.pages[: self.pos + 1]
+        kept.append(url)
+        self.pages = kept
         self.pos += 1
 
     def back(self, steps):
