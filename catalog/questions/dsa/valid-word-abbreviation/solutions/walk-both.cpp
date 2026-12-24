@@ -8,8 +8,9 @@ public:
         long long i = 0;
         size_t j = 0;
         while (j < abbr.size()) {
-            if (isdigit(abbr[j])) {
-                if (abbr[j] == '0') return false;
+            char c = abbr[j];
+            if (isdigit(c)) {
+                if (c == '0') return false;
                 long long count = 0;
                 while (j < abbr.size() && isdigit(abbr[j])) {
                     count = count * 10 + (abbr[j] - '0');
@@ -17,7 +18,7 @@ public:
                 }
                 i += count;
             } else {
-                if (i >= (long long)word.size() || word[i] != abbr[j]) return false;
+                if (i >= (long long)word.size() || word[i] != c) return false;
                 i++;
                 j++;
             }

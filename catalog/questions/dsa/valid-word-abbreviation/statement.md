@@ -1,8 +1,14 @@
-A word can be shortened by cutting out some of its letters. Pick several runs of letters, each at least one letter long. Runs cannot touch each other. Replace each run with its length written in digits. The digits must not start with `0`.
+You can shorten a word by cutting out some runs of its letters and writing each run's length in its place.
 
-Digits that sit next to each other in the abbreviation are read as one number.
+- A run is one or more letters next to each other in the word.
+- Two cut runs never touch: at least one kept letter stands between them.
+- A length is written in digits, with no zero at the start.
 
-Given `word` and `abbr`, return `true` if `abbr` can be made from `word` this way, and `false` otherwise.
+So digits next to each other in an abbreviation always form one number: `12` means twelve letters, never one and then two.
+
+Given `word` and `abbr`, return `true` if `abbr` can be made from `word` this way, and `false` otherwise. Cutting nothing is allowed, so a word is an abbreviation of itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
