@@ -1,12 +1,15 @@
 def count_and_say(n):
-    # Wrong on purpose: the count is never reset to 1 when a new run starts.
+    # Wrong on purpose: the count is never set back when a new run starts.
     term = "1"
-    for _ in range(n - 1):
-        out = []
+    for number in range(2, n + 1):
+        before = term
+        pairs = []
         count = 0
-        for i in range(len(term)):
+        for index in range(len(before)):
+            digit = before[index]
             count += 1
-            if i + 1 == len(term) or term[i + 1] != term[i]:
-                out.append(str(count) + term[i])
-        term = "".join(out)
+            run_ends = index + 1 == len(before) or before[index + 1] != digit
+            if run_ends:
+                pairs.append(str(count) + digit)
+        term = "".join(pairs)
     return term

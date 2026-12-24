@@ -1,13 +1,16 @@
 def count_and_say(n):
     if n == 1:
         return "1"
-    prev = count_and_say(n - 1)
-    out = []
-    i = 0
-    while i < len(prev):
-        j = i
-        while j < len(prev) and prev[j] == prev[i]:
-            j += 1
-        out.append(str(j - i) + prev[i])
-        i = j
-    return "".join(out)
+    before = count_and_say(n - 1)
+    pairs = []
+    end = 0
+    while end < len(before):
+        # The next run starts where the last one stopped.
+        start = end
+        digit = before[start]
+        while end < len(before) and before[end] == digit:
+            end += 1
+        length = end - start
+        pairs.append(str(length) + digit)
+    term = "".join(pairs)
+    return term
