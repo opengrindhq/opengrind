@@ -36,7 +36,7 @@ def mixed_big(rng):
 
 
 def deep_chain(rng):
-    # Each level holds one number and then the next level, a hundred levels deep counting the top list.
+    # Each level holds one number and then the next level, a hundred levels deep inside the top list.
     inner = []
     for _ in range(99):
         inner = [rng.int(-1000000, 1000000), inner]

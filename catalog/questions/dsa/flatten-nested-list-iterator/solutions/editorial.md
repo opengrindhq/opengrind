@@ -66,4 +66,4 @@ Answering true for any list is wrong too: it may hold no integer at all, as in `
 
 Each integer is passed once. Each list goes on the stack once and comes off once. So reading everything takes O(n) time in total. One `has_next` can be slow, when it goes past many empty lists, but that work is never repeated.
 
-The stack holds only the lists around the current place. That is O(d) space, where `d` is the deepest nesting, here at most 100 lists.
+The stack holds only the lists around the current place. That is O(d) space, where `d` is the deepest nesting, here at most 101 lists with the outer one.

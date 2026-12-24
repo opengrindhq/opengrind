@@ -16,4 +16,4 @@ The picture shows the first example: the nested list, and what each call returns
 
 - `1 <= nestedList.length <= 500`
 - Every integer is between `-10^6` and `10^6`.
-- The lists nest at most `100` levels deep, counting the outer list.
+- The lists inside the outer list nest at most `100` levels deep.
