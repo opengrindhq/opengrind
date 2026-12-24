@@ -1,26 +1,33 @@
 ## Pattern
 
-Go along a row, deciding one item at a time, where each choice depends only on the item before it.
+Dynamic programming along a row, with one best total for each state the last item can be in. Here the state is the last house's colour.
 
 ## Key insight
 
-The best total for a house in one colour needs only the best totals for the other two colours on the house before. The rest of the history can be forgotten.
+The next house only cares about the colour of the house before it. So the least total for a house in one colour is its cost plus the smaller of the previous totals in the other two colours. Everything earlier can be forgotten.
 
 ## Questions that lead there
 
-1. If you paint the first house, what does that choice rule out for the second?
-2. For the second house, which earlier totals could you use?
-3. What if you chose the cheapest colour each time? What can a cheap choice cost later?
-4. How many totals do you need to remember at each house?
-5. What is the answer once the last house is done?
+1. Show `question`. If house 0 is painted red, what does that rule out for house 1? What does it rule out for house 2?
+2. Would you give each house its cheapest allowed colour? Show `greedy`, then step through it. What did the first choice not know?
+3. If no colour is safe to pick by its cost, what do you have to try?
+4. Show `every-painting`, then step through it. What does the number in each box mean? Which boxes are asked twice, and do their answers change?
+5. Each new house doubles the paintings. How many different questions are there for one house?
+6. Now go along the row instead. What would you want to know about the houses so far, for each colour of the last one?
+7. Show `totals` at its start. Why are the first totals just the costs? Step once. Which totals above may the new one use, and why not the third?
+8. Why can we forget the larger of the two? Step through the rest.
+9. How many totals do you still need once a house is done?
+10. Which total is the answer, and why that one?
 
 ## Traps
 
-- **Cheapest local choice.** Ask what the cheap colour costs the next house. Let them run `greedy-trap`.
-- **Forgetting the neighbour rule.** Ask whether two neighbouring houses can share a colour. Let them run `same-cheap-trap`.
-- **Large rows of one colour.** Let them run `large-red-cheap`, where the cheapest plan has to alternate.
+- **Taking the cheapest colour each time.** Ask: "What does that colour cost the next house?" Let them run `greedy-trap`.
+- **Using the smallest of all three totals.** Ask: "If the smallest total ended in red, can this house be red?" Let them run `same-cheap-trap`.
+- **Replacing a total before the others read it.** Ask: "When you work out blue, is the red total still the old one?" Let them run `example-1`.
+- **Returning the total for one colour.** Ask: "Does the last house have to be red?" Let them run `example-1`.
 
 ## Prerequisites
 
 - Loops over a list of rows.
-- Taking the minimum of a few values.
+- Recursion, and why working out the same answer twice is wasteful.
+- Updating several variables that depend on each other.
