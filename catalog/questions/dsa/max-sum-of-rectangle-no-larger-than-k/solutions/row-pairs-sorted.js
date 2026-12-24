@@ -10,12 +10,13 @@ function maxSumSubmatrix(matrix, k) {
         const sums = new Array(cols).fill(0);
         for (let bottom = top; bottom < rows; bottom++) {
             for (let c = 0; c < cols; c++) sums[c] += matrix[bottom][c];
-            // Running totals across the columns, kept sorted.
+            // Earlier running totals, kept sorted. 0 is the start, before any column.
             const prefixes = [0];
             let running = 0;
-            for (const value of sums) {
-                running += value;
-                const i = lowerBound(prefixes, running - k);
+            for (let right = 0; right < cols; right++) {
+                running += sums[right];
+                const need = running - k; // a smaller earlier total would leave more than k
+                const i = lowerBound(prefixes, need); // the first earlier total that is at least need
                 if (i < prefixes.length) {
                     const candidate = running - prefixes[i];
                     if (!found || candidate > best) {

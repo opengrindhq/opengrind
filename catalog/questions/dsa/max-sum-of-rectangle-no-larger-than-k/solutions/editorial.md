@@ -1,22 +1,52 @@
 ## Try every rectangle
 
-A rectangle is set by its top and bottom rows and its left and right columns. Fix all four edges, add up the cells inside, and keep the largest total that is no more than `k`.
+The numbers can be negative, so a bigger rectangle can have a smaller total. When a total goes above `k`, we can't stop: one more column may bring it back under.
 
-This is correct. A `100 × 100` grid has about 25 million rectangles, and a big one can hold 10,000 cells to add up. Adding each rectangle's cells from scratch makes this O(m³n³) time, far too slow for the largest grids.
+The simplest way is to try them all. A rectangle has a top row, a bottom row, a left column and a right column. For each choice of the four, add up the cells. Keep the largest total that is at most `k`.
 
-## Fix two rows, then search the columns
+The picture below runs this on `[[2, -1], [-3, 4]]` with `k = 3`. The grid on the right has a cell for every rectangle. Its labels say which rows and which columns the rectangle covers.
 
-Fix the top and bottom rows. Each column now has one total: the sum of its cells between those two rows. The problem is reduced to a single row: find a run of consecutive column totals whose sum is as large as possible but not above `k`.
+<figure data-figure="every-rectangle"></figure>
 
-For a run from column `i + 1` to column `j`, its total is `P[j] - P[i]`, where `P` holds the running totals. For each new running total `P[j]`, you want the earlier `P[i]` that is as small as possible while still at least `P[j] - k`. Keep the earlier running totals in sorted order. A lookup then finds that value in logarithmic time.
+It is correct, because no rectangle is skipped. But a grid of `m` rows and `n` columns has about `m²n²/4` of them. For 100 by 100 that is about 25 million, and a large one has thousands of cells to add. This is O(m³n³) time and O(1) space. We need a way to settle many rectangles at once.
 
-Walk through example 1, `matrix = [[2, -1], [-3, 4]]`, `k = 3`, fixing the top row at 0 and the bottom row at 1. The column totals are `[-1, 3]`. Start with the running total 0 in the sorted list.
+## Fix two rows, then search the columns with sorted totals
 
-| Column | Column total | Running total | Earlier total at least running − 3 | Best |
-|---|---|---|---|---|
-| 0 | -1 | -1 | 0 gives -1 − 0 = -1 | -1 |
-| 1 | 3 | 2 | -1 gives 2 − (-1) = 3 | 3 |
+Fix only the top and bottom rows. Every rectangle with those two edges uses whole columns between them. So add up each column into one number, and the rows become a single line.
 
-The best run is 3, the right-hand column. The answer is 3.
+The picture below does this for `[[-2, 4, -1], [5, 4, -1]]`. When the bottom row moves down, one more row is added to the line.
 
-Cost: O(m²) row pairs, and for each one O(n log n) work on the sorted running totals, so O(m²·n·log n) time. O(n) space.
+<figure data-figure="one-line"></figure>
+
+A rectangle is now a run of neighbours in that line. Walk along the line with a running total. A run's total is the running total at its end minus the running total just before it starts.
+
+So at each column, we choose which earlier total to take away. Two things decide it:
+
+- It must be at least `running - k`. A smaller one leaves more than `k`.
+- Among those, it should be the smallest. Taking away less leaves more.
+
+Keep the earlier totals in sorted order. Then the one we want is the first that is at least `running - k`, and a binary search finds it.
+
+The picture below runs this on the same grid with `k = 7`. Watch the last column of rows 0–1. Total 0 is too small, 3 is the first that is large enough, and 11 never needs a look.
+
+<figure data-figure="one-lookup"></figure>
+
+Running totals like these are called prefix sums. A collection that stays in order as you add to it is a sorted set.
+
+### Why nothing is missed
+
+Every rectangle has one top row, one bottom row and one right column. We visit each such choice once. By then, the total before every possible left column is in the sorted totals. The lookup rejects only totals that break the limit, or that give a smaller rectangle.
+
+Three details matter:
+
+- **The sorted totals start with 0.** It stands for the start of the line, before any column. Without it, the grid `[[5]]` with `k = 5` has no answer.
+- **The largest run isn't enough.** On `[[4, 4]]` with `k = 5`, the largest run is 8, which is too big. A single 4 still fits.
+- **Each pair of rows starts again.** Totals from another line belong to other rectangles.
+
+### Cost
+
+There are about `m²/2` pairs of rows, and each walks the `n` columns. A lookup and an insert in a balanced tree take O(log n), so this is O(m² · n log n) time. The line and the sorted totals hold about `n` numbers each, so it is O(n) space.
+
+C++ and Java have such a tree built in. The Python and JavaScript code keeps a sorted list. The lookup is still O(log n), but an insert may shift up to `n` numbers. With at most 100 columns that shift is tiny.
+
+If the grid has many more rows than columns, fix two columns instead. The squared side is then the shorter one.
