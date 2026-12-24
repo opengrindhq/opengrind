@@ -1,17 +1,19 @@
 class Solution {
     public int bagOfTokensScore(int[] tokens, int power) {
-        int[] sorted = tokens.clone();
-        Arrays.sort(sorted);
-        int low = 0, high = sorted.length - 1;
+        int[] ordered = tokens.clone();
+        Arrays.sort(ordered);
+        int low = 0, high = ordered.length - 1;
         int score = 0, best = 0;
         while (low <= high) {
-            if (power >= sorted[low]) {
-                power -= sorted[low];
+            int cheapest = ordered[low], dearest = ordered[high];
+            if (power >= cheapest) {
+                power -= cheapest;
                 low++;
                 score++;
                 best = Math.max(best, score);
             } else if (score > 0 && low < high) {
-                power += sorted[high];
+                // dearest is at least cheapest, so the next pass buys this point back.
+                power += dearest;
                 high--;
                 score--;
             } else {
