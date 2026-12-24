@@ -12,7 +12,10 @@ public:
         for (int i = 0; i < (int)words.size(); i++) {
             if (words[i] == word1) last1 = i;
             else if (words[i] == word2) last2 = i;
-            if (last1 >= 0 && last2 >= 0) best = min(best, abs(last1 - last2));
+            if (last1 >= 0 && last2 >= 0) {
+                int gap = abs(last1 - last2);
+                best = min(best, gap);
+            }
         }
         return best;
     }

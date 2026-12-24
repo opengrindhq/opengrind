@@ -1,21 +1,37 @@
 ## Measure every pair
 
-Check every position of `word1` against every position of `word2`. The answer is the smallest gap. This is correct, but with up to 30,000 words there can be a huge number of pairs. O(n²) time, O(1) space.
+Each word may appear many times, and any two of those places could be the closest pair. In the fourth example there are three cats and two dogs.
+
+The simplest way is to measure them all. List the positions of each word. Then take every cat with every dog, and keep the smallest gap.
+
+The picture below does that. Each blank cell of the grid is one cat and one dog, and each step fills one cell.
+
+<figure data-figure="every-pair"></figure>
+
+No pair is skipped, so the answer is right. But suppose the list has 30,000 words, half of them cats and half dogs. That makes 225 million pairs. The time is O(n²), and the two lists of positions take O(n) space.
+
+Look at the first cat. Another cat stands right after it, closer to both dogs. Measuring the first cat was wasted work.
 
 ## One pass with the most recent positions
 
-Walk the list once. Keep the latest index where `word1` appeared and the latest index where `word2` appeared. When you reach either word, update its index, and if both indexes are known, measure the gap between them.
+Read the list from left to right. When you reach a dog, which cat behind it is nearest? Always the last one you passed. Every older cat is farther back.
 
-Only the most recent occurrence of the other word can give the closest gap from here on, because any older occurrence is farther away. So nothing is missed. O(n) time, O(1) space.
+So keep only two positions: the latest cat and the latest dog. When a new cat comes, it takes the old cat's place. The same goes for dogs. Then measure the gap between the two, once both have been seen.
 
-Walkthrough on `words = ["practice", "makes", "perfect", "coding", "makes"]`, with `word1` = `coding` and `word2` = `practice`:
+In the picture below, watch the crosses. Each new cat or dog crosses out the older one, and with it the rest of that row of pairs. Three gaps are measured, and the other three pairs are never looked at.
 
-| Index | Word | Latest `coding` | Latest `practice` | Gap | Best |
-|---|---|---|---|---|---|
-| 0 | practice | none | 0 | none | none |
-| 1 | makes | none | 0 | none | none |
-| 2 | perfect | none | 0 | none | none |
-| 3 | coding | 3 | 0 | 3 | 3 |
-| 4 | makes | 3 | 0 | none | 3 |
+<figure data-figure="one-pass"></figure>
 
-The answer is 3.
+### Why nothing is missed
+
+Take any cat and dog. One of them comes later in the list. When the pass reaches that later one, it measures the nearest partner behind it. If our pair used an older partner, its gap is bigger, so it can't be the answer.
+
+This has to work both ways round. A cat can come after a dog, as it does at the end of the picture. Suppose you only measure when you reach a dog. Then that last pair is lost, and the answer comes out as 2 instead of 1. The test `order-trap` catches the same mistake.
+
+The other near miss is to compare only the first cat with the first dog. Here that gives 3. The test `first-only-trap` catches it.
+
+At a word that is neither, nothing changes. The code measures the same two positions again, which does no harm.
+
+### Cost
+
+Each word is read once. It is compared with the two given words, and those hold at most 10 letters. So the time is O(n). The pass keeps two positions and the best gap, however long the list is, so the space is O(1).

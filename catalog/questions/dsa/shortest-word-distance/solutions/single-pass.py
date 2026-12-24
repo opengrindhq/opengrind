@@ -7,5 +7,6 @@ def shortest_distance(words: list[str], word1: str, word2: str) -> int:
         elif word == word2:
             last2 = i
         if last1 >= 0 and last2 >= 0:
-            best = min(best, abs(last1 - last2))
+            gap = abs(last1 - last2)
+            best = min(best, gap)
     return best
