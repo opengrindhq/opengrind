@@ -1,7 +1,8 @@
 def length_longest_path(listing):
     best = 0
     lengths = []
-    for line in listing.split("\n"):
+    lines = listing.split("\n")
+    for line in lines:
         name = line.lstrip("\t")
         depth = len(line) - len(name)
         del lengths[depth:]
