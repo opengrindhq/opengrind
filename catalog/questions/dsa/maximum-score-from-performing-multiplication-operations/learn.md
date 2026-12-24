@@ -16,7 +16,7 @@ After some turns, the values left form one block, fixed by how many were taken f
 6. The two orange boxes were reached in different orders. Why do they hold the same values?
 7. After t turns, which one number tells you what is left?
 8. Two routes reach the same block with scores 7 and 1. Can the 1 ever win?
-9. Show `front-counts` and step through it. Which two boxes does each score lead to? When two arrows meet, what is kept, and why is that safe?
+9. Show `front-counts` and step through it. Which two boxes does each score lead to? When two ways lead to the same box, what is kept, and why is that safe?
 10. After two turns the line holds 9, 7 and 8. Why can't we keep only the 9?
 
 ## Traps
