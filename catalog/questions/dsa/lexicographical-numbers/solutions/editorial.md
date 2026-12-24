@@ -40,7 +40,7 @@ One drop is not always enough. With `n = 999`, the number 199 ends in 9, and so 
 
 ### Why it is right
 
-Going longer gives the smallest number that begins with this one. When nothing longer fits, the next in line is the number one more, if it begins the same way. If it doesn't, or it is over `n`, this whole group is finished. So we drop a digit and ask the same question there. These are the depth-first walk's own moves, without the calls.
+Going longer gives the smallest longer number that begins with this one. When nothing longer fits, the next in line is the number one more, if it begins the same way. If it doesn't, or it is over `n`, this whole group is finished. So we drop a digit and ask the same question there. These are the depth-first walk's own moves, without the calls.
 
 Going back must end with adding one. Dropping a digit only returns to a number that is already listed. On `n = 12`, a version that stops there goes from 12 back to 1, and round again.
 
