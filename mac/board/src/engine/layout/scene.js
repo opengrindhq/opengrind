@@ -139,8 +139,8 @@ function copyIn(f, info, laid, dx, dy, boxes, obstacles, shapes) {
   laid.items.forEach((item, k) => {
     const { t, part, role } = item;
     let at;
-    if (t === "box") at = f.box(part, { x: item.x + dx, y: item.y + dy, w: item.w, h: item.h, shape: item.shape, fill: item.fill, stroke: item.stroke, dash: item.dash, role });
-    else if (t === "line") at = f.line(part, { pts: item.pts.map(([x, y]) => [x + dx, y + dy]), curved: item.curved, start: item.start, end: item.end, dash: item.dash, stroke: item.stroke, role });
+    if (t === "box") at = f.box(part, { x: item.x + dx, y: item.y + dy, w: item.w, h: item.h, shape: item.shape, fill: item.fill, stroke: item.stroke, dash: item.dash, solid: item.solid, role });
+    else if (t === "line") at = f.line(part, { pts: item.pts.map(([x, y]) => [x + dx, y + dy]), curved: item.curved, start: item.start, end: item.end, dash: item.dash, stroke: item.stroke, fill: item.fill, solid: item.solid, role });
     else if (t === "pic") at = f.pic(part, { x: item.x + dx, y: item.y + dy, w: item.w, h: item.h, name: item.name, role });
     else {
       const within = item.within === undefined ? undefined : index.get(item.within);
