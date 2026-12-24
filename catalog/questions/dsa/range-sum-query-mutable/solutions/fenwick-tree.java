@@ -21,11 +21,14 @@ class NumArray {
     }
 
     public void update(int index, int val) {
-        add(index + 1, val - nums[index]);
+        int change = val - nums[index];
+        add(index + 1, change);
         nums[index] = val;
     }
 
     public int sumRange(int left, int right) {
-        return prefix(right + 1) - prefix(left);
+        int upToRight = prefix(right + 1);
+        int before = prefix(left);
+        return upToRight - before;
     }
 }

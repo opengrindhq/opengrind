@@ -17,11 +17,14 @@ class NumArray {
     }
 
     update(index, val) {
-        this.add(index + 1, val - this.nums[index]);
+        const change = val - this.nums[index];
+        this.add(index + 1, change);
         this.nums[index] = val;
     }
 
     sumRange(left, right) {
-        return this.prefix(right + 1) - this.prefix(left);
+        const upToRight = this.prefix(right + 1);
+        const before = this.prefix(left);
+        return upToRight - before;
     }
 }

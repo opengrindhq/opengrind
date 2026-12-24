@@ -19,8 +19,11 @@ class NumArray:
         return total
 
     def update(self, index: int, val: int) -> None:
-        self._add(index + 1, val - self.nums[index])
+        change = val - self.nums[index]
+        self._add(index + 1, change)
         self.nums[index] = val
 
     def sum_range(self, left: int, right: int) -> int:
-        return self._prefix(right + 1) - self._prefix(left)
+        up_to_right = self._prefix(right + 1)
+        before = self._prefix(left)
+        return up_to_right - before
