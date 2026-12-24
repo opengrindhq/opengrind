@@ -1,27 +1,32 @@
 ## Pattern
 
-Store data along the letters of each key, so that every prefix leads to one place that already holds its answer.
+Store the keys by their letters, one node per letter, and keep at each node the total of the keys that pass through it or end at it.
 
 ## Key insight
 
-Every key that starts with a prefix sits below the single node that the prefix leads to. If each node keeps the total of everything below it, a prefix query only has to walk down to that node.
+Every key that starts with a prefix ends at the node the prefix leads to, or below it. If that node already holds their total, a sum is one short walk. An insert keeps the totals right by adding the change in the key's value to every node on its path.
 
 ## Questions that lead there
 
-1. If you scan every key on each sum, what does one sum cost?
-2. Which keys are the ones a prefix matches? Where do they sit relative to each other?
-3. If you walk down the prefix one letter at a time, where do you end up?
-4. What should each stop on that walk remember? And what must change when a key is inserted again?
-5. What should a sum return when the walk cannot continue?
+1. Show `question`. What must the object remember between calls, and what does each sum ask?
+2. What is the plainest way to answer a sum? Show `scan`, then step through it.
+3. How many keys does one sum read that way? What if a million keys are stored?
+4. The same prefix is summed twice. What could you have kept from the first time?
+5. When a key is inserted, which prefixes have a total that changes? How many are there for a key of four letters?
+6. The prefixes of "bee" are "b", "be" and "bee". How is each one built from the one before? Show `letters`, and step through the first two inserts.
+7. "bat" comes next. Which node does it share with "be"? Step through its three letters.
+8. "be" was 5 and is now 2. What should each node on its path get? Step through the last two letters.
+9. So how does a sum find its answer? Show `totals`, then step through it.
+10. What should a sum return when the next letter has no node? Look at the last step.
 
 ## Traps
 
 - **Only exact matches.** Ask: "Does the key ab count toward the sum for a?" Let them run `shared-prefix-many`.
-- **Adding on overwrite.** Ask what the stored value is after a key is inserted twice. Let them run `overwrite-trap`.
-- **Substring matches.** Ask whether a prefix can match a key that only contains it in the middle. Let them run `not-a-prefix`.
-- **Prefix longer than the key.** Ask what a prefix of six letters does to a key of five. Let them run `longer-prefix-trap`.
+- **Adding the whole value on an overwrite.** Ask what the old value still does to the total. Let them run `overwrite-trap`.
+- **Matching in the middle.** Ask whether "at" is a prefix of "cat". Let them run `not-a-prefix`.
+- **Stopping early on a long prefix.** The key is "hello" and the prefix has one letter more. Ask what the walk returns when a letter has no node. Let them run `longer-prefix-trap`.
 
 ## Prerequisites
 
-- Walking a chain of links, one letter at a time.
-- Keeping a total up to date when one value changes.
+- Hash maps: finding a value by its key.
+- Following a path down a tree, one step at a time.

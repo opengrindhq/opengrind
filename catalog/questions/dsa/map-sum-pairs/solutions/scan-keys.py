@@ -7,7 +7,7 @@ class MapSum:
 
     def sum(self, prefix):
         total = 0
-        for key, val in self.items.items():
+        for key in self.items:
             if key.startswith(prefix):
-                total += val
+                total += self.items[key]
         return total
