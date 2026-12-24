@@ -4,24 +4,27 @@ Counting. When order doesn't matter, reduce each word to its counts and compare 
 
 ## Key insight
 
-Rearranging letters makes positions irrelevant. Exchanging two letters everywhere moves counts between letters without changing them. What survives is the set of letters and the multiset of counts.
+Swaps make positions irrelevant. An exchange hands a count to another letter and never makes a new count. So two things survive every move: the set of letters, and the list of counts once we forget who owns each one.
 
 ## Questions that lead there
 
-1. If you may rearrange the letters freely, which facts about a word still matter?
-2. When you exchange two letters everywhere, what happens to the number of times each one appears?
-3. Could two words with different letters ever become close? Why or why not?
-4. What does sorting the counts remove from the comparison?
-5. Can the counts match while the letters don't?
+1. Show `question`. If you may swap any two positions as often as you like, which facts about a word still matter?
+2. Exchange every y with every z in `xyyz`. How many of each letter are there before, and after?
+3. Show `exchange`, then step through it. What changed about the rows, and what didn't?
+4. Can either move bring in a letter the word doesn't have?
+5. So what must be the same in both words? How would you compare the counts when you don't care which letter owns each one? Show `compare`, then step through it.
+6. The two checks pass. How would you use the moves to turn one word into the other?
+7. Can the counts match while the letters don't? Show `letters-differ`.
+8. Can the letters match while the counts don't? Show `counts-differ`.
 
 ## Traps
 
 - **Matching letters without matching counts.** Ask: "How many a's does each word have?" Let them run `same-letters-different-counts`.
 - **Matching counts without matching letters.** Ask: "Which letters does each word contain?" Let them run `same-counts-different-letters`.
-- **Matching each letter's own count.** Ask: "What does exchanging two letters do to their counts?" Let them run `counts-swap-letters`.
+- **Matching each letter's own count.** That allows swaps only. Ask: "What does exchanging two letters do to their counts?" Let them run `counts-swap-letters`.
 
 ## Prerequisites
 
-- Counting items with a map or an array of 26 slots.
+- Counting letters with a map or an array of 26 slots.
 - Sets and multisets.
 - Sorting a short list.
