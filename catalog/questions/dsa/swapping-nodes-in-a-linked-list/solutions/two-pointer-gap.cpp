@@ -4,13 +4,14 @@ using namespace std;
 class Solution {
 public:
     ListNode* swapNodes(ListNode* head, int k) {
+        int gap = k - 1; // the k-th node from the end is this many links before the last node
         ListNode* first = head;
-        for (int i = 1; i < k; i++) {
+        for (int taken = 1; taken <= gap; taken++) {
             first = first->next;
         }
-        // The second node starts at the head. The scout runs ahead to the last node, and second moves with it.
-        ListNode* second = head;
+        // scout starts gap links ahead of second. They move together, so the gap never changes.
         ListNode* scout = first;
+        ListNode* second = head;
         while (scout->next != nullptr) {
             scout = scout->next;
             second = second->next;

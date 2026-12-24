@@ -1,11 +1,13 @@
-You are given the head of a singly linked list and an integer `k`. The list is numbered from 1.
+You are given `head`, the first node of a singly linked list, and an integer `k`.
 
-Find the node that is `k` places from the start of the list, and the node that is `k` places from the end. Swap the values held in those two nodes. The nodes themselves stay where they are. If the two are the same node, nothing changes.
+Take the node that is `k` places from the start and the node that is `k` places from the end. Swap the values in those two nodes, and return the head of the list. The first node is 1 place from the start, and the last node is 1 place from the end.
 
-Return the head of the list.
+<figure data-figure="question"></figure>
+
+The nodes and their links stay where they are. If both counts reach the same node, nothing changes.
 
 ## Constraints
 
-- The number of nodes is `n`.
-- `1 <= k <= n <= 10^5`
-- `0 <= Node.val <= 100`
+- `1 <= list length <= 10^5`
+- `1 <= k <= list length`
+- `0 <= node value <= 100`
