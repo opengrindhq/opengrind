@@ -2,6 +2,8 @@ Given a positive integer `n`, look at the binary form of every whole number from
 
 Return that total modulo 1000000007.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 10^9`
