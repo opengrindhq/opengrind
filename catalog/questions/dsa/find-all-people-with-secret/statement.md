@@ -1,8 +1,16 @@
-Our town has `n` residents, labelled `0` through `n - 1`. Person `0` starts with a secret. At time `0` they tell it to person `firstPerson`, so both of them know it from the start.
+There are `n` people, numbered `0` to `n - 1`. Person `0` knows a secret. At time `0` they tell it to person `firstPerson`, so both know it from the start.
 
-You are given a list of meetings, in no particular order. A meeting `[x, y, t]` means person `x` and person `y` meet at time `t`. Whenever a meeting happens and one of its two people already knows the secret at that moment, they tell the other person, and the telling is instant. So someone who hears the secret during a meeting can pass it on to another person in a meeting at that same moment. A person can be in several meetings at the same time.
+You are given a list of meetings. A meeting `[x, y, t]` means that person `x` and person `y` meet at time `t`. If either of them knows the secret at that time, they tell the other, and then both know it.
 
-Return everyone who knows the secret once the last meeting is over, each person once. Any order is accepted.
+Telling takes no time. Someone who hears the secret at time `t` can pass it on in another of their meetings at the same time `t`.
+
+The meetings come in no particular order. A person can be in several meetings at one time, and the same two people can meet more than once.
+
+Return everyone who knows the secret after the last meeting, each person once, in any order.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
