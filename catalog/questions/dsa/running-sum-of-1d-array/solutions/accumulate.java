@@ -3,7 +3,8 @@ class Solution {
         int[] result = new int[nums.length];
         int total = 0;
         for (int i = 0; i < nums.length; i++) {
-            total += nums[i];
+            int value = nums[i];
+            total += value;
             result[i] = total;
         }
         return result;
