@@ -1,29 +1,55 @@
 ## Scan s once for each word
 
-Take one word and walk through `s` with one pointer into the word. When the current letter of `s` is the letter the word needs next, move the pointer along the word. If the pointer reaches the end of the word, the word counts. Repeat for every word.
+One word is easy to check. The hard part is 5,000 words against a string of 50,000 letters.
 
-This is correct. But `s` is read once for every word, so the time is O(W · |s|), where `W` is the number of words. With 5,000 words and a string of 50,000 letters, that is far too slow.
+Start with one word. Read `s` from the front and remember which letter the word needs next. When that letter turns up, take it and move on to the word's next letter. Pass over any other letter, since it is one we delete.
+
+Taking the first match is always safe. A later copy of the same letter would leave less of `s` for the rest of the word.
+
+The picture below checks the three words of the fourth example this way. Watch the grid: every word fills a whole row.
+
+<figure data-figure="every-letter"></figure>
+
+A word counts when all its letters were taken. A word that can be made this way is called a subsequence of `s`.
+
+This is correct, but `s` is read again for every word. That is O(W · |s|) time for `W` words, up to 250 million reads here. Stopping when a word is complete doesn't fix it, because a word that fails still reads to the end. The space is O(1).
 
 ## Search each letter's positions
 
-Record where each letter sits in `s`, in order. To match a word, find the first position of its first letter. Then find the first position of its second letter after that one, and so on. Each search is a binary search on the sorted positions of one letter.
+Most of those reads passed over letters the word didn't need. If we knew where each letter stands, we could go straight to the next one.
 
-This is O(L · log |s|) time, where `L` is the total length of the words. It is much faster, but the search for each letter still costs a little.
+So read `s` once and write down the indices of each letter. They come out in order. For each letter of a word, look in that letter's list for the first index after the last one used. The list is in order, so a binary search finds it.
+
+In the picture below, a crossed-out index is too early to use. Watch the second word, which needs the same letter twice.
+
+<figure data-figure="jump"></figure>
+
+The search must look strictly after the last index used. Allow the same index, and one letter of `s` can match two letters of a word. With `s = "abc"`, the word `aa` would then count, though `s` has only one `a`.
+
+A letter that isn't in `s` has an empty list, so its search fails at once.
+
+Building the lists takes O(|s|) time and space. If the words have `L` letters in total, the searches take O(L · log |s|) time.
 
 ## Bucket the words by the letter they wait for
 
-Put each word in the bucket of its first letter. Now walk `s` once. At each letter, take the words in that letter's bucket. Advance each of them by one letter, and if it has finished, count it. Otherwise move it into the bucket of the letter it needs next.
+The first approach read `s` once for each word. Turn it round: read `s` once, and move all the words together.
 
-On the first example, `s = mississippi` and words `miss, sip, pips, ssp, is`:
+At any moment, an unfinished word waits for exactly one letter. When `s` shows another letter, that word can't move, so we needn't look at it. Keep one bucket for each letter, holding the words that wait for it.
 
-| Letter of s | Words that wait for it | What happens |
-|---|---|---|
-| m (index 0) | miss | miss moves on, now waits for i |
-| i (index 1) | miss, is | miss now waits for s; is moves on, now waits for s |
-| s (index 2) | miss, is, sip, ssp | miss moves on; is is done (count 1); sip moves on, waits for i; ssp moves on, waits for s |
-| s (index 3) | miss, ssp | miss is done (count 2); ssp moves on, waits for p |
-| ... | ... | ... |
+Now read `s`. For each letter, empty its bucket and let every word from it take the letter. A word with no letters left is counted. Any other word goes into the bucket of the letter it needs next.
 
-Words that never finish, such as `pips`, simply stay in a bucket until the string runs out.
+In the picture below, orange marks the letter each word waits for. Watch the second letter of `s`, where no word is looked at.
 
-Each letter of `s` is read once, and each letter of each word moves from one bucket to another once. The time is O(|s| + L), and the space is O(L) for the buckets.
+<figure data-figure="waiting"></figure>
+
+### Why nothing is missed
+
+Each word still takes the first match for each of its letters, exactly as in the first approach. It sits in the bucket of the letter it needs, so it can't miss one. A word still in a bucket at the end ran out of `s`.
+
+Empty the bucket before moving its words. A word such as `aa` goes back into the bucket it came from. If we were still walking that bucket, it would take the same letter of `s` twice. On `s = "abc"` that mistake counts `aa`.
+
+### Cost
+
+Each letter of `s` is read once. Each letter of each word turns green at most once in the picture, and that is one move. So the time is O(|s| + L): at most 50,000 reads and 250,000 moves.
+
+A word is in at most one bucket at a time, as its row number and how many letters it has taken. That is O(W) space.

@@ -12,12 +12,13 @@ function numMatchingSubseq(s, words) {
     for (const ch of s) {
         const moving = waiting[letterIndex(ch)];
         waiting[letterIndex(ch)] = [];
-        for (const [w, matched] of moving) {
-            const next = matched + 1;
-            if (next === words[w].length) {
+        for (const item of moving) {
+            const w = item[0];
+            const matched = item[1] + 1;
+            if (matched === words[w].length) {
                 count++;
             } else {
-                waiting[letterIndex(words[w][next])].push([w, next]);
+                waiting[letterIndex(words[w][matched])].push([w, matched]);
             }
         }
     }

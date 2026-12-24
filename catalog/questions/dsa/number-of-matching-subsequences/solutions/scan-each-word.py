@@ -3,7 +3,8 @@ def num_matching_subseq(s: str, words: list[str]) -> int:
     for word in words:
         matched = 0
         for ch in s:
-            if matched < len(word) and ch == word[matched]:
+            needed = word[matched] if matched < len(word) else ""  # empty once the word is complete
+            if ch == needed:
                 matched += 1
         if matched == len(word):
             count += 1
