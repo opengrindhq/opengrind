@@ -20,7 +20,7 @@ Take any ugly number after 1. It has a factor of 2, 3 or 5. Divide by that facto
 
 Write the list along the top, and three rows under it: the list times 2, times 3 and times 5. The list rises, so each row rises. The smallest product still to come is therefore the first one not yet taken in some row. That leaves only three products to compare.
 
-The picture below runs it on the same example. Blue products wait, and the green one joins the list. Watch the fifth step, where two rows offer the same number.
+The picture below runs it on the same example. Blue products wait, and the green one joins the list. Watch the step where 6 joins: two rows offer it at once.
 
 <figure data-figure="three-rows"></figure>
 
