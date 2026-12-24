@@ -7,7 +7,7 @@ public:
     int minJumps(vector<int>& arr) {
         int last = (int)arr.size() - 1;
         unordered_map<int, vector<int>> byValue;
-        for (int i = 0; i < (int)arr.size(); i++) byValue[arr[i]].push_back(i);
+        for (int at = 0; at < (int)arr.size(); at++) byValue[arr[at]].push_back(at);
         vector<bool> seen(arr.size(), false);
         seen[0] = true;
         vector<int> level = {0};
