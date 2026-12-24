@@ -5,4 +5,5 @@ def length_of_last_word(s: str) -> int:
     start = end
     while start >= 0 and s[start] != " ":
         start -= 1
-    return end - start
+    length = end - start  # start is one place before the word, so nothing to add
+    return length

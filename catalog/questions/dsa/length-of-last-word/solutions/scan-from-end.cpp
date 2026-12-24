@@ -8,6 +8,7 @@ public:
         while (s[end] == ' ') end--;
         int start = end;
         while (start >= 0 && s[start] != ' ') start--;
-        return end - start;
+        int length = end - start; // start is one place before the word, so nothing to add
+        return length;
     }
 };
