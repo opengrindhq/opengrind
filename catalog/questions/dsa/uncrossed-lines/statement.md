@@ -1,12 +1,14 @@
-You are given two rows of numbers, `nums1` on top and `nums2` below it. Each row is read from left to right.
+You are given two rows of numbers, `nums1` on top and `nums2` below it.
 
-You may draw lines between the rows. A line joins one number in the top row to one number in the bottom row, and it must follow these rules:
+You may draw lines between the rows. Each line joins one number in the top row to one number in the bottom row, and:
 
 - The two numbers it joins are equal.
-- Each number belongs to at most one line.
-- Lines never cross. If one line joins top position `i` to bottom position `j`, then every other line that starts at a top position after `i` must end at a bottom position after `j`.
+- Each number is on at most one line.
+- No two lines cross. If one line joins top position `i` to bottom position `j`, a line from a later top position must end at a later bottom position.
 
-Return the largest number of lines you can draw.
+<figure data-figure="question"></figure>
+
+A number may appear more than once in a row. Return the largest number of lines you can draw, or `0` if no line fits.
 
 ## Constraints
 
