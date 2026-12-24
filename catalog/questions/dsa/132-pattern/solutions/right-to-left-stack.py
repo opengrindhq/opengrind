@@ -1,10 +1,11 @@
 def find132pattern(nums: list[int]) -> bool:
-    best_two = float("-inf")  # largest middle candidate popped so far
-    stack: list[int] = []
-    for value in reversed(nums):
-        if value < best_two:
+    middle = float("-inf")  # the largest value popped so far; a bigger one stands on its left
+    stack: list[int] = []  # values with no bigger one on their left yet, smallest on top
+    for i in range(len(nums) - 1, -1, -1):
+        value = nums[i]
+        if value < middle:
             return True
         while stack and stack[-1] < value:
-            best_two = stack.pop()
+            middle = stack.pop()
         stack.append(value)
     return False

@@ -1,26 +1,31 @@
 ## Pattern
 
-A scan from one end that keeps a short list of candidates, so each value is handled a fixed number of times.
+A walk from the right with a stack of values that wait for a bigger one on their left. It is called a monotonic stack, because its values stay in order.
 
 ## Key insight
 
-Walk from right to left. When a bigger value arrives, every smaller value it passes can serve as the middle value of a pattern, and only the largest of those matters. A value further left that is below that largest candidate completes the pattern.
+A value can be the middle one as soon as a bigger value stands on its left. Keep only the largest such value. The first value further left that is below it completes the pattern.
 
 ## Questions that lead there
 
-1. Write the three nested loops. How many triples is that for 200,000 values?
-2. Fix the high value. Which value on its left is the best low value, and why?
-3. Which values to the right of the high value could be the middle value?
-4. If you scan from the right, what does a bigger value on the left do to the values you have already seen?
-5. Of the values it passes, which one is the most useful for the checks that come later?
-6. How could you store those candidates so that the ones no longer useful are dropped?
+1. Show `question`. Which of the three values must be the lowest, and where must it stand?
+2. How would you find such a triple with no cleverness at all? Show `every-triple`, then step through it.
+3. Roughly how many triples is that for 200,000 values?
+4. Fix the high value. Which value before it is the best low one, and why?
+5. Show `middle-scan`, then step through it. What work does each row of the grid repeat?
+6. Now walk from the right instead. When you meet a bigger value, what do you know about the smaller ones you have passed?
+7. Two values both have a bigger value on their left. Which one is worth keeping?
+8. Which passed values still wait for a bigger one, and which of them do you check first? Show `best-middle`, then step through it.
+9. Why can the shading only rise?
+10. How many times can one value go on the stack, and come off? Show `skipped-pairs`, then step through it.
 
 ## Traps
 
 - **Using the smallest value anywhere.** Ask: "Must the low value come before the high one?" Let them run `min-after-trap`.
 - **Taking the largest value as the high one.** Ask whether the high value has to be the biggest in the list. Let them run `max-middle-trap`.
-- **Keeping the smallest popped value.** Ask which of the passed values is best to keep. Let them run `two-middles`.
-- **Equal values.** Ask whether a value equal to another can sit strictly between them. Let them run `all-equal` and `equal-low-trap`.
+- **Keeping the smallest popped value.** Ask which of two middle values leaves more room for a low one. Let them run `two-middles`.
+- **Accepting a low value equal to the middle one.** Ask whether 2 is strictly above 2. Let them run `equal-low-trap`.
+- **Popping a value equal to the new one.** Ask whether an equal value can be its high value. Let them run `equal-high-trap`.
 
 ## Prerequisites
 

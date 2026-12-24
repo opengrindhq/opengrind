@@ -1,6 +1,10 @@
-You are handed a list of integers. Is there a trio of entries at indices `p`, `q`, `r`, with `p < q < r`, where the entry at `r` is larger than the entry at `p` but smaller than the entry at `q`?
+You are given a list of integers `nums`. Decide whether it holds a low value, then a high value, then a value strictly between the two, in that order from left to right.
 
-Return `true` if such a trio exists, and `false` otherwise.
+More exactly: are there positions `p < q < r` with `nums[p] < nums[r] < nums[q]`? The three positions don't have to be next to each other.
+
+Return `true` if there are, and `false` if not. Values may repeat, but equal values are not strictly between each other. A list with fewer than three values has no such three.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

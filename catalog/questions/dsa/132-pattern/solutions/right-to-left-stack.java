@@ -1,15 +1,16 @@
 class Solution {
     public boolean find132pattern(int[] nums) {
-        int bestTwo = Integer.MIN_VALUE;  // largest middle candidate popped so far
-        Deque<Integer> waiting = new ArrayDeque<>();
+        int middle = Integer.MIN_VALUE;  // the largest value popped so far; a bigger one stands on its left
+        Deque<Integer> stack = new ArrayDeque<>();  // values with no bigger one on their left yet, smallest on top
         for (int i = nums.length - 1; i >= 0; i--) {
-            if (nums[i] < bestTwo) {
+            int value = nums[i];
+            if (value < middle) {
                 return true;
             }
-            while (!waiting.isEmpty() && waiting.peek() < nums[i]) {
-                bestTwo = waiting.pop();
+            while (!stack.isEmpty() && stack.peek() < value) {
+                middle = stack.pop();
             }
-            waiting.push(nums[i]);
+            stack.push(value);
         }
         return false;
     }
