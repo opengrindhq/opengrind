@@ -1,8 +1,17 @@
-Given a list of integers `arr`, return `true` if it is a mountain and `false` otherwise.
+You are given a list of integers `arr`. Return `true` if the whole list is a mountain, and `false` if it isn't.
 
-A mountain has at least three values. It rises strictly from the first value up to one peak, then falls strictly to the last value. The peak is never the first or the last value, and no two neighbouring values are equal.
+The list is a mountain when all of these hold:
+
+- It has at least three values.
+- It rises to one peak: every value before the peak is lower than the value after it.
+- Then it falls to the end: every value after the peak is lower than the value before it.
+- The peak is not the first or the last value.
+
+Two equal values side by side are neither a rise nor a fall, so a list that has them is not a mountain.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= arr.length <= 10^4`
-- `0 <= arr[i] <= 10^4`
+- `1 <= arr.length <= 10,000`
+- `0 <= arr[i] <= 10,000`
