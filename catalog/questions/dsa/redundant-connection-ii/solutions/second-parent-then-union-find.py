@@ -19,13 +19,13 @@ def find_redundant_directed_connection(edges: list[list[int]]) -> list[int]:
             x = group[x]
         return x
 
-    for u, v in edges:
-        skipped = second is not None and [u, v] == second
+    for a, b in edges:
+        skipped = second is not None and [a, b] == second
         if skipped:
             continue
-        root_u, root_v = find(u), find(v)
-        if root_u == root_v:
+        root_a, root_b = find(a), find(b)
+        if root_a == root_b:
             # A loop. If some node had two parents, the loop must go through the earlier of its two edges.
-            return first if first is not None else [u, v]
-        group[root_v] = root_u
+            return first if first is not None else [a, b]
+        group[root_b] = root_a
     return second

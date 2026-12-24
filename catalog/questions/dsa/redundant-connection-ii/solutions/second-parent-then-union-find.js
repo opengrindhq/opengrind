@@ -22,18 +22,18 @@ function findRedundantDirectedConnection(edges) {
         return x;
     };
 
-    for (const [u, v] of edges) {
-        const skipped = second !== null && u === second[0] && v === second[1];
+    for (const [a, b] of edges) {
+        const skipped = second !== null && a === second[0] && b === second[1];
         if (skipped) {
             continue;
         }
-        const rootU = find(u);
-        const rootV = find(v);
-        if (rootU === rootV) {
+        const rootA = find(a);
+        const rootB = find(b);
+        if (rootA === rootB) {
             // A loop. If some node had two parents, the loop must go through the earlier of its two edges.
-            return first !== null ? first : [u, v];
+            return first !== null ? first : [a, b];
         }
-        group[rootV] = rootU;
+        group[rootB] = rootA;
     }
     return second;
 }

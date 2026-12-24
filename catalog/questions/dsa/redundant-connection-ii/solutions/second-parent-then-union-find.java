@@ -30,17 +30,17 @@ class Solution {
             group[i] = i;
         }
         for (int[] e : edges) {
-            int u = e[0], v = e[1];
-            boolean skipped = second != null && u == second[0] && v == second[1];
+            int a = e[0], b = e[1];
+            boolean skipped = second != null && a == second[0] && b == second[1];
             if (skipped) {
                 continue;
             }
-            int rootU = find(u), rootV = find(v);
-            if (rootU == rootV) {
+            int rootA = find(a), rootB = find(b);
+            if (rootA == rootB) {
                 // A loop. If some node had two parents, the loop must go through the earlier of its two edges.
                 return first != null ? first : e;
             }
-            group[rootV] = rootU;
+            group[rootB] = rootA;
         }
         return second;
     }
