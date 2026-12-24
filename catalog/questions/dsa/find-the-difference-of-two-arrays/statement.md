@@ -1,9 +1,11 @@
-Two lists of integers are given. Build two answer lists:
+You are given two lists of integers, `nums1` and `nums2`. Return two answer lists:
 
-- the first holds each distinct value from `nums1` that does not appear anywhere in `nums2`;
-- the second holds each distinct value from `nums2` that does not appear anywhere in `nums1`.
+- the first holds every value of `nums1` that does not appear in `nums2`;
+- the second holds every value of `nums2` that does not appear in `nums1`.
 
-Return the two answer lists as one pair, first answer first. Each value appears at most once in its own answer list, and the order of values inside a list does not matter.
+A value can repeat within a list, but an answer lists it only once. Return the first answer, then the second. The values inside each answer can be in any order, and an answer can be empty.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,26 +1,31 @@
 ## Pattern
 
-Membership tests between two collections, where each value is asked about once.
+Membership lookup in both directions: put each list in a set, then ask each set about the other's values.
 
 ## Key insight
 
-Asking "is this value in the list?" by scanning the list costs a full pass each time. Put the values in a structure built for lookups, and each question becomes cheap. Repeats are dropped for free, because a set keeps one copy of each value.
+Showing that a list lacks a value takes a scan of the whole list. A set answers the same question in about one step, and it keeps one copy of each value. So build one set per list, and give each different value one lookup in the other set.
 
 ## Questions that lead there
 
-1. How many times would you scan the second list in the simplest version?
-2. What could you build from a list once, so that each question is quick?
-3. What happens to a value that appears three times in a list?
-4. Does the first answer depend on the second list only through membership?
-5. Why must the second answer be built from the second list?
+1. Show `question`. Which values belong in the first answer, and which in the second?
+2. The 3 is in both lists. Which answer does it go in?
+3. How would you check that `nums2` doesn't hold the 1, with no cleverness at all?
+4. Show `scan-each`, then step through the rows. Why does the second 1 add nothing?
+5. Do the rows alone give the second answer? Step through the columns.
+6. With 1,000 numbers in each list, how many comparisons could one direction take?
+7. What could you build once from a list that says at once whether it holds a value?
+8. Show `lookup`. Why are there fewer rows and columns than before?
+9. Step through it. When the set of `nums2` says no to 1, which cells does that settle?
+10. Why don't we need to check for a repeat in the answers any more?
 
 ## Traps
 
-- **Keeping repeats.** Ask what the answer should show for a value that appears three times. Let them run `repeats`.
-- **Comparing counts instead of membership.** Ask whether a value that is in both lists, but a different number of times, belongs in an answer. Let them run `uneven-counts`.
-- **Forgetting the second direction.** Ask which list each value in the second answer has to be missing from. Let them run `subset`, where the second answer is empty but the first is not.
+- **Keeping repeats.** Ask: "If a value appears three times in one list, how many times is it in the answer?" Let them run `repeats`.
+- **Comparing counts.** Ask: "A value is in both lists, but more often in one. Does it belong in an answer?" Let them run `uneven-counts`.
+- **Forgetting the second direction.** Ask: "Which list are the second answer's values missing from?" Let them run `subset`, where the first answer is empty but the second is not.
 
 ## Prerequisites
 
-- Lists and simple loops.
-- What a set is, and that checking membership in one is quick.
+- Lists, and a single pass over one.
+- What a set is: it keeps one copy of each value, and checking whether it holds one is quick.
