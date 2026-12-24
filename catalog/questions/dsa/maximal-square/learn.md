@@ -1,26 +1,32 @@
 ## Pattern
 
-Fill a table with one number per cell, where each number is built from a few neighbours that came before it. The answer is read off the table at the end.
+Dynamic programming on a grid: one number for each cell, worked out from three neighbours that are already finished.
 
 ## Key insight
 
-A square of ones that ends at a cell can only be as big as the smallest of the squares ending at the cell above, the cell to its left, and the cell diagonally up and left, plus one. Those three cells together limit how far the square can reach.
+Name each square by its bottom-right cell. At a 1, the largest square ending there has a side one more than the smallest of the three ending above, left and on the diagonal. A neighbour outside the grid counts as 0.
 
 ## Questions that lead there
 
-1. What does the largest square look like if its bottom right corner is in a given cell?
-2. Which cells must all be ones for a square of side two to end there?
-3. If the square of side two fits, what does it say about the square of side one?
-4. Which neighbours of a cell tell you about the square ending at that cell?
-5. Why would the diagonal neighbour matter, when the other two seem to cover the same cells?
-6. Can you keep only the previous row, and what does the row above need to be?
+1. Show `question`. What makes the blue cells a square, and could a bigger one fit?
+2. How would you find the largest square with no cleverness at all? Show `every-corner`, then step through it.
+3. When side 3 is checked, which cells were already read for side 2? What does that cost on a 300 by 300 grid of ones?
+4. Suppose we name a square by its bottom-right cell instead. Which cells are finished by the time we get there?
+5. Show `three-squares`, one neighbour at a time. Before the last part, ask: how big a square can end at the purple cell?
+6. The left neighbour has side 2. Why can't the purple cell get side 3?
+7. What goes in the top row and the first column, and why? Show `walk`, then step through it.
+8. What if you only looked above and to the left? Show `without-diagonal`, then step through it.
+9. All the numbers are in. Which one do you want, and what do you return?
+10. Which rows do you still need when you start a new row?
 
 ## Traps
 
-- **Taking the longest run of ones.** Ask: "Is a run of four in one row a square of four?" Let them run `wide-strip`.
-- **Leaving out the diagonal.** Ask: "What stops a square from growing over a corner that is zero?" Let them run `diagonal-trap`.
+- **Leaving out the diagonal.** Ask: "Above and left both say 1. Can a square of side 2 still fail?" Let them run `diagonal-trap`.
+- **Taking the longest run of ones.** Ask: "Is a run of four in one row a square of side four?" Let them run `wide-strip`.
+- **Leaving old sides in a reused row.** Ask what a cell holding 0 should store. Let them run `stale-row-trap`.
+- **Returning the side, not the area.** Ask what the largest number means. Let them run `example-1`.
 
 ## Prerequisites
 
-- Two dimensional arrays, and reading a grid row by row.
-- Filling a table where each entry depends on earlier entries.
+- Two-dimensional arrays and nested loops.
+- Taking the smallest of several values.

@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <utility>
 #include <vector>
 using namespace std;
 
@@ -8,17 +7,23 @@ public:
     int maximalSquare(vector<vector<char>>& matrix) {
         int rows = (int)matrix.size();
         int cols = (int)matrix[0].size();
-        vector<int> previous(cols + 1, 0), current(cols + 1, 0);
+        vector<int> previous(cols + 1, 0);
         int best = 0;
         for (int r = 0; r < rows; r++) {
-            fill(current.begin(), current.end(), 0);
+            vector<int> current(cols + 1, 0);
             for (int c = 0; c < cols; c++) {
+                int side = 0;
                 if (matrix[r][c] == '1') {
-                    current[c + 1] = min({previous[c], previous[c + 1], current[c]}) + 1;
-                    best = max(best, current[c + 1]);
+                    int above = previous[c + 1];
+                    int left = current[c];
+                    int diagonal = previous[c];
+                    int smallest = min({above, left, diagonal});
+                    side = smallest + 1;
                 }
+                current[c + 1] = side;
+                best = max(best, side);
             }
-            swap(previous, current);
+            previous = current;
         }
         return best * best;
     }
