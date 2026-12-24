@@ -7,11 +7,12 @@ class Solution {
         }
         while (low < high) {
             int mid = low + (high - low) / 2;
-            // Take the leftmost house under the limit, then skip its neighbour.
+            // Rob the leftmost house within the limit, then skip its neighbour.
             int count = 0;
             int i = 0;
             while (i < nums.length) {
-                if (nums[i] <= mid) {
+                int amount = nums[i];
+                if (amount <= mid) {
                     count++;
                     i += 2;
                 } else {
@@ -19,9 +20,9 @@ class Solution {
                 }
             }
             if (count >= k) {
-                high = mid;
+                high = mid;  // every bigger limit works too; mid may still be the smallest
             } else {
-                low = mid + 1;
+                low = mid + 1;  // mid is too small, so every smaller limit is too
             }
         }
         return low;

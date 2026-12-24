@@ -1,8 +1,10 @@
-Houses stand in a row, numbered from 0. House `i` holds `nums[i]` dollars.
+Houses stand in a row. House `i` holds `nums[i]` dollars, counting from 0.
 
-A robber wants to take money, but never from two houses that stand next to each other. Robbing house `i` means taking all `nums[i]` dollars from it. The robber's capability is the largest amount taken from any single house.
+A robber takes all the money from each house they rob. They must rob at least `k` houses, and never two that stand next to each other.
 
-The robber must take from at least `k` houses. Among all the ways to do that, return the smallest capability.
+<figure data-figure="question"></figure>
+
+The robber's capability is the largest amount taken from any one house. Return the smallest capability that still lets the robber rob at least `k` houses.
 
 ## Constraints
 
