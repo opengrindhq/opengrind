@@ -1,28 +1,34 @@
 ## Pattern
 
-Search for the answer value itself, and check each guess with a quick count instead of building the list.
+Binary search on the answer: guess a value, and check each guess with a quick count. The count is a sliding window over the sorted values.
 
 ## Key insight
 
-Whether a guess is high enough is a yes-or-no question, and a bigger guess can only add pairs. So the smallest guess with enough pairs is the answer. Once the values are in order, the count for any guess is one pass with a window that only moves forward.
+A bigger guess can only add pairs, so one count rules out every guess on one side. The smallest guess with at least k pairs is the answer. Once the values are sorted, one pass counts the pairs for a guess, because the left end only moves forward.
 
 ## Questions that lead there
 
-1. How many pairs are there for 10,000 numbers, and does the brute force need to write every gap down?
-2. If you have a guess, what would you need to count to decide whether it's high enough?
-3. If the guess is too high, what about bigger guesses? If it's too low, what about smaller ones?
-4. Why does sorting the values make the count easy to do in one pass?
-5. When the right end moves forward, which left ends can still pair with it?
-6. How many guesses does the search need between 0 and the widest gap?
+1. Show `question`. How many pairs do four values make, and what does each cell hold?
+2. How would you find gap number k with no cleverness at all? Show `list-every-gap`, then step through it.
+3. How many gaps is that for 10,000 values? How many of them did we want?
+4. Suppose I claim the answer is at most 5. What would you count to check me?
+5. If enough pairs fit under 5, which guesses can you forget? What if too few fit?
+6. Which guess should you try next? Show `halve-the-range`, then step through it.
+7. The first guess there is not the gap of any pair. Why does the search still end on a real gap?
+8. What is the slow part now? Would sorting the values change any gap?
+9. In sorted order, fix the right end of a pair. Where are all the partners that are close enough?
+10. When the right end moves on, can a value that was too far away come back? Show `count-with-window`, then step through it.
+11. How many moves do the two ends make in one count, and how many guesses are there?
 
 ## Traps
 
-- **Forgetting that equal values are a pair.** Ask what gap two equal numbers have. Let them run `trap-equal-pair`.
-- **Only checking neighbours after sorting.** Ask whether the k-th gap must come from two values that sit next to each other. Let them run `trap-adjacent`.
-- **Searching only from one.** Ask whether zero can ever be an answer. Let them run `trap-equal-pair` again to see the same case from the other side.
+- **Searching from 1.** Ask what gap two equal values have. Let them run `trap-equal-pair`, where it returns 1 instead of 0.
+- **Only checking neighbours after sorting.** Ask whether two values that aren't neighbours can still be close. Let them run `trap-adjacent`.
+- **Moving the left end when the gap equals the guess.** Ask whether a gap of exactly mid is "at most mid". Let them run `example-3`, where it returns 5 instead of 4.
+- **Setting hi to one below mid when enough pairs fit.** Ask whether mid itself could be the answer. Let them run `trap-adjacent`, where it returns 1 instead of 2.
+- **Counting the right end as its own partner.** Ask how many values sit before the right end in the window. Let them run `example-3`, where it returns 0 instead of 4.
 
 ## Prerequisites
 
-- Binary search on a sorted range.
-- Two pointers moving forward along a sorted list.
-- Counting pairs without listing them.
+- Binary search over a range of numbers.
+- Two ends moving forward along a sorted list.

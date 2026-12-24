@@ -1,15 +1,16 @@
 def smallest_distance_pair(nums: list[int], k: int) -> int:
-    nums = sorted(nums)
-    lo, hi = 0, nums[-1] - nums[0]
+    a = sorted(nums)
+    lo, hi = 0, a[-1] - a[0]
     while lo < hi:
         mid = (lo + hi) // 2
-        # Each right end pairs with every left end whose value is within mid of it.
+        # Each right end pairs with every position from left up to it: all are within mid.
         pairs = 0
         left = 0
-        for right in range(len(nums)):
-            while nums[right] - nums[left] > mid:
+        for right in range(len(a)):
+            while a[right] - a[left] > mid:
                 left += 1
-            pairs += right - left
+            partners = right - left
+            pairs += partners
         if pairs >= k:
             hi = mid
         else:
