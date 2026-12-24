@@ -37,13 +37,14 @@ class RangeModule {
         // overlap or touch the new range. They are replaced by a single piece.
         const i = RangeModule.lowerBound(this.ends, left);
         const j = RangeModule.upperBound(this.starts, right);
-        let newLeft = left, newRight = right;
+        let start = left, end = right;
         if (i < j) {
-            newLeft = Math.min(left, this.starts[i]);
-            newRight = Math.max(right, this.ends[j - 1]);
+            const last = j - 1;
+            start = Math.min(left, this.starts[i]);
+            end = Math.max(right, this.ends[last]);
         }
-        this.starts.splice(i, j - i, newLeft);
-        this.ends.splice(i, j - i, newRight);
+        this.starts.splice(i, j - i, start);
+        this.ends.splice(i, j - i, end);
     }
 
     /**
@@ -66,13 +67,14 @@ class RangeModule {
         const j = RangeModule.lowerBound(this.starts, right);  // pieces before j start before right
         const newStarts = [], newEnds = [];
         if (i < j) {
+            const last = j - 1;
             if (this.starts[i] < left) {
                 newStarts.push(this.starts[i]);
                 newEnds.push(left);
             }
-            if (this.ends[j - 1] > right) {
+            if (this.ends[last] > right) {
                 newStarts.push(right);
-                newEnds.push(this.ends[j - 1]);
+                newEnds.push(this.ends[last]);
             }
         }
         this.starts.splice(i, j - i, ...newStarts);

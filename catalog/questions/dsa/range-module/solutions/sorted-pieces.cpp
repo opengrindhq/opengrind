@@ -18,12 +18,13 @@ public:
                 it = before;
             }
         }
+        int start = left, end = right;
         while (it != pieces.end() && it->first <= right) {
-            left = min(left, it->first);
-            right = max(right, it->second);
+            start = min(start, it->first);
+            end = max(end, it->second);
             it = pieces.erase(it);
         }
-        pieces[left] = right;
+        pieces[start] = end;
     }
 
     bool queryRange(int left, int right) {

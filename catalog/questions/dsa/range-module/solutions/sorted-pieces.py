@@ -12,11 +12,13 @@ class RangeModule:
         # overlap or touch the new range. They are replaced by a single piece.
         i = bisect_left(self.ends, left)
         j = bisect_right(self.starts, right)
+        start, end = left, right
         if i < j:
-            left = min(left, self.starts[i])
-            right = max(right, self.ends[j - 1])
-        self.starts[i:j] = [left]
-        self.ends[i:j] = [right]
+            last = j - 1
+            start = min(left, self.starts[i])
+            end = max(right, self.ends[last])
+        self.starts[i:j] = [start]
+        self.ends[i:j] = [end]
 
     def query_range(self, left, right):
         k = bisect_right(self.starts, left) - 1
@@ -27,11 +29,12 @@ class RangeModule:
         j = bisect_left(self.starts, right)  # pieces before j start before right
         new_starts, new_ends = [], []
         if i < j:
+            last = j - 1
             if self.starts[i] < left:
                 new_starts.append(self.starts[i])
                 new_ends.append(left)
-            if self.ends[j - 1] > right:
+            if self.ends[last] > right:
                 new_starts.append(right)
-                new_ends.append(self.ends[j - 1])
+                new_ends.append(self.ends[last])
         self.starts[i:j] = new_starts
         self.ends[i:j] = new_ends
