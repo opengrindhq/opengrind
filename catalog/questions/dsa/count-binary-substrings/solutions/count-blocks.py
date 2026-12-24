@@ -5,7 +5,8 @@ def count_binary_substrings(s: str) -> int:
     for i in range(len(s)):
         cur += 1
         if i + 1 == len(s) or s[i + 1] != s[i]:
-            total += min(prev, cur)
+            shorter = min(prev, cur)
+            total += shorter
             prev = cur
             cur = 0
     return total

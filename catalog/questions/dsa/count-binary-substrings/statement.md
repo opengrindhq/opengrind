@@ -1,8 +1,10 @@
-A binary string is a string made only of the characters `0` and `1`.
+You are given a string `s` made only of the characters `0` and `1`.
 
-A substring of a binary string is *balanced* when it has the same number of zeros and ones, and its zeros form one unbroken block while its ones form one unbroken block. So a balanced substring is either some zeros followed by the same number of ones, or some ones followed by the same number of zeros.
+A substring is *balanced* when it is some zeros followed by the same number of ones, or some ones followed by the same number of zeros. So `0011` and `10` are balanced. `1001` is not, because its ones are in two places.
 
-Given a binary string `s`, return how many balanced substrings it contains. Count each position where a balanced substring starts and ends separately, so two equal substrings at different places count twice.
+Return how many balanced substrings `s` contains. Equal substrings at different positions count separately. If there are none, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

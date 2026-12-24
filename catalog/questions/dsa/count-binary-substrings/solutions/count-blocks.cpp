@@ -11,7 +11,8 @@ public:
         for (size_t i = 0; i < s.size(); i++) {
             cur++;
             if (i + 1 == s.size() || s[i + 1] != s[i]) {
-                total += min(prev, cur);
+                int shorter = min(prev, cur);
+                total += shorter;
                 prev = cur;
                 cur = 0;
             }

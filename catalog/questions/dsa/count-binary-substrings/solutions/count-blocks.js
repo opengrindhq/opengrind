@@ -9,7 +9,8 @@ function countBinarySubstrings(s) {
     for (let i = 0; i < s.length; i++) {
         cur++;
         if (i + 1 === s.length || s[i + 1] !== s[i]) {
-            total += Math.min(prev, cur);
+            const shorter = Math.min(prev, cur);
+            total += shorter;
             prev = cur;
             cur = 0;
         }
