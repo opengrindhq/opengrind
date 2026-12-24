@@ -16,7 +16,7 @@ So copy only the first `count` slots. The picture below runs this on the same fi
 
 The loop stops when a call returns 0. The answer is 6, the number of characters copied, not `n`.
 
-There is a second limit. `buf` has room for `n` characters and no more. So each pass copies the smaller of two numbers: `count`, and `n - total`, the characters still missing. The code calls this `take`.
+There is a second limit. `buf` has room for `n` characters and no more. So each pass copies the smaller of two numbers: `count`, and `n - total`, the characters still missing (`total` is the number copied so far). The code calls this `take`.
 
 The picture below runs the first example, where the last chunk holds more than `buf` needs.
 
