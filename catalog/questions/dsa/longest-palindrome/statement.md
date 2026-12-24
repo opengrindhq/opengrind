@@ -1,8 +1,10 @@
-You are given a string `s` made only of letters. Letters are case sensitive, so `a` and `A` count as different letters.
+You are given a string `s` of letters. Use some or all of them, in any order, to build a palindrome: a string that reads the same forwards and backwards.
 
-Using the letters in `s`, you may build a palindrome: a string that reads the same forwards and backwards. You may use each letter no more times than it appears in `s`, and you do not have to use every letter.
+You can use each letter at most as many times as it appears in `s`. Upper and lower case are different letters, so `a` and `A` don't match.
 
 Return the length of the longest palindrome you can build.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

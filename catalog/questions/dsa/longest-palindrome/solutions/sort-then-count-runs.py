@@ -4,11 +4,15 @@ def longest_palindrome(s: str) -> int:
     has_odd = False
     i = 0
     while i < len(letters):
+        letter = letters[i]
         j = i
-        while j < len(letters) and letters[j] == letters[i]:
+        while j < len(letters) and letters[j] == letter:
             j += 1
         count = j - i
-        total += count - count % 2
-        has_odd = has_odd or count % 2 == 1
+        spare = count % 2  # 1 when one copy is left without a partner
+        used = count - spare
+        total += used
+        if spare == 1:
+            has_odd = True
         i = j
     return total + 1 if has_odd else total
