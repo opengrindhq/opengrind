@@ -17,25 +17,29 @@ def max_num_edges_to_remove(n, edges):
     alice_groups, bob_groups = n, n
     kept = 0
 
-    # A shared road that is kept serves both travellers, so shared roads go first.
+    # A shared edge that is kept serves both travellers, so shared edges go first.
     for kind, u, v in edges:
         if kind == 3:
-            a = join(alice, u, v)
-            b = join(bob, u, v)
-            if a:
+            joins_alice = join(alice, u, v)
+            joins_bob = join(bob, u, v)
+            if joins_alice:
                 alice_groups -= 1
-            if b:
+            if joins_bob:
                 bob_groups -= 1
-            if a or b:
+            if joins_alice or joins_bob:
                 kept += 1
 
     for kind, u, v in edges:
-        if kind == 1 and join(alice, u, v):
-            alice_groups -= 1
-            kept += 1
-        elif kind == 2 and join(bob, u, v):
-            bob_groups -= 1
-            kept += 1
+        if kind == 1:
+            joins_alice = join(alice, u, v)
+            if joins_alice:
+                alice_groups -= 1
+                kept += 1
+        elif kind == 2:
+            joins_bob = join(bob, u, v)
+            if joins_bob:
+                bob_groups -= 1
+                kept += 1
 
     if alice_groups != 1 or bob_groups != 1:
         return -1

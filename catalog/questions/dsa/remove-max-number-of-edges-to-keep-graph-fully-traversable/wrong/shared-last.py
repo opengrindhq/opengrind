@@ -17,7 +17,7 @@ def max_num_edges_to_remove(n, edges):
     alice_groups, bob_groups = n, n
     kept = 0
 
-    # Each traveller's own roads first, shared roads last.
+    # Each traveller's own edges first, shared edges last.
     for kind, u, v in edges:
         if kind == 1 and join(alice, u, v):
             alice_groups -= 1

@@ -9,7 +9,7 @@ def max_num_edges_to_remove(n, edges):
 
     groups = n
     kept = 0
-    # One grouping for both travellers, shared roads considered first.
+    # One grouping for both travellers, shared edges considered first.
     for kind, u, v in sorted(edges, key=lambda e: -e[0]):
         ru, rv = find(u), find(v)
         if ru != rv:

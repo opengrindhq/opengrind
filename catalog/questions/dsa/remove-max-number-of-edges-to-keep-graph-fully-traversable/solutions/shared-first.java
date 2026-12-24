@@ -21,22 +21,31 @@ class Solution {
             bob[i] = i;
         }
         int aliceGroups = n, bobGroups = n, kept = 0;
+        // A shared edge that is kept serves both travellers, so shared edges go first.
         for (int[] e : edges) {
-            if (e[0] == 3) {
-                boolean a = join(alice, e[1], e[2]);
-                boolean b = join(bob, e[1], e[2]);
-                if (a) aliceGroups--;
-                if (b) bobGroups--;
-                if (a || b) kept++;
+            int kind = e[0], u = e[1], v = e[2];
+            if (kind == 3) {
+                boolean joinsAlice = join(alice, u, v);
+                boolean joinsBob = join(bob, u, v);
+                if (joinsAlice) aliceGroups--;
+                if (joinsBob) bobGroups--;
+                if (joinsAlice || joinsBob) kept++;
             }
         }
         for (int[] e : edges) {
-            if (e[0] == 1 && join(alice, e[1], e[2])) {
-                aliceGroups--;
-                kept++;
-            } else if (e[0] == 2 && join(bob, e[1], e[2])) {
-                bobGroups--;
-                kept++;
+            int kind = e[0], u = e[1], v = e[2];
+            if (kind == 1) {
+                boolean joinsAlice = join(alice, u, v);
+                if (joinsAlice) {
+                    aliceGroups--;
+                    kept++;
+                }
+            } else if (kind == 2) {
+                boolean joinsBob = join(bob, u, v);
+                if (joinsBob) {
+                    bobGroups--;
+                    kept++;
+                }
             }
         }
         if (aliceGroups != 1 || bobGroups != 1) return -1;
