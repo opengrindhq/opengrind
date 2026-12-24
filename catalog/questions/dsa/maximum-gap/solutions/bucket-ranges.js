@@ -13,7 +13,8 @@ function maximumGap(nums) {
   const lows = new Array(count).fill(null);
   const highs = new Array(count).fill(null);
   for (const x of nums) {
-    const b = Math.floor((x - lo) / size);
+    const above = x - lo;
+    const b = Math.floor(above / size);
     if (lows[b] === null) {
       lows[b] = x;
       highs[b] = x;
@@ -24,10 +25,13 @@ function maximumGap(nums) {
   }
   let best = 0;
   let prev = null;
-  for (let b = 0; b < count; b++) {
-    if (lows[b] === null) continue;
-    if (prev !== null) best = Math.max(best, lows[b] - prev);
-    prev = highs[b];
+  for (let i = 0; i < count; i++) {
+    if (lows[i] === null) continue;
+    if (prev !== null) {
+      const gap = lows[i] - prev;
+      best = Math.max(best, gap);
+    }
+    prev = highs[i];
   }
   return best;
 }

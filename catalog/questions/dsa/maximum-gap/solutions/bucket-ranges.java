@@ -15,7 +15,8 @@ class Solution {
         int[] highs = new int[count];
         boolean[] used = new boolean[count];
         for (int x : nums) {
-            int b = (x - lo) / size;
+            int above = x - lo;
+            int b = above / size;
             if (!used[b]) {
                 used[b] = true;
                 lows[b] = x;
@@ -28,10 +29,13 @@ class Solution {
         int best = 0;
         int prev = 0;
         boolean seen = false;
-        for (int b = 0; b < count; b++) {
-            if (!used[b]) continue;
-            if (seen) best = Math.max(best, lows[b] - prev);
-            prev = highs[b];
+        for (int i = 0; i < count; i++) {
+            if (!used[i]) continue;
+            if (seen) {
+                int gap = lows[i] - prev;
+                best = Math.max(best, gap);
+            }
+            prev = highs[i];
             seen = true;
         }
         return best;
