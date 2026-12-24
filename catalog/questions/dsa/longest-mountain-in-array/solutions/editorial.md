@@ -31,7 +31,7 @@ The picture below runs this on the same values. Watch the crosses: they mark wha
 
 We clear the counts only when no mountain can stretch across the step. A mountain can't hold a level step, can't climb again after a fall, and can't begin with a fall. So the counts always describe the longest piece that could still be a mountain ending here. We measure at every step down, so each mountain is measured when we reach its last value.
 
-The easy mistake is to forget the second kind of step. On `[1, 3, 1, 3, 1]`, a walk that never clears `up` after a fall joins the two peaks. It returns 5, but the answer is 3.
+The easy mistake is to forget the second kind of step. On `[1, 3, 1, 3, 1]`, a walk that never clears its counts after a fall joins the two peaks. It returns 5, but the answer is 3.
 
 A level step matters just as much. On `[1, 2, 3, 3, 2, 1, 4, 5, 1]`, counting the step from 3 to 3 as a climb gives 6. The answer is 4.
 
