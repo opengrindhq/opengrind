@@ -10,7 +10,7 @@ The picture below fills in every product for the second example. Each spell has 
 
 This is correct, because no pair is skipped. But 100,000 spells and 100,000 potions make 10 billion products. For `n` spells and `m` potions that is O(n·m) time. Beyond the answer it needs O(1) space.
 
-The waste is in each row. Once we know 5 × 6 reaches the target, we shouldn't have to test 5 × 8.
+The waste is in each row. Once we know 10 × 3 reaches the target, we shouldn't have to test 10 × 7 or 10 × 9.
 
 ## Sort the potions and search for the first success
 
