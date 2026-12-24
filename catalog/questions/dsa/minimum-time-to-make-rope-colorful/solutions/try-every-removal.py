@@ -1,15 +1,18 @@
-def min_cost(colors, needed_time):
+def min_cost(colors: str, needed_time: list[int]) -> int:
     n = len(colors)
     best = None
-    for removed in range(1 << n):
-        cost = 0
+    # Each bit of mask says whether that balloon is taken off.
+    for mask in range(1 << n):
+        taken = []
         kept = []
+        cost = 0
         for i in range(n):
-            if (removed >> i) & 1:
+            if mask >> i & 1:
+                taken.append(i)
                 cost += needed_time[i]
             else:
                 kept.append(colors[i])
-        if all(kept[i] != kept[i + 1] for i in range(len(kept) - 1)):
-            if best is None or cost < best:
-                best = cost
+        fits = all(kept[k] != kept[k + 1] for k in range(len(kept) - 1))
+        if fits and (best is None or cost < best):
+            best = cost
     return best

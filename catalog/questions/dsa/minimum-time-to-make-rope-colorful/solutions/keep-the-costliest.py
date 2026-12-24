@@ -1,15 +1,20 @@
-def min_cost(colors, needed_time):
+def min_cost(colors: str, needed_time: list[int]) -> int:
     n = len(colors)
     total = 0
-    i = 0
+    i = 0  # where the current run starts
     while i < n:
-        j = i
+        color = colors[i]
+        keep = i  # the costliest balloon of this run so far
         run_sum = 0
-        run_max = 0
-        while j < n and colors[j] == colors[i]:
+        j = i
+        while j < n and colors[j] == color:
             run_sum += needed_time[j]
-            run_max = max(run_max, needed_time[j])
+            if needed_time[j] > needed_time[keep]:
+                keep = j
             j += 1
-        total += run_sum - run_max
+        # One balloon of the run stays. All the others come off.
+        run_max = needed_time[keep]
+        run_cost = run_sum - run_max
+        total += run_cost
         i = j
     return total
