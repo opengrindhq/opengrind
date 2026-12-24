@@ -1,8 +1,10 @@
-You are given an `n` by `n` grid of whole numbers. Row `i` is the list of numbers in the `i`th row, read from left to right. Column `j` is the list of numbers in the `j`th column, read from top to bottom.
+You are given an `n` by `n` grid of whole numbers. Read a row from left to right, and a column from top to bottom.
 
-A row and a column form a pair when they hold the same numbers in the same order.
+A row and a column form an equal pair when they hold the same numbers in the same order. Any row can pair with any column.
 
-Return the number of row and column pairs that are equal. A pair is a choice of one row and one column, so rows with identical contents count separately, and so do columns.
+<figure data-figure="question"></figure>
+
+Return the number of equal pairs. Each pair is one row and one column, so two identical rows count separately, and so do two identical columns. If nothing matches, return `0`.
 
 ## Constraints
 

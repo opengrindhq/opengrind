@@ -8,8 +8,8 @@ public:
         int n = grid.size();
         // Each row, as a vector, is a key; rowCounts[key] counts the rows holding that key.
         map<vector<int>, int> rowCounts;
-        for (const auto& row : grid) {
-            rowCounts[row]++;
+        for (const auto& key : grid) {
+            rowCounts[key]++;
         }
         int count = 0;
         for (int c = 0; c < n; c++) {
@@ -18,9 +18,8 @@ public:
                 column[k] = grid[k][c];
             }
             auto it = rowCounts.find(column);
-            if (it != rowCounts.end()) {
-                count += it->second;
-            }
+            int found = it == rowCounts.end() ? 0 : it->second; // the rows equal to this column
+            count += found;
         }
         return count;
     }
