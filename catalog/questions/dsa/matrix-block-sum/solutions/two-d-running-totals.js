@@ -8,8 +8,8 @@ function matrixBlockSum(mat, k) {
     const table = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
     for (let r = 0; r < m; r++) {
         for (let c = 0; c < n; c++) {
-            const above = table[r][c + 1], left = table[r + 1][c], corner = table[r][c];
-            const total = mat[r][c] + above + left - corner;
+            const up = table[r][c + 1], side = table[r + 1][c], shared = table[r][c];
+            const total = mat[r][c] + up + side - shared;
             table[r + 1][c + 1] = total;
         }
     }

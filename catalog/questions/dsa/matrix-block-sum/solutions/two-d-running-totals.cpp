@@ -9,8 +9,8 @@ public:
         vector<vector<int>> table(m + 1, vector<int>(n + 1, 0));
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
-                int above = table[r][c + 1], left = table[r + 1][c], corner = table[r][c];
-                int total = mat[r][c] + above + left - corner;
+                int up = table[r][c + 1], side = table[r + 1][c], shared = table[r][c];
+                int total = mat[r][c] + up + side - shared;
                 table[r + 1][c + 1] = total;
             }
         }

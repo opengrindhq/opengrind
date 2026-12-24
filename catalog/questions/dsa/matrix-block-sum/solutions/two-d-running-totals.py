@@ -3,8 +3,8 @@ def matrix_block_sum(mat: list[list[int]], k: int) -> list[list[int]]:
     table = [[0] * (n + 1) for _ in range(m + 1)]
     for r in range(m):
         for c in range(n):
-            above, left, corner = table[r][c + 1], table[r + 1][c], table[r][c]
-            total = mat[r][c] + above + left - corner
+            up, side, shared = table[r][c + 1], table[r + 1][c], table[r][c]
+            total = mat[r][c] + up + side - shared
             table[r + 1][c + 1] = total
     answer = [[0] * n for _ in range(m)]
     for i in range(m):
