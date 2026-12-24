@@ -1,12 +1,13 @@
-A ball sits in a grid maze. Each cell is either empty (`0`) or a wall (`1`). Rows and columns are numbered from `0`, with row `0` at the top.
+A ball sits in a maze, a grid where each cell is empty (`0`) or a wall (`1`). Rows and columns are numbered from `0`, with row `0` at the top.
 
-The ball moves by rolling up, down, left or right. Once it starts a roll it keeps going over empty cells until the next cell is a wall, and only then does it stop. From a stop it may choose any of the four directions again. It never stops on a cell it merely rolls over.
+The ball can roll up, down, left or right. It keeps rolling until the next cell is a wall, and only then does it stop. From there it can roll in any of the four directions again.
 
-Given the maze, the ball's start cell and a destination cell, return whether the ball can come to rest exactly on the destination. Rolling over the destination on the way does not count.
+You are given the maze, the ball's `start` cell and a `destination` cell, each cell as `[row, column]`. Return `true` if the ball can stop exactly on the destination, and `false` if it can't. Rolling over the destination without stopping does not count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The maze has between `1` and `100` rows, and between `1` and `100` columns.
 - Every cell on the border of the maze is a wall.
 - The start and the destination are different empty cells.
-- The maze contains at least two empty cells.
