@@ -1,27 +1,32 @@
 ## Pattern
 
-Remember something about each value you have already passed, so each new position is checked against one stored fact instead of every earlier position.
+One pass over the list, looking up where each number's last copy was.
 
 ## Key insight
 
-For a value, the earlier copy closest to the current position is its most recent one. If that copy is too far, every older copy is too far too.
+The last copy of a number is the nearest one behind you. If it is more than k back, every older copy is too, so one stored position for each number is enough.
 
 ## Questions that lead there
 
-1. How many pairs must be checked if you try every pair? How many with a limit of k?
-2. For one value, which earlier position is the closest?
-3. If the most recent copy is too far away, can an older copy be close enough?
-4. What do you need to store about each value so you can find its most recent position quickly?
-5. Does the question count a pair exactly k apart as a match?
+1. Show `question`. Which numbers repeat, and how far apart are their copies?
+2. How would you check this with no cleverness at all? Which pairs can you leave out from the start?
+3. Show `next-k`, then step through it. How many pairs does one comparison settle?
+4. About how many comparisons is that for 100,000 numbers when k is 50,000?
+5. Stand on the last 6. It has two earlier copies. Which one is worth checking first?
+6. If that copy is too far back, could an older one be close enough?
+7. So what do you need to remember about each number as you walk?
+8. Show `last-copy`, then step through it. At the second 6, the copy is too far back. What should the map hold after that step, and why?
+9. A lookup finds nothing, or a copy too far back. Which pairs does that rule out?
+10. Does a pair exactly k apart count?
 
 ## Traps
 
-- **Saying yes for any repeat.** Ask whether the distance matters in the question. Let them run `far-repeat`.
-- **Missing a pair exactly k apart.** Ask whether k itself is allowed. Let them run `exact-boundary`.
-- **Remembering only the first position of a value.** Ask what happens when a value's first copy is far away but a later copy is close. Let them run `later-copies-close`.
-- **Trying every pair in a large array.** Ask how many checks that is for 100,000 numbers. Let them run `far-large`.
+- **Saying yes for any repeat.** Ask: "Does it matter how far apart the two copies are?" Let them run `far-repeat`.
+- **Missing a pair exactly k apart.** Ask: "If k is 2, do positions 0 and 2 count?" Let them run `exact-boundary`.
+- **Keeping only the first position of a number.** Ask: "The first copy is far behind. What about the one after it?" Let them run `later-copies-close`.
+- **Comparing every close pair on a long list.** Ask how many comparisons that is when k is nearly as large as the list. Let them run `far-large`.
 
 ## Prerequisites
 
-- Hash maps: store a value, look it up quickly.
-- Reading an array once, left to right, while keeping a little state.
+- Lists and a single pass over them.
+- Reading a dictionary or map by key, and what a lookup costs.

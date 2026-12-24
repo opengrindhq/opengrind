@@ -1,7 +1,10 @@
-def contains_nearby_duplicate(nums, k):
-    last_seen = {}
+def contains_nearby_duplicate(nums: list[int], k: int) -> bool:
+    last_seen: dict[int, int] = {}
     for i, value in enumerate(nums):
-        if value in last_seen and i - last_seen[value] <= k:
-            return True
+        last = last_seen.get(value)  # the nearest earlier copy, if there is one
+        if last is not None:
+            gap = i - last
+            if gap <= k:
+                return True
         last_seen[value] = i
     return False

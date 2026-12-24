@@ -1,6 +1,10 @@
-You are given an array `nums` and an integer `k`. Decide whether there are two different positions `i` and `j` where `nums[i]` equals `nums[j]`, and the two positions are at most `k` apart.
+You are given a list of integers `nums` and an integer `k`. Decide whether two different positions hold the same value and are at most `k` apart.
 
-Return `true` if such a pair exists, and `false` otherwise. Two positions that are the same position do not count.
+Positions `i` and `j` are `|i - j|` apart, so neighbours are 1 apart. A pair exactly `k` apart counts.
+
+Return `true` if such a pair exists, and `false` otherwise. The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

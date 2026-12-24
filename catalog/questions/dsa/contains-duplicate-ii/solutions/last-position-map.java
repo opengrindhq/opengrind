@@ -2,9 +2,15 @@ class Solution {
     public boolean containsNearbyDuplicate(int[] nums, int k) {
         Map<Integer, Integer> lastSeen = new HashMap<>();
         for (int i = 0; i < nums.length; i++) {
-            Integer last = lastSeen.get(nums[i]);
-            if (last != null && i - last <= k) return true;
-            lastSeen.put(nums[i], i);
+            int value = nums[i];
+            Integer last = lastSeen.get(value); // the nearest earlier copy, if there is one
+            if (last != null) {
+                int gap = i - last;
+                if (gap <= k) {
+                    return true;
+                }
+            }
+            lastSeen.put(value, i);
         }
         return false;
     }
