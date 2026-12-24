@@ -1,26 +1,34 @@
 ## Pattern
 
-Keep a set of time intervals that never overlap, and check each new one against its neighbours in that order.
+Keep intervals that never overlap in order of start, and check each new one against the two beside its place. Finding that place is a binary search, or a lookup in an ordered map.
 
 ## Key insight
 
-Two events overlap only when each one starts before the other ends. Once the bookings are in order by start, a new event can clash only with the booking just before its place or the one just after.
+Bookings never overlap, so in order of start they are in order of end too. If the booking just before the new event's place has ended, all the earlier ones have. If the booking just after starts late enough, all the later ones do.
 
 ## Questions that lead there
 
-1. Write down exactly when two events share a moment. Is the end moment part of an event?
-2. For a new event, which booked events could possibly clash with it?
-3. If the bookings are kept in order, where would the new one go?
-4. Why is it enough to look at those two neighbours and no others?
-5. What do you need to find the neighbours quickly?
+1. Show `question`. Which of the three events can be booked? Why is the third one fine when the first ends at the same moment?
+2. Write the exact test for when two events share a moment. Should the signs be strict?
+3. How would you write `book` with no cleverness at all? Show `every-booking`, then step through it.
+4. Look at the last step. Did we need that comparison, once the event was seen to start as 50 to 60 ends?
+5. Suppose the bookings are in order of start. What do you know about their ends, and why?
+6. The booking just before the new event has ended in time. What about the ones further back?
+7. And the one just after? What does it say about every booking further on?
+8. Show `two-neighbours`, then step through it. At each call, ask which bookings are grey and why they are safe to skip.
+9. A long event covers three bookings. Which comparison catches it?
+10. How do you find the new event's place quickly? What does it cost, and what does adding the event cost?
 
 ## Traps
 
-- **Checking only the start.** Ask what happens when the new event runs past the start of a booking. Let them run `trap-swallows`.
-- **Touching events.** Ask whether an event that ends at 20 shares a moment with one that starts at 20. Let them run `touching-end`.
-- **Many bookings at one start.** Ask what happens when two events begin at the same time. Let them run `same-start`.
+- **Checking only the new start.** Ask: "The start is free. What if the event runs into the next booking?" Let them run `trap-swallows`.
+- **Counting events that only touch as a clash.** Ask whether an event that starts at 20 shares a moment with one that ends at 20. Let them run `touching-end`.
+- **Looking only at the booking before.** Ask what stops the new event from running too long. Let them run `gap-too-small`.
+- **Looking only at the booking after.** Ask what happens when a long booking is already running. Let them run `inside-existing`.
+- **Losing a booking with the same start.** Ask: "Is that booking before the place, or after it?" If the code says neither, let them run `same-start`.
 
 ## Prerequisites
 
-- Comparing time intervals and deciding whether two overlap.
-- A sorted list, or a tree or map, and the idea of finding a neighbour in it.
+- Comparing two time intervals.
+- Binary search on a sorted list, or your language's ordered map: `map` in C++, `TreeMap` in Java.
+- A class that keeps its data between calls.
