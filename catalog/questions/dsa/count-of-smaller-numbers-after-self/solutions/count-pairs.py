@@ -2,5 +2,10 @@ def count_smaller(nums: list[int]) -> list[int]:
     n = len(nums)
     counts = []
     for i in range(n):
-        counts.append(sum(1 for j in range(i + 1, n) if nums[j] < nums[i]))
+        smaller = 0
+        for j in range(i + 1, n):
+            later = nums[j]
+            if later < nums[i]:
+                smaller += 1
+        counts.append(smaller)
     return counts

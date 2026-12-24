@@ -1,4 +1,10 @@
-Given a list of integers `nums`, return a list `counts` of the same length. `counts[i]` is the number of positions after `i` whose values are strictly smaller than `nums[i]`.
+You are given a list of integers, `nums`. For each number, count how many of the numbers after it are strictly smaller.
+
+<figure data-figure="question"></figure>
+
+Return the counts as a list of the same length, where `counts[i]` is the count for `nums[i]`.
+
+Values can repeat and can be negative. An equal number is not smaller, so it doesn't count.
 
 ## Constraints
 
