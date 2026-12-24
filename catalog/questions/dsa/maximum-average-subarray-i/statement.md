@@ -1,6 +1,10 @@
-You are given a list of integers, `nums`, and an integer `k`. Look at every block of exactly `k` numbers that sit next to each other in the list. Find the block with the highest average, and return that average.
+You are given a list of integers, `nums`, and an integer `k`. A block is exactly `k` numbers that sit next to each other in the list.
 
-Answers within 10^-5 of the exact value are accepted.
+Find the block with the highest average, and return that average.
+
+<figure data-figure="question"></figure>
+
+The answer can be a fraction, and it can be negative. Answers within 10^-5 of the exact value are accepted.
 
 ## Constraints
 

@@ -9,7 +9,9 @@ public:
         for (int i = 0; i < k; i++) window += nums[i];
         long long best = window;
         for (int i = k; i < (int)nums.size(); i++) {
-            window += nums[i] - nums[i - k];
+            int entering = nums[i];
+            int leaving = nums[i - k];
+            window += entering - leaving;
             best = max(best, window);
         }
         return (double)best / k;
