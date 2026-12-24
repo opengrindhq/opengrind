@@ -5,7 +5,11 @@ class Solution {
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
         int m = n - k + 1;
         long[] sums = new long[m];
-        for (int i = 0; i < m; i++) sums[i] = prefix[i + k] - prefix[i];
+        for (int s = 0; s < m; s++) {
+            long before = prefix[s], through = prefix[s + k];
+            long windowSum = through - before;
+            sums[s] = windowSum;
+        }
 
         int[] left = new int[m];
         int[] right = new int[m];
@@ -15,9 +19,9 @@ class Solution {
             left[i] = best;
         }
         best = m - 1;
-        for (int i = m - 1; i >= 0; i--) {
-            if (sums[i] >= sums[best]) best = i;
-            right[i] = best;
+        for (int j = m - 1; j >= 0; j--) {
+            if (sums[j] >= sums[best]) best = j;
+            right[j] = best;
         }
 
         int[] answer = new int[3];

@@ -9,7 +9,11 @@ public:
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
         int m = n - k + 1;
         vector<long long> sums(m);
-        for (int i = 0; i < m; i++) sums[i] = prefix[i + k] - prefix[i];
+        for (int s = 0; s < m; s++) {
+            long long before = prefix[s], through = prefix[s + k];
+            long long windowSum = through - before;
+            sums[s] = windowSum;
+        }
 
         vector<int> left(m), right(m);
         int best = 0;
@@ -18,9 +22,9 @@ public:
             left[i] = best;
         }
         best = m - 1;
-        for (int i = m - 1; i >= 0; i--) {
-            if (sums[i] >= sums[best]) best = i;
-            right[i] = best;
+        for (int j = m - 1; j >= 0; j--) {
+            if (sums[j] >= sums[best]) best = j;
+            right[j] = best;
         }
 
         vector<int> answer;

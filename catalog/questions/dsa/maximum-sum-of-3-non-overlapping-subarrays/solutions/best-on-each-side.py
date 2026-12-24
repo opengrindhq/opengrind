@@ -3,8 +3,14 @@ def max_sum_of_three_subarrays(nums: list[int], k: int) -> list[int]:
     prefix = [0]
     for x in nums:
         prefix.append(prefix[-1] + x)
-    sums = [prefix[i + k] - prefix[i] for i in range(n - k + 1)]
-    m = len(sums)
+
+    # sums[s]: the sum of the window that starts at s.
+    m = n - k + 1
+    sums = []
+    for s in range(m):
+        before, through = prefix[s], prefix[s + k]
+        window_sum = through - before
+        sums.append(window_sum)
 
     # left[i]: the earliest start of the best window that starts at or before i.
     left = [0] * m
@@ -14,13 +20,13 @@ def max_sum_of_three_subarrays(nums: list[int], k: int) -> list[int]:
             best = i
         left[i] = best
 
-    # right[i]: the earliest start of the best window that starts at or after i.
+    # right[j]: the earliest start of the best window that starts at or after j.
     right = [0] * m
     best = m - 1
-    for i in range(m - 1, -1, -1):
-        if sums[i] >= sums[best]:
-            best = i
-        right[i] = best
+    for j in range(m - 1, -1, -1):
+        if sums[j] >= sums[best]:
+            best = j
+        right[j] = best
 
     answer = []
     best_total = -1
