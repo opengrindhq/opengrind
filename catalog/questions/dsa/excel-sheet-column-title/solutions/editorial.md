@@ -1,23 +1,39 @@
-## Count with a digit that starts at one
+## Subtract one, then divide by 26
 
-Each column name is a number written in base 26, with the letters A to Z standing for 1 to 26. The catch is that there is no zero digit. Column 26 is `Z`, not a blank and a `Z`. So before each step, subtract one. Then the remainder is always 0 to 25, and it maps to a letter from `A` to `Z`.
+There are 26 letters, so dividing by 26 looks like the way to get them. It works for most columns and fails at `Z`, because letters have no zero.
 
-Repeat while the number is positive:
+The simplest way needs no division. Start at `A` and write each next name until you reach the column. That is correct, but the last column is number 2,147,483,647, so it can take about two billion names. We want to jump straight to the letters.
 
-1. Subtract one.
-2. Take the remainder after dividing by 26, and turn it into a letter.
-3. Divide by 26.
+### Rows of one alphabet
 
-The letters come out least significant first, so read them back to front at the end.
+Lay the columns out in rows of 26. Every name in a row has the same letters in front, and the last letter runs from `A` to `Z`. Row 0 has nothing in front, row 1 has `A`, and row 2 has `B`.
 
-Take column 999:
+The first stage below shows the column numbers. Divide them by 26 and each `Z` gives the next row's number, because 26, 52 and 78 are exact multiples. The second stage takes one away from every cell.
 
-| Step | Number before | After subtracting one | Remainder | Letter | Number after dividing |
-|---|---|---|---|---|---|
-| 1 | 999 | 998 | 10 | K | 38 |
-| 2 | 38 | 37 | 11 | L | 1 |
-| 3 | 1 | 0 | 0 | A | 0 |
+<figure data-figure="sheet-rows"></figure>
 
-The letters found are K, L, A. Reversed, the name is `ALK`. Check: 1 × 676 + 12 × 26 + 11 = 999.
+**Count the columns before this one, which is `n - 1`, and dividing by 26 gives both answers.** The quotient is the row. The remainder is the place in the row, from 0 for `A` to 25 for `Z`, so it gives the last letter.
 
-The number shrinks by 26 each step, so there are about log base 26 of n steps: O(log n) time, and the same space for the letters.
+### The letters in front
+
+The fronts go in the same order as the names themselves. Row 1 has the name of column 1 in front, row 2 the name of column 2, and row 52 the name of column 52. So the front is the same question again, with the row as the column number. Row 0 has no front, so we stop there.
+
+The picture below finds the name of column 1354. Watch the blue arrow: the full rows on one line become the column on the next.
+
+<figure data-figure="last-letter-first"></figure>
+
+The last letter is found first, so the letters come out as B, Z, A. Turn them around at the end to get `AZB`. Column 28 shows why this matters: without the turn it gives `BA` instead of `AB`.
+
+This is writing a number in base 26, with one change. The digits are `A` to `Z`, worth 1 to 26, and there is no digit for zero. Taking one away first moves them to 0 to 25, which is what a remainder can be.
+
+### What goes wrong without it
+
+The next picture runs the version that divides `n` itself. It gets the `B` right, then reaches column 52.
+
+<figure data-figure="no-letter-for-zero"></figure>
+
+Two things break at once: the remainder 0 has no letter, and the row is one too high. So turning 0 into `Z` is only half a fix. On column 26 that gives `AZ` instead of `Z`. Both the remainder and the row must come from `n - 1`.
+
+### Cost
+
+Each step divides the number by 26, so there are about log₂₆ n steps, one for each letter. That is O(log n) time, and O(log n) space for the letters. The largest column needs only seven.
