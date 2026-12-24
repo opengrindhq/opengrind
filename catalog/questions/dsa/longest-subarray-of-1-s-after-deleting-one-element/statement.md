@@ -1,6 +1,8 @@
-You have a binary array `nums`, where every value is a 0 or a 1. You must remove exactly one value from it.
+You are given a list `nums` of 0s and 1s. You must remove exactly one element from it.
 
-After the removal, find the longest stretch of neighbouring elements that are all 1s, and return its length. If no such stretch exists, return 0.
+Return the length of the longest run of neighbouring `1`s in the list that is left. If it has no `1`s, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

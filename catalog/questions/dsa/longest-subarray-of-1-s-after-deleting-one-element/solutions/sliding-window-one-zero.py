@@ -9,6 +9,7 @@ def longest_subarray(nums: list[int]) -> int:
             if nums[left] == 0:
                 zeros -= 1
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     # One element must be removed: a zero inside the window, or a 1 when there is none.
     return best - 1

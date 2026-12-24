@@ -7,7 +7,8 @@ class Solution {
                 if (nums[left] == 0) zeros--;
                 left++;
             }
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         // One element must be removed: a zero inside the window, or a 1 when there is none.
         return best - 1;
