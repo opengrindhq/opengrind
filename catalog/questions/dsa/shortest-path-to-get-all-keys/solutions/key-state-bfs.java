@@ -24,6 +24,7 @@ class Solution {
         while (!queue.isEmpty()) {
             int[] cur = queue.poll();
             int r = cur[0], c = cur[1], held = cur[2], steps = cur[3];
+            int arrive = steps + 1;  // the steps to any cell next to this one
             for (int d = 0; d < 4; d++) {
                 int nr = r + dr[d], nc = c + dc[d];
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
@@ -35,10 +36,10 @@ class Solution {
                 } else if (ch >= 'A' && ch <= 'Z' && ((held >> (ch - 'A')) & 1) == 0) {
                     continue;
                 }
-                if (now == everything) return steps + 1;
+                if (now == everything) return arrive;
                 if (!seen[nr][nc][now]) {
                     seen[nr][nc][now] = true;
-                    queue.add(new int[] {nr, nc, now, steps + 1});
+                    queue.add(new int[] {nr, nc, now, arrive});
                 }
             }
         }

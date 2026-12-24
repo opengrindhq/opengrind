@@ -1,26 +1,50 @@
 ## Try every order of keys
 
-Any route picks up the keys in some order. Between two pickups, the route is a plain walk that may pass only locks whose keys are already held. So for each order of the keys, add up the shortest walks from the start to the first key, from there to the second, and so on. The smallest total over all orders is the answer.
+You must pick up every key, but nobody tells you in which order. A lock may also block the way until its key is in hand.
 
-With six keys there are 720 orders, and each one needs six searches over the grid. That is O(k! · k · m · n) time. It is correct, but it repeats the same searches many times over, so it is the slowest approach here.
+Whatever route you take, it picks up the keys in some order. So try them all. Between two pickups you just want the shortest walk through the locks you can open so far. A plain search outwards from one cell finds it. Add up the walks of each order, and keep the smallest total.
+
+The picture below walks one order on the fourth example, `Ab@aBcC`, then starts another that gets stuck. A stuck order is thrown out.
+
+<figure data-figure="one-order"></figure>
+
+Three keys have six orders. Three of them want `c` before `b` and get stuck at lock `B`. The other three cost 7, 5 and 7 steps, so the answer is 5.
+
+Every possible route follows one of these orders, and can't beat its total. So the smallest total is the answer.
+
+### Cost
+
+With `k` keys there are `k!` orders, and each needs `k` searches over `m × n` cells. That is O(k! · k · m · n) time and O(m · n) space. Six keys give 720 orders and up to 4,320 searches. Most of them repeat a walk already done.
 
 ## Search over cell and keys held
 
-Walking one step at a time, the state is more than the cell you stand on. The keys you hold decide which locks you can cross. So each state is a cell plus a set of keys. Store the set as bits: bit 0 for `a`, bit 1 for `b`, and so on.
+One search could follow all the orders at once. **Breadth-first search** is the usual tool. Cells wait in a queue, a line where new cells join the back and the front one is taken next. Each step away costs 1, so cells are taken in order of their steps.
 
-Search outwards from the start, one step per level. Stepping onto a key sets its bit. Stepping onto a lock is allowed only if its bit is already set. The first state that holds every key is the answer, since the search reaches states in order of steps. If the search runs out of states first, the answer is -1.
+The usual version visits each cell once. The picture below tries that on the same example.
 
-There are at most 30 × 30 cells and at most 2^6 key sets, so the search has at most about 58,000 states. That is O(m · n · 2^k) time and space.
+<figure data-figure="one-visit"></figure>
 
-On `["@A.b", "..a.", "...#"]`, the search goes:
+It fails because the route must come back over the start. The second visit is not a waste: this time you hold a key.
 
-| Step | Cell | Keys held | Note |
-|---|---|---|---|
-| 0 | start (0, 0) | none | |
-| 1 | (1, 0) | none | |
-| 2 | (1, 1) | none | lock A at (0, 1) is blocked |
-| 3 | (1, 2) | a | picks up a |
-| 4 | (0, 2) | a | |
-| 5 | (0, 3) | a, b | picks up b, so every key is held: answer 5 |
+**The same cell with different keys is a different situation, because different locks open from there.** So visit pairs, not cells: where you are, and which keys you hold. Such a pair is called a state.
 
-Lock A is never entered, because the route to b does not need it.
+Picture one copy of the grid for each set of keys. A plain step stays in the same copy. Stepping on a new key moves you to the copy for the bigger set. In the picture below each copy is one row, since the grid has one row. Watch the start: it is reached in four copies.
+
+<figure data-figure="key-rows"></figure>
+
+The set of keys fits in one small number, a bit mask. Key `a` is worth 1, `b` is worth 2, `c` is worth 4, and so on. Holding `a` and `b` is 3. Picking up a key turns its bit on, and a lock opens when its bit is on. With `k` keys, the full set is `2^k - 1`.
+
+### Why it's correct
+
+Every step in the copies is a legal step in the grid, and every legal step is in the copies. Each costs 1, so states are reached in order of their steps. The first route to hold every key is therefore a shortest one. If the queue runs empty first, every state in reach has been tried, and the answer is -1.
+
+Skipping a state seen before is safe. It has the same cell and the same keys, so it can do nothing the earlier visit can't.
+
+### Traps
+
+- Remembering how many keys are held is not enough. On `Ab@aBcC`, the start with `a` comes first. The start with `b` looks the same by count and is dropped. That search returns 7, but the answer is 5.
+- Always walking to the nearest key can also lose. On test `trap-nearest-key`, keys `a` and `c` are both one step away. Taking `a` first costs 5 steps, and the best order costs 4.
+
+### Cost
+
+There are `m × n` cells and `2^k` key sets. Each state is taken at most once and looks at four neighbours. So time and space are both O(m · n · 2^k). A 30 by 30 grid with six keys has at most 57,600 states.
