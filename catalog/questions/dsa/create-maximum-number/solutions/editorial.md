@@ -50,7 +50,7 @@ We can't tell the right split in advance, so we try them all. The picture below 
 
 `nums2` starts with the bigger digit, so taking as much as possible from it looks tempting. Yet the best split takes only its 9. The number also goes up, down and up again, so we can't stop early.
 
-The first list can give at most `min(m, k)` digits, and at least `k - n`, because the second list has only `n`.
+The first list can give at most `min(m, k)` digits, and at least `k - n` (or 0, if that is negative), because the second list has only `n`.
 
 ### Why it is correct
 
