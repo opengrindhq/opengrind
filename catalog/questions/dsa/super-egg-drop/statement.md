@@ -1,8 +1,15 @@
-You have `k` identical eggs and a tower of `n` floors, numbered from 1 to `n`. Somewhere in the tower is a hidden floor `f`, with `0 <= f <= n`. An egg dropped from a floor above `f` breaks. An egg dropped at or below `f` survives.
+You have `k` identical eggs and a tower of `n` floors, numbered from 1 to `n`. There is a hidden floor `f`, with `0 <= f <= n`:
 
-On each drop, pick an egg that is still intact and let it fall from a floor of your choice. A broken egg is lost. A surviving egg can be dropped again.
+- An egg dropped from any floor above `f` breaks.
+- An egg dropped from floor `f` or lower survives.
 
-Return the fewest drops that always reveal `f`, however unlucky the outcomes are.
+So `f` is 0 if an egg breaks from every floor, and `n` if it breaks from none.
+
+<figure data-figure="question"></figure>
+
+For each drop, you choose a floor and drop an egg from it. If the egg breaks, it is gone. If it survives, you can use it again.
+
+Return the fewest drops that are always enough to find `f`, even with the worst luck.
 
 ## Constraints
 

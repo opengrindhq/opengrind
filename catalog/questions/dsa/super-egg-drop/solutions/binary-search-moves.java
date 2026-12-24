@@ -2,24 +2,20 @@ class Solution {
     public int superEggDrop(int k, int n) {
         int lo = 1, hi = n;
         while (lo < hi) {
-            int mid = (lo + hi) / 2;
-            if (covers(k, n, mid)) {
+            int mid = lo + (hi - lo) / 2;
+            // Floors settled with mid drops: the sum of C(mid, i) for i from 1 to k.
+            long floors = 0, ways = 1;
+            for (int i = 1; i <= Math.min(k, mid); i++) {
+                ways = ways * (mid - i + 1) / i; // C(mid, i): which i of the drops break an egg
+                floors += ways;
+                if (floors >= n) break;
+            }
+            if (floors >= n) {
                 hi = mid;
             } else {
                 lo = mid + 1;
             }
         }
         return lo;
-    }
-
-    // Floors settled with this many drops: the sum of C(moves, i) for i from 1 to k.
-    private boolean covers(int k, int n, int moves) {
-        long total = 0, term = 1;
-        for (int i = 1; i <= Math.min(k, moves); i++) {
-            term = term * (moves - i + 1) / i;
-            total += term;
-            if (total >= n) return true;
-        }
-        return false;
     }
 }
