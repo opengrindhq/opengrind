@@ -33,7 +33,7 @@ Four slips break it:
 - **Forgetting the zero rule.** `01` has a small value, but it is not allowed. On `010010`, the search would also return `01.0.0.10`.
 - **Banning every part that starts with `0`.** The part `0` is fine on its own. On `7007`, this ban loses the only address, `7.0.0.7`.
 - **Saving at four parts without checking the digits left.** On `1234567`, that would return `1.2.3.4` and lose the `567`.
-- **Not taking the part back out.** There is one list, `parts`, shared by every call. Once it holds four parts it stays full, so on `1234567` nothing is ever found.
+- **Not taking the part back out.** There is one list, `parts`, shared by every call. After the first four parts it only grows, so it never holds exactly four again, and on `1234567` nothing is ever found.
 
 ### Cost
 
