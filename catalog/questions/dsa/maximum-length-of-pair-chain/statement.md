@@ -1,10 +1,12 @@
-Each pair is a list `[a, b]` of two integers with `a < b`.
+You are given a list `pairs`. Each pair is `[a, b]`, two integers with `a < b`.
 
-A pair `[c, d]` can follow a pair `[a, b]` when `b < c`. The second pair has to start strictly after the first one ends, so two pairs that share an endpoint can't be linked. A chain is a list of pairs in which each one follows the one before it.
+A pair `[c, d]` can follow a pair `[a, b]` when `b < c`: it starts strictly after the other one ends. So `[3, 4]` can follow `[1, 2]`, but `[2, 3]` can't. A chain is a list of pairs in which each pair after the first can follow the one before it.
 
-You may pick any pairs you like, in any order, and you don't have to use them all.
+<figure data-figure="question"></figure>
 
-Return the greatest number of pairs that can be in one chain.
+You may use the pairs in any order, and you don't have to use them all. The same pair can appear more than once in `pairs`.
+
+Return the greatest number of pairs that one chain can hold.
 
 ## Constraints
 
