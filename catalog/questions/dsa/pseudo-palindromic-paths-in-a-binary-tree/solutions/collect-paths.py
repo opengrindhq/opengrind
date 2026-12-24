@@ -1,16 +1,17 @@
 def pseudo_palindromic_paths(root: TreeNode) -> int:
-    # Copy each root-to-leaf path out, then count how many of its digits appear an odd number of times.
     count = 0
+    # Each entry is a node and the digits above it.
     stack = [(root, [])]
     while stack:
-        node, path = stack.pop()
-        path = path + [node.val]
+        node, above = stack.pop()
+        path = above + [node.val]  # a new copy at every node
         if node.left is None and node.right is None:
-            odd_digits = sum(1 for d in range(1, 10) if path.count(d) % 2 == 1)
-            if odd_digits <= 1:
+            odd_digits = [d for d in range(1, 10) if path.count(d) % 2 == 1]
+            if len(odd_digits) <= 1:
                 count += 1
         else:
-            for child in (node.left, node.right):
-                if child is not None:
-                    stack.append((child, path))
+            if node.left is not None:
+                stack.append((node.left, path))
+            if node.right is not None:
+                stack.append((node.right, path))
     return count

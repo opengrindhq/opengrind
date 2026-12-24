@@ -1,8 +1,12 @@
-You get the root of a binary tree. Every node holds a digit from 1 to 9. A leaf is a node with no children. A root-to-leaf path reads the digits from the root down to a leaf, both ends included. A path counts as good if its digits can be rearranged into a palindrome, which is a sequence that reads the same forwards and backwards.
+You are given the `root` of a binary tree. Every node holds a digit from 1 to 9.
 
-Return how many root-to-leaf paths are good.
+A path here starts at the root, steps down from a node to one of its children, and ends at a leaf. A leaf is a node with no children. A path is good if its digits can be rearranged into a palindrome, an order that reads the same forwards and backwards.
+
+<figure data-figure="question"></figure>
+
+Return how many paths are good.
 
 ## Constraints
 
-- The number of nodes is in the range `[1, 10^5]`.
-- `1 <= Node.val <= 9`
+- The tree has `1` to `10^5` nodes.
+- `1 <= node value <= 9`

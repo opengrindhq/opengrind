@@ -1,23 +1,27 @@
 class Solution {
     public int pseudoPalindromicPaths(TreeNode root) {
         int count = 0;
-        // Each entry is a node and the odd-count digits above it, one bit per digit.
-        Deque<TreeNode> nodes = new ArrayDeque<>();
+        // Each node waits with the mask handed down to it: bit d is 1 when digit d has an odd count above the node.
+        Deque<TreeNode> stack = new ArrayDeque<>();
         Deque<Integer> masks = new ArrayDeque<>();
-        nodes.push(root);
+        stack.push(root);
         masks.push(0);
-        while (!nodes.isEmpty()) {
-            TreeNode node = nodes.pop();
-            int odd = masks.pop() ^ (1 << node.val);
+        while (!stack.isEmpty()) {
+            TreeNode node = stack.pop();
+            int above = masks.pop();
+            int digit = node.val;
+            int odd = above ^ (1 << digit);  // flip this digit's bit
             if (node.left == null && node.right == null) {
-                if ((odd & (odd - 1)) == 0) count++;  // zero bits or one bit set
+                int lower = odd - 1;
+                int rest = odd & lower;  // the lowest 1 is gone, so nothing is left if it was the only one
+                if (rest == 0) count++;
             } else {
                 if (node.left != null) {
-                    nodes.push(node.left);
+                    stack.push(node.left);
                     masks.push(odd);
                 }
                 if (node.right != null) {
-                    nodes.push(node.right);
+                    stack.push(node.right);
                     masks.push(odd);
                 }
             }
