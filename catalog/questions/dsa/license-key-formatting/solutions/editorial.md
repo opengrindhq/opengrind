@@ -1,17 +1,41 @@
 ## Insert dashes one at a time
 
-Remove the dashes from the key and make the letters uppercase. Then the last block must have exactly `k` characters, so put a dash `k` characters from the end. Move `k` characters further left and put another dash there, and keep going until the position reaches the front. The block at the front is whatever is left, so it is never longer than `k`.
+The old dashes tell us nothing, so remove them and make the letters uppercase. What is hard is where the new dashes go. The first block may be short, and at the start we don't know how short.
 
-Each insert copies the whole string again. With about `n / k` inserts on a string of length `n`, this is O(n² / k) time and O(n) space. It is correct, and it is simple to write.
+The end is easier. The last block must have exactly `k` characters, so a dash belongs `k` characters before the end. The next dash belongs `k` characters before that one. Stop when `k` or fewer characters are left in front: they are the first block.
+
+The picture below does this on `b7-tK4m-q` with `k = 2`. Watch the bottom row: one new dash, but the whole string is written again.
+
+<figure data-figure="insert"></figure>
+
+Every dash lands in the right place. The position is still correct after an insert, because the new dash only shifts the characters to its right.
+
+The cost is the copying. There are about `n / k` dashes, and each one copies up to `2n` characters. That is O(n² / k) time and O(n) space. With `k = 1` and 100,000 characters, it copies billions of characters to add single dashes.
 
 ## Group from the right
 
-Remove the dashes and uppercase the key as before. Now cut blocks from the end. Each cut takes the last `k` characters that remain, and it stops when nothing is left. Whatever is left at the front is shorter than or equal to `k`, which is exactly the rule for the first block.
+The places were right. Only the copying was wasted. So don't touch the string: cut the blocks out of it, and join them once at the end.
 
-Cutting from the right gives the blocks in reverse order, so reverse them and join with dashes. This is O(n) time and O(n) space.
+The cutting still starts from the right, for the same reason. **Only the first block may be short, so every block counted from the end is a full one.** The first block then takes whatever is left.
 
-On the second example, `s = "x-1-y-22"` with `k = 4`, the cleaned key is `X1Y22`, which has 5 characters:
+Keep `end`, the number of characters still uncut. Each pass cuts the block from `end - k` up to `end`, then lowers `end` by `k`. The picture below runs it on the same key. Watch the green part grow from the right.
 
-- Cut from the end: `1Y22` (characters 1 to 4), leaving `X`.
-- The cut stops when the start is reached, so the last cut is `X`.
-- Reverse the two blocks and join: `X` then `1Y22`, giving `X-1Y22`.
+<figure data-figure="cut"></figure>
+
+The blocks come out last one first, so reverse the list before joining it with dashes.
+
+### Why it is correct
+
+While more than `k` characters are left, the block being cut has something in front of it. It can't be the first block, so it must have exactly `k` characters, and that is what we cut. When `k` or fewer are left, they are the first block. The loop only runs while something is left, so that block is never empty.
+
+Three details matter:
+
+- **Cut from the right, not the left.** From the left, the short block lands at the end. The picture below shows it. `left-first-trap` catches this: `abcde` with `k = 2` gives `AB-CD-E`, not `A-BC-DE`.
+- **Stop the last cut at the front.** `end - k` can be below 0, so use `max(0, end - k)`.
+- **Watch for an empty first block.** Another way is to cut `length % k` characters for the first block. When `k` divides the length, that is 0 characters. Joining the empty block puts a dash at the front, and `exact-multiple` gives `-QWERT-Y1234`.
+
+<figure data-figure="cut-left"></figure>
+
+### Cost
+
+Each character is copied a fixed number of times: into the cleaned key, into its block, and into the answer. That is O(n) time. The cleaned key and the blocks take O(n) space.
