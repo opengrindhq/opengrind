@@ -10,7 +10,12 @@ class TreeAncestor {
         this.up = [parent.slice()];
         for (let j = 1; j < levels; j++) {
             const prev = this.up[j - 1];
-            this.up.push(prev.map((p) => (p === -1 ? -1 : prev[p])));
+            const level = new Array(n);
+            for (let v = 0; v < n; v++) {
+                const mid = prev[v]; // halfway there
+                level[v] = mid === -1 ? -1 : prev[mid];
+            }
+            this.up.push(level);
         }
     }
 
@@ -21,7 +26,9 @@ class TreeAncestor {
      */
     getKthAncestor(node, k) {
         for (let j = 0; k !== 0 && node !== -1; j++, k >>= 1) {
-            if (k & 1) node = this.up[j][node];
+            const here = node;
+            const digit = k & 1;
+            if (digit) node = this.up[j][here];
         }
         return node;
     }

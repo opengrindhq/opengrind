@@ -11,14 +11,21 @@ public:
         while ((1 << levels) <= n) levels++;
         up.assign(levels, vector<int>(n, -1));
         up[0] = parent;
-        for (int j = 1; j < levels; j++)
-            for (int v = 0; v < n; v++)
-                up[j][v] = up[j - 1][v] == -1 ? -1 : up[j - 1][up[j - 1][v]];
+        for (int j = 1; j < levels; j++) {
+            const vector<int>& prev = up[j - 1];
+            vector<int>& level = up[j];
+            for (int v = 0; v < n; v++) {
+                int mid = prev[v];  // halfway there
+                level[v] = mid == -1 ? -1 : prev[mid];
+            }
+        }
     }
 
     int getKthAncestor(int node, int k) {
-        for (int j = 0; k != 0 && node != -1; j++, k >>= 1)
-            if (k & 1) node = up[j][node];
+        for (int j = 0; k != 0 && node != -1; j++, k >>= 1) {
+            int here = node, digit = k & 1;
+            if (digit) node = up[j][here];
+        }
         return node;
     }
 };
