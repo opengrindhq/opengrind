@@ -35,7 +35,8 @@ public:
         }
         Cell* prev = head;
         for (int i = 0; i < index; i++) prev = prev->next;
-        prev->next = new Cell(val, prev->next);
+        Cell* added = new Cell(val, prev->next);  // its own link first
+        prev->next = added;
         size++;
     }
 
@@ -43,10 +44,10 @@ public:
         if (index < 0 || index >= size) return;
         Cell* prev = head;
         for (int i = 0; i < index; i++) prev = prev->next;
-        Cell* dead = prev->next;
-        prev->next = dead->next;
+        Cell* gone = prev->next;
+        prev->next = gone->next;
         if (index == size - 1) tail = prev;
-        delete dead;
+        delete gone;
         size--;
     }
 };
