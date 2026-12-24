@@ -23,7 +23,7 @@ Count the pieces before looking inside them, and keep empty pieces in the count.
 - **Allowing extra zeros.** The value of 00 is in range, but the part is not valid. Let them run `leading-zero-trap`.
 - **Checking only the length of a group.** A letter past f has a fine length and is still wrong. Let them run `bad-hex-trap`.
 - **Losing the empty piece at the end.** Some languages' split drops it, so five pieces look like four. Let them run `trailing-dot`.
-- **Turning a part into a number too soon.** An empty part has no number, and the conversion crashes. Ask what to check first. Let them run `empty-ipv4-part`.
+- **Turning a part into a number too soon.** An empty part has no number, so converting it first crashes, or gives 0 in JavaScript. Ask what to check first. Let them run `empty-ipv4-part`.
 
 ## Prerequisites
 
