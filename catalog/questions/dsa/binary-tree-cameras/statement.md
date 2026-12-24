@@ -1,10 +1,12 @@
-Each camera you place sits on a node and watches that node, the node directly above it, and up to two nodes directly below it.
+You are given the `root` of a binary tree. You can place cameras on its nodes, at most one on each.
 
-The input is a binary tree, passed in as its root node. Place cameras so that every node in the tree is watched by at least one camera. Return the fewest cameras that achieve this.
+A camera watches the node it sits on, that node's parent, and that node's children.
 
-Every node's value is 0 and carries no meaning.
+Return the fewest cameras needed so that every node is watched by at least one camera.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The number of nodes is in the range [1, 1000].
-- Every node's value is 0.
+- Every node's value is 0 and has no meaning.
