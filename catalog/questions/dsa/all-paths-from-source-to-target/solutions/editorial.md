@@ -2,7 +2,7 @@
 
 A graph of only 15 nodes can hold 8,192 routes, and every one of them must be in the answer. The hard part is to try every way through and lose none.
 
-A first idea is to write out every ordered list of nodes from the first to the last. Then keep the lists whose arrows all exist. With 15 nodes that is about 17 billion lists, and most of them break at the first arrow.
+A first idea is to write out every ordered list of nodes from the first to the last. Then keep the lists whose arrows all exist. With 15 nodes that is about 17 billion lists, and most of them use an arrow that isn't there.
 
 So build a route one arrow at a time, and only follow arrows that exist. Every route is a walk that starts at node `0`. If we take every arrow out of every node we reach, we take every route.
 
@@ -38,6 +38,6 @@ A mark would only help against walking in circles, and this graph has none.
 
 ### Cost
 
-Labels aside, a route is a choice of which nodes between the first and the last to visit. The arrows fix their order. So there are at most 2^(n-2) routes, and each takes up to `n` steps to copy. The walk itself enters at most 2^(n-1) boxes of the tree, dead ends included. That is O(2^n × n) time in the worst case.
+A route is a choice of which nodes between the first and the last to visit. The arrows fix their order. So there are at most 2^(n-2) routes, and each takes up to `n` steps to copy. The walk itself enters at most 2^(n-1) boxes of the tree, dead ends included. That is O(2^n × n) time in the worst case.
 
 The list and the calls in progress hold at most one entry per node. So the space is O(n), not counting the routes returned.
