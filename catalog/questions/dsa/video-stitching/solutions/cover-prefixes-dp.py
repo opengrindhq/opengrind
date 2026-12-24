@@ -1,11 +1,14 @@
 def video_stitching(clips: list[list[int]], time: int) -> int:
     # best[t] is the fewest clips that cover the stretch from 0 to t.
     unreachable = float("inf")
-    best = [unreachable] * (time + 1)
-    best[0] = 0
+    best = [0] + [unreachable] * time
     for t in range(1, time + 1):
-        # The last clip used must contain t, and the clips before it must cover up to where it starts.
+        fewest = unreachable
+        came_from = 0  # where the last clip starts, in the cheapest cover found
         for start, end in clips:
-            if start < t <= end and best[start] < unreachable:
-                best[t] = min(best[t], best[start] + 1)
+            # The last clip must show the second just before t, and the clips before it cover 0 to its start.
+            if start < t <= end and best[start] + 1 < fewest:
+                fewest = best[start] + 1
+                came_from = start
+        best[t] = fewest
     return best[time] if best[time] < unreachable else -1
