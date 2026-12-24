@@ -1,11 +1,11 @@
 function judgeCircle(moves) {
   let vertical = 0;
   let horizontal = 0;
-  for (const c of moves) {
-    if (c === "U") vertical++;
-    else if (c === "D") vertical--;
-    else if (c === "R") horizontal++;
-    else if (c === "L") horizontal--;
+  for (const move of moves) {
+    if (move === "U") vertical++;
+    else if (move === "D") vertical--;
+    else if (move === "R") horizontal++;
+    else if (move === "L") horizontal--;
   }
   return vertical === 0 && horizontal === 0;
 }

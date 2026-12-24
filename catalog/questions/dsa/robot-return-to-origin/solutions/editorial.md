@@ -1,19 +1,40 @@
 ## Track both axes with two totals
 
-Only the final position matters, and the order of the moves does not change it. So the walk can be reduced to two totals. The vertical total goes up by one for `U` and down by one for `D`. The horizontal total goes up by one for `R` and down by one for `L`. Read the moves once, changing one total at each letter.
+A walk can have 20,000 moves. It can wander, cross itself and pass the origin many times. It's tempting to remember the path, or every cell visited.
 
-At the end, the robot is at the origin exactly when both totals are zero. Up cancels down, and right cancels left, so a walk with equal counts of each opposite pair comes back to start, and a walk with any unequal pair does not.
+But the question asks only where the robot stands at the end. A place on a grid is two numbers: how far up it is, and how far right. So keep just those two:
 
-The loop reads each of the up to 20,000 letters once, so the time is O(n). Only two totals are kept, so the space is O(1).
+- `vertical` is the ups minus the downs. `U` adds one, `D` takes one away.
+- `horizontal` is the rights minus the lefts. `R` adds one, `L` takes one away.
 
-Walk through `moves = "URDL"`:
+Each letter changes one total by one. So a `D` takes back a `U`, and an `L` takes back an `R`, however many moves come between them.
 
-| Move | Vertical total | Horizontal total |
-|---|---|---|
-| start | 0 | 0 |
-| `U` | 1 | 0 |
-| `R` | 1 | 1 |
-| `D` | 0 | 1 |
-| `L` | 0 | 0 |
+The picture below reads the first example, `URDL`. Each ruler shows one total. Watch each marker leave 0 and come back.
 
-Both totals are zero at the end, so the answer is true.
+<figure data-figure="round-trip"></figure>
+
+Both totals end on 0, so the robot is home. The third example, `RLUD`, has the same four letters in another order. Its path is different, but its totals end on 0 as well.
+
+### Why it's correct
+
+After every letter, the two totals are exactly the robot's position. So it is on the origin when both are 0, and only then. The order can't matter, because adding the same ones and minus ones in any order gives the same sum.
+
+### Why it takes two totals
+
+A step sideways can't be undone by a step up or down. The next picture reads `RRDU`, where the downs and ups match but nothing takes back the rights.
+
+<figure data-figure="left-over"></figure>
+
+This is the test `sideways-leftover`. Code that checks only the ups and downs returns true here, but the robot is two cells to the right.
+
+One shared total for all four letters fails too. On `UL`, the test `mixed-axes`, it adds one and takes one away. It ends on 0, while the robot is one up and one left of the origin.
+
+### Two more traps
+
+**Stopping early.** Check the totals after the last letter, not inside the loop. In `zigzag-diag` the robot is back on the origin after two moves, but it ends one step above it.
+
+**Asking for the same way back.** The robot doesn't have to retrace its steps. In `square-loop`, `DLUR`, it goes round a square and still ends at home.
+
+### Cost
+
+The loop reads each of the `n` letters once and does constant work for it. That is O(n) time. Only the two totals are kept, so it takes O(1) space.

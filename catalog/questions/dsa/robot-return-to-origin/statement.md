@@ -1,6 +1,8 @@
-A robot stands at the origin of a flat grid. Each character in `moves` makes it step one unit: `U` is up, `D` is down, `L` is left and `R` is right. The robot always moves the same way for the same letter, whatever it has done before.
+A robot stands at the origin of an endless grid. The string `moves` holds its moves, one letter each, made from left to right. `U` is one step up, `D` one step down, `L` one step left and `R` one step right.
 
-Return `true` if the robot is back at the origin after its last move, and `false` otherwise.
+Return `true` if the robot is on the origin after its last move, and `false` otherwise. Passing over the origin on the way doesn't count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
