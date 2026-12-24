@@ -21,7 +21,7 @@ Look at where a shared run ends, not where it starts. Take one value from each a
 
 So each scan becomes one addition, once the earlier length is known. Keep the lengths in a table, with a row for each value of `nums1` and a column for each value of `nums2`. One position earlier in both arrays is one row up and one column left. An extra row and column of 0 stand for "no value before". Filling a table from smaller answers like this is called dynamic programming.
 
-The picture below fills the table for the same two arrays. At each match, watch the arrow from the blue cell, the run being made longer. Then watch the cell where 9 meets 6: the run 7, 4 stops there.
+The picture below fills the table for the same two arrays. At each match, watch the blue cell: it is the run being made longer. Then watch the cell where 9 meets 6: the run 7, 4 stops there.
 
 <figure data-figure="run-table"></figure>
 
