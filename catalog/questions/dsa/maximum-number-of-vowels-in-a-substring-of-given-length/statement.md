@@ -1,6 +1,10 @@
-You are given a string `s` and a whole number `k`. Look at every run of exactly `k` letters that sit next to each other in `s`.
+You are given a string `s` and an integer `k`. A run is exactly `k` letters that sit next to each other in `s`.
 
-The vowels are the letters `a`, `e`, `i`, `o` and `u`. Count the vowels in each run and return the largest count.
+Find the run that holds the most vowels, and return how many it holds. The vowels are `a`, `e`, `i`, `o` and `u`; `y` is not one.
+
+<figure data-figure="question"></figure>
+
+If `s` has no vowels, the answer is 0.
 
 ## Constraints
 
