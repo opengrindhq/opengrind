@@ -21,9 +21,18 @@ function longestZigZag(root) {
     let best = 0;
     for (let i = order.length - 1; i >= 0; i--) {
         const node = order[i];
-        leftLen.set(node, node.left ? 1 + rightLen.get(node.left) : 0);
-        rightLen.set(node, node.right ? 1 + leftLen.get(node.right) : 0);
-        best = Math.max(best, leftLen.get(node), rightLen.get(node));
+        let goLeft = 0, goRight = 0;
+        if (node.left) {
+            const afterLeft = rightLen.get(node.left);
+            goLeft = 1 + afterLeft;
+        }
+        if (node.right) {
+            const afterRight = leftLen.get(node.right);
+            goRight = 1 + afterRight;
+        }
+        leftLen.set(node, goLeft);
+        rightLen.set(node, goRight);
+        best = Math.max(best, goLeft, goRight);
     }
     return best;
 }
