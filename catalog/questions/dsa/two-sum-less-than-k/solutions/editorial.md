@@ -1,13 +1,42 @@
 ## Check every pair
 
-Try every two different positions in the list. Add their numbers. If the total is below the limit and bigger than the best so far, keep it. At the end, return the best total, or `-1` if none was found.
+We want a total close to the limit, but never on it or over it. Big numbers get us close, and they also push us over. Looking at one number alone doesn't tell us its best partner.
 
-This is correct. The list holds at most 100 numbers, so there are at most about 5,000 pairs, and checking them all is fast enough. Time is O(n^2), space is O(1).
+The simplest way is to add every pair. Keep a total if it is below `k` and beats the best so far. Start the best at `-1`, so a list where nothing fits returns `-1` with no extra code.
+
+The picture below walks `nums = [14, 3, 1, 9, 2]` with `k = 12`. The grid has one cell for every pair: a number from the row, and a later one from the column. Watch how each total settles only its own cell.
+
+<figure data-figure="every-pair"></figure>
+
+It is correct, because no pair is skipped. A list of 100 numbers has 4,950 pairs, so it is also fast enough here. But the time is O(n²), so a list ten times longer takes about a hundred times the work. The space is O(1). We would like one total to settle many pairs.
 
 ## Sort, then walk inward from both ends
 
-Sort the numbers. Put one pointer on the smallest and one on the largest. Add the two. If the total is below the limit, it is a candidate, so record it, then move the small pointer up to try a bigger small number. If the total is at or above the limit, the large number is too big for the small one, so move the large pointer down. Stop when the pointers meet.
+Sort the list, and one total tells you about a whole group of pairs.
 
-Why this is right: when a total is at or above the limit, the large number cannot pair with anything at or above the small number's position and still fit, so it can be dropped. When a total is below the limit, the small number paired with the current large number is the best for that small number, so moving the small pointer up is the only thing left to try. Time is O(n log n), dominated by the sort. Space is O(1) beyond the sort.
+Add the smallest number and the largest. There are two cases:
 
-Walkthrough with example 3: `nums` is `[1, 7, 3, 7, 2]` and the limit is 9. Sorted, it is `[1, 2, 3, 7, 7]`. The pointers start at 1 and 7, a total of 8. That is below 9, so 8 is recorded, and the small pointer moves to 2. The pair 2 and 7 gives 9, which is not below 9, so the large pointer moves down to 3. The pair 2 and 3 gives 5, which is below 9 but smaller than 8. The pointers meet, and the answer is 8.
+- **Below the limit:** the small number already has its largest partner. Any other partner gives a total no bigger. Keep this total if it beats the best. The small number is finished, so move `lo` up.
+- **At or above the limit:** the large number already has its smallest partner. Any other partner gives a total no smaller, so none fits. The large number is finished, so move `hi` down.
+
+Repeat with the numbers left until the ends meet. Walking two ends toward each other like this is called two pointers.
+
+The picture below runs this on the same list. Watch a total that fits cross out the rest of its row, and one that doesn't cross out the rest of its column. Checking every pair took ten totals. Here four are enough.
+
+<figure data-figure="walk-in"></figure>
+
+### Why nothing is missed
+
+Each step gives up one number, and only when its other pairs can't help. They are either no bigger than a total we just compared with the best, or too big to count. So no better pair is ever thrown away.
+
+### Two easy slips
+
+Don't return the first total that fits. On `nums = [1, 2, 3, 10]` with `k = 8`, the first is 1 + 3 = 4, but 2 + 3 = 5 is better.
+
+Don't return the last one either. A later total can fit and still be smaller, so compare each with the best. The picture below shows this on `nums = [1, 7, 3, 7, 2]` with `k = 9`. It also meets a total of exactly 9, which doesn't count.
+
+<figure data-figure="smaller-later"></figure>
+
+### Cost
+
+Sorting takes O(n log n) time. The walk after it gives up one number per step, so it adds at most `n - 1` totals. The sort is the larger part, so the whole is O(n log n). The sorted copy of the list takes O(n) space.
