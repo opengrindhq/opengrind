@@ -18,3 +18,8 @@ Take the grid `1 0 1 / 0 0 0 / 0 1 0`. The friends are at (0, 0), (0, 2) and (2,
 The total is 4, at the empty cell in the top row, middle column.
 
 Time is O(m n): one scan for rows and one for columns, which also produce each list already sorted. Space is O(k) for the two lists.
+
+<figure data-figure="every-cell"></figure>
+<figure data-figure="slide"></figure>
+<figure data-figure="in-order"></figure>
+<figure data-figure="meet"></figure>
