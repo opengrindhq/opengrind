@@ -30,7 +30,7 @@ The code also keeps an empty bucket at each end, never drawn here. These are cal
 
 ### Why it is correct
 
-A new bucket goes in only between two neighbours, and only when its count lies between theirs. So the buckets stay in order. An emptied bucket is taken out at once, so the first and last buckets always hold a key to return.
+A new bucket goes in only between two neighbours, and only when neither already has its count. So the buckets stay in order. An emptied bucket is taken out at once, so the first and last buckets always hold a key to return.
 
 Two slips break this:
 
@@ -41,4 +41,4 @@ Two slips break this:
 
 Each call looks at a fixed number of buckets and changes a fixed number of links, set entries and map entries. That is O(1) time on average. Every bucket holds at least one key, so space is O(n).
 
-One detail depends on the language. Python's `set` and Java's `HashSet` don't shrink when keys leave. Taking any key from a set that was once large can then step over many empty slots. An `OrderedDict` in Python, or a `LinkedHashSet` in Java, links its keys together and avoids that.
+One detail depends on the language, and it can break O(1). Python's `set` and Java's `HashSet` don't shrink when keys leave. Taking any key from a set that was once large can then step over many empty slots. An `OrderedDict` in Python, or a `LinkedHashSet` in Java, links its keys together and avoids that.
