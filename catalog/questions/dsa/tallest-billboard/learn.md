@@ -16,7 +16,7 @@ Later rods only change the gap. So of all the ways to reach the same gap, only t
 6. Could the left pair ever finish higher than the right one?
 7. So for each gap, what is the one number to keep?
 8. A rod goes on the taller post. What happens to the gap, and to the shorter post?
-9. A rod of 2 goes on the shorter post when the gap is 1. Which post is the shorter one now, and how tall is it?
+9. A rod of 2 goes on the shorter post when the gap is 1 and the shorter post is 0 tall. Which post is the shorter one now, and how tall is it?
 10. How do we allow for leaving the rod out?
 11. Show `moves`, then step through it. Before each step, ask where the two arrows will land.
 12. After the last rod, which box is the answer?
