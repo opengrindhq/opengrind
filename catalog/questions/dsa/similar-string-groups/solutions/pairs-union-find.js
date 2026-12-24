@@ -7,7 +7,7 @@ function numSimilarGroups(strs) {
     const parent = Array.from({ length: n }, (_, i) => i);
     const root = (x) => {
         while (parent[x] !== x) {
-            parent[x] = parent[parent[x]];
+            parent[x] = parent[parent[x]];  // halve the path as we go
             x = parent[x];
         }
         return x;
@@ -21,9 +21,9 @@ function numSimilarGroups(strs) {
                 if (strs[i][k] !== strs[j][k]) differing++;
             }
             if (differing === 0 || differing === 2) {
-                const a = root(i), b = root(j);
-                if (a !== b) {
-                    parent[a] = b;
+                const rootI = root(i), rootJ = root(j);
+                if (rootI !== rootJ) {
+                    parent[rootI] = rootJ;
                     groups--;
                 }
             }
