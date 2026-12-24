@@ -23,7 +23,7 @@ Every insert or delete changes the link leading into the position, and that link
 
 ## Traps
 
-- **Leaving tail on a removed node.** Ask: "Which node is last now, and which one does `tail` name?" Let them run `tail-after-delete`, then trace by hand where the 3 is linked.
+- **Leaving tail on a removed node.** Ask: "Which node is last now, and which one does tail name?" Let them run `tail-after-delete`, then trace by hand where the 3 is linked.
 - **Refusing an insert at the length.** That call adds at the end. Let them run `insert-at-end`.
 - **Allowing a delete at the length.** No value sits there. Let them run `delete-at-end`.
 - **Forgetting tail when the first value goes in at the front.** That value is also the last one. Let them run `head-then-tail`.
