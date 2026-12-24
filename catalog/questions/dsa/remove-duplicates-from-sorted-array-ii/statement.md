@@ -1,11 +1,13 @@
-You are given a list of integers sorted from smallest to largest. Some values appear more than twice in a row. Keep at most two copies of each value, and drop the extra copies, keeping the rest in their original order.
+You get a list of integers, `nums`, sorted from smallest to largest. A value may appear any number of times.
 
-Return the list of values that remain. Do not change the input list.
+Return a new list that keeps at most two copies of each value, in the same order. Do not change `nums`.
 
 Your solution must run in O(n) time and use O(1) extra memory besides the list it returns.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 3 * 10^4`
 - `-10^4 <= nums[i] <= 10^4`
-- `nums` is sorted in non-decreasing order.
+- `nums` is sorted from smallest to largest.
