@@ -14,9 +14,9 @@ function findUnsortedSubarray(nums) {
 
   let left = -1;
   let smallest = nums[n - 1];
-  for (let i = n - 1; i >= 0; i--) {
-    if (nums[i] > smallest) left = i;
-    smallest = Math.min(smallest, nums[i]);
+  for (let j = n - 1; j >= 0; j--) {
+    if (nums[j] > smallest) left = j;
+    smallest = Math.min(smallest, nums[j]);
   }
   return right - left + 1;
 }

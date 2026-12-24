@@ -11,8 +11,8 @@ def find_unsorted_subarray(nums: list[int]) -> int:
 
     left = -1
     smallest = nums[n - 1]
-    for i in range(n - 1, -1, -1):
-        if nums[i] > smallest:
-            left = i
-        smallest = min(smallest, nums[i])
+    for j in range(n - 1, -1, -1):
+        if nums[j] > smallest:
+            left = j
+        smallest = min(smallest, nums[j])
     return right - left + 1

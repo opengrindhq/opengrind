@@ -1,6 +1,10 @@
-You are given a list of integers. Pick one run of neighbouring positions and sort only that run, from smallest to largest, leaving every other position as it is. You want the run to be as short as possible while the whole list is in non-decreasing order after that single sort.
+You are given a list of integers `nums`. Pick one run of neighbouring positions and sort only that run, from smallest to largest. Every other position stays as it is.
 
-Return the length of that shortest run. If the list is already in non-decreasing order, return `0`.
+After that one sort, the whole list must be in non-decreasing order. Return the length of the shortest run that does this.
+
+<figure data-figure="question"></figure>
+
+Values may repeat, and equal values side by side are in order. If the list is already in non-decreasing order, return `0`.
 
 ## Constraints
 

@@ -16,9 +16,9 @@ public:
 
         int left = -1;
         int smallest = nums[n - 1];
-        for (int i = n - 1; i >= 0; i--) {
-            if (nums[i] > smallest) left = i;
-            smallest = min(smallest, nums[i]);
+        for (int j = n - 1; j >= 0; j--) {
+            if (nums[j] > smallest) left = j;
+            smallest = min(smallest, nums[j]);
         }
         return right - left + 1;
     }
