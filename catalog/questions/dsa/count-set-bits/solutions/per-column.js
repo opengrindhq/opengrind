@@ -1,7 +1,8 @@
 function countSetBits(n) {
     let total = 0;
     const rows = n + 1; // the numbers 0 to n; 0 adds no ones
-    for (let p = 1; p <= n; p *= 2) {
+    for (let b = 0; 2 ** b <= n; b++) {
+        const p = 2 ** b;
         const period = p * 2; // p zeros, then p ones
         const whole = Math.floor(rows / period);
         const leftover = rows % period;
