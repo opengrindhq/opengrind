@@ -4,7 +4,7 @@ The hard part is that the biggest square isn't always the right one to take. For
 
 So we try every square that fits. Once a square is taken away, the same question remains for a smaller total. The answer is one square plus the fewest squares for what is left. We keep the smallest count over all the squares. A total of 0 needs no squares, so the recursion stops there.
 
-Step through the picture, which makes 5. The purple box is the total being worked on, and the blue one is what is left. Watch for the two orange boxes. Both ask how to make 1, and the second is worked out from scratch.
+Step through the picture, which makes 5. The purple box is the total being worked on, and a blue one is what is left. Watch for the two orange boxes. Both ask how to make 1, and the second is worked out from scratch.
 
 <figure data-figure="tries"></figure>
 
