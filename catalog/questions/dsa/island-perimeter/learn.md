@@ -1,25 +1,30 @@
 ## Pattern
 
-Count one thing per cell, and let neighbouring cells cancel the parts that do not show on the outline.
+Visit every cell of a grid, and let each land cell add its own part of the answer by looking at its four neighbours.
 
 ## Key insight
 
-A side between two land cells is not on the outline, so it counts for neither cell. So each land cell only needs its own four neighbours. Each neighbour that is water, or lies off the grid, adds one side. Adding these up gives the outline length without walking around it.
+A side is on the outline exactly when there is land on one side of it and water on the other. So each land cell can count its own open sides, those with water or the end of the grid beyond them. The sum is the perimeter, and nobody has to follow the outline.
 
 ## Questions that lead there
 
-1. For a single land cell, how many sides can face the outline?
-2. When two land cells touch, what happens to the side between them?
-3. Does a side on the edge of the grid count? Why?
-4. Can you get each cell's contribution by looking only at its four neighbours?
-5. Why is there no need to trace the whole outline?
+1. Show `question`. What would you have to do to follow the outline around this island?
+2. How many sides does one land cell have? What is the perimeter of an island of one cell?
+3. Put a second land cell beside it. What happens to the side between them?
+4. So how could you get the perimeter from the number of land cells and the number of touching pairs? Show `every-pair`, then step through it.
+5. Which of those checks found nothing? How far away can a touching cell be?
+6. Then what is all you need to look at for one land cell?
+7. What if the cell is at the end of the grid, with no neighbour on that side? Show `open-sides`, then step through it.
+8. Could any side of the outline be counted twice, or missed?
 
 ## Traps
 
-- **Counting every side.** Ask: "What happens to a side that two land cells share?" Let them run `touch-trap`.
-- **Ignoring the grid's edge.** Ask: "Is the edge of the grid part of the outline?" Let them run `edge-trap`.
+- **Counting four sides for every land cell.** Ask: "What is on the other side of a side that two land cells share?" Let them run `touch-trap`.
+- **Leaving out the end of the grid.** Ask: "What is beyond the last column?" Let them run `edge-trap`.
+- **Reading the neighbour before checking it is inside.** In Python, index -1 reads the last row or column. Ask what `grid[-1]` returns, then let them run `lone-cell`.
+- **Taking away one side for each touching pair.** Ask how many times the shared side was counted. Let them run `touch-trap`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and their neighbours.
-- Checking that an index is inside the grid before reading it.
+- Going through a grid row by row.
+- Checking that a row and column are inside the grid before reading them.
