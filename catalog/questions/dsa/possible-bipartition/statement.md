@@ -1,13 +1,17 @@
-There are `n` people, numbered from `1` to `n`. You must assign every one of them to a room, and the two rooms may hold any number of people, including none. Some people have a known conflict with others, and two people in conflict cannot share a room.
+There are `n` people, numbered from `1` to `n`. Some of them dislike each other. Each entry `[a, b]` in `dislikes` means that persons `a` and `b` dislike each other.
 
-The array `dislikes` records these conflicts. Each entry `[a, b]` says that persons `a` and `b` are in conflict. Every conflict is listed at most once.
+Return `true` if the people can be split into two groups so that no two people who dislike each other are in the same group. Otherwise return `false`.
 
-Return `true` if such an assignment exists, and `false` otherwise.
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
+The groups can be of any size, and one may be empty. A person may have no dislikes at all.
 
 ## Constraints
 
 - `1 <= n <= 2000`
 - `0 <= dislikes.length <= 10^4`
 - `dislikes[i].length == 2`
-- `1 <= a < b <= n` for each pair `[a, b]`
-- All pairs in `dislikes` are different.
+- `1 <= a, b <= n` and `a != b` for each pair `[a, b]`.
+- Two people are listed together at most once.
