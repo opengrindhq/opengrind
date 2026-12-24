@@ -18,7 +18,7 @@ Start where there is the least choice: at a leaf. Only a camera on the leaf or o
 
 <figure data-figure="parent-first"></figure>
 
-The camera on the parent watches everything the leaf's camera would, and maybe more. So a leaf should never take the camera itself. It should wait and let its parent take it.
+The camera on the parent watches everything the leaf's camera would, and maybe more. So a leaf with a parent should never take the camera itself. It should wait and let its parent take it.
 
 The same is true higher up. Settle a node's children first. If the node is still not watched, everything below it already is. Its parent is again the best spot. So each node only has to report one of three states:
 
