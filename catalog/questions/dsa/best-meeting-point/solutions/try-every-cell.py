@@ -4,7 +4,9 @@ def min_total_distance(grid):
     best = None
     for r in range(m):
         for c in range(n):
-            total = sum(abs(hr - r) + abs(hc - c) for hr, hc in homes)
+            down = sum(abs(hr - r) for hr, hc in homes)
+            across = sum(abs(hc - c) for hr, hc in homes)
+            total = down + across
             if best is None or total < best:
                 best = total
     return best
