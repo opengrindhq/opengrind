@@ -1,6 +1,10 @@
-You are given a list of integers `nums` and an integer `goal`. A subsequence is what remains after you remove some elements from `nums`, possibly none and possibly all. The sum of a subsequence is the total of its numbers, and the empty subsequence has sum 0.
+You are given a list of integers `nums` and an integer `goal`. A subsequence is what is left after you remove some of the numbers, possibly none and possibly all. Its sum is the total of the numbers left, and an empty subsequence has sum 0.
 
-Choose a subsequence whose sum is as close to `goal` as possible. Return the smallest possible value of the absolute difference between that sum and `goal`.
+Find a subsequence whose sum is as close to `goal` as possible. Return how far that sum is from `goal`, as an absolute difference.
+
+<figure data-figure="question"></figure>
+
+Numbers may repeat, and each copy is kept or removed on its own.
 
 ## Constraints
 

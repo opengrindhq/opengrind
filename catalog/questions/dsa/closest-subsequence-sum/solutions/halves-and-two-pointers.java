@@ -8,8 +8,10 @@ class Solution {
         long best = Math.abs((long) goal);
         int i = 0, j = right.length - 1;
         while (i < left.length && j >= 0) {
-            long total = left[i] + right[j];
-            best = Math.min(best, Math.abs(total - goal));
+            long fromLeft = left[i], fromRight = right[j];
+            long total = fromLeft + fromRight;
+            long gap = Math.abs(total - goal);
+            best = Math.min(best, gap);
             if (total < goal) {
                 i++;
             } else if (total > goal) {

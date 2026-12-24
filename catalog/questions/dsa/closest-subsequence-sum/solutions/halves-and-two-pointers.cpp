@@ -13,7 +13,8 @@ public:
         long long best = goal < 0 ? -(long long)goal : goal;
         int i = 0, j = (int)right.size() - 1;
         while (i < (int)left.size() && j >= 0) {
-            long long total = left[i] + right[j];
+            long long fromLeft = left[i], fromRight = right[j];
+            long long total = fromLeft + fromRight;
             long long gap = total - goal;
             if (gap < 0) gap = -gap;
             best = min(best, gap);
