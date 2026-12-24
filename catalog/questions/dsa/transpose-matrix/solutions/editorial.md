@@ -12,13 +12,13 @@ The picture below runs this on the fourth example, a grid with 2 rows and 3 colu
 
 ### Why it's correct
 
-Two different cells can't land in the same place. If they did, trading the numbers back would give the same cell twice. So no value is overwritten.
+Two different cells can't land in the same place. Trading a place's two numbers back gives just one cell, and only that cell lands there. So no value is overwritten.
 
 The new grid has exactly as many cells as the original, so every one of them gets a value. A cell whose two numbers are equal, such as row 1, column 1, needs no special case. The same line of code copies it.
 
 ### The trap
 
-It is tempting to use one side of the grid for both counts. The code below makes only as many rows as the smaller side. A square grid hides the mistake, because its sides are equal.
+It is easy to get the size of the answer wrong. The code below makes only as many rows as the smaller side. A square grid hides the mistake, because its sides are equal.
 
 <figure data-figure="too-few-rows"></figure>
 
