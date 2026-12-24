@@ -28,7 +28,7 @@ Walk the tree from the root, handing each child its two numbers. A stack holds t
 
 <figure data-figure="carry"></figure>
 
-The 14 never meets the 6 or the 8. It is measured against 3, the far end, and that is enough.
+The 14 never meets the 6. It is handed only 3 and 8, and 3, the far end, gives the gap of 11.
 
 This is a depth-first search that carries a running minimum and maximum.
 
