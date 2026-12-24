@@ -10,4 +10,5 @@ def monotone_increasing_digits(n: int) -> int:
             i -= 1
         for j in range(i + 1, len(digits)):
             digits[j] = "9"
-    return int("".join(digits))
+    answer = int("".join(digits))
+    return answer

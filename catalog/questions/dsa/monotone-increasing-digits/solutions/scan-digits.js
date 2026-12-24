@@ -14,5 +14,6 @@ function monotoneIncreasingDigits(n) {
             digits[j] = "9";
         }
     }
-    return Number(digits.join(""));
+    const answer = Number(digits.join(""));
+    return answer;
 }
