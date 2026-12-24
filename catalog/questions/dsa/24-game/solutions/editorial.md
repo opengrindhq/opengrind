@@ -1,20 +1,20 @@
 ## Try every order, operator and bracketing
 
-The cards can go in any order, with any operators between them. Brackets can then change the value again. There is no sign of which choice leads to 24.
+The cards can go in any order, with any operators between them. Brackets can then change the result again. There is no sign of which choice leads to 24.
 
 The simplest way is to try them all. Take one order of the cards and three operators. Four numbers can be bracketed in only five ways, so work out all five. The picture below does this for the first example.
 
 <figure data-figure="five-shapes"></figure>
 
-There are 24 orders, 64 choices of operators and 5 shapes. That makes at most 7,680 values, which is quick. A shape that divides by zero has no value, so skip it.
+There are 24 orders, 64 choices of operators and 5 shapes. That makes at most 7,680 results, which is quick. A shape that divides by zero has no result, so skip it.
 
 Nothing is missed, but every shape is written out by hand. It is easy to forget one, such as the shape made of two pairs. Five cards would need 14 shapes, all of them new code.
 
 ## Combine two cards at a time
 
-Look at any finished expression. One of its operations runs first, and that operation takes two numbers and leaves one. So we have a list with one number fewer, and the same question to ask about it.
+Look at any finished expression. One of its operators is used first. It takes two numbers and leaves one. So we have a list with one number fewer, and the same question to ask about it.
 
-**Combining two numbers turns the question into the same question on a shorter list.** The picture below follows one route. Watch the brackets on the right. They come from the order of combining, and nobody picks them.
+**Combining two numbers turns the question into the same question on a shorter list.** The picture below builds one expression. Watch the brackets on the right. They come from which numbers are combined first, and nobody picks them.
 
 <figure data-figure="shorter-list"></figure>
 
@@ -28,13 +28,13 @@ Searching like this, and undoing a choice that fails, is called backtracking.
 
 ### Why nothing is missed
 
-Every expression has a first operation, then a second, then a third. The search tries every pair with every operation at each of those points. So it passes through every expression, whatever its brackets.
+Every expression uses a first operator, then a second, then a third. The search tries every pair with every operator at each of those points. So it passes through every expression, whatever its brackets.
 
-The two loops pick each pair in both orders. That matters for `-` and `/`. The cards `2, 2, 3, 5` have the route 3 × (2 × 5 − 2). It needs 10 − 2, so code that only tries 2 − 10 loses it.
+The two loops pick each pair both ways round. That matters for `-` and `/`. The cards `2, 2, 3, 5` make 24 as 3 × (2 × 5 − 2). It needs 10 − 2, so code that only tries 2 − 10 loses it.
 
 ### Keep the fractions
 
-Some cards reach 24 only through a fraction. The picture below takes the route found for the third example.
+Some cards reach 24 only through a fraction. The cards `1, 5, 5, 5` are one case. The picture below works out the expression the search finds for them.
 
 <figure data-figure="keep-fractions"></figure>
 
@@ -44,6 +44,6 @@ Division by zero needs a check too. The cards `1, 1, 1, 1` make 1 − 1 = 0 stra
 
 ### Cost
 
-A list of four has 12 ordered pairs, a list of three has 6 and a list of two has 2. Each pair gives at most four results. That is at most 48 × 24 × 8 = 9,216 final numbers.
+Count each pair both ways round. A list of four has 12, a list of three has 6 and a list of two has 2. Each pair gives at most four results. That is at most 48 × 24 × 8 = 9,216 final numbers.
 
 The input always has four cards, so this is O(1) time. The calls go four deep at most, so it is O(1) space. With `n` cards the work would grow very fast, because each extra card multiplies it by every pair in a longer list.
