@@ -1,26 +1,33 @@
 ## Pattern
 
-Count by the position where a run ends. Share the work between runs through a table keyed by the step.
+Dynamic programming over pairs of positions. Each position keeps a hash map from step to how many runs end there.
 
 ## Key insight
 
-A run grows by one value at a time. If you know how many runs of two or more values end at each earlier position with a given step, then each new value adds all of them to the count in one step. Copies of a value at different positions are different runs, so the table must keep positions apart.
+A new value joins every run that ends at an earlier value with the same step. If you know how many such runs there are, you count all the new slices with one read. The runs themselves are never listed.
 
 ## Questions that lead there
 
-1. What is the fewest values a slice can have? Which two values fix its step?
-2. How many slices of two values could a new value extend, if they end at the same earlier position with the same step?
-3. Does a pair alone count as a slice? Should it be stored, even if it cannot be counted yet?
-4. If two copies of one value sit at different positions, are the runs they start the same runs?
-5. Write the counts for one new position out loud. What do you add to the answer, and what do you store there?
+1. Show `question`. How many values does a slice need, and what has to match between them?
+2. How would you count the slices with no cleverness at all? Show `every-set`, then step through it.
+3. How many sets is that for thirty values? Which row did work that an earlier row had already done?
+4. Call two or more values in equal steps a run. Show `one-more` up to the runs that end at the 7. The next value is 8. Which of these runs can it join?
+5. Now show the rest of `one-more`. How many new slices is that? Did you need to know what was inside each run?
+6. The last row holds only 7 and 8. It isn't a slice, so why should we still remember it?
+7. So what should each position keep, and why one number for each step? Show `runs-ending-here`, then step through it up to the first arrow.
+8. There are two 6s. What should happen in the 7's box when the second one is joined? Step on and check.
+9. Which pair of positions counts a given slice? Can any other pair count it again?
 
 ## Traps
 
-- **Counting only triples.** Ask whether a run of four values in equal steps has a sub-run of three, and whether the whole run counts. Let them run `long-run`.
-- **Merging copies of one value.** Ask: "When two copies of 5 sit at different positions, does the table know which copy each count came from?" Let them run `three-equal`.
+- **Counting only slices of three.** Ask whether a run of four values is itself a slice. Let them run `long-run`.
+- **Not storing the pair.** Ask: "The pair isn't a slice, so do we need it?" Without its extra 1, every box stays at 0. Let them run `example-1`.
+- **One box for equal values.** Ask which copy of the 5 each count came from. Let them run `three-equal`.
+- **Replacing the count in a box, not adding to it.** Two equal earlier values give the same step. Let them run `repeats-mixed`.
+- **Steps in 32 bits.** Two different steps can wrap round to the same number. Let them run `step-wraps` in a language with 32-bit integers.
 
 ## Prerequisites
 
-- Arrays and nested loops over pairs of positions.
-- Counting with a map or dictionary.
-- Subsequences, and what makes two of them different.
+- Nested loops over pairs of positions.
+- Counting with a hash map.
+- Subsequences, and why different positions make different ones.
