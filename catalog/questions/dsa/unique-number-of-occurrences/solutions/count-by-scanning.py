@@ -1,3 +1,7 @@
 def unique_occurrences(arr: list[int]) -> bool:
-    counts = [arr.count(value) for value in set(arr)]
-    return len(counts) == len(set(counts))
+    distinct = list(set(arr))
+    counts = []
+    for value in distinct:
+        count = arr.count(value)  # reads the whole list
+        counts.append(count)
+    return len(set(counts)) == len(counts)

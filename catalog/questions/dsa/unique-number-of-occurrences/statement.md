@@ -1,4 +1,10 @@
-Given a list of integers `arr`, count how many times each distinct value appears. Return `true` if no two distinct values appear the same number of times, and `false` otherwise.
+You get a list of integers `arr`. Count how many times each different value appears in it.
+
+Return `true` if every value has a different count. Return `false` if two different values appear the same number of times.
+
+<figure data-figure="question"></figure>
+
+If all the numbers in the list are the same, there is only one count, so the answer is `true`.
 
 ## Constraints
 
