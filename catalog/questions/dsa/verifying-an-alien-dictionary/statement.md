@@ -1,12 +1,14 @@
-Words are written in an alien language. It uses the usual English letters, but in a different order, given as `order`: a permutation of all 26 lowercase letters.
+Some words are written in an alien language. It uses the usual 26 lowercase letters, but in an order of its own. You are given that order as the string `order`, earliest letter first.
 
-Compare two words the usual way, using that letter order. Find the first place where they differ. The word with the earlier letter there comes first. If one word is a prefix of the other, the shorter word comes first.
+To compare two words, read them from the left and find the first position where their letters differ. The word whose letter comes earlier in `order` goes first. If no letter differs before one of the words ends, the shorter word goes first.
 
-Given a list of words in the order they are written, return `true` if they are sorted in this language, and `false` otherwise. Equal words count as sorted.
+You are also given a list, `words`. Return `true` if it is sorted by this rule, and `false` otherwise. Two equal words may stand in either order, so they count as sorted.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= words.length <= 100`
 - `1 <= words[i].length <= 20`
 - `order.length == 26`
-- All characters in `words[i]` and `order` are lowercase English letters, and `order` uses each letter once.
+- Every word uses only lowercase English letters, and `order` holds each of the 26 letters exactly once.
