@@ -1,26 +1,34 @@
 ## Pattern
 
-Lazy traversal of a tree-shaped structure, where the traversal pauses between calls and must remember its place.
+A depth-first walk that pauses between calls, with a stack that keeps its place.
 
 ## Key insight
 
-Nested lists form a tree, and a depth-first walk over it visits the numbers in the required order. An iterator cannot pause inside a recursive call, so it keeps the path it is on as an explicit stack, one frame per list it has entered, each with a position.
+To carry on after a pause, we only need the lists we are inside and how far we are in each. The list entered last finishes first, so they go on a stack.
 
 ## Questions that lead there
 
-1. If the caller stops after the first call, how much of the list did you need to read?
-2. What is the state of the walk between two calls, and where could you keep it?
-3. When a list runs out, which list is the walk back in?
-4. When has_next is asked, what must it do before it can answer true?
-5. What is the most memory the iterator needs at once, and how does that depend on the nesting?
+1. Show `question`. In what order do the integers come out? What happens at the empty list?
+2. What is the simplest iterator that gives the right answers? Show `every-call`, then step through it.
+3. What does each call throw away? What could we do once instead?
+4. Show `copy-once`, then step through it. What if the caller wants only the first integer?
+5. So let's walk only as far as asked. We returned 4 and paused. What must we remember? Show `place`, and step on once they have named the two lists.
+6. Which of those lists will finish first? What does that suggest for keeping them?
+7. `has_next` looks at the top list. What three things can it find, and what should it do for each?
+8. Show `open-lists`, and step to where 9 is returned. Which lists are finished now, and where does the walk go next?
+9. Step through the rest. What did the empty list need that the others didn't?
+10. What if `has_next` answered false at the empty list? Show `empty-is-not-the-end`, then step through it.
+11. What is the most the stack ever holds?
 
 ## Traps
 
-- **Stopping at an empty list.** Ask what has_next should say when the next thing is an empty list. Let them run `trap-empty-middle`, and `trailing-empties` for empty lists after the last number.
-- **Moving on when has_next is asked.** Ask what happens if has_next is called twice in a row. Let them run `repeat-has-next`.
-- **Flattening only one level.** Ask how deep the walk has to go. Let them run `trap-two-deep`.
+- **Stopping at an empty list.** Ask what is left in the list around it. Show the last picture, the one that stops at an empty list. Let them run `trap-empty-middle`.
+- **Answering true for any list.** Ask what the call after it would return for `[[], [[]]]`. Let them run `example-2`.
+- **Moving on when has_next is asked.** Ask what happens if `has_next` is called twice in a row. Let them run `repeat-has-next`.
+- **Stepping in without counting the list as passed.** Ask where the walk goes when that list ends. Let them run `example-1`.
+- **Going only one list deep.** Ask how deep an integer can be. Let them run `trap-two-deep`.
 
 ## Prerequisites
 
-- Recursion and depth-first traversal of a tree.
-- Stacks, and why a stack can replace recursion.
+- A function that calls itself, to walk a list inside a list.
+- A stack: the last item added comes off first.

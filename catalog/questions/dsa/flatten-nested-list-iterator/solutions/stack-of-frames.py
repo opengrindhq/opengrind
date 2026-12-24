@@ -1,22 +1,25 @@
 class NestedIterator:
     def __init__(self, nested_list):
-        # Each frame is [list being read, position in it]. The top frame is where the walk is.
-        self.stack = [[nested_list, 0]]
+        # Each frame is [items, at]: a list we are inside, and how many of its items are passed.
+        self.frames = [[nested_list, 0]]
 
     def has_next(self):
-        while self.stack:
-            items, i = self.stack[-1]
-            if i == len(items):
-                self.stack.pop()
+        while self.frames:
+            top = self.frames[-1]
+            items, at = top
+            if at == len(items):
+                self.frames.pop()
                 continue
-            if items[i].is_integer():
+            item = items[at]
+            if item.is_integer():
                 return True
-            self.stack[-1][1] = i + 1
-            self.stack.append([items[i].get_list(), 0])
+            top[1] = at + 1  # pass the sublist before stepping into it
+            self.frames.append([item.get_list(), 0])
         return False
 
     def next(self):
         self.has_next()
-        items, i = self.stack[-1]
-        self.stack[-1][1] = i + 1
-        return items[i].get_integer()
+        top = self.frames[-1]
+        items, at = top
+        top[1] = at + 1
+        return items[at].get_integer()

@@ -1,15 +1,19 @@
-You are given a list whose items are either integers or lists, and those lists can hold integers or more lists in turn. Build an iterator that returns every integer in the order they appear, reading from left to right and going into a list as soon as you reach it.
+You get a nested list. Each item in it is either an integer or another list, which can hold integers and lists in the same way. In code, each item is an object that can tell you which of the two it is.
 
-Implement the `NestedIterator` class:
+Build a class `NestedIterator` that returns the integers one at a time, in the order you read them from left to right.
 
 - `NestedIterator(nestedList)` starts the iterator on the given list.
-- `next()` returns the next integer.
-- `has_next()` returns true while at least one integer is still to come, and false once every number has been returned.
+- `next()` returns the next integer. It is only called when one is left.
+- `has_next()` returns `true` if an integer is left, and `false` otherwise. It can be called several times in a row.
 
-Each call to `next()` is preceded by a call to `has_next()` that returned true.
+A list can be empty. An empty list holds no integer, so the iterator goes past it.
+
+The picture shows the first example: the nested list, and what each call returns.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nestedList.length <= 500`
-- Every integer is between `-10^6` and `10^6`
-- The lists nest at most `100` levels deep
+- Every integer is between `-10^6` and `10^6`.
+- The lists inside the outer list nest at most `100` levels deep.

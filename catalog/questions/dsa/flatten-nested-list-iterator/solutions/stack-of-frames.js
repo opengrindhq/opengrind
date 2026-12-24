@@ -1,5 +1,6 @@
 class NestedIterator {
     constructor(nestedList) {
+        // Each frame is a list we are inside, and how many of its items are passed.
         this.frames = [{ items: nestedList, at: 0 }];
     }
 
@@ -12,7 +13,7 @@ class NestedIterator {
             }
             const item = top.items[top.at];
             if (item.isInteger()) return true;
-            top.at++;
+            top.at++; // pass the sublist before stepping into it
             this.frames.push({ items: item.getList(), at: 0 });
         }
         return false;
