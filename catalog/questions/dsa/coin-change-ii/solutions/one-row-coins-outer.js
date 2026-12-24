@@ -8,9 +8,12 @@ function change(amount, coins) {
     const ways = new Array(amount + 1).fill(0);
     ways[0] = 1;  // the empty combination
     for (const coin of coins) {
-        // Upward, so ways[a - coin] already counts combinations that use this coin.
+        // Upward, so ways[rest] already counts combinations that use this coin.
         for (let a = coin; a <= amount; a++) {
-            ways[a] += ways[a - coin];
+            const rest = a - coin;
+            const skip = ways[a];  // combinations without this coin
+            const use = ways[rest];  // combinations that use it at least once
+            ways[a] = skip + use;
         }
     }
     return ways[amount];

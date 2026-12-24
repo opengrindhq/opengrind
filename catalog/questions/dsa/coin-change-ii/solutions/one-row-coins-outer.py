@@ -6,8 +6,11 @@ def change(amount: int, coins: List[int]) -> int:
     ways = [0] * (amount + 1)
     ways[0] = 1  # the empty combination
     for coin in coins:
-        # Upward, so ways[a - coin] already counts combinations that use this coin,
+        # Upward, so ways[rest] already counts combinations that use this coin,
         # which is what lets it be used more than once.
         for a in range(coin, amount + 1):
-            ways[a] += ways[a - coin]
+            rest = a - coin
+            skip = ways[a]  # combinations without this coin
+            use = ways[rest]  # combinations that use it at least once
+            ways[a] = skip + use
     return ways[amount]

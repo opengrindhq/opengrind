@@ -4,9 +4,12 @@ class Solution {
         int[] ways = new int[amount + 1];
         ways[0] = 1;  // the empty combination
         for (int coin : coins) {
-            // Upward, so ways[a - coin] already counts combinations that use this coin.
+            // Upward, so ways[rest] already counts combinations that use this coin.
             for (int a = coin; a <= amount; a++) {
-                ways[a] += ways[a - coin];
+                int rest = a - coin;
+                int skip = ways[a];  // combinations without this coin
+                int use = ways[rest];  // combinations that use it at least once
+                ways[a] = skip + use;
             }
         }
         return ways[amount];
