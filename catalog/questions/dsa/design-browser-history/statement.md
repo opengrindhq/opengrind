@@ -1,11 +1,17 @@
-Model one browser tab. It starts on a homepage, and it keeps a history of the pages it has been on, in order. You can move back through that history or forward again.
+Model one browser tab. It opens on a homepage and remembers the pages it visits, so you can move back and forward through them.
 
-Build a class `BrowserHistory` with these members:
+Implement the `BrowserHistory` class:
 
-- A constructor that takes the homepage, which is the page the tab starts on.
-- `visit(url)`: go to `url` from the current page. Any pages that were ahead of the current page are removed, because they can no longer be reached.
-- `back(steps)`: move back up to `steps` pages. If fewer pages lie behind, stop at the first page. Return the page you end on.
-- `forward(steps)`: move forward up to `steps` pages. If fewer pages lie ahead, stop at the last page. Return the page you end on.
+- `BrowserHistory(homepage)` opens the tab on `homepage`.
+- `visit(url)` goes from the current page to `url`. Every page ahead of the current one is removed for good.
+- `back(steps)` moves back `steps` pages, or to the first page if fewer are behind. It returns the page it ends on.
+- `forward(steps)` moves forward `steps` pages, or to the last page if fewer are ahead. It returns the page it ends on.
+
+The picture shows the calls of the fourth example, with the page or the number of steps each one is given.
+
+<figure data-figure="question"></figure>
+
+The same page may be visited more than once. Each visit counts as a new page in the history.
 
 ## Constraints
 
@@ -13,4 +19,4 @@ Build a class `BrowserHistory` with these members:
 - `1 <= url.length <= 20`
 - `1 <= steps <= 100`
 - `homepage` and `url` use only `.` and lowercase English letters.
-- At most 5000 calls are made to `visit`, `back` and `forward`.
+- At most `5000` calls are made to `visit`, `back` and `forward` in total.
