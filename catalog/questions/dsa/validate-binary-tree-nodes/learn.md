@@ -1,26 +1,31 @@
 ## Pattern
 
-Check the shape of a structure before trusting it: count the links that point at each node, then walk from the one node nothing points at.
+Check the shape of a structure before trusting it. Count the arrows into each node, then walk once from the only node with none.
 
 ## Key insight
 
-A tree needs exactly one node with no parent, and every other node has exactly one parent. Once that holds, a walk from the root can't come back to a node it has already seen. So if the walk reaches every node, the whole thing is one tree.
+A tree has exactly one node with no parent, and every other node has exactly one. Parent counts check that and find the root. A loop cut off from the root passes the counts too, so walk down from the root and check that it reaches all n nodes.
 
 ## Questions that lead there
 
-1. Which node is allowed to have no parent? How many such nodes can there be?
-2. How do you find how many parents each node has, from the two child lists?
-3. What goes wrong if a node has two parents? Can you spot that without walking?
-4. Once the parent counts look right, where do you start the walk?
-5. How do you know the walk has reached everything?
+1. Show `question`. Which node is the root here, and how can you tell?
+2. With no cleverness at all, how would you find the root? Show `every-root`, then step through it.
+3. What are the two ways a start can fail? Show `no-root`, then step through it.
+4. How much work is that for a chain of 10,000 nodes?
+5. How many arrows point at the root? How many point at every other node?
+6. How could you get those numbers from the two child lists? Show `count`, then step through it.
+7. What does a count of 2 tell you? Do you need a walk to be sure? Show `two-parents`, then step through it.
+8. In `count`, one node has no parent and the rest have one each. Is that enough to say it is one tree?
+9. Where would you start a walk, and what would you check at the end? Show `walk`, then step through it.
+10. Why does this walk not need to remember which nodes it has met? Show `whole-tree`, then step through it.
 
 ## Traps
 
+- **Stopping after the parent counts.** Ask: "Can a group of nodes point only at each other?" Let them run `cycle-with-extra-root` and `self-loop`.
 - **Assuming node 0 is the root.** Ask: "Could the root be any node?" Let them run `root-not-zero`.
-- **Ignoring cycles.** Ask: "Can a group of nodes point only at each other?" Let them run `cycle-with-extra-root` and `self-loop`.
-- **Missing a node with two parents.** Ask what the walk sees when it reaches the same node twice. Let them run `double-claimed-child`.
+- **Skipping nodes already seen, with no check for two parents.** The walk still reaches every node, so the shared child goes unnoticed. Let them run `double-claimed-child` and `same-child-twice`.
 
 ## Prerequisites
 
-- Walking a graph with a stack or a queue.
+- Walking a tree or graph with a stack or a queue.
 - Counting with an array indexed by node number.

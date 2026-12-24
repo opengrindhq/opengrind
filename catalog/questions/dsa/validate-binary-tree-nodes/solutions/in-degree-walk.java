@@ -1,28 +1,28 @@
 class Solution {
     public boolean validateBinaryTreeNodes(int n, int[] leftChild, int[] rightChild) {
-        int[] parents = new int[n];
-        for (int i = 0; i < n; i++) {
-            if (leftChild[i] != -1) parents[leftChild[i]]++;
-            if (rightChild[i] != -1) parents[rightChild[i]]++;
-        }
-        int root = -1, roots = 0;
-        for (int i = 0; i < n; i++) {
-            if (parents[i] > 1) return false;
-            if (parents[i] == 0) {
-                root = i;
-                roots++;
+        int[] parentCount = new int[n];
+        for (int parent = 0; parent < n; parent++) {
+            for (int child : new int[] {leftChild[parent], rightChild[parent]}) {
+                if (child != -1) parentCount[child]++;
             }
         }
-        if (roots != 1) return false;
+        List<Integer> roots = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (parentCount[i] > 1) return false;
+            if (parentCount[i] == 0) roots.add(i);
+        }
+        if (roots.size() != 1) return false;
+        int root = roots.get(0);
         Deque<Integer> stack = new ArrayDeque<>();
         stack.push(root);
-        int seen = 0;
+        int reached = 0;
         while (!stack.isEmpty()) {
             int node = stack.pop();
-            seen++;
-            if (leftChild[node] != -1) stack.push(leftChild[node]);
-            if (rightChild[node] != -1) stack.push(rightChild[node]);
+            reached++;
+            for (int child : new int[] {leftChild[node], rightChild[node]}) {
+                if (child != -1) stack.push(child);
+            }
         }
-        return seen == n;
+        return reached == n;
     }
 }
