@@ -1,8 +1,10 @@
-A knight starts at the square `(0, 0)` of an endless chessboard. From any square, it can jump to the eight squares whose column and row offsets are `(1, 2)`, `(2, 1)` and their sign flips, so each jump looks like an L on the board.
+A knight stands on square `(0, 0)` of a chessboard that goes on forever in every direction. In one move, it jumps two squares along one axis and one square along the other, each in either direction. So from any square it can jump to eight others.
 
-You are given a target square `(x, y)`. Return the fewest moves the knight needs to reach it.
+Given a target square `(x, y)`, return the fewest moves the knight needs to reach it. If the target is `(0, 0)`, return `0`. Every square can be reached.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `-300 <= x, y <= 300`
-- `|x| + |y|` is at most `300`
+- `x` and `y` are integers from `-300` to `300`
+- `|x| + |y| <= 300`

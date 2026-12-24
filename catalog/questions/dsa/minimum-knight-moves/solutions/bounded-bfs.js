@@ -4,19 +4,24 @@
  * @return {number}
  */
 function minKnightMoves(x, y) {
-    const margin = 4;
+    const margin = 4; // room for a route that swings past the origin or the target
     const loX = Math.min(0, x) - margin, hiX = Math.max(0, x) + margin;
     const loY = Math.min(0, y) - margin, hiY = Math.max(0, y) + margin;
-    const moves = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
-    const dist = new Map([["0,0", 0]]);
+    const w = hiX - loX + 1, h = hiY - loY + 1;
+    const jumps = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+    // The fewest moves to each square; null is no number yet.
+    const dist = Array.from({ length: w }, () => new Array(h).fill(null));
+    dist[0 - loX][0 - loY] = 0;
     const queue = [[0, 0]];
     for (let head = 0; head < queue.length; head++) {
         const [cx, cy] = queue[head];
-        if (cx === x && cy === y) return dist.get(`${cx},${cy}`);
-        for (const [dx, dy] of moves) {
-            const nx = cx + dx, ny = cy + dy, key = `${nx},${ny}`;
-            if (nx < loX || nx > hiX || ny < loY || ny > hiY || dist.has(key)) continue;
-            dist.set(key, dist.get(`${cx},${cy}`) + 1);
+        const moves = dist[cx - loX][cy - loY];
+        if (cx === x && cy === y) return moves;
+        for (const [dx, dy] of jumps) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx < loX || nx > hiX || ny < loY || ny > hiY) continue;
+            if (dist[nx - loX][ny - loY] !== null) continue;
+            dist[nx - loX][ny - loY] = moves + 1;
             queue.push([nx, ny]);
         }
     }

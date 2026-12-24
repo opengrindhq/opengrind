@@ -7,27 +7,26 @@ using namespace std;
 class Solution {
 public:
     int minKnightMoves(int x, int y) {
-        const int margin = 4;
+        const int margin = 4;  // room for a route that swings past the origin or the target
         int loX = min(0, x) - margin, hiX = max(0, x) + margin;
         int loY = min(0, y) - margin, hiY = max(0, y) + margin;
         int w = hiX - loX + 1, h = hiY - loY + 1;
-        auto index = [&](int px, int py) { return (px - loX) * h + (py - loY); };
-        int dxs[] = {1, 2, 2, 1, -1, -2, -2, -1};
-        int dys[] = {2, 1, -1, -2, -2, -1, 1, 2};
-        vector<int> dist(w * h, -1);
-        queue<pair<int, int>> q;
-        dist[index(0, 0)] = 0;
-        q.push({0, 0});
-        while (!q.empty()) {
-            pair<int, int> cur = q.front();
-            q.pop();
-            if (cur.first == x && cur.second == y) return dist[index(x, y)];
-            for (int k = 0; k < 8; k++) {
-                int nx = cur.first + dxs[k], ny = cur.second + dys[k];
+        vector<pair<int, int>> jumps = {{1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}};
+        vector<vector<int>> dist(w, vector<int>(h, -1));  // the fewest moves to each square; -1 is no number yet
+        dist[0 - loX][0 - loY] = 0;
+        queue<pair<int, int>> queue;
+        queue.push({0, 0});
+        while (!queue.empty()) {
+            int cx = queue.front().first, cy = queue.front().second;
+            queue.pop();
+            int moves = dist[cx - loX][cy - loY];
+            if (cx == x && cy == y) return moves;
+            for (auto [dx, dy] : jumps) {
+                int nx = cx + dx, ny = cy + dy;
                 if (nx < loX || nx > hiX || ny < loY || ny > hiY) continue;
-                if (dist[index(nx, ny)] != -1) continue;
-                dist[index(nx, ny)] = dist[index(cur.first, cur.second)] + 1;
-                q.push({nx, ny});
+                if (dist[nx - loX][ny - loY] != -1) continue;
+                dist[nx - loX][ny - loY] = moves + 1;
+                queue.push({nx, ny});
             }
         }
         return -1;
