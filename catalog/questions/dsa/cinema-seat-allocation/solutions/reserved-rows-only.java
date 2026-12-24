@@ -8,17 +8,20 @@ class Solution {
         for (int[] reserved : reservedSeats) {
             taken.merge(reserved[0], 1 << reserved[1], (a, b) -> a | b);
         }
-        // Every row nobody touched seats two groups.
-        long total = 2L * (n - taken.size());
+        int emptyRows = n - taken.size();
+        int total = 2 * emptyRows; // every row nobody touched seats two groups
         for (int seats : taken.values()) {
             boolean leftFree = (seats & LEFT) == 0;
+            boolean middleFree = (seats & MIDDLE) == 0;
             boolean rightFree = (seats & RIGHT) == 0;
+            int groups = 0;
             if (leftFree && rightFree) {
-                total += 2;
-            } else if (leftFree || rightFree || (seats & MIDDLE) == 0) {
-                total += 1;
+                groups = 2;
+            } else if (leftFree || middleFree || rightFree) {
+                groups = 1;
             }
+            total += groups;
         }
-        return (int) total;
+        return total;
     }
 }
