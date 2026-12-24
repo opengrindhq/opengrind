@@ -23,7 +23,7 @@ A square depends only on the distance from zero. In a sorted list, the numbers o
 - **Filling from the front with the smaller end.** Ask which number has the smallest square, and whether it has to be at an end. Let them run `smaller-end-trap`.
 - **Returning the squares unsorted.** Ask whether the squares stay in order after squaring. Let them run `sort-trap`.
 - **Comparing the numbers, not their squares.** Ask which of -3 and 2 has the larger square. Let them run `sort-trap`.
-- **Stopping when the two positions meet.** Ask how many squares have been placed by then. Let them run `only-zero`.
+- **Stopping when the two positions meet.** Ask how many squares have been placed by then. Let them run `one-negative`.
 
 ## Prerequisites
 
