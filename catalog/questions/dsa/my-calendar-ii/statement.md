@@ -1,11 +1,18 @@
-A calendar keeps events. Each event is a half-open interval `[start_time, end_time)`: it includes `start_time` and stops just before `end_time`. Two events share a moment when that moment lies inside both.
+A calendar keeps events. An event runs from `start_time` up to `end_time`, and the end moment itself is not part of it.
 
-Build a class `MyCalendarTwo`. It accepts a new event only if the event would not cause a triple booking, which is a moment that lies inside three events at once. A refused event is not added.
+Two events may share a moment, but three may not. A moment that lies inside three events is a triple booking. If one event ends exactly when another starts, they share no moment.
 
-- `MyCalendarTwo()` starts an empty calendar.
-- `book(start_time, end_time)` returns `true` and adds the event when it causes no triple booking. Otherwise it returns `false` and adds nothing.
+<figure data-figure="question"></figure>
+
+Implement the class `MyCalendarTwo`:
+
+- `MyCalendarTwo()` creates an empty calendar.
+- `book(start_time, end_time)` adds the event and returns `true` if that causes no triple booking. Otherwise it returns `false` and the calendar stays as it was.
+
+The same event may be asked for more than once. Each time counts as a separate event.
 
 ## Constraints
 
 - `0 <= start_time < end_time <= 10^9`
-- At most `1000` calls to `book` are made.
+- `start_time` and `end_time` are integers.
+- At most 1000 calls are made to `book`.

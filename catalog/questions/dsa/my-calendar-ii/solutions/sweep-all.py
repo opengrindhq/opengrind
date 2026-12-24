@@ -11,7 +11,7 @@ class MyCalendarTwo:
             steps.append((e, -1))
         steps.sort()
         open_events = 0
-        for _, change in steps:
+        for moment, change in steps:
             open_events += change
             if open_events >= 3:
                 return False
