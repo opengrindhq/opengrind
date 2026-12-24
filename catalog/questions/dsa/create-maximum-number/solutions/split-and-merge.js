@@ -1,11 +1,11 @@
 function maxNumber(nums1, nums2, k) {
   const bestOfLength = (digits, length) => {
-    let drop = digits.length - length;
+    let spare = digits.length - length;
     const stack = [];
     for (const d of digits) {
-      while (drop > 0 && stack.length > 0 && stack[stack.length - 1] < d) {
+      while (spare > 0 && stack.length > 0 && stack[stack.length - 1] < d) {
         stack.pop();
-        drop--;
+        spare--;
       }
       stack.push(d);
     }
@@ -40,7 +40,9 @@ function maxNumber(nums1, nums2, k) {
 
   let best = [];
   for (let take1 = Math.max(0, k - nums2.length); take1 <= Math.min(nums1.length, k); take1++) {
-    const candidate = mergeDigits(bestOfLength(nums1, take1), bestOfLength(nums2, k - take1));
+    const pick1 = bestOfLength(nums1, take1);
+    const pick2 = bestOfLength(nums2, k - take1);
+    const candidate = mergeDigits(pick1, pick2);
     if (compareLists(candidate, best) > 0) best = candidate;
   }
   return best;
