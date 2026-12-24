@@ -24,23 +24,27 @@ public:
         }
         if (n < 6) return max(6 - n, missing);
         int replace = 0;  // replacements the stretches need
-        for (int L : stretches) replace += L / 3;
+        for (int L : stretches) {
+            int breaks = L / 3;  // every third character of the stretch
+            replace += breaks;
+        }
         if (n <= 20) return max(missing, replace);
-        int extra = n - 20;  // deletions the length forces
-        // Cheapest first: 1 deletion for remainder 0, 2 for remainder 1, 3 otherwise.
-        int costs[3] = {1, 2, 3};
-        for (int r = 0; r < 3; r++) {
+        int forced = n - 20;  // deletions the length forces
+        int extra = forced;  // the ones not spent yet
+        // Every replacement saved is worth the same, so pay for the cheapest ones first.
+        for (int cost = 1; cost <= 3; cost++) {
             for (size_t idx = 0; idx < stretches.size(); idx++) {
                 int L = stretches[idx];
-                if (L % 3 == r && extra >= costs[r]) {
-                    extra -= costs[r];
-                    stretches[idx] = L - costs[r];
+                int need = L % 3 + 1;  // deletions that take its last replacement away
+                if (need == cost && extra >= cost) {
+                    extra -= cost;
+                    stretches[idx] = L - cost;
                     replace--;
                 }
             }
         }
         // Once those are used up, every three more deletions save one more replacement.
         replace -= min(extra / 3, replace);
-        return (n - 20) + max(missing, replace);
+        return forced + max(missing, replace);
     }
 };
