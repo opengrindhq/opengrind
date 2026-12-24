@@ -1,18 +1,19 @@
 function longestDiverseString(a, b, c) {
     const counts = { a: a, b: b, c: c };
-    let out = "";
+    const out = [];
     while (true) {
-        const order = ["a", "b", "c"].sort((x, y) => counts[y] - counts[x]);
-        let pick = null;
-        for (const ch of order) {
-            if (counts[ch] === 0) continue;
-            const n = out.length;
-            if (n >= 2 && out[n - 1] === ch && out[n - 2] === ch) continue;
-            pick = ch;
-            break;
+        const n = out.length;
+        // Two equal letters at the end block that letter for this step.
+        const blocked = n >= 2 && out[n - 1] === out[n - 2] ? out[n - 1] : "";
+        let pick = "";
+        for (const ch of ["a", "b", "c"].sort((x, y) => counts[y] - counts[x])) {
+            if (counts[ch] > 0 && ch !== blocked) {
+                pick = ch; // the biggest pile that may be used
+                break;
+            }
         }
-        if (pick === null) return out;
-        out += pick;
+        if (pick === "") return out.join("");
+        out.push(pick);
         counts[pick] -= 1;
     }
 }
