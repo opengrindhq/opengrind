@@ -1,9 +1,9 @@
-def interval_intersection(first_list, second_list):
+def interval_intersection(first_list: list[list[int]], second_list: list[list[int]]) -> list[list[int]]:
     result = []
-    for a_start, a_end in first_list:
-        for b_start, b_end in second_list:
-            lo = max(a_start, b_start)
-            hi = min(a_end, b_end)
-            if lo <= hi:
-                result.append([lo, hi])
+    for first in first_list:
+        for second in second_list:
+            start = max(first[0], second[0])  # the later start
+            end = min(first[1], second[1])  # the earlier end
+            if start <= end:
+                result.append([start, end])
     return result
