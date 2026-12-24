@@ -5,8 +5,10 @@ def max_operations(nums: list[int], k: int) -> int:
     while found:
         found = False
         for i in range(len(remaining)):
+            first = remaining[i]
             for j in range(i + 1, len(remaining)):
-                if remaining[i] + remaining[j] == k:
+                second = remaining[j]
+                if first + second == k:
                     # Remove the later index first, so the earlier one keeps its place.
                     del remaining[j]
                     del remaining[i]

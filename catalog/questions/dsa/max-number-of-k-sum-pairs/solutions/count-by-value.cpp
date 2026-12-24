@@ -15,11 +15,15 @@ public:
             int x = entry.first;
             int countX = entry.second;
             int partner = k - x;
+            // Look before reading: reading a missing key would add it while we loop.
+            int countPartner = counts.count(partner) ? counts[partner] : 0;
+            int pairs = 0;  // a pair is counted once, at the smaller value
             if (x == partner) {
-                operations += countX / 2;
-            } else if (x < partner && counts.count(partner)) {
-                operations += min(countX, counts[partner]);
+                pairs = countX / 2;  // each pair takes two copies
+            } else if (x < partner) {
+                pairs = min(countX, countPartner);
             }
+            operations += pairs;
         }
         return operations;
     }
