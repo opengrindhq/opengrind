@@ -1,26 +1,31 @@
 ## Pattern
 
-A count of moves that looks like it needs a simulation, but reduces to one pass over the array with a single formula.
+Look at a move from the other side: raising all but one is the same as lowering that one against the rest. Then one pass gives the count.
 
 ## Key insight
 
-A move that leaves one element out is the same as moving that element one step down relative to all the others. So every element must fall to the smallest value, and the moves add up to the total distance above that smallest value.
+A move brings the left-out element one unit closer to the smallest, and leaves every other gap as it was. So the fewest moves are the gaps above the smallest element, added up.
 
 ## Questions that lead there
 
-1. What does one move do to the gap between the left-out element and each of the others?
-2. Could the answer ever go down if you left out the smallest element?
-3. Which element never has to move?
-4. How far does every other element have to fall to meet it?
-5. What is the total of those distances, written with the sum and the smallest value?
+1. Show `question`. What does one move do to these columns?
+2. You want them level. Which element would you leave out first, and why?
+3. Show `play-moves` at its start. What do the orange blocks measure?
+4. Step once. Every element but one went up, and so did the smallest. Whose gap changed, and by how much?
+5. Step through the rest. How many blocks come off in each move?
+6. What happens to the gaps if you leave out the smallest element instead?
+7. So how could you know the number of moves before playing any?
+8. How would you count all the orange blocks in one pass? Show `take-off-base`, then step through it.
+9. What does the level part stand for, and why is it `n` times the smallest?
+10. Does the same sum hold when the smallest element is negative? Try `example-2`.
 
 ## Traps
 
-- **Aiming for the largest value.** Ask which way the left-out element moves relative to the rest. Let them run `raise-to-max-trap`.
-- **Off-by-one in the count.** Ask how many elements are measured against the smallest one. Let them run `one-less-min-trap`.
-- **Forgetting that one element is already the smallest.** Ask what the answer is for a single element. Let them run `single-value`.
+- **Measuring up to the largest element.** Ask: "Does the left-out element rise or fall against the rest?" Let them run `raise-to-max-trap`.
+- **Subtracting the smallest one time too few.** The smallest element is in the total too, so all the elements count. Let them run `one-less-min-trap`, then `single-value`.
+- **Starting the smallest value at 0.** With only positive elements it stays 0, and nothing is taken off. Let them run `example-1`.
 
 ## Prerequisites
 
-- Sums and minimums over an array.
-- Reasoning about what one move changes relative to the other elements.
+- A sum and a smallest value over an array in one pass.
+- Saying what a move changes between two elements, and not only what it does to each.
