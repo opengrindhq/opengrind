@@ -1,28 +1,32 @@
 ## Pattern
 
-Every fixed-length window of a string goes into a lookup table; a window seen before is a repeat.
+A window of fixed length slides over the string, and a hash set remembers every window already passed.
 
 ## Key insight
 
-A ten-letter piece has only four letters to choose from in each place, so it fits in twenty bits. Two pieces match when their numbers match. Sliding the window one letter costs one shift, one add and one mask. So every window can be checked in constant time, and the whole string takes one pass.
+One lookup answers "has this piece come before?", so no window needs comparing with another. Ten letters of four kinds fit in twenty bits. So a window is one number, and the next window's number comes from it in one step.
 
 ## Questions that lead there
 
-1. How many ten-letter windows does a string have? How many pairs of them?
-2. What does it mean for two windows to match? Could you check that without comparing ten letters?
-3. Each letter is one of four. How many bits does one letter need?
-4. When you slide the window one step, what changes in the number, and what has to be dropped?
-5. When a window repeats, how many times should its piece be in the answer?
-6. Can a repeat start only at a multiple of ten?
+1. Show `question`. Where can a ten-letter piece start? Can two of them overlap?
+2. How would you find the repeats with no cleverness at all? Show `every-pair`, then step through it.
+3. How many pairs is that for 100,000 letters?
+4. You are reading the string from left to right. What would you have to remember to know that a piece has come before?
+5. There are only four letters. How many bits does one letter need? How many do ten letters need?
+6. Slide the window by one letter. Which letters stay, which one leaves and which one joins? Show `slide`, then step through it.
+7. So how do you get the next number from the last one?
+8. Show `codes-seen`, then step through it. What does it mean when the table already has a number?
+9. At the last step the number is found again. Why is nothing added?
 
 ## Traps
 
-- **Listing a repeat every time it shows up again.** Ask: "If a piece shows up four times, how many times should it be in the answer?" Let them run `many-repeats`.
-- **Cutting the string into blocks of ten.** Ask: "Where does a window that starts at position 1 come from in your blocks?" Let them run `overlap-trap`.
-- **Forgetting to drop the oldest letter.** Ask: "After twenty letters, what should the code still remember?" Let them run `many-repeats`.
+- **Listing a piece every time it comes back.** Ask: "If a piece appears four times, how often should it be in the answer?" Let them run `many-repeats`.
+- **Cutting the string into blocks of ten.** Ask: "Which block holds the piece that starts at position 1?" Let them run `overlap-trap`.
+- **Never dropping the oldest letter.** Ask: "After fifteen letters, how many letters does your number hold?" Let them run `example-1`.
+- **Looking up before ten letters are read.** Ask: "What is the number for one A? And for two?" Let them run `overlap-trap`.
 
 ## Prerequisites
 
-- Substrings and sliding a fixed-size window over a string.
-- Bit shifts and masks, and that a letter from four choices fits in two bits.
-- A hash set or table for seen values.
+- Substrings, and sliding a window of fixed length over a string.
+- Bit shifts and masks.
+- A hash set.

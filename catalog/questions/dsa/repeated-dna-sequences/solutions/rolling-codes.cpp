@@ -15,8 +15,9 @@ public:
             int bits = s[i] == 'A' ? 0 : s[i] == 'C' ? 1 : s[i] == 'G' ? 2 : 3;
             code = ((code << 2) | bits) & mask;
             if (i >= 9) {
+                int start = i - 9;
                 if (seen.count(code) && !repeated.count(code)) {
-                    repeated[code] = s.substr(i - 9, 10);
+                    repeated[code] = s.substr(start, 10);
                 }
                 seen.insert(code);
             }
