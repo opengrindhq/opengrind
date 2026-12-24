@@ -17,10 +17,11 @@ Two opposite corners fix the whole rectangle. The other two corners have only on
 7. Can two points with the same x be opposite corners? What would the lookups say about them?
 8. Show `opposite-corners`, then step through it. Before each step, ask where the other two corners would be.
 9. Why does the same rectangle turn up twice? Does it matter?
+10. What if the code looked up only one of the other two corners? Show `one-corner`, then step through it.
 
 ## Traps
 
-- **Checking only one of the other corners.** Ask: "What if the fourth corner is empty?" Let them run `corner-trap`, then step through `one-corner`.
+- **Checking only one of the other corners.** Ask: "What if the fourth corner is empty?" Let them run `corner-trap`.
 - **Letting pairs that line up through.** Ask: "Where are the other two corners when both points have the same x?" Let them run `shared-lines`.
 - **Returning a huge starting value.** Ask: "What comes back when there is no rectangle?" Let them run `no-answer-trap`.
 
