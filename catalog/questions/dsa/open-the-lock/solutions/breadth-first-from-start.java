@@ -13,10 +13,10 @@ class Solution {
                 for (int step : new int[]{1, 9}) {  // one turn up, or one turn down (9 steps up, wrapping past 0)
                     char[] digits = code.toCharArray();
                     digits[wheel] = (char) ('0' + (digits[wheel] - '0' + step) % 10);
-                    String next = new String(digits);
-                    if (turns.containsKey(next) || blocked.contains(next)) continue;
-                    turns.put(next, turns.get(code) + 1);
-                    queue.add(next);
+                    String nxt = new String(digits);
+                    if (turns.containsKey(nxt) || blocked.contains(nxt)) continue;
+                    turns.put(nxt, turns.get(code) + 1);
+                    queue.add(nxt);
                 }
             }
         }

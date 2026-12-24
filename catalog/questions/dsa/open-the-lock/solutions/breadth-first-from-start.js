@@ -14,10 +14,10 @@ function openLock(deadends, target) {
         for (let wheel = 0; wheel < 4; wheel++) {
             for (const step of [1, 9]) {  // one turn up, or one turn down (9 steps up, wrapping past 0)
                 const digit = Number(code[wheel]);
-                const next = code.slice(0, wheel) + String((digit + step) % 10) + code.slice(wheel + 1);
-                if (turns.has(next) || blocked.has(next)) continue;
-                turns.set(next, turns.get(code) + 1);
-                queue.push(next);
+                const nxt = code.slice(0, wheel) + String((digit + step) % 10) + code.slice(wheel + 1);
+                if (turns.has(nxt) || blocked.has(nxt)) continue;
+                turns.set(nxt, turns.get(code) + 1);
+                queue.push(nxt);
             }
         }
     }
