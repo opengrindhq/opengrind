@@ -1,8 +1,10 @@
-Take a positive integer `n`. Each round, replace the current number with the total of its digits, each one squared. Keep repeating the round.
+Take a positive integer `n`. In each round, square every digit of the current number and add the squares up. The sum is the next number.
 
-Some starting numbers reach `1` and then stay there. Others never reach `1`, and their values go round a loop that does not include `1`.
+<figure data-figure="question"></figure>
 
-Return `true` if the chain that starts at `n` reaches `1`, and `false` otherwise.
+Some starting numbers reach `1`. Others go round a loop of numbers for ever and never reach `1`.
+
+Return `true` if the rounds that start from `n` reach `1`, and `false` if they never do. If `n` is already `1`, the answer is `true`.
 
 ## Constraints
 

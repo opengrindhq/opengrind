@@ -1,26 +1,32 @@
 ## Pattern
 
-Follow a chain of values that each come from the one before. The chain either reaches a fixed point or runs into a loop.
+Follow a chain where each value decides the next one. It either reaches the value you want or goes round a loop, and two walkers at different speeds tell you which.
 
 ## Key insight
 
-The chain is a path that can only repeat, never branch. So if it has not reached 1 yet, it is either still going or stuck on a loop. Two walkers moving at different speeds will meet if and only if there is a loop.
+The same value always leads to the same next value, so a chain that comes back to a value never leaves that loop. A walker moving two steps a round gains one step on a walker moving one. So on a loop it must land on the slower one.
 
 ## Questions that lead there
 
-1. What is one round of the process? Can you do it for 2147483647 by hand?
-2. If a value repeats, what does the rest of the chain look like?
-3. Could the chain run forever without repeating a value? Why not?
-4. Do you need to remember every value, or only enough to notice a repeat?
-5. If one walker moves faster than the other on a loop, what happens to them?
+1. Show `question`. What is one round? What does 97 turn into?
+2. When the chain reaches 1 you can stop. When can you stop and say no?
+3. Could the chain find new values for ever? How big can the sum of a ten-digit number's squares be?
+4. If a value shows up a second time, what comes after it?
+5. How would you notice that a value came back? Show `remember`, then step through it.
+6. How many values does the set hold? Could you notice the repeat while keeping only two numbers?
+7. Two runners go round a track, one twice as fast. What happens? Show `meet`, then step through it. How much does the lead grow each round?
+8. Why can't the fast walker jump over the slow one?
+9. What if the chain reaches 1? Show `reach-one`, then step through it. Why is it enough to watch the fast walker?
 
 ## Traps
 
-- **Giving up after a fixed number of rounds.** Ask how many rounds a happy number can take. Let them run `six-rounds`.
+- **Giving up after a fixed number of rounds.** Ask how they chose the number. Let them run `six-rounds` against a limit of four.
 - **Trusting a smaller sum.** Ask whether getting smaller always means getting to 1. Let them run `smaller-than-start-trap`.
-- **Missing the loop.** Check what happens when the chain is 4, 16, 37, 58. Let them run `fifty-eight`.
+- **Checking only for 1.** Ask what the code does on a chain that never gets there. Let them run `fifty-eight`: it never stops.
+- **Watching only for the starting value to come back.** The start may be outside the loop. Let them run `eleven-loops`: 11 leads into the loop and never comes back, so the code never stops.
+- **Starting both walkers on the same number.** They look as if they have met before they move. Let them run `seven`.
 
 ## Prerequisites
 
-- Digits of an integer and how to get them with division and remainder.
-- Loops and simple variables.
+- Getting a number's digits with division and remainder.
+- Loops, and a set for "have I seen this?".
