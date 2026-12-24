@@ -8,9 +8,10 @@ public:
         int n = num.size();
         for (int firstLen = 1; firstLen < n; firstLen++) {
             if (num[0] == '0' && firstLen > 1) break;
+            string first = num.substr(0, firstLen);
             for (int secondLen = 1; firstLen + secondLen < n; secondLen++) {
                 if (num[firstLen] == '0' && secondLen > 1) break;
-                string x = num.substr(0, firstLen);
+                string x = first;
                 string y = num.substr(firstLen, secondLen);
                 int pos = firstLen + secondLen;
                 bool matched = false;

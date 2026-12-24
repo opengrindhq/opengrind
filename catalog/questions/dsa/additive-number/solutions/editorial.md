@@ -12,7 +12,7 @@ Most of those ways never had a chance. **Once the first two numbers are chosen, 
 
 <figure data-figure="next-number"></figure>
 
-So we only search for the starting pair. Try each length for the first number, and each length for the second. Leave at least one digit over, because a third number is needed. The picture below tries every starting pair of `1212`.
+This is a search where only the first two choices are free. So we only search for the starting pair. Try each length for the first number, and each length for the second. Leave at least one digit over, because a third number is needed. The picture below tries every starting pair of `1212`.
 
 <figure data-figure="every-pair"></figure>
 
@@ -44,4 +44,4 @@ A first number may be tried at up to 33 digits. A 64-bit integer holds 18 digits
 
 ### Cost
 
-There are fewer than n² starting pairs. The matching sums of one pair use up different digits, so checking a pair takes at most about n steps. That makes O(n³) time. The numbers held at any moment have about n digits between them, so the space is O(n).
+There are fewer than n² starting pairs. Each sum costs about the digits it uses, and the sums' lengths never shrink. The matching sums of one pair use up different digits, so checking a pair takes at most about n steps. That makes O(n³) time. The numbers held at any moment have about n digits between them, so the space is O(n).
