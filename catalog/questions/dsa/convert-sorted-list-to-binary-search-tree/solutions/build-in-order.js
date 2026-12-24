@@ -14,10 +14,11 @@ function sortedListToBst(head) {
             return null;
         }
         const leftCount = Math.floor(count / 2);
+        const rightCount = count - leftCount - 1;
         const left = build(leftCount);
         const value = cursor.val;
         cursor = cursor.next;
-        const right = build(count - leftCount - 1);
+        const right = build(rightCount);
         return new TreeNode(value, left, right);
     }
 

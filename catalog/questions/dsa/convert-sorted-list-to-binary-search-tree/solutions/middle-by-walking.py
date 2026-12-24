@@ -7,6 +7,9 @@ def sorted_list_to_bst(head: ListNode) -> TreeNode:
         while fast is not stop and fast.next is not stop:
             slow = slow.next
             fast = fast.next.next
-        return TreeNode(slow.val, build(start, slow), build(slow.next, stop))
+        middle = slow
+        left = build(start, middle)
+        right = build(middle.next, stop)
+        return TreeNode(middle.val, left, right)
 
     return build(head, None)

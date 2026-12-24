@@ -11,10 +11,11 @@ def sorted_list_to_bst(head: ListNode) -> TreeNode:
         if count == 0:
             return None
         left_count = count // 2
+        right_count = count - left_count - 1
         left = build(left_count)
         value = cursor.val
         cursor = cursor.next
-        right = build(count - left_count - 1)
+        right = build(right_count)
         return TreeNode(value, left, right)
 
     return build(size)
