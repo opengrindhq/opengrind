@@ -3,13 +3,14 @@ class Solution {
         Set<String> seen = new HashSet<>();
         for (String email : emails) {
             int at = email.indexOf('@');
-            StringBuilder kept = new StringBuilder();
+            StringBuilder name = new StringBuilder();
             for (int i = 0; i < at; i++) {
                 char c = email.charAt(i);
-                if (c == '+') break;
-                if (c != '.') kept.append(c);
+                if (c == '+') break;  // the first plus ends the name
+                if (c != '.') name.append(c);
             }
-            seen.add(kept.toString() + email.substring(at));
+            String mailbox = name + email.substring(at);  // the domain keeps its dots
+            seen.add(mailbox);  // a mailbox already in the set changes nothing
         }
         return seen.size();
     }

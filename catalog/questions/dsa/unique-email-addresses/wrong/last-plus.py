@@ -2,7 +2,10 @@ def num_unique_emails(emails: list[str]) -> int:
     seen = set()
     for email in emails:
         local, domain = email.split("@")
+        before_plus = local
         if "+" in local:
-            local = local[: local.rfind("+")]
-        seen.add(local.replace(".", "") + "@" + domain)
+            before_plus = local[: local.rfind("+")]
+        name = before_plus.replace(".", "")
+        mailbox = name + "@" + domain
+        seen.add(mailbox)
     return len(seen)

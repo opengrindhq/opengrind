@@ -1,20 +1,21 @@
-Each address is written as a left part, the local name, then one `@` sign, then the right part, the domain name. The local name can contain lowercase letters, dots `.` and plus signs `+`. The domain name can contain lowercase letters and dots.
+You send one message to each address in the array `emails`. Different addresses can reach the same mailbox. Return how many different mailboxes receive mail.
 
-Mail is delivered to the same mailbox in these cases:
+An address is a **local name**, then one `@`, then a **domain name**: in `ann.lee@mailer.zone`, the local name is `ann.lee` and the domain name is `mailer.zone`.
 
-- Dots in the local name are ignored. `a.b` reaches the same mailbox as `ab`.
-- In the local name, the first plus sign and everything after it are ignored. `ab+news` reaches the same mailbox as `ab`.
-- The domain name is never changed by these rules.
+Two rules decide which mailbox an address reaches. Both apply to the local name only, and one address can need both.
 
-Both rules can apply to the same address.
+- Dots are ignored. `a.b@mailer.zone` reaches the same mailbox as `ab@mailer.zone`.
+- The first `+` and everything after it are ignored. `ab+news@mailer.zone` reaches the same mailbox as `ab@mailer.zone`.
 
-Given an array of addresses `emails`, where one message is sent to each address, return how many different mailboxes receive mail.
+The domain name never changes, so its dots count. An address may appear more than once in `emails`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= emails.length <= 100`
 - `1 <= emails[i].length <= 100`
-- Each `emails[i]` contains exactly one `@` sign.
+- `emails[i]` consists of lowercase letters, digits, `+`, `.` and `@`.
+- Each `emails[i]` contains exactly one `@`.
 - The local name and the domain name are never empty.
-- The local name never starts with a plus sign.
-- `emails[i]` consists of lowercase letters, `+`, `.` and `@`.
+- The local name never starts with `+`, and the domain name never contains `+`.
