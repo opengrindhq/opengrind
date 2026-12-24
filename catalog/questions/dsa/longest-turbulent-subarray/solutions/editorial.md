@@ -25,7 +25,7 @@ A value alone counts as 1 in both. Then each new value has three cases:
 - **It falls.** The same with the roles swapped: `down = up + 1`, and `up = 1`.
 - **It is equal.** No run can hold both values, so `up` and `down` go back to 1.
 
-The picture below walks the same example. Watch the arrows in the grid: while a run goes on, they switch rows at every step. When two rises come in a row, the old run is crossed out and the arrow starts from the 1 in the other row.
+The picture below walks the same example. Watch the blue cells in the grid: while a run goes on, they switch rows at every step. When two rises come in a row, the old run is crossed out, and the new length builds on the 1 in the other row.
 
 <figure data-figure="two-lengths"></figure>
 
