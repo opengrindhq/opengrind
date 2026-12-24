@@ -1,28 +1,33 @@
 ## Pattern
 
-Search outward from a start cell one step at a time, and stop at the first target you reach.
+Breadth-first search on a grid: visit cells in order of their distance from the start, and stop at the first target that comes up.
 
 ## Key insight
 
-Cells that are one step away are reached before cells two steps away. If you visit cells in that order, the first exit you reach is the nearest one, and no cell needs a second visit.
+A queue hands out cells in order of their steps from the entrance. So the first exit to come off is the nearest one, and no cell needs a second visit.
 
 ## Questions that lead there
 
-1. From the entrance, which cells can you step to right now?
-2. After those, which cells can you reach next, and how many steps did it take?
-3. If a far exit is reached before a near one, what order did the search visit cells in?
-4. Does the entrance count as an exit? What does that change for a start on the border?
-5. How do you make sure a cell is not visited twice?
+1. Show `question`. Which cells are exits, and why is the orange one not an exit?
+2. How would you find the nearest exit with no cleverness at all? Show `every-route`, then step through it.
+3. Look at the cells each route goes through. How often do you walk the same ones again?
+4. What if we visit each cell once, and return the first exit we meet? Show `first-exit`, then step through it.
+5. Where did that walk go past the nearer exit?
+6. In what order should we visit cells, so that the first exit we meet is always the nearest?
+7. What could hold the cells that are waiting, so the nearest always comes out first? Show `rings`, then step through it.
+8. The search sees the exit on the right border before it returns. Why doesn't it return 4 there?
+9. A cell already has a number. Can a later neighbour ever give it a smaller one?
+10. How do you know that no exit can be reached?
 
 ## Traps
 
-- **The entrance is on the border.** It is not an exit, so it must not be counted. Let them run `border-entrance-trap`.
-- **Shortest on foot, not as the crow flies.** Walls make a nearby exit far to reach. Let them run `long-way-round`.
-- **Walls cut off an exit.** An exit can be close and still unreachable. Let them run `exit-behind-wall`.
-- **Taking the first exit found.** A walk that goes deep first can reach a far exit before a near one. Let them run `dfs-trap`.
+- **Counting the entrance as an exit.** Ask how many steps the entrance is from itself. Let them run `border-entrance-trap`.
+- **Returning the first exit a deep walk meets.** Ask whether the first exit found must be the nearest. Let them run `dfs-trap`.
+- **Measuring in a straight line.** Ask whether you can walk through the wall. Let them run `long-way-round`.
+- **Forgetting that an exit can be cut off.** Ask what happens when the queue runs empty. Let them run `exit-behind-wall`.
+- **Marking a cell when it leaves the queue.** Ask how many neighbours could add it before then. The answer stays right, but on an open maze the queue fills with repeats.
 
 ## Prerequisites
 
-- Grids as graphs: each cell has up to four neighbours.
-- Queues, and why they give cells in order of distance.
-- Bounds checks when moving around a grid.
+- Queues: adding at one end and removing from the other.
+- Grids as a list of rows, and checking that a neighbour is inside the grid.
