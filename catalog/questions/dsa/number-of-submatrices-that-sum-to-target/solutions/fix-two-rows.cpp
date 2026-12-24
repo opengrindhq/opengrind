@@ -12,12 +12,14 @@ public:
             for (int bottom = top; bottom < rows; bottom++) {
                 for (int c = 0; c < cols; c++) columnSums[c] += matrix[bottom][c];
                 unordered_map<long long, long long> seen;
-                seen[0] = 1;
+                seen[0] = 1;  // running total -> times it came up; 0 is the empty start
                 long long running = 0;
-                for (long long total : columnSums) {
-                    running += total;
-                    auto it = seen.find(running - target);
-                    if (it != seen.end()) count += it->second;
+                for (int right = 0; right < cols; right++) {
+                    running += columnSums[right];
+                    long long need = running - target;
+                    auto it = seen.find(need);
+                    long long found = it == seen.end() ? 0 : it->second;
+                    count += found;
                     seen[running]++;
                 }
             }
