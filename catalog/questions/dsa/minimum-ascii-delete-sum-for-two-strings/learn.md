@@ -9,7 +9,7 @@ Every letter kept is saved in both strings, so the cost is the total of both min
 ## Questions that lead there
 
 1. Show `question`. If both strings end up equal, what can you say about the letters that are left?
-2. Both strings could end up as `er` or as `ea`. Which deletes less, and why?
+2. Both strings could end up as `er` or as `ea`. Which costs less, and why?
 3. Say you delete everything, then take one letter back. How much does the cost drop?
 4. Show `every-choice`, then step through it. At each step, ask whether the choice fits, and what its cost is before the picture says it.
 5. Why does `ra` fail, when `pear` has both letters? How many choices would 1000 letters make?
