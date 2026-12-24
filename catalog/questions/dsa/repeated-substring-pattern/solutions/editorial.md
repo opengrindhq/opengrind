@@ -1,27 +1,54 @@
 ## Try every block length
 
-If the string is made of copies of a block, the block's length divides the string's length, and the string repeats every that many letters. So try each length from 1 up to half the string, skip the ones that don't divide the length, and check that every letter matches the letter one block earlier.
+A string can look repetitive and still not be a repeat. In `abcab` the letters `ab` come back at the end, but no block covers the whole string. So we need an exact test for a block.
 
-The check for one length scans the string, and only lengths that divide n get scanned. The worst case is O(n · d) time, where d is the number of divisors of n, with O(1) extra space. At 10,000 letters that is small, but it still rescans the string once per divisor.
+Take a copy of the string and move it right by one block. If the string is made of blocks that long, each block now lies under the next one, and they are the same. So the copy agrees with the string wherever the two overlap.
+
+The simplest way is to try every length `k` from 1 up to half the string. A longer block can't fit twice. Two things must hold:
+
+- `k` divides the length, so whole blocks fill the string.
+- Every letter equals the letter `k` places before it.
+
+The picture below runs this on `abaababaab`. Each row is the string moved by one more place.
+
+<figure data-figure="every-block"></figure>
+
+This is correct, because no possible length is skipped. Each scan reads up to `n` letters, and only lengths that divide `n` are scanned. That is O(n · d) time, where `d` is the number of divisors of `n`, and O(1) extra space.
+
+That is fast enough for 10,000 letters. But each scan starts again from the first letter and forgets what the last one learned.
 
 ## Longest border gives the period
 
-A border of a string is a piece that is both a start and an end of it, shorter than the whole. Compute, for each prefix, the length of its longest border. One left-to-right pass does this, reusing earlier borders when a letter doesn't match.
+We don't need every row that agrees. We need only the first one: the shortest move that makes the string agree with itself.
 
-If the whole string has a border of length b, the string repeats with period n − b. The string is a whole number of blocks exactly when that period divides n, and b is not zero.
+Look at what that row holds. Its letters start the string, and they also reach its end. A piece like that, shorter than the whole string, is called a border. The shortest move leaves the longest border, so `move = n - border`. The move is also called the period.
 
-Walkthrough on `abcab`, which is not a repeat:
+One walk along the string finds it. `border[i]` is the longest border of the first `i + 1` letters, and `k` is the number of letters matched so far. If the next letter agrees, `k` grows by one. If it differs, the matched letters are not wasted: they are the start of the string itself. So `border[k - 1]`, already filled in, says how many of them can be kept.
 
-| Index | Letter | Longest border of the prefix | Reason |
-|---|---|---|---|
-| 0 | a | 0 | one letter has no border |
-| 1 | b | 0 | ab has no border |
-| 2 | c | 0 | abc has no border |
-| 3 | a | 1 | the prefix abca ends in a, which starts it |
-| 4 | b | 2 | abcab ends in ab, which starts it |
+In the picture below, watch position 6. Three letters matched, and the next one differs. The orange entry says one can be kept, so the walk jumps two rows down.
 
-The whole string has a border of 2, so the period is 5 − 2 = 3. Since 3 does not divide 5, the answer is false.
+<figure data-figure="one-walk"></figure>
 
-For `xyzxyz` the border is 3, the period is 3, and 3 divides 6, so the answer is true.
+The last border is 5, so the shortest move is 10 − 5 = 5. It divides 10, so the string is a repeat. This table is called the prefix function, or the failure function. It comes from the Knuth-Morris-Pratt search, KMP for short.
 
-The pass is O(n) time and O(n) extra space.
+### The move must divide the length
+
+A copy that agrees is not enough. On `abcab` the shortest move is 3, and 3 doesn't divide 5.
+
+<figure data-figure="cut-short"></figure>
+
+A border of 0 also means false. Then the move is `n` itself, which is one block, not two. The single letter `a` is the smallest such case.
+
+### Why one move is enough
+
+Could a longer move `q` divide the length when the shortest move `p` doesn't? No. Suppose blocks of `q` letters fill the string at least twice. Then going forward `q` places and back `p` lands on the same letter, so the string also agrees with itself moved by `q - p`.
+
+Keep taking differences this way, and you reach the greatest common divisor of `p` and `q`. No move is shorter than `p`, so that divisor is `p`. Then `p` divides `q`, and so it divides the length too.
+
+### A shorter way to write it
+
+Write the string twice in a row, drop the first and last letters, and search for the string in what is left. It is found exactly when the answer is true. Dropping the two letters matters, because the doubled string always contains the two copies you wrote. Without it, `abcdabce` looks like a repeat. The cost depends on how your language searches, so be ready to explain the walk.
+
+### Cost
+
+Each letter raises `k` by at most one, and each fall lowers it by at least one. So there are never more falls than letters, and the walk takes O(n) time. The table takes O(n) space.

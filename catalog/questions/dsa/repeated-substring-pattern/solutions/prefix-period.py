@@ -10,4 +10,5 @@ def repeated_substring_pattern(s: str) -> bool:
             k += 1
         border[i] = k
     period = n - border[-1]
-    return border[-1] > 0 and n % period == 0
+    spare = n % period
+    return border[-1] > 0 and spare == 0
