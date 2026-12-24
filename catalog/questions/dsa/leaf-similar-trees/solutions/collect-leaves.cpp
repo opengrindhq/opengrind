@@ -4,7 +4,9 @@ using namespace std;
 class Solution {
 public:
     bool leafSimilar(TreeNode* root1, TreeNode* root2) {
-        return leafValues(root1) == leafValues(root2);
+        vector<int> leaves1 = leafValues(root1);
+        vector<int> leaves2 = leafValues(root2);
+        return leaves1 == leaves2;
     }
 
 private:

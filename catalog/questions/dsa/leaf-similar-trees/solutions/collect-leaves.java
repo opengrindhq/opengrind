@@ -1,6 +1,8 @@
 class Solution {
     public boolean leafSimilar(TreeNode root1, TreeNode root2) {
-        return leafValues(root1).equals(leafValues(root2));
+        List<Integer> leaves1 = leafValues(root1);
+        List<Integer> leaves2 = leafValues(root2);
+        return leaves1.equals(leaves2);
     }
 
     // Leaves from left to right, using an explicit stack (right child pushed first).

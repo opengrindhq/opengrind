@@ -1,10 +1,12 @@
-A leaf is a node with no children. If you scan a binary tree and note only its leaves, from left to right, you get the tree's leaf list.
+You are given the roots of two binary trees, `root1` and `root2`. Every node holds an integer, and values may repeat.
 
-Two trees are a match when their leaf lists hold the same numbers in the same order. Their inner nodes may differ.
+A leaf is a node with no children. Read a tree's leaves from left to right and write down their values: that is its leaf list.
 
-Given the roots of two binary trees, return true when they match, and false otherwise.
+Return `true` if the two trees have the same leaf list: the same values, in the same order. Otherwise return `false`. The rest of the trees, their shape and their other values, may differ.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - Each tree has between 1 and 200 nodes.
-- Every node value is a whole number from 0 to 200.
+- `0 <= Node.val <= 200`
