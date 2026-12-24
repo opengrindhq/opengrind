@@ -4,12 +4,17 @@ class Solution {
         Arrays.sort(slots2, (x, y) -> Integer.compare(x[0], y[0]));
         int i = 0, j = 0;
         while (i < slots1.length && j < slots2.length) {
-            int lo = Math.max(slots1[i][0], slots2[j][0]);
-            int hi = Math.min(slots1[i][1], slots2[j][1]);
-            if (hi - lo >= duration) {
-                return new int[]{lo, lo + duration};
+            int[] first = slots1[i];
+            int[] second = slots2[j];
+            int start = Math.max(first[0], second[0]); // the later start
+            int end = Math.min(first[1], second[1]); // the earlier end
+            int length = end - start;
+            if (length >= duration) {
+                int[] meeting = {start, start + duration};
+                return meeting;
             }
-            if (slots1[i][1] < slots2[j][1]) {
+            // The slot that ends first is over before any later slot of the other person starts.
+            if (first[1] < second[1]) {
                 i++;
             } else {
                 j++;

@@ -9,12 +9,17 @@ public:
         sort(slots2.begin(), slots2.end());
         size_t i = 0, j = 0;
         while (i < slots1.size() && j < slots2.size()) {
-            int lo = max(slots1[i][0], slots2[j][0]);
-            int hi = min(slots1[i][1], slots2[j][1]);
-            if (hi - lo >= duration) {
-                return {lo, lo + duration};
+            const vector<int>& first = slots1[i];
+            const vector<int>& second = slots2[j];
+            int start = max(first[0], second[0]);  // the later start
+            int end = min(first[1], second[1]);    // the earlier end
+            int length = end - start;
+            if (length >= duration) {
+                vector<int> meeting = {start, start + duration};
+                return meeting;
             }
-            if (slots1[i][1] < slots2[j][1]) {
+            // The slot that ends first is over before any later slot of the other person starts.
+            if (first[1] < second[1]) {
                 i++;
             } else {
                 j++;
