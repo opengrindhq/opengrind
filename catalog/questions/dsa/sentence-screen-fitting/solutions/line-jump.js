@@ -24,13 +24,16 @@ function countSentenceFits(sentence, rows, cols) {
             if (word === n - 1) finished[start]++;
             word = (word + 1) % n;
         }
-        nextStart[start] = word;
+        // The word that did not fit waits, and starts the next line.
+        const waiting = word;
+        nextStart[start] = waiting;
     }
     let copies = 0;
     let word = 0;
-    for (let r = 0; r < rows; r++) {
-        copies += finished[word];
-        word = nextStart[word];
+    for (let line = 0; line < rows; line++) {
+        const opener = word;
+        copies += finished[opener];
+        word = nextStart[opener];
     }
     return copies;
 }

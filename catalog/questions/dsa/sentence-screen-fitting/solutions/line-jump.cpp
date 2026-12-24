@@ -23,13 +23,16 @@ public:
                 if (word == n - 1) finished[start]++;
                 word = (word + 1) % n;
             }
-            nextStart[start] = word;
+            // The word that did not fit waits, and starts the next line.
+            int waiting = word;
+            nextStart[start] = waiting;
         }
         long long copies = 0;
         int word = 0;
-        for (int r = 0; r < rows; r++) {
-            copies += finished[word];
-            word = nextStart[word];
+        for (int line = 0; line < rows; line++) {
+            int opener = word;
+            copies += finished[opener];
+            word = nextStart[opener];
         }
         return (int)copies;
     }
