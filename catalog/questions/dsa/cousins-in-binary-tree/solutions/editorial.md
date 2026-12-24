@@ -22,7 +22,7 @@ When we step from a node to its child, we already know both facts about the chil
 
 So walk the tree once from the root, and hand each child its depth and its parent. When the walk reaches `x` or `y`, write down what it was handed. At the end, compare the depths and the parents.
 
-The picture below runs this on the second example. Watch the notes beside the tree. They fill only when the walk reaches `x` or `y`.
+The picture below runs this on the second example. Watch the notes under the tree. They fill only when the walk reaches `x` or `y`.
 
 <figure data-figure="one-walk"></figure>
 
