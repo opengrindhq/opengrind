@@ -4,30 +4,36 @@
  */
 function oddEvenJumps(arr) {
     const n = arr.length;
-    // Walk from right to left. `values` stays sorted; `first` maps each value to the smallest index holding it.
+    // Walk from right to left. `values` holds the distinct values to the right of the current index, sorted.
+    // `first` maps each one to the smallest index that holds it.
     const values = [];
     const first = new Map();
-    const nextOdd = new Array(n).fill(-1);
+    const nextOdd = new Array(n).fill(-1);  // -1 means no jump
     const nextEven = new Array(n).fill(-1);
     for (let i = n - 1; i >= 0; i--) {
         const v = arr[i];
-        let lo = 0, hi = values.length;  // first position whose value is >= v
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (values[mid] < v) lo = mid + 1; else hi = mid;
+        let up = 0, hi = values.length;  // ends with `up` at the smallest value >= v
+        while (up < hi) {
+            const mid = (up + hi) >> 1;
+            if (values[mid] < v) up = mid + 1; else hi = mid;
         }
-        if (lo < values.length) nextOdd[i] = first.get(values[lo]);
-        const up = lo < values.length && values[lo] === v ? lo + 1 : lo;  // positions below `up` are <= v
-        if (up > 0) nextEven[i] = first.get(values[up - 1]);
-        if (!first.has(v)) values.splice(lo, 0, v);
+        const oddTo = up < values.length ? first.get(values[up]) : -1;
+        const down = values[up] === v ? up : up - 1;  // largest value <= v
+        const evenTo = down >= 0 ? first.get(values[down]) : -1;
+        nextOdd[i] = oddTo;
+        nextEven[i] = evenTo;
+        if (!first.has(v)) values.splice(up, 0, v);
         first.set(v, i);  // i is smaller than every index stored so far
     }
+    // canOdd[i]: a walk about to make an odd jump from i reaches the end. canEven works the same way.
     const canOdd = new Array(n).fill(false);
     const canEven = new Array(n).fill(false);
     canOdd[n - 1] = canEven[n - 1] = true;
-    for (let i = n - 2; i >= 0; i--) {
-        if (nextOdd[i] >= 0) canOdd[i] = canEven[nextOdd[i]];
-        if (nextEven[i] >= 0) canEven[i] = canOdd[nextEven[i]];
+    for (let start = n - 2; start >= 0; start--) {
+        const afterOdd = nextOdd[start], afterEven = nextEven[start];
+        canOdd[start] = afterOdd >= 0 && canEven[afterOdd];
+        canEven[start] = afterEven >= 0 && canOdd[afterEven];
     }
-    return canOdd.filter(Boolean).length;
+    const good = canOdd.filter(Boolean).length;  // the first jump is always an odd one
+    return good;
 }
