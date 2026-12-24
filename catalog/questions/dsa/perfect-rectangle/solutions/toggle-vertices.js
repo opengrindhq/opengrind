@@ -13,13 +13,14 @@ function isRectangleCover(rectangles) {
         bottom = Math.min(bottom, y1);
         right = Math.max(right, x2);
         top = Math.max(top, y2);
-        // A point shared by an even number of pieces drops out; only the outer vertices of an exact fill remain.
+        // A corner seen an even number of times drops out; in an exact fill only the box's four outer corners stay.
         toggle(x1, y1);
         toggle(x1, y2);
         toggle(x2, y1);
         toggle(x2, y2);
     }
-    if (area !== (right - left) * (top - bottom)) return false;
+    const boxArea = (right - left) * (top - bottom);
+    if (area !== boxArea) return false;
     const outer = new Set([`${left},${bottom}`, `${left},${top}`, `${right},${bottom}`, `${right},${top}`]);
     if (vertices.size !== outer.size) return false;
     for (const key of outer) {
