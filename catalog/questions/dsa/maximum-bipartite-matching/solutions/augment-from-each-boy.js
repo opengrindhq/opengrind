@@ -7,7 +7,8 @@ function maxMatching(n, m, edges) {
         for (const girl of adj[boy]) {
             if (seen[girl]) continue;
             seen[girl] = true;
-            if (matchGirl[girl] === 0 || tryBoy(matchGirl[girl], seen)) {
+            const partner = matchGirl[girl];
+            if (partner === 0 || tryBoy(partner, seen)) {
                 matchGirl[girl] = boy;
                 return true;
             }
@@ -16,9 +17,10 @@ function maxMatching(n, m, edges) {
     }
 
     let result = 0;
-    for (let boy = 1; boy <= n; boy++) {
+    for (let newcomer = 1; newcomer <= n; newcomer++) {
         const seen = new Array(m + 1).fill(false);
-        if (tryBoy(boy, seen)) result++;
+        const paired = tryBoy(newcomer, seen);
+        if (paired) result++;
     }
     return result;
 }
