@@ -1,8 +1,12 @@
-You have a stack of plates. The list `arr` gives the number on each plate, from top to bottom. The numbers are distinct, and together they are exactly `1` to `n`, where `n` is the length of `arr`.
+You have a stack of `n` plates, numbered `1` to `n`, each number once. The list `arr` gives the numbers from top to bottom, so `arr[0]` is the top plate.
 
-A flip takes a choice `k` with `1 <= k <= n` and reverses the top `k` plates, in place. For example, with `arr = [3, 2, 1, 4]`, the flip with `k = 3` reverses the top three plates and leaves `arr = [1, 2, 3, 4]`.
+A flip picks a number `k` from `1` to `n` and reverses the order of the top `k` plates. The plates below them don't move. For example, a flip with `k = 3` turns `[3, 2, 1, 4]` into `[1, 2, 3, 4]`.
 
-Sort the plates using flips, so that the numbers read `1` to `n` from top to bottom. Return the list of `k` values of the flips you used, in the order you used them. Any list that sorts the plates is accepted, as long as it has at most `10 * n` flips. If the plates are already sorted, return an empty list.
+Use flips to put the plates in order, with `1` on top and `n` at the bottom. Return the `k` of each flip, in the order you made them.
+
+<figure data-figure="question"></figure>
+
+You may use at most `10 * n` flips. Any list of flips that puts the plates in order is accepted, and it need not be the shortest. If the plates are already in order, an empty list is enough.
 
 ## Constraints
 
