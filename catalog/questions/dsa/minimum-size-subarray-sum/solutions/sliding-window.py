@@ -5,7 +5,9 @@ def min_sub_array_len(target, nums):
     for right, value in enumerate(nums):
         total += value
         while total >= target:
-            best = min(best, right - left + 1)
-            total -= nums[left]
+            length = right - left + 1
+            best = min(best, length)
+            dropped = nums[left]
             left += 1
+            total -= dropped
     return best if best <= len(nums) else 0

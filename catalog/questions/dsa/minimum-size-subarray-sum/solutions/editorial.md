@@ -1,20 +1,48 @@
 ## Try every starting number
 
-For each starting number, add the numbers after it one at a time until the sum reaches the target, and keep the shortest run found. This is correct, but for each start it may scan the rest of the list. On 100,000 numbers that is about five billion additions in the worst case, so it is O(n²) time and O(1) space.
+A run can start anywhere, and you don't know how many numbers it needs until you add them up.
+
+So try every start. Walk right from it, adding numbers, and stop when the sum reaches `target`. Every number is positive, so going further only makes a longer run. Keep the shortest run found.
+
+The picture below runs this on `nums = [2, 3, 1, 4, 1, 7]` with `target = 8`. The grid has a cell for every run: its row is the start, its column the end. Each step settles one row.
+
+<figure data-figure="every-start"></figure>
+
+It is correct, because every start gets its shortest run. But each walk throws its sum away, and the next one adds most of the same numbers again. When no run reaches the target, 100,000 numbers take about 5 billion additions. That is O(n²) time and O(1) space.
 
 ## Sliding window over the numbers
 
-Move a right end along the list and add each number to a running sum. While the sum reaches the target, record the window length, then move the left end forward and take its number out of the sum.
+The insight: when a run reaches the target, keep its sum. Take away the left number, and you have the sum of the next run without adding it up again.
 
-Every number is positive, so the sum rises as the right end moves and falls as the left end moves. Once a window reaches the target, any longer window with the same right end is not worth looking at, so the left end moves forward to look for a shorter one. The right end never moves back.
+So keep a window, the run from `left` to `right`, and its running sum. Take in one number on the right. While the sum reaches the target, measure the window, then drop its left number. When the sum falls below the target, take in the next number.
 
-Walk through `target = 5` and `nums = [2, 1, 3, 2]`:
+In the picture below, watch the last steps. The 7 arrives, and three numbers leave one after another. The window is measured before each one goes.
 
-| Right end adds | Running sum | What happens |
-|---|---|---|
-| 2 | 2 | Below 5. The window is `[2]`. |
-| 1 | 3 | Below 5. The window is `[2, 1]`. |
-| 3 | 6 | Reaches 5. Record length 3 for `[2, 1, 3]`. Drop 2, and the sum is 4, so the left end stops. |
-| 2 | 6 | Reaches 5. Window `[1, 3, 2]` has length 3, no better. Drop 1, and the sum is 5, which still reaches 5. Record length 2 for `[3, 2]`. Drop 3, and the sum is 2. |
+<figure data-figure="window"></figure>
 
-The shortest run is `[3, 2]`, so the answer is 2. Each number enters the window once and leaves at most once: O(n) time and O(1) space.
+A window that grows on the right and shrinks on the left like this is called a sliding window.
+
+### Why nothing is missed
+
+Both moves are safe because every number is positive.
+
+- **Dropping the left number.** The window just reached the target. The same start with a later end is only longer, so that start is finished.
+- **Moving on to the next number.** The window is now below the target. Every shorter run with the same end sums to even less, so none of them needs a look.
+
+So `left` and `right` only ever move forward. The grid holds 21 runs. The window measures five and rules out the rest.
+
+This breaks if a number can be negative. Dropping a number could then raise the sum, and a longer run could sum to less.
+
+### The traps
+
+Drop numbers in a loop, not once. One big number can make several others unnecessary. The picture below drops at most one number each time, on the same list.
+
+<figure data-figure="drop-one"></figure>
+
+The code also needs an answer for when no run reaches the target. Here `best` starts at one more than the length of the list, which no real run can be. If it still holds that at the end, return 0. The picture below shows it with `target = 9` and `nums = [1, 2, 3]`.
+
+<figure data-figure="none-reaches"></figure>
+
+### Cost
+
+There is a loop inside a loop, but `left` never moves back. Each number comes into the window once and leaves at most once. That is at most `2n` moves, so the time is O(n). Only the two ends, the sum and the best length are kept, so the space is O(1).

@@ -10,11 +10,14 @@ public:
         int left = 0;
         long long total = 0;
         for (int right = 0; right < count; right++) {
-            total += nums[right];
+            int value = nums[right];
+            total += value;
             while (total >= target) {
-                best = min(best, right - left + 1);
-                total -= nums[left];
+                int length = right - left + 1;
+                best = min(best, length);
+                int dropped = nums[left];
                 left++;
+                total -= dropped;
             }
         }
         return best <= count ? best : 0;
