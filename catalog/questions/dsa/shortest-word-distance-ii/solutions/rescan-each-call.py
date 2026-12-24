@@ -5,13 +5,15 @@ class WordDistance:
     def shortest(self, word1, word2):
         # Reads the whole list again on every question.
         best, last1, last2 = len(self.words), None, None
-        for i, w in enumerate(self.words):
-            if w == word1:
+        for i, word in enumerate(self.words):
+            if word == word1:
                 last1 = i
                 if last2 is not None:
-                    best = min(best, i - last2)
-            elif w == word2:
+                    gap = i - last2
+                    best = min(best, gap)
+            elif word == word2:
                 last2 = i
                 if last1 is not None:
-                    best = min(best, i - last1)
+                    gap = i - last1
+                    best = min(best, gap)
         return best

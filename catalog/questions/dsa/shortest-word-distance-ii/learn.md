@@ -1,26 +1,33 @@
 ## Pattern
 
-A structure built once, then many quick questions about pairs of items in it.
+Do the reading once, when the object is made. Then answer each question with two pointers over two lists that are already in order.
 
 ## Key insight
 
-Most of the work can be done before the questions arrive. Keep, for each word, its sorted places. Then each question only walks two short lists, and the closest pair always sits next to each other once the two lists are merged.
+Once two places are measured, the earlier one is finished. Every later place of the other word is farther from it, so it can be dropped with all the pairs it still had.
 
 ## Questions that lead there
 
-1. If there are 5,000 questions and each one reads 30,000 words, how much work is that?
-2. What could you record once, when the list arrives, to make a question cheaper?
-3. For one word, what does its list of places look like?
-4. Walk two such lists together. Which place should you move on from, and why?
-5. Could the closest pair ever be two places that are not neighbours in the merged order?
+1. Show `question`. What does the object get once, and what does it get again and again?
+2. How would you answer just one question? Show `rescan`, then step through it.
+3. When you reach a ham, which tea behind it is the nearest?
+4. How many reads is that for 5,000 questions on 30,000 words? Which of them tell you something new?
+5. What could you write down once, so that no question reads the list again? Show `build`, then step through it.
+6. Why is each word's row in order, though nobody sorted it?
+7. Now you have the places of tea and the places of ham. Must you measure every pair? Show `walk` at its start.
+8. The first tea is at 0 and the first ham is at 4. Could a later ham be closer to that tea? So what can you drop?
+9. Step through `walk`. At each step, say which place goes before you move.
+10. One of the rows has run out. Why can you stop?
+11. What does a second question cost? Show `reuse`, then step through it.
 
 ## Traps
 
+- **Moving on from the later place.** Ask: "Which of the two places can still find a closer partner?" Let them run `first-occurrence-trap`.
+- **Comparing only the first places.** Ask whether a later place could be closer. Let them run `repeats-of-three`.
 - **Looking only forward.** Ask: "Can the second word come before the first one?" Let them run `forward-only-trap`.
-- **Remembering only the first place.** Ask whether a later place could be closer. Let them run `first-occurrence-trap`.
-- **Repeated words.** A word may appear many times, and the answer depends on the closest pair. Ask how many places each word has. Let them run `repeats-of-three`.
+- **Forgetting that a gap has no sign.** Ask what the subtraction gives when the second word comes first. Let them run `two-words`.
 
 ## Prerequisites
 
-- Lists and dictionaries (maps from a key to a list).
-- Walking two sorted lists together.
+- Lists, and hash maps from a key to a list.
+- Walking through two lists with an index in each.
