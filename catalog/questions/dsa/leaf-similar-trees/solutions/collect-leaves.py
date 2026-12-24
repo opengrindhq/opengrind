@@ -14,4 +14,6 @@ def leaf_similar(root1, root2):
                 stack.append(node.left)
         return leaves
 
-    return leaf_values(root1) == leaf_values(root2)
+    leaves1 = leaf_values(root1)
+    leaves2 = leaf_values(root2)
+    return leaves1 == leaves2

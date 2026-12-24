@@ -4,9 +4,9 @@
  * @return {boolean}
  */
 function leafSimilar(root1, root2) {
-    const a = leafValues(root1);
-    const b = leafValues(root2);
-    return a.length === b.length && a.every((v, i) => v === b[i]);
+    const leaves1 = leafValues(root1);
+    const leaves2 = leafValues(root2);
+    return leaves1.length === leaves2.length && leaves1.every((v, i) => v === leaves2[i]);
 }
 
 // Leaves from left to right, using an explicit stack (right child pushed first).
