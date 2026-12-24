@@ -31,7 +31,7 @@ Let W be the widest gap. The search makes about log W guesses, at most 20 here, 
 
 The search is fine. The count is what's slow, and sorting the values first fixes it.
 
-Sorting changes no gap, because a gap is an absolute difference. But now take one value as the right end of a pair. The closer a value is to it in the list, the smaller their gap. So the partners that fit sit side by side, just before the right end. Finding the first one, `left`, is enough: there are `right - left` of them.
+Sorting changes no gap, because a gap is an absolute difference. But now take one value as the right end of a pair. Walk back from it through the list, and the gap never shrinks. So the partners that fit sit side by side, just before the right end. Finding the first one, `left`, is enough: there are `right - left` of them.
 
 When the right end moves on, its value never gets smaller. A value that was too far away stays too far away. So `left` only moves forward, and together the two ends form a sliding window.
 
