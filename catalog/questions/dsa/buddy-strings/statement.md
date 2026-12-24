@@ -1,6 +1,11 @@
-You are given two strings, `s` and `goal`. A swap picks two different positions in `s` and exchanges the letters at those two positions. A swap is allowed even when the two letters are the same, and then the string does not change.
+You are given two strings, `s` and `goal`. You must make exactly one swap on `s`: pick two different positions and exchange the letters at those positions.
 
-Return `true` if one swap on `s` can turn it into `goal`, and `false` otherwise. The two strings can have different lengths, and then no swap can make them equal.
+Return `true` if one swap can make `s` equal to `goal`, and `false` otherwise.
+
+- The two letters you swap may be the same. Then `s` does not change.
+- `s` and `goal` may have different lengths. Then the answer is `false`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
