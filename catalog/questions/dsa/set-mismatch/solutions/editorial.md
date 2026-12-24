@@ -12,7 +12,7 @@ The picture below runs this on the first example, `nums = [3, 1, 3, 4]`. Watch w
 
 <figure data-figure="fill"></figure>
 
-Now each count has one of three meanings. A 1 is a number that is where it should be. A 2 is the repeated number, and a 0 is the missing one. A second loop reads the counts and keeps those two.
+Now each count has one of three meanings. A 1 is a number that is in the list once, as it should be. A 2 is the repeated number, and a 0 is the missing one. A second loop reads the counts and keeps those two.
 
 <figure data-figure="read"></figure>
 
