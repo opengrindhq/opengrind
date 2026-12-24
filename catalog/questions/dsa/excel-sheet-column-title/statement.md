@@ -1,6 +1,8 @@
-Spreadsheet programs name their columns with letters. Column 1 is `A`, column 2 is `B`, and so on up to column 26, which is `Z`. After `Z` the names use two letters: column 27 is `AA`, column 28 is `AB`, and the names carry on in the same way.
+Spreadsheet programs name their columns with letters. Columns 1 to 26 are `A` to `Z`. Then come the two-letter names: column 27 is `AA`, column 28 is `AB`, and so on. After `AZ` comes `BA`, and after `ZZ` comes `AAA`.
 
-Given a column number, return its name, written in capital letters.
+<figure data-figure="question"></figure>
+
+Given a column number, return the column's name in capital letters.
 
 ## Constraints
 
