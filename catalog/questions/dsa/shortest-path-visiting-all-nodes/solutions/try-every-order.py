@@ -18,6 +18,7 @@ def shortest_path_length(graph: list[list[int]]) -> int:
     # Try every order of first visits; the walk between consecutive nodes follows shortest paths.
     best = inf
     for order in permutations(range(n)):
-        total = sum(dist[order[i]][order[i + 1]] for i in range(n - 1))
+        legs = [dist[order[i]][order[i + 1]] for i in range(n - 1)]
+        total = sum(legs)
         best = min(best, total)
     return int(best)
