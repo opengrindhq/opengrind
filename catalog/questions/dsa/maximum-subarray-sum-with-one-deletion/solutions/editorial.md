@@ -1,24 +1,44 @@
 ## Try every subarray and every deletion
 
-Pick a start and an end for the part, add up its values, then try removing each value in the part and keep the best sum. A part of one value cannot have a deletion, because nothing would remain. There are about n²/2 parts and each has up to n deletions, so the time is O(n³) and the space is O(1). For 100,000 values this is far too slow.
+One bad value can sit between two good stretches. Deleting it joins them, but we get only one deletion, and we don't know which part to pick.
+
+The simplest way is to try everything. Take each part, which is a subarray, and add it up. Then delete each of its values in turn, and keep the most the part can leave. A part with one value can't lose it, because nothing would be left.
+
+The picture below does this on `[-4, 6, -2, 5]`. Each cell of the grid is one part: its row is the start, its column the end. The value whose deletion helps most is crossed out.
+
+<figure data-figure="every-part"></figure>
+
+It is correct, because no part and no deletion is skipped. But there are about n²/2 parts, and each needs up to n additions and n deletions. That is O(n³) time and O(1) space. For 100,000 values it would never finish.
 
 ## Keep two running bests
 
-Walk the array once and keep two values for the part that ends at the current position:
+Look only at the parts that end at one place. First suppose nothing is deleted. The best part either carries on from the best one that ended a place earlier, or starts fresh at this value. Keeping one sum like this is called Kadane's algorithm.
 
-- `keep`: the best sum with nothing deleted. It extends the previous part, or starts fresh at the current value.
-- `skip`: the best sum with one element deleted. Either the deletion happened earlier, so this extends the previous `skip`, or the current value is the one deleted, so the sum is the previous `keep`.
+Now suppose one value is deleted. Either it is the newest value, or it came earlier. The picture below shows both cases for parts that end at the -7 in `[4, -3, 2, -7]`.
 
-Each step takes the larger of the two candidates for `skip`, and the larger of extending or starting fresh for `keep`. The answer is the best of both values seen. Every step does a fixed amount of work, so the time is O(n) and the space is O(1).
+<figure data-figure="two-cases"></figure>
 
-Take `arr = [5, -3, 4, -6, 2]`:
+Each case adds to a sum we already had one place earlier. So two sums are enough:
 
-| Value | keep | skip | best |
-|---|---|---|---|
-| 5 | 5 | none | 5 |
-| -3 | 2 | 5 | 5 |
-| 4 | 6 | 9 | 9 |
-| -6 | 0 | 6 | 9 |
-| 2 | 2 | 8 | 9 |
+- `keep` is the best sum of a part ending here with nothing deleted.
+- `skip` is the best sum of a part ending here with one value deleted.
 
-The answer is 9. At the 4, `skip` is 9: the 5 and the 4 remain after the -3 is deleted.
+The picture below walks `[4, -3, 2, -7, 5]`. Watch the red value, the one that is deleted. At the -7, deleting it now beats having deleted the -3, so the -3 comes back.
+
+<figure data-figure="walk"></figure>
+
+The code works out `skip` before `keep`. Deleting the newest value needs `keep` from one place earlier, before that value joined it. With the two lines swapped, `[4, -3, 2, -7, 5]` gives 5, but the answer is 8.
+
+### Why nothing is missed
+
+Every part ends at some place. If a value was deleted, it was the newest one or an earlier one, and `skip` compares both. So the largest `keep` or `skip` seen is the answer.
+
+One deletion needs no case of its own: deleting a part's first value. What is left is just a shorter part with nothing deleted, and `keep` already covers it.
+
+### When every value is negative
+
+At least one value must be left, so `best` starts at the first value, not at 0. On `[-3, -8]` a version that starts at 0 returns 0, but the answer is -3. At the first value, `skip` is minus infinity, because deleting a part's only value is not allowed.
+
+### Cost
+
+Each value takes two additions and a few comparisons, so this is O(n) time. Only `keep`, `skip` and `best` are stored, so it is O(1) space.
