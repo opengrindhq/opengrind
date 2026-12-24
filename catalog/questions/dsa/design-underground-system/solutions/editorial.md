@@ -41,4 +41,4 @@ We can't keep only the average. If the average is 8, a new trip of 5 moves it by
 
 Every call does a few hash map steps and a little arithmetic, so each takes O(1) time on average. The space is O(riders + pairs): one note for each rider inside, and two numbers for each pair that has a finished trip. More trips between the same stations need no more space.
 
-A sum can reach 10,000 trips × almost 1,000,000, about 10 billion. That is too large for a 32-bit integer, so C++ and Java keep it in a `long`.
+A sum can reach 10,000 trips × almost 1,000,000, about 10 billion. That is too large for a 32-bit integer, so keep it in 64 bits: `long long` in C++, `long` in Java.
