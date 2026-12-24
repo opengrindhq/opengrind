@@ -1,8 +1,10 @@
-Your input is a strictly increasing list of distinct integers, `arr`. Its first entry is `1` and every later entry is prime. Alongside it you get a whole number `k`.
+You are given a list `arr` and a whole number `k`. The list starts with `1`, and every later value is a prime number. The values are strictly increasing, so none repeats.
 
-Take every pair of entries where the first entry sits at an earlier position than the second. Each pair gives a fraction: the earlier value on top, the later value underneath. No two of these fractions are equal. Put them all in ascending order of value.
+Take any two values from the list. Put the earlier one on top and the later one underneath, and you have a fraction. Every pair makes one fraction, and no two of these fractions are equal.
 
-Return the fraction that sits in slot `k` of that order, as `[numerator, denominator]`.
+<figure data-figure="question"></figure>
+
+Line the fractions up from smallest to largest, counting places from 1. Return the fraction in place `k` as `[numerator, denominator]`.
 
 ## Constraints
 
@@ -10,5 +12,5 @@ Return the fraction that sits in slot `k` of that order, as `[numerator, denomin
 - `1 <= arr[i] <= 3 * 10^4`
 - `arr[0] == 1`
 - `arr[i]` is a prime number for every `i > 0`
-- The values in `arr` are distinct and strictly increasing.
+- The values in `arr` are strictly increasing.
 - `1 <= k <= arr.length * (arr.length - 1) / 2`
