@@ -3,8 +3,13 @@ function longestSubstring(s, k) {
     for (const ch of s) counts[ch.charCodeAt(0) - 97]++;
     for (let i = 0; i < 26; i++) {
         if (counts[i] > 0 && counts[i] < k) {
-            const bad = String.fromCharCode(97 + i);
-            return Math.max(...s.split(bad).map((piece) => longestSubstring(piece, k)));
+            // No valid substring can contain this letter, so cut the string at every copy of it.
+            const weak = String.fromCharCode(97 + i);
+            let best = 0;
+            for (const piece of s.split(weak)) {
+                best = Math.max(best, longestSubstring(piece, k));
+            }
+            return best;
         }
     }
     return s.length;

@@ -1,8 +1,10 @@
-You get a string `s` and a number `k`. A substring is a run of neighbouring letters taken from `s`.
+You get a string `s` and an integer `k`. A substring is a run of neighbouring letters taken from `s`; the whole string counts as one.
 
-Find the longest substring in which every letter that appears at all appears at least `k` times.
+A substring qualifies when every letter that appears in it appears there at least `k` times. A letter that isn't in the substring doesn't matter.
 
-Return its length, or `0` when no substring qualifies.
+Return the length of the longest substring that qualifies, or `0` when none does.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
