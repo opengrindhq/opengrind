@@ -30,8 +30,11 @@ public:
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || seen[nr][nc]) continue;
                 seen[nr][nc] = true;
                 int h = heightMap[nr][nc];
-                total += max(0, level - h);
-                heap.push(make_tuple(max(level, h), nr, nc));
+                int surface = max(level, h);  // the water level here, or the bare cell's own height
+                int water = surface - h;
+                total += water;
+                tuple<int, int, int> reached = make_tuple(surface, nr, nc);
+                heap.push(reached);
             }
         }
         return (int)total;

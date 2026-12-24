@@ -5,7 +5,7 @@ function trapRainWater(heightMap) {
         for (const h of row) tallest = Math.max(tallest, h);
     }
 
-    // Heights are small, so a bucket per level does the job of a heap.
+    // Heights are small, so one bucket of cells per level does the job of a heap.
     const buckets = Array.from({ length: tallest + 1 }, () => []);
     const seen = Array.from({ length: rows }, () => new Array(cols).fill(false));
     for (let r = 0; r < rows; r++) {
@@ -27,8 +27,10 @@ function trapRainWater(heightMap) {
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || seen[nr][nc]) continue;
                 seen[nr][nc] = true;
                 const h = heightMap[nr][nc];
-                total += Math.max(0, level - h);
-                buckets[Math.max(level, h)].push([nr, nc]);
+                const surface = Math.max(level, h);  // the water level here, or the bare cell's own height
+                const water = surface - h;
+                total += water;
+                buckets[surface].push([nr, nc]);
             }
         }
     }

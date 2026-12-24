@@ -23,8 +23,11 @@ class Solution {
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || seen[nr][nc]) continue;
                 seen[nr][nc] = true;
                 int h = heightMap[nr][nc];
-                total += Math.max(0, level - h);
-                heap.add(new int[] {Math.max(level, h), nr, nc});
+                int surface = Math.max(level, h);  // the water level here, or the bare cell's own height
+                int water = surface - h;
+                total += water;
+                int[] reached = {surface, nr, nc};
+                heap.add(reached);
             }
         }
         return (int) total;

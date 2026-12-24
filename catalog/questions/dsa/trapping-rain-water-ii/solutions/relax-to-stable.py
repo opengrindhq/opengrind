@@ -1,8 +1,9 @@
 def trap_rain_water(height_map: list[list[int]]) -> int:
     rows, cols = len(height_map), len(height_map[0])
-    # Border cells sit at their own height. Interior cells start far above any possible level.
+    FAR = float("inf")  # above any height
+    # Border cells sit at their own height. Interior cells start at FAR, above any possible level.
     level = [
-        [height_map[r][c] if r in (0, rows - 1) or c in (0, cols - 1) else 10**9 for c in range(cols)]
+        [height_map[r][c] if r in (0, rows - 1) or c in (0, cols - 1) else FAR for c in range(cols)]
         for r in range(rows)
     ]
     changed = True
