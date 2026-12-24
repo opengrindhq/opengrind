@@ -8,7 +8,7 @@ So we have to try more than one sticker. But we don't have to try them all. Look
 
 Cut one of them, and the same question remains for fewer letters. The answer is one sticker plus the fewest for the letters left. We keep the smallest over the stickers tried.
 
-Step through the picture, which spells `banana` with `bat` and `tan`. A crossed-out sticker lacks the first missing letter, so it is skipped. Each step brings one answer back up the tree, to the purple box. The blue boxes all ask about the same letter.
+Step through the picture, which spells `banana` with `bat` and `tan`. A crossed-out sticker lacks the first missing letter, so it is skipped. Each step brings one answer back up the tree, to the purple box, or to a blue one when only `n` is missing. The blue boxes all ask about the same letter.
 
 <figure data-figure="tries"></figure>
 
