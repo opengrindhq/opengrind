@@ -5,7 +5,8 @@ function hasCycle(adj) {
   const queue = [];
   for (let u = 0; u < n; u++) if (inCount[u] === 0) queue.push(u);
   for (let head = 0; head < queue.length; head++) {
-    for (const v of adj[queue[head]]) if (--inCount[v] === 0) queue.push(v);
+    const u = queue[head];
+    for (const v of adj[u]) if (--inCount[v] === 0) queue.push(v);
   }
   return queue.length < n;
 }

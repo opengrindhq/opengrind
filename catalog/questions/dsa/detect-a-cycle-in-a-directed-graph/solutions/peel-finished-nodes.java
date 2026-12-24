@@ -9,7 +9,8 @@ class Solution {
         for (int u = 0; u < n; u++)
             if (inCount[u] == 0) queue[size++] = u;
         for (int head = 0; head < size; head++) {
-            for (int v : adj[queue[head]])
+            int u = queue[head];
+            for (int v : adj[u])
                 if (--inCount[v] == 0) queue[size++] = v;
         }
         return size < n;

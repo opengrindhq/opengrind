@@ -1,13 +1,49 @@
 ## Peel off nodes nothing waits on
 
-Count the arrows pointing into each node. Put every node with a count of zero in a queue. Those nodes wait on nothing, so they can be finished first.
+One arrow tells you nothing about a cycle. You only see it after following several arrows and coming back, and you don't know where to start.
 
-Take a node from the queue and remove its arrows. Each node it points to loses one waiting arrow. When a node's count reaches zero, nothing is left waiting on it, so it joins the queue. Keep going until the queue is empty.
+The simplest check tries every start. From each node, follow the arrows everywhere they lead, and see whether you return to that node. This is correct, because every node on a cycle can reach itself. But each search may walk the whole graph again. With V nodes and E arrows that is O(V × (V + E)) time, up to 200 million steps at the largest size.
 
-Now compare how many nodes joined the queue with how many nodes the graph has. If every node joined, the graph has no cycle. If some did not, they are stuck. Each stuck node still has an arrow coming in from another stuck node. Walk backwards along those arrows, and you must eventually come back to a node you have already seen. That loop is a cycle, so the answer is true.
+### A shortcut that fails
 
-Each node joins the queue once and each arrow is used once, so the time is `O(V + E)` and the space is `O(V)`.
+It is tempting to walk the graph once and call any second arrival a cycle. The picture below tries that on the second example.
 
-## Walkthrough
+<figure data-figure="seen-before"></figure>
 
-Take the third example, where `adj` is `[[1], [], [3], [2]]`. Node 0 has no arrows coming in, so its count is 0. Node 1 has a count of 1 from node 0, node 2 has a count of 1 from node 3, and node 3 has a count of 1 from node 2. Only node 0 starts in the queue. Finishing 0 lowers node 1 to zero, so 1 joins. Nodes 2 and 3 never reach zero, because each waits on the other. The queue holds 0 and 1, but the graph has 4 nodes, so the answer is true.
+Two routes from node 0 meet at node 3. The second arrival is real, but nothing leads back. So seeing a node twice is not enough.
+
+### Finish the nodes that can't be on a cycle
+
+Turn the question round, and look for nodes that are surely not on a cycle. A node with no arrow leading into it is one: no walk can come back to it.
+
+So finish that node and cross off its arrows. No cycle passes through it, so no cycle uses those arrows. Now another node may have no arrow leading into it, and the same reason holds for that one.
+
+We never need to search for the next free node. Count the arrows into each node, and lower a count when an arrow is crossed off. A node whose count reaches zero joins a queue, a line where the first in is the first out.
+
+The picture below runs this on the fourth example. Watch node 2, which needs both of its arrows gone, and node 3, which never gets to zero.
+
+<figure data-figure="finish"></figure>
+
+Three of the seven nodes are finished, so the answer is true. The next picture takes the same steps on the second example, where the shortcut went wrong. Node 3 waits for both routes, then gets finished like the rest.
+
+<figure data-figure="all-finished"></figure>
+
+### Why the count is enough
+
+A node on a cycle is never finished. The node before it on the cycle would have to be finished first, and the one before that, all the way round.
+
+If any nodes are left over, each has an arrow in from another left-over node, or from itself. Walk back along those arrows. There are only so many nodes, so you must reach one twice, and that is a cycle.
+
+Not every left-over node is on the cycle. In the fourth example node 6 only hangs off it. That doesn't matter, because we return true or false.
+
+This is Kahn's algorithm, the usual way to build a topological sort: an order where every arrow points forward. A graph has such an order exactly when it has no cycle.
+
+### The traps
+
+Put every node with a count of zero in the queue at the start, not only node 0. On `adj = [[], [2], []]`, starting from node 0 alone leaves nodes 1 and 2 unfinished. That returns true, but the answer is false.
+
+An arrow from a node to itself counts too. On `adj = [[0]]`, node 0 has a count of 1 and never becomes free, so the answer is true.
+
+### Cost
+
+Each node joins the queue at most once, and each arrow is crossed off at most once. That is O(V + E) time. The counts and the queue hold one entry for each node, so it is O(V) space.
