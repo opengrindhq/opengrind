@@ -1,40 +1,44 @@
 function scheduleCourse(courses) {
     courses.sort((a, b) => a[1] - b[1]);
     // A max-heap of durations, kept in a plain array.
-    const heap = [];
+    const taken = [];
     const push = (value) => {
-        heap.push(value);
-        let i = heap.length - 1;
+        taken.push(value);
+        let i = taken.length - 1;
         while (i > 0) {
             const parent = (i - 1) >> 1;
-            if (heap[parent] >= heap[i]) break;
-            [heap[parent], heap[i]] = [heap[i], heap[parent]];
+            if (taken[parent] >= taken[i]) break;
+            [taken[parent], taken[i]] = [taken[i], taken[parent]];
             i = parent;
         }
     };
     const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length > 0) {
-            heap[0] = last;
+        const top = taken[0];
+        const last = taken.pop();
+        if (taken.length > 0) {
+            taken[0] = last;
             let i = 0;
             for (;;) {
                 const left = 2 * i + 1, right = left + 1;
                 let big = i;
-                if (left < heap.length && heap[left] > heap[big]) big = left;
-                if (right < heap.length && heap[right] > heap[big]) big = right;
+                if (left < taken.length && taken[left] > taken[big]) big = left;
+                if (right < taken.length && taken[right] > taken[big]) big = right;
                 if (big === i) break;
-                [heap[big], heap[i]] = [heap[i], heap[big]];
+                [taken[big], taken[i]] = [taken[i], taken[big]];
                 i = big;
             }
         }
         return top;
     };
-    let total = 0;
+    let total = 0; // days used by the courses taken
     for (const [duration, lastDay] of courses) {
         push(duration);
-        total += duration;
-        if (total > lastDay) total -= pop();
+        const needed = total + duration;
+        total = needed;
+        if (needed > lastDay) {
+            const longest = pop(); // may be the course just added
+            total = needed - longest;
+        }
     }
-    return heap.length;
+    return taken.length;
 }

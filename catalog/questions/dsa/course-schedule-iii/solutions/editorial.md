@@ -1,22 +1,41 @@
 ## Try every total time
 
-Sort the courses by last day, then add them one at a time. Keep a table where `best[t]` is the most courses that take exactly `t` days in total, with every last day met. A course of duration `d` and last day `l` can extend any entry `best[t - d]` into `best[t]`, as long as `t` is at most `l`. The answer is the largest entry in the table.
+Two courses that each fit alone may not both fit. With 10,000 courses, there are far too many groups to try.
 
-This is correct, because courses are placed in last-day order and each one is checked as it goes in. It takes O(n × T) time, where T is the largest last day, so about 10^8 steps at the limits. Space is O(T).
+First, settle the order. Suppose a plan takes two courses one after the other, and the second has the earlier last day. Swap them. The pair still ends on the same day, so nothing after it moves. The course due sooner now ends sooner. The other ends where the pair ended before, and that was early enough for the stricter last day. So we never lose anything by taking courses in order of last day.
+
+Now go through the courses in that order. For each one, she takes it or leaves it. All that matters about the past is how many days are used and how many courses that bought.
+
+So keep a table, `best[t]`: the most courses that take exactly `t` days in total, or -1 if none do. A course can extend any total that leaves room for it before its last day.
+
+The picture below fills one row for each course. Watch the blue counts slide right into green. The code keeps a single row and updates it from right to left, so no course is counted twice.
+
+<figure data-figure="every-total"></figure>
+
+This is correct, because no useful plan is dropped. With `T` as the latest last day, each course goes through up to `T` totals. That is O(n × T) time, about 100 million updates at the limits. The sorted courses and the table take O(n + T) space.
 
 ## Drop the longest course when late
 
-Sort by last day, and keep the courses taken so far in a max-heap of durations along with their running total. Take the next course. If the total is now past its last day, something has to go, and the longest course taken so far is the best choice. It may be the course just added. Removing the longest one frees the most time.
+Keep the same order, but keep only one plan. The simplest rule takes each course that still fits. The picture below shows where that goes wrong.
 
-Each course is pushed and popped at most once, so the time is O(n log n) and the space is O(n).
+<figure data-figure="never-give-up"></figure>
 
-On the first example, `[[4, 6], [2, 3], [3, 10], [5, 12]]`, sorted by last day:
+The 5-day course fitted when it came. It then kept out two shorter courses. We couldn't have known that when we took it, but we don't need to. We can change our mind later.
 
-| Course (duration, last day) | Total | Within last day? | Taken (durations) |
-|---|---|---|---|
-| 2, 3 | 2 | yes | 2 |
-| 4, 6 | 6 | yes | 4, 2 |
-| 3, 10 | 9 | yes | 4, 3, 2 |
-| 5, 12 | 14, then 9 after dropping the 5 | no, so drop the longest | 4, 3, 2 |
+So take every course. When the days used pass its last day, one course has to go. Each course counts as one, so give up the one that frees the most days: the longest taken so far, this one included.
 
-Three courses are left, so the answer is 3.
+To find the longest quickly, keep the durations in a max-heap, a structure that hands back its largest item fast. In the picture below, watch the 5-day course go when the 4-day one arrives.
+
+<figure data-figure="give-up-longest"></figure>
+
+### Why it works
+
+Dropping a course never makes another one late. Courses before it don't move, and courses after it start earlier. The new course fits too. It is no longer than the one dropped, so the days used are no more than before it came.
+
+The plan also stays the best possible. After every course, it holds as many courses as any plan could, in the fewest days for that many. If the new course doesn't fit after that plan, it can't fit after any other plan with as many courses. So the count can't grow, and dropping the longest keeps the days as few as possible.
+
+Always dropping the newest course is the near miss. On `[[2, 6], [5, 5], [2, 6]]` it returns 1, but the answer is 2.
+
+### Cost
+
+Sorting takes O(n log n) time. Each course enters the heap once and leaves at most once, at O(log n) each. The total is O(n log n) time and O(n) space.

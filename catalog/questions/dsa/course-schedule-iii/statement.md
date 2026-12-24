@@ -1,10 +1,14 @@
-A learner has a list of online courses to finish. Course `i` is given as `courses[i] = [duration, lastDay]`. It takes `duration` days in one unbroken stretch, and it must be finished on or before day `lastDay`.
+A learner has a list of online courses. Course `i` is given as `courses[i] = [duration, lastDay]`. It takes `duration` days in a row, and must be finished on or before day `lastDay`.
 
-Days are counted from 1, and the learner starts on day 1. She can work on only one course at a time, and once a course is started it runs straight through without a break. A course that finishes exactly on its last day still counts.
+She starts on day 1 and takes one course at a time. A course runs without a break once it is started. Finishing exactly on the last day still counts.
 
-She does not have to take every course, and she may take the ones she picks in any order.
+She may skip courses, and may take the ones she picks in any order.
 
-Return the largest number of courses she can finish.
+Return the largest number of courses she can finish, or 0 if none can be finished.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
