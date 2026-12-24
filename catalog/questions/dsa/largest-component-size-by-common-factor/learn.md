@@ -1,27 +1,34 @@
 ## Pattern
 
-Connected groups in a graph whose edges come from a shared property, where the property is easier to join on than the pairs themselves.
+Union-find where items are linked by something they share. Join each item to the thing shared, not to the other items.
 
 ## Key insight
 
-Two numbers share a factor above 1 exactly when they share a prime. So instead of joining numbers pairwise, join each number to each of its primes. Numbers that are linked through a chain of shared primes end up under one root. The answer is the largest count of given numbers under a single root.
+Two numbers share a factor above 1 exactly when they share a prime. So link each number to each of its primes, and never compare two numbers. Numbers with the same prime meet there, and a number with two primes ties two groups together.
 
 ## Questions that lead there
 
-1. Write the pairwise rule as a graph. How many edge checks does it take for 20,000 numbers?
-2. When do two numbers share a factor above 1? Can you say it using primes only?
-3. If 6 shares a prime with 10, and 10 shares one with 15, must 6 and 15 be in one group? Why?
-4. Where could a prime sit in the structure, so that every number with that prime reaches it?
-5. How do you count the numbers in each group without counting the primes?
+1. Show `question`. 4 and 15 share no factor above 1. Why are they in the same group?
+2. How would you find the groups with no cleverness at all? Show `every-pair`, then step through it.
+3. What does each arrow in it mean, and which number stands for a group?
+4. How many pairs is that for 20,000 numbers? How many of those tests find nothing?
+5. If two numbers share a factor such as 4 or 6, what smaller thing must they also share?
+6. So where could all the numbers that have a 3 meet, without comparing them? Show `meet`, then step through it.
+7. Stop where 6 is linked to its second prime. What happened to 4 and 15?
+8. How do you store these groups in code? Show `join`, then step through it. Ask why one arrow is enough to move a whole group.
+9. Would one link per number, to its smallest prime, be enough? Show `smallest-only`, then step through it.
+10. How do you get the primes of 20,000 numbers quickly?
+11. When you count a group at the end, what must you leave out?
 
 ## Traps
 
-- **Counting numbers by one shared prime.** Ask what happens when a group is a chain, with no single prime shared by all. Let them run `chain-of-four`.
-- **Linking each number only to its smallest prime.** Ask whether two numbers can share a prime that is not their smallest. Let them run `smallest-factor-trap`.
-- **Forgetting the number 1.** Ask what 1 links to, and how many numbers its group holds when it is the only number. Let them run `just-one`.
+- **Linking each number only to its smallest prime.** Ask which prime 6 and 15 share, and whether 6 was ever linked to it. Let them run `smallest-factor-trap`.
+- **Counting the numbers that share one prime.** Ask what happens in a chain, where no single prime is in every number. Let them run `chain-of-four`.
+- **Counting the primes as members.** A prime that isn't in the list is only a meeting place. Let them run `example-4`.
+- **Skipping the number 1 when counting.** It has no primes, but it is still a group of one. Let them run `just-one`.
 
 ## Prerequisites
 
-- Greatest common divisor and prime factorisation.
-- A sieve for smallest prime factors up to a fixed limit.
-- Grouping items under a shared root that can be merged.
+- Greatest common divisor, and splitting a number into primes.
+- A sieve, which marks the multiples of each prime.
+- Groups kept with parents and roots.

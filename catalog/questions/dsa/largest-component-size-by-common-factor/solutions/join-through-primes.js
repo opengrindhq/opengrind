@@ -2,10 +2,10 @@ function largestComponentSize(nums) {
     const limit = Math.max(...nums) + 1;
     // smallest prime factor of every value up to the limit
     const smallest = Array.from({ length: limit }, (_, i) => i);
-    for (let p = 2; p * p < limit; p++) {
-        if (smallest[p] === p) {
-            for (let m = p * p; m < limit; m += p) {
-                if (smallest[m] === m) smallest[m] = p;
+    for (let d = 2; d * d < limit; d++) {
+        if (smallest[d] === d) {
+            for (let m = d * d; m < limit; m += d) {
+                if (smallest[m] === m) smallest[m] = d;
             }
         }
     }
@@ -24,7 +24,8 @@ function largestComponentSize(nums) {
         let x = num;
         while (x > 1) {
             const p = smallest[x];
-            parent[find(num)] = find(p);
+            const rootNum = find(num), rootP = find(p);
+            parent[rootNum] = rootP;
             while (x % p === 0) x /= p;
         }
     }
