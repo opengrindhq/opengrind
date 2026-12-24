@@ -1,28 +1,34 @@
 from collections import Counter
-from functools import lru_cache
 
 
 def min_stickers(stickers: list[str], target: str) -> int:
-    sticker_counts = [Counter(word) for word in stickers]
+    counts = [Counter(sticker) for sticker in stickers]
 
-    def leftover(remaining: str, used: Counter) -> str:
-        need = Counter(remaining)
-        for ch, k in used.items():
-            need[ch] -= k
-        return "".join(ch * k for ch, k in sorted(need.items()) if k > 0)
+    def cut(letters: str, have: Counter) -> str:
+        # The letters still missing after one sticker, in sorted order. Subtracting stops at zero.
+        return "".join(sorted((Counter(letters) - have).elements()))
 
-    @lru_cache(maxsize=None)
+    memo = {}  # letters missing -> fewest stickers, or -1 if they can't be covered
+
     def fewest(remaining: str) -> int:
         if remaining == "":
             return 0
+        if remaining in memo:
+            return memo[remaining]
+        first = remaining[0]
         best = -1
         # Some sticker in any answer supplies the first missing letter, so only those need trying.
-        for counts in sticker_counts:
-            if counts[remaining[0]] == 0:
+        for sticker, have in zip(stickers, counts):
+            if have[first] == 0:
                 continue
-            rest = fewest(leftover(remaining, counts))
-            if rest != -1 and (best == -1 or rest + 1 < best):
-                best = rest + 1
+            rest = cut(remaining, have)
+            after = fewest(rest)  # stickers still needed after this one
+            if after != -1:
+                count = after + 1
+                if best == -1 or count < best:
+                    best = count
+        memo[remaining] = best
         return best
 
-    return fewest(target)
+    result = fewest(target)
+    return result
