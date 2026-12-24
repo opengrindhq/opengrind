@@ -23,7 +23,6 @@ Four digits in four slots make only 256 arrangements. The answer is the real tim
 - **Stopping at midnight.** Ask what the clock shows after `23:59`. Let them run `wrap-past-midnight`.
 - **Giving the same time a wait of zero.** It then beats every other time. Ask how long until the clock shows it again. Let them run `example-1`.
 - **Using each digit only once.** Ask whether `22:00` can be written from `20:48`. Let them run `example-2`.
-- **Ending the walk one minute short of a full day.** With one repeated digit, only the last minute works. Let them run `all-one-digit`.
 
 ## Prerequisites
 
