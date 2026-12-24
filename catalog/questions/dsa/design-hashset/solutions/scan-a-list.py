@@ -3,11 +3,13 @@ class MyHashSet:
         self.keys = []
 
     def add(self, key):
-        if key not in self.keys:
+        missing = key not in self.keys
+        if missing:
             self.keys.append(key)
 
     def remove(self, key):
-        if key in self.keys:
+        present = key in self.keys
+        if present:
             self.keys.remove(key)
 
     def contains(self, key):

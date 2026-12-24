@@ -1,20 +1,27 @@
+const BUCKETS = 1000;
+
 class MyHashSet {
   constructor() {
-    this.buckets = Array.from({ length: 1000 }, () => []);
+    this.buckets = Array.from({ length: BUCKETS }, () => []);
   }
 
   add(key) {
-    const bucket = this.buckets[key % 1000];
-    if (!bucket.includes(key)) bucket.push(key);
+    const slot = key % BUCKETS;
+    const bucket = this.buckets[slot];
+    const missing = !bucket.includes(key);
+    if (missing) bucket.push(key);
   }
 
   remove(key) {
-    const bucket = this.buckets[key % 1000];
-    const i = bucket.indexOf(key);
-    if (i !== -1) bucket.splice(i, 1);
+    const slot = key % BUCKETS;
+    const bucket = this.buckets[slot];
+    const present = bucket.includes(key);
+    if (present) bucket.splice(bucket.indexOf(key), 1);
   }
 
   contains(key) {
-    return this.buckets[key % 1000].includes(key);
+    const slot = key % BUCKETS;
+    const bucket = this.buckets[slot];
+    return bucket.includes(key);
   }
 }

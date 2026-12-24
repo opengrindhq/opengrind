@@ -9,17 +9,26 @@ class MyHashSet {
     }
 
     public void add(int key) {
-        List<Integer> bucket = buckets.get(key % BUCKETS);
-        if (!bucket.contains(key)) {
+        int slot = key % BUCKETS;
+        List<Integer> bucket = buckets.get(slot);
+        boolean missing = !bucket.contains(key);
+        if (missing) {
             bucket.add(key);
         }
     }
 
     public void remove(int key) {
-        buckets.get(key % BUCKETS).remove(Integer.valueOf(key));
+        int slot = key % BUCKETS;
+        List<Integer> bucket = buckets.get(slot);
+        boolean present = bucket.contains(key);
+        if (present) {
+            bucket.remove(Integer.valueOf(key));  // the key itself, not a position
+        }
     }
 
     public boolean contains(int key) {
-        return buckets.get(key % BUCKETS).contains(key);
+        int slot = key % BUCKETS;
+        List<Integer> bucket = buckets.get(slot);
+        return bucket.contains(key);
     }
 }
