@@ -1,8 +1,12 @@
-You get an array of `N` integers and `Q` queries. Positions are numbered from 0. Each query is a pair `l` and `r`. For each query, find the largest sum of a contiguous subarray that lies entirely inside positions `l` to `r`, both included.
+You get a list of `N` integers, `arr`, and `Q` queries. Positions are numbered from 0.
 
-The subarray must contain at least one value. So if every value in the range is negative, the answer is the largest single value there. Answers can be larger than 32 bits.
+Each query is a pair `l` and `r`. A subarray is a run of neighbouring values. For each query, find the largest sum of a subarray that lies entirely inside positions `l` to `r`, both included.
 
-Return one answer per query, in the same order as the queries.
+The subarray must hold at least one value. So if every value in the range is negative, the answer is the largest of them, not 0.
+
+Return one answer per query, in the order of the queries. An answer may not fit in 32 bits.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
