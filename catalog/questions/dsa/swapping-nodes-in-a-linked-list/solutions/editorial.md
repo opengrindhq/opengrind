@@ -34,7 +34,7 @@ The stop matters. If `scout` runs on until it is empty, `second` goes one node t
 
 ### When k is past the middle
 
-Then `second` ends up before `first` in the list. The code needs no extra case, because a swap works the same in either order. The picture below shows this on the fourth example, where `k` is 5 and the list has 7 nodes.
+Then `second` ends up before `first` in the list. The code needs no extra case, because a swap works the same in either order. The picture below shows this on the fourth example, where `k` is 4 and the list has 6 nodes.
 
 <figure data-figure="far-k"></figure>
 
