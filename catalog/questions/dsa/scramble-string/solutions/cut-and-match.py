@@ -16,11 +16,15 @@ def is_scramble(s1: str, s2: str) -> bool:
                 rest = length - cut
                 # Kept in order: s1's first part must sit at the front of s2's piece.
                 first, second = b, b + cut
-                fits = same(a, first, cut) and same(a + cut, second, rest)
+                first_fits = same(a, first, cut)
+                second_fits = first_fits and same(a + cut, second, rest)
+                fits = first_fits and second_fits
                 if not fits:
                     # Swapped: it must sit at the end, behind the other part.
                     first, second = b + rest, b
-                    fits = same(a, first, cut) and same(a + cut, second, rest)
+                    first_fits = same(a, first, cut)
+                    second_fits = first_fits and same(a + cut, second, rest)
+                    fits = first_fits and second_fits
                 if fits:
                     break
             match = fits

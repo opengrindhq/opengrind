@@ -19,12 +19,16 @@ function isScramble(s1, s2) {
                 // Kept in order: s1's first part must sit at the front of s2's piece.
                 let first = b;
                 let second = b + cut;
-                fits = same(a, first, cut) && same(a + cut, second, rest);
+                let firstFits = same(a, first, cut);
+                let secondFits = firstFits && same(a + cut, second, rest);
+                fits = firstFits && secondFits;
                 if (!fits) {
                     // Swapped: it must sit at the end, behind the other part.
                     first = b + rest;
                     second = b;
-                    fits = same(a, first, cut) && same(a + cut, second, rest);
+                    firstFits = same(a, first, cut);
+                    secondFits = firstFits && same(a + cut, second, rest);
+                    fits = firstFits && secondFits;
                 }
                 if (fits) {
                     break;

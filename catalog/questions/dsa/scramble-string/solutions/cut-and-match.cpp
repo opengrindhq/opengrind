@@ -27,12 +27,16 @@ private:
                 int rest = length - cut;
                 // Kept in order: s1's first part must sit at the front of s2's piece.
                 int first = b, second = b + cut;
-                fits = same(s1, s2, a, first, cut, memo) && same(s1, s2, a + cut, second, rest, memo);
+                bool firstFits = same(s1, s2, a, first, cut, memo);
+                bool secondFits = firstFits && same(s1, s2, a + cut, second, rest, memo);
+                fits = firstFits && secondFits;
                 if (!fits) {
                     // Swapped: it must sit at the end, behind the other part.
                     first = b + rest;
                     second = b;
-                    fits = same(s1, s2, a, first, cut, memo) && same(s1, s2, a + cut, second, rest, memo);
+                    firstFits = same(s1, s2, a, first, cut, memo);
+                    secondFits = firstFits && same(s1, s2, a + cut, second, rest, memo);
+                    fits = firstFits && secondFits;
                 }
                 if (fits) break;
             }

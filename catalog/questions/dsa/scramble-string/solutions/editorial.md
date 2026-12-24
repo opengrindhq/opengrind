@@ -19,7 +19,7 @@ All six ways fail, so the answer is false, although both strings hold the same l
 
 In that run, the letters settled every pair of pieces at once. In general, there are three cases for a pair:
 
-- The pieces are equal. They match, with every cut kept in order.
+- The pieces are equal. They match, because we can keep the order at every cut.
 - They hold different letters. They can't match, because cuts and swaps only move letters.
 - They hold the same letters in another order. This is the question we started with, on shorter strings, so try its cuts too.
 
@@ -27,7 +27,7 @@ One cut works when both of its pieces match their partners. One working cut is e
 
 The same pair can come up again through a different cut. Its answer depends only on where it starts in `s1`, where it starts in `s2`, and its length. So store the answer under those three numbers, and read it the next time. This is recursion with memoization.
 
-The picture below runs this on `abcd` and `cabd`. The first five steps fill cells with answers. Then the pair `abc` and `cab` needs cuts of its own, and two of its checks read cells that are already filled.
+The picture below runs this on `abcd` and `cabd`. Four ways to cut the whole strings fail, and each fills a cell. Then the pair `abc` and `cab` needs cuts of its own, and two of its checks read cells that are already filled.
 
 <figure data-figure="walk"></figure>
 
