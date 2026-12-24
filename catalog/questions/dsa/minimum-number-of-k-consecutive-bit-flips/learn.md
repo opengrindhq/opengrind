@@ -1,27 +1,34 @@
 ## Pattern
 
-Fixed-size sliding window with running difference parity.
+A greedy scan from left to right, with a sliding window that remembers only whether an odd or even number of flips cover the current bit.
 
 ## Key insight
 
-A window starting at index i is the only window that can fix nums[i] without disturbing earlier elements. Therefore, flip decisions are forced from left to right. Tracking flip boundaries in a sliding window avoids rewriting all k elements on every flip.
+Once everything to the left is settled, only the block starting at a position can still change it, so every flip is forced. To read a bit, we need only the parity of the flips over it. That parity changes only when a flip starts or ends.
 
 ## Questions that lead there
 
-1. Can any window starting after index 0 change the value at index 0?
-2. Once the first element is fixed, how does the remaining subarray look?
-3. What is the time complexity of physically flipping k elements each time?
-4. How long does a flip starting at index i remain active?
-5. How can we check the effective state of nums[i] in O(1) time?
+1. Show `question`. Which blocks can change the bit at position 0?
+2. So if that bit is 0, do we have a choice? And if it is 1?
+3. Position 0 is settled. Which blocks can we still use to fix position 1?
+4. Show `write-out`, then step through it. Why does each grey bit stay as it is?
+5. Could a different set of flips, or a smaller one, also work?
+6. Show `no-room`, then step through it. Why is there no way out at the last position?
+7. Look at `write-out` again. How many bits did each flip rewrite? What if `k` is 20,000?
+8. Two flips cover the same bit. What does it read? What about three?
+9. Show `bars`, then step through it. Before each step, count the bars in the column and say what the bit reads.
+10. Moving one position right, which flips can start or stop covering us?
+11. What is the least we need to carry along? Show `carry`, then step through it.
 
 ## Traps
 
-- **Rejecting the final valid window.** When i + k equals n, the window fits exactly; rejecting it fails `last-window-needed`.
-- **Ignoring trailing zeros.** Failing to return -1 when a zero remains near the end fails `two-elements-no-answer`.
-- **Letting a flip outlive its window.** With k = 1 a flip ends on the very next index; forgetting to expire it fails `alternating-k-one`, and expiring one step late fails `back-to-back-windows`.
-- **Assuming parity of total flips suffices.** Forgetting that flips expire after k steps fails `all-zeros-odd-impossible`.
+- **Refusing the last block that fits.** When i + k equals n, the block fits exactly. Let them run `last-window-needed`.
+- **Skipping a 0 that can't be flipped.** Ask whether the goal is still met. Let them run `two-elements-no-answer`.
+- **Never ending a flip.** Ask how far a flip reaches. Let them run `back-to-back-windows`.
+- **Ending a flip one position late.** The flip that started k places back is already over. Let them run `two-disjoint-flips`.
+- **Rewriting every bit of every flip.** It is correct but slow. Let them run `large-dense-flips`.
 
 ## Prerequisites
 
-- Greedy decision ordering (left-to-right elimination).
-- Difference arrays or fixed-size sliding window tracking.
+- Arrays and a single pass over them.
+- XOR on bits: combining with 1 turns a bit over, and combining with 0 leaves it.

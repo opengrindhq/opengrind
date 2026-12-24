@@ -6,7 +6,8 @@ def min_k_bit_flips(nums: list[int], k: int) -> int:
     for i in range(n):
         if i >= k:
             active_flips ^= flipped[i - k]
-        if (nums[i] ^ active_flips) == 0:
+        current = nums[i] ^ active_flips
+        if current == 0:
             if i + k > n:
                 return -1
             flipped[i] = 1
