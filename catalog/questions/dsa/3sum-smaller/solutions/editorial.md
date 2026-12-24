@@ -1,18 +1,44 @@
 ## Try every triple
 
-Three nested loops visit every triple of positions i < j < k, and count each one whose sum is below the target. This is correct. But a list of 3,500 values has about 7 billion triples, so it is far too slow at the top of the limit. It is fine for a short list.
+The answer can be in the billions. So the hard part is counting triples without visiting each one.
 
-## Sort, fix the first value, then count with two pointers
+The simplest way does visit each one. Pick positions `i < j < k`, add the three values, and count the sum when it is below the target.
 
-Sort the values first. Sorting does not change the answer, because the count depends only on the values, not their order.
+The picture below walks `nums = [4, -1, 2, 0, 5]` with `target = 4`. The grid has one cell for every triple: the row holds two values, the column a later third. Watch how few cells turn green.
 
-For each first position i, set a left pointer just after i and a right pointer at the end. Look at the sum of the three values.
+<figure data-figure="every-triple"></figure>
 
-- If the sum is below the target, the value at the right pointer can be replaced by any value down to the left pointer, and the sum only gets smaller. So all of those positions work with the left pointer. Add the gap between the pointers at once, then move the left pointer forward.
-- If the sum is not below the target, the right value is too large, so move the right pointer inward.
+It is correct, because no triple is skipped. But each sum settles only one cell. A list of 3,500 values has about 7.1 billion triples. That is O(n³) time and O(1) space. We need one sum to settle many triples.
 
-Each first position takes O(n) steps, so the total is O(n^2) time. The extra space is O(1), apart from the sort.
+## Sort, fix one value, and move two pointers
 
-## Walk through example 1
+Sort the list, and one sum below the target proves that others are below it too.
 
-Sorted, the values are -1, 0, 2, 4, 5 and the target is 4. With the first value -1, the left pointer starts on 0 and the right pointer on 5. The sum is -1 + 0 + 5 = 4, not below 4, so the right pointer moves to 4. The sum is -1 + 0 + 4 = 3, which is below 4. Every right value from the position after the left pointer up to the right pointer works with 0 and -1: that is 2 and 4, so the count rises by 2. The left pointer moves to 2, and -1 + 2 + 4 = 5 is not below 4, so the right pointer moves in and the pointers meet. The total is 2.
+Sorting is safe here. It moves the values, but every group of three is still there, so the count is the same.
+
+Fix one value. Put a pointer called left on the smallest value after it, and one called right on the largest. A partner is a value that left or right can still be paired with. Add the three values:
+
+- **Below the target:** right is the largest partner left has. Swap in any smaller partner and the sum gets no higher, so it is below too. Left has `right - left` partners, so count that many triples at once. Left is finished, so move it up.
+- **Not below the target:** left is the smallest partner right has. Any other partner gives a sum no lower, so none of them counts. Right is finished, so move it down.
+
+When the pointers meet, fix the next value. Walking two ends toward each other like this is called two pointers.
+
+The picture below runs this on the same list, now sorted. Watch the second sum: it turns two cells green, and one of them is never added. A sum that is not below the target crosses out the rest of its column for that fixed value. Brute force added ten triples; here six sums settle all ten.
+
+<figure data-figure="sweep"></figure>
+
+### Why the count is exact
+
+Each move finishes one value, and only after all its remaining triples are counted or ruled out. A finished value is never paired again under the same fixed value. So no triple is missed, and none is counted twice.
+
+### Two ways to miscount
+
+**Adding one per step.** A sum below the target stands for every partner left has, not only the one at right. On the first example, adding one returns 1, not 2. The test `edge-target-at-floor` catches it too.
+
+**Counting a sum equal to the target.** The first sum in the picture is exactly 4, and it must not count. The test `edge-all-equal-no-count` has only such sums, so its answer is 0.
+
+### Cost
+
+Sorting takes O(n log n). Each fixed value then costs one sweep, and every step of it moves a pointer inward. With `n` fixed values that is O(n²) time, about 6.1 million sums for 3,500 values. Beyond the sort, only a few numbers are stored, so the extra space is O(1).
+
+Use a 64-bit count in C++ and Java. With 3,500 zeros and a target of 1, every triple counts, and 7.1 billion does not fit in 32 bits.

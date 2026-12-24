@@ -1,8 +1,12 @@
-You are given a list of integers `nums` and a number `target`. Count the triples of positions `i`, `j`, `k` with `i < j < k` whose three values add up to less than `target`.
+You are given a list of integers `nums` and an integer `target`. Values may repeat.
 
-Positions matter, not values. Two triples with the same values at different positions are counted as two triples.
+Count the triples of positions `i < j < k` where `nums[i] + nums[j] + nums[k]` is less than `target`. A sum equal to `target` does not count.
 
-Return the count. A list with fewer than three items has no triples, so the answer is `0`. The count can be large, so it may not fit in a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Triples are told apart by their positions, not their values. The same three values at different positions count again.
+
+Return the count. It is `0` when the list has fewer than three items. The count may not fit in a 32-bit integer.
 
 ## Constraints
 

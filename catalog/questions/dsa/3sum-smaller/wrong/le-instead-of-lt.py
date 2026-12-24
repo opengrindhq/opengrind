@@ -2,13 +2,13 @@
 def count_triplets(nums, target):
     nums = sorted(nums)
     n = len(nums)
-    total = 0
+    count = 0
     for i in range(n - 2):
         left, right = i + 1, n - 1
         while left < right:
             if nums[i] + nums[left] + nums[right] <= target:
-                total += right - left
+                count += right - left
                 left += 1
             else:
                 right -= 1
-    return total
+    return count
