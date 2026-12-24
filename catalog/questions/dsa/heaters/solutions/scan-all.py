@@ -1,6 +1,9 @@
 def find_radius(houses: list[int], heaters: list[int]) -> int:
     radius = 0
     for house in houses:
-        nearest = min(abs(house - heater) for heater in heaters)
+        nearest = float("inf")
+        for heater in heaters:
+            distance = abs(house - heater)
+            nearest = min(nearest, distance)
         radius = max(radius, nearest)
     return radius
