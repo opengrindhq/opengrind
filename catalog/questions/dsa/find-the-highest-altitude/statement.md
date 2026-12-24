@@ -1,6 +1,8 @@
-A hiker sets out from sea level and walks a trail made of `n` steps. Point 0 is the starting spot, at altitude 0. The array `gain` says how much the altitude changes on each step: `gain[i]` is the change between point `i` and point `i + 1`. A positive gain climbs, and a negative gain descends.
+A hiker walks a trail of `n` steps, starting at point 0, at altitude 0. The array `gain` says how the altitude changes on each step: `gain[i]` is the change from point `i` to point `i + 1`. A positive gain climbs, a negative one descends, and zero stays level.
 
-Return the highest altitude reached at any point on the trail, counting the starting point.
+<figure data-figure="question"></figure>
+
+Return the altitude of the highest point on the trail. The starting point counts, and altitudes can go below 0.
 
 ## Constraints
 
