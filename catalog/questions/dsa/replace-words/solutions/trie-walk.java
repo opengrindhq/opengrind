@@ -1,36 +1,41 @@
 class Solution {
     public String replaceWords(String[] dictionary, String sentence) {
-        int[][] child = new int[100001][26];
-        boolean[] rootEnd = new boolean[100001];
+        // At most one node for each letter of the roots, and one for the top.
+        int maxNodes = 1;
+        for (String root : dictionary) maxNodes += root.length();
+
+        // trie[node] holds the 26 children of a node, 0 where there is none. rootEnd marks where a root ends.
+        int[][] trie = new int[maxNodes][26];
+        boolean[] rootEnd = new boolean[maxNodes];
         int nodes = 1;
         for (String root : dictionary) {
-            int node = 0;
+            int end = 0;
             for (int i = 0; i < root.length(); i++) {
-                int idx = root.charAt(i) - 'a';
-                if (child[node][idx] == 0) child[node][idx] = nodes++;
-                node = child[node][idx];
+                int ch = root.charAt(i) - 'a';
+                boolean isNew = trie[end][ch] == 0;
+                if (isNew) trie[end][ch] = nodes++;
+                end = trie[end][ch];
             }
-            rootEnd[node] = true;
+            rootEnd[end] = true;
         }
 
-        StringBuilder result = new StringBuilder();
         String[] words = sentence.split(" ");
-        for (int w = 0; w < words.length; w++) {
-            String word = words[w];
+        StringBuilder out = new StringBuilder();
+        for (String word : words) {
             String replacement = word;
             int node = 0;
             for (int i = 0; i < word.length(); i++) {
-                int next = child[node][word.charAt(i) - 'a'];
-                if (next == 0) break;
-                node = next;
+                int child = trie[node][word.charAt(i) - 'a'];
+                if (child == 0) break;
+                node = child;
                 if (rootEnd[node]) {
                     replacement = word.substring(0, i + 1);
                     break;
                 }
             }
-            if (w > 0) result.append(' ');
-            result.append(replacement);
+            if (out.length() > 0) out.append(' ');
+            out.append(replacement);
         }
-        return result.toString();
+        return out.toString();
     }
 }

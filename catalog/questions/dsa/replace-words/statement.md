@@ -1,8 +1,12 @@
-A root is a short lowercase word. A longer word can be built from a root by adding letters after it. For example, the root `help` with the ending `ful` gives `helpful`.
+A root is a short word that longer words can be built from. For example, `helpful` starts with the root `help`.
 
-You get a list of roots, `dictionary`, and a `sentence` of words. Replace every word in the sentence that starts with at least one root by the shortest root that it starts with. A word that starts with no root stays the same.
+You are given a list of roots, `dictionary`, and a string of words, `sentence`. Replace each word that starts with one or more of the roots by the shortest of those roots. A word that starts with none of them stays the same, and a word that is itself a root counts as starting with it.
 
-Return the new sentence. Words are separated by single spaces.
+<figure data-figure="question"></figure>
+
+Return the new sentence, with its words in the same order and one space between them.
+
+The same root may appear more than once in `dictionary`.
 
 ## Constraints
 
