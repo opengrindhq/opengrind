@@ -5,12 +5,13 @@ class Solution {
         int m = ordered.length;
         int[] counts = new int[spells.length];
         for (int i = 0; i < spells.length; i++) {
-            long spell = spells[i];
+            int spell = spells[i];
             // Find the first potion, in strength order, whose product with this spell reaches the target.
             int lo = 0, hi = m;
             while (lo < hi) {
                 int mid = (lo + hi) >>> 1;
-                if (spell * ordered[mid] >= success) hi = mid;
+                long product = (long) spell * ordered[mid];
+                if (product >= success) hi = mid;
                 else lo = mid + 1;
             }
             counts[i] = m - lo;

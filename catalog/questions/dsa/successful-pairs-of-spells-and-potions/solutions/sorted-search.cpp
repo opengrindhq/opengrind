@@ -15,7 +15,8 @@ public:
             int lo = 0, hi = m;
             while (lo < hi) {
                 int mid = (lo + hi) / 2;
-                if ((long long)spell * ordered[mid] >= success) hi = mid;
+                long long product = (long long)spell * ordered[mid];
+                if (product >= success) hi = mid;
                 else lo = mid + 1;
             }
             counts.push_back(m - lo);
