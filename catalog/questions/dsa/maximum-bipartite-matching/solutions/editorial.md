@@ -8,7 +8,7 @@ The quick way is first come, first served. Read the list once and form a pair wh
 
 <figure data-figure="first-come"></figure>
 
-It stops at 2 pairs, but 3 are possible. The mistake was never the list. It was refusing to undo a pair.
+It stops at 2 pairs, but 3 are possible. The list is fine. The mistake is refusing to undo a pair.
 
 ### Ask her partner to move
 
@@ -35,6 +35,8 @@ A turn that works adds one pair, and nobody who had a partner is left without on
 A turn that fails proves something too. Take the boy and every partner his search asked. All the girls they know have been asked, and each is held by one of those partners. So this group has one boy more than it has girls. Whatever pairs you form, one of them is left out.
 
 Later turns can't change that. A search that reaches one of those girls only meets the same group, and finds no free girl. So one turn per boy is enough.
+
+At the end, put the groups of all the boys left out together. They hold as many more boys than girls as there are boys left out. So no set of pairs can leave out fewer.
 
 ### Cost
 
