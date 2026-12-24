@@ -12,7 +12,8 @@ def spiral_walk(rows: int, cols: int, r_start: int, c_start: int) -> list[list[i
             for _ in range(leg):
                 row += dr
                 col += dc
-                if 0 <= row < rows and 0 <= col < cols:
+                inside = 0 <= row < rows and 0 <= col < cols
+                if inside:
                     cells.append([row, col])
                     if len(cells) == total:
                         return cells

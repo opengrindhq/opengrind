@@ -13,10 +13,12 @@ public:
         while ((int)cells.size() < total) {
             // Each leg length is used for two legs in a row.
             for (int pass = 0; pass < 2; pass++) {
+                int dr = moves[turn][0], dc = moves[turn][1];
                 for (int step = 0; step < leg; step++) {
-                    row += moves[turn][0];
-                    col += moves[turn][1];
-                    if (row >= 0 && row < rows && col >= 0 && col < cols) {
+                    row += dr;
+                    col += dc;
+                    bool inside = row >= 0 && row < rows && col >= 0 && col < cols;
+                    if (inside) {
                         cells.push_back({row, col});
                         if ((int)cells.size() == total) {
                             return cells;

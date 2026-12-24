@@ -14,7 +14,8 @@ class Solution {
                 for (int step = 0; step < leg; step++) {
                     row += dr;
                     col += dc;
-                    if (row >= 0 && row < rows && col >= 0 && col < cols) {
+                    boolean inside = row >= 0 && row < rows && col >= 0 && col < cols;
+                    if (inside) {
                         cells.add(List.of(row, col));
                         if (cells.size() == total) {
                             return cells;
