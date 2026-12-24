@@ -4,10 +4,10 @@ def min_steps(n: int) -> int:
         pastes = i - 1  # from the single letter: copy once, then paste one letter at a time
         cost = 1 + pastes
         fewest = cost
-        for d in range(2, i):
-            if i % d == 0:
-                pastes = i // d - 1  # from a screen of d letters
-                cost = best[d] + 1 + pastes
+        for copied in range(2, i):
+            if i % copied == 0:
+                pastes = i // copied - 1  # from the copied letters
+                cost = best[copied] + 1 + pastes
                 fewest = min(fewest, cost)
         best[i] = fewest
     return best[n]
