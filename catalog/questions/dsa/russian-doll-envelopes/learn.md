@@ -1,29 +1,34 @@
 ## Pattern
 
-Sort on one side so that the other side becomes a plain sequence to search. Then find the longest run in that sequence that only goes up.
+Sort on one side so that only the other side is left to compare. Then find the longest strictly rising run of heights, by keeping the smallest outer height for each nest size and placing each new height with a binary search.
 
 ## Key insight
 
-After sorting by width, an envelope can only sit inside one that came before it. The nest is then a run of heights that strictly rise. Two envelopes with the same width can never nest, so when widths tie, sort heights in descending order. That way a tied envelope can never extend a run that started with its twin.
-
-The longest run is found with a list of the smallest possible last height for each run length. Each new height replaces one entry in that list, found by binary search, so the list stays sorted.
+With the narrowest first, and the tallest first when widths are equal, two envelopes nest exactly when the later one is taller. So the largest nest is the longest rising run of heights. Of two nests of one size, the one with the shorter outside fits in more envelopes later, so only that height is worth keeping.
 
 ## Questions that lead there
 
-1. Once the envelopes are sorted by width, which envelopes could sit inside a given one?
-2. Why must two envelopes of equal width never count as a nest? What would sorting heights in ascending order allow?
-3. If you know the longest nest that ends at each envelope, how do you get the answer?
-4. For a run of a given length, does it matter which height ends it, or only how small that height is?
-5. When a new height arrives, where does it fit in the list of smallest last heights?
+1. Show `question`. Which envelopes fit in the shaded one? Why does the dot on its edge not count?
+2. The list comes in any order. If you sort it by width, which envelopes could sit inside a given one?
+3. Every nest has an outermost envelope. If you knew the largest nest for every earlier envelope, how would you work out this one's?
+4. Show `ending-here`, then step through it. Before each step, ask which dots are strictly inside the box, and what the new best will be.
+5. How many pairs is that for 100,000 envelopes?
+6. The widths are in order now. Can you forget them and look only for heights that rise? Show `same-width`, then step through it. Which two envelopes should not both count?
+7. How could the sort itself stop two equal widths from ever rising?
+8. Two nests have the same size, with outer heights 5 and 4. Which one would you rather keep, and why?
+9. Keep one height for each nest size. Do those heights rise? How would you find the place of a new height?
+10. Show `smallest-tails`, then step through it. Before each step, ask whether the height lowers a tail or adds a size, and which tail.
+11. After 6 × 4 is placed, are the tails one real nest? What does their number tell you?
 
 ## Traps
 
-- **Equal widths, heights ascending.** Two envelopes with the same width get chained. Let them run `same-width-trap`.
-- **Equal heights allowed.** Envelopes with the same height are not strictly smaller. Let them run `equal-box-trap`.
-- **Only checking the first envelope.** The best nest can start and end anywhere in the sorted list. Ask where the longest run can finish. Let them run `best-in-middle`.
+- **Equal widths, shortest first.** Ask whether two envelopes of one width can both be in a nest. Show same-width and step through it. Let them run `same-width-trap`.
+- **Letting equal heights follow each other.** Ask where an equal height should go: in the same place, or after it. Let them run `equal-box-trap`.
+- **Reading the tails as the nest.** Ask which envelope each tail came from, and whether those fit together. Let them run `example-4`.
+- **Expecting the nest to start with the narrowest envelope.** Ask whether the first envelope in the order has to be used. Let them run `best-in-middle`.
 
 ## Prerequisites
 
-- Sorting with a custom order.
-- Binary search for the first value that is not smaller than a target.
-- Dynamic programming over a sequence.
+- Sorting by one value, then by another when the first is equal.
+- Binary search for the first item not smaller than a value, in a sorted list.
+- The longest rising run in a list, looking at every earlier value.
