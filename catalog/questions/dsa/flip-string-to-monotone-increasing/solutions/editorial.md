@@ -33,7 +33,7 @@ The picture below runs this on the whole string. Watch the two arrows at each 0:
 
 <figure data-figure="one-pass"></figure>
 
-The two kinds of 0 both appear. At position 3, keeping the 0 is cheaper, because one flipped 1 pays for both 0s after it. At position 6 there are three earlier 1s, so flipping the 0 wins. The answer is 2, as before, but each character was read once.
+The two kinds of 0 both appear. At position 3, keeping the 0 is cheaper, because one flipped 1 pays for the 0s at positions 2 and 3. At position 6 there are three earlier 1s, so flipping the 0 wins. The answer is 2, as before, but each character was read once.
 
 Working out the best answer for each longer part from the one before it is called dynamic programming. Here each answer needs only the previous one, so two variables are enough.
 
