@@ -1,25 +1,31 @@
 ## Pattern
 
-Split the question into smaller questions about pieces of the strings, and keep each answer for reuse.
+Recursion on pairs of pieces, one from each string, with each pair's answer stored.
 
 ## Key insight
 
-Two strings match exactly when some cut of one splits it into two pieces that match two pieces of the other, kept in order or swapped. Each piece is a smaller question of the same kind. The same pieces come up through many cuts, so each answer is worth storing.
+One cut of the first string fixes where its two pieces must sit in the second: front and end if kept in order, the other way round if swapped. Each piece and its place are the same question on shorter strings. The same pair comes back through other cuts, so store its answer.
 
 ## Questions that lead there
 
-1. Before any cutting, what must be true of the letters?
-2. Take one cut of the first string. What must the two pieces of the second string be, in either order?
-3. Each piece is a smaller version of the question. How would you name one piece?
-4. Roughly how many different pieces can there be?
-5. What do you store, and what do you check before you recurse?
+1. Show `question`. What can one cut and one swap do to the first string?
+2. If the two strings hold different letters, what is the answer? If they hold the same letters, are we done?
+3. After the first cut, can a letter ever leave its piece? So what shape does each piece have in the second string?
+4. Which places can the first piece fill, if the pieces keep their order? If they swap?
+5. Show `every-way`, then step through it. What does each crossed-out cell rule out? Why are six failures enough to say false?
+6. What if a piece and its place hold the same letters, but in another order?
+7. Show `walk`, then step through it. Which pair needs cuts of its own? Which two cells are read without any new work?
+8. Why is it safe to read a stored answer, however we got to that pair?
+9. Which three numbers name a pair? How many pairs can there be for 30 letters?
 
 ## Traps
 
-- **Comparing only letters.** Ask: "Same letters, same length. Does the order of the pieces come for free?" Let them run `anagram-trap`.
-- **Trying only the kept order.** Ask: "What happens to the two halves when a scramble swaps them?" Let them run `rotate-two`.
+- **Comparing only the letters.** Ask: "Same letters. Can any first cut lead there?" Let them run `anagram-trap`.
+- **Trying only the kept order.** Ask where the first half went. Let them run `rotate-two`.
+- **Starting the swapped piece at the cut.** When the pieces swap, the first one starts after the other piece, so its start depends on the length of what is left. Let them run `reversed-three`.
+- **Storing answers without the length.** Two pairs can start at the same places and have different answers. Let them run `example-4`.
 
 ## Prerequisites
 
 - Recursion on pieces of a string.
-- Storing answers so each is computed once.
+- Storing answers so that each is worked out once.
