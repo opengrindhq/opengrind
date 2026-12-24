@@ -26,14 +26,14 @@ Add the six pairs to the list, each at its own value. The loop doesn't change at
 
 <figure data-figure="with-pairs"></figure>
 
-The first walk took eight symbols and broke the rule. This one takes five entries and is right. Always taking the largest piece that fits, and never going back, is called a greedy algorithm.
+The first walk wrote eight symbols and broke the rule. This one writes six, in five takes, and is right. Always taking the largest piece that fits, and never going back, is called a greedy algorithm.
 
 ### Why it's always right
 
 An entry can fit only while what is left is below the entry above it, or it would have taken that one instead.
 
 - **X repeats at most three times.** Four X's make 40, and XL would have taken those first. I and C are stopped in the same way by IV and CD. M stops at three because the number is at most 3999.
-- **V, L, D and the pairs appear at most once.** Two V's make 10, which X takes first. After IX, what is left is 0.
+- **V, L, D and the pairs appear at most once.** Two V's make 10, which X takes first. After a pair, too little is left for the same pair again: after IX, 0; after XC or XL, less than 10; after CM or CD, less than 100.
 
 So each place comes out as one of the nine patterns in the grid. The places come out in order too, because the values only go down.
 
