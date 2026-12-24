@@ -4,7 +4,9 @@ function grayCode(n) {
         const top = 1 << bit;
         const size = seq.length;
         for (let i = size - 1; i >= 0; i--) {
-            seq.push(seq[i] | top);
+            const old = seq[i];
+            const value = old | top;
+            seq.push(value);
         }
     }
     return seq;
