@@ -4,17 +4,30 @@
 using namespace std;
 
 class Solution {
-public:
-    int nextGreaterElement(int n) {
-        string digits = to_string(n);
-        int i = (int)digits.size() - 2;
-        while (i >= 0 && digits[i] >= digits[i + 1]) i--;
-        if (i < 0) return -1;
-        int j = (int)digits.size() - 1;
+    // Turns the digits into their next larger arrangement. False when there is none.
+    bool stepUp(string& digits) {
+        int last = (int)digits.size() - 1;
+        int tail = last;  // everything from tail on never rises: its largest order
+        int i = tail - 1;
+        while (i >= 0 && digits[i] >= digits[tail]) {
+            tail = i;
+            i--;
+        }
+        if (i < 0) return false;
+        // The tail never rises, so the first larger digit from the right is the smallest larger one.
+        int j = last;
         while (digits[j] <= digits[i]) j--;
         swap(digits[i], digits[j]);
-        reverse(digits.begin() + i + 1, digits.end());
-        long long result = stoll(digits);
-        return result > INT_MAX ? -1 : (int)result;
+        reverse(digits.begin() + tail, digits.end());
+        return true;
+    }
+
+public:
+    int nextGreaterElement(int n) {
+        const long long limit = INT_MAX;
+        string number = to_string(n);
+        if (!stepUp(number)) return -1;
+        long long result = stoll(number);  // ten digits can pass the 32-bit limit
+        return result <= limit ? (int)result : -1;
     }
 };
