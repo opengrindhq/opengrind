@@ -26,7 +26,7 @@ Any piece of 5 or more gives a bigger product once a 3 is cut off it. A 4 is the
 - **Cutting off 2s.** Ask what three 2s make against two 3s. Let them run `nine-breaks-all-twos`.
 - **Forgetting that one cut is forced.** Ask what the smallest numbers can be cut into. Let them run `three-is-smallest-split`.
 - **Cutting a 3 off a 4.** Ask what is left, and what that does to the product. Let them run `example-4`.
-- **Never keeping the rest whole.** Ask what a rest of 2 is worth whole, and what it is worth cut.
+- **Never keeping the rest whole.** Ask what a rest of 2 is worth whole, and what it is worth cut. Let them run `example-4`.
 
 ## Prerequisites
 
