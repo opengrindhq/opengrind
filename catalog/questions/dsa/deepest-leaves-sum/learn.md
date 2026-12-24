@@ -21,7 +21,7 @@ While you add up a level, collect its children: they are the whole next level. I
 
 ## Traps
 
-- **Adding every leaf.** Ask: "Is this leaf at the greatest depth?" Show `every-leaf` and step through it. Let them run `trap-leaves-two-depths`, where it returns 6 and the answer is 4.
+- **Adding every leaf.** Ask: "Is this leaf at the greatest depth?" Show the picture of adding every leaf and step through it. Let them run `trap-leaves-two-depths`, where it returns 6 and the answer is 4.
 - **Returning only the last node reached.** Ask what happens when two leaves share the greatest depth. Let them run `trap-two-leaves`, where it returns 3 and the answer is 5.
 - **Not starting a new total for each level.** Earlier levels then stay in the sum. Let them run `example-2`, where it returns 18 and the answer is 4.
 - **Collecting a missing child.** Ask what is in the list when a node has only one child. Let them run `example-3`, where reading the missing node's value fails.

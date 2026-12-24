@@ -14,11 +14,11 @@ It is correct, but it repeats a lot of work. A chain of 10,000 nodes has 10,000 
 
 Every node at depth 3 is a child of a node at depth 2. So while we add up one level, we can collect the whole next level. No walk has to start again from the root.
 
-Keep two lists. `level` holds the level being added, and `below` collects its children. The picture below adds one node at a time. Watch `below` fill up while `total` grows.
+Keep two lists. `level` holds the level being added, and `below` collects its children. The picture below adds one node at a time. Blue nodes are still to be added from `level`. Watch `below` fill up while `total` grows.
 
 <figure data-figure="collect-below"></figure>
 
-When the level is done, `below` becomes the new `level`. The C++ and Java code keep both lists in one queue, a line where nodes leave at the front and join at the back. They count the level first, so they know where it ends. Walking a tree level by level like this is called breadth-first search, or BFS.
+When the level is done, `below` becomes the new `level`, and a new `below` starts empty. The C++ and Java code keep both lists in one queue, a line where nodes leave at the front and join at the back. They count the level first, so they know where it ends. Walking a tree level by level like this is called breadth-first search, or BFS.
 
 ### Which total to return
 
