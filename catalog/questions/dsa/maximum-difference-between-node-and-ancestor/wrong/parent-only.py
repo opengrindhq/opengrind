@@ -5,6 +5,7 @@ def max_ancestor_diff(root):
         node = stack.pop()
         for child in (node.left, node.right):
             if child is not None:
-                best = max(best, abs(node.val - child.val))
+                gap = abs(node.val - child.val)
+                best = max(best, gap)
                 stack.append(child)
     return best

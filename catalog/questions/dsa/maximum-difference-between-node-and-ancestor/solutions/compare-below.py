@@ -8,7 +8,8 @@ def max_ancestor_diff(root):
         while below:
             node = below.pop()
             if node is not None:
-                best = max(best, abs(top.val - node.val))
+                gap = abs(top.val - node.val)
+                best = max(best, gap)
                 below.append(node.left)
                 below.append(node.right)
         if top.left is not None:

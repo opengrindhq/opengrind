@@ -1,24 +1,24 @@
 class Solution {
+    private record Entry(TreeNode node, int low, int high) {}
+
     public int maxAncestorDiff(TreeNode root) {
         int best = 0;
-        // Parallel stacks: a node, and the smallest and largest value on the path above it, counting the node itself.
-        Deque<TreeNode> nodes = new ArrayDeque<>();
-        Deque<int[]> bounds = new ArrayDeque<>();
-        nodes.push(root);
-        bounds.push(new int[] {root.val, root.val});
-        while (!nodes.isEmpty()) {
-            TreeNode node = nodes.pop();
-            int[] b = bounds.pop();
-            best = Math.max(best, Math.max(node.val - b[0], b[1] - node.val));
-            int[] next = {Math.min(b[0], node.val), Math.max(b[1], node.val)};
-            if (node.left != null) {
-                nodes.push(node.left);
-                bounds.push(next);
-            }
-            if (node.right != null) {
-                nodes.push(node.right);
-                bounds.push(next);
-            }
+        // Each entry: a node, and the smallest and largest value above it. Nothing is above the root, so it gets its own.
+        Deque<Entry> stack = new ArrayDeque<>();
+        stack.push(new Entry(root, root.val, root.val));
+        while (!stack.isEmpty()) {
+            Entry entry = stack.pop();
+            TreeNode node = entry.node();
+            int low = entry.low(), high = entry.high();
+            int over = node.val - low;
+            int under = high - node.val;
+            int gap = Math.max(over, under);
+            best = Math.max(best, gap);
+            // This node is above its children, so it counts for them.
+            int nextLow = Math.min(low, node.val);
+            int nextHigh = Math.max(high, node.val);
+            if (node.left != null) stack.push(new Entry(node.left, nextLow, nextHigh));
+            if (node.right != null) stack.push(new Entry(node.right, nextLow, nextHigh));
         }
         return best;
     }
