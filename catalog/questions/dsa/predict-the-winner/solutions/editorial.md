@@ -1,29 +1,55 @@
 ## Search every line of play
 
-Solve the game by recursion on the stretch still left. The player to move takes whichever end gives the better lead: the number taken, minus what the opponent can get ahead by on the rest. Each call makes two more calls on a stretch one number shorter, so the search doubles at every step. With 20 numbers that is O(2^n) time, and O(n) space for the recursion. It is correct, and with at most 20 numbers it passes every test. But it solves the same stretch over and over, so its work doubles with each added number.
+A big number at an end is tempting. But taking an end opens up the number behind it, and the other player moves next.
+
+The picture below shows it on the last example, `[4, 12, 5, 3]`. Both players always take the larger end. Watch who gets the 12.
+
+<figure data-figure="larger-end"></figure>
+
+So a turn can't be judged by the number it takes. We have to look at what it leaves.
+
+Two scores are a lot to follow, so keep one number instead: the **lead**. That is how many more points the player to move ends with than the other player, counting only the numbers still in the row.
+
+Suppose you take a 3, and on what is left the other player can lead by 2. You finish 3 − 2 = 1 ahead. That works for any turn:
+
+`my lead = the number I take − the other player's best lead on the rest`
+
+If their best lead is below zero, they end behind on the rest. Subtracting it then adds to yours.
+
+There are only two ends to take, so try both and keep the larger lead. The picture below does this for every row the game can reach. Boxes lower down are answered first. Watch for the two boxes tinted alike.
+
+<figure data-figure="every-game"></figure>
+
+The first player wins when the lead on the whole row is zero or more. This is correct, because every line of play is a path down the tree. The other player's best reply is counted too, since each box holds the best for whoever moves there.
+
+But each extra number doubles the work. For 20 numbers that is over a million calls. The time is O(2^n), and the space is O(n) for the calls waiting on each other.
 
 ## A table over every stretch
 
-Let `best[l..r]` be the most the player to move can get ahead on the stretch from `l` to `r`. The opponent then faces the same game on what is left, so:
+The middle pair, 12 and 5, was worked out twice. Its lead was the same both times, because only the numbers left matter, not how we got there.
 
-- take the left end: `nums[l] - best[l+1..r]`
-- take the right end: `nums[r] - best[l..r-1]`
+What is left is always one unbroken stretch of the row, since numbers go only from the ends. For 20 numbers there are just 210 stretches. So work out each stretch's lead once, and write it down.
 
-and `best[l..r]` is the larger of the two. A single number gives its own value. The first player wins when `best` for the whole array is zero or more, since a tie counts as a win.
+Both leads that a stretch needs are for stretches one number shorter. So start with single numbers, whose lead is the number itself. Then do every stretch of two, then three, up to the whole row.
 
-Fill the table by stretch length, from 1 up to n. Each length needs only the table for one length shorter, so one row of n values is enough. That is O(n²) time and O(n) space.
+In the picture below, each cell is one stretch. Its row gives the first number and its column the last. Taking the left end leads to the blue cell, and taking the right end to the orange one.
 
-## Walkthrough on the first example
+<figure data-figure="leads"></figure>
 
-The array is `[2, 9, 4]`.
+The top right cell says 6. The first player can win 15 to 9.
 
-| Stretch | Options | Best lead |
-|---|---|---|
-| `[2]` | the 2 | 2 |
-| `[9]` | the 9 | 9 |
-| `[4]` | the 4 | 4 |
-| `[2, 9]` | 2 − 9 or 9 − 2 | 7 |
-| `[9, 4]` | 9 − 4 or 4 − 9 | 5 |
-| `[2, 9, 4]` | 2 − 5 or 4 − 7 | −3 |
+This is dynamic programming on a game: store the best lead for each position, and subtract the other player's. Because each position is a stretch of the row, it is also called interval DP.
 
-The best lead on the whole array is −3, which is below zero, so the first player cannot win. The answer is `false`.
+### One row is enough
+
+The code doesn't keep the whole grid. A stretch only reads leads of the length just before it, so `best[left]` holds the lead of the stretch that starts at `left`, for the current length.
+
+Go from left to right. Before the write, `best[left]` is still the stretch without its right end. `best[left + 1]` is the stretch without its left end. Going from right to left would overwrite `best[left + 1]` too early. On `[1, 1, 5, 2, 1]` that mistake returns `true`, but the answer is `false`.
+
+### Ties
+
+A tie counts as a win for the first player, so the last test is `>= 0`. With `> 0`, the row `[4, 4]` returns `false`, but the answer is `true`.
+
+### Cost
+
+There are about n²/2 stretches, and each takes one comparison. That is O(n²) time. One row of n leads is O(n) space.

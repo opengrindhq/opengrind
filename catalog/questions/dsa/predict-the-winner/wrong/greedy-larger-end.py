@@ -4,11 +4,12 @@ def predict_the_winner(nums):
     scores = [0, 0]
     turn = 0
     while left <= right:
-        if nums[left] >= nums[right]:
-            scores[turn] += nums[left]
+        taken_at = left if nums[left] >= nums[right] else right
+        taken = nums[taken_at]
+        scores[turn] += taken
+        if taken_at == left:
             left += 1
         else:
-            scores[turn] += nums[right]
             right -= 1
         turn = 1 - turn
     return scores[0] >= scores[1]
