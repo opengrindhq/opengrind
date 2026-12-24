@@ -4,6 +4,7 @@ def flip_equiv(root1, root2):
     def form(node):
         if node is None:
             return ()
-        return (node.val, tuple(sorted([form(node.left), form(node.right)])))
+        first, second = sorted([form(node.left), form(node.right)])
+        return (node.val, (first, second))
 
     return form(root1) == form(root2)
