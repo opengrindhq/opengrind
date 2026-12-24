@@ -1,12 +1,14 @@
 function subarraysDivByK(nums, k) {
-  const counts = new Array(k).fill(0);
-  counts[0] = 1; // the empty running total, before the first number
+  const seen = new Array(k).fill(0); // seen[r]: how many running totals so far left remainder r
+  seen[0] = 1; // the empty running total, before the first number
   let remainder = 0;
-  let total = 0;
+  let count = 0;
   for (const x of nums) {
-    remainder = (((remainder + x) % k) + k) % k; // JavaScript keeps the sign, so fix it
-    total += counts[remainder];
-    counts[remainder]++;
+    const carried = remainder + x;
+    remainder = ((carried % k) + k) % k; // JavaScript keeps the sign, so fix it
+    const found = seen[remainder];
+    count += found;
+    seen[remainder]++;
   }
-  return total;
+  return count;
 }
