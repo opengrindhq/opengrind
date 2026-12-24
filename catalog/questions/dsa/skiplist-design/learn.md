@@ -1,29 +1,33 @@
 ## Pattern
 
-A sorted collection with add, search and remove, where walking a single sorted list is too slow for large inputs.
+A skip list: sorted linked lists over one another, where the higher ones hold fewer values and let a walk jump.
 
 ## Key insight
 
-Stack several sorted lists on top of each other. Every value sits in the bottom list, and some values also sit in the lists above it. Each value picks its height at random when it is added, so about half the values reach each list up. A search starts at the top, moves right while the next value is still below the target, and drops down a list when it cannot move. Since most values are skipped on the way, a walk takes about log n steps on average.
+A link that lands below the target jumps only over values too small to be the target. So search the sparsest list first, and drop down when its next value is not below the target. A coin decides how many lists each new value joins, so nothing is ever rebuilt.
 
 ## Questions that lead there
 
-1. If every value sits in one sorted linked list, how many steps does a search take for a value near the end?
-2. Could a search jump past several values at once? What would a jump need to hold?
-3. Suppose some values also hold a link that reaches several values ahead. Which values should hold one, and how far should it reach?
-4. Rebalancing after every add would be costly. Could a value decide on its own how many lists it joins?
-5. If about half of the values on one list also joined the next list up, how many values would remain two lists above the bottom one, compared with the bottom list?
-6. An add or an erase must relink a value in every list it sits in. What must the walk remember on each list?
-7. Where does a walk end up on each list, and what does that tell you about where a new value goes?
+1. Show `question`. What does each call have to answer?
+2. Keep the values in one sorted linked list. How does a search find 20? Show `one-list`, then step through it.
+3. How many values can one search pass when 20,000 are stored?
+4. Suppose the head also had a link straight to 9. When is it safe for a search to take it?
+5. Which values does that jump skip, and why can none of them be the target?
+6. Which list should a search start on, and what does it do when the next value is not below the target? Show `walk`, then step through it.
+7. Who should be on the higher lists? What would keeping perfect gaps cost after every add?
+8. Could a new value decide its own height, without looking at the others? If half the values go up from each list, how many lists are there?
+9. What must `add` remember from its walk to link the new node in? Show `every-call`, then step through the adds.
+10. What does `erase` have to undo, and on which lists? Step to the erase.
 
 ## Traps
 
-- **Keeping values in a set.** The candidate stores each number once, so a repeated add disappears on the first erase. Ask: after adding the same number twice and removing it once, is it still in the collection? Let them run `duplicate-trap`.
-- **Erase that reports true for nothing.** The candidate returns true even when the value was never added. Ask what erase should say when there is nothing to remove. Let them run `empty-searches`.
-- **A table sized too small.** The candidate sizes an array for small values and fails near the top of the range. Ask what the largest allowed value is. Let them run `value-limits`.
+- **Keeping values in a set.** Ask: "Add the same number twice and erase it once. Is it still there?" Let them run `duplicate-trap`.
+- **Erase that returns true for nothing.** The walk always stops somewhere. Ask what the next node holds when the number was never added. `empty-searches` shows the case with no next node at all.
+- **Unlinking from the bottom list only.** The erased node can still be reached from a higher list. Ask which nodes still lead to it. Step the last picture to the erase.
+- **Sizing for small values.** Ask what the largest value is. Let them run `value-limits`.
 
 ## Prerequisites
 
-- Linked lists and relinking nodes in place.
-- Binary search as a picture of why skipping ahead saves work.
-- A coin-flip intuition for why random heights keep the lists balanced on average.
+- Linked lists: adding and removing a node in place.
+- Binary search, as an example of halving what is left.
+- A fair coin: half of the flips are heads, on average.

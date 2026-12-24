@@ -30,7 +30,11 @@ class Skiplist {
     public Skiplist() {}
 
     public boolean search(int target) {
-        Node found = predecessors(target)[0].next[0];
+        Node at = head;
+        for (int lvl = MAX_LEVEL - 1; lvl >= 0; lvl--) {
+            while (at.next[lvl] != null && at.next[lvl].val < target) at = at.next[lvl];
+        }
+        Node found = at.next[0];  // the first value that is not below target
         return found != null && found.val == target;
     }
 

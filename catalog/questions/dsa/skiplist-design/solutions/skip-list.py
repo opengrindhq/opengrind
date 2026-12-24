@@ -21,7 +21,7 @@ class Skiplist:
 
     def _predecessors(self, num):
         # For each list, the last node whose value is below num.
-        update = [self.head] * MAX_LEVEL
+        update = [None] * MAX_LEVEL
         node = self.head
         for lvl in range(MAX_LEVEL - 1, -1, -1):
             while node.next[lvl] is not None and node.next[lvl].val < num:
@@ -30,7 +30,11 @@ class Skiplist:
         return update
 
     def search(self, target):
-        found = self._predecessors(target)[0].next[0]
+        at = self.head
+        for lvl in range(MAX_LEVEL - 1, -1, -1):
+            while at.next[lvl] is not None and at.next[lvl].val < target:
+                at = at.next[lvl]
+        found = at.next[0]  # the first value that is not below target
         return found is not None and found.val == target
 
     def add(self, num):

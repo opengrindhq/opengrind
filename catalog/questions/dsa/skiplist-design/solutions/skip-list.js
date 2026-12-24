@@ -24,7 +24,11 @@ class Skiplist {
     }
 
     search(target) {
-        const found = this.predecessors(target)[0].next[0];
+        let at = this.head;
+        for (let lvl = MAX_LEVEL - 1; lvl >= 0; lvl--) {
+            while (at.next[lvl] !== null && at.next[lvl].val < target) at = at.next[lvl];
+        }
+        const found = at.next[0];  // the first value that is not below target
         return found !== null && found.val === target;
     }
 
