@@ -24,7 +24,7 @@ A linked depth is already a list of its nodes in order. Walk it, and each node c
 - **Linking only the children of the same parent.** Ask what 6 should link to in `cross-parent`. Let them run it, then show the picture from question 10.
 - **Linking the right child to the next parent itself.** Ask which depth that link lands on. Let them run `cross-parent`.
 - **Going down before the whole depth is walked.** Ask who links the nodes under the right half of the tree. Let them run `fifteen-ordered`.
-- **Reading a child of nothing.** The last node on a depth has no node on its right. Ask what the code does there, and on `empty` and `single`.
+- **Reading a child of nothing.** The last node on a depth has no node on its right. Ask what the code does there. Let them run `three-negative`.
 
 ## Prerequisites
 
