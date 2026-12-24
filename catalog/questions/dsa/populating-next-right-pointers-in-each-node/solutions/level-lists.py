@@ -3,5 +3,6 @@ def connect(root):
     while depth:
         for a, b in zip(depth, depth[1:]):
             a.next = b
-        depth = [child for node in depth for child in (node.left, node.right) if child]
+        below = [child for node in depth for child in (node.left, node.right) if child]
+        depth = below
     return root
