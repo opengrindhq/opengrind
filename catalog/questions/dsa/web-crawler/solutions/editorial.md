@@ -26,7 +26,7 @@ Pages are the nodes of a graph, and links are its arrows. Reading them in the or
 
 ### Compare the whole host
 
-It is tempting to check only that a link begins like the start's address. The picture below shows the two hosts of `prefix-trap`.
+It is tempting to check only that a link's host begins with the start's host name. The picture below shows the two hosts of `prefix-trap`.
 
 <figure data-figure="hosts"></figure>
 
