@@ -1,21 +1,43 @@
 ## Count sequences by recursion
 
-Every sequence that adds up to the target starts with some number from `nums`. Try each one as the first piece, subtract it from the target, and count the sequences for what is left. A total of zero has exactly one way, the empty sequence. This is correct, and it is easy to write.
+A sequence can be any length and use a number again and again, so there is no fixed set of loops to write. But every sequence starts somewhere.
 
-But the same smaller totals come up again and again, and each sequence is visited one by one. The work grows with the answer, which can reach billions, so it is far too slow for many inputs. Its recursion can also reach the target's depth.
+Pick a first number `x`. What is left to make is `remaining - x`, and that is the same question again. So the count for a total is the counts for what each first number leaves, added up. When nothing is left, one whole sequence is finished, and it counts 1.
+
+The picture below uses the last example, 2, 3 and 5 with a target of 7. Each line takes a number away. Each green circle is one finished sequence, and each red one is a total that no number fits. Watch for 2 + 2 + 3 and 2 + 3 + 2: they get a green circle each.
+
+<figure data-figure="first-number"></figure>
+
+This is correct, because every number that fits is tried in every place. Two different sequences part at some line, so none is counted twice.
+
+It is also slow. It finds the sequences one at a time, and there can be billions. For 1 and 2 with a target of 40, there are 165,580,141. In the worst case the work is O(2^target), when every number up to the target is in the list. The recursion goes up to `target` calls deep, so it takes O(target) space.
 
 ## Keep a count for every total
 
-Let `ways[t]` be the number of sequences that add up to `t`. There is one way to make 0, the empty sequence, so `ways[0] = 1`. For each total `t` from 1 up to the target, a sequence that adds up to `t` ends with some number `x`, and the rest of it adds up to `t - x`. So add `ways[t - x]` for every `x` in `nums` that is at most `t`.
+In the last step of that picture, the total 2 has been worked out three times. But the number of sequences that make 2 is always the same, however we got there. So count each total once and keep it.
 
-Each total is worked out once and then reused. With `n` numbers and a target of `T`, that is O(n * T) time and O(T) space.
+Let `ways[t]` be the number of sequences that add up to `t`. Every total only needs smaller ones, so we can fill the boxes from left to right.
 
-## Walkthrough
+Watch the arrows in the picture below, on the first example. A box gets one arrow for each number that fits. The arrow comes from the box that number leaves, and brings that box's whole count.
 
-Take example 1: `nums = [2, 3, 5]`, `target = 8`. The table fills in order:
+<figure data-figure="boxes"></figure>
 
-| t | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| ways[t] | 1 | 0 | 1 | 1 | 1 | 3 | 2 | 5 | 6 |
+Solving each smaller question once and reusing its answer is dynamic programming.
 
-For t = 8, the sequences end in 2, 3 or 5, so ways[8] = ways[6] + ways[5] + ways[3] = 2 + 3 + 1 = 6.
+### Why it counts each sequence once
+
+Group the sequences for a total by their first number. Every sequence is in exactly one group. The group for `x` has as many sequences as the box for `total - x`, because the rest can be any sequence that makes that much. So adding the boxes misses nothing and counts nothing twice.
+
+Two details matter. `ways[0]` must be 1, for the empty sequence. With 0 there, every box stays 0.
+
+The other detail is the order of the loops. Totals go outside and numbers inside. The picture below swaps them, on `nums = [1, 2]` and `target = 3`.
+
+<figure data-figure="loops-swapped"></figure>
+
+It returns 2, but the answer is 3. The swapped loops count each set of numbers once, whatever its order. That answers a different question.
+
+### Cost
+
+There are `target` boxes to fill, and each tries all `n` numbers. That is O(n · target) time and O(target) space. It no longer matters how many sequences there are.
+
+A box that never leads to the target can hold a count far larger than the answer. In C++ and Java, that count may wrap around. No harm is done, because the answer never reads it. Any box the answer does read holds a count no larger than the answer.
