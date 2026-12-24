@@ -1,8 +1,10 @@
-You have an `m` by `n` grid. A `1` marks one friend's home, and a `0` is an empty cell.
+You have a grid of `m` rows and `n` columns. A `1` is a cell with one friend's home, and a `0` is an empty cell.
 
-The friends want to meet at one cell of the grid. The meeting cell may be any cell, including an empty one. The distance between two cells is the number of steps needed to walk between them, moving only up, down, left or right. That is the difference in rows plus the difference in columns.
+<figure data-figure="question"></figure>
 
-Return the smallest total distance, where the total is the sum of every friend's distance to the meeting cell.
+The friends want to meet in one cell. It can be any cell of the grid, a home or an empty one. Each friend walks there one cell at a time, moving up, down, left or right. They can walk through any cell, so the distance is the difference in rows plus the difference in columns.
+
+Return the smallest possible total distance: the sum of every friend's distance to the meeting cell.
 
 ## Constraints
 
