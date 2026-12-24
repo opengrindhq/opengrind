@@ -1,8 +1,9 @@
 function applyRangeUpdates(length, updates) {
     const diff = new Array(length + 1).fill(0);
     for (const [start, end, inc] of updates) {
+        const past = end + 1;
         diff[start] += inc;
-        diff[end + 1] -= inc;
+        diff[past] -= inc;
     }
     const out = new Array(length);
     let running = 0;
