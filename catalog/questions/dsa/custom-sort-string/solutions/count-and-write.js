@@ -1,12 +1,15 @@
 function customSortString(order, s) {
-    const counts = new Array(26).fill(0);
-    const inOrder = new Array(26).fill(false);
-    for (const c of order) inOrder[c.charCodeAt(0) - 97] = true;
-    for (const c of s) counts[c.charCodeAt(0) - 97]++;
-    let out = "";
-    for (const c of order) out += c.repeat(counts[c.charCodeAt(0) - 97]);
-    for (const c of s) {
-        if (!inOrder[c.charCodeAt(0) - 97]) out += c;
+    const inOrder = new Set(order);
+    const counts = {};
+    for (const ch of order) counts[ch] = 0;
+    for (const ch of s) counts[ch] = (counts[ch] || 0) + 1;
+    const out = [];
+    for (const ch of order) {
+        const block = ch.repeat(counts[ch]); // empty when s has no copy of ch
+        out.push(block);
     }
-    return out;
+    // The last block holds every letter that order never mentions.
+    const block = [...s].filter((ch) => !inOrder.has(ch)).join("");
+    out.push(block);
+    return out.join("");
 }
