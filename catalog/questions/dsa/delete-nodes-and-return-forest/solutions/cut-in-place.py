@@ -1,5 +1,5 @@
 def del_nodes(root, to_delete):
-    delete = set(to_delete)
+    deleted = set(to_delete)
     forest = []
 
     def cut(node):
@@ -8,13 +8,14 @@ def del_nodes(root, to_delete):
             return None
         node.left = cut(node.left)
         node.right = cut(node.right)
-        if node.val not in delete:
-            return node
-        if node.left is not None:
-            forest.append(node.left)
-        if node.right is not None:
-            forest.append(node.right)
-        return None
+        gone = node.val in deleted
+        if gone:
+            if node.left is not None:
+                forest.append(node.left)
+            if node.right is not None:
+                forest.append(node.right)
+        kept = None if gone else node
+        return kept
 
     top = cut(root)
     if top is not None:
