@@ -32,7 +32,9 @@ Another near-miss keeps the low 32 bits of a result that is too big. On `1534236
 
 ### With 32 bits only
 
-An interviewer may not allow a wider integer. Then check before each multiplication: if `flipped` is more than 214,748,364, the limit without its last digit, return 0.
+An interviewer may not allow a wider integer. Then -2,147,483,648 has no positive form to work on. Its flip doesn't fit anyway, so return 0 for it before taking the sign off.
+
+For the rest, check before each multiplication: if `flipped` is more than 214,748,364, the limit without its last digit, return 0.
 
 If `flipped` is exactly 214,748,364, only a last digit above 7 could break the limit. That can't happen here. The digit added tenth is the first digit of a ten-digit `x`, so it is 1 or 2.
 
