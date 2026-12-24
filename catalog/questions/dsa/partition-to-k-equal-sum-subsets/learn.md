@@ -23,7 +23,6 @@ Lay the groups out in one line. What the open group holds is the sum so far, mod
 
 - **Checking only the total.** Ask whether a total that divides by k always splits. Let them run `divisible-trap`.
 - **Giving each number to the emptiest group.** Ask whether that choice always leaves room for the last numbers. Let them run `lpt-trap`.
-- **Forgetting a single big number.** Ask what a number bigger than the target does. Let them run `too-big-item`.
 - **Leaving out the room check.** Ask what happens if a number spills over into the next group. Let them run `divisible-trap` again: every subset would be marked, and the answer would be a wrong yes.
 
 ## Prerequisites
