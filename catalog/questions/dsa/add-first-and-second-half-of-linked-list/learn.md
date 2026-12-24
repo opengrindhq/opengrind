@@ -1,29 +1,37 @@
 ## Pattern
 
-Two positions walking the same way, one through each half, adding digits from the end and carrying as you go.
+Addition as on paper, on two halves of one list: copy the digits into an array, split it by its count, and add from the last digits with a carry.
 
 ## Key insight
 
-Addition works from the least significant digit. Once the list is cut in two, the last digit of each half is where the sum starts. Carry a single value forward, and write the ones digit of each total. Nothing else is needed except the leftover carry at the end.
+An addition starts at the ones digit, which is the last digit of each half. A list only leads forward, but in an array any digit can be read at once. The sum's digits come out ones first, so each new node goes in front of the ones before it.
 
 ## Questions that lead there
 
-1. Before you split, how many nodes are there? Where does the middle sit?
-2. If the count is odd, which half should the middle node join?
-3. Which digit does an addition start from? Which digit of each half is that?
-4. What do you do with a total of ten or more?
-5. When both halves run out, is there anything left to write?
-6. Can the answer start with a zero? What should you do about it?
+1. Show `question`. Which number does each half stand for? Which half holds the middle node?
+2. Why not turn each half into an integer and add those? What if a half has 50,000 digits?
+3. Add 407 and 18 on paper. Which digits do you add first, and why not the first ones?
+4. How would you reach those digits with no extra memory? What does walking from the head for every place cost with 100,000 nodes?
+5. What could hold the digits so that any of them can be read at once? Show `copy`, then step through it up to the last digit.
+6. The array holds five digits. How many go to the first half? Now show the last step of `copy`.
+7. Where do `i` and `j` start? Show `columns`. Before each step, what will the total be, and what will be carried?
+8. What does the second half add once it has run out?
+9. `out` starts with the ones digit. How do you get a list that ends with it? Show `build`, then step through it.
+10. When both halves have run out, could there still be something to write? Try 99 + 99.
+11. What if the sum starts with a zero? What if every digit is a zero? Show `zeros`, then step through it.
+12. What does each node cost now, and what does the array cost in space?
 
 ## Traps
 
-- **Splitting the odd list the wrong way.** Ask: "With three nodes, which half holds the middle one?" Let them run `odd-split-trap`.
-- **Losing the last carry.** Ask what is left over when both halves are used up. Let them run `carry-trap`.
+- **Splitting an odd list the wrong way.** Ask: "With three nodes, which half holds the middle one?" Let them run `odd-split-trap`.
+- **Losing the last carry.** Ask what is left when both halves have run out. Let them run `carry-trap`.
 - **Leading zeros.** Ask whether the answer may start with a zero. Let them run `leading-zero-trap`.
-- **Empty input.** Ask what the sum of two empty halves is, and what the list should hold. Let them run `empty-list`.
+- **Dropping every zero.** Ask what the list holds when the sum is 0. Let them run `example-3`.
+- **An empty list.** Ask what the list should hold when there is nothing to add. Let them run `empty-list`.
 
 ## Prerequisites
 
-- Walking a singly linked list and reading its values in order.
-- Adding two numbers by hand, digit by digit, with a carry.
-- Building a linked list from a sequence of values.
+- Walking a singly linked list, and linking a new node in front of its head.
+- Reading an array by position.
+- Adding two numbers on paper, with a carry.
+- Getting the ones digit and the tens digit of a number with division and remainder.
