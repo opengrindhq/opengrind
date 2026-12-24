@@ -32,7 +32,7 @@ Stop at the first value that is not bigger, or at the start of the array. Drop `
 
 ### Why it is correct
 
-The front is in order. So once one value is not bigger than `key`, no value before it is bigger either, and the walk can stop. Everything after the free slot is bigger than `key`. So the front is in order again after the drop.
+The front is in order. So once one value is not bigger than `key`, no value before it is bigger either, and the walk can stop. Every value in the front after the free slot is bigger than `key`. So the front is in order again after the drop.
 
 No value is lost, because each write lands on a slot whose value is already saved. The first one is in `key`, and every later one was just copied right.
 
