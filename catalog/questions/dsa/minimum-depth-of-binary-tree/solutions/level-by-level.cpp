@@ -9,13 +9,13 @@ public:
         int depth = 0;
         while (!level.empty()) {
             depth++;
-            vector<TreeNode*> next;
+            vector<TreeNode*> nextLevel;
             for (TreeNode* node : level) {
                 if (node->left == nullptr && node->right == nullptr) return depth;
-                if (node->left != nullptr) next.push_back(node->left);
-                if (node->right != nullptr) next.push_back(node->right);
+                if (node->left != nullptr) nextLevel.push_back(node->left);
+                if (node->right != nullptr) nextLevel.push_back(node->right);
             }
-            level = next;
+            level = nextLevel;
         }
         return depth;
     }

@@ -6,13 +6,13 @@ class Solution {
         int depth = 0;
         while (!level.isEmpty()) {
             depth++;
-            List<TreeNode> next = new ArrayList<>();
+            List<TreeNode> nextLevel = new ArrayList<>();
             for (TreeNode node : level) {
                 if (node.left == null && node.right == null) return depth;
-                if (node.left != null) next.add(node.left);
-                if (node.right != null) next.add(node.right);
+                if (node.left != null) nextLevel.add(node.left);
+                if (node.right != null) nextLevel.add(node.right);
             }
-            level = next;
+            level = nextLevel;
         }
         return depth;
     }
