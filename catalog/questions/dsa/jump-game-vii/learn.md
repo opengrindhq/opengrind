@@ -22,7 +22,7 @@ A position is reachable when it holds a `0` and at least one position that can j
 
 ## Traps
 
-- **Ignoring the shortest jump.** Ask: "How close to position `i` can a jump to it start?" Let them run `min-gap-trap`.
+- **Ignoring the shortest jump.** Ask: "How close to a position can a jump to it start?" Let them run `min-gap-trap`.
 - **Landing on a 1.** Ask: "The count is above zero. Is that enough?" Let them run `landing-trap`.
 - **Always taking the nearest 0.** Ask: "What if that one leads nowhere?" Let them run `nearest-zero-trap`.
 - **Never taking a start off the count.** Ask: "How far back is that start now?" Let them run `gap-blocked`.
