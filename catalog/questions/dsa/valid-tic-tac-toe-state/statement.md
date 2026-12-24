@@ -1,8 +1,10 @@
-A tic-tac-toe board is a 3 by 3 grid. Each square holds `X`, `O`, or a space `' '` when it is empty. The board is given as three strings of three characters each.
+A tic-tac-toe board is a grid of 3 rows and 3 columns. It is given as three strings of three characters, one string for each row. Each character is `X`, `O`, or a space `' '` for an empty square.
 
-Two players take turns placing marks in empty squares. The first player always places `X`, and the second always places `O`. A game ends as soon as one player has three of their marks in a row, a column or a diagonal, or when every square is filled. No mark is placed after the game has ended.
+<figure data-figure="question"></figure>
 
-Return `true` if this board could appear partway through, or at the end of, a legal game. Otherwise return `false`.
+Two players take turns, and each turn places one mark in an empty square. The first player always places `X`, and the second always places `O`. The game ends as soon as a player has three of their marks in one row, one column or one diagonal. It also ends when every square is filled. No mark is placed after the end.
+
+Return `true` if a legal game could show this board at some point: before the first move, partway through, or at the end. Otherwise return `false`. A board with a single `O` and nothing else gives `false`, because X moves first.
 
 ## Constraints
 
