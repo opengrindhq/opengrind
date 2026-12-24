@@ -18,10 +18,13 @@ def count_sentence_fits(sentence: list[str], rows: int, cols: int) -> int:
             if word == n - 1:
                 finished[start] += 1
             word = (word + 1) % n
-        next_start[start] = word
+        # The word that did not fit waits, and starts the next line.
+        waiting = word
+        next_start[start] = waiting
     copies = 0
     word = 0
-    for _ in range(rows):
-        copies += finished[word]
-        word = next_start[word]
+    for line in range(rows):
+        opener = word
+        copies += finished[opener]
+        word = next_start[opener]
     return copies

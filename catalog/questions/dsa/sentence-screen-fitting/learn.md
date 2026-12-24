@@ -1,26 +1,33 @@
 ## Pattern
 
-A stream of words wrapped onto lines, where the line you are on decides what the next line looks like.
+Simulation with a saved result for each state: a line's state is only the word it starts with.
 
 ## Key insight
 
-A line's outcome depends only on the word it starts with. Work that out once per possible starting word, and the screen becomes a short walk through lookups instead of a word-by-word replay.
+A line depends only on its first word. Type one line for each possible first word, save where it leaves off and how many copies finish on it, and each line of the screen becomes one lookup.
 
 ## Questions that lead there
 
-1. Typing word by word is correct. How many placements can a big screen need?
-2. Once a line starts with a given word, does anything before it still matter?
-3. How many different starting words can a line have?
-4. For each starting word, what do you need to know about the line: where the next one starts, and what finishes on it?
-5. With those answers in a table, how many steps does it take to walk all the rows?
+1. Show `question`. Which words go on the first line, and why does the third one not fit?
+2. How would you count the copies by just following the rules? Show `type-words`, then step through it.
+3. When `ccc` finishes a copy on line 2, where does the next `a` go?
+4. How many words is that for one-letter words on 20,000 lines of 20,000 columns?
+5. You are at the start of a line. What do you need to know to fill it? Does anything above it matter?
+6. So how many different lines can there be for a sentence of three words? For 100 words?
+7. If you typed each of those lines once, what would you save about it? Show `line-per-start`, then step through it.
+8. Now the screen has seven lines. How do you count the copies without typing again? Show `walk-lines`, then step through it.
+9. What does line 4 have in common with line 1?
+10. How much work is it now, for the lines you type and for the walk?
 
 ## Traps
 
-- **Forgetting the space.** Ask whether two words side by side need room for the space between them. Let them run `no-space-room`.
-- **Starting a new line after a copy ends.** Ask whether the next word has to wait. Let them run `copy-breaks-line`.
-- **Counting a copy too early.** A copy is finished on its last word, not its first. Let them run `exact-fill`.
+- **Forgetting the space.** Ask: "Two words side by side: how many columns do they take?" Let them run `no-space-room`.
+- **Charging a space after every word.** Ask whether the last word on a line needs room after it. Let them run `exact-fill`.
+- **Starting a new line after a copy ends.** Ask where the next word goes when there is still room. Let them run `copy-breaks-line`.
+- **Counting a copy when it starts.** A copy counts when its last word is typed. Let them run `example-2`.
+- **Saving yes or no for a line.** Ask how many copies one wide line can finish. Let them run `one-letter-lines`.
 
 ## Prerequisites
 
-- Simulating a process step by step.
-- Arrays, and indexing with a modulus so the sequence can wrap around.
+- Following a process step by step in a loop.
+- Arrays, and using the remainder to wrap from the last index to the first.
