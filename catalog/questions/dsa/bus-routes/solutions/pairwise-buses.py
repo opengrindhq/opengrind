@@ -7,10 +7,10 @@ def num_buses_to_destination(routes, source, target):
     stops = [set(r) for r in routes]
     rides = [0] * len(routes)  # 0 means not boarded yet
     queue = deque()
-    for b, served in enumerate(stops):
+    for i, served in enumerate(stops):
         if source in served:
-            rides[b] = 1
-            queue.append(b)
+            rides[i] = 1
+            queue.append(i)
     while queue:
         b = queue.popleft()
         if target in stops[b]:

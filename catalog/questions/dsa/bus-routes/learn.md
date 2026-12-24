@@ -1,28 +1,34 @@
 ## Pattern
 
-Breadth-first search where each step is one bus ride, and the nodes are buses rather than stops.
+Breadth-first search with a queue, where each step is one bus ride. The things searched are buses, not stops.
 
 ## Key insight
 
-Two buses are neighbours when they share a stop. Each new bus costs one more ride, and every bus reachable with k rides is handled before any bus that needs k + 1. So the first bus that serves the target gives the fewest rides. Indexing buses by stop means each stop is only expanded once.
+Buses are taken in order of rides, so the first one taken that serves the target gives the fewest. A map from each stop to its buses finds the next buses, and each stop's list is read only once.
 
 ## Questions that lead there
 
-1. If you could only change buses at stops, what would one step of the search be?
-2. Is it the stops or the buses you should count?
-3. Which buses can you board straight from the source?
-4. Once you are on a bus, which other buses can you change to, and what has that cost you?
-5. In what order should you explore, so that the first answer you reach is the smallest?
-6. What stops you from handling the same stop again and again?
+1. Show `question`. Which buses can you board at the source? What is one way to the target?
+2. Riding one bus past ten stops costs how much? So what should you count, stops or buses?
+3. Which buses need exactly one ride? Which need two?
+4. How would you find them with no cleverness? Show `rounds`, then step through it.
+5. How many looks did that take, and how many ended in a ride?
+6. What if you took each bus only once? Show `pairs`, then step through it.
+7. Why does the front bus have to be the one with the fewest rides?
+8. Bus 2 was tested twice there. What would tell you at once which buses you can change to at a stop?
+9. Show `by-stop`, then step through it. Why is it safe to skip a crossed-out stop?
+10. When a bus serves the target, why can't a bus still waiting do better?
 
 ## Traps
 
 - **Assuming two rides are always enough.** Ask how many buses a chain of three needs. Let them run `chain-of-three`.
-- **Boarding only the first bus at the source.** Ask what else the source serves. Let them run `dead-end-first`.
-- **Taking the first bus found that serves the target.** Ask whether an earlier-listed bus is also the closest. Let them run `farther-bus-listed-first`.
-- **Forgetting the same-stop case.** Ask what the answer is when you are already there. Let them run `same-stop`.
+- **Boarding only the first bus at the source.** Ask what else stops there. Let them run `dead-end-first`.
+- **Taking the first bus in the input that serves the target.** Ask whether an earlier place in the list means fewer rides. Let them run `farther-bus-listed-first`.
+- **Forgetting that the source can be the target.** Ask how many rides standing still takes. Let them run `same-stop`.
+- **Reading a stop's list again on every visit.** The answer stays right, but a busy stop is read hundreds of times. Ask what a second reading could add.
 
 ## Prerequisites
 
+- A queue, where the first in is the first out.
 - Breadth-first search on a graph, and why it finds the fewest steps.
-- Hash maps from a key to a list of values.
+- A hash map from a key to a list of values.
