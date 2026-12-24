@@ -10,7 +10,10 @@ class Solution {
             result.add(new ArrayList<>(current));
             return;
         }
-        for (int value = start; value <= n - (k - current.size()) + 1; value++) {
+        int needed = k - current.size();
+        // Past this value too few numbers remain to fill the choice.
+        int last = n - needed + 1;
+        for (int value = start; value <= last; value++) {
             current.add(value);
             walk(n, k, value + 1, current, result);
             current.remove(current.size() - 1);

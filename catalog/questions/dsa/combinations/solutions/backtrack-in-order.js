@@ -3,7 +3,10 @@ function walk(n, k, start, current, result) {
     result.push(current.slice());
     return;
   }
-  for (let value = start; value <= n - (k - current.length) + 1; value++) {
+  const needed = k - current.length;
+  // Past this value too few numbers remain to fill the choice.
+  const last = n - needed + 1;
+  for (let value = start; value <= last; value++) {
     current.push(value);
     walk(n, k, value + 1, current, result);
     current.pop();
