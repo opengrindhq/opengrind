@@ -12,18 +12,21 @@ public:
         for (auto& reserved : reservedSeats) {
             taken[reserved[0]] |= 1 << reserved[1];
         }
-        // Every row nobody touched seats two groups.
-        long long total = 2LL * (n - (long long)taken.size());
+        int emptyRows = n - (int)taken.size();
+        int total = 2 * emptyRows;  // every row nobody touched seats two groups
         for (auto& entry : taken) {
             int seats = entry.second;
             bool leftFree = (seats & LEFT) == 0;
+            bool middleFree = (seats & MIDDLE) == 0;
             bool rightFree = (seats & RIGHT) == 0;
+            int groups = 0;
             if (leftFree && rightFree) {
-                total += 2;
-            } else if (leftFree || rightFree || (seats & MIDDLE) == 0) {
-                total += 1;
+                groups = 2;
+            } else if (leftFree || middleFree || rightFree) {
+                groups = 1;
             }
+            total += groups;
         }
-        return (int)total;
+        return total;
     }
 };

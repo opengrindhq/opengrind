@@ -7,16 +7,19 @@ function maxNumberOfFamilies(n, reservedSeats) {
     for (const [row, seat] of reservedSeats) {
         taken.set(row, (taken.get(row) || 0) | (1 << seat));
     }
-    // Every row nobody touched seats two groups.
-    let total = 2 * (n - taken.size);
+    const emptyRows = n - taken.size;
+    let total = 2 * emptyRows; // every row nobody touched seats two groups
     for (const seats of taken.values()) {
         const leftFree = (seats & LEFT) === 0;
+        const middleFree = (seats & MIDDLE) === 0;
         const rightFree = (seats & RIGHT) === 0;
+        let groups = 0;
         if (leftFree && rightFree) {
-            total += 2;
-        } else if (leftFree || rightFree || (seats & MIDDLE) === 0) {
-            total += 1;
+            groups = 2;
+        } else if (leftFree || middleFree || rightFree) {
+            groups = 1;
         }
+        total += groups;
     }
     return total;
 }
