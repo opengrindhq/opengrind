@@ -1,29 +1,33 @@
 ## Pattern
 
-Two kinds of step alternate, so each index has two states that depend on the states to its right. Fill them in from right to left.
+Dynamic programming with two states for each index: about to make an odd jump, or about to make an even one. A sorted list of the values to the right finds where each jump lands.
 
 ## Key insight
 
-Each index has one odd destination and one even destination. Once those are known, the question for an index is about two later indices, not about every walk from the start.
+What happens after an index depends only on the index and the kind of the next jump. Every jump goes right, so filling from right to left answers each of these once, by copying an answer that is already there.
 
 ## Questions that lead there
 
-1. Start from the last index. Which indices reach it in one jump?
-2. Does the walk from an index depend on how it arrived there? Which facts about an index do you need?
-3. For the odd jump from one index, which later values can it take, and which one wins?
-4. For the even jump, what changes? Which value wins now?
-5. If two later indices hold the same value, which one does the rule pick?
-6. Once every index knows its two destinations, how would you fill in the answers?
+1. Show `question`. Why does this start work? Which index would the odd jump from index 0 land on?
+2. How would you check every start with no cleverness? Show `walks`, then step through it.
+3. In the last step's grid, which jump was worked out twice? What must match for two walks to go on the same way?
+4. So which two facts about each index are worth keeping?
+5. For one index, the odd jump wants the smallest later value that is big enough. If the later values were in order, where would you look? And for the even jump?
+6. Which end of the array should we start from, so the later values are ready? Show `landings`, then step through it.
+7. When the second 50 arrives, which index should 50 stand for from then on? Why?
+8. An odd jump has just landed. Which kind comes next, and so which answer do we copy? Show `fill`, then step through it.
+9. Which of the two rows do we count, and why not the other?
 
 ## Traps
 
-- **Taking the nearest index that passes.** Ask: "Is the first later index that is big enough always the best one?" Let them run `nearest-not-smallest`.
-- **Forgetting the even jump.** Ask what happens after the first jump. Let them run `needs-even-jump`.
-- **Picking the later of two equal values.** Ask which index the rule says to take. Let them run `tie-for-odd-jump`.
-- **Assuming most starts are good.** Ask what a start on a falling array can do. Let them run `falling-run`.
+- **Taking the nearest index that passes.** Ask: "Is the first later value that is big enough always the smallest one?" Let them run `nearest-not-smallest`.
+- **Forgetting the even jump.** Ask what kind of jump comes after the first. Let them run `needs-even-jump`.
+- **Picking the later of two equal values.** Ask which index the rule takes, and what happens from each. Let them run `tie-for-odd-jump`.
+- **Refusing to jump to an equal value.** Ask what "at least" and "at most" allow. Let them run `equal-run`.
+- **Counting a start when either row is true.** Ask which kind the first jump always is. Let them run `example-1`.
 
 ## Prerequisites
 
-- Arrays and a single pass over them.
-- Sorted lists, and finding the nearest value above or below one.
-- Tables of true and false built one step at a time.
+- Arrays and a pass from right to left.
+- Binary search in a sorted list, for the nearest value above or below.
+- Filling in answers from smaller answers already worked out.
