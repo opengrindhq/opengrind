@@ -1,13 +1,23 @@
-You are given a string `s` that holds a valid arithmetic expression. The expression uses non-negative whole numbers, the operators `+`, `-`, `*` and `/`, and spaces. It has no parentheses.
+You are given a string `s` that holds a valid arithmetic expression. Work out its value and return it.
 
-Multiplication and division are done before addition and subtraction. Operators of the same strength are done from left to right. Division keeps only the whole part of the quotient, rounded toward zero.
+The expression is made of integers that are zero or more, the operators `+`, `-`, `*` and `/`, and spaces. It has no brackets.
 
-Return the value of the expression. Do not use any built-in function that evaluates a string as an expression.
+Apply the usual rules:
+
+- `*` and `/` come before `+` and `-`.
+- Operators of the same rank go from left to right.
+- Division drops the fraction at once, so it rounds toward zero: `7/2` is 3.
+
+A `-` always stands between two numbers, never in front of a number with nothing before it. The answer can still be negative: `2-7/2` is `-1`. Spaces mean nothing, and there is never one inside a number. You may not use a built-in function that evaluates a string.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 3 * 10^5`
-- `s` holds digits, `+`, `-`, `*`, `/` and spaces only.
-- Every number in `s` is a whole number from 0 to 2^31 - 1.
-- Every intermediate result fits in a 32-bit signed integer.
-- `s` is a valid expression, and it never divides by zero.
+- `s` contains only digits, `+`, `-`, `*`, `/` and spaces
+- `s` is a valid expression and never divides by zero
+- Every number in `s` is between `0` and `2^31 - 1`
+- Every intermediate result fits in a 32-bit signed integer
