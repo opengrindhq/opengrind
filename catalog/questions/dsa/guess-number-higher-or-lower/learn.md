@@ -22,7 +22,7 @@ A reply says which side of the guess the secret is on, so a wrong guess rules ou
 - **Leaving out the top number.** Ask: "Can the secret be n itself?" Let them run `top-pick`, then show top-left-out and step through it.
 - **Mixing up the replies.** Ask which side of the guess the secret is on after a reply of -1. Let them run `fifty-first`.
 - **Moving the low end onto the guess.** Ask what the next guess is when 1 and 2 are left and the guess of 1 is too low. Let them run `two-high`.
-- **Adding the two ends directly.** With 32-bit integers in C++ and Java, the sum can overflow. Ask what `lo + hi` is after the first guess when the secret is the largest n. Let them run `largest-top`.
+- **Adding the two ends directly.** With 32-bit integers in C++ and Java, the sum can overflow. Ask what `lo + hi` is before the first guess, when n is the largest it can be. Let them run `largest-top`.
 
 ## Prerequisites
 
