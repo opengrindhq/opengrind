@@ -1,12 +1,15 @@
 function maximumGain(s, x, y) {
-    if (x >= y) {
-        const rest = [];
-        const gained = strip(s, "a", "b", x, rest);
-        return gained + strip(rest.join(""), "b", "a", y, []);
-    }
+    // Strip the pair worth more first. Then strip the other pair from what is left.
     const rest = [];
-    const gained = strip(s, "b", "a", y, rest);
-    return gained + strip(rest.join(""), "a", "b", x, []);
+    let gained, more;
+    if (x >= y) {
+        gained = strip(s, "a", "b", x, rest);
+        more = strip(rest, "b", "a", y, []);
+    } else {
+        gained = strip(s, "b", "a", y, rest);
+        more = strip(rest, "a", "b", x, []);
+    }
+    return gained + more;
 }
 
 // Removes each `first` followed by `second` as it is found, left to right; what is left goes into kept.

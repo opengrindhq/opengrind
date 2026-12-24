@@ -1,12 +1,16 @@
 class Solution {
     public int maximumGain(String s, int x, int y) {
+        // Strip the pair worth more first. Then strip the other pair from what is left.
         StringBuilder rest = new StringBuilder();
+        int gained, more;
         if (x >= y) {
-            int gained = strip(s, 'a', 'b', x, rest);
-            return gained + strip(rest.toString(), 'b', 'a', y, new StringBuilder());
+            gained = strip(s, 'a', 'b', x, rest);
+            more = strip(rest.toString(), 'b', 'a', y, new StringBuilder());
+        } else {
+            gained = strip(s, 'b', 'a', y, rest);
+            more = strip(rest.toString(), 'a', 'b', x, new StringBuilder());
         }
-        int gained = strip(s, 'b', 'a', y, rest);
-        return gained + strip(rest.toString(), 'a', 'b', x, new StringBuilder());
+        return gained + more;
     }
 
     // Removes each `first` followed by `second` as it is found, left to right; what is left goes into kept.
