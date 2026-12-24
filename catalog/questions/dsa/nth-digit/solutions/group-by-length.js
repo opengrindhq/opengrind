@@ -3,15 +3,21 @@
  * @return {number}
  */
 function findNthDigit(n) {
-    // Numbers with d digits: 9 * 10^(d - 1) of them, and each adds d digits to the stream.
+    // The numbers with the same digit count form a group. The first is 1 to 9: nine numbers, one digit each.
     let digits = 1, count = 9, start = 1;
-    let m = n;
-    while (m > digits * count) {
-        m -= digits * count;
+    while (true) {
+        const size = digits * count;  // positions the group takes
+        if (n <= size) break;
+        n -= size;  // now counted from the start of the next group
         digits++;
         count *= 10;
         start *= 10;
     }
-    const number = start + Math.floor((m - 1) / digits);
-    return Number(String(number)[(m - 1) % digits]);
+    const ahead = n - 1;  // digits of the group that come before the wanted one
+    const before = Math.floor(ahead / digits);  // whole numbers to pass
+    const place = ahead % digits;  // digits of that number to pass
+    const number = start + before;
+    const text = String(number);
+    const digit = Number(text[place]);
+    return digit;
 }
