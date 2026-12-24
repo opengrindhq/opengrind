@@ -1,8 +1,10 @@
-You are given two strings, `s` and `t`. Type each one into an empty text editor. A `#` character is the backspace key: it deletes the character just before it. A backspace in an empty editor does nothing.
+You are given two strings, `s` and `t`. Each is a row of keys, typed from left to right into an empty text editor. A letter is added to the end of the text. A `#` is the backspace key: it deletes the last letter still in the editor. If the editor is empty, a `#` does nothing.
 
-Return `true` if both strings leave the same text in their editors, and `false` otherwise.
+<figure data-figure="question"></figure>
 
-Stretch goal: a solution that runs in linear time and keeps only a few variables is possible.
+Return `true` if both strings leave the same text, and `false` otherwise. Two empty texts are the same.
+
+Stretch goal: solve it in linear time, keeping only a few variables.
 
 ## Constraints
 

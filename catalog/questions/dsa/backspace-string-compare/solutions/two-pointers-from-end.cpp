@@ -19,7 +19,8 @@ private:
     static int keptIndex(const string& text, int pos) {
         int skip = 0;
         while (pos >= 0) {
-            if (text[pos] == '#') skip++;
+            char ch = text[pos];
+            if (ch == '#') skip++;
             else if (skip > 0) skip--;
             else break;
             pos--;

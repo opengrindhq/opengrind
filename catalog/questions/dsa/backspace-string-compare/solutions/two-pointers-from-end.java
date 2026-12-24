@@ -14,7 +14,8 @@ class Solution {
     private static int keptIndex(String text, int pos) {
         int skip = 0;
         while (pos >= 0) {
-            if (text.charAt(pos) == '#') skip++;
+            char ch = text.charAt(pos);
+            if (ch == '#') skip++;
             else if (skip > 0) skip--;
             else break;
             pos--;

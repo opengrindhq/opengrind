@@ -2,7 +2,8 @@ def backspace_compare(s: str, t: str) -> bool:
     def kept_index(text: str, pos: int) -> int:
         skip = 0
         while pos >= 0:
-            if text[pos] == "#":
+            ch = text[pos]
+            if ch == "#":
                 skip += 1
             elif skip:
                 skip -= 1
