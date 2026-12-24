@@ -1,25 +1,31 @@
 ## Pattern
 
-Break the number into its binary digits, and handle one position at a time. Each position is independent.
+Bit by bit: OR works on one binary place at a time, so solve each place on its own and add the costs.
 
 ## Key insight
 
-Each digit of the OR depends only on the digits at the same position of `a`, `b` and `c`. Where `c` has a `0`, every `1` in `a` and `b` must go. Where `c` has a `1`, one flip is needed only when neither number has a `1` there. Adding the cost of each position gives the answer.
+The OR's digit in a place depends only on the digits of `a` and `b` there. Where `c` has a 0, every 1 must be flipped, which can cost two. Where `c` has a 1, one flip is needed only when neither number has a 1. Places don't affect each other, so the sum of the cheapest fixes is the answer.
 
 ## Questions that lead there
 
-1. Pick one binary digit position. What must `a` and `b` hold there so that the OR matches `c`?
-2. Where `c` has a `0`, which digits must change, and how many?
-3. Where `c` has a `1`, when is one flip enough? When would no flip be needed?
-4. Can a flip at one position change the answer at another?
-5. How many positions does the loop need for numbers up to 10⁹?
+1. Show `question`. In which place does `a OR b` differ from `c`, and what would you flip?
+2. If you flip a digit in one place, can the OR change in any other place?
+3. So how can you split the problem? Show `columns` at its start.
+4. Take a place where `c` has a 0. What must both digits be, and what can that cost?
+5. Take a place where `c` has a 1. When is it free, and when does it cost a flip? Now step through `columns`.
+6. Why can't a different plan beat the sum of the column costs?
+7. How would you read one digit of a number without writing it out as text?
+8. When can the loop stop? Show `stops-early`, then step through it.
+9. How many places are enough for numbers up to 10^9?
 
 ## Traps
 
-- **Only setting bits.** Ask: "What happens to a bit that both numbers have, when c does not?" Let them run `missing-bit`.
-- **Counting a difference as one flip.** Ask: "If both numbers have a one where c has a zero, how many digits have to change?" Let them run `both-ones-cleared`.
+- **One flip for every place that differs.** Ask: "If both numbers have a 1 where c has a 0, how many digits must change?" Let them run `both-ones-cleared`.
+- **Only adding missing 1s.** Ask: "What happens to a 1 that c doesn't have?" Let them run `missing-bit`.
+- **Stopping when c runs out.** Ask: "Can the number a have a 1 above the highest 1 of c?" Let them run `one-high-bit`.
 
 ## Prerequisites
 
-- Binary digits and their positions.
-- Bitwise OR, and reading one digit with a shift and a mask.
+- Binary digits and their place values.
+- Bitwise OR.
+- Reading one digit with a shift and `& 1`.
