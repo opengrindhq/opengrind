@@ -1,26 +1,30 @@
 ## Pattern
 
-A problem that splits into a smaller copy of itself plus one fixed step, where the rods change roles at each level.
+Recursion that splits a job around one fixed step: a smaller copy of the job, the step, then another smaller copy. The rods change roles at each level.
 
 ## Key insight
 
-The largest disk moves only once, and only when every other disk sits on the spare rod. Once it has moved, the smaller stack faces the same problem on a smaller scale. So the whole job reduces to two moves of a smaller stack and one move of the largest disk.
+The largest disk can move only when every smaller disk is on the spare rod. So clear the smaller disks onto the spare rod, move the largest, and put the smaller ones back on it. Clearing and putting back are the same job with one disk fewer.
 
 ## Questions that lead there
 
-1. With one disk, how many moves are needed? With two disks?
-2. With two disks, what must happen to the small disk before the large one can move?
-3. Where can the small disk go, and what does that do to the target rod?
-4. Suppose a smaller stack could be moved anywhere you like. How would you move the largest disk?
-5. After the largest disk has moved, what is left to do, and is it the same kind of job?
-6. How many moves does that plan use, and how does the count grow with each extra disk?
+1. Show `question`. With one disk, how many moves do you need?
+2. With two disks, which one has to move first? Where would you put it?
+3. What if it goes straight to the rod where both must end? Show `straight-there`, then step through it.
+4. The large disk uses two rods: the one it leaves and the one it lands on. So where must the small one wait?
+5. Now take three disks. Where must disks 1 and 2 be when disk 3 moves?
+6. Getting disks 1 and 2 there takes several moves. What job does that remind you of?
+7. Once disk 3 has moved, what is left to do? Which rod is the spare one now? Show `clear-and-return`, then step through it.
+8. When is a job so small that it needs no moves?
+9. The plan does the smaller job twice and adds one move. So how many moves do four disks take?
 
 ## Traps
 
-- **Moving the smaller stack straight to the target.** Ask: where must the largest disk land, and what is sitting there? Let them run `two-disks`.
-- **Swapping the spare and target rods.** Ask which rod is free at each step. Check the output on `five-disks`.
+- **Sending the smaller disks straight to the target.** Ask: "Where must the largest disk land, and what is sitting there?" Let them run `two-disks`.
+- **Mixing up the rods on the way back.** The smaller disks now start on the spare rod, and must land on the largest. Ask where they are and where they must go. Let them run `five-disks`.
+- **Never changing the roles of the rods.** Passing the same three rods, in the same order, to every smaller job sends it from the wrong place. Let them run `example-1`.
 
 ## Prerequisites
 
 - Writing a function that calls itself on a smaller input.
-- Following a stack: the top item is the only one you can take.
+- Following a stack: only the top item can be taken.
