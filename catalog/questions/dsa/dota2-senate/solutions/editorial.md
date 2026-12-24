@@ -2,7 +2,7 @@
 
 A party can have more senators and still lose. What matters is who votes before whom, because a banned senator never gets to act.
 
-So whom should a senator ban? The best choice is the next opponent due to vote. That opponent is the first who could ban one of his own party. Any other opponent votes later, so he can be dealt with later. If no opponent is left after him in this round, he bans the first one of the next round.
+So whom should a senator ban? The best choice is the next opponent due to vote. That opponent is the first who could ban one of the voter's party. Any other opponent votes later, so he can be dealt with later. If no opponent is left after him in this round, he bans the first one of the next round.
 
 With that rule, we can play the game exactly as written. Keep a list of the senators who still have a vote. On each turn, search the seats after the voter, wrapping round to the start, and ban the first opponent found.
 
