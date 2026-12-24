@@ -16,5 +16,6 @@ class NumArray:
         self._rebuild()
 
     def sum_range(self, left: int, right: int) -> int:
+        up_to_right = self.totals[right]
         before = self.totals[left - 1] if left > 0 else 0
-        return self.totals[right] - before
+        return up_to_right - before
