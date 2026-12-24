@@ -1,9 +1,14 @@
 class HitCounter:
     def __init__(self):
-        self.all_hits = []
+        self.hits = []  # every hit ever recorded
 
     def hit(self, timestamp):
-        self.all_hits.append(timestamp)
+        self.hits.append(timestamp)
 
     def get_hits(self, timestamp):
-        return sum(1 for t in self.all_hits if timestamp - 300 < t <= timestamp)
+        cutoff = timestamp - 300  # a hit at or before this second is too old
+        count = 0
+        for t in self.hits:
+            if cutoff < t <= timestamp:
+                count += 1
+        return count

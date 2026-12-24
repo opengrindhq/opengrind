@@ -1,14 +1,18 @@
-Build a counter that records website hits and answers how many of them happened recently.
+Build a counter that records hits on a website and says how many came recently. Every call carries the second it happens.
 
-Each hit comes with a timestamp in whole seconds. The counter supports two operations:
+Implement the class `HitCounter`:
 
-- `hit(timestamp)` records one hit at that second. Several hits can share a second.
-- `get_hits(timestamp)` returns how many recorded hits fall in the 300 seconds ending at that second. A hit at second `t` counts for a query at second `q` when `q - 300 < t <= q`.
+- `HitCounter()` starts with no hits.
+- `hit(timestamp)` records one hit at second `timestamp`. Several hits can share a second, and each one counts.
+- `getHits(timestamp)` returns how many hits came in the 300 seconds ending at second `timestamp`. A hit at second `t` counts when `timestamp - 300 < t <= timestamp`, so a hit exactly 300 seconds old does not.
 
-Timestamps never decrease from one call to the next.
+Timestamps never decrease from one call to the next, across both methods. If no hit counts, return `0`.
+
+The picture shows the fourth example: its hits, and the 300 seconds its last query asks about.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= timestamp <= 2 * 10^9`
-- Timestamps never decrease from one call to the next.
-- At most 300 calls in total to `hit` and `get_hits`.
+- There are at most 300 calls to `hit` and `getHits` in total.

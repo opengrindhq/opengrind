@@ -2,7 +2,7 @@
 using namespace std;
 
 class HitCounter {
-    deque<int> hits;
+    deque<int> hits;  // hits in arrival order, oldest at the front
 
 public:
     HitCounter() {}
@@ -12,9 +12,11 @@ public:
     }
 
     int getHits(int timestamp) {
-        while (!hits.empty() && hits.front() <= timestamp - 300) {
+        int cutoff = timestamp - 300;  // a hit at or before this second is too old
+        while (!hits.empty() && hits.front() <= cutoff) {
             hits.pop_front();
         }
-        return (int)hits.size();
+        int count = (int)hits.size();
+        return count;
     }
 };
