@@ -1,9 +1,37 @@
 ## Guess the word that splits the rest best
 
-Every reply narrows the list. If the secret matches a guess in `r` places, the secret must match that guess in exactly `r` places too, so only the candidates with that same count survive. The question is which guess to make, and the answer is the one that leaves the least in the worst case.
+A guess costs one of ten tries, and the list can hold a hundred words. So each reply has to rule out many words at once.
 
-For each candidate `g`, count how many candidates would reply each number from 0 to 6 if `g` were guessed. Take the biggest of those counts: that is the worst reply, the group still open after the worst outcome. Guess the candidate with the smallest worst reply, then keep only the words matching it in exactly the reply's places. A reply of 6 means the secret was guessed, so the loop ends.
+Start with what a reply says. Guess `gutter` and get 2. The secret then shares exactly 2 places with `gutter`. A word that shares 1 is out. A word that shares 4 is out as well, because as the secret it would have replied 4.
 
-On `stream`, `planet`, `garden` with secret `planet`, the worst case of each guess is: `stream` leaves one word in its worst reply, `planet` leaves one, and `garden` leaves two. `stream` comes first among the best, so it is guessed. Its reply for the secret is 0, which keeps only `planet`, and the next guess is the secret.
+So count how many places each word left shares with the guess, and keep only the words whose count equals the reply. The secret always passes this test, so it is never thrown away. The picture below does this on the fourth example, always guessing the first word left.
 
-Each round scans the candidates twice with a nested loop, so one round is O(n²) for n words, at most a hundred. Each round removes at least the guessed word, and choosing by the worst reply usually removes far more, which is why a hundred words fit inside the limit of ten on these tests.
+<figure data-figure="list-order"></figure>
+
+The replies are used well, but the guesses are chosen badly. `temple` shares no place with any other word, so its reply ruled out only itself. On the hundred words of `greedy-trap`, list order needs 11 guesses, and the limit is 10.
+
+### Choose the guess by its worst case
+
+We can work out what a guess would leave before making it. Take each word left as the secret in turn, and note the reply it would give. Words with the same reply form a group. Whatever reply comes back, its group is what stays possible.
+
+We don't know which reply will come, so plan for the largest group. That is the guess's worst case. Guess the word whose largest group is smallest.
+
+The picture below tries every word as the guess. Watch the orange cells: they are the largest group in each row.
+
+<figure data-figure="choose"></figure>
+
+Planning for the worst outcome like this is called minimax: make the maximum loss as small as possible. Then repeat it on the words left. The picture below plays the whole example.
+
+<figure data-figure="best-split"></figure>
+
+### Why it always ends, and what it doesn't promise
+
+A wrong guess shares all 6 places with itself, and the reply was lower. So it never stays, and the list shrinks each round. The secret stays, so it is guessed in the end.
+
+This is a greedy choice: it looks one guess ahead, not at the whole game. It can't promise ten guesses for every possible list. A hundred words that never share a place would beat any plan. It does fit the tests: `greedy-trap` takes 5 guesses.
+
+Keep words by equality, never by "at least the reply". A guessed word shares 6 places with itself, so "at least" keeps it. On `secret-last`, that mistake guesses the same word until the tries run out.
+
+### Cost
+
+With `n` words left, a round compares every pair, and each comparison reads 6 letters. That is O(n²) time per guess, about 10,000 comparisons at first. The list of words left takes O(n) space.

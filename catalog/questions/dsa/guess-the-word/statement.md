@@ -4,6 +4,8 @@ You can call `master.guess(word)` with any six-letter word. It returns how many 
 
 Each test gives a limit on the guesses. Find the secret within it, using a plan rather than trying every word in order; the tests are built so that a sensible plan fits in the limit, but guessing in list order may not. Your function returns nothing; the result is read from the master, and the test passes when you guessed the secret within the limit.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - The list has between `1` and `100` words.
