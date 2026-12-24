@@ -20,7 +20,9 @@ public:
                 dy = -t;
             }
         }
-        // Back at the start, or facing another way: either way the path cannot run off to infinity.
-        return (x == 0 && y == 0) || dx != 0 || dy != 1;
+        bool home = x == 0 && y == 0;
+        bool turned = dx != 0 || dy != 1;
+        // Either one is enough: the passes that follow bring the robot back to the start.
+        return home || turned;
     }
 };

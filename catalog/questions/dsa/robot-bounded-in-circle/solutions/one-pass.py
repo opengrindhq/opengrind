@@ -9,5 +9,7 @@ def is_robot_bounded(instructions: str) -> bool:
             dx, dy = -dy, dx
         else:
             dx, dy = dy, -dx
-    # Back at the start, or facing another way: either way the path cannot run off to infinity.
-    return (x == 0 and y == 0) or (dx, dy) != (0, 1)
+    home = x == 0 and y == 0
+    turned = (dx, dy) != (0, 1)
+    # Either one is enough: the passes that follow bring the robot back to the start.
+    return home or turned
