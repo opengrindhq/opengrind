@@ -1,15 +1,41 @@
-## Keep the numbers put back in a set
+## Scan the numbers put back
 
-Only numbers that were taken out and then put back need storage. Keep a counter for the smallest number never taken out, and a set of the numbers put back. `pop_smallest` takes the smallest number in the set if one is waiting, and otherwise uses the counter and moves it on. `add_back` stores the number only if it is below the counter and not already waiting.
+The set never ends, so you can't store it. You have to describe it with something small.
 
-Finding the smallest waiting number means scanning the set, so a call costs time proportional to how many numbers are waiting. With at most 1000 calls in total, the scan is at most 1000 steps per call, which is fast. This approach is correct and is enough for these limits. The cost is O(b) per pop, where b is how many numbers are waiting, and O(b) space.
+Start with pops alone. They return 1, 2, 3 and so on, so everything still in the set is one unbroken run. A counter, `next_free`, holds the first number of that run. That one number stands for all the rest.
 
-## Keep a heap of the numbers put back
+Now a number is put back. If it is at or above `next_free`, it never left, and there is nothing to do. If it is below, it was taken out earlier. The counter can't describe it, so store it in a small set, `back`.
 
-The same idea with a min-heap. The heap holds the numbers put back, smallest on top, so `pop_smallest` takes the top in O(log b). A set of the same numbers blocks duplicates in O(1). Every number in the heap is below the counter, so when the heap is not empty its top is smaller than anything the counter would give. Taking the heap top first is always correct.
+`pop_smallest` then has two places to look. Every number in `back` is below `next_free`, so `back` goes first. The simplest way to find its smallest number is to look at all of them.
 
-`add_back` does nothing if the number is at or above the counter, since it is still in the set, or already in the heap. When a number leaves the heap, its flag is cleared, so it can be put back later.
+The picture below runs one test, one call per step. Watch the two `add_back` calls that change nothing, and what the first pop after them looks at.
 
-On the first example, the counter starts at 1. Adding 4 does nothing. Two pops give 1 and 2, and the counter is at 3. Adding 1 puts 1 in the heap. The next three pops take 1 from the heap, then 3 and 4 from the counter.
+<figure data-figure="scan-waiting"></figure>
 
-Each call costs O(log b) time for the heap version, and the space is O(b).
+Say `b` is the most numbers waiting in `back` at once. A pop that scans them takes O(b) time, `add_back` takes O(1), and the space is O(b). With at most 1000 calls that is fast enough. With many more calls, the scan is the slow part.
+
+## Min-heap of the numbers put back, plus a counter
+
+We only ever want the smallest number in `back`, so there is no need to look at the others. A min-heap does exactly this job. It keeps its smallest item in front, and it adds an item or removes the smallest in O(log b).
+
+A heap has one weakness here: it happily holds the same number twice. So keep a set beside it, `in_back`, with the numbers now waiting. `add_back` checks that set first.
+
+The picture below runs the same calls. Watch the front of the heap when 1 is put back after 3, and watch `next_free` during the two pops that take from the heap.
+
+<figure data-figure="smallest-in-front"></figure>
+
+### Why it's correct
+
+Every number in the set is in exactly one place: in the heap, or at `next_free` or beyond. **Everything in the heap is smaller than everything beyond it.** So the heap's front is the answer when there is one. When the heap is empty, the answer is `next_free`.
+
+"Exactly one place" is what the checks in `add_back` protect. Skip the check for a waiting number, and it is stored twice. On `already-waiting-trap`, 3 then comes out twice in a row.
+
+<figure data-figure="stored-twice-trap"></figure>
+
+The check brings a trap of its own. When a number leaves the heap, it must leave `in_back` too. On `stale-mark-trap`, 1 keeps its old mark, so the next `add_back(1)` is ignored. The number 1 is lost.
+
+<figure data-figure="old-mark-trap"></figure>
+
+### Cost
+
+Each call does at most one heap operation and one or two set operations. That is O(log b) time, and O(1) for a pop that uses the counter. The heap and the set each hold every waiting number once, so the space is O(b). The size of the numbers doesn't matter.
