@@ -23,40 +23,40 @@ public:
         }
         int best = 0;
         for (TreeNode* a : nodes) {
+            // Walk up from a, recording how many steps each ancestor is away.
+            unordered_map<TreeNode*, int> up;
+            TreeNode* x = a;
+            for (int steps = 0; x != nullptr; steps++) {
+                up[x] = steps;
+                x = parent[x];
+            }
             // row: the edges from a to every node b, or 0 when no equal-value path joins them.
-            vector<int> row;
-            for (TreeNode* b : nodes) {
-                int edges = 0;
-                if (a != b && a->val == b->val) {
-                    // Walk up from a, recording how many steps each ancestor is away.
-                    unordered_map<TreeNode*, int> up;
-                    int steps = 0;
-                    for (TreeNode* x = a; x != nullptr; x = parent[x]) {
-                        up[x] = steps;
-                        steps++;
-                    }
-                    // Walk up from b until it reaches an ancestor of a: the meeting point.
-                    TreeNode* top = b;
-                    int downSteps = 0;
-                    while (up.count(top) == 0) {
-                        top = parent[top];
-                        downSteps++;
-                    }
-                    // Every node on both sides, meeting point included, must hold the same value.
-                    bool ok = top->val == a->val;
-                    for (TreeNode* start : {a, b}) {
-                        for (TreeNode* x = start; x != top; x = parent[x]) {
-                            if (x->val != a->val) {
-                                ok = false;
-                            }
-                        }
-                    }
-                    if (ok) {
-                        edges = up[top] + downSteps;
-                    }
+            vector<int> row(nodes.size(), 0);
+            for (size_t j = 0; j < nodes.size(); j++) {
+                TreeNode* b = nodes[j];
+                if (a == b || a->val != b->val) {
+                    continue;
                 }
-                row.push_back(edges);
-                best = max(best, edges);
+                // Walk up from b until it reaches an ancestor of a: the meeting point.
+                TreeNode* top = b;
+                int downSteps = 0;
+                while (up.count(top) == 0) {
+                    top = parent[top];
+                    downSteps++;
+                }
+                // Every node on both sides, meeting point included, must hold the same value.
+                x = a;
+                while (x != top && x->val == a->val) {
+                    x = parent[x];
+                }
+                TreeNode* y = b;
+                while (y != top && y->val == a->val) {
+                    y = parent[y];
+                }
+                if (x == top && y == top && top->val == a->val) {
+                    row[j] = up[top] + downSteps;
+                    best = max(best, row[j]);
+                }
             }
         }
         return best;

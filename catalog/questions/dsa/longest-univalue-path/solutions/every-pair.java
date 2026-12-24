@@ -18,40 +18,40 @@ class Solution {
         }
         int best = 0;
         for (TreeNode a : nodes) {
+            // Walk up from a, recording how many steps each ancestor is away.
+            Map<TreeNode, Integer> up = new HashMap<>();
+            TreeNode x = a;
+            for (int steps = 0; x != null; steps++) {
+                up.put(x, steps);
+                x = parent.get(x);
+            }
             // row: the edges from a to every node b, or 0 when no equal-value path joins them.
-            List<Integer> row = new ArrayList<>();
-            for (TreeNode b : nodes) {
-                int edges = 0;
-                if (a != b && a.val == b.val) {
-                    // Walk up from a, recording how many steps each ancestor is away.
-                    Map<TreeNode, Integer> up = new HashMap<>();
-                    int steps = 0;
-                    for (TreeNode x = a; x != null; x = parent.get(x)) {
-                        up.put(x, steps);
-                        steps++;
-                    }
-                    // Walk up from b until it reaches an ancestor of a: the meeting point.
-                    TreeNode top = b;
-                    int downSteps = 0;
-                    while (!up.containsKey(top)) {
-                        top = parent.get(top);
-                        downSteps++;
-                    }
-                    // Every node on both sides, meeting point included, must hold the same value.
-                    boolean ok = top.val == a.val;
-                    for (TreeNode start : new TreeNode[]{a, b}) {
-                        for (TreeNode x = start; x != top; x = parent.get(x)) {
-                            if (x.val != a.val) {
-                                ok = false;
-                            }
-                        }
-                    }
-                    if (ok) {
-                        edges = up.get(top) + downSteps;
-                    }
+            int[] row = new int[nodes.size()];
+            for (int j = 0; j < nodes.size(); j++) {
+                TreeNode b = nodes.get(j);
+                if (a == b || a.val != b.val) {
+                    continue;
                 }
-                row.add(edges);
-                best = Math.max(best, edges);
+                // Walk up from b until it reaches an ancestor of a: the meeting point.
+                TreeNode top = b;
+                int downSteps = 0;
+                while (!up.containsKey(top)) {
+                    top = parent.get(top);
+                    downSteps++;
+                }
+                // Every node on both sides, meeting point included, must hold the same value.
+                x = a;
+                while (x != top && x.val == a.val) {
+                    x = parent.get(x);
+                }
+                TreeNode y = b;
+                while (y != top && y.val == a.val) {
+                    y = parent.get(y);
+                }
+                if (x == top && y == top && top.val == a.val) {
+                    row[j] = up.get(top) + downSteps;
+                    best = Math.max(best, row[j]);
+                }
             }
         }
         return best;
