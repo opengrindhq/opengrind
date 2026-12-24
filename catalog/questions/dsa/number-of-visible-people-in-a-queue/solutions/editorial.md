@@ -32,7 +32,7 @@ In the picture below, watch person 1. They take two people off, then also see th
 
 ### Why the count is right
 
-Everyone taken off is visible. The people standing in front of them are all shorter than they are, or they would have come off earlier. The first taller person is visible for the same reason. They block the view of everyone after them, so stopping there misses nobody.
+Everyone taken off is visible. Everyone standing between that person and the new one is shorter than both. The first taller person is visible for the same reason. They block the view of everyone after them, so stopping there misses nobody.
 
 The last picture runs the same code beside the grid of pairs. Every look finds a person to count. Every pair we skip has a cross, because somebody in between blocks it.
 
