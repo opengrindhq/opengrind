@@ -8,9 +8,9 @@ public:
         // Value -> (depth, parent's value). The root's parent is -1, which no node holds.
         unordered_map<int, pair<int, int>> found;
         walk(root, -1, 0, x, y, found);
-        pair<int, int> a = found[x];
-        pair<int, int> b = found[y];
-        return a.first == b.first && a.second != b.second;
+        auto [depthX, parentX] = found[x];
+        auto [depthY, parentY] = found[y];
+        return depthX == depthY && parentX != parentY;
     }
 
 private:
@@ -22,7 +22,8 @@ private:
         if (node->val == x || node->val == y) {
             found[node->val] = {depth, parent};
         }
-        walk(node->left, node->val, depth + 1, x, y, found);
-        walk(node->right, node->val, depth + 1, x, y, found);
+        int childDepth = depth + 1;
+        walk(node->left, node->val, childDepth, x, y, found);
+        walk(node->right, node->val, childDepth, x, y, found);
     }
 };

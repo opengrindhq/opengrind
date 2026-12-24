@@ -6,8 +6,9 @@ def is_cousins(root: TreeNode, x: int, y: int) -> bool:
             return
         if node.val == x or node.val == y:
             found[node.val] = (depth, parent)
-        walk(node.left, node.val, depth + 1)
-        walk(node.right, node.val, depth + 1)
+        child_depth = depth + 1
+        walk(node.left, node.val, child_depth)
+        walk(node.right, node.val, child_depth)
 
     walk(root, None, 0)
     depth_x, parent_x = found[x]
