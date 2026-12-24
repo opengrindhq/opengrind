@@ -4,25 +4,27 @@ class Solution {
         int n = words.length;
         int i = 0;
         while (i < n) {
+            // Take words while the next one, and the space before it, still fit.
             int end = i + 1;
             int length = words[i].length();
-            while (end < n && length + 1 + words[end].length() <= maxWidth) {
-                length += 1 + words[end].length();
+            while (end < n) {
+                int need = length + 1 + words[end].length();
+                if (need > maxWidth) {
+                    break;
+                }
+                length = need;
                 end++;
             }
-            StringBuilder line = new StringBuilder();
-            if (end == n || end - i == 1) {
-                for (int k = i; k < end; k++) {
-                    if (k > i) {
-                        line.append(' ');
-                    }
-                    line.append(words[k]);
+            int gaps = end - i - 1;
+            StringBuilder line = new StringBuilder(words[i]);
+            if (end == n || gaps == 0) {
+                for (int k = i + 1; k < end; k++) {
+                    line.append(' ').append(words[k]);
                 }
                 while (line.length() < maxWidth) {
                     line.append(' ');
                 }
             } else {
-                int gaps = end - i - 1;
                 int letters = 0;
                 for (int k = i; k < end; k++) {
                     letters += words[k].length();
@@ -30,14 +32,15 @@ class Solution {
                 int spare = maxWidth - letters;
                 int each = spare / gaps;
                 int extra = spare % gaps;
-                for (int k = i; k < end - 1; k++) {
-                    line.append(words[k]);
-                    int spaces = each + (k - i < extra ? 1 : 0);
+                for (int k = 0; k < gaps; k++) {
+                    // The first `extra` gaps, counting from the left, take one more space.
+                    int bonus = k < extra ? 1 : 0;
+                    int spaces = each + bonus;
                     for (int s = 0; s < spaces; s++) {
                         line.append(' ');
                     }
+                    line.append(words[i + k + 1]);
                 }
-                line.append(words[end - 1]);
             }
             lines.add(line.toString());
             i = end;
