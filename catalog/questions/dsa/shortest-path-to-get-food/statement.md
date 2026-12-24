@@ -1,16 +1,20 @@
-A map is a grid with `m` rows and `n` columns. Every cell holds one of four characters:
+You are given a grid of `m` rows and `n` columns. Each cell holds one character:
 
-- `*` marks your start. There is exactly one.
-- `#` marks a food cell.
-- `O` is an open cell you can walk through.
-- `X` is an obstacle you cannot enter.
+- `*` is where you start. There is exactly one.
+- `#` is food. There may be several food cells, or none.
+- `O` is an open cell.
+- `X` is an obstacle. You cannot enter it.
 
-From a cell you may move up, down, left or right, onto a neighbouring cell that is not an obstacle. You cannot move diagonally.
+Each move takes you one cell up, down, left or right. You cannot move diagonally or leave the grid.
 
-Return the fewest moves needed to reach any food cell, or `-1` if no food can be reached.
+<figure data-figure="question"></figure>
+
+Return the fewest moves from the start to any food cell. If you can't reach any food, return `-1`.
 
 ## Constraints
 
+- `m == grid.length`
+- `n == grid[i].length`
 - `1 <= m, n <= 200`
-- Every cell is `*`, `#`, `O` or `X`.
-- The grid contains exactly one `*`.
+- `grid[i][j]` is `*`, `#`, `O` or `X`.
+- The grid holds exactly one `*`.
