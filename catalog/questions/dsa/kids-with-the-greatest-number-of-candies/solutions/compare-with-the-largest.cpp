@@ -5,10 +5,15 @@ using namespace std;
 class Solution {
 public:
     vector<bool> kidsWithCandies(vector<int>& candies, int extraCandies) {
-        int most = *max_element(candies.begin(), candies.end());
+        int largest = 0;
+        for (int count : candies) {
+            largest = max(largest, count);
+        }
+
         vector<bool> result;
         for (int count : candies) {
-            result.push_back(count + extraCandies >= most);
+            int total = count + extraCandies;
+            result.push_back(total >= largest);
         }
         return result;
     }

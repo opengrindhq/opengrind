@@ -1,6 +1,8 @@
-A group of kids each hold some candies. You are given `candies`, where `candies[i]` is how many candies kid `i` holds, and `extra_candies`, the number of spare candies you have in hand.
+Some kids each hold some candies. `candies[i]` is the number of candies kid `i` holds. You also have `extra_candies` spare candies.
 
-For each kid, imagine giving them all of the spare candies, and nobody else getting any. Mark that kid `true` if they would then hold at least as many candies as every kid in the group, counting themselves. Otherwise mark them `false`. Several kids may be marked `true`.
+For each kid, imagine that this kid alone gets all the spare candies. Mark the kid `true` if nobody in the group would then hold more than they do. Otherwise mark the kid `false`. A tie for the most counts as `true`, so several kids can be marked `true`.
+
+<figure data-figure="question"></figure>
 
 Return the list of marks, one for each kid, in the same order as `candies`.
 

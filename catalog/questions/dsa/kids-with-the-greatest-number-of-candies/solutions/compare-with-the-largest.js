@@ -4,6 +4,15 @@
  * @return {boolean[]}
  */
 function kidsWithCandies(candies, extraCandies) {
-    const most = Math.max(...candies);
-    return candies.map((count) => count + extraCandies >= most);
+    let largest = 0;
+    for (const count of candies) {
+        largest = Math.max(largest, count);
+    }
+
+    const result = [];
+    for (const count of candies) {
+        const total = count + extraCandies;
+        result.push(total >= largest);
+    }
+    return result;
 }
