@@ -8,8 +8,9 @@ function isCousins(root, x, y) {
     if (node.val === x || node.val === y) {
       found.set(node.val, [depth, parent]);
     }
-    walk(node.left, node.val, depth + 1);
-    walk(node.right, node.val, depth + 1);
+    const childDepth = depth + 1;
+    walk(node.left, node.val, childDepth);
+    walk(node.right, node.val, childDepth);
   }
   walk(root, -1, 0);
   const [depthX, parentX] = found.get(x);

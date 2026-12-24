@@ -1,13 +1,15 @@
-Consider a binary tree whose root sits at depth 0, where each node one step below another sits one depth deeper. Every value in the tree is different.
+You are given the root of a binary tree and two different values, `x` and `y`. Every value in the tree is different, and both `x` and `y` are in it.
 
-You are given the root and two different values, `x` and `y`, both present in the tree. Report whether their nodes are cousins: they must share a depth, yet have separate parents.
+The root is at depth 0, and each child is one deeper than its parent. Two nodes are cousins when they are at the same depth and have different parents.
 
-Return `true` if they are cousins, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if the nodes holding `x` and `y` are cousins, and `false` otherwise.
 
 ## Constraints
 
-- The tree holds between two and one hundred nodes.
+- The tree has between 2 and 100 nodes.
 - `1 <= Node.val <= 100`
 - No two nodes share a value.
 - `x != y`
-- `x` and `y` are both present in the tree.
+- `x` and `y` are both in the tree.
