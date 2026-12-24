@@ -9,12 +9,16 @@ function strangePrinter(s) {
     for (let i = n - 1; i >= 0; i--) {
         dp[i][i] = 1;
         for (let j = i + 1; j < n; j++) {
-            let best = dp[i][j - 1] + 1;  // print s[j] in its own turn
+            const rest = dp[i][j - 1];
+            const alone = rest + 1;  // print s[j] in its own turn
+            let best = alone;
             for (let k = i; k < j; k++) {
                 if (s[k] === s[j]) {
-                    // One turn covers s[k..j]; the stretch between them is printed separately.
-                    const inner = k + 1 <= j - 1 ? dp[k + 1][j - 1] : 0;
-                    best = Math.min(best, dp[i][k] + inner);
+                    // The turn that prints s[k] runs on to j. The letters between go on top of it.
+                    const before = dp[i][k];
+                    const between = k + 1 <= j - 1 ? dp[k + 1][j - 1] : 0;
+                    const shared = before + between;
+                    best = Math.min(best, shared);
                 }
             }
             dp[i][j] = best;

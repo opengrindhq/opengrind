@@ -1,17 +1,47 @@
 ## Recurse over every choice, without remembering answers
 
-Look at the first letter of a stretch. It can be printed in its own turn, which leaves the rest of the stretch to print. Or its turn can also cover a later place that holds the same letter. Then the stretch between the two places and the part after the later place are left, each printed on its own.
+One turn can fill several places, even places that aren't side by side. It isn't clear which letters should share a turn.
 
-Trying every choice this way gives the right answer. But the same smaller stretches are solved again and again, so the work grows exponentially with the length. It is far too slow at 100 letters.
+Printing every letter in its own turn always works. It wastes turns when a letter repeats. The picture below prints the fourth example, `asana`, in 3 turns instead of 5. Watch the first turn: it goes over places that will be covered later.
+
+<figure data-figure="print-over"></figure>
+
+So look at the first letter of a stretch, which is a run of neighbouring places. There are two kinds of choice:
+
+- **It gets its own turn.** That is 1 turn, plus the fewest turns for the rest.
+- **It shares a turn with a later, equal letter.** That later letter's turn starts early enough to print both. We add the fewest turns for the letters between, and the fewest from the later letter on.
+
+If the letter comes back several times, each place is a choice of its own. Keep the smallest total. The picture below does this for the third example, `mnm`.
+
+<figure data-figure="every-choice"></figure>
+
+This is correct, because it tries every place the first letter could share with. But the last `m` was solved twice, and longer strings repeat whole trees. When all the letters are equal, each extra letter triples the calls. That is O(3^n) time in the worst case. Only one chain of calls is open at a time, so the space is O(n).
 
 ## Fill a table of answers for every stretch
 
-Let `dp[i][j]` be the fewest turns for the stretch from place `i` to place `j`. Fill the table from short stretches to long ones. For one stretch, the last letter can be printed in its own turn, which costs `dp[i][j-1] + 1`. Or it can share a turn with an earlier place `k` that holds the same letter. Then the stretch from `k+1` to `j-1` sits inside that turn and costs `dp[k+1][j-1]`, and the stretch up to `k` costs `dp[i][k]`. Take the smallest result.
+The calls repeat, but they only ever ask about a stretch from place `i` to place `j`. A string of 100 letters has 5,050 of those. So work out each stretch once and keep its answer in a table.
 
-Each entry looks at up to n earlier places, and there are about n²/2 entries, so the time is O(n³) and the table takes O(n²) space. At 100 letters that is at most about a million steps.
+The table reads the choice from the other end, at the last letter. It is the same idea in a mirror:
 
-Take the first example, `s = "xyxxz"`. Single letters cost 1, and `dp[0][1]` for `"xy"` is 2. For `"xyx"` (places 0 to 2), printing the last `x` alone costs `dp[0][1] + 1 = 3`. Sharing a turn with the `x` at place 0 costs `dp[0][0] + dp[1][1] = 1 + 1 = 2`, so `dp[0][2] = 2`.
+- **Its own turn:** the count for the stretch without it, plus 1.
+- **An earlier, equal letter's turn runs on to it.** If that letter is at place `k`, add the count from `i` to `k` and the count for the letters between `k` and `j`. The last letter itself adds nothing.
 
-For `"xyxx"` (places 0 to 3), the last `x` alone costs `dp[0][2] + 1 = 3`. Sharing with place 2 costs `dp[0][2] + 0 = 2`, since nothing lies between places 2 and 3. So `dp[0][3] = 2`.
+Every stretch this needs starts later, or starts at the same place and ends sooner. So fill the rows from the bottom up, and each row from left to right.
 
-For the whole string, `z` is a new letter, so it costs `dp[0][3] + 1 = 3`. The answer is 3.
+The picture below fills the table for `asana`. Watch the blue and orange cells, which are always filled before they are read. The last step has two earlier letters to share with, and it matters which one we take.
+
+<figure data-figure="stretches"></figure>
+
+Filling a table of stretches from smaller ones like this is called interval dynamic programming.
+
+### Why it is correct
+
+Making a turn longer costs nothing, and later turns can cover what it spoils. So the letter at `k` and the last letter share one turn, and the letters between are printed after it, on top. The two counts can simply be added.
+
+Nothing is missed either. In a best plan, the last letter's turn either shows at an earlier place in the stretch or it doesn't. If it does, take the nearest such place as `k`. If it doesn't, that turn printed only the last letter. We try both cases, with every `k`.
+
+Sharing only between the two ends of a stretch is the usual mistake. On `asana`, the ends share a turn and `san` costs 3 more, which makes 4. The middle `a` gives 3. Always taking the nearest equal letter fails too: `cabcbac` takes 4 turns, and that rule gives 5.
+
+### Cost
+
+There are about `n²/2` stretches, and each looks at up to `n` earlier places. That is O(n³) time, under 200,000 looks for 100 letters. The table takes O(n²) space.
