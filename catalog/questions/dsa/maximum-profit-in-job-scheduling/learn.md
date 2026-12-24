@@ -1,28 +1,34 @@
 ## Pattern
 
-Sort the items by when they finish, then build the best total one job at a time, looking back for the jobs that fit in front of it.
+Dynamic programming over jobs sorted by end time: take each job or skip it, with a binary search for the jobs that fit before it.
 
 ## Key insight
 
-Jobs that finish by a given start time form the front of the end-sorted list. So the best total that fits before a job is a single lookup into the totals already worked out, and each job costs one search instead of a scan.
+In order of end, the jobs that end by a given start are always the first few. So the best total that fits before a job is one box, already filled in.
 
 ## Questions that lead there
 
-1. Take the job that finishes last. Can you tell from the others whether it is worth taking?
-2. If you take a job, which other jobs are still allowed beside it?
-3. Once the jobs are sorted by end time, which earlier jobs can come before a given one? Do they form a block?
-4. For a job, how do you find where that block ends quickly?
-5. What do you store for each prefix so that the answer is a lookup, not a recalculation?
+1. Show `question`. Which jobs can be taken together here, and what do they earn?
+2. Would you take the best paid job first? Show `best-paid`, then step through it.
+3. Suppose we know which job we take last. Which jobs can come before it?
+4. How would you find the best total that ends with each job? Show `chain`, then step through it.
+5. How many earlier jobs does that check for the last of 50,000 jobs?
+6. Say we take the job from 6 to 11. Which jobs fit before it? Show `block` up to the order given.
+7. What changes when the jobs stand in order of end? Now show the second row.
+8. So what one number do we need from those first few jobs?
+9. For each job we can take it or skip it. What does each choice earn? Show `take-or-skip`, then step through it.
+10. The end times are sorted. How do you find where the green block stops without checking every job?
 
 ## Traps
 
-- **Taking the most profitable job first.** Ask what one big job does to the smaller jobs it overlaps. Let them run `greedy-profit-trap`.
-- **Taking the job that finishes first.** Ask whether finishing early means earning well. Let them run `earliest-finish-trap`.
-- **Treating a job that ends exactly at a start as a clash.** Ask what the statement says about a job that begins the moment another stops. Let them run `touching-chain`.
-- **Forgetting to sort the jobs.** Ask what the search relies on. Let them run `unsorted-jobs`.
+- **Taking the best paid job first.** Ask what one long job does to the short jobs it blocks. Let them run `greedy-profit-trap`.
+- **Taking the job that ends first.** Ask whether ending early means earning well. Let them run `earliest-finish-trap`.
+- **Treating jobs that touch as a clash.** Ask what the statement says about a job that starts when another ends. Let them run `touching-chain`.
+- **Forgetting to sort.** Ask what makes the jobs that fit stand together at the front. Let them run `unsorted-jobs`.
+- **Forgetting to skip.** Ask what a box should hold when taking the job earns less than the box before. Let them run `example-4`.
 
 ## Prerequisites
 
-- Sorting a list of pairs or records by one field.
-- Binary search on a sorted list, and which position it returns for a value that is not in the list.
-- Writing a table of best totals where each row depends on earlier rows.
+- Sorting records by one field.
+- Binary search on a sorted list, including what it returns when the value appears or is missing.
+- Filling a list of best answers, each from earlier ones.
