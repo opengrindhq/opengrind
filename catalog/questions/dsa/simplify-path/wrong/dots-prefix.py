@@ -1,7 +1,8 @@
 def simplify_path(path: str) -> str:
     # Wrong on purpose: any part that starts with two dots is taken as a move up.
     stack: list[str] = []
-    for part in path.split("/"):
+    parts = path.split("/")
+    for part in parts:
         if part in ("", "."):
             continue
         if part.startswith(".."):
