@@ -4,25 +4,27 @@ using namespace std;
 
 class Solution {
 public:
-    string removeDuplicateLetters(string s) {
-        vector<int> last(26, 0);
+    string removeDuplicateLetters(const string& s) {
+        vector<int> last(26, -1);  // where each letter appears for the last time
         for (int i = 0; i < (int)s.size(); i++) {
             last[s[i] - 'a'] = i;
         }
+        string stack;  // the answer so far
         vector<bool> onStack(26, false);
-        string out;
         for (int i = 0; i < (int)s.size(); i++) {
-            int c = s[i] - 'a';
-            if (onStack[c]) {
+            char ch = s[i];
+            if (onStack[ch - 'a']) {
                 continue;
             }
-            while (!out.empty() && out.back() > s[i] && last[out.back() - 'a'] > i) {
-                onStack[out.back() - 'a'] = false;
-                out.pop_back();
+            // A bigger letter makes room only if a copy of it is still ahead.
+            while (!stack.empty() && stack.back() > ch && last[stack.back() - 'a'] > i) {
+                char popped = stack.back();
+                stack.pop_back();
+                onStack[popped - 'a'] = false;
             }
-            out.push_back(s[i]);
-            onStack[c] = true;
+            stack.push_back(ch);
+            onStack[ch - 'a'] = true;
         }
-        return out;
+        return stack;
     }
 };
