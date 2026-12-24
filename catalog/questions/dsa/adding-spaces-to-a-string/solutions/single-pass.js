@@ -1,12 +1,13 @@
 function addSpaces(s, spaces) {
-    const out = [];
+    const result = [];
     let p = 0;
     for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
         if (p < spaces.length && spaces[p] === i) {
-            out.push(" ");
+            result.push(" ");
             p++;
         }
-        out.push(s[i]);
+        result.push(ch);
     }
-    return out.join("");
+    return result.join("");
 }
