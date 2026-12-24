@@ -23,7 +23,7 @@ Filling and emptying only ever move the total between multiples of the largest n
 - **Checking only that the target fits.** Ask: "Can jugs of 4 and 6 ever hold an odd total?" Let them run `gcd-trap`.
 - **Checking only the common factor.** Ask: "What is the most the two jugs hold together?" Let them run `over-capacity`.
 - **Taking the larger jug as the limit.** Ask: "Must the target fit in one jug?" Let them run `min-both-full`.
-- **Using `x % y` as the spacing.** One remainder is not always the last one. Ask what 9 leaves when 6 is cut by it. Let them run `common-factor`.
+- **Using `x % y` as the spacing.** One remainder is not always the last one. Ask: "For jugs of 6 and 9, what is 6 % 9, and is 15 a multiple of it?" Let them run `common-factor`.
 
 ## Prerequisites
 
