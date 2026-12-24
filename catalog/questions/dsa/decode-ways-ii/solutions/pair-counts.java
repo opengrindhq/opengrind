@@ -19,8 +19,9 @@ class Solution {
         long prev2 = 1;
         long prev1 = single(s.charAt(0));
         for (int i = 1; i < s.length(); i++) {
-            long alone = single(s.charAt(i)); // the last piece is s[i] on its own
-            long paired = pair(s.charAt(i - 1), s.charAt(i)); // the last piece is the last two characters
+            char p = s.charAt(i - 1), c = s.charAt(i); // the last two characters
+            long alone = single(c); // the last piece is c on its own
+            long paired = pair(p, c); // the last piece is p and c together
             long cur = (alone * prev1 + paired * prev2) % MOD;
             prev2 = prev1;
             prev1 = cur;

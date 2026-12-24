@@ -24,8 +24,9 @@ def num_decodings(s: str) -> int:
     # prev1: the ways for the characters so far. prev2: the ways without the last of them.
     prev2, prev1 = 1, single(s[0])
     for i in range(1, len(s)):
-        alone = single(s[i])            # the last piece is s[i] on its own
-        paired = pair(s[i - 1], s[i])   # the last piece is the last two characters
+        p, c = s[i - 1], s[i]  # the last two characters
+        alone = single(c)      # the last piece is c on its own
+        paired = pair(p, c)    # the last piece is p and c together
         cur = (alone * prev1 + paired * prev2) % MOD
         prev2, prev1 = prev1, cur
     return prev1

@@ -22,8 +22,9 @@ public:
         // prev1: the ways for the characters so far. prev2: the ways without the last of them.
         long long prev2 = 1, prev1 = single(s[0]);
         for (size_t i = 1; i < s.size(); i++) {
-            long long alone = single(s[i]);           // the last piece is s[i] on its own
-            long long paired = pair(s[i - 1], s[i]);  // the last piece is the last two characters
+            char p = s[i - 1], c = s[i];     // the last two characters
+            long long alone = single(c);     // the last piece is c on its own
+            long long paired = pair(p, c);   // the last piece is p and c together
             long long cur = (alone * prev1 + paired * prev2) % MOD;
             prev2 = prev1;
             prev1 = cur;

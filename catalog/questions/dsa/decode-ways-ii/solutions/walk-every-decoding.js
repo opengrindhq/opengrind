@@ -12,14 +12,14 @@ function numDecodings(s) {
         }
         const firsts = digits(s[i]);
         for (const a of firsts) {
-            if (a !== 0) pending.push([i + 1, `${path}${a} `]); // the piece is one character
+            if (a !== 0) pending.push([i + 1, `${path} ${a}`]); // the piece is one character
         }
         if (i + 1 < s.length) {
             const seconds = digits(s[i + 1]);
             for (const a of firsts) {
                 for (const b of seconds) {
                     const code = a * 10 + b;
-                    if (10 <= code && code <= 26) pending.push([i + 2, `${path}${code} `]); // the piece is a pair
+                    if (10 <= code && code <= 26) pending.push([i + 2, `${path} ${code}`]); // the piece is a pair
                 }
             }
         }

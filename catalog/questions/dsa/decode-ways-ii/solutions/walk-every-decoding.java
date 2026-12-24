@@ -37,14 +37,14 @@ class Solution {
             }
             char c = s.charAt(i);
             for (int a = low(c); a <= high(c); a++) {
-                if (a != 0) pending.push(new Walk(i + 1, path + a + " ")); // the piece is one character
+                if (a != 0) pending.push(new Walk(i + 1, path + " " + a)); // the piece is one character
             }
             if (i + 1 < n) {
                 char d = s.charAt(i + 1);
                 for (int a = low(c); a <= high(c); a++) {
                     for (int b = low(d); b <= high(d); b++) {
                         int code = a * 10 + b;
-                        if (10 <= code && code <= 26) pending.push(new Walk(i + 2, path + code + " ")); // a pair
+                        if (10 <= code && code <= 26) pending.push(new Walk(i + 2, path + " " + code)); // a pair
                     }
                 }
             }

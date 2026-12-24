@@ -23,13 +23,13 @@ public:
                 continue;
             }
             for (int a = low(s[i]); a <= high(s[i]); a++) {
-                if (a != 0) pending.push_back({i + 1, path + to_string(a) + " "});  // the piece is one character
+                if (a != 0) pending.push_back({i + 1, path + " " + to_string(a)});  // the piece is one character
             }
             if (i + 1 < n) {
                 for (int a = low(s[i]); a <= high(s[i]); a++) {
                     for (int b = low(s[i + 1]); b <= high(s[i + 1]); b++) {
                         int code = a * 10 + b;
-                        if (10 <= code && code <= 26) pending.push_back({i + 2, path + to_string(code) + " "});  // a pair
+                        if (10 <= code && code <= 26) pending.push_back({i + 2, path + " " + to_string(code)});  // a pair
                     }
                 }
             }
