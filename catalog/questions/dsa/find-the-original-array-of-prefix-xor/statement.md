@@ -1,6 +1,10 @@
-A hidden array `arr` has some numbers in it. Someone wrote down its running XOR: the value at position `i` of the list `pref` is `arr[0] ^ arr[1] ^ ... ^ arr[i]`, where `^` is bitwise XOR.
+An array of integers `arr` is hidden. You are given its running XOR, a list `pref` of the same length. Each value `pref[i]` is `arr[0] ^ arr[1] ^ ... ^ arr[i]`, the XOR of every element from the start up to position `i`.
 
-Given `pref`, return the hidden array `arr`. Only one array fits the list `pref`.
+Here `^` is bitwise XOR: each bit of the result is `1` where the two bits differ, and `0` where they are the same.
+
+<figure data-figure="question"></figure>
+
+Return `arr`. Exactly one array fits any given `pref`.
 
 ## Constraints
 
