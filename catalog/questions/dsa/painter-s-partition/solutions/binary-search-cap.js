@@ -1,25 +1,27 @@
 function minPaintTime(painters, boards, unitTime) {
-    const needed = (cap) => {
+    const paintersNeeded = (cap) => {
         let count = 1;
         let load = 0;
-        for (const c of boards) {
-            if (load + c > cap) {
+        for (const board of boards) {
+            if (load + board > cap) {
                 count++;
-                load = c;
+                load = board;
             } else {
-                load += c;
+                load += board;
             }
         }
         return count;
     };
+    const total = boards.reduce((a, b) => a + b, 0);
     let lo = Math.max(...boards);
-    let hi = boards.reduce((a, b) => a + b, 0);
+    let hi = total;
     while (lo < hi) {
         const mid = lo + Math.floor((hi - lo) / 2);
-        if (needed(mid) <= painters) {
-            hi = mid;
+        const needed = paintersNeeded(mid);
+        if (needed <= painters) {
+            hi = mid; // mid works, so every larger cap does too; mid may still be the smallest
         } else {
-            lo = mid + 1;
+            lo = mid + 1; // mid needs too many painters, so every smaller cap does too
         }
     }
     // The product can pass 2^53, so multiply as BigInt.
