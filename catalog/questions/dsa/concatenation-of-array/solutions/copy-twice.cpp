@@ -7,8 +7,9 @@ public:
         int n = (int)nums.size();
         vector<int> ans(2 * n);
         for (int i = 0; i < n; i++) {
+            int j = i + n;
             ans[i] = nums[i];
-            ans[i + n] = nums[i];
+            ans[j] = nums[i];
         }
         return ans;
     }
