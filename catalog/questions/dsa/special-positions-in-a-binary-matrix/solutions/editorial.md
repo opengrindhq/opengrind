@@ -8,7 +8,7 @@ The picture below does this on the fourth example. Its four 1s are all different
 
 <figure data-figure="look-around"></figure>
 
-It is correct, because it checks the rule word for word. But it forgets what it reads. The first two 1s both read the top row, and neither tells the other what it found.
+It is correct, because it checks the rule word for word. But it forgets what it reads. The first two 1s both search the top row, and neither tells the other what it found.
 
 There can be up to `m · n` cells holding a 1, and one search reads at most `m + n` cells. So the time is at most O(m·n·(m+n)). A search stops at the first other 1, so it is often shorter. The space is O(1).
 
@@ -28,7 +28,7 @@ A second pass visits each 1 again and reads its two counts. Watch their colours:
 
 ### Why two passes
 
-A column's count is final only when the last row has been read. In the fourth example, the count of column 0 is 1 until the bottom row raises it to 2. On `column-clash`, deciding during the first pass counts the top 1 before the 1 below it is seen. It returns 1, and the answer is 0.
+A column's count is final only when the last row has been read. In the fourth example, the count of column 0 is 1 until the middle row raises it to 2. On `column-clash`, deciding during the first pass counts the top 1 before the 1 below it is seen. It returns 1, and the answer is 0.
 
 ### The near misses
 
