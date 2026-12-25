@@ -1,20 +1,49 @@
-## Split by the last friend
+## Recurse on the last friend
 
-Call the friends 1 to n and look at friend n. Either friend n stays single, and the rest is the same problem for n - 1 friends. Or friend n pairs with one of the other n - 1 friends, and the remaining n - 2 friends form the same problem again. Adding the two cases gives `ways(n) = ways(n - 1) + (n - 1) * ways(n - 2)`, with `ways(0) = 1` and `ways(1) = 1`.
+Four friends can be split in 10 ways, and you could write them all out. Twenty friends have 23,758,664,096 ways. We need to count them without listing them.
 
-## Recursion without memory
+Look at one friend only, the last one. That friend is either single or in a pair. The picture below takes every way for four friends, A to D, and sorts them by who D is with.
 
-Coding that recurrence directly is correct. But each call makes two more calls, so the work grows exponentially with n. It is fine for very small n and hopeless near 10^4.
+<figure data-figure="last-friend"></figure>
 
-## Build upward
+If friend `n` is single, the other `n - 1` friends are split among themselves. If friend `n` is in a pair, there are `n - 1` partners to choose from. Each choice leaves `n - 2` friends to split among themselves. So:
 
-Compute the counts in order, from 0 and 1 up to n, and keep only the last two. Each step is one multiplication and one addition, reduced modulo 10^9 + 7 as it goes. The intermediate products stay near 10^13, which fits in a 64-bit integer. This takes O(n) time and O(1) space.
+`ways(n) = ways(n - 1) + (n - 1) × ways(n - 2)`
 
-Walkthrough with n = 4, using the example's real numbers:
+Every way puts the last friend in exactly one of these cases, with one partner at most. So none is missed and none is counted twice.
 
-- `ways(0) = 1`, `ways(1) = 1`
-- `ways(2) = 1 + 1 * 1 = 2`
-- `ways(3) = 2 + 2 * 1 = 4`
-- `ways(4) = 4 + 3 * 2 = 10`
+A function can call itself once for each case and add what comes back. It stops at the smallest groups. One friend has one way, to stay single. No friends also have one way, which is to do nothing.
 
-Check: four friends have 1 way with no pairs, 6 ways with one pair, and 3 ways with two pairs. That is 10.
+Step through the picture below. Each line says how many friends leave, and how many choices there are. The purple group is adding up its ways, and the blue group is what is left. Watch for the two orange boxes: the ways for 2 friends are worked out twice.
+
+<figure data-figure="calls"></figure>
+
+The answer is right, but the repeats grow fast. For 30 friends it already takes 2,692,537 calls. Each call makes up to two more, and the tree is `n` levels deep. That is O(2^n) time. The calls waiting on each other take O(n) space.
+
+## Build upward keeping two values
+
+Two friends can be split in the same number of ways every time we ask. So work out each count once, starting from the smallest group.
+
+Each new count needs only the two before it. Keep `cur`, the newest count, and `prev`, the one before it. When friend `k` joins, there are `k - 1` partners to pick from, so the new count is `cur + (k - 1) × prev`. Then both names move up by one.
+
+The picture below adds the same four friends this way. One step fills a box from the two before it, and the next moves both names up. Watch the two arrows: they are the two cases again. A crossed-out box is a count no later step reads.
+
+<figure data-figure="two-counts"></figure>
+
+Building each answer from smaller answers already worked out is called dynamic programming. Here the whole list of counts shrinks to two numbers.
+
+### Why it's correct
+
+When the loop reaches friend `k`, both counts it reads are final. The two cases cover every way, so the new count is final too. That carries on up to `n`.
+
+The near-miss is to add the two counts without the partners, as Fibonacci does. For 3 friends that gives 2 + 1 = 3. But friend 3 has two possible partners, so the answer is 2 + 2 × 1 = 4.
+
+### Keep the numbers small
+
+The count first passes `10^9 + 7` at 19 friends. Take the remainder at every step, not only at the end. Adding and multiplying remainders gives the same final remainder, so nothing is lost.
+
+One product can still reach about `10^13`. That needs a 64-bit integer in C++ and Java. JavaScript's ordinary numbers hold it exactly.
+
+### Cost
+
+The loop does one multiplication, one addition and one remainder for each friend from 2 to `n`, so it takes O(n) time. It keeps two counts however many friends there are, so it uses O(1) space.
