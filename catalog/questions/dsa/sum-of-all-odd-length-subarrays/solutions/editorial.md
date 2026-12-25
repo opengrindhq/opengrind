@@ -34,8 +34,8 @@ This is called contribution counting: each item adds its own share to the total,
 
 Moving the start or the end by one place changes the length by one, so neighbours in the block are one odd and one even. There are two cases:
 
-- **The starts or the ends are an even number.** The whole block splits into such pairs, so exactly half is odd.
-- **Both are odd numbers.** The block pairs up except for one cell. That cell can be the number alone, which has length one. So the odd subarrays win by one.
+- **There is an even number of starts, or of ends.** The whole block splits into such pairs, so exactly half is odd.
+- **Both counts are odd.** The block pairs up except for one cell. That cell can be the number alone, which has length one. So the odd subarrays win by one.
 
 Rounding half up covers both cases.
 
