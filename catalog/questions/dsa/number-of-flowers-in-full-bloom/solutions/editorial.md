@@ -1,14 +1,50 @@
 ## Check every flower for every person
 
-For each person, look at every flower and count the ones whose range covers the arrival day. A flower covers day `t` when `start <= t <= end`. This is correct, and it is simple. But with 50,000 flowers and 50,000 people it is 2.5 billion checks, far too many. The time is O(n · m) and the extra space is O(1) beyond the answer.
+One person's answer is easy: look at each flower and see if it is in bloom that day. The trouble is that there are many people, and each brings a new day.
+
+A flower is in bloom on day `t` when `start <= t <= end`. So for each person, go through all the flowers and count those that pass.
+
+The picture below runs this on the fourth example. The orange stripe stands on the person's day. Watch the grid: every person fills a whole row, looking at the same flowers again.
+
+<figure data-figure="every-check"></figure>
+
+This is correct, because no flower is skipped. But it takes O(n · m) time for `n` flowers and `m` people. With 50,000 of each, that is 2.5 billion checks. It needs O(1) space beyond the answer.
 
 ## Count starts and ends in sorted lists
 
-Sort the start days and the end days separately. For a day `t`:
+We don't need to know which flowers are in bloom, only how many. That number is the flowers that have started, minus the ones already over.
 
-- The number of starts at or before `t` is the flowers that have begun.
-- The number of ends before `t` is the flowers that are already over.
+The picture below counts both parts for the same three people. Watch which flowers get crossed out: they are always blue ones.
 
-Every flower that is over has also begun, so the flowers in bloom are the first count minus the second. Each count is one search in a sorted list, so each person is answered in logarithmic time after one sort. The time is O((n + m) log n) and the space is O(n).
+<figure data-figure="two-counts"></figure>
 
-On the first example, `flowers = [[1, 4], [2, 2], [6, 9]]`, the starts sorted are `1, 2, 6` and the ends sorted are `2, 4, 9`. For day 4, there are 2 starts at or before 4, and 1 end before 4 (the end 2). So 2 − 1 = 1, and only `[1, 4]` is in bloom. For day 5, there are 2 starts at or before 5 and 2 ends before 5, so the answer is 0. The full answer is `[1, 2, 1, 0, 1]`.
+The subtraction works because a flower that is over must have started first. So every flower we take away was counted, exactly once.
+
+Now the two counts need only days, not flowers. Put all the start days in one list and all the end days in another, and sort each. The lists no longer line up flower by flower. That is fine, because each list is only counted.
+
+In a sorted list, the days that count sit together at the left. So we only need the place where they stop. Look at the middle day. If it counts, so does everything before it. If it doesn't, neither does anything after it. Each look settles about half of what is left. This is binary search.
+
+The picture below counts the starts at or before each person's day.
+
+<figure data-figure="starts-search"></figure>
+
+The ends need one change: an end on the day itself doesn't count, because that flower is still in bloom. Watch day 7, which is one of the ends.
+
+<figure data-figure="ends-search"></figure>
+
+So sort both lists once, then answer each person with two searches and a subtraction. The picture below puts it together.
+
+<figure data-figure="walk"></figure>
+
+Many languages have this search built in. In Python it is `bisect_right` for the starts and `bisect_left` for the ends. In C++ it is `upper_bound` and `lower_bound`.
+
+### The two boundary days
+
+The two searches differ by one sign, and both signs matter:
+
+- **Starts at or before `t`.** The first day counts, so a flower that starts on day `t` is in. With a strict "before", `flowers = [[3, 6]]` on day 3 gives 0, but the answer is 1.
+- **Ends strictly before `t`.** The last day counts too, so a flower that ends on day `t` is not over. With "at or before", `flowers = [[2, 5]]` on day 5 gives 0, but the answer is 1.
+
+### Cost
+
+Sorting the two lists takes O(n log n). Each person then needs two searches of O(log n), which is at most 16 looks each for 50,000 flowers. In total that is O((n + m) log n) time. The two lists take O(n) space beyond the answer.
