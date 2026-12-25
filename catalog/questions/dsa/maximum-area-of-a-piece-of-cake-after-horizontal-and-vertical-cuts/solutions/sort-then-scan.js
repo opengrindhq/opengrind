@@ -1,17 +1,20 @@
 const MOD = 1000000007n;
 
 function widestGap(length, cuts) {
-    const points = [...cuts].sort((a, b) => a - b);
+    const points = [0, ...cuts, length].sort((a, b) => a - b);
     let best = 0;
-    let previous = 0;
-    for (const cut of points) {
-        best = Math.max(best, cut - previous);
-        previous = cut;
+    for (let i = 1; i < points.length; i++) {
+        const start = points[i - 1];
+        const end = points[i];
+        const gap = end - start;
+        best = Math.max(best, gap);
     }
-    return Math.max(best, length - previous);
+    return best;
 }
 
 function maxArea(h, w, horizontalCuts, verticalCuts) {
-    const product = BigInt(widestGap(h, horizontalCuts)) * BigInt(widestGap(w, verticalCuts));
-    return Number(product % MOD);
+    const tallest = widestGap(h, horizontalCuts);
+    const widest = widestGap(w, verticalCuts);
+    const area = BigInt(tallest) * BigInt(widest);
+    return Number(area % MOD);
 }

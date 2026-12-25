@@ -1,6 +1,13 @@
-A rectangular cake is `h` units tall and `w` units wide. Some straight cuts run across the whole cake, each one at a distance from the top given in `horizontal_cuts`. Other straight cuts run down the whole cake, each one at a distance from the left edge given in `vertical_cuts`. The cuts can come in any order.
+A rectangular cake is `h` units tall and `w` units wide, seen from above. You cut it in straight lines:
 
-Once every cut is made, the cake falls apart into rectangular pieces. Return the area of the largest piece, modulo `10^9 + 7`.
+- Each value in `horizontal_cuts` is a cut that runs across the whole cake, at that distance from the top.
+- Each value in `vertical_cuts` is a cut that runs down the whole cake, at that distance from the left edge.
+
+The cuts in each list can come in any order.
+
+<figure data-figure="question"></figure>
+
+The cuts divide the cake into rectangular pieces. Return the area of the largest piece. The area can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 

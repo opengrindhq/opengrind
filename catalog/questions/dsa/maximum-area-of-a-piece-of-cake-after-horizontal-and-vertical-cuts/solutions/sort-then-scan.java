@@ -2,19 +2,24 @@ class Solution {
     private static final long MOD = 1_000_000_007L;
 
     public int maxArea(int h, int w, int[] horizontalCuts, int[] verticalCuts) {
-        long product = widestGap(h, horizontalCuts) * widestGap(w, verticalCuts);
-        return (int) (product % MOD);
+        long tallest = widestGap(h, horizontalCuts);
+        long widest = widestGap(w, verticalCuts);
+        long area = tallest * widest;
+        return (int) (area % MOD);
     }
 
-    private static long widestGap(int length, int[] cuts) {
-        int[] points = cuts.clone();
+    private static int widestGap(int length, int[] cuts) {
+        int[] points = new int[cuts.length + 2];
+        System.arraycopy(cuts, 0, points, 1, cuts.length);
+        points[points.length - 1] = length;
         Arrays.sort(points);
-        long best = 0;
-        long previous = 0;
-        for (int cut : points) {
-            best = Math.max(best, cut - previous);
-            previous = cut;
+        int best = 0;
+        for (int i = 1; i < points.length; i++) {
+            int start = points[i - 1];
+            int end = points[i];
+            int gap = end - start;
+            best = Math.max(best, gap);
         }
-        return Math.max(best, length - previous);
+        return best;
     }
 }
