@@ -23,7 +23,8 @@ function canSplitEvenly(root) {
     const whole = totalOf.get(root);
     // The root comes first in the list. It has no edge above it, so it is skipped.
     for (let i = 1; i < order.length; i++) {
-        const below = totalOf.get(order[i]);
+        const cut = order[i];
+        const below = totalOf.get(cut);
         const rest = whole - below;
         if (below === rest) return true;
     }

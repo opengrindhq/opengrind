@@ -26,7 +26,8 @@ public:
         long long whole = totalOf[root];
         // The root comes first in the list. It has no edge above it, so it is skipped.
         for (size_t i = 1; i < order.size(); i++) {
-            long long below = totalOf[order[i]];
+            TreeNode* cut = order[i];
+            long long below = totalOf[cut];
             long long rest = whole - below;
             if (below == rest) return true;
         }

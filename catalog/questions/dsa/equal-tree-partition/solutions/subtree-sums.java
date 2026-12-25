@@ -21,7 +21,8 @@ class Solution {
         long whole = totalOf.get(root);
         // The root comes first in the list. It has no edge above it, so it is skipped.
         for (int i = 1; i < order.size(); i++) {
-            long below = totalOf.get(order.get(i));
+            TreeNode cut = order.get(i);
+            long below = totalOf.get(cut);
             long rest = whole - below;
             if (below == rest) return true;
         }

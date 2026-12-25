@@ -17,8 +17,8 @@ def can_split_evenly(root):
         total_of[id(node)] = total
     whole = total_of[id(root)]
     # The root comes first in the list. It has no edge above it, so it is skipped.
-    for node in order[1:]:
-        below = total_of[id(node)]
+    for cut in order[1:]:
+        below = total_of[id(cut)]
         rest = whole - below
         if below == rest:
             return True
