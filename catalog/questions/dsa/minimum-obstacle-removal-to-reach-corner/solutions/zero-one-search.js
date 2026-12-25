@@ -4,29 +4,28 @@
  */
 function minimumObstacles(grid) {
     const rows = grid.length, cols = grid[0].length;
-    const cost = new Array(rows * cols).fill(Infinity);
-    cost[0] = 0;
-    // A double-ended queue in a flat buffer: the front moves left, the back moves right.
-    const cap = 8 * rows * cols + 8;
-    const buf = new Array(2 * cap);
-    let head = cap, tail = cap;
-    buf[tail++] = 0;
+    const cost = Array.from({ length: rows }, () => new Array(cols).fill(Infinity));
+    cost[0][0] = 0;
+    // A double-ended queue in one array: the front moves left, the back moves right. Each cell joins once,
+    // so there is room for every cell on either side. An item is [walls knocked down so far, row, column].
+    const cells = rows * cols;
+    const queue = new Array(2 * cells);
+    let head = cells, tail = cells;
+    queue[tail++] = [0, 0, 0];
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     while (head < tail) {
-        const at = buf[head++];
-        const r = Math.floor(at / cols), c = at % cols;
+        const [walls, r, c] = queue[head++];
         for (const [dr, dc] of dirs) {
             const nr = r + dr, nc = c + dc;
             if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-            const next = nr * cols + nc;
             const step = grid[nr][nc];
-            if (cost[at] + step < cost[next]) {
-                cost[next] = cost[at] + step;
+            if (walls + step < cost[nr][nc]) {
+                cost[nr][nc] = walls + step;
                 // Open ground costs nothing, so it goes to the front; a wall costs one, so it waits at the back.
-                if (step === 0) buf[--head] = next;
-                else buf[tail++] = next;
+                if (step === 0) queue[--head] = [walls + step, nr, nc];
+                else queue[tail++] = [walls + step, nr, nc];
             }
         }
     }
-    return cost[rows * cols - 1];
+    return cost[rows - 1][cols - 1];
 }
