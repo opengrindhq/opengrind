@@ -2,8 +2,10 @@ MOD = 10**9 + 7
 
 
 def count_derangements(n: int) -> int:
-    # Start from zero items (one way) and one item (no way); each step needs only the two values before it.
+    # Zero items have one derangement and one item has none; each step needs only the two counts before it.
     prev2, prev1 = 1, 0
     for k in range(2, n + 1):
-        prev2, prev1 = prev1, (k - 1) * (prev1 + prev2) % MOD
+        places = k - 1  # item k can take any place but its own
+        both = prev1 + prev2
+        prev2, prev1 = prev1, places * both % MOD
     return prev1
