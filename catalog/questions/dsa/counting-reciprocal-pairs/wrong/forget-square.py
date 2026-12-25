@@ -1,5 +1,5 @@
 def count_pairs(n: int) -> int:
-    # Wrong on purpose: the loop bound is strict, so a prime squared left over is counted as one prime.
+    # Wrong on purpose: the loop stops when p * p equals what is left, so that square is counted as one prime.
     count = 1
     p = 2
     m = n

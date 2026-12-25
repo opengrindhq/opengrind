@@ -1,5 +1,5 @@
 def count_pairs(n: int) -> int:
-    # Wrong on purpose: a prime factor left over after the loop is dropped.
+    # Wrong on purpose: the prime left over after the loop is dropped.
     count = 1
     p = 2
     m = n
