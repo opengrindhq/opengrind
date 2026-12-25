@@ -13,7 +13,7 @@ function deleteNodes(head, m, n) {
             node = node.next;
             kept++;
         }
-        // Point that node past the next n nodes, then carry on from wherever that lands.
+        // Link that node past the next n nodes. The next round starts where the link lands.
         let cut = node.next;
         for (let i = 0; i < n && cut; i++) {
             cut = cut.next;
