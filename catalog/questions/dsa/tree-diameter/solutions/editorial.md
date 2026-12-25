@@ -32,7 +32,7 @@ The first walk gets only 3 edges away, because node 0 is inside the longest path
 
 The start may also be off to one side of the longest path. Let `x` be the node of that path nearest to the start. Cut the path at `x` into two halves.
 
-The farthest node is at least as far from `x` as both ends are. If an end were farther from `x`, it would be farther from the start too. The way from `x` to the farthest node can run along one half at most. Swap that half for it, and the path is no shorter. So a longest path ends at the farthest node.
+The farthest node is at least as far from `x` as both ends are. If an end were farther from `x`, it would be farther from the start too. The way from `x` to the farthest node can run along one half at most. Swap that half for it (either half, if it runs along neither), and the path is no shorter. So a longest path ends at the farthest node.
 
 ### Two near misses
 
