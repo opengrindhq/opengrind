@@ -7,7 +7,7 @@ class Solution {
                 return flipped ? '0' : '1';
             }
             if (k > middle) {
-                // The right half is the left half read backwards, with every bit changed.
+                // The right half is the left half read backwards, with every bit flipped.
                 k = (1 << n) - k;
                 flipped = !flipped;
             }
