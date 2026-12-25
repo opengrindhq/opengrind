@@ -11,7 +11,8 @@ public:
         size_t i = 0;
         while (i < types.size()) {
             purchases++;
-            int reach = types[i] + 4;
+            int bought = types[i];
+            int reach = bought + 4;
             while (i < types.size() && types[i] <= reach) i++;
         }
         return purchases;

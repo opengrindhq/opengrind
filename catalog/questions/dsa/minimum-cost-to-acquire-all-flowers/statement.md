@@ -1,8 +1,10 @@
-There is a row of flowers, each with a type given as a whole number. The types are in the list `flowers`.
+There is a row of flowers, and each flower has a type, given as a whole number. The list `flowers` holds the types, in no particular order. A type can appear more than once.
 
-Buying a flower of type `t` costs 1. You can only buy a type that appears in the list. Buying type `t` also gives you, for free, every flower whose type is from `t` to `t + 4`, both included. A type can appear more than once in the list, and a purchase frees every copy in its range.
+Buying a flower of type `t` costs 1. It also gives you, for free, every flower whose type is from `t` to `t + 4`, both ends included. You can only buy a type that is in the list.
 
-Return the least total cost needed to have every flower in the list.
+<figure data-figure="question"></figure>
+
+Return the least total cost to get every flower in the list.
 
 ## Constraints
 
