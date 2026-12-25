@@ -1,12 +1,14 @@
-A tree has `n` nodes numbered from `0` to `n - 1`, and node `0` is the root. Each node `i` other than the root hangs below the node `parent[i]`. The root has no parent, so `parent[0] == -1`.
+A tree has `n` nodes numbered from `0` to `n - 1`, and node `0` is the root. Every other node `i` hangs below node `parent[i]`. The root has no parent, so `parent[0]` is `-1`. A parent's number can be larger than its child's.
 
-A string `s` gives every node a lowercase letter: node `i` holds the letter `s[i]`.
+The string `s` gives every node a letter: node `i` holds `s[i]`.
 
-A path is a sequence of distinct nodes where each pair of consecutive nodes is joined by an edge. The length of a path is the number of nodes in it, so a single node is a path of length `1`.
+A **path** is a chain of different nodes where each node is joined by an edge to the next. It can start and end at any node, and it doesn't have to pass through the root. Its length is the number of nodes on it.
 
-A path is valid when every two neighbouring nodes on it hold different letters.
+A path is **valid** when no two neighbours on it hold the same letter. A single node is always a valid path, of length `1`.
 
 Return the length of the longest valid path in the tree.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

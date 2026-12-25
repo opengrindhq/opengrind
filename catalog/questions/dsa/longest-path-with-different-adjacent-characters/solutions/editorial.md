@@ -1,17 +1,50 @@
 ## Walk outwards from every node
 
-Every path has a first node. So try each node as a start, and from it walk every valid path that goes outwards, never turning back along an edge already used. Keep the longest valid path seen.
+The longest path can start and end anywhere in the tree. Nothing tells us which node to begin from.
 
-This is correct, because the tree has no cycles and each path is found from its start. But it walks the same stretches again and again from different starts, so it is O(n²) in time. At 100,000 nodes it is far too slow.
+So try them all. From each node, walk outward along every edge whose two letters differ, and never turn straight back. Count the nodes on the way, and keep the longest count.
+
+The picture below does this on the first example. The crossed-out edge joins two nodes with the same letter. Watch how much of the tree each new start walks again.
+
+<figure data-figure="every-start"></figure>
+
+This is correct, because a tree has only one path between two nodes. Starting at one end of the best path must reach the other end.
+
+But each of the `n` starts can walk all `n` nodes. With 100,000 nodes that is up to 10 billion steps: O(n²) time, and O(n) space.
 
 ## Bottom-up chains, combine the two best children
 
-Root the tree at node 0 and process the nodes children first. Every node is handled after all of its children.
+Many walks cross the same edges and learn the same thing. We want each node to do its work once.
 
-For a node `v`, let `down[v]` be the longest valid chain that starts at `v` and goes down. A child `c` can extend that chain only if its letter differs from `v`, so `down[v]` is one more than the best such `down[c]`, or just 1 when no child qualifies.
+**Every path has exactly one highest node, the one nearest the root.** From there the path only goes down, on at most two sides. The picture below shows this for the longest path of the fourth example.
 
-A longest path has a highest node. From that node the path goes one valid chain down on each side. So at `v`, take the two best valid child chains, `first` and `second`, and the candidate path through `v` has `first + second + 1` nodes. Keep the best candidate over all nodes.
+<figure data-figure="highest-node"></figure>
 
-The order is a breadth-first list from the root, read backwards. This avoids recursion, which would run out of stack on a single long line of 100,000 nodes. Each node and each edge is looked at once, so the time is O(n) and the space is O(n).
+So take each node `v` in turn as the highest. Call the longest valid path that starts at a node and only goes down its **chain**. A child can bring its chain to `v` when the two letters differ. Let `first` and `second` be the two longest chains brought, or 0 where there is none. Two different sums come out:
 
-Walk through the first example, with `parent = [-1, 0, 1, 1, 3]` and `s = "qqrsq"`. The reverse breadth-first order is 4, 3, 2, 1, 0. Node 4 has `down = 1`. Node 3 (letter s) has child 4 (letter q), so `down[3] = 2` and the candidate is 2. Node 2 has `down = 1`. Node 1 (letter q) has children 2 (r) and 3 (s), both different, with chains 1 and 2. So the best two are 2 and 1, the candidate is `2 + 1 + 1 = 4`, and `down[1] = 3`. Node 0 has child 1 with the same letter q, so it adds nothing. The answer is 4.
+- **The best path through `v`** uses both sides: `first + 1 + second`. It competes for the answer.
+- **The chain of `v`** uses one side: `first + 1`. The parent gets this one, because a path that already used both sides can't also go up.
+
+A node needs its children's chains first. So list the nodes from the root outward (breadth-first order), where every parent comes before its children. Then go through that list backwards. Working out small answers below to build the one above is called tree DP, short for dynamic programming on a tree.
+
+In the picture below, watch node 3. It joins two sides for its own path, but hands only one of them up.
+
+<figure data-figure="settle"></figure>
+
+### Why it's correct
+
+The longest path has some highest node. When that node's turn comes, its children's chains are final, and the path's sides are at most two of them. The two longest chains are at least as long as those sides. They sit under different children, so joining them never repeats a node.
+
+### Near misses
+
+**Checking letters too late.** On `same-letter-branch`, the root and one child both hold `a`. Joining that child's chain anyway gives 5, not 3.
+
+**Handing up both sides.** If the parent gets `first + 1 + second`, it builds a path with a fork in it. On `caterpillar` that returns 7, not 5.
+
+**Going by node number.** In the fourth example, node 1 hangs from node 3. Counting down from the largest number settles node 3 before node 1 is ready, and returns 4, not 5.
+
+**Recursion.** A recursive version gives the same sums. But on a line of 100,000 nodes it nests 100,000 calls, which can overflow the call stack. The stored order needs no nesting.
+
+### Cost
+
+Building the order looks at each node once, and the pass back looks at each child once, from its parent. That is O(n) time. The child lists, the order and the chains take O(n) space.

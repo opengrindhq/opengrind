@@ -19,6 +19,8 @@ def longest_path(parent, s):
                     first, second = down[c], first
                 elif down[c] > second:
                     second = down[c]
-        down[v] = first + 1
-        best = max(best, first + second + 1)
+        chain = first + 1             # one side can carry on up to the parent
+        through = first + second + 1  # both sides, with v as the highest node
+        down[v] = chain
+        best = max(best, through)
     return best
