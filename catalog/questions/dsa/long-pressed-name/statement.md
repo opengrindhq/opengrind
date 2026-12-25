@@ -1,6 +1,10 @@
-A friend types his name on a keyboard. Some keys stick, so a letter can come out once or several times in a row. Apart from that, the letters come out in the same order as in the name.
+A friend types his name on a keyboard with sticky keys. Each time he presses a key, its letter comes out one or more times in a row.
 
-You get the name and the text that appeared on the screen, both in lowercase letters. Return true if the screen text could have come from typing the name this way, and false otherwise.
+You get his `name` and the text that came out, `typed`. Return `true` if typing the name once, letter by letter, could have given exactly that text. Return `false` if it couldn't.
+
+<figure data-figure="question"></figure>
+
+Every letter of the name is pressed, in order, and nothing else is. A double letter in the name is two presses, so it gives at least two letters.
 
 ## Constraints
 
