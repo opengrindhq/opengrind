@@ -6,4 +6,5 @@ def max_product(nums: list[int]) -> int:
             best = x
         elif x > second:
             second = x
-    return (best - 1) * (second - 1)
+    product = (best - 1) * (second - 1)
+    return product

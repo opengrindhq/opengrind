@@ -1,6 +1,8 @@
-You get a list of whole numbers. Pick two different positions in the list and take the value at each one. Subtract one from each value, then multiply the two results together.
+You are given a list of whole numbers, `nums`. Choose two different positions. Subtract one from the value at each, then multiply the two results.
 
-Return the largest product you can get this way, over every choice of two different positions.
+<figure data-figure="question"></figure>
+
+Return the largest product you can make. The same value can appear more than once, and two equal values at different positions can be chosen together.
 
 ## Constraints
 
