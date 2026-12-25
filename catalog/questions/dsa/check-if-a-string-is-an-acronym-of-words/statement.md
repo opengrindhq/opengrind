@@ -1,6 +1,8 @@
-You are given a list of words and a target string. The target is an acronym of the list when it is made by taking the first letter of each word, in the order the words appear.
+You are given a list `words` and a target string `s`. The target is an acronym of the words when it is exactly the first letter of each word, joined in the order the words appear.
 
-Return true if the target is an acronym of the words, and false otherwise.
+<figure data-figure="question"></figure>
+
+Return true if the target is an acronym of the words, and false otherwise. Words can repeat.
 
 ## Constraints
 
