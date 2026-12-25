@@ -16,14 +16,18 @@ function getKth(lo, hi, k) {
         }
         let steps = memo.get(x);
         for (let i = path.length - 1; i >= 0; i--) {
+            const y = path[i];
             steps++;
-            memo.set(path[i], steps);
+            memo.set(y, steps);
         }
         return steps;
     };
 
-    const values = [];
-    for (let x = lo; x <= hi; x++) values.push(x);
-    values.sort((a, b) => power(a) - power(b) || a - b);
-    return values[k - 1];
+    const items = [];  // [power, number]
+    for (let x = lo; x <= hi; x++) {
+        const steps = power(x);
+        items.push([steps, x]);
+    }
+    items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);  // by power, then by number
+    return items[k - 1][1];
 }

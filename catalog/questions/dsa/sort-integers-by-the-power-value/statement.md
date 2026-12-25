@@ -1,8 +1,15 @@
-The power of a whole number is the number of steps it takes to reach `1` by repeating one rule: an even number is halved, and an odd number becomes three times itself plus one. The power of `1` is `0`. Every number in the allowed range is known to reach `1`.
+Start from a positive integer `x` and repeat one rule until you reach `1`:
 
-You are given three integers `lo`, `hi` and `k`. Take every whole number from `lo` to `hi`, both included, and sort them by power, smallest power first. Two numbers with the same power are placed in order of value, smallest first.
+- if `x` is even, halve it;
+- if `x` is odd, replace it with `3 * x + 1`.
 
-Return the number at position `k` in that sorted list. Positions start at `1`.
+The **power** of `x` is the number of steps this takes. The power of `1` is `0`. Every number in the allowed range reaches `1`.
+
+You are given three integers `lo`, `hi` and `k`. Sort the integers from `lo` to `hi`, both included, by power, smallest first. When two have the same power, the smaller integer comes first.
+
+Return the integer at position `k` of that order. Positions start at `1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

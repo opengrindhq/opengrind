@@ -18,14 +18,18 @@ public:
             }
             int steps = memo[x];
             for (int i = (int)path.size() - 1; i >= 0; i--) {
+                long long y = path[i];
                 steps++;
-                memo[path[i]] = steps;
+                memo[y] = steps;
             }
             return steps;
         };
-        vector<pair<int, int>> items;  // (power, value)
-        for (int x = lo; x <= hi; x++) items.push_back({power(x), x});
-        sort(items.begin(), items.end());
+        vector<pair<int, int>> items;  // (power, number)
+        for (int x = lo; x <= hi; x++) {
+            int steps = power(x);
+            items.push_back({steps, x});
+        }
+        sort(items.begin(), items.end());  // by power, then by number
         return items[k - 1].second;
     }
 };
