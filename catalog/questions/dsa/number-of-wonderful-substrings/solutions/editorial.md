@@ -49,4 +49,4 @@ Look up first, then count the current set. The other order pairs each position w
 
 ### Cost
 
-Each letter costs 11 lookups, so this is O(10 · n) time. The table has one count for each of the 2¹⁰ = 1,024 possible sets, so it is O(2¹⁰) space, however long the word is. A word of 100,000 equal letters gives 5,000,050,000, so the total needs 64 bits.
+Each letter costs 11 lookups, so this is O(10 · n) time. The table, an array or a hash map, holds at most one count for each of the 2¹⁰ = 1,024 sets. That is O(2¹⁰) space, however long the word is. A word of 100,000 equal letters gives 5,000,050,000, so the total needs 64 bits.
