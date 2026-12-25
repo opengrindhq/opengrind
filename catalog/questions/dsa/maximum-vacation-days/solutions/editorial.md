@@ -1,20 +1,39 @@
 ## Try every plan
 
-Each week you either stay where you are or fly to a city with a direct flight. A plan is one choice per week, so trying every plan means checking every sequence of choices and keeping the best total. With `n` cities and `k` weeks that is up to n^k plans. It is correct, and it is the natural first idea, but with 100 cities and 100 weeks the count is far beyond the time limit. Even two cities joined both ways over 100 weeks gives 2^100 plans.
+The best city this week may be a bad place to stand next Monday. A dull week can be worth it, if it puts you where the good weeks are.
 
-## Week by week
+So the tempting shortcut fails: go wherever this week pays most. The picture below tries it on the fourth example. It ends with 9 days. The green trip gets 12.
 
-What you can do next week depends only on the city you are in, not on how you got there. So for each city, keep only the most vacation days you can have by the end of the current week while ending it there. To move to the next week, the total for each city comes from the best total among the cities you could have flown from this week, including staying put, plus that week's days in the new city. After the last week, the answer is the best total over all cities.
+<figure data-figure="greedy"></figure>
 
-Each week looks at every pair of cities, so the work is O(k * n * n) time and O(n) space.
+We can't judge a choice by its own week, so we follow every choice to the end. Ask one question: standing in this city on this Monday, what are the most days from here on? For each city you can be in this week, take its days plus the answer for the next Monday. Keep the largest.
 
-## Walkthrough
+Step through the picture. The boxes at the bottom of the tree are after the last week, so they are worth 0. Each step answers the box above them. Watch for the two orange boxes, which ask the same question.
 
-Take the first example: two cities joined both ways, with `days = [[2, 5, 0], [4, 1, 6]]`.
+<figure data-figure="every-plan"></figure>
 
-- Start in city 0 with nothing banked.
-- Week 0: staying in city 0 gives 2, flying to city 1 gives 4. Best totals: city 0 is 2, city 1 is 4.
-- Week 1: city 0 gets 9 by flying from city 1 (4 + 5), beating staying (2 + 5 = 7). City 1 gets 5 by staying (4 + 1), beating the flight from city 0 (2 + 1).
-- Week 2: city 1 gets 15 by flying from city 0 (9 + 6), beating staying (5 + 6 = 11). City 0 gets 9 by staying.
+This is correct, because every plan is one path down the tree. But a plan makes one choice each week, so with `n` cities and `k` weeks there can be n^k plans. Two cities joined both ways over 100 weeks already make 2^100. The time is O(n^k). The space is O(n · k), for the choices held open in each week.
 
-The best total after the last week is 15, so the answer is 15.
+## Keep the best total per city, week by week
+
+What you can do next depends only on the city you are in and the week it is. It doesn't depend on how you got there.
+
+So take two plans that are in the same city after the same week. They can do exactly the same things from here on. The one with fewer days so far can never catch up, and we can forget it. One number per city is enough: the best total of any plan that ends the week there.
+
+Now go through the weeks once. Start with 0 for city 0 and a mark, -1, for every city not reached yet. Each week, take each city that has a total. Pass that total on to the same city and to every city it has a flight to, adding the days there. When two totals arrive at one city, keep the larger.
+
+Step through the picture. The purple city is the one being left. An arrow shows the days added on the way to the new box. A box turns blue when the total that arrives is its best so far. In week 1, staying in city 1 loses to flying in from city 0. In week 2, staying there wins.
+
+<figure data-figure="best-totals"></figure>
+
+After the last week, the answer is the largest total, because the trip may end in any city. Solving each smaller question once and building on its answer is called dynamic programming.
+
+### Why nothing is missed
+
+Every plan is in some city after each week, by staying or by one flight, and both are passed on. A total is dropped only for a larger one in the same city and week. So the best plan's total is never lost to a smaller one.
+
+Skip the cities still marked -1. If they counted as 0, a plan could begin in a city you can't get to. In `unreachable-city`, no flight goes to city 2. Its 7 days a week would then give 14, and the answer is 2.
+
+### Cost
+
+Each week looks at every pair of cities once, so the time is O(k · n²). That is a million small steps for 100 cities and 100 weeks. Only this Monday's totals and the new ones are kept, so the space is O(n).
