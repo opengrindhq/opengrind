@@ -1,6 +1,10 @@
-You get a list of whole numbers `arr`. Cut the list into consecutive pieces. Sort each piece on its own, then join the pieces back together in their original order. The joined result must be the whole list in sorted order.
+You get a list `arr` of whole numbers. The same value can appear more than once.
 
-Return the largest number of pieces you can cut the list into.
+Cut `arr` into pieces of neighbouring items. Each piece has at least one value, and one piece holding the whole list is allowed. Then sort each piece on its own and join the pieces in their original order. The result must be the whole list in sorted order, smallest first.
+
+Return the largest number of pieces you can cut `arr` into.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

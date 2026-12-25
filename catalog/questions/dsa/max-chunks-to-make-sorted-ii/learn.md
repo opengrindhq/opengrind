@@ -1,26 +1,32 @@
 ## Pattern
 
-Test each possible cut once, using what is known about the values on both sides, and count the cuts that are safe.
+Two passes, one from each end: the largest value so far (prefix maximum) and the smallest value from each position on (suffix minimum).
 
 ## Key insight
 
-A cut is safe when every value on the left is no bigger than every value on the right. Then sorting the pieces keeps the order. So you only need the largest value on the left and the smallest value on the right, and both can be computed in one pass each.
+A cut is safe exactly when no value on its left is bigger than any value on its right. So compare only the largest on the left with the smallest on the right. Equal is fine. One pass from the right works out every smallest value before the walk starts.
 
 ## Questions that lead there
 
-1. What does the joined result look like at a cut where a big value sits on the left?
-2. Do the two sides need to be sorted, or only to fit together?
-3. For one cut, which values on each side decide whether it is safe?
-4. How could you get the smallest value to the right of each position without looking at all of them every time?
-5. Does the last position always make a valid cut? Why?
+1. Show `question`. If you cut somewhere, can sorting a piece move a value across the cut?
+2. Show `one-cut` up to the first cut. Which two values end up in the wrong order, and why?
+3. Now show the safe cut. There is a 4 on each side. Why is that no problem?
+4. So which one value on the left, and which one on the right, decide whether a cut is safe?
+5. How would you test every cut with no cleverness? Show `each-cut`, then step through it.
+6. Look at the grid in `each-cut`. When the cut moves one place right, how much of the work really changes?
+7. The largest on the left is easy to keep as you walk. Why can't you keep the smallest on the right the same way?
+8. If you knew the smallest value from position 3 on, how would you get it from position 2 on? Show `from-right`, then step through it.
+9. Now show `walk`, and step through it. At position 1 the 2 is small. Why is there still no cut?
+10. Why can all the green cuts be made together, and why can no answer have more?
 
 ## Traps
 
-- **Requiring a strict gap.** Equal values can sit on both sides of a cut. Ask: "What if the left largest and the right smallest are the same number?" Let them run `equal-run`.
-- **Counting positions where a value sits in its sorted place.** Ask whether a value in the middle of the list has to be in its final place for a cut to work. Let them run `swapped-middle`.
-- **Matching the largest so far to the sorted value at the same index.** Ask whether the left side really holds the smallest values. Let them run `twin-pairs`.
+- **Asking for strictly smaller.** Ask: "If the largest on the left and the smallest on the right are the same number, does the result come out in order?" Let them run `equal-run`.
+- **Counting values already in their final place.** Ask whether every value has to be at home already for a piece to end there. Let them run `swapped-middle`.
+- **Comparing the largest so far with the sorted list at the same position.** Ask whether a match there proves that the left side holds the smallest values. Let them run `twin-pairs`.
+- **Stopping before the last position.** The end of the list closes a piece too. Ask which piece the last value belongs to. Let them run `one-value`.
 
 ## Prerequisites
 
-- Single passes over a list and building a helper list from the right.
-- Comparing the largest of a prefix with the smallest of a suffix.
+- Walking a list from either end, and keeping the largest or smallest value so far.
+- What sorting a part of a list does, and what it leaves alone.
