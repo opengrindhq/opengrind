@@ -1,6 +1,10 @@
-You get a list of positive whole numbers. Look at every contiguous piece of the list that holds at least one number. For each piece, take the bitwise AND of all its numbers.
+You are given a list `nums` of positive integers.
 
-Find the largest AND value that any piece can produce. Then return the number of numbers in the longest piece that produces that value.
+A piece is one or more numbers that sit next to each other in the list. The bitwise AND of a piece is taken bit by bit: a bit is 1 only when every number in the piece has a 1 there. The AND of a single number is that number.
+
+<figure data-figure="question"></figure>
+
+Find the largest AND that any piece gives. Return the length of the longest piece that gives it.
 
 ## Constraints
 

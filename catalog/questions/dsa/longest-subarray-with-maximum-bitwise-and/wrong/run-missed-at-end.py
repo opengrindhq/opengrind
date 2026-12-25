@@ -1,5 +1,5 @@
 def longest_subarray(nums):
-    # Wrong on purpose: a run is only recorded when a smaller number ends it.
+    # Wrong on purpose: a run is only compared with best when a smaller number ends it.
     top = max(nums)
     best = run = 0
     for x in nums:
