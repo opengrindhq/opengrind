@@ -3,7 +3,8 @@ def arrange_coins(n: int) -> int:
     low, high = 0, min(n, 100_000)
     while low < high:
         mid = (low + high + 1) // 2
-        if mid * (mid + 1) // 2 <= n:
+        needed = mid * (mid + 1) // 2  # coins in rows 1 to mid
+        if needed <= n:
             low = mid
         else:
             high = mid - 1

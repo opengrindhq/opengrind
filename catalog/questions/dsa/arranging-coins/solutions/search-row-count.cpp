@@ -8,7 +8,8 @@ public:
         long long low = 0, high = min<long long>(n, 100000);
         while (low < high) {
             long long mid = (low + high + 1) / 2;
-            if (mid * (mid + 1) / 2 <= n) {
+            long long needed = mid * (mid + 1) / 2;  // coins in rows 1 to mid
+            if (needed <= n) {
                 low = mid;
             } else {
                 high = mid - 1;

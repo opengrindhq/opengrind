@@ -4,7 +4,8 @@ class Solution {
         long low = 0, high = Math.min(n, 100000);
         while (low < high) {
             long mid = (low + high + 1) / 2;
-            if (mid * (mid + 1) / 2 <= n) {
+            long needed = mid * (mid + 1) / 2;  // coins in rows 1 to mid
+            if (needed <= n) {
                 low = mid;
             } else {
                 high = mid - 1;
