@@ -1,6 +1,10 @@
-You are given a string `s` of lowercase English letters. Find the longest substring in which each of the five vowels `a`, `e`, `i`, `o` and `u` appears an even number of times. A vowel that does not appear at all counts as appearing zero times, which is even.
+You are given a string `s` of lowercase English letters. Find the longest substring, a run of neighbouring letters, in which each of the vowels `a`, `e`, `i`, `o` and `u` appears an even number of times.
 
-Return the length of that substring. Consonants do not affect the count. If no non-empty substring qualifies, for example when `s` is the single letter `a`, return `0`.
+A vowel that doesn't appear counts as zero times, which is even. Consonants may appear any number of times.
+
+Return the length of that substring. If no non-empty substring qualifies, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
