@@ -4,14 +4,14 @@ class Solution {
         List<Integer> minima = new ArrayList<>();
         List<Integer> maxima = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            boolean lowerThanAll = true, higherThanAll = true;
+            boolean lower = true, higher = true;
             for (int j : new int[]{i - 1, i + 1}) {
                 if (j < 0 || j >= n) continue;
-                if (arr[i] >= arr[j]) lowerThanAll = false;
-                if (arr[i] <= arr[j]) higherThanAll = false;
+                if (arr[i] >= arr[j]) lower = false;
+                if (arr[i] <= arr[j]) higher = false;
             }
-            if (lowerThanAll) minima.add(i);
-            if (higherThanAll) maxima.add(i);
+            if (lower) minima.add(i);
+            if (higher) maxima.add(i);
         }
         if (minima.isEmpty()) minima.add(-1);
         if (maxima.isEmpty()) maxima.add(-1);
