@@ -11,6 +11,7 @@ public:
             total += distance[i];
             if (i >= low && i < high) oneWay += distance[i];
         }
-        return min(oneWay, total - oneWay);
+        int otherWay = total - oneWay;
+        return min(oneWay, otherWay);
     }
 };

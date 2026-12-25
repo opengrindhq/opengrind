@@ -6,6 +6,7 @@ class Solution {
             total += distance[i];
             if (i >= low && i < high) oneWay += distance[i];
         }
-        return Math.min(oneWay, total - oneWay);
+        int otherWay = total - oneWay;
+        return Math.min(oneWay, otherWay);
     }
 }
