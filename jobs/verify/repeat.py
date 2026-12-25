@@ -77,9 +77,22 @@ def shape_of(qid):
     return shape(yaml.safe_load((CAT / "questions/dsa" / qid / "question.yaml").read_text()))
 
 
+NODE = re.compile(r"(\w+)\[(\d+)\]")
+NODES = ("tree<", "linked<")   # the types whose values can be a node of another argument
+
+
+def takes(x):
+    """What each parameter takes: its type, and whether the tests always give it as a node of another argument ("root[3]")
+    and never as a whole tree or list. Those two are different inputs, whatever the type says."""
+    def is_node(p):
+        given = [t["args"][p["name"]] for t in x["tests"] if t["args"].get(p["name"]) is not None]
+        return p["type"].startswith(NODES) and bool(given) and all(isinstance(v, str) and NODE.fullmatch(v) for v in given)
+    return [(p["type"], is_node(p)) for p in x["sig"]["params"]]
+
+
 def lineups(a, b):
-    """Ways to give b's parameters to a's solution: for each of a's parameters, the index of one of b's with the same type."""
-    ta, tb = [p["type"] for p in a["sig"]["params"]], [p["type"] for p in b["sig"]["params"]]
+    """Ways to give b's parameters to a's solution: for each of a's parameters, the index of one of b's that takes the same."""
+    ta, tb = takes(a), takes(b)
     slots = [[j for j, t in enumerate(tb) if t == x] for x in ta]
     out = [c for c in itertools.product(*slots) if len(set(c)) == len(c)]
     if len(out) > PERMUTATIONS:
@@ -106,10 +119,22 @@ def runs_own(a):
     return a["runs_own"]
 
 
+def renamed(value, names):
+    """A test's value with each reference to a node of an argument ("root[3]") moved to that argument's new name."""
+    if isinstance(value, str):
+        m = NODE.fullmatch(value)
+        return f"{names[m[1]]}[{m[2]}]" if m and m[1] in names else value
+    if isinstance(value, dict):
+        return {k: renamed(v, names) for k, v in value.items()}
+    return value
+
+
 def passes(a, b, lineup, tests):
     """Does a's solution give b's expected answer on each of these tests of b (a's parameters filled from b's by lineup)?"""
     names_a, names_b = [p["name"] for p in a["sig"]["params"]], [p["name"] for p in b["sig"]["params"]]
-    mapped = [{"id": t["id"], "args": {names_a[i]: t["args"][names_b[j]] for i, j in enumerate(lineup)}} for t in tests]
+    names = {names_b[j]: names_a[i] for i, j in enumerate(lineup)}
+    nodes = {p["name"] for p in b["sig"]["params"] if p["type"].startswith(NODES)}
+    mapped = [{"id": t["id"], "args": {names[n]: renamed(t["args"][n], names) if n in nodes else t["args"][n] for n in names}} for t in tests]
     got = runner.run("python", a["code"], a["sig"], mapped, per_test_s=max(5 * b["limit"], 2))
     # A reference that raises or times out on every input is broken or cannot be run here: that says nothing about the questions.
     # Unless it only raised, and passes its own examples: then it runs, and the other question's inputs are not ones it takes.
@@ -125,7 +150,8 @@ def passes(a, b, lineup, tests):
         r = got[t["id"]]
         if r.get("kind") in ("internal", "compile", "load", "timeout", "crash"):   # the run itself failed: that is not a wrong answer
             raise CouldNotRun(f"{a['id']}: {r.get('kind')} on {t['id']}: {str(r.get('error'))[:100]}")
-        if "value" not in r or not runner.matches(t["expected"], r["value"], b["compare"], t["args"], b["checker"]):
+        expected = renamed(t["expected"], names) if b["sig"].get("returnsNode") else t["expected"]
+        if "value" not in r or not runner.matches(expected, r["value"], b["compare"], t["args"], b["checker"]):
             return False, t["id"], r.get("error", "a different answer")
     return True, None, None
 
