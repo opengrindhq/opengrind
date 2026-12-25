@@ -1,11 +1,15 @@
-You get a string `s` made only of `[` and `]`. It has the same number of each, so its length is even.
+You are given a string `s` made only of square brackets, `[` and `]`, with as many of one as of the other.
 
-A string is balanced when it is empty, or it splits into two balanced strings one after the other, or it is a balanced string wrapped in one `[` and one `]`.
+The string is balanced when the brackets pair up: each `[` pairs with one `]` somewhere after it, and every bracket is in exactly one pair.
 
-You may swap the characters at any two positions, as many times as you like. Return the fewest swaps that make `s` balanced.
+In one swap you pick any two positions and exchange their characters. They don't have to be next to each other.
+
+<figure data-figure="question"></figure>
+
+Return the fewest swaps that make `s` balanced. If it is balanced already, return `0`.
 
 ## Constraints
 
 - `2 <= s.length <= 10^6`
 - `s.length` is even.
-- `s` contains only `[` and `]`, with equally many of each.
+- `s[i]` is `[` or `]`, with equally many of each.
