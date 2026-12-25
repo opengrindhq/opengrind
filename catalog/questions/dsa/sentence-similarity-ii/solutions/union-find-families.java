@@ -5,24 +5,24 @@ class Solution {
         if (sentence1.length != sentence2.length) return false;
         parent = new HashMap<>();
         for (String[] pair : similarPairs) {
-            String rx = find(pair[0]);
-            String ry = find(pair[1]);
-            parent.put(rx, ry);
+            String rootX = find(pair[0]), rootY = find(pair[1]);
+            parent.put(rootX, rootY);
         }
         for (int i = 0; i < sentence1.length; i++) {
-            if (!sentence1[i].equals(sentence2[i]) && !find(sentence1[i]).equals(find(sentence2[i])))
-                return false;
+            String a = sentence1[i], b = sentence2[i];
+            if (a.equals(b)) continue;
+            String rootA = find(a), rootB = find(b);
+            if (!rootA.equals(rootB)) return false;
         }
         return true;
     }
 
     private String find(String word) {
-        parent.putIfAbsent(word, word);
-        String w = word;
-        while (!parent.get(w).equals(w)) {
-            parent.put(w, parent.get(parent.get(w)));
-            w = parent.get(w);
+        parent.putIfAbsent(word, word);  // a new word is a family of its own
+        while (!parent.get(word).equals(word)) {
+            parent.put(word, parent.get(parent.get(word)));  // halve the path as we go
+            word = parent.get(word);
         }
-        return w;
+        return word;
     }
 }
