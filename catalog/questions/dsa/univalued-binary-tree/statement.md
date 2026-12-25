@@ -1,6 +1,10 @@
-In a uni-valued tree, every node carries the same number.
+You are given `root`, the top node of a binary tree. Each node holds an integer.
 
-You are handed the top node, the root, of a binary tree. Report `true` when the tree is uni-valued, and `false` when it is not. A tree of one node is uni-valued.
+Return `true` if every node holds the same value, and `false` if any two nodes hold different values. A tree of one node is always `true`.
+
+<figure data-figure="question"></figure>
+
+The tree always has at least one node, and it need not be balanced.
 
 ## Constraints
 
