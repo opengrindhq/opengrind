@@ -8,6 +8,9 @@ class Solution {
             lowest = Math.min(lowest, value);
             highest = Math.max(highest, value);
         }
-        return (double) (total - lowest - highest) / (salary.length - 2);
+        long rest = total - lowest - highest;
+        int count = salary.length - 2; // how many salaries are left
+        double answer = (double) rest / count;
+        return answer;
     }
 }
