@@ -1,26 +1,33 @@
 ## Pattern
 
-Keep the letters you have decided to keep on a stack, and compare each new letter only with the top.
+One pass with a stack of kept letters: each new letter either goes together with the top or is put on it.
 
 ## Key insight
 
-A removal can bring new neighbours together, and only the letter on top of what you have kept can pair with the next letter. So once a letter is removed, the one beneath it is the next to compare. A single stack handles every chain of removals in one pass.
+A removal only joins the last letter kept with the next letter read. So the top of the stack is the only letter a new one can pair with, and every new bad pair is seen the moment it forms.
 
 ## Questions that lead there
 
-1. Take a short string and remove one bad pair. Which two letters are next to each other now?
-2. Can that new pair be bad too? What would you have to do next?
-3. When a new letter arrives, which of the letters you already kept can it pair with?
-4. After a pair is removed, what should the next comparison be?
-5. What do you need to store to make that comparison without rescanning?
+1. Show `question`. Which pairs are bad now, and what stands side by side after you remove them?
+2. What if you just do what the question says, one removal at a time? Show `scan-again`, then step through it.
+3. The b and the B were apart at first. What made them neighbours, and why couldn't that same scan catch them?
+4. Which letters does each new scan read again for nothing?
+5. Now read only once. A pair has just gone: which two letters meet?
+6. So which one of the letters you kept can the next letter pair with?
+7. What do you need to do quickly with that letter? What structure lets you? Show `one-pass-kept`, then step through it.
+8. After c and C go, how does the stack know that a b is waiting?
+9. What does the test have to say about two small a's side by side? Show `same-case`, then step through it.
+10. Would it do to compare each letter only with the next one in the string? Show `never-looks-back`, then step through it.
 
 ## Traps
 
-- **Stopping after one pass.** Ask: "After you remove the middle pair, what neighbours appear?" Let them run `nested-pairs`.
+- **One pass that never looks back.** Ask: "After the middle pair goes, what stands beside the first letter?" Let them run `nested-pairs`.
 - **Treating equal letters as a pair.** Ask: "Is aa a bad pair under the rules?" Let them run `same-case-pair`.
+- **Catching only the small letter first.** Ask: "Is Bb a bad pair as well as bB?" Let them run `example-1`.
+- **Reading the top of an empty stack.** Ask: "What is on top when everything so far is gone?" Let them run `all-pairs-gone`.
 
 ## Prerequisites
 
-- Strings and iterating over their letters.
-- Stacks: push, pop and reading the top.
-- Upper and lower case letters and how to compare them.
+- Strings and one pass over their letters.
+- A list you can add to and take from at one end.
+- Upper and lower case letters, and how to compare them ignoring case.

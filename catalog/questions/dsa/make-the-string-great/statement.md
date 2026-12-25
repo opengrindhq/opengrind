@@ -1,6 +1,10 @@
-A pair of neighbouring letters is bad when they are the same letter in different cases, such as `aA` or `Zz`. Removing a bad pair can bring two new letters together, and those can form another bad pair. Keep removing bad pairs until none are left.
+You get a string `s` of English letters. Two letters side by side are a bad pair when they are the same letter in different cases, in either order: `aA` and `Zz` are bad pairs, `aa` is not.
 
-Return the string that is left. The answer is the same no matter which bad pair you remove first. The answer may be empty.
+Remove a bad pair, and the letters on its two sides become neighbours. Keep removing until no bad pair is left.
+
+Return the string that is left. It may be empty. Any order of removals leaves the same string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
