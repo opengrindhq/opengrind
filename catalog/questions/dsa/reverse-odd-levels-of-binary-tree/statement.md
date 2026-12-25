@@ -1,8 +1,12 @@
-You are handed a perfect binary tree through its root node. Every parent has exactly two children, and all the leaves sit at the same depth. Depth counts from the root, which has depth 0.
+You are given the `root` of a perfect binary tree: every parent has exactly two children, and all the leaves are on the same level. Levels are counted from the root, which is on level 0.
 
-Take every node on an odd depth and reverse the order of the values across that depth. For example, if the nodes at depth 3 hold 12, 30, 7, 9, 2, 15, 22 and 5 from left to right, they become 5, 22, 15, 2, 9, 7, 30 and 12. Nodes on even depths keep their values.
+Reverse the order of the values on every odd level: 1, 3, 5 and so on. The first value on the level goes to its last node, the second to the last but one, and so on. The values on even levels stay where they are.
 
-The shape of the tree never changes, only the values move. Return the root of the changed tree.
+Only the values move. The shape of the tree doesn't change. Return the root of the changed tree.
+
+<figure data-figure="question"></figure>
+
+The tree is written as a list, one level at a time from the top, left to right. It always has a root, and a tree of one node stays as it is. Values may repeat.
 
 ## Constraints
 
