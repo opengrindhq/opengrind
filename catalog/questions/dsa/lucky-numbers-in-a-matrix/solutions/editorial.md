@@ -41,7 +41,7 @@ The number beside a row is the smallest in that row, and no number repeats. So a
 
 Say `x` is lucky. Every other row has a number in `x`'s column, and that number is smaller than `x`. So the smallest number of every other row is below `x` too.
 
-A second lucky number would be the smallest in its own row, so it would be below `x`. But the same argument, started from that number, puts `x` below it. Both can't hold, so there is at most one. The code doesn't need this fact, and it still returns a list.
+A row has only one smallest number, so a second lucky number would sit in another row. It would be below `x`. But the same argument, started from that number, puts `x` below it. Both can't hold, so there is at most one. The code doesn't need this fact, and it still returns a list.
 
 ### Cost
 

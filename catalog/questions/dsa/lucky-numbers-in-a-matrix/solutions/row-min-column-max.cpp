@@ -25,7 +25,8 @@ public:
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) {
                 int value = matrix[i][j];
-                if (value == rowMin[i] && value == colMax[j]) result.push_back(value);
+                int rowLow = rowMin[i], colHigh = colMax[j];
+                if (value == rowLow && value == colHigh) result.push_back(value);
             }
         }
         return result;

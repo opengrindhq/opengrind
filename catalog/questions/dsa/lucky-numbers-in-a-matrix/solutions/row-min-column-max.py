@@ -15,6 +15,7 @@ def lucky_numbers(matrix: list[list[int]]) -> list[int]:
     for i in range(m):
         for j in range(n):
             value = matrix[i][j]
-            if value == row_min[i] and value == col_max[j]:
+            row_low, col_high = row_min[i], col_max[j]
+            if value == row_low and value == col_high:
                 result.append(value)
     return result

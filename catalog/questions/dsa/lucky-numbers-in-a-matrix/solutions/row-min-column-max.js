@@ -23,7 +23,8 @@ function luckyNumbers(matrix) {
     for (let i = 0; i < m; i++) {
         for (let j = 0; j < n; j++) {
             const value = matrix[i][j];
-            if (value === rowMin[i] && value === colMax[j]) result.push(value);
+            const rowLow = rowMin[i], colHigh = colMax[j];
+            if (value === rowLow && value === colHigh) result.push(value);
         }
     }
     return result;
