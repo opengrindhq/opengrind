@@ -1,13 +1,14 @@
 def binary_gap(n: int) -> int:
-    # Wrong on purpose: keeps the smallest gap instead of the largest.
+    # Wrong on purpose: keeps the smallest distance instead of the largest.
     best = None
     last = None
     position = 0
     while n:
-        if n & 1:
+        bit = n & 1
+        if bit:
             if last is not None:
-                gap = position - last
-                best = gap if best is None else min(best, gap)
+                distance = position - last
+                best = distance if best is None else min(best, distance)
             last = position
         n >>= 1
         position += 1

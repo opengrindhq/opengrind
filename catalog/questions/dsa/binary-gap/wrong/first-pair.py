@@ -1,11 +1,13 @@
 def binary_gap(n: int) -> int:
-    # Wrong on purpose: stops at the first pair of neighbouring 1 bits.
+    # Wrong on purpose: returns the first distance and never reads the bits after it.
     last = None
     position = 0
     while n:
-        if n & 1:
+        bit = n & 1
+        if bit:
             if last is not None:
-                return position - last
+                distance = position - last
+                return distance
             last = position
         n >>= 1
         position += 1

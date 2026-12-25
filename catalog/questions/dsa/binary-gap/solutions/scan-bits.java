@@ -4,9 +4,11 @@ class Solution {
         int last = -1;
         int position = 0;
         while (n > 0) {
-            if ((n & 1) == 1) {
+            int bit = n & 1;
+            if (bit == 1) {
                 if (last >= 0) {
-                    best = Math.max(best, position - last);
+                    int distance = position - last;
+                    best = Math.max(best, distance);
                 }
                 last = position;
             }
