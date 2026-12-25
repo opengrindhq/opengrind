@@ -20,18 +20,21 @@ public:
                 }
             }
         }
-        for (int r = n - 1; r >= 0; r--) {
-            for (int c = n - 1; c >= 0; c--) {
-                if (grid[r][c]) {
-                    down[r][c] = (r < n - 1 ? down[r + 1][c] : 0) + 1;
-                    right[r][c] = (c < n - 1 ? right[r][c + 1] : 0) + 1;
+        for (int i = n - 1; i >= 0; i--) {
+            for (int j = n - 1; j >= 0; j--) {
+                if (grid[i][j]) {
+                    down[i][j] = (i < n - 1 ? down[i + 1][j] : 0) + 1;
+                    right[i][j] = (j < n - 1 ? right[i][j + 1] : 0) + 1;
                 }
             }
         }
+        // A plus sign is as big as its shortest arm lets it be.
+        vector<vector<int>> order(n, vector<int>(n, 0));
         int best = 0;
-        for (int r = 0; r < n; r++) {
-            for (int c = 0; c < n; c++) {
-                best = max(best, min(min(up[r][c], down[r][c]), min(left[r][c], right[r][c])));
+        for (int row = 0; row < n; row++) {
+            for (int col = 0; col < n; col++) {
+                order[row][col] = min(min(up[row][col], down[row][col]), min(left[row][col], right[row][col]));
+                best = max(best, order[row][col]);
             }
         }
         return best;

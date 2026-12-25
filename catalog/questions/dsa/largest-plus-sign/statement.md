@@ -1,12 +1,16 @@
-You get a square grid with `n` rows and `n` columns. Every cell holds `1` except the cells listed in `mines`, which hold `0`. Each mine is a pair `[row, col]`, with both numbers counted from `0`.
+You get a square grid with `n` rows and `n` columns, both counted from `0`. Every cell holds `1`, except the cells listed in `mines`, which hold `0`. Each mine is a pair `[row, col]`.
 
-A plus sign of order `k` has a centre cell holding `1`, and four arms that run up, down, left and right from it. Each arm is `k - 1` cells long, stays inside the grid, and every cell of every arm must hold `1`. A lone cell holding `1` is therefore a plus sign of order `1`.
+A plus sign of order `k` is a centre cell with four arms, going up, down, left and right. Each arm is `k - 1` cells long. The centre and every cell of the arms must be inside the grid and hold `1`. So a single cell that holds `1` is a plus sign of order `1`. Cells outside the plus sign may hold anything.
 
-Return the largest order of a plus sign that fits in the grid. If no cell holds `1`, return `0`.
+The picture shows the grid of the first example, and plus signs of orders 1, 2 and 3.
+
+<figure data-figure="question"></figure>
+
+Return the largest order of a plus sign that fits in the grid. If every cell holds `0`, return `0`.
 
 ## Constraints
 
 - `1 <= n <= 500`
 - `1 <= mines.length <= 5000`
 - `0 <= row, col < n`
-- All the pairs `[row, col]` are unique.
+- All the pairs `[row, col]` are different.
