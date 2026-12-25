@@ -1,19 +1,54 @@
 ## Keep a list and scan it
 
-Store every copy in a list. `insert` appends the word. `count_words_equal_to` counts the entries that match. `count_words_starting_with` reads each entry and checks its beginning. `erase` removes one entry.
+Copies come and go, and at any moment you may be asked how many start a certain way. The count must be right after every insert and every erase.
 
-This is correct and simple, but every question reads the whole list. With up to 30,000 calls, a long run of prefix questions reads many words each time. Each call costs O(total letters) time, and the list uses O(total letters) space.
+The simplest way keeps every copy in a list. `insert` adds an entry, and `erase` takes one matching entry out. A question reads the whole list and counts the entries that match.
+
+The picture below steps through the third example, one call at a time. Watch how much each question tints: it reads every copy, whether it matches or not.
+
+<figure data-figure="scan"></figure>
+
+It is always right, because every answer comes from the copies themselves. A set in place of the list would not be. It holds "tea" once however often you add it, so one erase loses every copy. The `duplicate-then-erase` test catches that.
+
+But a question may read every stored letter. That is O(total letters) time for each question and each erase, and O(total letters) space. With thousands of stored words, each question starts from nothing again.
 
 ## Count every prefix in a hash map
 
-Keep one map from each whole word to its copy count, and one map from each prefix to the number of copies that start with it. `insert` adds one to the count of the word and to the count of each of its prefixes. `erase` subtracts one the same way. Each question is then one lookup.
+A question only wants a number, so keep the numbers ready. One hash map holds a count for each whole word. A second holds a count for each prefix, the number of stored copies that start with it.
 
-Each insert or erase copies every prefix of the word, so it costs O(L^2) time for a word of length L. A question costs O(L) to hash its text. Space grows with the number of distinct prefixes.
+An insert adds 1 to the word's count and to the count of each of its prefixes. An erase takes 1 from the same counts. Each question is then one lookup.
+
+<figure data-figure="prefixes"></figure>
+
+Watch "te". Its count among the prefixes goes up to 3, but it has no count among the whole words. That is why the two questions about "te" get different answers.
+
+The questions are quick now, but the changes are not. A word of L letters has L prefixes, each up to L letters long. So one insert or erase takes O(L²) time, and a stored word can take O(L²) space. A word of 2,000 letters has about 2 million letters of prefixes.
 
 ## Count on a walk through the letters
 
-Each node holds links to the letters that can follow it, plus two counts. The pass count is the number of stored copies that start with the text up to this node. The end count is the number of copies that end exactly here.
+Each prefix is the one before it plus a letter. So don't store it as a text of its own. Store each letter as a node, linked from the node of the letter before it. Words that start the same share the same nodes. This tree is a trie, or prefix tree.
 
-Take the first example. Insert pear, then pea twice. The node for pea has a pass count of 3, from pear and both copies of pea, and an end count of 2. So `count_words_equal_to("pea")` is 2. The node for pe has a pass count of 3, so `count_words_starting_with("pe")` is 3. Erasing pea lowers the pass count of p, e and a, and the end count of pea. Now pea is 1 and pe is 2.
+A node now stands for one prefix, so it can hold that prefix's two counts:
 
-Insert and erase walk the word once and change counts on every node they pass. Each call costs O(L) time, where L is the length of the text asked about. Space is O(total letters not shared between words).
+- **pass** is how many stored copies go through this node or stop at it.
+- **end** is how many stored copies stop exactly here.
+
+An insert walks the word's letters, makes any missing node, and adds 1 to every `pass` on the way. At the last node it also adds 1 to `end`. An erase walks the same path and takes the same amounts away. A question walks its text once and reads one number: `end` for a whole word, `pass` for a prefix.
+
+The picture below runs the same calls. Watch the two questions about "te". Both walks stop on the same node, but they read different counts there.
+
+<figure data-figure="letters"></figure>
+
+### Why it is correct
+
+A stored copy goes through a node exactly when it starts with the letters on the path to that node. Its insert added 1 to `pass` there, and its erase takes that 1 back. So `pass` is always the number of stored copies with that prefix. The same holds for `end` and whole words.
+
+The trap is an erase that lowers only `end`. The whole-word count is right, but the prefix still counts the copy that left. On `erase-then-prefix-count`, "mo" would count 2 instead of 1.
+
+Erase leaves its nodes in place, even at 0. So a prefix nobody has now can end in two ways. Either its node is there with `pass` 0, or a letter on the way has no node. Both answer 0.
+
+### Cost
+
+Each call takes one step per letter of the text it is given. That is O(L) time, however many copies are stored.
+
+Space is one node for each different prefix ever inserted, so at most the total letters inserted. A repeated copy adds no node, only bigger counts.

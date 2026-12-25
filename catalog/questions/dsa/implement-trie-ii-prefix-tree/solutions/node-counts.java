@@ -32,12 +32,14 @@ class Trie {
 
     public int countWordsEqualTo(String word) {
         Node node = find(word);
-        return node == null ? 0 : node.end;
+        int ends = node == null ? 0 : node.end;
+        return ends;
     }
 
     public int countWordsStartingWith(String prefix) {
         Node node = find(prefix);
-        return node == null ? 0 : node.pass;
+        int passes = node == null ? 0 : node.pass;
+        return passes;
     }
 
     public void erase(String word) {
