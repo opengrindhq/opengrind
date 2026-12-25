@@ -15,11 +15,12 @@ function findFrequentTreeSum(root) {
     const counts = new Map();
     for (let i = order.length - 1; i >= 0; i--) {
         const node = order[i];
-        let total = node.val;
-        if (node.left) total += totalOf.get(node.left);
-        if (node.right) total += totalOf.get(node.right);
+        const left = node.left ? totalOf.get(node.left) : 0;
+        const right = node.right ? totalOf.get(node.right) : 0;
+        const total = node.val + left + right;
         totalOf.set(node, total);
-        counts.set(total, (counts.get(total) || 0) + 1);
+        const count = (counts.get(total) || 0) + 1;
+        counts.set(total, count);
     }
     let best = 0;
     for (const c of counts.values()) best = Math.max(best, c);

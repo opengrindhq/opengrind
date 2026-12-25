@@ -12,12 +12,11 @@ def find_frequent_tree_sum(root: TreeNode) -> list[int]:
     total_of: dict[int, int] = {}
     counts: dict[int, int] = {}
     for node in reversed(order):
-        total = node.val
-        if node.left:
-            total += total_of[id(node.left)]
-        if node.right:
-            total += total_of[id(node.right)]
+        left = total_of[id(node.left)] if node.left else 0
+        right = total_of[id(node.right)] if node.right else 0
+        total = node.val + left + right
         total_of[id(node)] = total
-        counts[total] = counts.get(total, 0) + 1
+        count = counts.get(total, 0) + 1
+        counts[total] = count
     best = max(counts.values())
     return [total for total, count in counts.items() if count == best]
