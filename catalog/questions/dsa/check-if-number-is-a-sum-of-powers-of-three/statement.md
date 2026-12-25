@@ -2,6 +2,8 @@ Given a whole number `n`, decide whether `n` can be written as a sum of powers o
 
 Return `true` if such a sum exists, and `false` otherwise.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 10^7`
