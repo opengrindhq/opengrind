@@ -1,8 +1,12 @@
-You get a list of statements about single lowercase letters. Each statement has the form `x==y` or `x!=y`, where `x` and `y` are letters. The two letters may be the same.
+You get a list of equations about lowercase letters. Each one is either `x==y` or `x!=y`, where `x` and `y` stand for any two letters, or the same letter twice.
 
-Decide whether you can give every letter a whole number so that every statement holds at once.
+`x==y` says both letters have the same number. `x!=y` says their numbers differ.
 
-Return `true` if such an assignment exists, and `false` otherwise.
+Return `true` if you can give every letter a whole number so that all the equations hold at once. Otherwise return `false`.
+
+<figure data-figure="question"></figure>
+
+Two letters may share a number even when no `==` asks for it.
 
 ## Constraints
 

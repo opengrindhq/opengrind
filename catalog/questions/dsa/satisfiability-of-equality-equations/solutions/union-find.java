@@ -1,22 +1,30 @@
 class Solution {
     private int[] parent;
 
-    private int find(int x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
+    private int find(int letter) {
+        while (parent[letter] != letter) {
+            parent[letter] = parent[parent[letter]];  // halve the path as we go
+            letter = parent[letter];
         }
-        return x;
+        return letter;
     }
 
     public boolean equationsPossible(String[] equations) {
         parent = new int[26];
         for (int i = 0; i < 26; i++) parent[i] = i;
         for (String eq : equations) {
-            if (eq.charAt(1) == '=') parent[find(eq.charAt(0) - 'a')] = find(eq.charAt(3) - 'a');
+            if (eq.charAt(1) == '=') {
+                int x = eq.charAt(0) - 'a', y = eq.charAt(3) - 'a';
+                int rootX = find(x), rootY = find(y);
+                parent[rootX] = rootY;
+            }
         }
         for (String eq : equations) {
-            if (eq.charAt(1) == '!' && find(eq.charAt(0) - 'a') == find(eq.charAt(3) - 'a')) return false;
+            if (eq.charAt(1) == '!') {
+                int x = eq.charAt(0) - 'a', y = eq.charAt(3) - 'a';
+                int rootX = find(x), rootY = find(y);
+                if (rootX == rootY) return false;
+            }
         }
         return true;
     }
