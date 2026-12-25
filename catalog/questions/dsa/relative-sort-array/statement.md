@@ -1,15 +1,15 @@
-You get two lists of integers, arr1 and arr2. Every value in arr2 is different from the others, and every value in arr2 also occurs somewhere in arr1.
+You get two lists of integers, `arr1` and `arr2`. A value may repeat in `arr1`. The values in `arr2` are all different, and each one also occurs in `arr1`.
 
-Build a new list from arr1 with these rules:
+Return a new list with every number of `arr1`, in this order:
 
-- Values that occur in arr2 come first. They appear in the order they are listed in arr2, and each value keeps all of its copies from arr1.
-- Values that do not occur in arr2 come after them, sorted from smallest to largest.
+- First, the values that occur in `arr2`, in the order `arr2` lists them. Each value keeps all its copies from `arr1`.
+- Then the values that do not occur in `arr2`, from smallest to largest. They also keep all their copies.
 
-Return the new list.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - 1 <= arr1.length, arr2.length <= 1000
 - 0 <= arr1[i], arr2[i] <= 1000
-- The values in arr2 are distinct.
-- Every value in arr2 occurs in arr1.
+- The values in `arr2` are distinct.
+- Every value in `arr2` occurs in `arr1`.
