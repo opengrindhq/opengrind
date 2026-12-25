@@ -33,9 +33,11 @@ class Solution {
         int[] bobTime = new int[n];
         Arrays.fill(bobTime, -1);
         int v = bob, t = 0;
-        while (v != -1) {
-            bobTime[v] = t++;
+        bobTime[v] = t;
+        while (v != 0) {
             v = parent[v];
+            t++;
+            bobTime[v] = t;
         }
         long[] income = new long[n];
         long best = 0;
@@ -50,7 +52,8 @@ class Solution {
             } else {
                 share = 0;
             }
-            income[u] = share + (parent[u] == -1 ? 0 : income[parent[u]]);
+            long above = parent[u] == -1 ? 0 : income[parent[u]];
+            income[u] = above + share;
             if (u != 0 && adj.get(u).size() == 1) {
                 if (!found || income[u] > best) {
                     best = income[u];

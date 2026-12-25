@@ -30,9 +30,13 @@ function mostProfitablePath(edges, bob, amount) {
     }
     // Bob's time at each node on his walk to node 0. Other nodes never see him.
     const bobTime = new Array(n).fill(-1);
+    let v = bob;
     let t = 0;
-    for (let v = bob; v !== -1; v = parent[v]) {
-        bobTime[v] = t++;
+    bobTime[v] = t;
+    while (v !== 0) {
+        v = parent[v];
+        t++;
+        bobTime[v] = t;
     }
     const income = new Array(n).fill(0);
     let best = null;
@@ -45,7 +49,8 @@ function mostProfitablePath(edges, bob, amount) {
         } else {
             share = 0;
         }
-        income[u] = share + (parent[u] === -1 ? 0 : income[parent[u]]);
+        const above = parent[u] === -1 ? 0 : income[parent[u]];
+        income[u] = above + share;
         if (u !== 0 && adj[u].length === 1 && (best === null || income[u] > best)) {
             best = income[u];
         }

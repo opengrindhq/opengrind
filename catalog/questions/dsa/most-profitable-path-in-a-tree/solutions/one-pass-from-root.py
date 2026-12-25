@@ -26,12 +26,11 @@ def most_profitable_path(edges: list[list[int]], bob: int, amount: list[int]) ->
                 queue.append(w)
 
     # Bob's time at each node on his walk to node 0. Other nodes never see him.
-    bob_time = {}
-    v, t = bob, 0
-    while v != -1:
-        bob_time[v] = t
-        t += 1
+    v, t, bob_time = bob, 0, {bob: 0}
+    while v != 0:
         v = parent[v]
+        t += 1
+        bob_time[v] = t
 
     income = [0] * n
     best = None
@@ -43,7 +42,8 @@ def most_profitable_path(edges: list[list[int]], bob: int, amount: list[int]) ->
             share = amount[v] // 2
         else:
             share = 0
-        income[v] = share + (income[parent[v]] if parent[v] != -1 else 0)
+        above = income[parent[v]] if parent[v] != -1 else 0
+        income[v] = above + share
         if v != 0 and len(adj[v]) == 1:
             best = income[v] if best is None else max(best, income[v])
     return best
