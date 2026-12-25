@@ -6,6 +6,8 @@ Every room starts free. A `+` query books its room and earns one coin. A `-` que
 
 Return the total number of coins earned over all the queries.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= queries.length <= 10^5`

@@ -1,20 +1,43 @@
-## Count the plus signs
+## One pass, one counter
 
-Only a booking earns a coin, and a booking is exactly a query whose sign is `+`. Freeing a room earns nothing. Because the list is valid, every booking is a real booking, so the answer is simply the number of `+` queries. No room needs to be tracked.
+The list says which rooms are booked and freed, but the question asks only for coins. How much about the rooms do you have to remember?
 
-Start the count at 0. Look at the first character of each query, and add one when it is `+`. Each query is looked at once, so the time is O(n), where n is the number of queries. Only the counter is stored, so the space is O(1).
+### Follow every room
 
-Tracing `["+2A", "+2B", "-2A", "+7C", "+2A", "-7C"]`:
+The plain way acts out the whole list. Keep a set of the rooms that are booked now. On a `+`, put the room in the set and add a coin. On a `-`, take the room out.
 
-| Query | Sign | Coins | Total |
-|---|---|---|---|
-| +2A | plus | 1 | 1 |
-| +2B | plus | 1 | 2 |
-| -2A | minus | 0 | 2 |
-| +7C | plus | 1 | 3 |
-| +2A | plus | 1 | 4 |
-| -7C | minus | 0 | 4 |
+The picture below does this on the first example. Watch which queries make a cell turn green.
 
-The answer is 4. The second booking of 2A counts again, because it was freed first.
+<figure data-figure="rooms"></figure>
 
-Two wrong ideas show up often. Counting every query also counts the frees, which earn nothing. Counting distinct rooms forgets that a room booked again earns again. Both are O(n) and both look plausible, but neither gives the right total.
+This is correct, and it is not slow. Each query costs one change to the set, so `n` queries take O(n) time. There are only 260 rooms, 10 floors of 26 letters, so the set stays small too. But look at what the set is for: nothing ever reads it to decide on a coin.
+
+### What the set never told us
+
+A coin comes in exactly when a query starts with `+`. So the answer is the number of `+` queries, and the rooms can be ignored.
+
+The picture below reads the same list this way. The room part of each query stays grey, because the code never reads it.
+
+<figure data-figure="signs"></figure>
+
+Both ways read every query once, so this one is no faster in O(n) terms. What it saves is the set, and the chance of a mistake in keeping it right.
+
+### Why it's correct
+
+A `+` could only fail to earn a coin if its room were already booked. The list is valid, so that never happens: every `+` is a real booking and earns one coin. A `-` earns nothing and takes nothing back. So the two numbers always match.
+
+If the list could hold a bad query, such as booking a room twice in a row, this would no longer be true. Then you would need the set.
+
+### Two counts that go wrong
+
+Both mistakes below are right on a list that books each room once and frees none. The picture runs them on the third example, which catches them both. It books and frees one room twice, then another room once.
+
+<figure data-figure="wrong-counts"></figure>
+
+Counting every query pays you for freeing a room. Counting different rooms forgets that a room can be booked again, and that each booking pays.
+
+A third slip is to subtract a coin on every `-`. That gives the number of rooms still booked at the end, which is 0 here, not the coins earned.
+
+### Cost
+
+The code looks at one character of each query, so the time is O(n) for `n` queries. It stores one counter, so the space is O(1).
