@@ -4,7 +4,7 @@ A greedy choice, then a stack. Take as many of the pair worth more as you can, t
 
 ## Key insight
 
-Every removal uses one a and one b, so the number of pairs removed is the same in any order. Only the mix changes. So make as many of them as you can the pair worth more.
+Every removal uses one a and one b, so if you go on until no pair is left, the number of pairs removed is the same in any order. Only the mix changes. So make as many of them as you can the pair worth more.
 
 ## Questions that lead there
 
