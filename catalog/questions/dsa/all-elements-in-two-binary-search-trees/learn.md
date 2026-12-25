@@ -9,7 +9,7 @@ A search tree already holds its values in order. Add a node's left side, then th
 ## Questions that lead there
 
 1. Show `question`. Where could the smallest value of all be? And the one after it?
-2. What is the simplest way to get the answer, with no cleverness at all? Show `gather-then-sort`, then step through it.
+2. What is the simplest way to get the answer, with no cleverness at all? Show `collect-then-sort`, then step through it.
 3. What does that sort cost for 10,000 values? What did the trees know that we threw away?
 4. Take one node. Which values in its tree must come before it, and which after?
 5. So when may a node add its value? Show `walk-each-tree`, then step through it.
@@ -25,7 +25,7 @@ A search tree already holds its values in order. Add a node's left side, then th
 - **Stopping when one list is used up.** The other may still hold the largest values. Let them run `tail-left-over`.
 - **Dropping equal values.** A value in both trees appears twice. Let them run `one-node-each`.
 - **Adding the right side first.** The list comes out largest first. Let them run `one-big-both`.
-- **Walking with recursion.** Ask how many calls are open at the bottom of a chain of 5000 nodes. Let them run `large-chains`.
+- **Walking with recursion.** Ask how many calls are open at the bottom of a chain of 5000 nodes. Let them run `large-chains` in Python.
 
 ## Prerequisites
 
