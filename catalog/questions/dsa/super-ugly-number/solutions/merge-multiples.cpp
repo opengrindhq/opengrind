@@ -19,7 +19,8 @@ public:
                 int j = heap.top().second;
                 heap.pop();
                 pointer[j]++;
-                heap.push({ugly[pointer[j]] * primes[j], j});
+                long long product = ugly[pointer[j]] * primes[j];
+                heap.push({product, j});
             }
         }
         return (int)ugly[n - 1];
