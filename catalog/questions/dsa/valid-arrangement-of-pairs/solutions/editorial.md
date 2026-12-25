@@ -10,7 +10,7 @@ The picture below runs this on the second example. Watch how far a line gets bef
 
 It finds a valid line, because every possible order is covered. But each choice can branch again, so there may be up to `n!` orders for `n` pairs. The time is O(n!) in the worst case. The line and the marks for used pairs take O(n) space.
 
-The tree shows two problems to solve. Two of the first pairs could never work, and the pair `2 → 9` kept running into a dead end.
+The tree shows two problems to solve. The first two pairs tried could never start a line, and the pair `2 → 9` kept running into a dead end.
 
 ## Walk until stuck, then splice in the loops
 
