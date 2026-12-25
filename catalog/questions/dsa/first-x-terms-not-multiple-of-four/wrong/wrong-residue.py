@@ -1,4 +1,4 @@
-# Wrong on purpose: skips the positions where N leaves remainder 1, instead of the multiples of 4.
+# Wrong on purpose: drops the values whose N leaves remainder 1, instead of the values that are multiples of 4.
 def first_terms(x: int) -> list[int]:
     result = []
     n = 0

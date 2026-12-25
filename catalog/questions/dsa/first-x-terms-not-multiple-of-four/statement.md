@@ -1,6 +1,8 @@
-Given a whole number `x`, list the first `x` terms of the sequence `3 * N + 2`, for `N` = 0, 1, 2 and so on, that are not multiples of 4.
+A sequence has one value, `3 * N + 2`, for each `N` = 0, 1, 2 and so on. It starts 2, 5, 8, 11.
 
-Keep the terms in the order they appear in the sequence. Return them as a list.
+Given a whole number `x`, return the first `x` values of the sequence that are not multiples of 4. Keep them in the order they appear in the sequence. The list you return always holds exactly `x` values.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
