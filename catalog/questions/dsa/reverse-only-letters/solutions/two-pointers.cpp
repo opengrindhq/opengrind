@@ -1,23 +1,25 @@
 #include <string>
 #include <cctype>
-#include <utility>
 using namespace std;
 
 class Solution {
 public:
     string reverseOnlyLetters(string s) {
-        int left = 0, right = (int)s.size() - 1;
+        string chars = s;
+        int left = 0, right = (int)chars.size() - 1;
         while (left < right) {
-            if (!isalpha((unsigned char)s[left])) {
+            char first = chars[left], last = chars[right];
+            if (!isalpha((unsigned char)first)) {
                 left++;
-            } else if (!isalpha((unsigned char)s[right])) {
+            } else if (!isalpha((unsigned char)last)) {
                 right--;
             } else {
-                swap(s[left], s[right]);
+                chars[left] = last;
+                chars[right] = first;
                 left++;
                 right--;
             }
         }
-        return s;
+        return chars;
     }
 };
