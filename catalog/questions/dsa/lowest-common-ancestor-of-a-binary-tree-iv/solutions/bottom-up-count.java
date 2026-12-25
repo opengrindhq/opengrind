@@ -16,9 +16,10 @@ class Solution {
         int answer = 0;
         for (int i = order.size() - 1; i >= 0; i--) {
             TreeNode node = order.get(i);
-            int total = targets.contains(node.val) ? 1 : 0;
-            if (node.left != null) total += count.get(node.left.val);
-            if (node.right != null) total += count.get(node.right.val);
+            int own = targets.contains(node.val) ? 1 : 0;
+            int left = node.left != null ? count.get(node.left.val) : 0;
+            int right = node.right != null ? count.get(node.right.val) : 0;
+            int total = own + left + right;
             count.put(node.val, total);
             if (!found && total == targets.size()) {
                 found = true;

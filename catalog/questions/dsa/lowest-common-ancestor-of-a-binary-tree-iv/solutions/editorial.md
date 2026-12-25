@@ -1,18 +1,41 @@
 ## Count the listed nodes from the bottom up
 
-Every node has a count: how many listed nodes sit at that node or below it. A node is a common ancestor of all the listed nodes exactly when its count equals the number of listed nodes. Those nodes form a chain from the root down to the answer, so the answer is the deepest one.
+With two listed nodes, the answer is where their paths to the root meet. Here the list can hold any number of nodes, and one more can push the answer higher.
 
-To get every count in one pass, list the nodes breadth first, so each node comes before its children. Then walk the list backwards. Each node's count is 1 if it is listed, plus its children's counts, which are already known. The first node met with a full count is the deepest one, so return it.
+The plain way is to try every node as the answer. Search beneath it, count the listed nodes found there, and keep the lowest node that finds them all. That is correct, but each search reads the same nodes again. On one long chain the searches add up to O(n²) steps, about 50 million for 10,000 nodes.
 
-On the first example, `root = [8, 4, 13, 2, 6, 11, 17]` and `nodes = [2, 6]`, the breadth-first list is 8, 4, 13, 2, 6, 11, 17. Walking backwards:
+There is no need to search again. A node's count is made of three parts: 1 if the node itself is listed, its left child's count and its right child's count. **If the children are counted first, each node needs one short sum.** The lowest node whose count is full, equal to the number of listed nodes, is the answer.
 
-| Node | Listed? | Count | Full (2)? |
-|---|---|---|---|
-| 17 | no | 0 | no |
-| 11 | no | 0 | no |
-| 6 | yes | 1 | no |
-| 2 | yes | 1 | no |
-| 13 | no | 0 | no |
-| 4 | no | 1 + 1 = 2 | yes, answer 4 |
+### Children before parents
 
-Each node is visited once, so the time is O(n). The counts and the list take O(n) space.
+Put all the nodes in a line, the root first. Then go along the line from the front, and add each node's children at the back. This is breadth-first order. The picture below builds it for the second example. Watch where each blue child lands: always after its orange parent.
+
+<figure data-figure="line-up"></figure>
+
+Read from the back, the same line gives every child before its parent.
+
+### Count from the back
+
+Now walk the line backwards and work out each count. The picture below does this with 11, 17 and 13 listed. Watch for the first count that reaches 3.
+
+<figure data-figure="count-up"></figure>
+
+The answer is 13, a listed node. It counts itself, so its own 1 completes the sum. The root reaches 3 as well, but later, so we keep 13.
+
+### Why the first full count is the lowest
+
+A node with a full count has every listed node beneath it. So does every node above it. Two nodes on different branches can't both be full, because no listed node is beneath both. So the full nodes form one path, from the root down to the answer.
+
+Going backwards, we meet the lowest node of that path first, because children come before parents.
+
+The next picture runs `three-spread`, where 4, 5 and 6 are listed. A solution for two nodes would take 4 and 5 and return 2. Watch the count of 2 stop one short.
+
+<figure data-figure="third-elsewhere"></figure>
+
+Two more mistakes are common. If a node leaves itself out of its count, `self-trap` returns 1 instead of 2. If you walk from the front and stop at the first full count, you always return the root.
+
+### Cost
+
+Each of the n nodes joins the line once and is counted once. Checking whether a node is listed takes constant time on average with a hash set. That is O(n) time. The line, the counts and the set hold at most n items each, so the space is O(n).
+
+You can also count with recursion, where each call returns its node's count. It takes O(n) time too. But the calls nest as deep as the tree, so a chain of 10,000 nodes can run out of call stack. The line has no such limit.

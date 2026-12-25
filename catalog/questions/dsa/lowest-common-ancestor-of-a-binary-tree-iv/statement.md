@@ -1,8 +1,12 @@
-A binary tree holds one integer on each node. No two nodes share a value.
+A binary tree holds one integer in each node. No two nodes share a value.
 
-You get the root of the tree and a list of values. Each listed value names a node in the tree. Return the value of the lowest node that has every listed node beneath it. A node counts as beneath itself, so a listed node can be the answer.
+You get the root of the tree and a list of values. Each listed value names one node in the tree. Return the value of the lowest node that has every listed node beneath it. A node counts as beneath itself, so a listed node can be the answer.
 
-Trees are given level by level, with `null` standing for each missing child.
+The picture below shows the second example. The listed nodes have a double border.
+
+<figure data-figure="question"></figure>
+
+Trees are given level by level, with `null` standing for a missing child.
 
 ## Constraints
 

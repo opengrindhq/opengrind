@@ -17,9 +17,10 @@ public:
         int answer = 0;
         for (int i = (int)order.size() - 1; i >= 0; i--) {
             TreeNode* node = order[i];
-            int total = targets.count(node->val) ? 1 : 0;
-            if (node->left) total += count[node->left->val];
-            if (node->right) total += count[node->right->val];
+            int own = targets.count(node->val) ? 1 : 0;
+            int left = node->left ? count[node->left->val] : 0;
+            int right = node->right ? count[node->right->val] : 0;
+            int total = own + left + right;
             count[node->val] = total;
             if (!found && total == (int)targets.size()) {
                 found = true;
