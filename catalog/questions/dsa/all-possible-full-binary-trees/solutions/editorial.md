@@ -12,7 +12,7 @@ Each side must itself be a full tree, and a full tree always has an odd number o
 
 Now take one share, such as 1 on the left and 5 on the right. The right side can be any full tree of 5 nodes. How do we find those? It is the same question with a smaller number, so the function asks itself. The asking stops at size 1, a single node.
 
-Neither side limits the other. So hang every left tree with every right tree under a new root. The picture below does this for each share of 7 nodes. Watch the two 5-node trees come back as an orange side, then as a blue one.
+Neither side limits the other. So hang every left tree with every right tree under a new root. The picture below does this for each share of 7 nodes. Watch the two 5-node trees as orange sides, then one of them come back as a blue side.
 
 <figure data-figure="pairs"></figure>
 
