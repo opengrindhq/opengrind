@@ -1,21 +1,21 @@
-def max_width_of_vertical_area(points):
-    n = len(points)
+def max_width_of_vertical_area(points: list[list[int]]) -> int:
     best = 0
+    n = len(points)
     for i in range(n):
-        x1 = points[i][0]
         for j in range(n):
-            x2 = points[j][0]
-            if x2 <= x1:
-                continue
+            x1, x2 = points[i][0], points[j][0]
             gap = x2 - x1
             if gap <= best:
-                continue
-            empty = True
-            for k in range(n):
-                xk = points[k][0]
-                if x1 < xk < x2:
-                    empty = False
-                    break
-            if empty:
+                continue  # not a strip to the right, or too narrow to win
+            inside = point_inside(points, x1, x2)
+            if inside == -1:
                 best = gap
     return best
+
+
+def point_inside(points: list[list[int]], x1: int, x2: int) -> int:
+    """The position of a point strictly between x1 and x2, or -1."""
+    for k in range(len(points)):
+        if x1 < points[k][0] < x2:
+            return k
+    return -1
