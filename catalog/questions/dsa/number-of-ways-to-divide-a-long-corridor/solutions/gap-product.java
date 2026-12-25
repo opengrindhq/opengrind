@@ -8,7 +8,10 @@ class Solution {
                 plants++;
                 continue;
             }
-            if (seats > 0 && seats % 2 == 0) ways = ways * (plants + 1) % MOD;
+            if (seats > 0 && seats % 2 == 0) {
+                int places = plants + 1;
+                ways = ways * places % MOD;
+            }
             seats++;
             plants = 0;
         }
