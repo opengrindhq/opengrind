@@ -1,10 +1,14 @@
 def to_goat_latin(sentence: str) -> str:
     vowels = "aeiouAEIOU"
+    words = sentence.split(" ")
     out = []
-    for place, word in enumerate(sentence.split(" "), start=1):
-        if word[0] in vowels:
-            changed = word + "ma"
+    for place, word in enumerate(words, start=1):
+        first = word[0]
+        if first in vowels:
+            base = word
         else:
-            changed = word[1:] + word[0] + "ma"
-        out.append(changed + "a" * place)
+            base = word[1:] + first
+        ending = "ma" + "a" * place
+        changed = base + ending
+        out.append(changed)
     return " ".join(out)

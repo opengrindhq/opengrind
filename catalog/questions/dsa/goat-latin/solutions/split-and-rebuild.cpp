@@ -5,22 +5,21 @@ using namespace std;
 class Solution {
 public:
     string toGoatLatin(string sentence) {
-        string result;
+        const string vowels = "aeiouAEIOU";
         stringstream words(sentence);
-        string word;
+        string out, word;
         int place = 0;
         while (words >> word) {
             place++;
             char first = word[0];
-            bool vowel = string("aeiouAEIOU").find(first) != string::npos;
-            string changed = vowel ? word : word.substr(1) + first;
-            changed += "ma";
-            changed += string(place, 'a');
-            if (!result.empty()) {
-                result += ' ';
+            string base = vowels.find(first) != string::npos ? word : word.substr(1) + first;
+            string ending = "ma" + string(place, 'a');
+            string changed = base + ending;
+            if (place > 1) {
+                out += ' ';
             }
-            result += changed;
+            out += changed;
         }
-        return result;
+        return out;
     }
 };

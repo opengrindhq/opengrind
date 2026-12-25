@@ -1,23 +1,19 @@
 class Solution {
     public String toGoatLatin(String sentence) {
+        String vowels = "aeiouAEIOU";
         String[] words = sentence.split(" ");
-        StringBuilder result = new StringBuilder();
-        for (int i = 0; i < words.length; i++) {
-            String word = words[i];
-            String changed;
-            if ("aeiouAEIOU".indexOf(word.charAt(0)) >= 0) {
-                changed = word + "ma";
-            } else {
-                changed = word.substring(1) + word.charAt(0) + "ma";
+        StringBuilder out = new StringBuilder();
+        for (int place = 1; place <= words.length; place++) {
+            String word = words[place - 1];
+            char first = word.charAt(0);
+            String base = vowels.indexOf(first) >= 0 ? word : word.substring(1) + first;
+            String ending = "ma" + "a".repeat(place);
+            String changed = base + ending;
+            if (place > 1) {
+                out.append(' ');
             }
-            if (i > 0) {
-                result.append(' ');
-            }
-            result.append(changed);
-            for (int k = 0; k <= i; k++) {
-                result.append('a');
-            }
+            out.append(changed);
         }
-        return result.toString();
+        return out.toString();
     }
 }
