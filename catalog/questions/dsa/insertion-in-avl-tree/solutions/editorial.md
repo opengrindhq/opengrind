@@ -1,20 +1,47 @@
 ## Insert, then repair on the way up
 
-Insert each value the way a plain binary search tree does: go left when the value is smaller than the node's value, otherwise go right, and hang a new leaf at the end. Then walk back up the same path. At each node, update its height and compare its two subtree heights. A difference of at most one is fine. A difference of two means that node is lopsided, and it is repaired right there.
+Putting a value into a search tree is easy. Keeping every node's two sides within one level of each other is the hard part.
 
-The repair takes one lift when the new value went down the outer side of the heavy child: left of a left child, or right of a right child. It takes two lifts when the value went down the inner side. Each lift moves a few nodes, and their heights are updated afterwards.
+Start with a plain search tree. Go left when the value is smaller than the node's value, otherwise go right, and hang it at the empty place you reach. The picture below does this with rising values, then shows the tree we want instead.
 
-Only nodes on one path change height, and the tree stays about log N tall, so one insert costs O(log N). For N values that is O(N log N) time. The nodes and their stored heights take O(N) space.
+<figure data-figure="chain"></figure>
 
-Walkthrough on `10, 20, 30, 40, 50, 25`:
+Without repairs the result is a chain. With 10,000 rising values, the last insert walks past 9,999 nodes, and all the inserts together take about 50 million steps. The shape is wrong too.
 
-| Inserted | Tree after the insert and any repair (level order) |
-|---|---|
-| 10 | 10 |
-| 20 | 10, null, 20 |
-| 30 | 20, 10, 30 (node 10 leaned right two levels, so 20 was lifted) |
-| 40 | 20, 10, 30, null, null, null, 40 |
-| 50 | 20, 10, 40, null, null, 30, 50 (node 30 leaned right two levels, so 40 was lifted) |
-| 25 | 30, 20, 40, 10, 25, null, 50 (node 20 leaned right, its child 40 leaned left, so 30 was lifted twice) |
+So the tree needs repairs. A slow way is to measure every node's height again after each insert, then repair any node whose sides differ by two. That looks at up to 10,000 nodes per insert.
 
-The final tree has 30 at the root, which is the answer.
+**An insert can only change heights on its own path.** Everything off the path from the root to the new leaf is as it was. So store each node's height, and walk back up that path, updating as you go. Call a node lopsided when the heights of its two sides differ by two. Only the first lopsided node you meet needs a repair.
+
+### The outer side: one lift
+
+Look at the lopsided node and its child on the taller side. If the new value went down the outer side of that child, lift the child. That means left of a left child, or right of a right child. The picture below inserts 6. Watch 4 go up and 3 change parent.
+
+<figure data-figure="one-lift"></figure>
+
+This move is called a **rotation**. It changes a few links, however big the tree is.
+
+### The inner side: two lifts
+
+If the new value went down the inner side, one lift is not enough. The taller part lies between the two nodes, so a lift only hands it across. The picture below shows that first, then the two lifts that work.
+
+<figure data-figure="inner-case"></figure>
+
+The first lift moves the extra level to the outer side. The second is the lift you already know.
+
+Here is the whole run on the second example.
+
+<figure data-figure="build"></figure>
+
+### Why it's correct
+
+A lift keeps the search order: the part that changes parent lies between the two nodes that swap places. A repair also gives that part of the tree the height it had before the insert. So no node above it can become lopsided, and one repair per insert is enough.
+
+### Three traps
+
+- Using one lift for every case fails `zigzag-trap`.
+- Update the lower node's height before the lifted node's, because the second is worked out from the first. The wrong order fails `rising-short` when a right child is lifted, and `falling-short` when a left one is.
+- When picking the case, an equal value counts as going right, as it did on the way down. On the right side, writing `>` where the code has `>=` breaks `all-equal`. A later lift may still leave an equal value on the left.
+
+### Cost
+
+A balanced tree of N nodes has about log N levels. Each insert walks down and back up once, so it takes O(log N) time, and all of them take O(N log N). That is at most 18 levels for 10,000 values, not 10,000. The nodes and their heights take O(N) space.
