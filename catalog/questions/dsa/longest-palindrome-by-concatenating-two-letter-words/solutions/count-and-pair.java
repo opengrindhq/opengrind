@@ -7,16 +7,21 @@ class Solution {
         int total = 0;
         boolean hasMiddle = false;
         for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            String w = entry.getKey();
-            int c = entry.getValue();
-            String r = new StringBuilder(w).reverse().toString();
-            if (w.equals(r)) {
-                total += (c / 2) * 4;
-                if (c % 2 == 1) {
-                    hasMiddle = true;
-                }
-            } else if (w.compareTo(r) < 0) {
-                total += Math.min(c, counts.getOrDefault(r, 0)) * 4;
+            String word = entry.getKey();
+            int copies = entry.getValue();
+            String reverse = new StringBuilder(word).reverse().toString();
+            int reverseCopies = counts.getOrDefault(reverse, 0);
+            int pairs = 0;
+            int spare = 0; // 1 when a copy is left that could stand in the middle
+            if (word.equals(reverse)) {
+                pairs = copies / 2;
+                spare = copies % 2;
+            } else if (word.compareTo(reverse) < 0) { // count each pair at one of its two words only
+                pairs = Math.min(copies, reverseCopies);
+            }
+            total += pairs * 4;
+            if (spare == 1) {
+                hasMiddle = true;
             }
         }
         return total + (hasMiddle ? 2 : 0);
