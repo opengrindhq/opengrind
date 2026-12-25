@@ -1,29 +1,32 @@
 class Solution {
     public int minPaintTime(int painters, int[] boards, int unitTime) {
-        long lo = 0, hi = 0;
-        for (int c : boards) {
-            lo = Math.max(lo, c);
-            hi += c;
+        long total = 0, lo = 0;
+        for (int board : boards) {
+            total += board;
+            lo = Math.max(lo, board);
         }
+        long hi = total;
         while (lo < hi) {
             long mid = lo + (hi - lo) / 2;
-            if (needed(boards, mid) <= painters) {
-                hi = mid;
+            int needed = paintersNeeded(boards, mid);
+            if (needed <= painters) {
+                hi = mid; // mid works, so every larger cap does too; mid may still be the smallest
             } else {
-                lo = mid + 1;
+                lo = mid + 1; // mid needs too many painters, so every smaller cap does too
             }
         }
-        return (int)((lo * (long) unitTime) % 10000003L);
+        return (int) (lo * unitTime % 10000003L);
     }
 
-    private long needed(int[] boards, long cap) {
-        long count = 1, load = 0;
-        for (int c : boards) {
-            if (load + c > cap) {
+    private int paintersNeeded(int[] boards, long cap) {
+        int count = 1;
+        long load = 0;
+        for (int board : boards) {
+            if (load + board > cap) {
                 count++;
-                load = c;
+                load = board;
             } else {
-                load += c;
+                load += board;
             }
         }
         return count;
