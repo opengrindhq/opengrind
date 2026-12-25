@@ -1,17 +1,49 @@
 ## Try every number of that length
 
-Go through every number from 0 up to 10 to the power n, pad each one to n digits, and skip any that start with 0 when n is more than 1. A number is kept when turning it around gives the same digits: the digit at each place, turned, must match the digit at the mirror place. This is correct, but for n = 14 there are ten quadrillion numbers to check. It only works for very short lengths.
+Checking one number is easy: turn it upside down and compare. The hard part is that we need all of them, and there are far too many numbers to check.
+
+Start with the check anyway. A half turn sends the first digit to the last place, the second to the second to last, and so on. It also turns each digit. So a number passes when every digit turns into the digit standing in the opposite place.
+
+Now go through every number with `n` digits, skip those that start with `0`, and keep the ones that pass. The picture below does this for `n = 2`. Watch how many cells each row gives you.
+
+<figure data-figure="every-number"></figure>
+
+It is correct, because no number is skipped. But there are 10ⁿ numbers, and checking one takes up to `n` steps. That is O(n × 10ⁿ) time. For `n = 14` it means 100 trillion numbers, to find only 62,500. Beyond the answer itself, it stores one number at a time.
 
 ## Build pairs from the outside in
 
-A strobogrammatic number is a stack of pairs. The first and last digits form a pair, the second and second-last form the next pair, and so on, working inward. Each pair has few choices:
+Look at the rows of that grid again. No row gave more than one number. Once the first digit is `6`, the last digit has to be `9`. The first digit decides the last one, so there is no need to try the others.
 
-- The outermost pair can be 1 and 1, 6 and 9, 8 and 8, or 9 and 6. The 0 and 0 pair is out, since the number would start with 0.
-- Any inner pair can also be 0 and 0.
-- If the length is odd, the middle digit is 0, 1 or 8, since those are the only digits that turn into themselves.
+The same holds for every two places that swap in the turn. So choose digits a pair at a time. Only five pairs survive the turn: `1 1`, `6 9`, `8 8`, `9 6` and `0 0`.
 
-Build the list one pair at a time. Start with the empty number, and for each pair, extend every number built so far with each of that pair's choices. Keep a left part (the digits from the front) and a right part (the turned digits from the back). At the end, join the left part, the middle digit if any, and the right part read backwards.
+Start with the outer pair, then fill the next pair inside it, until no two places are left. At each pair, extend every number built so far with every pair that fits. The picture below builds all the numbers with 4 digits. Watch the cells: each one filled is an answer.
 
-For n = 3, there are 4 outer pairs and 3 middle digits, so 12 numbers. One of them is `619`: the outer pair is 6 and 9, and the middle digit 1 turns into itself.
+<figure data-figure="pairs"></figure>
 
-Every branch of this build is a valid number, so the work is proportional to the answer, which is about 5 to the power n divided by 2 numbers of length n.
+The code keeps each number as two parts. `left` holds the digits from the front, and `right` holds the digits from the back, last place first. So `right` is read backwards when the two are joined.
+
+### The middle digit
+
+When `n` is odd, one place is in no pair. The turn leaves it where it is, so its digit must turn into itself. Only `0`, `1` and `8` do. The picture below adds the middle digit for `n = 3`.
+
+<figure data-figure="middle"></figure>
+
+### Why it's correct
+
+Every pair we place turns into itself with its two digits swapped, and so does the middle digit. So every number built reads the same after the turn.
+
+None is missing either. A number that reads the same must use one of the five pairs at each swap, and we tried them all. Two different sets of choices differ in some digit, so nothing appears twice.
+
+### Three traps
+
+**A zero in front.** `0 0` is a good pair, but not as the outer one. For `n = 4`, allowing it adds numbers such as `0110`. Inside, it must be allowed, or `1001` goes missing.
+
+**A `6` or `9` in the middle.** Each turns into a digit, but not into itself. `11911` reads `11611` after the turn.
+
+**The number `0`.** For `n = 1` there is no pair, only a middle digit. `0` is a valid answer there, so a rule that drops every number starting with `0` drops too much.
+
+### Cost
+
+The outer pair has 4 choices, and each inner pair has 5. A middle digit has 3. For `n = 14` that is 4 × 5⁶ = 62,500 numbers.
+
+So there are about 5^(n/2) numbers with `n` digits each. Writing them out takes O(n × 5^(n/2)) time and the same space. No method can do better, because the answer itself is that long.
