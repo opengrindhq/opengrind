@@ -16,12 +16,16 @@ class Solution {
                 dx = -dx;
                 dy = -dy;
             }
-            if (dy * hiDx > hiDy * dx) {
+            // Stretch both slopes to one shared run: the rise of pair i there, then the rise of the largest so far.
+            long hiNew = dy * hiDx, hiOld = hiDy * dx;
+            if (hiNew > hiOld) {
                 hi = i;
                 hiDy = dy;
                 hiDx = dx;
             }
-            if (dy * loDx < loDy * dx) {
+            // The same against the smallest so far. A strict test keeps the first pair on a tie.
+            long loNew = dy * loDx, loOld = loDy * dx;
+            if (loNew < loOld) {
                 lo = i;
                 loDy = dy;
                 loDx = dx;
