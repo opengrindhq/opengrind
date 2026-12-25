@@ -1,13 +1,47 @@
-## Check every part from scratch
+## Check every run from scratch
 
-For every start and end, take the part between them and test every pair of its values for a shared bit. Keep the longest part that passes. The test is correct, but it repeats the same comparisons over and over, and there are about 5 billion parts to test for 100,000 values. Testing one part can take time quadratic in its length, so the total is O(n⁴) time in the worst case, which is too slow at these limits.
+Two values can clash even when they are far apart. So looking at neighbours is not enough: every pair in a run counts.
+
+The direct answer is to try every start and every end. For each run, compare its values in pairs, and stop at the first clash. Keep the longest run with none. No run is skipped, so the answer is correct.
+
+The picture below does this on the first example. The grid has a cell for every run: its row is the start, its column the end. Each step tests one row. Nice runs turn blue, runs with a clash are crossed out, and a new longest turns green.
+
+<figure data-figure="every-run"></figure>
+
+There are about n²/2 runs, and one run can need up to about n²/2 comparisons. That is O(n⁴) time at worst, and O(1) space. Real inputs stop earlier, at a clash. But 100,000 values make 5 billion runs, which is already too slow.
+
+Two things are wasted. A run with a clash stays broken however far it stretches. And the same pairs are compared again from every new start.
 
 ## Slide a window and keep the bits used so far
 
-Walk the array once from left to right, keeping a window that is always pleasant. Keep one number, `used`, that holds the OR of every bit used by the window.
+In a nice run, each binary place has a `1` in at most one value. That is the insight: one number can hold the bits of the whole run, and we never lose track of whose they are.
 
-When a new value `x` arrives, check `used & x`. If it is zero, the window grows: add `x` to `used` and extend the window. If it is not zero, `x` clashes with something in the window. Remove the leftmost value and take its bits out of `used`, then check again, and repeat until `x` fits.
+Call the run we keep the window, and that number `used`. It has a `1` wherever some value in the window has one. For the next value `x`, compute `used & x`. If it is zero, `x` clashes with nothing in the window, and one operation told us so.
 
-Taking a value out with XOR works because the values in a pleasant window share no bits. Their bits do not overlap, so XOR clears exactly the bits that value contributed. Each value enters and leaves the window once, so the total is O(n) time and O(1) extra space.
+If it isn't zero, something has to leave. A run has no gaps, so values can only leave from the left. Take them out one at a time until `x` fits.
 
-Walk-through on `nums = [6, 1, 8, 4, 2, 10]`. The window grows to 6, 1, 8 with `used = 15`. The value 4 clashes, so 6 leaves and the window is 1, 8, 4. The value 2 fits, giving the window 1, 8, 4, 2 of length 4. The value 10 clashes with 8 and 2, so 1, 8, 4, 2 shrink step by step until 10 fits alone. The longest window seen is 4.
+The picture below shows the values as rows of bits, with `used` at the bottom. Watch the 4 arrive. Its `1` falls in a place that is already taken, so the column turns red. The 6 leaves, its bits go out of `used`, and the 4 fits.
+
+<figure data-figure="used-bits"></figure>
+
+Taking a value out is `used ^= nums[left]`. XOR switches off exactly the bits that value has. No other value in the window has any of them, so nothing else is lost. Adding `x` is `used |= x`.
+
+The next picture runs the same code on the grid of runs. Now each step settles a whole column: every run with the same end.
+
+<figure data-figure="window"></figure>
+
+This technique is called a sliding window, and a number used as a set of bits is called a bit mask.
+
+### Why nothing is missed
+
+For each end, the window reaches as far left as it can. A run that starts earlier holds a clash, so it is crossed out. A run that starts later is shorter, so it is grey. The longest nice run for every end gets measured, and the best of those is the answer.
+
+### Two traps
+
+The first is to drop only one value and let `x` in. On `[6, 1, 8, 3, 4, 12, 1]`, the 3 clashes with both the 6 and the 1. Dropping only the 6 leaves a clash inside the window. That code returns 5, but the answer is 3. So repeat until `used & x` is zero.
+
+The second is to restart the window at `x`. On `[1, 2, 1, 4, 8, 16]`, the second 1 clashes only with the first one. The 2 can stay, and it is part of the best run. Restarting returns 4, but the answer is 5.
+
+### Cost
+
+Each value joins the window once and leaves at most once. So there are at most 2n joins and drops, and the time is O(n). We store a few numbers, so the space is O(1).
