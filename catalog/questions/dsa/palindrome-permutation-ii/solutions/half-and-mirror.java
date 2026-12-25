@@ -1,37 +1,44 @@
 class Solution {
     public List<String> generatePalindromes(String s) {
+        TreeMap<Character, Integer> counts = new TreeMap<>();
+        for (char ch : s.toCharArray()) counts.merge(ch, 1, Integer::sum);
         TreeMap<Character, Integer> half = new TreeMap<>();
-        for (char ch : s.toCharArray()) half.merge(ch, 1, Integer::sum);
         String middle = "";
         int odd = 0;
-        for (Map.Entry<Character, Integer> entry : half.entrySet()) {
-            int k = entry.getValue();
-            if (k % 2 == 1) {
+        for (Map.Entry<Character, Integer> entry : counts.entrySet()) {
+            char ch = entry.getKey();
+            int count = entry.getValue();
+            int pairs = count / 2;
+            half.put(ch, pairs);
+            if (count % 2 == 1) {
                 odd++;
-                middle = String.valueOf(entry.getKey());
+                middle = String.valueOf(ch);
             }
-            entry.setValue(k / 2);
         }
         List<String> result = new ArrayList<>();
         if (odd > 1) return result;
-        build(half, s.length() / 2, new StringBuilder(), middle, result);
+        int target = s.length() / 2;
+        build(half, target, new StringBuilder(), middle, result);
         return result;
     }
 
     private void build(TreeMap<Character, Integer> half, int target, StringBuilder left, String middle, List<String> result) {
         if (left.length() == target) {
-            String reversed = new StringBuilder(left).reverse().toString();
-            result.add(left.toString() + middle + reversed);
+            String right = new StringBuilder(left).reverse().toString();
+            String palindrome = left + middle + right;
+            result.add(palindrome);
             return;
         }
+        List<Character> choices = new ArrayList<>();
         for (Map.Entry<Character, Integer> entry : half.entrySet()) {
-            int k = entry.getValue();
-            if (k == 0) continue;
-            entry.setValue(k - 1);
-            left.append(entry.getKey());
+            if (entry.getValue() > 0) choices.add(entry.getKey());
+        }
+        for (char ch : choices) {
+            half.put(ch, half.get(ch) - 1);
+            left.append(ch);
             build(half, target, left, middle, result);
             left.setLength(left.length() - 1);
-            entry.setValue(k);
+            half.put(ch, half.get(ch) + 1);
         }
     }
 }
