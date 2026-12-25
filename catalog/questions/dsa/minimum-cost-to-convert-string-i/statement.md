@@ -1,14 +1,17 @@
-You have two strings, `source` and `target`, of the same length. Both use lowercase letters.
+You have two strings, `source` and `target`, of the same length.
 
-You also have a list of allowed letter changes. Change `i` lets you turn the letter `original[i]` into the letter `changed[i]`, for a price of `cost[i]`. A change only works in the direction it is written. Several changes may name the same pair of letters; you may use any of them. Changes can be chained: you can turn one letter into a second, then the second into a third, paying for each step.
+You also have a list of allowed letter changes. Change `i` turns the letter `original[i]` into the letter `changed[i]` and costs `cost[i]`. It works in that direction only. The same pair of letters may be listed more than once, with different costs, and you may use any of them.
 
-In one operation you pick one position of the string and change its letter using a single allowed change, paying that change's price. You can do any number of operations, in any order.
+<figure data-figure="question"></figure>
 
-Return the least total cost to turn `source` into `target`. If some position can never be changed into the letter it needs, return `-1`.
+In one operation you pick one position of `source` and apply one allowed change to the letter there. You can do any number of operations, so a letter may go through other letters on its way. You pay for every change.
+
+Return the least total cost to turn `source` into `target`. If that can't be done, return `-1`.
 
 ## Constraints
 
 - `1 <= source.length == target.length <= 10^5`
 - `1 <= original.length == changed.length == cost.length <= 2000`
 - `source`, `target`, `original` and `changed` use only lowercase English letters.
+- `original[i]` and `changed[i]` may be the same letter.
 - `1 <= cost[i] <= 10^6`

@@ -7,9 +7,10 @@ def minimum_cost(source, target, original, changed, cost):
     for x, y, z in zip(original, changed, cost):
         adj[ord(x) - 97].append((ord(y) - 97, z))
     total = 0
-    # Each position gets its own search, so the same letter pair is searched again for every repeat.
-    for s, t in zip(source, target):
+    # Each position gets its own search, so the same letter is searched from again for every repeat.
+    for p, (s, t) in enumerate(zip(source, target)):
         start, goal = ord(s) - 97, ord(t) - 97
+        # dist[letter] is the cheapest way known to turn the start letter into that letter.
         dist = [INF] * 26
         dist[start] = 0
         heap = [(0, start)]
@@ -21,7 +22,8 @@ def minimum_cost(source, target, original, changed, cost):
                 if d + z < dist[v]:
                     dist[v] = d + z
                     heapq.heappush(heap, (dist[v], v))
-        if dist[goal] == INF:
+        price = dist[goal]
+        if price == INF:
             return -1
-        total += dist[goal]
+        total += price
     return total

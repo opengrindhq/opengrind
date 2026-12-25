@@ -1,19 +1,53 @@
-## Fresh search for every position
+## A fresh search for every position
 
-Treat the 26 letters as points and the changes as weighted arrows. For each position, run a shortest-path search from its source letter, and read off the cost to reach its target letter. Add those costs up, and return -1 if a target is unreachable.
+A position may reach its letter through other letters, and a longer chain can cost less than one direct change.
 
-This is correct, but it repeats the same search for every position that uses the same pair of letters. With up to 100,000 positions and 2,000 changes, the total is O(n · (26 log 26 + m)) time. It is a good first idea to say out loud, and too slow at the largest sizes.
+No position affects another. So the least total is the cheapest price of each position, added up. One position's price is a shortest path: the letters are the points, and each change is a one-way arrow with a cost.
 
-## Relax from each letter
+The plain way is to run one shortest-path search per position, starting from the letter it holds. The picture below does that on the first example. Watch the rows of the table as they fill in.
 
-Build the answer for each starting letter once. For a start letter, keep relaxing every change, the way Bellman-Ford does, until no cost drops. Do this for all 26 letters to fill a 26 by 26 table. Each position then becomes a single lookup.
+<figure data-figure="every-search"></figure>
 
-Filling the table takes O(26 · 26 · m) time and O(26² + m) space. That is small, so this version is fast enough at the limits.
+It is correct, and it does the same work over and over. Two of the three positions hold `a`, so two searches fill in the same row. A string can have 100,000 positions, and each search may read all 2,000 changes. That is up to 200 million changes to read, too slow in Python. With `n` positions and `m` changes, the time is at most O(n · m log m).
 
-## Cheapest chain between every pair of letters
+## One search for each letter
 
-Floyd-Warshall builds the same table with less work. Start with the direct change costs, zero on the diagonal, and infinity where no change exists. Then let each letter k take a turn as a stop: for every pair i and j, keep the cheaper of the current cost and the cost of going from i to k and then from k to j.
+A search depends only on the letter it starts from. There are just 26 letters, so 26 searches are enough, however long the string is.
 
-After all 26 letters have had a turn, the table holds the cheapest chain for every pair. Building it takes O(26³) time, whatever the number of changes, and each position is a lookup. Space is O(26² + n).
+Run one from each letter and keep every row. This version uses the simplest search, called Bellman-Ford. It goes over the whole list of changes, writes down any cost that drops, and repeats until none does. A cheapest chain never visits a letter twice, so it has at most 25 changes, and the passes must end.
 
-Walk through `source = "abc"`, `target = "bcd"` with changes a to b for 1, b to c for 2, c to d for 3, and a to d for 10. The direct table has a to c unreachable. After stop b, a to c costs 3. After stop c, a to d improves from 10 to 6, going a to b to c to d. The positions then cost 1, 2 and 3, for a total of 6.
+The 26 rows make a table: the row is the letter we have, the column the letter we want. Each position then reads one cell.
+
+Filling the table takes O(26 · 26 · m) time at worst, about 1.4 million steps for 2,000 changes. Reading it takes O(n). The table, the changes and the strings take O(26² + m + n) space.
+
+## Let each letter take a turn as a stop
+
+The table can also be filled all at once, with no searches. Any chain from `i` to `j` through `k` is a way to `k`, then a way on from `k`. If both parts are in the table already, one sum prices the whole chain.
+
+So start with the direct changes. Then let each letter `k` take a turn as a stop. For every pair, keep the smaller of `dist[i][j]` and `dist[i][k] + dist[k][j]`.
+
+The picture below builds the table for the first example. Watch row `a`, column `d`: the direct change puts 9 there, and a chain of three changes later beats it with a single sum.
+
+<figure data-figure="turns"></figure>
+
+This is called Floyd-Warshall. Now every position reads one cell, and a cell still at ∞ means the answer is `-1`.
+
+<figure data-figure="add-up"></figure>
+
+### Why no chain is missed
+
+Take the cheapest chain for any pair, and look at the letter inside it that has its turn last. By that turn, the parts on both sides are already in the table at their cheapest, and the sum joins them. Costs are never negative, so going round in a circle never helps.
+
+The stop must be the outermost loop. If you settle one pair at a time instead, its parts may not be known yet.
+
+### The traps
+
+- **Only direct changes.** On `chain-three` no direct change goes from `a` to `c`, but the chain through `b` costs 5.
+- **Reading a change backwards.** On `reversed-only` the one change runs from `b` to `a`, so turning `a` into `b` is impossible.
+- **Skipping a position that can't be fixed.** On `skip-unreachable` one position costs 4 and the other can never be fixed. The answer is `-1`, not 4.
+
+The total can pass 2 trillion, so use a 64-bit integer in C++ and Java.
+
+### Cost
+
+Filling the table takes 26 × 26 × 26 steps, about 17,600, plus one look at each change. Each position is then one lookup. That is O(26³ + m + n) time. The table and the two strings take O(26² + n) space.
