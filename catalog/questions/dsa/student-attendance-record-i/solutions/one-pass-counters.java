@@ -2,7 +2,8 @@ class Solution {
     public boolean checkRecord(String s) {
         int absences = 0;
         int lateRun = 0;
-        for (char day : s.toCharArray()) {
+        for (int i = 0; i < s.length(); i++) {
+            char day = s.charAt(i);
             if (day == 'A') {
                 absences++;
             }

@@ -1,4 +1,4 @@
-Each day of a school term, a student is marked in an attendance record with one of three letters:
+Each day of a school term, a student gets one letter in an attendance record:
 
 - `A` means absent.
 - `L` means late.
@@ -7,9 +7,13 @@ Each day of a school term, a student is marked in an attendance record with one 
 A student earns an attendance award when both of these hold:
 
 - the student was absent on fewer than two days in total, and
-- the student was never late for three or more days in a row.
+- the student was never late three or more days in a row.
 
-You get the record as a string. Return true if the student earns the award, and false otherwise.
+You are given the record as a string `s`, one letter per day in order.
+
+<figure data-figure="question"></figure>
+
+Return true if the student earns the award, and false otherwise.
 
 ## Constraints
 
