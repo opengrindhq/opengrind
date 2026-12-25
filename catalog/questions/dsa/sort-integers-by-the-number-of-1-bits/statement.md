@@ -1,8 +1,11 @@
-You are given a list of integers, `arr`. For each integer, look at its binary form and count the 1 bits.
+You are given a list of integers `arr`. Return the same integers in a new order:
 
-Reorder the list so that integers with fewer 1 bits come first. When two integers have the same number of 1 bits, the smaller integer comes first.
+- An integer with fewer 1 bits in its binary form comes before one with more.
+- When two integers have the same number of 1 bits, the smaller one comes first.
 
-Return the reordered list. Every entry stays in the output, including repeats.
+An integer can appear more than once. Keep every copy.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
