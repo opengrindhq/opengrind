@@ -1,21 +1,55 @@
-## Convert hour and minutes to minute units
+## Count ticks between the hands
 
-A clock face has 60 minute ticks around 360 degrees, which means each minute tick corresponds to `360 / 60 = 6` degrees.
+The minute hand is easy to place. The hour hand is not: it only points straight at a number when `minutes` is 0.
 
-We can express both hands in terms of minute units. The minute hand sits at `minutes`. The hour hand sits at `(hour % 12) * 5` minutes on the hour mark, plus an additional `minutes / 12` minutes of progress towards the next hour. The distance between them in minute units is `abs(hour_minutes - minutes)`. Multiplying this distance by 6 degrees converts it to degrees, and taking `min(angle, 360 - angle)` gives the smaller angle. This takes O(1) time and O(1) space.
+The simplest way to place both is to wind the clock from 12:00, one minute at a time. That is up to 719 moves for 11:59. But both hands turn at a steady speed, so one multiplication does all the moves at once. No solution here needs a loop.
 
-## Direct angles from 12 o'clock
+A clock face already has a scale printed on it: 60 ticks, one for each minute. So count in ticks first. The minute hand is on tick `minutes`. The hour hand crosses 5 ticks in an hour, so it moves one tick every 12 minutes.
 
-Alternatively, calculate the angle of each hand directly relative to the 12:00 mark (0 degrees):
-- The minute hand moves 360 degrees in 60 minutes, which is `360 / 60 = 6.0` degrees per minute: `min_angle = minutes * 6.0`.
-- The hour hand moves 360 degrees in 12 hours (720 minutes), which is `360 / 12 = 30.0` degrees per hour, plus `30 / 60 = 0.5` degrees per minute: `hour_angle = (hour % 12) * 30.0 + minutes * 0.5`.
+The picture below does this for 6:30. Watch the orange hour hand leave the 6.
 
-The angular separation is `diff = abs(hour_angle - min_angle)`. Since the clock is a 360-degree circle, the two hands split the circle into two angles summing to 360 degrees. The smaller angle is `min(diff, 360.0 - diff)`.
+<figure data-figure="ticks"></figure>
 
-Walkthrough on `hour = 1`, `minutes = 20`:
-- `min_angle = 20 * 6.0 = 120.0` degrees.
-- `hour_angle = (1 % 12) * 30.0 + 20 * 0.5 = 30.0 + 10.0 = 40.0` degrees.
-- `diff = abs(40.0 - 120.0) = 80.0` degrees.
-- `min(80.0, 360.0 - 80.0) = min(80.0, 280.0) = 80.0` degrees.
+The **gap** is one hand's place minus the other's, without its sign. Multiply it by 6 to turn ticks into degrees. Then return the smaller of the gap and 360 minus the gap.
 
-Both the time and space complexity are O(1).
+### The trap: whole-number division
+
+At 6:30 the hour hand has moved 2.5 ticks. In C++ and Java, `minutes / 12` on two integers gives 2, and the answer comes out as 12 instead of 15. Divide by `12.0`.
+
+### Cost
+
+A few sums, whatever the time: O(1) time and O(1) space.
+
+## Measure both hands in degrees
+
+Why go through ticks at all? **Each hand turns a fixed number of degrees every minute, so its angle from the 12 is one short sum.** The minute hand turns 6 degrees a minute. The hour hand turns 30 degrees an hour, which is half a degree a minute.
+
+The picture below measures both hands at 4:50, the third example. Watch the hour hand move on from 120 to 145 degrees.
+
+<figure data-figure="angles"></figure>
+
+Leaving out that last move gives 180 here instead of 155. At 6:30 it gives 0 instead of 15.
+
+### The other way round
+
+The gap is only one of the two angles. At 1:50 it is the larger one, as the picture below shows.
+
+<figure data-figure="other-way"></figure>
+
+So the last line returns the smaller of `gap` and `360 - gap`.
+
+### Why it's correct
+
+Both angles start at the 12 and grow clockwise, so their difference is one way round from hand to hand. It is between 0 and 360. The rest of the circle is the other way round. The hands make no third angle, so the smaller of these two is the answer. They add up to 360, so the smaller is never above 180.
+
+### The edges
+
+The picture below runs the same sums on four times that catch mistakes.
+
+<figure data-figure="edges"></figure>
+
+`hour % 12` turns 12 into 0, so the hour hand starts at 0 degrees and not 360. The final answer would survive without it. A hand at 360 only swaps the two ways round, and we take the smaller one anyway. Keep it, so that every angle in the code is the one on the face.
+
+### Cost
+
+This is O(1) time and O(1) space too, so it is no faster than counting ticks. What it saves is a unit: there is no change from ticks to degrees at the end, and no division.
