@@ -1,27 +1,30 @@
 ## Pattern
 
-Turn the input into one exact fraction, then remove the common factor from its top and bottom.
+Turn the input into one exact fraction, then divide its top and bottom by their largest shared factor, found with Euclid's algorithm.
 
 ## Key insight
 
-The whole part and the eight digits make one exact top number over 10 to the eighth. Any factor the top and bottom share can be cancelled without changing the value. Cancelling the largest shared factor leaves the simplest form, and a fast way to find that factor is the Euclidean method.
+The integer part and the eight fractional digits make one top number over ten to the eighth. A number that divides both the top and the bottom also divides what is left over when one is measured by the other. So the larger one can be swapped for the leftover until nothing is left over. The last number is the largest shared factor.
 
 ## Questions that lead there
 
-1. How many digits follow the point, and what power of ten does that make the bottom?
-2. What number does the whole part contribute to the top?
-3. Could a smaller pair of whole numbers name the same ratio?
-4. If a number divides both the top and the bottom, what happens when you divide by it?
-5. How do you find the largest such number quickly, without trying every candidate?
+1. Show `question`. What does the last of the eight fractional digits count?
+2. How many of those make up the integer part? Show `join`, then step through it. Why is the bottom the same for every input?
+3. Which number could you divide both the top and the bottom by, without changing the value?
+4. Both often end in zeros. Is dividing by ten enough? Show `only-tens`, then step through it. What do 5 and 10 still share?
+5. How would you find the largest shared factor with no cleverness, and how many tries could that take?
+6. Think of the top and the bottom as two lengths. Lay the shorter along the longer. Must a length that fits both also fit the leftover?
+7. Which two lengths do you go on with, and when do you stop? Show `measure`, then step through it.
+8. Divide both by what you found. Could the two results still share a factor? Show `divide`, then step through it.
 
 ## Traps
 
-- **Stripping shared zeros.** Ask whether a 5 shared by the top and bottom would ever be removed by dividing by ten. Let them run `half-trap`.
-- **Dropping the whole part.** Ask what the integer digits add to the value. Let them run `three-quarters-trap`.
-- **Forgetting the scale.** Ask why the whole part is multiplied by a power of ten before adding the digits. Let them run `scale-trap`.
+- **Dividing only by ten.** Ask what 5 over 10 still share. Let them run `half-trap`.
+- **Dropping the integer part.** Ask what the integer part adds to the top. Let them run `three-quarters-trap`.
+- **Forgetting the scale.** Ask what happens if the integer part is added to the eight digits as it is. Let them run `scale-trap`.
+- **Using 32-bit integers.** Ask how large the top can get. Let them run `max-whole-overflow`.
 
 ## Prerequisites
 
 - Integer division and remainders.
-- The idea that a fraction and its multiples are equal.
-- The Euclidean method for finding a shared factor, at least informally.
+- Dividing the top and bottom of a fraction by the same number keeps its value.
