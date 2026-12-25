@@ -24,7 +24,7 @@ For a list whose sum is `total`, the element that moves in rotation `k` is `nums
 
 Such a rule, which gives each value from the one before it, is called a recurrence. We add up `F(0)` once, then apply the rule `n - 1` times and keep the largest value.
 
-The picture below runs it on the same list. A value at index 2 is drawn as 2 copies, so the tinted cells always add up to `F`. Each step puts one green copy on every column, then crosses out the one column that is now `n` high.
+The picture below runs it on the same list. A value at index 2 is drawn as 2 copies, so the tinted cells that aren't crossed out add up to `F`. Each step puts one green copy on every column, then crosses out the one column that is now `n` high.
 
 <figure data-figure="carry-total"></figure>
 
