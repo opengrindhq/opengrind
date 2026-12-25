@@ -1,6 +1,8 @@
-Take a list `nums` of distinct positive whole numbers. Pick four different positions in the list and read the numbers there as a tuple `(a, b, c, d)`. A tuple is good when the product of its first two numbers equals the product of its last two, so `a * b = c * d`.
+You are given a list `nums` of distinct positive integers. Take the numbers at four different positions and arrange them as a tuple `(a, b, c, d)`. The tuple is good when `a × b = c × d`.
 
-Two tuples are different whenever any position differs, so putting the same numbers in another order gives a new tuple. Return how many good tuples there are.
+<figure data-figure="question"></figure>
+
+The same four numbers in another order make a different tuple. Return the number of good tuples, or 0 if there are none.
 
 ## Constraints
 
