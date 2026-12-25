@@ -7,21 +7,22 @@ public:
     bool twoSumBsts(TreeNode* root1, TreeNode* root2, int target) {
         // Remember every value of the first tree, then look up each partner from the second tree.
         unordered_set<int> first;
-        vector<TreeNode*> stack{root1};
-        while (!stack.empty()) {
-            TreeNode* node = stack.back();
-            stack.pop_back();
+        vector<TreeNode*> pending{root1};
+        while (!pending.empty()) {
+            TreeNode* node = pending.back();
+            pending.pop_back();
             first.insert(node->val);
-            if (node->left) stack.push_back(node->left);
-            if (node->right) stack.push_back(node->right);
+            if (node->left) pending.push_back(node->left);
+            if (node->right) pending.push_back(node->right);
         }
-        stack.assign(1, root2);
-        while (!stack.empty()) {
-            TreeNode* node = stack.back();
-            stack.pop_back();
-            if (first.count(target - node->val)) return true;
-            if (node->left) stack.push_back(node->left);
-            if (node->right) stack.push_back(node->right);
+        pending.assign(1, root2);
+        while (!pending.empty()) {
+            TreeNode* node = pending.back();
+            pending.pop_back();
+            int need = target - node->val;
+            if (first.count(need)) return true;
+            if (node->left) pending.push_back(node->left);
+            if (node->right) pending.push_back(node->right);
         }
         return false;
     }
