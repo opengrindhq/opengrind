@@ -1,27 +1,36 @@
 ## Pattern
 
-Binary search on the answer: guess a value, check it with a count, and halve the range of guesses.
+Binary search on the answer: try a size, count the shares it gives, and rule out every size on one side of it.
 
 ## Key insight
 
-The check is monotonic. If each child can get x candies, each child can get any smaller amount. So the good guesses form a run from 1 up to some largest value, and binary search finds where the run ends. Each check counts the children all the piles can feed together, by taking pile divided by x from each pile.
+A bigger share never fits into a pile more times. So the sizes split once, into enough shares and too few, and one count in the middle settles a whole side.
 
 ## Questions that lead there
 
-1. Suppose you already knew each child gets 3 candies. How would you check that all children can be served?
-2. Does a pile have to feed only one child? What does splitting a pile change in your count?
-3. If x candies per child is possible, is x minus 1 possible too?
-4. So what does that tell you about the set of possible answers, and how could you find its largest member quickly?
+1. Show `question`. There are 21 candies and 5 children. Can each child get 4?
+2. How do you count the shares of one size over all the piles? Show `one-size`, one stage at a time.
+3. With no cleverness at all, how would you find the largest size that feeds everyone? Show `try-each`, then step through it.
+4. How much work is that for 100,000 piles, each up to 10 million candies?
+5. Make the share one candy bigger. Can any pile give more shares than before?
+6. So what do the counts look like across all the sizes? Show `one-block`, one stage at a time.
+7. You try one size and it gives enough. Which sizes are settled? What if it gives too few?
+8. What is the largest size worth trying? Where should the low end start, if maybe no size works?
+9. Which size should you try first? Show `halve-sizes`, then step through it.
+10. When mid gives enough, why does lo move onto mid and not past it?
+11. What if there are fewer candies than children? Show `none-works`, then step through it.
 
 ## Traps
 
-- **Dividing the total by k.** Ask what happens to the leftover candy in each pile. Let them run `wasted-rest-trap`.
-- **Counting piles without splitting them.** Ask whether one pile can feed more than one child. Let them run `must-split-trap`.
+- **Dividing the total by k.** Ask what happens to the candies left over in each pile. Let them run `wasted-rest-trap`.
+- **Counting piles, not shares.** Ask whether one pile can feed more than one child. Let them run `must-split-trap`.
 - **Looking at one pile at a time.** Ask what the other piles can add. Let them run `three-piles-six`.
-- **Counting shares in a 32-bit integer.** Ask how many shares a tiny size gives across 100,000 big piles. Let them run `overflow-total`.
+- **Starting the low end at 1.** Ask what the search returns when nothing works. Let them run `one-pile-too-many`.
+- **Rounding the middle down.** Ask what the middle is when the ends are next to each other, and whether the range then shrinks. Let them run `one-pile-split`.
+- **Counting shares in a 32-bit integer.** Ask how many shares of 3 candies 100,000 big piles give. Let them run `overflow-total`.
 
 ## Prerequisites
 
-- Binary search on a sorted range, including how to avoid an infinite loop when the bounds are next to each other.
-- Integer division and why it rounds down.
-- Keeping counts in a 64-bit integer when the sums can get large.
+- Binary search over a sorted range.
+- Integer division, which rounds down.
+- Why a sum can need 64 bits.

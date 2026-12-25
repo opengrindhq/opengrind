@@ -1,8 +1,10 @@
-You have several piles of candy. Pile `i` holds `candies[i]` candies. You may split any pile into smaller piles, as many as you like, but you may never merge two piles.
+You have several piles of candy. Pile `i` holds `candies[i]` candies. You may split a pile into smaller piles, as many times as you like, but you may never merge two piles.
 
-You must hand candy out to `k` children in equal amounts. Every child's share has to come from a single pile, and any leftover candy in a pile can stay unused.
+Give each of `k` children the same number of candies. A child's candies must all come from one pile. One pile can feed several children, and any candy left over is not used.
 
-Return the largest equal amount that can be handed to each child. If there is not enough candy to give every child at least one candy, return `0`.
+<figure data-figure="question"></figure>
+
+Return the largest number of candies each child can get. If not every child can get at least one candy, return `0`.
 
 ## Constraints
 
