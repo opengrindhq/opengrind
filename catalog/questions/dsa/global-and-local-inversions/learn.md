@@ -22,7 +22,7 @@ Every local inversion is also a global one, so only an out-of-order pair two or 
 
 - **Looking only at neighbours.** Ask: "Every neighbour pair is out of order by just one. Is any other pair out of order?" Let them run `adjacent-only-trap`.
 - **Comparing only values exactly two places apart.** Ask: "Could a value be out of order with one three places away?" Let them run `gap-three-trap`.
-- **Comparing with the next value instead of the one two places ahead.** Ask: "Which count does a pair of neighbours add to?" Let them run `pair-swapped`.
+- **Comparing with the next value instead of the one two places ahead.** Ask: "Which count does a pair of neighbours add to?" Let them run `example-1`.
 - **Comparing before taking in the current value.** Ask: "Which values are at least two places before that one?" Let them run `adjacent-only-trap`.
 
 ## Prerequisites
