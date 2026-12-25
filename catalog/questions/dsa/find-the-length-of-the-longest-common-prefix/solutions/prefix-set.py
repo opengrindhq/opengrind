@@ -1,17 +1,19 @@
 def longest_common_prefix(arr1, arr2):
-    # Every prefix of every number in arr1.
+    # Store the prefixes of each arr1 number, longest first.
     prefixes = set()
     for x in arr1:
-        while x > 0:
-            prefixes.add(x)
-            x //= 10
+        prefix = x
+        while prefix > 0:
+            prefixes.add(prefix)
+            prefix //= 10
 
+    # Look up the prefixes of each arr2 number, longest first, while they can still beat best.
     best = 0
     for y in arr2:
-        v = y
+        prefix = y
         for length in range(len(str(y)), best, -1):
-            if v in prefixes:
+            if prefix in prefixes:
                 best = length
                 break
-            v //= 10
+            prefix //= 10
     return best
