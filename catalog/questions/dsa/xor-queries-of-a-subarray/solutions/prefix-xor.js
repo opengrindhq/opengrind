@@ -7,7 +7,14 @@ function xorQueries(arr, queries) {
     // prefix[i] is the XOR of the values before position i.
     const prefix = new Array(arr.length + 1).fill(0);
     for (let i = 0; i < arr.length; i++) {
-        prefix[i + 1] = prefix[i] ^ arr[i];
+        const upToHere = prefix[i] ^ arr[i];
+        prefix[i + 1] = upToHere;
     }
-    return queries.map(([left, right]) => prefix[right + 1] ^ prefix[left]);
+    const answers = [];
+    for (const [left, right] of queries) {
+        const upToRight = prefix[right + 1];
+        const beforeLeft = prefix[left];
+        answers.push(upToRight ^ beforeLeft);
+    }
+    return answers;
 }

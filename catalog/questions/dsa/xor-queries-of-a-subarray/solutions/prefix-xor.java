@@ -3,11 +3,15 @@ class Solution {
         // prefix[i] is the XOR of the values before position i.
         int[] prefix = new int[arr.length + 1];
         for (int i = 0; i < arr.length; i++) {
-            prefix[i + 1] = prefix[i] ^ arr[i];
+            int upToHere = prefix[i] ^ arr[i];
+            prefix[i + 1] = upToHere;
         }
         int[] answers = new int[queries.length];
         for (int q = 0; q < queries.length; q++) {
-            answers[q] = prefix[queries[q][1] + 1] ^ prefix[queries[q][0]];
+            int left = queries[q][0], right = queries[q][1];
+            int upToRight = prefix[right + 1];
+            int beforeLeft = prefix[left];
+            answers[q] = upToRight ^ beforeLeft;
         }
         return answers;
     }
