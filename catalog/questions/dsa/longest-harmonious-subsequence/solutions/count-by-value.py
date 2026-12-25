@@ -1,9 +1,14 @@
 def find_l_h_s(nums: list[int]) -> int:
     counts = {}
     for x in nums:
-        counts[x] = counts.get(x, 0) + 1
+        copies = counts.get(x, 0) + 1
+        counts[x] = copies
     best = 0
-    for x, c in counts.items():
-        if x + 1 in counts:
-            best = max(best, c + counts[x + 1])
+    for value, copies in counts.items():
+        partner = value + 1
+        length = 0
+        if partner in counts:
+            partner_copies = counts[partner]
+            length = copies + partner_copies
+        best = max(best, length)
     return best
