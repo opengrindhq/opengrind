@@ -1,12 +1,14 @@
-You have a circular list `code` of length `n` and a signed key `k`. Build a new list of the same length. Every entry is computed from the original `code`, and all entries are worked out from it at once:
+You have a circular list of integers `code`, of length `n`, and an integer key `k`. The last position is followed by the first.
 
-- If `k > 0`, entry `i` is the sum of the next `k` entries after position `i`.
-- If `k < 0`, entry `i` is the sum of the previous `|k|` entries before position `i`.
-- If `k == 0`, entry `i` is `0`.
+Build a new list of length `n`. The sign of `k` decides entry `i`:
 
-The list is circular. After the last position comes the first, and before the first comes the last.
+- If `k > 0`, it is the total of the `k` numbers after position `i`.
+- If `k < 0`, it is the total of the `|k|` numbers before position `i`.
+- If `k == 0`, it is `0`.
 
-Return the new list.
+Every total uses the original numbers in `code`, never the new entries. Return the new list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
