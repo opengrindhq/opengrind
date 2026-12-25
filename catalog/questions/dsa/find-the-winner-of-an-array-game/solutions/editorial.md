@@ -8,7 +8,7 @@ The picture below plays `[6, 2, 8, 1, 11, 4]` with `k = 3`. Watch the bottom row
 
 <figure data-figure="rounds"></figure>
 
-The line keeps changing, but the challengers come in the order of the original list. That is because every loser joins behind the numbers that haven't played yet.
+The line keeps changing. But until everyone has played, the challengers come in the order of the original list. That is because every loser joins behind the numbers that haven't played yet.
 
 A huge `k` is not a problem either. A number with `n` wins in a row has beaten every other number, so it is the largest and the code can stop. That takes fewer than `2n` rounds.
 
