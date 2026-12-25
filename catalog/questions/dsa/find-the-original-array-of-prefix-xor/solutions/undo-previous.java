@@ -3,7 +3,9 @@ class Solution {
         int[] arr = new int[pref.length];
         arr[0] = pref[0];
         for (int i = 1; i < pref.length; i++) {
-            arr[i] = pref[i] ^ pref[i - 1];
+            int previous = pref[i - 1];
+            int element = pref[i] ^ previous;
+            arr[i] = element;
         }
         return arr;
     }
