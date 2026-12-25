@@ -1,6 +1,8 @@
-Given a positive integer `n`, decide whether its binary form reads the same forwards and backwards.
+You are given a positive integer `n`. Write it in binary without leading zeros.
 
-Write the binary form of `n` without leading zeros. Return true if it is a palindrome, and false otherwise.
+Return `true` if that row of bits reads the same forwards and backwards, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

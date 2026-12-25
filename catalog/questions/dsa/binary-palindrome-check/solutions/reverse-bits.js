@@ -3,10 +3,11 @@
  * @return {boolean}
  */
 function isBinaryPalindrome(n) {
-    let rest = n, reversed = 0;
+    let rest = n, backwards = 0;
     while (rest > 0) {
-        reversed = reversed * 2 + rest % 2;
+        const bit = rest % 2;
+        backwards = backwards * 2 + bit;
         rest = Math.floor(rest / 2);
     }
-    return reversed === n;
+    return backwards === n;
 }

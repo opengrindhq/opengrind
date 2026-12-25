@@ -1,19 +1,39 @@
-## Rebuild the number reversed
+## Rebuild the number from its bits
 
-Read the bits of `n` from the lowest one upward. Keep a new number, starting at 0. Each step, double the new number and add the lowest bit of `n`, then shift `n` down by one bit. The bits come off `n` from the bottom and go onto the new number from the bottom, so they end up in reverse order. When `n` reaches 0, the new number is the binary form of `n` read backwards.
+A palindrome check needs the first bit and the last bit side by side. A number hands you its last bit easily, as `n % 2`, but not its first.
 
-`n` is a palindrome exactly when the new number equals `n`. The reversed form may lose its leading zeros as a number, but that is harmless: two numbers are equal only if their binary forms are equal, and equal binary forms have the same length.
+The direct way is to write `n` out as binary text, reverse the text, and compare the two. For 9 that is `1001` both ways. It is correct, and it takes one step per bit. But it builds two texts, each as long as the binary form, to answer one question about a number.
 
-Walk through `n = 10`, whose binary form is 1010:
+We can skip the texts. Take the bits off the end of `n` one at a time, and use them to build a second number. The bit taken first ends up at the front, so the second number is `n` read backwards. Call it `backwards`, and call what is left of `n` `rest`. This saves the memory for the texts, not time: it is still one step per bit.
 
-| Step | Bit taken | `n` left | New number |
-|---|---|---|---|
-| start | | 10 | 0 |
-| 1 | 0 | 5 | 0 |
-| 2 | 1 | 2 | 1 |
-| 3 | 0 | 1 | 2 |
-| 4 | 1 | 0 | 5 |
+Two sums do the work. `rest % 2` is the last bit of `rest`, and dividing `rest` by 2 removes it. Doubling `backwards` moves its bits up one place, which leaves room for the new bit at the end.
 
-The new number is 5, which is 101 in binary, not 10. So `n = 10` is not a palindrome.
+The picture below runs this on 9. Watch the first bit moved: each later step pushes it closer to the front.
 
-Time is O(log n): one step per bit, and `n` is at most 10^15, so there are at most 50 steps. Space is O(1). Converting to a string and comparing it with its reverse also takes O(log n) time, but it needs extra memory for the string.
+<figure data-figure="builds-back"></figure>
+
+### Why it is correct
+
+When `rest` is 0, every bit has been moved, in the opposite order. A number has only one binary form without leading zeros. So `backwards` equals `n` exactly when the two rows of bits are the same.
+
+One case looks risky. If `n` ends in 0, that 0 goes to the front of `backwards`, where it adds nothing to the value. The picture below shows it on 10.
+
+<figure data-figure="ends-in-zero"></figure>
+
+Losing that 0 can never make the answer wrong. `backwards` is left with fewer bits than `n`, so it is smaller. And `false` is right, because `n` starts with 1 and ends with 0.
+
+### Three near misses
+
+**Checking only the ends.** The first and last bits can match while the middle does not. The picture below shows it on 11, the test `eleven`.
+
+<figure data-figure="middle-differs"></figure>
+
+**Always making 64 passes.** A 64-bit variable has zeros above the first 1 of `n`. They are not part of its binary form. Moving them too leaves the bits of `n` at the wrong end, so 3 no longer matches itself. The test `three` catches this. Stop when `rest` is 0.
+
+**Checking the decimal digits.** 6 reads the same both ways in base ten, but its binary form is `110`. The test `six` catches this.
+
+### Cost
+
+Each pass removes one bit, and `n` has about log₂ n of them. That is O(log n) time, at most 50 passes for 10^15. The loop keeps a few numbers whatever the size of `n`, so it takes O(1) space.
+
+`backwards` never has more bits than `n`, so a 64-bit integer always holds it. In Java and C++, a 32-bit `int` would be too small.
