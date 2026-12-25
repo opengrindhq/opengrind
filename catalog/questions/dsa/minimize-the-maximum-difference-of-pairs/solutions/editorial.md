@@ -1,13 +1,52 @@
 ## Table over the sorted values
 
-Sort the values. Build a table where row `k` holds the smallest widest gap that makes `k` pairs from the values seen so far. For each new value there are two choices: it stays unpaired, or it pairs with the value just before it. Pairs of neighbours are always enough, because any set of pairs can be rearranged that way without making the widest gap larger.
+Any value could pair with any other, and a value used in one pair is lost to the rest. So a good pair here can force a bad one elsewhere.
 
-The table has one cell per value per pair count, so this is O(n * p) time and O(p) space. With 100,000 values and p near 50,000 it does billions of steps, so it is far too slow at the limits.
+Sorting removes most of the choice. Once the values are in order, only neighbours need to pair. If two pairs cross or sit one inside the other, take the same four values in order: pair the first two, and the last two. If an unused value sits inside a pair, swap it in for the far one. Neither change makes the widest gap larger.
+
+So let the values in one at a time, smallest first. Each new value has two choices. It stays alone, or it pairs with the value just before it. For every number of pairs, keep the smallest widest gap so far.
+
+The picture below does this for the fourth example. A box holds the smallest widest gap for its row and its number of pairs. Blue is the box used when the value stays alone. Orange is the one a new pair builds on, from before its two values came in.
+
+<figure data-figure="fill"></figure>
+
+It is correct, because both choices are tried for every value. Building answers from smaller ones like this is dynamic programming.
+
+There is a box for every value and every number of pairs. That is O(n log n + n × p) time, with the sort. The sorted copy and three rows of boxes take O(n) space. With 100,000 values and 50,000 pairs that is 5 billion boxes, which is too slow.
 
 ## Search on the gap, with a greedy count
 
-The answer is some gap `g`. Ask a simpler question: if every pair may have a gap of at most `g`, how many separate pairs can we make? Sort the values and walk from left to right. When the value and the one after it fit under `g`, pair them and skip both. Otherwise skip the first one. Taking the earliest fitting pair never blocks more pairs than it adds, so this count is the most possible.
+Choosing pairs with no target is hard. So name a limit first, and ask a smaller question: if no gap may be wider than this, how many pairs can we make?
 
-If the count reaches `p` for some gap, every larger gap also reaches it. So the smallest working gap is found by binary search between 0 and the spread of the values. Sorting costs O(n log n). Each candidate gap costs one linear pass, and about 30 candidates are tried for values up to 10^9. The total is O(n log n + n log C) time and O(n) space.
+Sort the values once, then walk from the left. If a value and the next one fit the limit, pair them and step past both. If not, the first one stays alone. The picture below does this for three limits.
 
-Walkthrough on the first example, `nums = [6, 1, 9, 2, 6, 4]` and `p = 2`. Sorted, the values are `1, 2, 4, 6, 6, 9`. A gap of 0 pairs only the two 6s, which is one pair, not enough. A gap of 1 pairs 1 with 2 and the two 6s, which is two pairs. The answer is 1.
+<figure data-figure="count-pairs"></figure>
+
+Pairing as soon as we can is always safe. Any set of neighbour pairs can swap its first pair for the earliest one that fits, and it loses nothing. That pair adds one and leaves the most values for later. Always taking the choice that is safe right now is called a greedy walk.
+
+Now look at what one answer tells us. If a limit works, the same pairs fit every bigger limit. If it is too small, every smaller limit is too small as well. So one check settles a whole side.
+
+Keep `low` and `high`, with the answer always between them. Start at 0 and at the gap from the smallest value to the largest. Check the middle limit.
+
+- If it works, no bigger limit can be the smallest. Move `high` onto `limit`, which may be the answer.
+- If it doesn't, `limit` and everything below it are too small. Move `low` to `limit + 1`.
+
+Stop when the two meet. Watch the crosses in the picture below.
+
+<figure data-figure="halve-limits"></figure>
+
+Halving a range of possible answers like this is called binary search on the answer.
+
+### Why nothing is missed
+
+A limit is crossed out for one of two reasons. It is too small, or a smaller limit also works. The answer is neither, so it is never crossed out.
+
+### Three traps
+
+- **Using a value twice.** On `overlap-trap`, 1 with 2 and 2 with 3 both have a gap of 1. Counting both returns 1, but the answer is 97.
+- **Taking the smallest values.** On `far-first-trap`, the two smallest are 1 and 100. The answer is 1, further along.
+- **Walking the list unsorted.** On `unsorted-chain`, no two values standing side by side are 10 apart. Walking the list as it stands, even with absolute gaps and the full spread as `high`, returns 20, but the answer is 10.
+
+### Cost
+
+Sorting takes O(n log n). Each check walks the values once, and the range halves each time, so a range of a billion needs about 30 checks. That is O(n log n + n log C) time, where C is the largest value. The sorted copy takes O(n) space.
