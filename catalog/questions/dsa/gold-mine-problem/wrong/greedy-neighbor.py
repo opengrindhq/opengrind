@@ -1,5 +1,5 @@
 def max_gold(mine: list[list[int]]) -> int:
-    # Wrong on purpose: start at the richest first-column row, then always step to the richest neighbour.
+    # Wrong on purpose: start at the richest cell of the first column, then always step to the richest cell in reach.
     n = len(mine)
     m = len(mine[0])
     r = max(range(n), key=lambda i: mine[i][0])
