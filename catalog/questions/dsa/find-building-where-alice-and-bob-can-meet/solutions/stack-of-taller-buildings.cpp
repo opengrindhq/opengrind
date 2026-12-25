@@ -27,9 +27,8 @@ public:
         for (int i = n - 1; i >= 0; i--) {
             for (auto& item : waiting[i]) {
                 int p = lower_bound(negHeights.begin(), negHeights.end(), -item.second) - negHeights.begin();
-                if (p > 0) {
-                    answers[item.first] = recordIndex[p - 1];
-                }
+                int nearest = p > 0 ? recordIndex[p - 1] : -1;
+                answers[item.first] = nearest;
             }
             while (!negHeights.empty() && -negHeights.back() <= heights[i]) {
                 negHeights.pop_back();

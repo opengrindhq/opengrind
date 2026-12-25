@@ -33,9 +33,9 @@ function leftmostBuildingQueries(heights, queries) {
                     hi = mid;
                 }
             }
-            if (lo > 0) {
-                answers[qi] = recordIndex[lo - 1];
-            }
+            const p = lo;
+            const nearest = p > 0 ? recordIndex[p - 1] : -1;
+            answers[qi] = nearest;
         }
         while (negHeights.length > 0 && -negHeights[negHeights.length - 1] <= heights[i]) {
             negHeights.pop();

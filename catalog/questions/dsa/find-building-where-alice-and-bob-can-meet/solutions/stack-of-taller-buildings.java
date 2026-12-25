@@ -38,9 +38,9 @@ class Solution {
                         hi = mid;
                     }
                 }
-                if (lo > 0) {
-                    answers[item[0]] = recordIndex[lo - 1];
-                }
+                int p = lo;
+                int nearest = p > 0 ? recordIndex[p - 1] : -1;
+                answers[item[0]] = nearest;
             }
             while (size > 0 && -negHeights[size - 1] <= heights[i]) {
                 size--;
