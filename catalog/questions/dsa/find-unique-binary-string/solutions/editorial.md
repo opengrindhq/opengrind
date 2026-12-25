@@ -22,7 +22,7 @@ Two strings are different as soon as they differ in one position. So one bit of 
 
 Give position `i` of the answer to string `i`. Read bit `i` of string `i`, and write the opposite bit there. That string can no longer equal the answer.
 
-The picture below runs this on the same example. Each step reads one bit, and those bits form the diagonal of the grid. Watch one string leave the list at every step.
+The picture below runs this on the same example. Each step reads one bit, and those bits form the diagonal of the grid. Watch one whole string get crossed out at every step.
 
 <figure data-figure="flip"></figure>
 
