@@ -1,26 +1,30 @@
 ## Pattern
 
-Keep two boundaries on the range of free numbers, and move one of them each step.
+Two pointers on the range of free numbers, where each letter safely takes one end.
 
 ## Key insight
 
-An I needs the next number to be bigger, so the smallest free number is always safe to place. A D needs the next number to be smaller, so the largest free number is always safe. Two boundaries track what is still free.
+For an I, place the smallest free number: everything left is higher, so any of it can come next. For a D, place the largest free number, and everything left is lower.
 
 ## Questions that lead there
 
-1. Before placing anything, which number could start the list if the first letter is I?
-2. After an I, what do you know about every number still free?
-3. After a D, what do you know about every number still free?
-4. Which numbers are still free after each letter? Can you describe them by two numbers?
-5. How many numbers are left at the end, and where should the last one go?
+1. Show `question`. What does each letter say about two neighbours in the list?
+2. How would you find a list with no cleverness at all? Show `every-order`, then step through it.
+3. How many orders are there for ten letters?
+4. The first letter is I. You must place a number now, without knowing the one after it. Which number can't go wrong?
+5. What is the answer for a D?
+6. After a few letters, which numbers are still free? How few variables can describe them?
+7. Now show `low-or-high`, then step through it. Before each step, ask which end the letter takes. After it, ask where the blue block lies.
+8. The letters are used up. How many numbers are left, and why does the last one fit?
 
 ## Traps
 
-- **Placing a number that repeats.** Ask what a D should take when smaller numbers have already gone. Let them run `trap-id`.
-- **Taking free numbers in the wrong direction.** Ask which end of the free range an I should take. Let them run `all-increase-four`.
-- **Forgetting the last number.** Ask how many numbers are placed by the letters alone. Let them run `single-increase`.
+- **Counting down from the top for a D.** Taking n minus the count placed so far repeats a number once an I has gone first. Let them run `trap-id`.
+- **Taking the wrong end.** Ask what is left above the largest number once an I has taken it. Let them run `all-increase-four`.
+- **Forgetting the last number.** Ask how many numbers the letters place, and how many the list needs. Let them run `single-increase`.
+- **Starting the top end one too low.** With n letters the largest number is n, not n minus 1. Let them run `single-decrease`.
 
 ## Prerequisites
 
-- Arrays built in order from the left.
-- Reasoning about what remains after a choice.
+- Building a list from left to right.
+- Saying why a choice made now can't cause trouble later.

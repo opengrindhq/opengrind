@@ -1,18 +1,41 @@
 ## Try orders until one fits
 
-Go through the arrangements of `0` to `n` in order, and check each one against the letters. Return the first that fits.
+Each letter only compares two neighbours, so a number that suits one letter can leave nothing that suits the next.
 
-This is always correct, but there are `(n + 1)!` arrangements, and each check costs up to `n` steps. The test with 8 letters already has 362,880 arrangements to try, and at the limit of 100,000 letters there is no hope of finishing. So it is far too slow.
+The simplest way is to write the numbers `0` to `n` in every order. Check each order against the letters, and return the first that breaks none.
+
+The picture below runs this on `DD`, the fourth example. The grid has a row for each order. Watch how many rows are crossed out before one fits.
+
+<figure data-figure="every-order"></figure>
+
+It is correct, because no order is skipped before one fits. But `n + 1` numbers have `(n + 1)!` orders. Ten letters already give about 40 million. Each check reads up to `n` letters, so this is O((n + 1)! · n) time. It keeps one order at a time, which is O(n) space.
+
+We need to pick each number so that we never have to undo it.
 
 ## Take the smallest or largest free number
 
-Keep two pointers, `lo = 0` and `hi = n`, which are the smallest and largest numbers not yet placed.
+Call a number free while it is not in the list yet. At the start, `0` to `n` are all free.
 
-- For an `I`, place `lo` and move `lo` up by one. Every number still free is bigger than `lo`, so the next entry can be bigger. The step is safe.
-- For a `D`, place `hi` and move `hi` down by one. Every number still free is smaller than `hi`, so the next entry can be smaller. The step is safe.
+Say the first letter is I. The number after this one must be higher, but we don't know which number that will be. So place the smallest free number, `0`. Every number left is higher, so the I holds whatever comes next.
 
-After the last letter, exactly one number is free, and `lo` equals `hi`. Place it at the end. This is O(n) time and O(n) space.
+A D is the mirror image. Place the largest free number, and every number left is lower.
 
-Take the letters `IDDI`. Start with `lo = 0` and `hi = 4`. The first letter is I, so place 0 and set `lo = 1`. The next two letters are D, so place 4, then 3, and set `hi = 2`. The last letter is I, so place 1 and set `lo = 2`. The list ends with the one free number, 2. The result is `0, 4, 3, 1, 2`.
-<figure data-figure="every-order"></figure>
+**Each choice settles its letter for good, before the next number is chosen.** The numbers left always run from `lo` to `hi` with no gaps, because we only take from the two ends. So two variables are enough to know what is free.
+
+The picture below runs this on `IDDI`, the first example. The blue block is where the rest of the list can still go. For an I it lies wholly above the new point, and for a D wholly below it.
+
 <figure data-figure="low-or-high"></figure>
+
+Taking from the two ends of a range like this is called two pointers. It is also a greedy method: it takes a choice that is safe now and never goes back.
+
+### Why it's correct
+
+Look at any letter. The number placed for it is lower than everything still free if the letter is I, and higher if it is D. The next entry comes from those free numbers, so the letter holds. That is true for every letter, and no number is used twice.
+
+There are `n` letters and `n + 1` numbers. When the letters run out, `lo` and `hi` meet on the one number left. It must still be added at the end. Forget it, and the letter `I` alone returns `[0]` instead of `[0, 1]`.
+
+A tempting shortcut for a D is `n` minus the count of numbers placed so far. That count includes the numbers an I took from the low end. On `ID` the shortcut places 0, then 2 − 1 = 1, and then 1 again. The D should take `hi`, which is still 2.
+
+### Cost
+
+Each letter places one number with constant work, so this is O(n) time. The list returned holds `n + 1` numbers, which is O(n) space. Beyond it, only `lo` and `hi` are kept.
