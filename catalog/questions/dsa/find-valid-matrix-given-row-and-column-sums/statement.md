@@ -1,6 +1,10 @@
-You do not know the cells of a matrix of non-negative integers. You only know the total of each row, `row_sum`, and the total of each column, `col_sum`.
+A matrix of non-negative integers is hidden from you. You only know the total of each row, `row_sum`, and the total of each column, `col_sum`.
 
-Return any matrix of non-negative integers with those row and column totals. The matrix has one row per entry of `row_sum` and one column per entry of `col_sum`: row `i` must add up to `row_sum[i]`, and column `j` must add up to `col_sum[j]`. A valid matrix is guaranteed to exist. Any valid matrix is accepted.
+<figure data-figure="question"></figure>
+
+Return a matrix of non-negative integers with those totals. It has one row for each entry of `row_sum` and one column for each entry of `col_sum`. Row `i` must add up to `row_sum[i]`, and column `j` must add up to `col_sum[j]`.
+
+At least one such matrix always exists. If there are several, return any of them.
 
 ## Constraints
 
