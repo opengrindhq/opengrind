@@ -1,6 +1,8 @@
-You get two lists of the same length. `names[i]` is the name of the person at position `i`, and `heights[i]` is that same person's height. Every height is different.
+You get two lists of the same length. `names[i]` is the name of person `i`, and `heights[i]` is that person's height. No two heights are the same.
 
-Return the names ordered from the tallest person to the shortest. A name can appear more than once, because each entry is a separate person.
+Return the names in order from the tallest person to the shortest. Two people can share a name. Each of them still gets a place in the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -9,4 +11,4 @@ Return the names ordered from the tallest person to the shortest. A name can app
 - `1 <= names[i].length <= 20`
 - `1 <= heights[i] <= 100000`
 - Each name uses only English letters, upper or lower case.
-- All values in `heights` are distinct.
+- All values in `heights` are different.
