@@ -12,9 +12,12 @@ public:
         int best = 0;
         size_t right = 0;
         for (size_t left = 0; left < values.size(); left++) {
-            // Stretch the run to the right while its span still fits in n values.
-            while (right < values.size() && values[right] - values[left] <= n - 1) right++;
-            best = max(best, (int)(right - left));
+            int low = values[left];
+            int high = low + n - 1;  // n numbers in a row, counting low itself
+            // A later start reaches at least as far, so right carries on from where it was.
+            while (right < values.size() && values[right] <= high) right++;
+            int kept = right - left;
+            best = max(best, kept);
         }
         return n - best;
     }
