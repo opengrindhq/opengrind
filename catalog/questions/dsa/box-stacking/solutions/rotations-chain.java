@@ -13,15 +13,15 @@ class Solution {
         long[] best = new long[m];
         long ans = 0;
         for (int i = 0; i < m; i++) {
-            long top = 0;
+            long under = 0;
             for (int j = 0; j < i; j++) {
                 int[] a = items.get(j);
                 int[] b = items.get(i);
                 if (a[0] > b[0] && a[1] > b[1]) {
-                    top = Math.max(top, best[j]);
+                    under = Math.max(under, best[j]);
                 }
             }
-            best[i] = top + items.get(i)[2];
+            best[i] = under + items.get(i)[2];
             ans = Math.max(ans, best[i]);
         }
         return (int) ans;
