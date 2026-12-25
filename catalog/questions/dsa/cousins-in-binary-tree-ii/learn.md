@@ -9,7 +9,7 @@ A level holds only a node's cousins and its own siblings, the node included. So 
 ## Questions that lead there
 
 1. Show `question`. The green node ends up with 8. Where does that come from?
-2. Which nodes on the green node's level would never count for it?
+2. On any level, which nodes never count for a given node?
 3. How would you find each node's cousins with no cleverness at all? Show `scan-each-node`, then step through it.
 4. What does the step for node 5 repeat from the step for node 2?
 5. Suppose you knew the total of a whole level. What would you take away to get one node's answer?
