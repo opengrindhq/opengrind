@@ -5,21 +5,24 @@ using namespace std;
 class Solution {
 public:
     vector<TreeNode*> splitBst(TreeNode* root, int target) {
-        auto parts = split(root, target);
-        return {parts.first, parts.second};
+        auto [small, big] = split(root, target);
+        return {small, big};
     }
 
 private:
-    // Returns the roots of the small part and the big part of the subtree at node.
+    // Splits the subtree at node. Returns the top of its small part and of its big part.
     pair<TreeNode*, TreeNode*> split(TreeNode* node, int target) {
         if (!node) return {nullptr, nullptr};
+        pair<TreeNode*, TreeNode*> parts;
         if (node->val <= target) {
-            auto parts = split(node->right, target);
-            node->right = parts.first;
-            return {node, parts.second};
+            auto [small, big] = split(node->right, target);
+            node->right = small;
+            parts = {node, big};
+        } else {
+            auto [small, big] = split(node->left, target);
+            node->left = big;
+            parts = {small, node};
         }
-        auto parts = split(node->left, target);
-        node->left = parts.second;
-        return {parts.first, node};
+        return parts;
     }
 };

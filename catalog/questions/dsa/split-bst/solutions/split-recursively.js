@@ -4,17 +4,22 @@
  * @return {TreeNode[]}
  */
 function splitBst(root, target) {
-    // Returns the roots of the small part and the big part of the subtree at node.
+    // Splits the subtree at node. Returns the top of its small part and of its big part.
     function split(node) {
         if (!node) return [null, null];
+        let parts;
         if (node.val <= target) {
             const [small, big] = split(node.right);
             node.right = small;
-            return [node, big];
+            parts = [node, big];
+        } else {
+            const [small, big] = split(node.left);
+            node.left = big;
+            parts = [small, node];
         }
-        const [small, big] = split(node.left);
-        node.left = big;
-        return [small, node];
+        return parts;
     }
-    return split(root);
+
+    const [small, big] = split(root);
+    return [small, big];
 }
