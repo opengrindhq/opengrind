@@ -1,8 +1,15 @@
-A pizza is a rectangle of `rows` by `cols` cells. The cell `pizza[r][c]` holds `'A'` when it has an apple, and `'.'` when it is empty.
+A pizza is a grid of `rows` by `cols` cells. The cell `pizza[r][c]` is `'A'` when it holds an apple, and `'.'` when it is empty.
 
-You cut the pizza `k - 1` times, one cut at a time, to make `k` pieces. Each cut runs straight across the piece being cut, along a cell boundary, and is either horizontal or vertical. A horizontal cut takes off the top rows of that piece. A vertical cut takes off the left columns. The part taken off goes to one person, and the piece that is left gets cut again. The last piece left over goes to the last person.
+Make `k - 1` cuts, one at a time, to get `k` pieces. Each cut is a straight line between two rows or two columns, across the whole piece that is left:
 
-Count the ways to make the cuts so that each of the `k` pieces holds at least one apple. Two ways are different if their lists of cuts differ in direction, in position, or in order.
+- A horizontal cut takes off the rows above it.
+- A vertical cut takes off the columns to the left of it.
+
+The part taken off is one finished piece. The next cut is made in what is left. After the last cut, what is left is the last piece.
+
+<figure data-figure="question"></figure>
+
+Count the ways to cut so that every piece, the last one too, holds at least one apple. Two ways are different if their cuts differ in direction, position or order. If there is no such way, the count is 0.
 
 Return the count modulo `10^9 + 7`.
 
