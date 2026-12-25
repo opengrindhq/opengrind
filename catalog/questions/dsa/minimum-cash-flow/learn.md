@@ -11,7 +11,7 @@ Who owes whom doesn't matter, only what each person gains or loses overall. Ever
 1. Show `question`. What does the 5 in the grid say, and which arrow is it?
 2. If two people owe each other 9 and 4, how much has to move?
 3. Three people owe each other in a loop. Does cancelling two at a time help? Show `pair-by-pair`, then step through it.
-4. In that loop, person 1 receives 2 and pays 3. What do they really lack?
+4. In that loop, person 1 receives 2 and pays 3. What do they pay overall?
 5. So what one number would describe a person's whole position?
 6. When you read one debt, whose numbers change, and which way? Show `balances`, then step through it.
 7. What do all the balances add up to, and why?

@@ -6,7 +6,7 @@ A first try is to cancel debts between two people. If one owes 9 and the other o
 
 <figure data-figure="pair-by-pair"></figure>
 
-No two of them owe each other, so nothing cancels and the total is 6. Yet 2 is enough. Person 1 receives 2 and pays out 3, so all they really lack is 1. Person 2 receives 3 and pays out 1, so they should gain 2. Person 0 pays out 2 and receives 1, so they lack 1 too. If persons 0 and 1 each pay person 2 one, everyone is settled.
+No two of them owe each other both ways, so nothing cancels and the total is 6. Yet 2 is enough. Person 1 receives 2 and pays out 3, so overall they pay 1. Person 2 receives 3 and pays out 1, so they should gain 2. Person 0 pays out 2 and receives 1, so they pay 1 overall too. If persons 0 and 1 each pay person 2 one, everyone is settled.
 
 So who owes whom doesn't matter. What matters is one number for each person: what they are owed minus what they owe. This is called a net balance.
 
