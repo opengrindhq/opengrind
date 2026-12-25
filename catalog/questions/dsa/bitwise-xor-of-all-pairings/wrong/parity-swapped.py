@@ -1,5 +1,5 @@
 def xor_all_nums(nums1: list[int], nums2: list[int]) -> int:
-    # Wrong on purpose: each array's numbers are decided by that array's own length.
+    # Wrong on purpose: judges each array by its own length, not the other array's.
     result = 0
     if len(nums1) % 2 == 1:
         for a in nums1:
