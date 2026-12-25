@@ -5,7 +5,7 @@
 function minimumAbsDifference(arr) {
     const n = arr.length;
     let best = Math.abs(arr[0] - arr[1]);
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const low = Math.min(arr[i], arr[j]);
             const high = Math.max(arr[i], arr[j]);
@@ -14,7 +14,7 @@ function minimumAbsDifference(arr) {
         }
     }
     const pairs = [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const low = Math.min(arr[i], arr[j]);
             const high = Math.max(arr[i], arr[j]);

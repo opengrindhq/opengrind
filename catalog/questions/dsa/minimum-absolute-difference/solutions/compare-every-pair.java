@@ -2,7 +2,7 @@ class Solution {
     public List<List<Integer>> minimumAbsDifference(int[] arr) {
         int n = arr.length;
         int best = Math.abs(arr[0] - arr[1]);
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int low = Math.min(arr[i], arr[j]);
                 int high = Math.max(arr[i], arr[j]);
@@ -11,7 +11,7 @@ class Solution {
             }
         }
         List<List<Integer>> pairs = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int low = Math.min(arr[i], arr[j]);
                 int high = Math.max(arr[i], arr[j]);
