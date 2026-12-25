@@ -16,7 +16,7 @@ A large `b` value repeats its partner many times, so that partner should be smal
 
 <figure data-figure="trade"></figure>
 
-Both groups of columns change by the same height, the gap between the two `a` values. More columns drop than rise, because the larger `b` value has more of them. In symbols, with `x < X` from `a` and `y < Y` from `b`, the trade saves `(X - x) * (Y - y)`. That is never negative. If two of the values are equal, it saves 0.
+Both groups of columns change by the same height, the gap between the two `a` values. More columns drop than rise, because the larger `b` value has more of them. In symbols, with `x < X` from `a` and `y < Y` from `b`, the trade saves `(X - x) * (Y - y)`. That is never negative. If the two `a` values are equal, or the two `b` values are, it saves 0.
 
 So the largest `b` value takes the smallest `a` value. The next largest takes the next smallest, and so on. Sort `a` from smallest to largest, and a copy of `b` from largest to smallest. Then multiply them position by position.
 
