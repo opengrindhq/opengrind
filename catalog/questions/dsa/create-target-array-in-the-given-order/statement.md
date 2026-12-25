@@ -1,8 +1,10 @@
-You are given two lists of integers, `nums` and `index`, of the same length. Start with an empty target list.
+You are given two lists of integers, `nums` and `index`, of the same length. Together they make pairs: the value `nums[i]` and its position `index[i]`. Positions count from 0.
 
-Go through the pairs from left to right. For each pair, put `nums[i]` into the target list at position `index[i]`. Values already there from that position onward move one place to the right.
+Start with an empty target list. Go through the pairs from left to right, and put each value into the target at its position. The value already at that position, and every value after it, moves one place to the right.
 
-Return the final target list. Every placement is valid, so no position is ever past the end of the list.
+Return the target after the last pair. Every position is valid: it is never past the end of the target at that moment.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
