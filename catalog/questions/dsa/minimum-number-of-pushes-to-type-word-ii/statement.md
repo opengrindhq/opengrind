@@ -1,8 +1,10 @@
-A phone keypad has eight keys that can carry letters, numbered 2 to 9. You may give each key any group of lowercase letters, but every letter must go on exactly one key.
+A phone keypad has eight keys that can carry letters, numbered 2 to 9. You choose which lowercase letters go on each key and in what order. Every letter goes on exactly one key, and a key can hold any number of letters, even none.
 
-To type a letter, press its key until the letter shows. The first letter on a key takes one press, the second takes two presses, the third takes three, and so on. Every time a letter is typed, it costs its own number of presses.
+A letter's place on its key decides its cost. The first letter on a key takes one press, the second takes two, the third takes three, and so on. You pay that cost every time you type the letter.
 
-You are given a string `word`. Choose how to group the letters on the keys, and return the fewest total presses needed to type every letter of `word`.
+You are given a string `word`. Return the fewest total presses needed to type it, over all ways to place the letters.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

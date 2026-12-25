@@ -6,8 +6,11 @@ function minimumPushes(word) {
     counts.sort((a, b) => b - a);
     let total = 0;
     for (let rank = 0; rank < 26; rank++) {
+        const count = counts[rank];
         // Eight keys, so the first eight letters cost one press, the next eight two, and so on.
-        total += counts[rank] * (Math.floor(rank / 8) + 1);
+        const presses = Math.floor(rank / 8) + 1;
+        const cost = count * presses;
+        total += cost;
     }
     return total;
 }

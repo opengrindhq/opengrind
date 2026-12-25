@@ -12,8 +12,11 @@ public:
         sort(counts.begin(), counts.end(), greater<int>());
         int total = 0;
         for (int rank = 0; rank < 26; rank++) {
+            int count = counts[rank];
             // Eight keys, so the first eight letters cost one press, the next eight two, and so on.
-            total += counts[rank] * (rank / 8 + 1);
+            int presses = rank / 8 + 1;
+            int cost = count * presses;
+            total += cost;
         }
         return total;
     }

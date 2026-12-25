@@ -6,5 +6,7 @@ def minimum_pushes(word):
     total = 0
     for rank, count in enumerate(counts):
         # Eight keys, so the first eight letters cost one press, the next eight two, and so on.
-        total += count * (rank // 8 + 1)
+        presses = rank // 8 + 1
+        cost = count * presses
+        total += cost
     return total
