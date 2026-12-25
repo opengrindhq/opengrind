@@ -1,20 +1,35 @@
-## Try every break
+## Fill the table from the last word
 
-Each line is a run of consecutive words, so a plan is just a list of places where lines end. Trying every plan and keeping the cheapest is correct. Packing lines greedily looks natural, but a full first line can leave a short word alone on the next line with a big gap. Still, a row of 300 words has far too many plans to check one by one.
+The words can't be reordered, so the only choice is where each line ends. The hard part is that a full line isn't always a good one. It can leave the next words with a big gap, and a big gap cubed is very expensive.
 
-## Build the answer from the end
+Still, most people first pack each line as full as they can. The picture below runs that on the fourth example, where a line is 6 wide. Watch the first line. It has no gap at all, and it costs us later.
 
-Once you know where the line starting at word `start` ends, the rest of the row is a smaller copy of the same question. So let `best[start]` be the least cost for the words from `start` to the end. The empty tail costs nothing, so `best[n]` is 0.
+<figure data-figure="fill-up"></figure>
 
-To fill `best[start]`, try every `end` such that the words from `start` through `end` fit within the width. That line costs its unused space cubed, and we add `best[end + 1]`. Keep the smallest total. The answer is `best[0]`.
+The total is 126, but 66 is possible.
 
-Each entry only looks at later entries, so filling the table from the end works. Take the first example, `one two three four` with width 9:
+We could try every way to split the row instead. Each gap between two words either ends a line or doesn't. So `n` words have up to 2ⁿ⁻¹ splits, far too many for 300 words. Most of that work is repeated: many splits share the same break, and each one arranges the words after it again.
 
-- `best[3]`, the word four alone: spare 5, cost 125, so 125.
-- `best[2]`, three: spare 4, cost 64, plus `best[3]` gives 189.
-- `best[1]`, two: alone it costs 216 plus 189, which is 405. "two three" has spare 0, cost 0, plus `best[3]` gives 125. The smaller is 125.
-- `best[0]`, one: alone it costs 216 plus 125, which is 341. "one two" has spare 2, cost 8, plus `best[2]` gives 197. The smaller is 197.
+So ask only about the first line. It starts with the first word, and we choose which word it ends on. The words after it are the same question with fewer words. Their least cost doesn't depend on what the first line holds, so work it out once and keep it.
 
-The answer is 197.
+Let `best[start]` be the least cost for the words from `start` to the end. With no words left there is nothing to pay, so `best[n]` is 0. For each first line that fits:
 
-Complexity: a line holds at most about (width + 1) / 2 words, so each start checks at most about 50 ends at width 100. Time is O(n * width) and space is O(n) for the table.
+`total = spare³ + best[end + 1]`
+
+Here `end` is the line's last word, and `spare` is its unused space. Keep the smallest total in `best[start]`. Each box needs only boxes to its right, so fill them from the last word back. Building each answer from smaller answers already kept is called dynamic programming.
+
+In the picture below, the blue words are on the line being tried. The orange words come after it, and the orange box holds their least cost. The arrow adds the line's own cost to that. Watch box 0, where the full line loses to a shorter one.
+
+<figure data-figure="first-line"></figure>
+
+### Why nothing is missed
+
+Every arrangement has some first line, and we try each one that fits. The words after it should cost as little as possible, and their box already holds that.
+
+We stop only when the line is too long, because adding words never makes it shorter. Stopping when the total fails to improve is a mistake. With `words = ["ab", "cd", "ef"]` and a width of 8, one word and two words on the first line both total 243. All three words fill the line exactly, and the answer is 0.
+
+Count the spaces too. Every word but the line's first adds its letters plus one. With `words = ["aa", "bb", "cc"]` and a width of 5, forgetting that returns 28, but the answer is 27.
+
+### Cost
+
+Every word after the first takes at least two places, a space and a letter. So a line holds at most about half of `width` words, and each start tries no more lines than that. That is O(n × width) time. The boxes take O(n) space.
