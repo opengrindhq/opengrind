@@ -6,7 +6,8 @@ class Solution {
         while (heap.peek() < k) {
             long x = heap.poll();
             long y = heap.poll();
-            heap.add(2 * x + y);
+            long merged = 2 * x + y;
+            heap.add(merged);
             ops++;
         }
         return ops;

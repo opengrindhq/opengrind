@@ -34,7 +34,8 @@ function minOperations(nums, k) {
     while (heap[0] < k) {
         const x = pop();
         const y = pop();
-        push(2 * x + y);
+        const merged = 2 * x + y;
+        push(merged);
         ops++;
     }
     return ops;
