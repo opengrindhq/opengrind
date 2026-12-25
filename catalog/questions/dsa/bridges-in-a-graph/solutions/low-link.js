@@ -10,19 +10,20 @@ function findBridges(n, edges) {
         adj[b].push([a, i]);
     });
     const tin = new Array(n).fill(-1);
-    const low = new Array(n).fill(0);
+    const low = new Array(n).fill(-1);
     const found = [];
     let timer = 0;
 
     function visit(v, parentEdge) {
-        tin[v] = low[v] = timer++;
+        let reach = timer++; // the smallest number this part can get back to
+        tin[v] = low[v] = reach;
         for (const [to, idx] of adj[v]) {
             if (idx === parentEdge) continue;
             if (tin[to] !== -1) {
-                low[v] = Math.min(low[v], tin[to]);
+                low[v] = reach = Math.min(reach, tin[to]);
             } else {
                 visit(to, idx);
-                low[v] = Math.min(low[v], low[to]);
+                low[v] = reach = Math.min(reach, low[to]);
                 if (low[to] > tin[v]) found.push([Math.min(v, to), Math.max(v, to)]);
             }
         }
