@@ -31,8 +31,10 @@ public:
                     }
                 }
             }
-            down[v] = first + 1;
-            best = max(best, first + second + 1);
+            int chain = first + 1;             // one side can carry on up to the parent
+            int through = first + second + 1;  // both sides, with v as the highest node
+            down[v] = chain;
+            best = max(best, through);
         }
         return best;
     }
