@@ -1,14 +1,36 @@
 ## Split, change each word, and join
 
-Every word follows its own rule, and the rule depends only on the word's first letter and its place in the sentence. So the sentence can be handled one word at a time.
+Nothing in this question is hard to compute. It is hard to get every small rule right at once: which letter moves, what happens to its case, and how many `a`s each word gets.
 
-For each word, check its first letter against the vowels, in either case. A vowel start gets `ma` added to the end. Any other start moves its first letter to the end, keeps that letter's case, and then adds `ma`. Finally, add one `a` for each place the word holds: the first word gets one, the second gets two, and so on. Put single spaces between the results.
+So look at what one word needs. Its first letter says which rule applies. Its place says how many `a`s to add. No other word matters, so we can finish one word before we look at the next.
 
-On `Owls hoot at night`:
+That gives a short plan. Cut the sentence at its spaces and walk the words, counting places from 1. For each word:
 
-- `Owls` starts with a vowel, so it becomes `Owlsma`, then one `a`: `Owlsmaa`.
-- `hoot` moves its `h` to the end to give `ooth`, then `ma` and two `a`s: `oothmaaa`.
-- `at` starts with a vowel, so it becomes `atma`, then three `a`s: `atmaaaa`.
-- `night` moves its `n` to the end to give `ightn`, then `ma` and four `a`s: `ightnmaaaaa`.
+1. If the first letter is a vowel, keep the word. Otherwise, move that letter to the end.
+2. Add `ma`, then one `a` for each place up to this one.
 
-The sentence has n characters and w words, with w at most about n/2. Each word is handled once, and building its output takes time in proportion to its length plus its place. The place-count a's add up to about w²/2 in all, so the output can be much longer than the input. The time and the space are both O(n + w²), which is O(n²) in the worst case. With n at most 150 that is a few thousand characters.
+Then join the changed words with single spaces.
+
+The picture below runs this on `Owls hoot at night`. Watch the first letter: green stays where it is, and orange moves to the end. The brace counts the `a`s that come from the place.
+
+<figure data-figure="change-word"></figure>
+
+### Why it's correct
+
+Each step applies the rules to one word and to nothing else. The words are changed in order, so the count is always the word's own place. Joining puts a space only between words, so none is left over at the end.
+
+Three slips are easy to make:
+
+- **Checking only lower-case vowels.** On `Ant Owl Ice` that moves the `A` of `Ant`, though a capital vowel is still a vowel.
+- **Lowering the letter that moves.** In `Goat Latin Dog`, `Goat` must become `oatGmaa`, with its capital `G`.
+- **Looking a word's place up in the list.** In `dog dog dog`, a lookup finds the first `dog` every time, so each one gets a single `a`. Count as you walk instead.
+
+### Cost
+
+The added `a`s are easy to miss when you work out the cost. The picture below counts them, one row for each word.
+
+<figure data-figure="count-the-as"></figure>
+
+With w words there are 1 + 2 + … + w of them, which is about w²/2. Everything else is copying the sentence's n characters and adding `ma` to each word. So the time and the space are O(n + w²).
+
+A word and its space take two characters, so w is at most about n/2. In the worst case both are O(n²). That is still small here: 75 one-letter words fill 149 characters, and they add 2,850 `a`s.

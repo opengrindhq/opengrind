@@ -1,26 +1,30 @@
 ## Pattern
 
-A rewrite that works on each piece of text by its own rule, then puts the pieces back together.
+Change each word by its own rule in one pass, then join the pieces back together.
 
 ## Key insight
 
-Each word's new form depends only on the word itself and where it sits. So the whole job is one pass: decide the ending for each word, then join the words.
+A word's new form depends only on its first letter and its place. So each word can be finished before the next one is read.
 
 ## Questions that lead there
 
-1. Take one word. What single fact about it decides which rule applies?
-2. Does that fact depend on the letter's case? Check what the rule says about capital vowels.
-3. When a consonant moves to the end, what happens to its case?
-4. How many extra a's does the third word get? How do you know without counting the words before it?
-5. What must the joined result avoid at its edges?
+1. Show `question`. Compare each word with the one under it. What was added to every word?
+2. Two of the words also had a letter move. What do their first letters have in common?
+3. To change `night`, what do you need to know about the other three words? Is its place enough?
+4. So what would you do with one word, step by step? Show `change-word`, then step through it.
+5. `Owls` starts with a capital. Which rule does it follow, and why?
+6. What happens to the case of a letter that moves?
+7. How do you know a word's place when the same word comes twice?
+8. How many extra a's do four words need in all? And w words? Show `count-the-as`, then step through it.
 
 ## Traps
 
-- **Capital vowels.** Ask: "Does the rule say only lower case counts?" Let them run `capital-vowel-trap`.
-- **The moved letter keeps its case.** Ask what the capital G of Goat becomes. Let them run `capital-consonant-trap`.
-- **One-letter words.** Ask what a one-letter consonant leaves behind when its first letter moves. Let them run `one-letter-consonant`.
+- **Missing the capital vowels.** Ask: "Does the rule say that only lower case counts?" Let them run `capital-vowel-trap`.
+- **Lowering the letter that moves.** Ask what the capital G of Goat becomes. Let them run `capital-consonant-trap`.
+- **Counting places from 0.** Ask how many extra a's the first word gets. Let them run `one-letter-vowel`.
+- **Finding a word's place by looking it up in the list.** Ask which position a lookup gives for the second of two equal words. Let them run `repeated-words`.
 
 ## Prerequisites
 
-- Strings: reading characters, slicing, and joining.
-- Counting from a starting position in a loop.
+- Strings: reading a character, taking the part after it, and joining.
+- Counting positions in a loop, starting from 1.
