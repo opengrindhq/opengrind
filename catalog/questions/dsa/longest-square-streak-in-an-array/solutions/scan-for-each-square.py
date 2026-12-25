@@ -4,9 +4,8 @@ def longest_square_streak(nums: list[int]) -> int:
     for start in nums:
         value, length = start, 1
         while value * value <= limit:
-            square = value * value
             # Each square is looked for by scanning the list from the front.
-            found = square in nums
+            found = (square := value * value) in nums
             if not found:
                 break
             value = square
