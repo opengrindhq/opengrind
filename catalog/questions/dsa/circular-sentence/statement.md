@@ -1,12 +1,19 @@
-You get a string `sentence` made of words. The words are joined by one space each, and the string has no spaces at either end. Letters can be lowercase or uppercase, and the two cases are treated as different letters.
+You get a string `sentence`: one or more words, with exactly one space between neighbouring words. There is no space at the start or the end.
 
-Walk around the words in a loop. Each word has a first letter and a last letter. The sentence passes the loop test when every word's final letter is the same as the next word's first letter, and the final word's last letter is the same as the very first word's first letter. A one-word sentence passes when its first and last letters are the same.
+The sentence is **circular** when both of these hold:
 
-Return `true` if the sentence passes the loop test, and `false` otherwise.
+- The last letter of every word is the same as the first letter of the next word.
+- The last letter of the last word is the same as the first letter of the first word.
+
+<figure data-figure="question"></figure>
+
+A sentence of one word is circular when its first and last letters are the same. Uppercase and lowercase letters are different, so `A` and `a` do not match.
+
+Return `true` if the sentence is circular, and `false` otherwise.
 
 ## Constraints
 
 - `1 <= sentence.length <= 500`
-- `sentence` contains only letters and spaces.
-- Each pair of neighbouring words is separated by exactly one space.
-- The first and last characters of `sentence` are not spaces.
+- `sentence` contains only uppercase and lowercase English letters and spaces.
+- Neighbouring words are separated by exactly one space.
+- `sentence` does not start or end with a space.

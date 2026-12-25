@@ -1,9 +1,12 @@
 def is_circular_sentence(sentence: str) -> bool:
-    # Wrong on purpose: ignore letter case before comparing.
-    s = sentence.lower()
-    if s[0] != s[-1]:
+    # Wrong on purpose: turns every letter lowercase before comparing.
+    lowered = sentence.lower()
+    last, first = lowered[-1], lowered[0]
+    if last != first:
         return False
-    for i, ch in enumerate(s):
-        if ch == " " and s[i - 1] != s[i + 1]:
-            return False
+    for i, ch in enumerate(lowered):
+        if ch == " ":
+            before, after = lowered[i - 1], lowered[i + 1]
+            if before != after:
+                return False
     return True
