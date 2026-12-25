@@ -1,10 +1,12 @@
-There is a list of jobs. Job `i` needs a difficulty of `difficulty[i]` and pays `profit[i]`.
+Job `i` has difficulty `difficulty[i]` and pays `profit[i]`. Worker `j` has ability `worker[j]`, and can do any job whose difficulty is at most that ability.
 
-There is also a list of workers. Worker `j` has an ability of `worker[j]` and can do any job whose difficulty is at most that ability.
+Each worker takes at most one job. Any number of workers can take the same job, and it pays each of them in full. A worker who can't do any job earns `0`.
 
-Each worker takes at most one job. A job can be taken by any number of workers, so a job pays out again for every worker who takes it. A worker who can't do any job earns `0`.
+<figure data-figure="question"></figure>
 
 Return the largest total profit the workers can earn together.
+
+The jobs and the workers come in any order, and values may repeat.
 
 ## Constraints
 
