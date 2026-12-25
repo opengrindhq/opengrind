@@ -1,17 +1,60 @@
 ## Try every run
 
-Any run of at least `k` entries is a candidate. Build running totals once, so the sum of any run is one subtraction. For each start, try every end at least `k` entries after it, work out the average, and keep the largest.
+The best run can be any length from `k` up, so we can't slide one window of a fixed size and stop there. In the fourth example `k` is 3, but the best run has four numbers.
 
-There are about n squared over two runs, so this is O(n^2) time and O(n) space. At the top limit of 10^4 entries that is about 5 * 10^7 steps. It is correct, and it passes every test here, but it grows fast with the length, and the next idea does not.
+The simplest way is to measure every run. Keep running totals, where each total adds one more number. Then a run's sum is one total minus an earlier one, and its average is that sum divided by its length.
+
+The picture below fills in the average of every run that is long enough. Watch where the best one lands.
+
+<figure data-figure="every-run"></figure>
+
+No run is skipped, so the answer is right. But `n` numbers have about n²/2 runs. At 10,000 numbers that is up to 50 million averages. It takes O(n²) time, and O(n) space for the totals.
 
 ## Binary search on the answer
 
-Guess an average `m`. Subtract `m` from every entry. A run whose average is at least `m` has a sum of zero or more after that shift. So the question "is there a run of at least `k` entries averaging at least `m`?" becomes "is there a run of at least `k` entries whose shifted sum is zero or more?"
+Averages are hard to compare in bulk, because every run divides by its own length. So turn the question round. Pick a value and ask: does any run average at least this much?
 
-That question has a quick check. Walk along the shifted running totals. At each position, the run ends here and must start at least `k` entries back. Keep the smallest running total seen up to that point, and see whether the current total is at least that small one.
+That question needs no division. The picture below tries a guess of 5 on one run.
 
-If the check passes for `m`, the true answer is at least `m`, so move the guess up. If it fails, move it down. Sixty halvings of the range are more than enough for the error limit.
+<figure data-figure="above-below"></figure>
 
-Take example 1, `nums = [2, 4, -1, 6]` and `k = 2`. With guess 3.5 the shifted entries are -1.5, 0.5, -4.5 and 2.5. No run of two or more has a sum of zero or more, so the answer is below 3.5. With guess 2.5 the run 4, -1, 6 passes, so the answer is at least 2.5. The search narrows in on 3, which is correct.
+Take the guess from every number. A run averages at least the guess exactly when what is left of it adds up to zero or more.
 
-This is O(n log V) time, where V is the value range, and O(n) space.
+### Test one guess
+
+Now we need the biggest sum of any run with `k` or more numbers. Build running totals of the amounts left. For each end, the biggest sum comes from the lowest total at least `k` places back. One variable, `lowest`, remembers it as the end moves on.
+
+The picture below tests three guesses this way. Watch the blue total. It only changes when a lower one comes far enough back.
+
+<figure data-figure="test-guess"></figure>
+
+Each guess takes one walk along the list, not a search through every run.
+
+### Close in on the answer
+
+A yes means the best average is the guess or higher. A no means it is lower. Either way, one test settles half of the range.
+
+So start with the range from the smallest number to the biggest, since no average lies outside it. Guess the middle, keep the half that can still hold the answer, and repeat.
+
+<figure data-figure="close-in"></figure>
+
+Halving a range of possible answers like this is called binary search on the answer.
+
+### When to stop
+
+The answer can be a fraction, so the two ends never have to meet. The range starts at most 20,000 wide. About 31 halvings bring it under 0.00001, and the code runs 60 to be safe.
+
+The number of rounds has nothing to do with the length of the list. About log2(n) rounds is only three here. That stops at 5 on the fourth example, where the answer is 5.25.
+
+### Why nothing is missed
+
+`lo` always holds an average that some run reaches, or the smallest number, which every run reaches. No run reaches `hi`, unless `hi` is still the biggest number. So the best average stays between them, and both close in on it.
+
+### Traps
+
+- **Only runs of exactly `k`.** On `nums = [9, 8, 9, 8, 9]` with `k = 2`, pairs average 8.5. The run 9, 8, 9 averages about 8.67.
+- **A start one place too close.** The start must be at total `i - k`, not `i - k + 1`. On `nums = [10, 10, 0, 0, 0]` with `k = 3`, that slip accepts the pair 10, 10 and returns 10. The answer is about 6.67.
+
+### Cost
+
+Each guess reads the list a fixed number of times, so it is O(n). The number of guesses is about log2 of V, where V is the range of values divided by the allowed error. That gives O(n log V) time. The running totals take O(n) space.

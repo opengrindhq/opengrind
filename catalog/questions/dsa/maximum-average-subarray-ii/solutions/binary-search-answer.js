@@ -8,7 +8,8 @@ function maxAverage(nums, k) {
         let lowest = Infinity;
         for (let i = k; i <= n; i++) {
             lowest = Math.min(lowest, prefix[i - k]);
-            if (prefix[i] - lowest >= 0) return true;
+            const total = prefix[i] - lowest;
+            if (total >= 0) return true;
         }
         return false;
     };
