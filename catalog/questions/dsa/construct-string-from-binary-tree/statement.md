@@ -1,13 +1,18 @@
-You are given the root of a binary tree. Write the tree as one string, following these rules:
+You are given the root of a binary tree with integer values. Return the tree written as one string.
 
-- Each node is written as its integer value.
-- A node's children are written in parentheses right after it. The left child comes first, then the right child.
-- Each child's whole subtree is written inside its own pair of parentheses.
-- A pair of empty parentheses `()` is left out, unless the node has a right child and no left child. Then `()` is written for the missing left child, so the right child cannot be mistaken for a left child.
+Write each node as its value, followed by its children. The left child comes first, then the right child. Each child's whole subtree goes inside its own pair of parentheses.
 
-Nodes are written in preorder: a node comes before its children. Return the string.
+<figure data-figure="question"></figure>
+
+Most missing children write nothing:
+
+- A node with no children is just its value, such as `7`.
+- A node with only a left child writes one group, such as `9(4)`.
+
+A node with only a right child writes `()` first, in place of the missing left child, such as `9()(4)`. Without it, the right child would read as a left child.
 
 ## Constraints
 
 - `1 <= number of nodes <= 10^4`
 - `-1000 <= node value <= 1000`
+- Values may repeat.
