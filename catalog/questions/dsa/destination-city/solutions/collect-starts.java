@@ -1,9 +1,13 @@
 class Solution {
     public String destCity(List<List<String>> paths) {
         Set<String> starts = new HashSet<>();
-        for (List<String> p : paths) starts.add(p.get(0));
-        for (List<String> p : paths) {
-            if (!starts.contains(p.get(1))) return p.get(1);
+        for (List<String> path : paths) {
+            String start = path.get(0);
+            starts.add(start);
+        }
+        for (List<String> path : paths) {
+            String end = path.get(1);
+            if (!starts.contains(end)) return end; // no path leaves this city
         }
         return "";
     }

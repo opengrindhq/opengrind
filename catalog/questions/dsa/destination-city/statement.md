@@ -1,15 +1,17 @@
-You are given `paths`, a list of one-way trips. Each trip is a pair `[from, to]`, meaning there is a direct path from city `from` to city `to`.
+You are given `paths`, a list of one-way paths between cities. Each path is a pair `[from, to]`: it goes directly from city `from` to city `to`.
 
-The paths form one line with no loops. Start in some city and follow the paths, and you pass through every city in order. Exactly one city is the end of the line: it has no path leaving it.
+Together, the paths form one trip that visits every city once, with no loops. The list may give the paths in any order.
 
-City names are compared exactly: `Paris` and `paris` are different cities, and so are `Rome` and `Rome ` (a space counts as part of the name).
+Return the destination: the one city with no path leaving it.
 
-Return that destination city.
+<figure data-figure="question"></figure>
+
+City names are compared exactly. `Paris` and `paris` are different cities, and so are `Rome` and `Rome ` with a space at the end.
 
 ## Constraints
 
 - `1 <= paths.length <= 100`
 - `paths[i].length == 2`
 - `1 <= length of each city name <= 10`
-- City names use only upper and lower case English letters and the space character.
-- In each path, the two cities are different.
+- City names use only upper and lower case English letters and spaces.
+- The two cities in a path are different.

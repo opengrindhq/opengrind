@@ -7,9 +7,14 @@ class Solution {
 public:
     string destCity(vector<vector<string>>& paths) {
         unordered_set<string> starts;
-        for (auto& p : paths) starts.insert(p[0]);
-        for (auto& p : paths)
-            if (!starts.count(p[1])) return p[1];
+        for (auto& path : paths) {
+            const string& start = path[0];
+            starts.insert(start);
+        }
+        for (auto& path : paths) {
+            const string& end = path[1];
+            if (!starts.count(end)) return end;  // no path leaves this city
+        }
         return "";
     }
 };
