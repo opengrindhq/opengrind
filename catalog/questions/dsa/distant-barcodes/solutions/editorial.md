@@ -12,7 +12,7 @@ That is almost right. The picture below sorts by value first, on `1, 1, 1, 2, 2,
 
 The block of 2s started late, so it was split between the two fills. It was also long enough to come back round to itself.
 
-So the longest block must go first. Count each barcode, and list the blocks from most common to least common. The picture below runs this on the same barcodes. Its brackets show how many copies of one barcode can fit.
+So the longest block must go first. Count each barcode, and list the blocks from most common to least common. The picture below runs this on the same barcodes. Watch the 2s again.
 
 <figure data-figure="most-first"></figure>
 
