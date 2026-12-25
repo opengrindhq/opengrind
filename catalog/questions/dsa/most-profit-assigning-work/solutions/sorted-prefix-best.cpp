@@ -10,18 +10,28 @@ public:
         vector<pair<int, int>> jobs;
         for (int i = 0; i < n; i++) jobs.push_back({difficulty[i], profit[i]});
         sort(jobs.begin(), jobs.end());
-        vector<int> levels, best;
+        // best[i] is the highest profit among the jobs at positions 0 through i.
+        vector<int> best;
         int top = 0;
         for (const auto& job : jobs) {
             top = max(top, job.second);
-            levels.push_back(job.first);
             best.push_back(top);
         }
-        long long total = 0;
+        int total = 0;
         for (int ability : worker) {
-            int i = (int)(upper_bound(levels.begin(), levels.end(), ability) - levels.begin());
-            if (i > 0) total += best[i - 1];
+            // Find the first position whose difficulty is above the ability.
+            int lo = 0, hi = n;
+            while (lo < hi) {
+                int mid = (lo + hi) / 2;
+                int level = jobs[mid].first;
+                if (level <= ability) lo = mid + 1;
+                else hi = mid;
+            }
+            // The hardest job this worker can do, or -1 when even the easiest is too hard.
+            int last = lo - 1;
+            int earned = last >= 0 ? best[last] : 0;
+            total += earned;
         }
-        return (int)total;
+        return total;
     }
 };

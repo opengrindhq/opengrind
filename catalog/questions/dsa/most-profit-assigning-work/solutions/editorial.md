@@ -1,23 +1,53 @@
 ## Check every job for every worker
 
-Each worker can do some of the jobs. For each worker, look at every job whose difficulty is at most their ability, keep the best profit, and add that to the total. This is correct, because a worker's choice never depends on another worker.
+A harder job doesn't always pay more. So knowing the hardest job a worker can do doesn't tell us what they should take.
 
-With ten thousand jobs and ten thousand workers there are a hundred million pairs to check: O(n × m) time, O(1) space. With these limits it still fits, but the work grows with the product of the two sizes, so ten times more of each would be a hundred times more work. The sorted approach below does far less.
+One thing makes the question simpler. A job is never used up, so no worker gets in another's way. Each worker can take their own best job, and we add up the pay.
+
+The simplest way is to check every job for every worker. Skip the jobs that are too hard, and keep the best pay among the rest.
+
+The picture below does this on the last example. Each row of the grid is one worker, and each step fills in one row.
+
+<figure data-figure="every-pair"></figure>
+
+It is correct, because no job is skipped without a reason. But every worker reads the whole list again. With `n` jobs and `m` workers that is O(n × m) time and O(1) space. For 10,000 of each, it is 100 million checks.
 
 ## Sort the jobs and keep the best profit so far
 
-Sort the jobs by difficulty. Then walk the sorted list and remember the best profit seen so far at each position. Call that list `best`. Because the list is sorted, every job a worker can do sits in one block from the start, and `best` at the end of that block is the worker's answer.
+The jobs came in no useful order, so each worker had to look at all of them. Sort them by difficulty, keeping each job's pay with it.
 
-For each worker, binary search for the first job that is too hard for them. The answer is `best` just before that position, or `0` if there is none. Each worker costs one search.
+Now a worker who can do one job can do every job to its left. So under each job we can write the best pay from the start up to there. Call that row `best`.
 
-On the first example, `difficulty = [5, 9, 3]`, `profit = [30, 50, 10]`:
+Watch what happens in the picture below when a harder job pays less. Its pay is crossed out, and `best` carries the earlier value on.
 
-| Job, sorted by difficulty | Difficulty | Profit | Best so far |
-|---|---|---|---|
-| 0 | 3 | 10 | 10 |
-| 1 | 5 | 30 | 30 |
-| 2 | 9 | 50 | 50 |
+<figure data-figure="running-best"></figure>
 
-The worker with ability 4 stops before the job at difficulty 5, so they get `best` at position 0: 10. The worker with ability 9 gets the best at the last position: 50. The worker with ability 2 gets nothing. The total is 60.
+### Reading a worker's answer
 
-Sorting costs O(n log n). Each worker costs O(log n) for the search. The total is O((n + m) log n) time and O(n) space.
+The jobs a worker can do are always one block at the left. The value of `best` under the block's last job is what that worker earns. If the block is empty, they earn 0.
+
+In the picture below, look at the worker with ability 8. The last job they can do pays only 3, but `best` under it says 9.
+
+<figure data-figure="open-block"></figure>
+
+### Finding where the block ends
+
+We don't need to walk along the block. Look at the job in the middle. If the worker can do it, they can do everything before it. If they can't, everything after it is too hard as well.
+
+Either way, one look settles half of the jobs still unknown. This is binary search. The picture below runs it for all four workers.
+
+<figure data-figure="search"></figure>
+
+### Why it's correct
+
+The block holds every job the worker can do, and no other. `best` at its end is the highest pay in the block. So each worker gets the most they could earn alone, and the workers don't compete.
+
+Three slips are common:
+
+- **Taking the pay of the last job in the block.** With difficulties `[1, 2]`, profits `[50, 10]` and one worker of ability 2, that gives 10. The answer is 50.
+- **Leaving out equal difficulty.** A worker of ability 5 can do a job of difficulty 5. The search must move right when the two are equal.
+- **Forgetting the empty block.** With no job to do, the position before the block's end is -1. In Python, `best[-1]` is the last value, so the worker would be paid for a job they can't do.
+
+### Cost
+
+Sorting takes O(n log n) time, and filling `best` takes one pass. Each worker needs one search of O(log n) steps. The total is O((n + m) log n) time. The sorted jobs and `best` take O(n) space.
