@@ -1,26 +1,33 @@
 ## Pattern
 
-Count groups where each choice only depends on the one before it, in lines that are split by remainder.
+Dynamic programming along separate lines: split the numbers so that clashes stay inside a line, count each line, then multiply.
 
 ## Key insight
 
-Only numbers exactly k apart clash. Split the numbers into groups by remainder when divided by k, and each group becomes a line of possible clashes. Along a line, each choice depends only on the previous value, so the count can be carried forward and the lines multiplied together.
+Only numbers exactly k apart clash, and those share a remainder when divided by k. In order along one remainder's line, a value can be blocked only by the value just before it. So two counts are enough: groups without the last value and groups with it.
 
 ## Questions that lead there
 
-1. How many subsets are there for 18 numbers? Which of them could you rule out without checking pairs?
-2. For a number `x`, which other numbers could clash with it?
-3. If two numbers have the same remainder but are 4 apart with k equal to 2, do they clash?
-4. Inside one group, when you go up one value at a time, what does the last value decide about the next one?
-5. What does a value with three copies add to the count?
+1. Show `question`. Which of these numbers can't be in a group together?
+2. How would you count the groups with no cleverness at all? Show `every-group`, then step through it.
+3. What happens to the number of columns when one more number joins the list?
+4. Take one number `x`. Which numbers could ever clash with it?
+5. What do `x`, `x + k` and `x + 2k` have in common? Show `lines`, then step through it.
+6. 4 and 8 are in the same line, and k is 2. Do they clash?
+7. Go along one line. What must you know about the groups so far before you add the next value? Show `walk`, then step through it.
+8. The value 2 is there twice. In how many ways can you pick it?
+9. One line allows 10 picks and the other allows 2. How many whole groups is that? Show `multiply`, then step through it.
+10. Which one of those groups must not be counted?
 
 ## Traps
 
-- **Treating a repeated value as one choice.** Ask: "If the number 2 is in the array twice, how many non-empty groups can you pick from its two positions?" Let them run `duplicate-trap`.
-- **Clashing with any value that has the same remainder.** Ask whether two values 4 apart clash when k is 2. Let them run `gap-trap`.
+- **Treating a repeated value as one choice.** Ask: "If 2 is in the list twice, how many non-empty groups can you make from its two positions?" Let them run `duplicate-trap`.
+- **Clashing with any value in the same line.** Ask whether two values 4 apart clash when k is 2. Let them run `gap-trap`.
+- **Counting the empty group.** Every line's total includes picking nothing. Ask what is left if every line picks nothing. Let them run `single-value`.
+- **Letting a clashing value join every group so far.** Ask which groups already hold the value it clashes with. Let them run `repeat-clash`.
 
 ## Prerequisites
 
-- Recursion and counting subsets.
-- Grouping values by a key such as a remainder.
-- Carrying two running totals along a list.
+- Counting the subsets of a list.
+- Remainders, and grouping values by a key.
+- Carrying a total along a list in one pass.
