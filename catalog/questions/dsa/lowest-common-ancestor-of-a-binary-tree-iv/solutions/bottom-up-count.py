@@ -10,11 +10,10 @@ def lowest_common_ancestor(root, nodes):
     count = {}
     answer = None
     for node in reversed(order):
-        total = 1 if node.val in targets else 0
-        if node.left:
-            total += count[node.left.val]
-        if node.right:
-            total += count[node.right.val]
+        own = 1 if node.val in targets else 0
+        left = count[node.left.val] if node.left else 0
+        right = count[node.right.val] if node.right else 0
+        total = own + left + right
         count[node.val] = total
         # The first full count walking backwards is the deepest node that covers every listed node.
         if answer is None and total == len(targets):

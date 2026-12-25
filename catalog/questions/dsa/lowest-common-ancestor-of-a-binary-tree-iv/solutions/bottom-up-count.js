@@ -14,9 +14,10 @@ function lowestCommonAncestor(root, nodes) {
     let answer = null;
     for (let i = order.length - 1; i >= 0; i--) {
         const node = order[i];
-        let total = targets.has(node.val) ? 1 : 0;
-        if (node.left) total += count.get(node.left.val);
-        if (node.right) total += count.get(node.right.val);
+        const own = targets.has(node.val) ? 1 : 0;
+        const left = node.left ? count.get(node.left.val) : 0;
+        const right = node.right ? count.get(node.right.val) : 0;
+        const total = own + left + right;
         count.set(node.val, total);
         if (answer === null && total === targets.size) answer = node.val;
     }
