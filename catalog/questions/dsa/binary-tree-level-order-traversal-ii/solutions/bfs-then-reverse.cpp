@@ -5,27 +5,30 @@ using namespace std;
 class Solution {
 public:
     vector<vector<int>> levelOrderBottom(TreeNode* root) {
-        vector<vector<int>> levels;
-        vector<TreeNode*> frontier;
+        vector<TreeNode*> level;
         if (root != nullptr) {
-            frontier.push_back(root);
+            level.push_back(root);
         }
-        while (!frontier.empty()) {
+        vector<vector<int>> groups;
+        while (!level.empty()) {
             vector<int> values;
-            vector<TreeNode*> next;
-            for (TreeNode* node : frontier) {
+            vector<TreeNode*> nextLevel;
+            // Parents are read left to right, each adding its left child before its right one,
+            // so the next depth comes out left to right too.
+            for (TreeNode* node : level) {
                 values.push_back(node->val);
                 if (node->left != nullptr) {
-                    next.push_back(node->left);
+                    nextLevel.push_back(node->left);
                 }
                 if (node->right != nullptr) {
-                    next.push_back(node->right);
+                    nextLevel.push_back(node->right);
                 }
             }
-            levels.push_back(values);
-            frontier = next;
+            groups.push_back(values);
+            level = nextLevel;
         }
-        reverse(levels.begin(), levels.end());
-        return levels;
+        // The groups were saved from the root down. The answer wants the deepest first.
+        reverse(groups.begin(), groups.end());
+        return groups;
     }
 };

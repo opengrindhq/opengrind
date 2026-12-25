@@ -1,6 +1,10 @@
-You get the root of a binary tree. Group the node values by depth: the root is at depth 0, its children are at depth 1, and so on. Inside each depth, list the values from left to right.
+You get the root of a binary tree. Each node holds an integer and may have a left child and a right child. Values may repeat.
 
-Return those groups ordered from the deepest depth up to the root, so the root's group comes last. An empty tree gives an empty list.
+The depth of a node is how many steps it is below the root, so the root is at depth 0. Group the values by depth, each group from left to right. Return the groups from the deepest depth up to the root, so the root's group comes last. An empty tree gives an empty list.
+
+<figure data-figure="question"></figure>
+
+The tests write the tree as a list, one depth at a time from the top. After the root come the two child slots of each node in turn, with `null` for a missing child. A missing node has no slots of its own, and trailing `null` entries are left out.
 
 ## Constraints
 
