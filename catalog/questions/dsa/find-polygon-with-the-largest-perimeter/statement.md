@@ -1,8 +1,10 @@
-A polygon is a closed geometric shape with at least three straight sides. A set of `k >= 3` side lengths can form a valid polygon if and only if its longest side is strictly shorter than the sum of all the other sides combined.
+You have a list of side lengths, `nums`. Each number is one side, and lengths may repeat.
 
-Given a list of positive integers `nums`, choose three or more lengths from `nums` that can form a polygon such that the sum of their lengths is as large as possible.
+Choose three or more of the sides. They form a polygon when the longest one is strictly shorter than all the other chosen sides added together. If the others only match it, the shape is flat and doesn't count.
 
-Return the maximum perimeter of such a polygon, or `-1` if no valid polygon can be formed.
+<figure data-figure="question"></figure>
+
+Return the largest perimeter of a polygon you can make. The perimeter is the sum of the chosen sides. If no choice forms a polygon, return `-1`.
 
 ## Constraints
 
