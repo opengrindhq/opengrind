@@ -1,27 +1,31 @@
 ## Pattern
 
-Track the largest value on the left as the cut moves right, and move the cut only when a value forces it.
+A running maximum: one walk that moves the cut only when a value forces it.
 
 ## Key insight
 
-A cut is good when the largest value on the left is no bigger than the smallest value on the right. Whenever a value is smaller than the current left maximum, it has to join the left part. That pushes the cut past it, and the new left maximum is the largest value seen so far.
+A value smaller than the left part's largest can't stay on the right, so every cut before it fails. The cut moves to just after that value. Everything seen so far is now on the left, so the left part's largest becomes the largest value seen.
 
 ## Questions that lead there
 
-1. For one cut to be good, which two numbers have to be compared?
-2. If you move the cut one step right, which values change on the left side?
-3. When does a value force the cut to move?
-4. After the cut moves, what is the largest value on the left? Is it the forcing value?
-5. Do you need to look at the right side at all, if you track the left side well?
-6. What happens when two values are equal and sit next to the cut?
+1. Show `question`. What makes one cut good? Which two numbers settle it?
+2. How would you find the shortest good left part with no cleverness at all? Show `each-cut`, then step through it.
+3. How many values does each test read? What is that for 100,000 values?
+4. Look at the 1 at position 3. Which cuts does it spoil, and why?
+5. So when must a value join the left part? When can it stay on the right?
+6. Show `walk`, then step to the 7. It stays on the right. Why is it still worth remembering?
+7. Step to the 1. What does the left part hold now, and what is its largest value?
+8. Finish `walk`. How do we know the last cut is good, and that no shorter one is?
+9. What if a value equals the left part's largest?
 
 ## Traps
 
-- **Taking the first bump.** Ask whether a small value later in the array can rule out an early cut. Let them run `peak-trap`.
-- **Forgetting the left maximum.** Ask what the largest value on the left is after the cut moves past a small value. Let them run `forget-max-trap`.
-- **Rejecting equal values.** Ask whether a value equal to the left maximum can cross the cut. Let them run `flat-run`.
+- **Cutting at the first value that looks big enough.** Ask: "Could a small value come later?" Let them run `peak-trap`.
+- **Keeping one maximum for both jobs.** Ask whether a value that stays on the right should raise the left part's largest. Let them run `forget-max-trap`.
+- **Setting the left part's largest to the value that forced the move.** Ask what else is on the left. Let them run `dip-after-max`.
+- **Moving the cut for an equal value.** Ask whether equal values may sit on both sides. Let them run `flat-run`.
 
 ## Prerequisites
 
-- Running maximums over an array.
-- Reasoning about a split point by comparing the two sides.
+- Arrays and a single pass over them.
+- Keeping the largest value seen so far in a loop.
