@@ -27,8 +27,9 @@ def escape_time(grid: list[list[int]], x: int, y: int) -> int:
         is_corner = r in (0, n - 1) and c in (0, m - 1)
         if on_edge and not is_corner:
             return dist[r][c]
+        arrival = dist[r][c] + 1
         for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-            if 0 <= nr < n and 0 <= nc < m and dist[nr][nc] == -1 and dist[r][c] + 1 <= fire[nr][nc]:
-                dist[nr][nc] = dist[r][c] + 1
+            if 0 <= nr < n and 0 <= nc < m and dist[nr][nc] == -1 and arrival <= fire[nr][nc]:
+                dist[nr][nc] = arrival
                 queue.append((nr, nc))
     return -1
