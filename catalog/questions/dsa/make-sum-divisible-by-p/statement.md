@@ -1,8 +1,10 @@
-You are given a list `nums` of positive whole numbers and a whole number `p`. Remove one run of neighbouring values, which may be empty, so that the values left over add up to a multiple of `p`.
+You are given a list `nums` of positive whole numbers and a positive whole number `p`. Remove one run of neighbouring values so that the values left add up to a multiple of `p`.
 
-You may not remove the whole list.
+The run may be empty: if the whole list already adds up to a multiple of `p`, nothing has to go. You may not remove the whole list.
 
 Return the length of the shortest run that works, or `-1` if no run works.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
