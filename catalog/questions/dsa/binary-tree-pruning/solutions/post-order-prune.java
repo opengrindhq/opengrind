@@ -1,9 +1,14 @@
 class Solution {
     public TreeNode pruneTree(TreeNode root) {
-        if (root == null) return null;
-        root.left = pruneTree(root.left);
-        root.right = pruneTree(root.right);
-        if (root.val == 0 && root.left == null && root.right == null) return null;
-        return root;
+        return prune(root);
+    }
+
+    // Returns the node if it stays, otherwise null. Both children are settled first.
+    private TreeNode prune(TreeNode node) {
+        if (node == null) return null;
+        node.left = prune(node.left);
+        node.right = prune(node.right);
+        boolean keep = node.val == 1 || node.left != null || node.right != null;
+        return keep ? node : null;
     }
 }

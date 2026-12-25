@@ -6,16 +6,17 @@ def prune_tree(root):
         if node is None:
             return
         if node.left is None and node.right is None and node.val == 0:
-            zero_leaves.add(id(node))
+            zero_leaves.add(node)
         find(node.left)
         find(node.right)
 
     def walk(node):
-        if node is None or id(node) in zero_leaves:
+        if node is None:
             return None
         node.left = walk(node.left)
         node.right = walk(node.right)
-        return node
+        keep = node not in zero_leaves
+        return node if keep else None
 
     find(root)
     return walk(root)
