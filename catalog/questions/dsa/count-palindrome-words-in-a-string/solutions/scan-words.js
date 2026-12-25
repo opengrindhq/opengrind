@@ -15,10 +15,13 @@ function countPalindromeWords(s) {
         while (i < n && !/\s/.test(s[i])) {
             i++;
         }
-        let left = start, right = i - 1;
+        const end = i - 1;
+        let left = start, right = end;
         let isPal = true;
         while (left < right) {
-            if (s[left].toLowerCase() !== s[right].toLowerCase()) {
+            const first = s[left].toLowerCase();
+            const last = s[right].toLowerCase();
+            if (first !== last) {
                 isPal = false;
                 break;
             }

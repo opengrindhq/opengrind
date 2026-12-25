@@ -11,10 +11,13 @@ class Solution {
             while (i < n && !Character.isWhitespace(s.charAt(i))) {
                 i++;
             }
-            int left = start, right = i - 1;
+            int end = i - 1;
+            int left = start, right = end;
             boolean isPal = true;
             while (left < right) {
-                if (Character.toLowerCase(s.charAt(left)) != Character.toLowerCase(s.charAt(right))) {
+                char first = Character.toLowerCase(s.charAt(left));
+                char last = Character.toLowerCase(s.charAt(right));
+                if (first != last) {
                     isPal = false;
                     break;
                 }

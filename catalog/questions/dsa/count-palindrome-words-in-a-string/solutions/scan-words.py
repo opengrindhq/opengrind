@@ -8,10 +8,12 @@ def count_palindrome_words(s: str) -> int:
         start = i
         while i < n and not s[i].isspace():
             i += 1
-        left, right = start, i - 1
+        end = i - 1
+        left, right = start, end
         is_pal = True
         while left < right:
-            if s[left].lower() != s[right].lower():
+            first, last = s[left].lower(), s[right].lower()
+            if first != last:
                 is_pal = False
                 break
             left += 1
