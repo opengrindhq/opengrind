@@ -1,27 +1,31 @@
 ## Pattern
 
-Pick the cheapest choices first, one by one, because each one leaves the most room for the rest.
+A greedy choice after sorting: pay the lowest costs first, because every full bag counts the same.
 
 ## Key insight
 
-Each bag has a fixed cost to finish, its gap. Spending rocks on the cheapest open bag never hurts: if a plan fills a dearer bag but skips a cheaper one, swapping them fills the same number of bags and uses no more rocks. So the cheapest bags first gives the most bags.
+A bag costs its gap: its capacity minus the rocks already in it. The k smallest gaps need no more rocks than any other k gaps. So if they don't fit, no group of k bags does.
 
 ## Questions that lead there
 
-1. What does it cost, in rocks, to finish one bag?
-2. Does the order the bags are listed in change the cost of finishing them?
-3. If you spend rocks on an expensive bag, what can you no longer do with those rocks?
-4. Suppose one gap is too big for the spare rocks. What can you say about every bigger gap?
-5. Do you need to re-check the cheapest bag after each one you fill, or can you check them in one pass?
-6. What is the answer when no bag can be finished?
+1. Show `question`. What does it cost, in rocks, to finish one bag? What about a bag that is full from the start?
+2. What happens if you just take the bags as listed? Show `listed-order`, then step through it.
+3. Which bag used up the rocks, and what else could they have filled?
+4. So which bag would you fill first, and why does that leave you best off? Show `scan`, then step through it.
+5. How many looks did the grid count? What would 50,000 bags take?
+6. Does filling one bag change any other bag's gap? What does that let you do once, at the start?
+7. Show `walk`, then step through it. When a gap is too big, what do you know about every later one?
+8. Could some other group of bags, one bag larger, still fit?
 
 ## Traps
 
-- **Taking bags in the order listed.** Ask: "What if the first bag listed is the most expensive?" Let them run `index-order-trap`.
+- **Taking bags in the order listed.** Ask: "What if the first bag needs all your rocks?" Let them run `index-order-trap`.
 - **Filling the largest gap first.** Ask: "Would you rather fill one big bag or two small ones?" Let them run `largest-first-trap`.
-- **Stopping too early.** Ask whether a cheaper bag later in the list can still be filled after one that does not fit. Let them run `mixed-gaps`, where the cheap bags come after the expensive ones.
+- **Stopping at the first listed bag that doesn't fit, without sorting.** Ask what could still come later. Let them run `mixed-gaps`.
+- **Needing more rocks than the gap.** Ask whether exactly enough is enough. Let them run `single-bag`.
+- **Not counting bags that are full from the start.** Let them run `already-full`.
 
 ## Prerequisites
 
-- Sorting by a computed key.
-- Why a greedy choice can be checked by an exchange argument.
+- Sorting a list of numbers.
+- Comparing the cost of two groups of the same size.
