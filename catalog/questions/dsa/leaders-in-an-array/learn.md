@@ -11,7 +11,7 @@ An element greater than the largest one to its right is greater than all of them
 1. Show `question`. The first element is greater than the one right after it. Is it a leader?
 2. What is the simplest way to decide for every element? Show `check-each`, then step through it.
 3. Look at row 2 of the grid. Why can't that element stop early?
-4. If the values fall from left to right, how many comparisons is that for 100,000 elements?
+4. If all n values fall from left to right, about how many comparisons is that?
 5. Take the element at position 2 again. If you could ask for just one fact about the elements to its right, what would it be?
 6. Which way should you walk, so that you already know that fact at each element?
 7. What is the first value to beat, and why does the last element need no comparison? Show `one-level`, then step through it.

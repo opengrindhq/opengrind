@@ -10,7 +10,7 @@ The picture below does this on the fourth example. Its grid has a cell for every
 
 This is correct, because an element is kept only after everything to its right turned out smaller.
 
-But look at row 2. A leader has to look all the way to the end. If the values fall from left to right, every element does that. For 100,000 elements that could be about 5 billion comparisons. So this is O(n²) time, which is too slow. The list of leaders takes up to O(n) space.
+But look at row 2. A leader has to look all the way to the end. If the values fall from left to right, every element does that. That is about n²/2 comparisons, and close to 2 billion within these limits. So this is O(n²) time, which is too slow. The list of leaders takes up to O(n) space.
 
 ## Scan from the right, keeping the largest so far
 
