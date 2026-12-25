@@ -1,11 +1,13 @@
-You are given two square grids of 0s and 1s, `mat` and `target`, both with the same side length `n`.
+You are given two square grids of 0s and 1s, `mat` and `target`, both with side length `n`.
 
-A quarter turn rotates a grid clockwise by 90 degrees. Each cell moves to where a clockwise turn sends it, so the top row becomes the right column, and so on.
+A quarter turn turns the whole grid clockwise by 90 degrees. The top row becomes the right column, the right column becomes the bottom row, and so on.
 
-Return `true` if `mat` can be made equal to `target` by some number of quarter turns, including zero. Return `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if some number of quarter turns, including zero, makes `mat` equal to `target`. Otherwise return `false`.
 
 ## Constraints
 
 - `1 <= n <= 10`
-- `mat.length == n` and every row of `mat` and `target` has `n` values
+- `mat` and `target` each have `n` rows of `n` values
 - every value in `mat` and `target` is 0 or 1
