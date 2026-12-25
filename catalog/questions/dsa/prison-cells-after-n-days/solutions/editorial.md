@@ -4,7 +4,7 @@ One day is easy: look at each cell's two neighbours. The hard part is `n`, which
 
 Start with one day. Every cell must read yesterday's row, so the new day gets a row of its own. Its two ends stay empty. Each cell between them becomes occupied when its old neighbours match.
 
-The picture below works out the only day of the second example, one cell at a time. The two grey cells are the ones being compared.
+The picture below works out the only day of the second example, one cell at a time. The two blue cells are the ones being compared.
 
 <figure data-figure="one-day"></figure>
 
