@@ -1,27 +1,32 @@
 ## Pattern
 
-Turn each step into a position on a grid, then look for a position that repeats.
+Simulation with a hash set: turn each step into a position, and remember every position seen.
 
 ## Key insight
 
-Two steps cross when they land on the same square. Each square can be identified by its coordinates, so remembering every square visited so far lets you check each new one in one lookup.
+A crossing is a repeated square, not a pattern in the letters. Each new square needs one answer: have I been here before? A set gives it in one lookup, however long the walk is.
 
 ## Questions that lead there
 
-1. What does a single step change: the direction, or the position?
-2. Where is the walker before the first step? Does that square count?
-3. If the walker lands on a square, how would you know whether it was already there?
-4. Could a check of only the last step ever catch a walk that returns to the origin after a longer loop?
-5. What do you need to remember about each square you pass, and how would you look it up quickly?
+1. Show `question`. After the first two letters, which square is the walker on?
+2. How many numbers name a square? What does each letter do to them?
+3. Which square has the walker visited before reading any letter?
+4. After a step, what would you compare the new square with? Show `scan`, then step through it.
+5. Look at the rows of the triangle. What happens to them as the walk gets longer? How many comparisons is that for 10,000 steps with no crossing?
+6. Does a step need to know when the walker was on the square, or only whether?
+7. What could answer that without going through every square? Show `lookup`, then step through it.
+8. In each step, why do we ask before we add?
+9. Can a walk hold both an N and an S and never cross? Show `no-crossing`, then step through it.
 
 ## Traps
 
-- **Forgetting the origin.** Ask whether the start is a place the walker can return to. Let them run `two-steps-back`.
-- **Checking only the reverse of the last step.** Ask what a square loop looks like from the inside. Let them run `square-loop`.
-- **Looking at which directions appear.** Ask whether a path that goes north, east, and then south has to come back to a square it already used. Let them run `north-then-south-away`.
-- **Walks that are only straight.** A walk like `EEEEEEEE` never crosses. Check that the answer stays false. Let them run `straight-east`.
+- **Forgetting the origin.** Ask which square the walker stands on before the first step. Let them run `two-steps-back`.
+- **Adding the square before asking for it.** Ask what the lookup then finds on the very first step. Let them run `straight-east`.
+- **Looking only for a step that undoes the one before.** Ask how a loop closes. Let them run `square-loop`.
+- **Looking only at which letters appear.** Ask which column the walker is in when it goes south. Let them run `north-then-south-away`.
+- **Checking only where the walk ends.** Ask whether the walker could cross an old square and walk on. Let them run `example-4`.
 
 ## Prerequisites
 
-- Coordinates on a grid, and adding a step to a position.
-- A set or a hash table for quick membership checks.
+- Coordinates on a grid, and what one step does to them.
+- A set: adding a value, and asking whether a value is in it.

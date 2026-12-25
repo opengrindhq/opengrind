@@ -6,7 +6,8 @@ def is_path_crossing(path: str) -> bool:
         dx, dy = steps[move]
         x += dx
         y += dy
-        if (x, y) in visited:
-            return True
+        for j in range(len(visited)):
+            if visited[j] == (x, y):
+                return True
         visited.append((x, y))
     return False
