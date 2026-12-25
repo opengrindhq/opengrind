@@ -1,26 +1,32 @@
 ## Pattern
 
-Count the ways to reach each size, one step at a time, where each size is built from smaller sizes.
+Count the ways to reach a size. Split them by the last piece added, and count each smaller size once.
 
 ## Key insight
 
-Every good string ends in a last block. So the number of strings of a given length is the number of strings one zero block shorter plus the number one one block shorter. Work from short lengths up to long ones, and each count is computed once.
+Every string that isn't empty has exactly one last block. So the count for a length is the count one zero block back plus the count one one block back, for each block that fits. Every shorter length is asked about again and again, so work it out once and keep it.
 
 ## Questions that lead there
 
-1. What is the last block of a good string, and what length is left before it?
-2. How many ways are there to reach length 0?
-3. How does the count for one length depend on the counts for shorter lengths?
-4. Which lengths count toward the answer, and which do not?
-5. The answer can be huge. Where should you reduce it, and why not earlier?
+1. Show `question`. Can you build a string of length 6? One of length 7? Is there more than one of each?
+2. Show `last-block`, the strings of length 7 first. How could you sort them into two groups without missing any? Now show the two groups. What is left when you cover the last block?
+3. Why can't a string be in both groups?
+4. How many strings have length 0? What about a length shorter than both blocks?
+5. Show `take-off` and step through it. What does a green circle count, and what does a red one count? In the last step, which length was worked out twice?
+6. If you kept one count for each length, in which order would you fill them, and why?
+7. Show `boxes` and step through it. Before each step, ask which boxes the next one reads. Which boxes does the last step add?
+8. The counts can be huge. Where do you take the remainder, and why is that safe?
 
 ## Traps
 
 - **Leaving out the lowest length.** Ask: "Is a string of length exactly low a good string?" Let them run `low-only-trap`.
-- **Forgetting the modulo.** Ask: "How big can the count get for the longest strings?" Let them run `mod-wrap`.
-- **Counting only one length.** Ask: "Does a string of length 1 count when high is 2?" Let them run `high-only-trap`.
+- **Returning only the count for the longest length.** Ask: "If high is 2 and low is 1, does a string of length 1 count?" Let them run `high-only-trap`.
+- **Looping over the blocks outside and the lengths inside.** Every zero block is then placed before any one block, so other orders go missing. Let them run `example-4`.
+- **Forgetting the remainder.** Ask how big the count gets for the longest strings. Let them run `mod-wrap`.
+- **Starting length 0 with a count of 0.** Every other count then stays 0. Let them run `min-one`.
 
 ## Prerequisites
 
-- Filling an array from left to right, where each entry depends on earlier ones.
-- Modular arithmetic: keeping a running total below a fixed number.
+- Recursion with a base case.
+- Filling a list from left to right, where each entry reads earlier ones.
+- Taking a remainder after each addition.
