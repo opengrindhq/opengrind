@@ -13,7 +13,8 @@ public:
         sort(largeFirst.begin(), largeFirst.end(), greater<int>());
         long long total = 0;
         for (size_t i = 0; i < smallFirst.size(); i++) {
-            total += (long long)smallFirst[i] * largeFirst[i];
+            long long product = (long long)smallFirst[i] * largeFirst[i];
+            total += product;
         }
         return total;
     }
