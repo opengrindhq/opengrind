@@ -1,11 +1,13 @@
-A data centre is laid out as a grid with some rows and some columns. A cell holding `1` has a server on it. A cell holding `0` is empty.
+`grid` shows a server room from above. A cell holding `1` has a server on it, and a cell holding `0` is empty.
 
-Two servers can talk to each other when they sit in one line, either across a row or down a column. Distance does not matter, and the servers in between do not block the line.
+Two servers can communicate when they are in the same row or the same column. They can be any distance apart, and nothing between them blocks the line.
 
-Count the servers that share a row or a column with at least one other server.
+Return the number of servers that can communicate with at least one other server. If there are none, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The grid has between 1 and 250 rows, and between 1 and 250 columns.
+- `grid` has between 1 and 250 rows, and between 1 and 250 columns.
 - Every row has the same number of columns.
-- Every cell holds 0 or 1.
+- Every cell holds `0` or `1`.

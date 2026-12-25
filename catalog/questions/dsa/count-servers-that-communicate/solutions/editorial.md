@@ -1,13 +1,41 @@
 ## Scan the row and column of each server
 
-For each server, look along its whole row and its whole column for any other server. If one is found, the server counts. This is correct and easy to get right. At 250 by 250 it is still fast enough to pass, because each server needs at most about 500 cell reads. Its cost grows with the grid, though, so it is the version to mention first and then improve on.
+A server's company can be anywhere along its row or its column. Checking the four cells that touch it isn't enough.
 
-## Count the servers in each line
+The simplest way is to go and look. For each server, read along its row for another one. If the row has none, read down its column. If either line has another server, this one counts.
 
-A server has company exactly when its row holds more than one server, or its column does. So the work splits into two counts that do not depend on which server you look at.
+The picture below does this on the fourth example. Watch the last server, at row 2, column 3: it has to read both lines to the end.
 
-First, count the servers in every row and in every column. Second, go through the grid again. Each server counts when its row total or its column total is more than one.
+<figure data-figure="look-around"></figure>
 
-Take the grid `[[0, 1, 0], [0, 0, 0], [0, 1, 1]]`. The row totals are 1, 0 and 2. The column totals are 0, 2 and 1. The server at row 0, column 1 has column total 2, so it counts. The server at row 2, column 1 counts for the same reason. The server at row 2, column 2 has row total 2, so it counts too. The answer is 3.
+It is correct, because it checks the rule word for word. But the same cells are read again and again. Take a row whose left half is empty and whose right half is full of servers. Each of those servers reads the whole empty half before it meets another.
 
-Both passes touch each cell once, so the running time is O(m·n). The extra arrays hold one total per row and per column, so the space is O(m + n).
+There can be `m·n` servers, and one search reads at most `m + n` cells. So the time is at most O(m·n·(m + n)). The space is O(1).
+
+## Row and column totals
+
+A server doesn't need to know where the others are, only whether there are any. One number for its row and one for its column say that.
+
+Call the number of servers in a line its total. The server itself is always in it. So a total of 1 means nobody else is there, and a total of 2 or more means company.
+
+Every server in a row shares that row's total, so we work it out once. One pass over the grid fills all the totals. Each server adds one to its row's total and one to its column's.
+
+<figure data-figure="totals"></figure>
+
+A second pass goes over the servers again. This time each one reads two numbers, however long its row and column are. Watch the two totals: one that is more than 1 is enough.
+
+<figure data-figure="check"></figure>
+
+### Why two passes
+
+A total is only final when the whole grid has been read. In `[[1], [0], [1]]`, the top server looks alone until the last row is read. Deciding during the first pass gives 1, and the answer is 2.
+
+### The near misses
+
+- **Reading the row total only.** In that same grid no row holds two servers, so the row totals alone give 0. The two servers share a column.
+- **Adding up the lines instead of the servers.** It is tempting to add every row total and column total that is 2 or more. In the first example that gives 2 + 2 = 4, but the answer is 3. The server at row 2, column 1 has company in both its lines and is counted twice.
+- **Testing for at least 1.** Every server is in its own totals, so every server would pass. On a grid of one server that gives 1, and the answer is 0.
+
+### Cost
+
+Each pass visits every cell once and does constant work there, so the time is O(m·n). There is one total for each row and one for each column, so the extra space is O(m + n).
