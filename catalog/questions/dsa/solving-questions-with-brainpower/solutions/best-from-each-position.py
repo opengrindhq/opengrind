@@ -5,6 +5,9 @@ def most_points(questions: list[list[int]]) -> int:
     for i in range(n - 1, -1, -1):
         points, brainpower = questions[i]
         skip = best[i + 1]
-        solve = points + best[min(n, i + brainpower + 1)]
+        # Solving question i blocks the next brainpower questions, so land is the first one still open.
+        land = min(n, i + brainpower + 1)
+        rest = best[land]
+        solve = points + rest
         best[i] = max(skip, solve)
     return best[0]

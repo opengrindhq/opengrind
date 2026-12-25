@@ -7,7 +7,10 @@ class Solution {
             long points = questions[i][0];
             int brainpower = questions[i][1];
             long skip = best[i + 1];
-            long solve = points + best[Math.min(n, i + brainpower + 1)];
+            // Solving question i blocks the next brainpower questions, so land is the first one still open.
+            int land = Math.min(n, i + brainpower + 1);
+            long rest = best[land];
+            long solve = points + rest;
             best[i] = Math.max(skip, solve);
         }
         return best[0];
