@@ -1,11 +1,13 @@
-You are given an array of positive integers, arr, and a positive integer, target.
+You are given a list `arr` of positive integers and a positive integer `target`. Values may repeat.
 
-Pick two subarrays of arr. A subarray is a run of neighbouring values. Each of the two must add up to exactly target. The two may touch, with one ending right where the other starts, but they may not share any position.
+A run is one or more numbers that sit next to each other in `arr`. Find two runs that each add up to exactly `target`. They must not share any position, but one may start right after the other ends.
 
-Return the smallest possible total length of the two subarrays. If no such pair exists, return -1.
+<figure data-figure="question"></figure>
+
+Return the smallest possible total length of the two runs. If there is no such pair, return -1.
 
 ## Constraints
 
-- 1 <= arr.length <= 10^5
-- 1 <= arr[i] <= 1000
-- 1 <= target <= 10^8
+- `1 <= arr.length <= 10^5`
+- `1 <= arr[i] <= 1000`
+- `1 <= target <= 10^8`

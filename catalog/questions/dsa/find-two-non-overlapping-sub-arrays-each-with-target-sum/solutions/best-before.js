@@ -2,8 +2,8 @@ function minSumOfLengths(arr, target) {
   const INF = Infinity;
   const n = arr.length;
 
-  // shortest[i]: the shortest target-sum subarray that ends at or before index i
-  const shortest = new Array(n);
+  // shortestBy[i]: the length of the shortest target-sum run that ends at or before index i
+  const shortestBy = new Array(n).fill(INF);
   let best = INF;
   let left = 0;
   let window = 0;
@@ -13,8 +13,11 @@ function minSumOfLengths(arr, target) {
       window -= arr[left];
       left++;
     }
-    if (window === target) best = Math.min(best, right - left + 1);
-    shortest[right] = best;
+    if (window === target) {
+      const length = right - left + 1;
+      best = Math.min(best, length);
+    }
+    shortestBy[right] = best;
   }
 
   let answer = INF;
@@ -26,8 +29,13 @@ function minSumOfLengths(arr, target) {
       window -= arr[left];
       left++;
     }
-    if (window === target && left > 0 && shortest[left - 1] < INF) {
-      answer = Math.min(answer, (right - left + 1) + shortest[left - 1]);
+    if (window === target) {
+      const length = right - left + 1;
+      // The partner must finish before this run starts.
+      if (left > 0 && shortestBy[left - 1] < INF) {
+        const total = length + shortestBy[left - 1];
+        answer = Math.min(answer, total);
+      }
     }
   }
   return answer === INF ? -1 : answer;

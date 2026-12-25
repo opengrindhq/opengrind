@@ -1,25 +1,33 @@
 ## Pattern
 
-Slide a window to find each matching run, then keep the shortest run seen so far and pair it with runs that come after it.
+A sliding window that finds each matching run, plus a record of the shortest one finished so far.
 
 ## Key insight
 
-Positive values make each matching run unique for its end index. A run can only be paired with a run that finishes before it starts, so one running best is enough.
+Fix the later run of the pair. Its best partner is the shortest matching run that finishes before it starts, so one number per position is all we need from the past.
 
 ## Questions that lead there
 
-1. List every run that adds up to the target in a small example. Which pairs can you use together?
-2. What is the cheapest way to check all pairs? How many pairs is that for 100,000 values?
-3. For one run, which earlier runs could partner with it? Is there one best choice among them?
-4. Once you have the best run that finishes before index s, do you need the others?
-5. What do you need to know about the array so that a window can move forward without missing a match?
+1. Show `question`. Which runs add up to the target? Which two of them can't be used together, and why?
+2. How would you find every matching run with no cleverness? Show `every-run`, then step through it.
+3. When a walk reaches or passes the target, why can it stop?
+4. Now you have the matching runs. How do you find the best two? Show `every-pair`, then step through it.
+5. How many pairs is that if 100,000 numbers each match by themselves?
+6. Fix the later run. Which earlier runs could go with it, and which one is best? Show `one-partner` one stage at a time.
+7. So what is the one thing to write down at each position?
+8. The walks add the same numbers again and again. When the sum passes the target, what can we drop for good? Show `record`, then step through it.
+9. Can two matching runs end at the same position?
+10. A run starts at `left`. Which box of the record do we read? Show `pair-up`, then step through it.
+11. Both passes move the same window. Could one pass do both jobs?
 
 ## Traps
 
-- **Taking the first run that finishes.** It can be long. Let them run `greedy-trap`.
-- **Pairing a run with itself.** The best run so far may be the same run. Let them run `overlap-trap`.
+- **Taking the first run that finishes.** It can be long. Ask: "Must the best pair use that run?" Let them run `greedy-trap`.
+- **Pairing a run with itself.** Ask: "Where did the shortest run so far end?" Let them run `overlap-trap`, then show `own-partner`.
+- **Wanting the partner to end right before the run starts.** There may be a gap between the two. Let them run `ends`.
+- **Dropping from the left when the sum equals the target.** The match is gone before it is seen. Let them run `two-threes`.
 
 ## Prerequisites
 
-- Sliding windows over positive values.
-- Prefix thinking: what is known before an index, and what is known after it.
+- Arrays, and keeping a running sum.
+- A window with two ends that only move forward.

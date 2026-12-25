@@ -8,8 +8,8 @@ public:
         const int INF = 1000000000;
         int n = arr.size();
 
-        // shortest[i]: the shortest target-sum subarray that ends at or before index i
-        vector<int> shortest(n, INF);
+        // shortestBy[i]: the length of the shortest target-sum run that ends at or before index i
+        vector<int> shortestBy(n, INF);
         int best = INF;
         int left = 0;
         long long window = 0;
@@ -19,8 +19,11 @@ public:
                 window -= arr[left];
                 left++;
             }
-            if (window == target) best = min(best, right - left + 1);
-            shortest[right] = best;
+            if (window == target) {
+                int length = right - left + 1;
+                best = min(best, length);
+            }
+            shortestBy[right] = best;
         }
 
         int answer = INF;
@@ -32,10 +35,15 @@ public:
                 window -= arr[left];
                 left++;
             }
-            if (window == target && left > 0 && shortest[left - 1] < INF) {
-                answer = min(answer, (right - left + 1) + shortest[left - 1]);
+            if (window == target) {
+                int length = right - left + 1;
+                // The partner must finish before this run starts.
+                if (left > 0 && shortestBy[left - 1] < INF) {
+                    int total = length + shortestBy[left - 1];
+                    answer = min(answer, total);
+                }
             }
         }
-        return answer >= INF ? -1 : answer;
+        return answer == INF ? -1 : answer;
     }
 };
