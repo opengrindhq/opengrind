@@ -24,9 +24,10 @@ function minTime(n, edges, hasApple) {
     let total = 0;
     for (let i = order.length - 1; i >= 0; i--) {
         const v = order[i];
+        const p = parent[v];
         if (v !== 0 && needed[v]) {
             total += 2;
-            needed[parent[v]] = true;
+            needed[p] = true;
         }
     }
     return total;

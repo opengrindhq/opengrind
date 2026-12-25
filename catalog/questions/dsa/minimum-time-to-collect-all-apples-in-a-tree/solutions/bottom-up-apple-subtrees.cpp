@@ -28,9 +28,10 @@ public:
         int total = 0;
         for (int i = (int)order.size() - 1; i >= 0; i--) {
             int v = order[i];
+            int p = parent[v];
             if (v != 0 && needed[v]) {
                 total += 2;
-                needed[parent[v]] = true;
+                needed[p] = true;
             }
         }
         return total;
