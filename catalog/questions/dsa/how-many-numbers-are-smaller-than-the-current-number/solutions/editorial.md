@@ -4,7 +4,7 @@ One answer is easy: compare the number with the whole list and count the smaller
 
 So take each number `x` in turn. Go through the whole list and add one for every number below `x`. Comparing `x` with itself does no harm, because a number is never smaller than itself.
 
-The picture below runs this on the second example, `[2, 2, 2, 9, 1]`. Watch the second and third steps.
+The picture below runs this on the first example, `[5, 3, 5, 0]`. Watch the third step.
 
 <figure data-figure="every-pair"></figure>
 
@@ -12,7 +12,7 @@ Every number is checked against every other, so the counts are right. The slip t
 
 There are `n` passes of `n` comparisons, which is O(n²) time. For 500 numbers that is 250,000 comparisons, so it passes here. The answers take O(n) space.
 
-The waste is easy to see. All three 2s ran the same pass and got the same answer.
+The waste is easy to see. Both 5s ran the same pass and got the same answer.
 
 ## Count each value, then add up the smaller counts
 
@@ -26,13 +26,13 @@ Now look at any slot. **The counters to its left hold exactly the numbers smalle
 
 We don't add them again for every slot. Walk the values from 0 up and keep a running total. At each value, write the total down first, then add the value's own counter. A running total like this is called a prefix sum.
 
-The picture below shows the walk. The tinted counters are the ones already in the total when we reach `v`.
+The picture below shows the walk. At each stop, the tinted counters are the ones already in the total when we reach `v`.
 
 <figure data-figure="add-up"></figure>
 
-The code visits all 101 values. The picture stops only where the total changes.
+A value whose counter is 0 isn't in the list. Nobody will ask for its answer and it adds nothing, so the walk skips it.
 
-Each number's answer is now waiting in its value's slot. Go through the list once more and copy the answers out. The 2s still repeat, but each one is a single look.
+Each number's answer is now waiting in its value's slot. Go through the list once more and copy the answers out. The 5 still repeats, but each time is a single look.
 
 <figure data-figure="read-off"></figure>
 

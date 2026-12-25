@@ -8,12 +8,14 @@ public:
         for (int x : nums) {
             count[x]++;
         }
-        // smaller[v] is how many numbers in the list are below v.
+        // smaller[v] is how many numbers in the list are below v, for each v in the list.
         vector<int> smaller(101, 0);
         int total = 0;
         for (int v = 0; v < 101; v++) {
-            smaller[v] = total;
-            total += count[v];
+            if (count[v] > 0) {
+                smaller[v] = total;
+                total += count[v];
+            }
         }
         vector<int> answer;
         for (int x : nums) {

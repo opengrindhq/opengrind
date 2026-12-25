@@ -8,12 +8,12 @@ With one counter for each value, in order, the counters to the left of a value h
 
 ## Questions that lead there
 
-1. Show `question`. Pick the 9. What do you compare it with, and what is its answer?
+1. Show `question`. Pick a 5. What do you compare it with, and what is its answer?
 2. How would you answer every position with no cleverness? Show `every-pair`, then step through it.
-3. What was the same in the passes for the three 2s? How many comparisons is this for 500 numbers?
+3. What was the same in the passes for the two 5s? How many comparisons is this for 500 numbers?
 4. If equal numbers share one answer, how many different answers can there be when values run from 0 to 100?
 5. What would you store for each value? Show `tally`, then step through it.
-6. Point at the slot for 9. Which counters hold the numbers smaller than 9?
+6. Point at the slot for 5. Which counters hold the numbers smaller than 5?
 7. How do you get that sum for every slot without adding from the start each time? Show `add-up`, then step through it.
 8. At a value, which comes first: writing the total down, or adding its own counter? Why?
 9. How do you get from slots back to the order of the list? Show `read-off`, then step through it.
