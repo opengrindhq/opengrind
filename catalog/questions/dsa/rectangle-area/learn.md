@@ -1,27 +1,31 @@
 ## Pattern
 
-Two shapes that may overlap. Measure each one, then correct for the part they both cover.
+Inclusion-exclusion: add the two sizes, then correct for the part that was added twice.
 
 ## Key insight
 
-The shared part of two axis-aligned rectangles is itself a rectangle, with sides set by the tighter of the two edges on each side. When the rectangles do not meet, a side comes out negative. A negative side means no shared area, so it must be clipped to zero before multiplying.
+The part both rectangles cover is itself a rectangle. It runs from the later start to the earlier end, across and up. If an end comes before its start, that side is a gap, and it counts as zero.
 
 ## Questions that lead there
 
-1. If the rectangles did not overlap, what would the answer be? What changes when they do?
-2. Is the shared part a shape you already know how to measure?
-3. For its left edge, which of the two left edges should you use? Why?
-4. What does a negative width or height mean for a shared rectangle?
-5. If the two rectangles are apart vertically, what is the shared width, and what is the shared height?
-6. What if they are apart in both directions?
+1. Show `question`. What is the area of each rectangle? Is the answer their sum?
+2. How could you get the answer by counting? Show `unit-squares`, then step through it.
+3. How many squares is that when the coordinates go from -10,000 to 10,000?
+4. Which squares does the plain sum of the two areas get wrong, and by how much?
+5. What shape is the grey part? Show `shared-part`, and step until the two areas are added.
+6. Going from left to right, when are you first inside both rectangles? When do you leave one? Step to the width, then ask the same going up.
+7. What if the two never meet? Show `empty-block`, and ask what a negative width is telling you.
+8. At its last step, why did the code take 3 away? What should each side have been?
+9. Can the rectangles be apart while the width is still positive? Show `one-gap`, then step through it.
 
 ## Traps
 
-- **Clipping only the width.** Ask what the shared height is when one rectangle sits above the other. Let them run `vertical-gap-trap`.
-- **Not clipping at all.** Ask what two negative sides multiply to. Let them run `diagonal-gap-trap`.
+- **Clipping only the width.** Ask what the height comes out as when one rectangle sits above the other. Let them run `vertical-gap-trap`.
+- **Clipping nothing.** Ask what two negative sides multiply to. Let them run `diagonal-gap-trap`.
+- **Using the outer edges.** Taking the smaller left and the larger right edge measures the box around both. Let them run `corner-overlap`.
+- **Dropping the minus sign instead of clipping.** A gap 3 wide is not a shared part 3 wide. Let them run `horizontal-apart`.
 
 ## Prerequisites
 
-- Area of a rectangle from its corners.
-- The intersection of two intervals: the larger start, the smaller end.
-- The inclusion and exclusion idea: add two sets, remove the part counted twice.
+- The area of a rectangle from two opposite corners.
+- Where two stretches of a line overlap: the larger start and the smaller end.
