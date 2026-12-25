@@ -25,12 +25,11 @@ class Solution {
                     continue;
                 }
                 int nxt = mask | have;
-                List<Integer> best = team.get(nxt);
-                if (best == null || best.size() > cur.size() + 1) {
-                    List<Integer> grown = new ArrayList<>(cur);
-                    grown.add(p);
-                    team.set(nxt, grown);
-                }
+                List<Integer> grown = new ArrayList<>(cur);
+                grown.add(p);
+                List<Integer> old = team.get(nxt);
+                List<Integer> kept = old == null || grown.size() < old.size() ? grown : old;
+                team.set(nxt, kept);
             }
         }
         List<Integer> answer = team.get(full);
