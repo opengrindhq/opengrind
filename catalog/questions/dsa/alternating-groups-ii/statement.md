@@ -1,8 +1,10 @@
-There are `n` tiles arranged in a ring, numbered from 0 to n - 1 going around. The last tile sits next to the first. Each tile is either red (0) or blue (1).
+There are `n` tiles in a ring, numbered 0 to n - 1. The last tile sits next to the first. `colors[i]` is the colour of tile `i`: 0 is red and 1 is blue.
 
-A group is any `k` tiles that sit next to each other on the ring, starting from some tile and going round. A group alternates when every pair of neighbouring tiles inside it has different colours. Only the k - 1 pairs that sit side by side within the group are compared; when k equals the number of tiles, the group's last tile and first tile are not compared with each other.
+<figure data-figure="question"></figure>
 
-Return how many groups alternate. Two groups that start on different tiles count as different, even when they show the same colours.
+A group is `k` tiles side by side, going round the ring from some starting tile. A group alternates when every two neighbouring tiles inside it have different colours. When `k` equals `n`, the group's last and first tiles also touch on the ring, but they are not compared.
+
+Return how many groups alternate. Two groups with different starting tiles count separately, even when they show the same colours. If no group alternates, return 0.
 
 ## Constraints
 
