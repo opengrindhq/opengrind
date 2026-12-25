@@ -1,6 +1,8 @@
-You have a list of whole numbers `nums`. One move adds 1 to a single value in the list. Values never go down.
+You are given a list of whole numbers `nums`. One move adds 1 to a single value in the list. A value can never go down.
 
-Find the fewest moves that leave every value in the list different from all the others.
+Return the fewest moves that leave every value in the list different from all the others. If they already differ, return `0`.
+
+<figure data-figure="question"></figure>
 
 Every test's answer fits in a 32-bit signed integer.
 
