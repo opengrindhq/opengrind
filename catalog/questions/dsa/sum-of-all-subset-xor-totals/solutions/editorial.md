@@ -4,7 +4,7 @@ A list of 12 numbers has 4,096 subsets, and each one has its own XOR total. We n
 
 The simplest way is to build each subset. A bit mask, a number whose binary digits are used as switches, keeps track of them. Bit `i` of `mask` says whether `nums[i]` is chosen. As `mask` counts from 0 to `2ⁿ - 1`, it goes through every subset once.
 
-For each mask, XOR the chosen numbers into `chosen_xor`, then add it to `total`. The picture below runs this on the fourth example, `nums = [5, 1, 12]`. Watch the table fill, one row for each subset.
+For each mask, XOR the chosen numbers into `chosen_xor`, then add it to `total`. The picture below runs this on the fourth example, `nums = [5, 1, 12]`. Each row of the table is one subset, and orange marks the 1s in its XOR total.
 
 <figure data-figure="every-subset"></figure>
 
