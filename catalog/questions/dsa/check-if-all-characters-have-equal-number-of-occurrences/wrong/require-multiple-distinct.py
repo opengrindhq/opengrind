@@ -1,7 +1,7 @@
 def are_occurrences_equal(s: str) -> bool:
-    # Wrong on purpose: wrongly requires at least two distinct characters.
+    # Wrong on purpose: asks for at least two different letters.
     distinct = set(s)
     if len(distinct) < 2:
         return False
-    counts = [s.count(c) for c in distinct]
-    return all(c == counts[0] for c in counts)
+    counts = [s.count(letter) for letter in distinct]
+    return all(count == counts[0] for count in counts)

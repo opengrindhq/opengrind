@@ -1,6 +1,10 @@
-Determine whether every distinct character present in a string `s` appears with the exact same frequency.
+You get a string `s` of lowercase letters. Count how many times each different letter appears in it.
 
-Return `true` if all characters that occur in `s` have identical counts, or `false` otherwise.
+Return `true` if all those counts are the same. Return `false` if two letters appear a different number of times.
+
+<figure data-figure="question"></figure>
+
+Only letters that appear in `s` matter. If `s` holds just one different letter, there is only one count, so the answer is `true`.
 
 ## Constraints
 
