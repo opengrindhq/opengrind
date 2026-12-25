@@ -3,10 +3,12 @@ class Solution {
         List<Integer> small = new ArrayList<>();
         List<Integer> partners = new ArrayList<>();
         for (int d = 1; d * d <= n; d++) {
-            if (n % d == 0) {
+            int other = n / d;
+            int remainder = n % d;
+            if (remainder == 0) {
                 small.add(d);
-                if (d != n / d) {
-                    partners.add(n / d);
+                if (other != d) {
+                    partners.add(other);
                 }
             }
         }

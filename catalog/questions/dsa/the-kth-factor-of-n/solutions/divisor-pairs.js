@@ -7,13 +7,18 @@ function kthFactor(n, k) {
     const small = [];
     const partners = [];
     for (let d = 1; d * d <= n; d++) {
-        if (n % d === 0) {
+        const other = Math.floor(n / d);
+        const remainder = n % d;
+        if (remainder === 0) {
             small.push(d);
-            if (d !== n / d) {
-                partners.push(n / d);
+            if (other !== d) {
+                partners.push(other);
             }
         }
     }
-    const factors = small.concat(partners.reverse());
+    const factors = [...small];
+    for (let i = partners.length - 1; i >= 0; i--) {
+        factors.push(partners[i]);
+    }
     return k <= factors.length ? factors[k - 1] : -1;
 }
