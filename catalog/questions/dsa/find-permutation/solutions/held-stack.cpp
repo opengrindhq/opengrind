@@ -9,8 +9,9 @@ public:
         vector<int> result;
         vector<int> held;
         for (int i = 0; i < n; i++) {
-            held.push_back(i + 1);
-            // A rise, or the end of the pattern, releases everything held so far, last one first.
+            int number = i + 1;
+            held.push_back(number);
+            // A rise, or the end of the pattern, empties the pile: the newest number comes off first.
             if (i == n - 1 || s[i] == 'I') {
                 while (!held.empty()) {
                     result.push_back(held.back());
