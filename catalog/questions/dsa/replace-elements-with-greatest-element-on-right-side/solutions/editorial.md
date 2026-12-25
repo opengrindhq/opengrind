@@ -12,9 +12,9 @@ It is correct, because no later value is skipped. But watch the grid: each row l
 
 ## Walk from the right with a running largest
 
-Take two positions side by side. Everything after the left one is the right one's own value, plus everything after the right one. So if the right one already has its answer, the left one needs a single comparison.
+Take two positions side by side. Everything after the left one is the right one's own value and everything after the right one. So if the right one already has its answer, the left one needs a single comparison.
 
-That means the right end must go first. The picture below fills the answers from right to left. Watch the two arrows: one brings the value next door, the other the answer next door. The larger one wins, and the rest of the grid row is never looked at.
+That means the right end must go first. The picture below fills the answers from right to left. Watch the two coloured boxes: blue is the value next door, orange the answer next door. The larger one wins, and the rest of the grid row is never looked at.
 
 <figure data-figure="one-new-value"></figure>
 
@@ -23,7 +23,7 @@ In code, one variable is enough to carry this along. `best` holds the largest va
 1. Write `best` into the result.
 2. Raise `best` to the position's own value, if that is larger.
 
-The picture below walks the same example this way. Watch the shaded area: its height is the largest value after the current position, and that is the number written.
+The picture below walks the same example this way. The blue part is everything after the current position. Watch the green line at its largest value: that is the number written.
 
 <figure data-figure="walk-left"></figure>
 
