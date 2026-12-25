@@ -1,8 +1,10 @@
 You are given two integers, `height` and `breadth`. Draw a rectangle that is `height` rows tall and `breadth` characters wide.
 
-Use the character `*` for the outline of the rectangle and a space for everything inside it. Only the outline is drawn: no `*` may sit inside the outline.
+Use the character `*` for the outline of the rectangle and a space for everything inside it. If the rectangle has no room for an inside, it is all stars.
 
-Return the rows of the rectangle in order, from top to bottom, as strings.
+<figure data-figure="question"></figure>
+
+Return the rows of the rectangle in order, from top to bottom, as strings. Each string has exactly `breadth` characters.
 
 ## Constraints
 
