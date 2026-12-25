@@ -3,17 +3,16 @@
  * @return {number}
  */
 function maxNumberOfBalloons(text) {
-    const idx = (c) => c.charCodeAt(0) - 97;
-    const cnt = new Array(26).fill(0);
-    for (const ch of text) {
-        cnt[idx(ch)]++;
+    const counts = new Map();
+    for (const letter of text) {
+        counts.set(letter, (counts.get(letter) ?? 0) + 1);
     }
-    // One copy needs one b, a and n, and two l and two o. The letter that runs out first sets the limit.
-    return Math.min(
-        cnt[idx("b")],
-        cnt[idx("a")],
-        cnt[idx("n")],
-        Math.floor(cnt[idx("l")] / 2),
-        Math.floor(cnt[idx("o")] / 2)
-    );
+
+    let copies = text.length; // more than enough: every letter below can only lower it
+    for (const [wanted, needed] of [["b", 1], ["a", 1], ["l", 2], ["o", 2], ["n", 1]]) {
+        const have = counts.get(wanted) ?? 0;
+        const limit = Math.floor(have / needed); // the copies this one letter is enough for
+        copies = Math.min(copies, limit);
+    }
+    return copies;
 }

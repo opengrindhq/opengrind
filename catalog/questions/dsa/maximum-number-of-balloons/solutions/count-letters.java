@@ -1,15 +1,21 @@
 class Solution {
     public int maxNumberOfBalloons(String text) {
-        int[] cnt = new int[26];
-        for (char ch : text.toCharArray()) {
-            cnt[ch - 'a']++;
+        int[] counts = new int[26];
+        for (int i = 0; i < text.length(); i++) {
+            char letter = text.charAt(i);
+            counts[letter - 'a']++;
         }
-        // One copy needs one b, a and n, and two l and two o. The letter that runs out first sets the limit.
-        int copies = cnt['b' - 'a'];
-        copies = Math.min(copies, cnt['a' - 'a']);
-        copies = Math.min(copies, cnt['n' - 'a']);
-        copies = Math.min(copies, cnt['l' - 'a'] / 2);
-        copies = Math.min(copies, cnt['o' - 'a'] / 2);
+
+        char[] letters = {'b', 'a', 'l', 'o', 'n'};
+        int[] perCopy = {1, 1, 2, 2, 1};
+        int copies = text.length(); // more than enough: every letter below can only lower it
+        for (int i = 0; i < letters.length; i++) {
+            char wanted = letters[i];
+            int needed = perCopy[i];
+            int have = counts[wanted - 'a'];
+            int limit = have / needed; // the copies this one letter is enough for
+            copies = Math.min(copies, limit);
+        }
         return copies;
     }
 }
