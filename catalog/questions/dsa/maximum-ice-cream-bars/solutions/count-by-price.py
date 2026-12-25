@@ -5,9 +5,11 @@ def max_ice_cream(costs: list[int], coins: int) -> int:
         counts[price] += 1
     bought = 0
     for price in range(1, highest + 1):
-        affordable = min(counts[price], coins // price)
+        most = coins // price  # how many bars the coins cover at this price
+        affordable = min(counts[price], most)
+        spend = affordable * price
         bought += affordable
-        coins -= affordable * price
+        coins -= spend
         if affordable < counts[price]:
-            break
+            break  # the coins left are below this price
     return bought
