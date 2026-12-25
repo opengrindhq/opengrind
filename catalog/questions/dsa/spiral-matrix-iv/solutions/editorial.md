@@ -39,7 +39,7 @@ Every cell is in exactly one ring, and each ring lists its cells once, in walkin
 
 The last ring may be one row, one column or one cell. The loop must still run for it, so it goes on while `top <= bottom` and `left <= right`. With `<` in place of `<=`, the centre of a 3 by 3 grid stays `-1`, as the test `square-ramp` shows.
 
-A single row is covered by the top side alone. The two checks before the bottom and left sides stop it from being listed twice.
+A single row is covered by the top side alone, and a single column by the top and right sides. The checks before the bottom and left sides stop either from being listed twice.
 
 ### The trap
 
