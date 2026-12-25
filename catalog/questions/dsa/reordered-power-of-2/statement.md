@@ -1,8 +1,8 @@
-Take an integer `n`. Its digits may be shuffled into any order, as long as the resulting number does not begin with a zero.
+You are given a positive integer `n`. You may put its digits in any order, including the order they are already in. Use every digit exactly once, and don't let the new number start with zero.
 
-Decide whether some such arrangement gives a number that is a power of two, that is, equal to `2` raised to a whole-number exponent.
+Return `true` if some order gives a power of two, and `false` if none does. A power of two is one of `1, 2, 4, 8, 16, ...`, where each number is double the one before.
 
-Return `true` if it can, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
