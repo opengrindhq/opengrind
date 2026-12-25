@@ -1,5 +1,5 @@
 def cheapest_ordered_round_trip(departure_costs: list[int], return_costs: list[int]) -> int:
-    # Wrong on purpose: commits to the cheapest usable departure, then the cheapest return after it.
+    # Wrong on purpose: fixes the cheapest departure that has a later day, then adds the cheapest return after it.
     n = len(departure_costs)
     if n < 2:
         return -1

@@ -10,8 +10,9 @@ public:
         int cheapestDeparture = departureCosts[0];
         int best = cheapestDeparture + returnCosts[1];
         for (int j = 1; j < n; j++) {
-            best = min(best, cheapestDeparture + returnCosts[j]);
-            // Only now may day j serve as a departure for later returns.
+            int total = cheapestDeparture + returnCosts[j];
+            best = min(best, total);
+            // Only now may day j be a departure, for later returns.
             cheapestDeparture = min(cheapestDeparture, departureCosts[j]);
         }
         return best;
