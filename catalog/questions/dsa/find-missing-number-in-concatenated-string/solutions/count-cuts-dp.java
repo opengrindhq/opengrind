@@ -8,17 +8,18 @@ class Solution {
             for (int L = 1; L <= Math.min(6, p); L++) {
                 if (!ok(s, p - L, p)) continue;
                 int v = Integer.parseInt(s.substring(p - L, p));
+                int plain = v + 1, skip = v + 2;
                 for (int k = 0; k < 2; k++) {
                     int count = 0, skipped = 0;
                     for (int M = 1; M <= 6; M++) {
                         if (p + M > n || !ok(s, p, p + M)) continue;
                         int w = Integer.parseInt(s.substring(p, p + M));
-                        if (w == v + 1) {
+                        if (w == plain) {
                             int c = cnt[at(p + M, M, k)];
                             if (c > 0) { count += c; skipped = val[at(p + M, M, k)]; }
-                        } else if (w == v + 2 && k == 0) {
+                        } else if (w == skip && k == 0) {
                             int c = cnt[at(p + M, M, 1)];
-                            if (c > 0) { count += c; skipped = v + 1; }
+                            if (c > 0) { count += c; skipped = plain; }
                         }
                     }
                     cnt[at(p, L, k)] = Math.min(count, 2);
@@ -27,10 +28,10 @@ class Solution {
             }
         }
         int total = 0, answer = 0;
-        for (int L = 1; L <= Math.min(6, n); L++) {
-            if (!ok(s, 0, L)) continue;
-            int c = cnt[at(L, L, 0)];
-            if (c > 0) { total += c; answer = val[at(L, L, 0)]; }
+        for (int first = 1; first <= Math.min(6, n); first++) {
+            if (!ok(s, 0, first)) continue;
+            int c = cnt[at(first, first, 0)];
+            if (c > 0) { total += c; answer = val[at(first, first, 0)]; }
         }
         return total == 1 ? answer : -1;
     }
