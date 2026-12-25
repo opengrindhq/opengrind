@@ -8,10 +8,12 @@ function getLastMoment(n, left, right) {
     // Each ant falls at its own distance from the end it walks towards.
     let last = 0;
     for (const x of left) {
-        last = Math.max(last, x);
+        const fall = x;
+        last = Math.max(last, fall);
     }
     for (const x of right) {
-        last = Math.max(last, n - x);
+        const fall = n - x;
+        last = Math.max(last, fall);
     }
     return last;
 }

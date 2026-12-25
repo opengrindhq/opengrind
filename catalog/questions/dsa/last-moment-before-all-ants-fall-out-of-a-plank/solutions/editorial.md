@@ -1,11 +1,54 @@
-## Step by step
+## Play out every meeting
 
-Let the ants walk. Each second, move every ant one unit. An ant that reaches the end it faces falls off, and the current second is its fall time. Keep going until no ants remain. The last recorded second is the answer.
+One ant on its own is easy: it walks to an end and falls. With many ants, every meeting sends two of them back, and each may meet others before it falls.
 
-Ants that meet turn around, but this simulation does not need to model the turns. The ants are identical, so the set of positions at every second is the same as if they had passed straight through each other. Simulation is correct, but each second touches every ant still on the plank. With up to ten thousand ants and up to ten thousand seconds, that is O(n * ants) time, and O(ants) space.
+The direct way is to play it out, second by second. Move every ant, turn the ones that meet, and drop the ones that reach an end. The answer is the second when the plank becomes empty.
+
+Two details matter. Ants never get past each other, so their left-to-right order never changes, and only neighbours can meet. And two ants one apart meet halfway between two positions, so each second is played as two half steps.
+
+There can be `n` seconds, and each one touches every ant still on the plank. That is O(n × ants) time and O(ants) space. With 10,001 ants all walking left on a plank of 10,000, it is about 100 million half steps.
+
+### What a meeting changes
+
+The picture below runs this on the fourth example. Every ant gets a dot each second. Above, the dots are joined by ant. Below, the same dots are joined by direction, blue for right and orange for left.
+
+Watch seconds 1 and 2, when ants meet. The lines above bend. The lines below cross and run straight on.
+
+<figure data-figure="meetings"></figure>
+
+Just after a meeting, one ant leaves that spot going left and one leaves it going right. We would see the same if they had walked through each other. Only which ant is which has changed, and the question never asks that.
+
+## Walk every ant, second by second
+
+So drop the turns, and let every ant walk straight on. The same spots are taken at every moment, so the falls happen at the same seconds.
+
+The code gets shorter: no order, no neighbours, no half steps. Each second, move every ant one step, and drop it when it reaches the end it faces.
+
+But each second still touches every ant on the plank. The cost stays at O(n × ants) time and O(ants) space.
 
 ## Largest distance to the edge each ant walks towards
 
-Because the ants can be treated as passing through each other, each one is a ghost that walks in a straight line. A left walker at position `x` reaches the left end after `x` seconds. A right walker at position `x` reaches the right end after `n - x` seconds. The last ant to fall is the ghost with the largest of these times, so the answer is the maximum over all ants. Time is O(n), space O(1).
+A walk that never turns needs no simulation. At one unit per second, it takes as many seconds as the distance to the end it faces:
 
-On the first example, `n = 6`, left walkers at 1 and 5, right walker at 2: the ghosts take 1 and 5 seconds to reach the left end, and the right walker takes 6 - 2 = 4 seconds to reach the right end. The largest is 5, the answer.
+- A walk to the left from `x` ends at second `x`.
+- A walk to the right from `x` ends at second `n - x`.
+
+The answer is the largest of these. The picture below takes the same three ants, one at a time.
+
+<figure data-figure="walks"></figure>
+
+### Why it's correct
+
+A meeting never changes which spots are taken, or how many ants leave each spot in each direction. So the ants fall at the same seconds, whether they turn or not.
+
+One ant's own fall can change. Ant C starts at 5 walking left, yet it falls off the right end at second 6. It finishes the walk that ant A began at 1. The list of falls is still 3, 5 and 6.
+
+### Two easy mistakes
+
+**Measuring to the nearer end.** The direction picks the end, not the distance. With `n = 10` and right walkers at 1 and 2, the ant at 1 has 9 steps to go. The nearer ends give 2 instead of 9.
+
+**Measuring every ant from the left end.** With `n = 10`, a left walker at 2 and a right walker at 9, the ant at 9 has only 1 step to go. The answer is 2, not 9.
+
+### Cost
+
+Each ant is read once, and there are at most `n + 1` ants, so this is O(n) time. Only the latest fall so far is kept, so it is O(1) space.

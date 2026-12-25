@@ -3,10 +3,12 @@ class Solution {
         // Each ant falls at its own distance from the end it walks towards.
         int last = 0;
         for (int x : left) {
-            last = Math.max(last, x);
+            int fall = x;
+            last = Math.max(last, fall);
         }
         for (int x : right) {
-            last = Math.max(last, n - x);
+            int fall = n - x;
+            last = Math.max(last, fall);
         }
         return last;
     }
