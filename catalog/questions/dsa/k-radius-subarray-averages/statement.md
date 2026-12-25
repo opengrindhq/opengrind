@@ -1,8 +1,10 @@
-You are given a 0-indexed list `nums` of `n` non-negative integers, and a non-negative integer `k`.
+You are given a list `nums` of `n` integers, none of them negative, and an integer `k`. Positions in the list count from 0.
 
-For an index `i`, take the window of values from index `i - k` to index `i + k`, both included. That window holds `2k + 1` values. Its average is the sum of the window divided by its size, rounded down to a whole number. If the window would reach past either end of the list, the average for index `i` is `-1` instead.
+The window of index `i` is every value from index `i - k` to index `i + k`, both included. That is `2k + 1` values, with `i` in the centre.
 
-Return a list with `n` entries. Entry `i` holds the average for index `i`.
+<figure data-figure="question"></figure>
+
+Return a list of `n` integers. Entry `i` is the average of the window of index `i`: its sum divided by `2k + 1`, rounded down to an integer. If that window reaches past either end of the list, entry `i` is `-1`.
 
 ## Constraints
 

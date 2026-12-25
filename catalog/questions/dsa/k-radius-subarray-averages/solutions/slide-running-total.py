@@ -4,11 +4,14 @@ def get_averages(nums: list[int], k: int) -> list[int]:
     avgs = [-1] * n
     if size > n:
         return avgs
-    # The total of the window centred at k, then one step per centre: add the value entering on the
-    # right, remove the value leaving on the left.
-    window = sum(nums[:size])
+    # The first full window, centred at k, is the only one added up value by value.
+    window = 0
+    for j in range(size):
+        window += nums[j]
     avgs[k] = window // size
     for centre in range(k + 1, n - k):
-        window += nums[centre + k] - nums[centre - k - 1]
+        entering = nums[centre + k]
+        leaving = nums[centre - k - 1]
+        window += entering - leaving
         avgs[centre] = window // size
     return avgs

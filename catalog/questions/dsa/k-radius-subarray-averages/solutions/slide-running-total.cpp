@@ -17,7 +17,9 @@ public:
         }
         avgs[k] = (int)(window / size);
         for (int centre = k + 1; centre < n - k; centre++) {
-            window += nums[centre + k] - nums[centre - k - 1];
+            int entering = nums[centre + k];
+            int leaving = nums[centre - k - 1];
+            window += entering - leaving;
             avgs[centre] = (int)(window / size);
         }
         return avgs;
