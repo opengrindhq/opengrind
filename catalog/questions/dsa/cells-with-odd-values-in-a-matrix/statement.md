@@ -1,6 +1,10 @@
-You get a grid with `m` rows and `n` columns. Every cell starts at 0.
+You have a grid with `m` rows and `n` columns. Every cell starts at 0.
 
-You also get a list `indices`. Each entry is a pair `[r, c]`, which means: add 1 to every cell in row `r`, and then add 1 to every cell in column `c`. The picks are applied in the order given, and the same pick can appear more than once.
+You also get `indices`, a list of picks. Each pick is a pair `[r, c]`. It adds 1 to every cell in row `r`, then 1 to every cell in column `c`. So the cell on both gets 1 twice. Rows and columns are numbered from 0.
+
+<figure data-figure="question"></figure>
+
+The same pick can appear more than once, and each time it counts again.
 
 Return how many cells hold an odd number after all the picks.
 

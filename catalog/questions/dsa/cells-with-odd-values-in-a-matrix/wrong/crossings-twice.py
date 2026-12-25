@@ -1,5 +1,5 @@
 def odd_cells(m: int, n: int, indices: list[list[int]]) -> int:
-    # Wrong on purpose: adds every odd row's cells and every odd column's cells, so the crossings count twice.
+    # Wrong on purpose: adds every odd row's cells and every odd column's cells, so a cell on both counts twice, though it is even.
     row_picks = [0] * m
     col_picks = [0] * n
     for r, c in indices:
