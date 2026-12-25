@@ -20,7 +20,7 @@ So the largest number can always take the smallest. Set those two aside, and the
 
 Finding the largest and smallest again and again would be slow. Sort the numbers once, and they are always the two outer ones still left. Moving in from both ends like this is called **two pointers**.
 
-The picture below runs this on example 4. Watch the row of largest scores: the second pair raises it, not the first.
+The picture below runs this on example 4. Watch the row of largest scores: the second pair sets the answer, not the first.
 
 <figure data-figure="ends"></figure>
 
