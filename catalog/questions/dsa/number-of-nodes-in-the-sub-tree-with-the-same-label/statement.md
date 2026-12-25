@@ -1,15 +1,20 @@
-You are given a tree with `n` nodes, numbered from 0 to `n - 1`. It has `n - 1` edges, and exactly one path joins any two nodes. `edges[i] = [a, b]` joins nodes `a` and `b`.
+You are given a tree with `n` nodes, numbered from 0 to `n - 1`. Node 0 is the root. `edges[i] = [a, b]` joins nodes `a` and `b`, and either end may be the one nearer the root.
 
-Node 0 is the root. Every node carries one lowercase letter: node `i` has the letter `labels[i]`.
+Each node carries one lowercase letter: node `i` has the letter `labels[i]`. Letters may repeat.
 
-For each node `v`, look at the subtree rooted at `v`. That is `v` together with every node below it. Count the nodes in that subtree whose letter matches the letter of `v`. Node `v` itself counts.
+The subtree of a node is that node together with every node below it. For each node, count the nodes in its subtree that carry the same letter as the node. The node itself counts.
 
-Return these counts as a list, where entry `i` belongs to node `i`.
+Return a list of `n` counts, where entry `i` is the count for node `i`.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 10^5`
 - `edges.length == n - 1`
-- `0 <= edges[i][0], edges[i][1] < n`, and the two ends of an edge differ
+- `0 <= a, b < n` for each edge `[a, b]`, and `a != b`
+- The edges form a tree: exactly one path joins any two nodes
 - `labels.length == n`
 - `labels` contains only lowercase English letters

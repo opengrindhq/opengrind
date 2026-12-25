@@ -1,20 +1,47 @@
 ## Search each subtree on its own
 
-Root the tree at node 0 and record each node's parent. For every node, walk down through its descendants, never back up through the parent, and count the nodes whose letter matches. This is clearly correct, since it counts exactly the subtree's nodes.
+Every node asks its own question, about its own letter and its own part of the tree. The edges don't even say which way is down.
 
-The cost is the problem. Every node is visited once for each ancestor it has, so the total work is the sum of all subtree sizes. On a path of 100,000 nodes that sum is about 5 billion steps, far too many. The search is only fast when the tree is shallow.
+So first find out. Start at node 0 and walk outward, and note for each node the one we came from: its parent. Every other neighbour is then a child, one level below.
+
+Now answer each node directly. Walk down through its children, their children and so on, never back up through a parent. Count the nodes whose letter matches the one you started from.
+
+The picture below does this on the fourth example. Each row of the grid is one walk. Watch how often the same column is tinted again.
+
+<figure data-figure="every-subtree"></figure>
+
+This is correct, because each walk visits exactly one subtree. But a node is visited once for itself and once for every node above it. On a path of 100,000 nodes that adds up to about 5 billion visits. The time is O(n²) on a path, and the space is O(n).
 
 ## Fold letter counts up the tree once
 
-Root the tree at node 0 and list the nodes so each one appears before its children. A simple walk from the root does this. Then go through the list backwards. By the time a node is reached, all of its children have already added their counts to it. The node adds its own letter, its answer is the count of its own letter, and it passes its full counts up to its parent.
+The walks from high nodes repeat the walks from low ones. We would like a node to use what its children already found.
 
-Each node keeps 26 counts, one per letter. Adding a child's counts takes 26 steps, and each node is added to its parent once, so the total time is O(26 · n) and the space is O(26 · n).
+A child's answer alone isn't enough. It counts the child's letter, and the parent may carry a different one. The picture below shows what the root has to be told.
 
-Walkthrough on the first example, `n = 4`, edges `[0, 2], [2, 1], [2, 3]`, and labels `xyxz`. Rooted at 0, node 2 has children 1 and 3.
+<figure data-figure="parts-below"></figure>
 
-- Node 1 is a y. Its counts are y: 1, so its answer is 1. It passes that up to node 2.
-- Node 3 is a z. Its answer is 1. It passes that up to node 2.
-- Node 2 is an x. Its children add y: 1 and z: 1, and its own x makes x: 1. Its answer is 1. It passes x: 1, y: 1, z: 1 up to node 0.
-- Node 0 is an x. It adds its own x to the counts from node 2, so x: 2. Its answer is 2.
+So let each node keep 26 counts, one for each letter. **A node's counts are its children's counts added together, plus one for its own letter.** Its answer is the count of its own letter.
 
-The answer is `[2, 1, 1, 1]`.
+A node can only finish once all its children have. The first walk from node 0 gives us that order. It reaches every parent before its children, so its list read backwards has every child before its parent.
+
+At each node on the way back, do three things. Add its own letter, read its answer, then add all its counts to its parent's. In the picture below, watch the letter a reach node 0 through node 1, which is a b.
+
+<figure data-figure="fold"></figure>
+
+Handling the children before their parent is called a post-order traversal, a form of depth-first search.
+
+### Why it's correct
+
+Below a node, every other node lies in exactly one child's subtree. So adding the children's counts misses nothing and counts nothing twice. When a node's turn comes, all its children have already added theirs, so its answer is final.
+
+### Near misses
+
+**Passing up only the node's own letter.** In the third example, nodes 0 and 3 carry a, with a c and a b between them. If those two report only their own letters, node 0 never hears of node 3 and answers 1, not 2.
+
+**Going by node number.** A parent can have a larger number than its child. In the third example, node 4 is the parent of node 2. Counting down from the largest number sends node 4's counts up too early, and node 0 answers 1 again.
+
+**Recursion.** A recursive function gives the same answers. But on a path of 100,000 nodes it nests 100,000 calls, which can run out of stack. The stored order avoids that.
+
+### Cost
+
+Each node adds 26 counts to its parent once. That is O(26 · n) time, which is linear in the number of nodes. The counts take O(26 · n) space, and the neighbour lists, parents and order take O(n).
