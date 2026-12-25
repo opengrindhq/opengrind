@@ -1,26 +1,30 @@
 ## Pattern
 
-Collect items into a set of seen keys, then report the size of the set. Here the keys are two-letter pieces of a string.
+Count different things by keeping one copy of each in a hash set, then reading its size.
 
 ## Key insight
 
-Each string has one pair per position except the last. The answer for a string is how many distinct pairs those positions produce. Repeats add nothing, and each string starts with an empty set, so nothing carries over from the string before it.
+To know whether a pair is new, you don't need to look back at every earlier position. You only need to remember which pairs came before. A set does that: a new pair makes it grow, and a repeat changes nothing. Each string is counted on its own, so each starts with an empty set.
 
 ## Questions that lead there
 
-1. How many neighbouring pairs does a string of length n have?
-2. Which of those pairs can be the same as an earlier one?
-3. If you only needed to know whether a pair had been seen, what would you store?
-4. What should you do with that store when the next string starts?
-5. What is the answer for a string once every pair has gone through the store?
+1. Show `question`. How many pairs of neighbours does this string have? Why one fewer than its letters?
+2. Which of those pairs come back later?
+3. At one position, how could you tell whether its pair came before, using only the string?
+4. Show `look-back`, then step through it. Which rows are the longest, and why?
+5. Those rows keep reading the same earlier pairs. What could you remember instead?
+6. Show `one-copy`, then step through it. When does the set grow, and when does it stay the same?
+7. Why is the size of the set the answer, and not the number of positions?
+8. Now there are several strings. Could they share one set? Show `kept-between`, then step through it. What went wrong at the last string?
 
 ## Traps
 
-- **Counting every position.** Ask how many of those pairs are different. Let them run `all-same-pair`.
-- **Forgetting to reset between strings.** Ask what should happen to the pairs from the last string. Let them run `mixed-batch`.
-- **Skipping repeated letters.** Ask whether a pair of two equal letters is still a two-letter substring. Let them run `all-same-pair`.
+- **Counting every position.** Ask how many different pairs zzzzzz has. Let them run `all-same-pair`.
+- **Skipping pairs of equal letters.** Ask whether zz is a pair of neighbours. Let them run `all-same-pair`.
+- **One set for the whole list.** Ask what the set still holds when the next string starts. Let them run `mixed-batch`.
+- **Treating ab and ba as one pair.** Ask whether order matters. Let them run `example-3`.
 
 ## Prerequisites
 
-- Strings and indexing by position.
-- Sets and their size.
+- Reading a string by position, and taking a piece of it.
+- Sets: adding an item, and reading the size.
