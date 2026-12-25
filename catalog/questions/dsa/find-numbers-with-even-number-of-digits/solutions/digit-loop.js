@@ -4,10 +4,11 @@
  */
 function findNumbers(nums) {
     let total = 0;
-    for (let value of nums) {
+    for (const number of nums) {
+        let rest = number;
         let digits = 0;
-        while (value > 0) {
-            value = Math.floor(value / 10);
+        while (rest > 0) {
+            rest = Math.floor(rest / 10);
             digits++;
         }
         if (digits % 2 === 0) {

@@ -1,16 +1,32 @@
 ## Take off the digits one at a time
 
-For each number, count its digits by removing the last digit, again and again, until nothing is left. Each removal takes one digit off, so the number of removals is the number of digits. If that count is even, the number adds one to the total.
+A number doesn't tell you how many digits it has. You have to work that out for each one, and then check whether the count is even.
 
-Removing the last digit is a single integer division by 10. A number here has at most six digits, so the loop runs at most six times for each number. The work is O(n) time for n numbers, with a few counters, so O(1) extra space.
+The first idea is often to list the ranges. Two digits means 10 to 99, and four digits means 1,000 to 9,999. That is easy to write, and just as easy to leave incomplete. The picture below runs it on `nums = [100000, 100000, 5, 100000]`. Watch the third range in the grid.
 
-Walk through the first example, `nums = [11, 230, 5, 1000]`:
+<figure data-figure="forgotten-range"></figure>
 
-- 11 gives 1, then 0. That is two removals, which is even, so the total becomes 1.
-- 230 gives 23, then 2, then 0. That is three removals, which is odd, so the total stays at 1.
-- 5 gives 0 after one removal. That is odd, so the total stays at 1.
-- 1000 gives 100, 10, 1, then 0. That is four removals, which is even, so the total becomes 2.
+The largest allowed number, 100,000, has six digits. The code skips it every time and returns 0, but the answer is 3. Adding the third range would fix it, until the limit grows again.
 
-The answer is 2.
+It is safer to count the digits themselves. Divide a number by 10 and drop the remainder, and its last digit is gone: 230 becomes 23. Each division takes off exactly one digit. So the number of divisions it takes to reach 0 is the number of digits.
 
-Other ways to count digits, such as converting each number to text and taking its length, give the same answer with the same kind of work. The counting loop avoids building text for every number.
+The picture below does this for the first example, `nums = [11, 230, 5, 1000]`. Each number has its own row, and each step takes one digit off. Watch the column where a row reaches 0, because that column is the digit count.
+
+<figure data-figure="removals"></figure>
+
+The rows for 11 and 1000 end under "two off" and "four off". Both counts are even, so the answer is 2.
+
+### Why it's correct
+
+A positive number with more than one digit is at least 10, so dividing it by 10 leaves at least 1. The loop can't stop while digits are left. A single digit divided by 10 gives 0, so the loop stops right after the last one.
+
+Two slips are common:
+
+- **Stopping at the last digit.** A loop that runs only while the number is 10 or more counts one digit too few. Even and odd swap places, so on `nums = [7]` it returns 1, but the answer is 0. The first example hides this slip: two of its numbers are even and two are odd, so it still returns 2.
+- **Keeping the old count.** The digit count must start again at 0 for each number. Without that, `nums = [9, 10, 99, 100]` gives 1, but the answer is 2.
+
+### Cost
+
+Each number takes one division per digit, and here that is at most six. So for `n` numbers the time is O(n). We keep only a few counters, so the extra space is O(1).
+
+You can also turn each number into text and check whether its length is even. That is shorter to write and does the same amount of work. It builds a small piece of text for each number, which the division avoids.

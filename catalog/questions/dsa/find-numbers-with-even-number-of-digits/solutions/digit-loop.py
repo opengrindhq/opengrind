@@ -1,9 +1,10 @@
 def find_numbers(nums):
     total = 0
-    for value in nums:
+    for number in nums:
+        rest = number
         digits = 0
-        while value > 0:
-            value //= 10
+        while rest > 0:
+            rest //= 10
             digits += 1
         if digits % 2 == 0:
             total += 1
