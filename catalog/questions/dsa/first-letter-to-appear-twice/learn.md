@@ -1,24 +1,30 @@
 ## Pattern
 
-Use a hash set or boolean array to detect the first repeated element during a linear scan.
+One pass over the string, asking a set whether each letter was already passed.
 
 ## Key insight
 
-The first letter to appear twice is the character whose second occurrence has the smallest index. By scanning from left to right and remembering visited letters, the first time we encounter a character already seen gives the answer immediately without scanning the rest of the string.
+A letter already in the set is a second occurrence. We go from left to right, so the first one we meet has the smallest index. We can stop there: any other second occurrence comes later.
 
 ## Questions that lead there
 
-1. What defines whether a character has appeared twice?
-2. If you scan from left to right, what is the meaning of the first duplicate you hit?
-3. Do you need to know how many times a character appears across the entire string?
-4. How quickly can you check whether the current character was seen earlier?
+1. Show `question`. Which letters appear twice, and which of them gets to its second occurrence first?
+2. How would you check that a letter is a second occurrence, with no cleverness at all?
+3. Show `compare-earlier`, then step through it. Why can we stop at the first match and leave the last rows blank?
+4. How many letters can you read before one must match an earlier one?
+5. Does a letter need to know where its match is, or only that there is one?
+6. What could you keep, so that one question covers every earlier letter?
+7. Show `ask-once`, then step through it. When a lookup finds nothing, what does it settle?
+8. Should a letter join the set before or after it asks? Try both on `kmpm`.
+9. Suppose you count every letter first. Show `counts-forget`, then step through it. What do the finished counts no longer tell you?
 
 ## Traps
 
-- **Counting frequencies first.** Returning the first letter in the string that eventually has frequency 2 fails when another letter repeats earlier; test with `early-repeat-trap`.
-- **Selecting the most frequent letter.** A letter appearing twice early can be beaten in count by a letter appearing three times later; test with `triple-repeat-trap`.
+- **Counting first, then choosing from the front.** Ask: "Does the letter that starts first always appear a second time first?" Let them run `early-repeat-trap`.
+- **Choosing the highest count.** Ask: "Does a third occurrence matter here?" Let them run `triple-repeat-trap`.
+- **Adding before asking.** Ask: "What does the set say about a letter that was just added?" Let them run `example-1`.
 
 ## Prerequisites
 
-- String iteration.
-- Basic set operations or fixed-size array indexing.
+- Strings, and reading one from left to right.
+- Sets: adding a letter, and asking whether a letter is in it.
