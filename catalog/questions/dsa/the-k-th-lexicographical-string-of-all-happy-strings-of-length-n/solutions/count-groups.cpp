@@ -5,26 +5,22 @@ using namespace std;
 class Solution {
 public:
     string getHappyString(int n, int k) {
-        // Each first letter starts a group of 2^(n-1) valid strings.
+        // Three choices for the first letter, then two at each later place.
         int total = 3 * (1 << (n - 1));
         if (k > total) return "";
-        int idx = k - 1;
-        int block = 1 << (n - 1);
-        char first = "abc"[idx / block];
-        idx %= block;
-        string result(1, first);
-        char prev = first;
-        for (int remaining = n - 2; remaining >= 0; remaining--) {
-            // After the first letter, each position has two allowed letters, and 2^remaining strings under each.
-            int size = 1 << remaining;
-            vector<char> choices;
+        int skip = k - 1;  // strings that come before the answer
+        string result;
+        char prev = ' ';
+        for (int remaining = n - 1; remaining >= 0; remaining--) {
+            int size = 1 << remaining;  // strings under each letter allowed here
+            vector<char> choices;  // all three at the first place, two after it
             for (char c : string("abc")) {
                 if (c != prev) choices.push_back(c);
             }
-            char next = choices[idx / size];
-            idx %= size;
-            result += next;
-            prev = next;
+            int group = skip / size;  // whole blocks to pass
+            skip %= size;  // what is left to skip inside the next block
+            prev = choices[group];
+            result += prev;
         }
         return result;
     }
