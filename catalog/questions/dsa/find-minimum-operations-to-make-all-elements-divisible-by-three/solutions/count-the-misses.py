@@ -1,2 +1,7 @@
 def minimum_operations(nums: list[int]) -> int:
-    return sum(1 for x in nums if x % 3 != 0)
+    count = 0
+    for x in nums:
+        remainder = x % 3
+        if remainder != 0:
+            count += 1
+    return count
