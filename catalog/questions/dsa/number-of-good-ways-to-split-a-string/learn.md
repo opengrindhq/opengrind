@@ -1,26 +1,33 @@
 ## Pattern
 
-Two running counts, one from each end, that are compared at every cut.
+Two running counts, one built from each end, compared at every cut.
 
 ## Key insight
 
-Moving the cut one step right adds one letter to the left side, so the left count only grows. The right side's count can be worked out for every cut ahead of time, by one sweep from the far end. Then a single pass from the left finds every cut where the two counts match.
+A set can follow a piece that only gains letters. The left piece gains one each time the cut moves right. The right piece loses one, so its counts are worked out first, by a walk from the end where it only gains letters too.
 
 ## Questions that lead there
 
-1. For one cut, what are the two counts you need?
-2. When the cut moves one step to the right, what changes on the left? What changes on the right?
-3. If a letter is on both sides of a cut, how many times does it count on the right side?
-4. Could you find the right side's count for every cut with one walk from the end of the string?
-5. Once you have those counts, how many cuts do you have to compare?
-6. Which cuts are not allowed, and why?
+1. Show `question`. How many different letters are in each piece? Is this cut fair?
+2. How would you count the fair cuts with no cleverness at all? Show `recount`, then step through it.
+3. How many letters does that read for a string of 100,000 letters?
+4. When the cut moves one step right, what can happen to the left count?
+5. What can happen to the right count? Can a set tell you which of the two happened?
+6. In which direction could you walk so that the right piece only gains letters? Show `tails`, then step through it.
+7. When does the count in `tails` go up, and when does it stay the same?
+8. After position i joins the left piece, where does the right piece start? Which count do you read?
+9. So how much work is left at each cut? Show `compare`, then step through it.
+10. Could you drop the row of counts and keep only the number of copies of each letter? What would you do when a letter crosses the cut?
 
 ## Traps
 
-- **Working out the right count from the total.** A letter on both sides counts on each side. Let them run `trap-aabb`.
-- **Skipping the cut next to the last letter.** That cut leaves one letter on the right, and it is a valid cut. Let them run `trap-ab`.
+- **Working out the right count from the total.** A letter in both pieces counts once in each. Let them run `trap-aabb`.
+- **Skipping the cut next to the last letter.** It leaves one letter on the right, and that is a valid piece. Let them run `trap-ab`.
+- **Reading the right count from position i instead of i + 1.** The letter at i has already joined the left piece. Let them run `example-1`.
+- **Dropping a letter from the right side when its first copy crosses.** Another copy may still be there. Let them run `example-1`.
+- **Counting letters instead of different letters.** Let them run `example-2`.
 
 ## Prerequisites
 
 - Counting different items with a set.
-- Using a result computed from one end of a list when scanning from the other end.
+- Working out a result for every position in one pass, and reading it in a later pass.

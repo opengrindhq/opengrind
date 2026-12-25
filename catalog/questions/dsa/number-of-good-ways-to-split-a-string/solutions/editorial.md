@@ -1,21 +1,37 @@
 ## Recount both sides at every cut
 
-For each cut, count the different letters on the left and on the right, then compare the two counts. There are n - 1 cuts, and each count takes O(n) time, so this is O(n²). It is correct, but too slow for 100,000 letters.
+One cut is easy to judge: count the different letters on each side and compare. The trouble is that there are `n - 1` cuts, and each one has two sides to count.
+
+The plain way builds two sets at every cut, one for each piece. A set keeps one copy of each letter, so its size is the count we want.
+
+The picture below runs this on the first example. Watch the grid: each cut fills a whole row, because every letter is read again.
+
+<figure data-figure="recount"></figure>
+
+No cut is skipped, so the answer is right. But `n - 1` cuts times `n` letters is O(n²) time. For 100,000 letters that is about 10 billion reads. Copying the two pieces, as Python does here, takes O(n) space.
 
 ## Sweep from the right, then from the left
 
-Moving the cut one step right adds one letter to the left side, so the left count only grows. The right count for every cut can be worked out ahead of time, in one sweep from the far end. So:
+When the cut moves one step right, one letter crosses over. The left piece only gains a letter, so one set can follow it: add the letter and read the size.
 
-1. Sweep from the right, adding each letter to a set, and record the set's size. `right[i]` is the number of different letters in `s[i:]`.
-2. Sweep from the left, adding each letter to a second set. After adding `s[i]`, the cut sits after position `i`, so the right side is `s[i + 1:]`, with count `right[i + 1]`. Count the cut when the two sizes match. Stop before the last letter, so the right side is never empty.
+The right piece is harder, because it loses a letter. A set can't tell whether another copy of that letter is still there.
 
-Walk through `ababa`. From the right, `right` is 2 for `ababa`, 2 for `baba`, 2 for `aba`, 2 for `ba`, and 1 for `a`. In the left sweep:
+So work out the right side from the other end. Walking backwards, the tail of the string only gains letters too. Record its count at each position: `right[j]` is the number of different letters from position `j` to the end.
 
-- After `a`, the left count is 1. The right side `baba` has 2, so no.
-- After `ab`, the left count is 2. The right side `aba` has 2, so yes.
-- After `aba`, the left count is 2. The right side `ba` has 2, so yes.
-- After `abab`, the left count is 2. The right side `a` has 1, so no.
+The picture below shows that first walk. The count goes up only when the letter is new to the tail.
 
-The answer is 2.
+<figure data-figure="tails"></figure>
 
-The two sweeps take O(n) time. The right counts take O(n) space, and each set holds at most 26 letters.
+Now every right count is ready before the first cut is tried. Walk from the start, add each letter to `left`, and compare. After adding position `i`, the right piece starts at `i + 1`, so its count is `right[i + 1]`.
+
+<figure data-figure="compare"></figure>
+
+### Why it is correct
+
+Both walks count exactly what the slow version counts, so each cut gets the same verdict. The second walk stops one letter before the end, so the right piece is never empty.
+
+A tempting shortcut is to count the whole string's different letters and subtract the left count. That fails when a letter is on both sides. In `aabb`, the first cut leaves `a` and `abb`. The total is 2, so subtracting gives 1 for the right piece, but it holds 2 different letters.
+
+### Cost
+
+Each walk reads a letter once and does constant work with it, so the time is O(n). The counts in `right` take O(n) space. The sets never hold more than 26 letters. The C++ and Java versions keep each set as a bit mask, one bit for each letter.
