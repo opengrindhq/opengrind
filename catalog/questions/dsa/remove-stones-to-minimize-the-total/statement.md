@@ -1,9 +1,17 @@
-You have a row of piles of stones. Pile `i` holds `piles[i]` stones. One operation chooses any pile and removes half of its current stones, rounded down. For a pile holding `size` stones, that means `floor(size / 2)` stones leave the pile. The same pile may be chosen again later, once it has changed.
+You have a row of piles of stones. Pile `i` holds `piles[i]` stones, and sizes can repeat.
 
-Apply exactly `k` operations, one after another. Return the smallest total number of stones that can remain across all the piles after the `k` operations.
+One operation chooses a pile and removes half of its stones, rounded down. A pile of 7 loses 3 stones and keeps 4. A pile of 1 loses nothing.
+
+The picture below shows the piles of the first example.
+
+<figure data-figure="question"></figure>
+
+Apply exactly `k` operations, one after another. You may choose the same pile more than once.
+
+Return the smallest total number of stones that can be left in all the piles.
 
 ## Constraints
 
-- The number of piles is at least 1 and at most 100000.
-- Each pile starts with at least 1 and at most 10000 stones.
-- `k` is at least 1 and at most 100000.
+- `1 <= piles.length <= 10^5`
+- `1 <= piles[i] <= 10^4`
+- `1 <= k <= 10^5`
