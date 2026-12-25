@@ -1,5 +1,5 @@
 def decrypt(code: list[int], k: int) -> list[int]:
-    # Wrong on purpose: treats the list as a line, so a run stops at the ends and misses the wrap.
+    # Wrong on purpose: reads the circle as a straight row, so a run stops at the ends and never wraps.
     n = len(code)
     result = []
     for i in range(n):
