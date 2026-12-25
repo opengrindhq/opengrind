@@ -1,6 +1,8 @@
-You have some bags of balls. Bag `i` starts with `nums[i]` balls.
+You have some bags of balls. Bag `i` holds `nums[i]` balls.
 
-You may split bags, using at most `max_operations` splits in total. One split takes one bag and divides its balls between two new bags, and each new bag must hold at least one ball. Splitting never changes the total number of balls.
+One split takes one bag and divides its balls between two new bags. Each new bag must get at least one ball. You may make at most `max_operations` splits in total, and you may split new bags again.
+
+<figure data-figure="question"></figure>
 
 The penalty is the number of balls in the largest bag once you are done. Return the smallest penalty you can reach.
 
