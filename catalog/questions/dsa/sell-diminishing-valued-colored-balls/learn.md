@@ -1,27 +1,34 @@
 ## Pattern
 
-Pick the largest items from several piles, where each pile's items shrink as they are taken. The answer is set by one cut-off value, found by searching over values.
+Take the largest items from several piles whose items shrink as they are taken. One line decides which items those are, and binary search on the answer finds it.
 
 ## Key insight
 
-The sales are the largest prices from one combined list of prices. So a single cut-off price decides them: sell everything above it, and fill the remaining sales at it. The number of prices above a value falls as the value rises, which lets a search find the cut-off.
+The sales are the highest prices of all the balls together. So one line decides them: everything above it is sold, and the orders left over sell at it. Raising the line only loses balls, so one count settles a whole side.
 
 ## Questions that lead there
 
-1. Each ball's price is a count that drops by one per sale. How many prices does one colour offer, and what are they?
-2. If you listed every price from every colour, which of them would the orders take?
-3. Is there one price below which everything is sold and above which nothing is?
-4. How many prices are above a given value? Does that number rise or fall as the value rises?
-5. Once you know the cut-off, how do you add up the prices above it, and what happens to the sales left over?
+1. Show `question`. A colour has 4 balls. What does each of them sell for?
+2. Which ball would you sell first, and what does that colour offer next?
+3. Why does taking the highest price now never hurt a later sale? Show `one-by-one`, then step through it.
+4. How many steps is that when the customer orders a billion balls?
+5. Look at the last step. Which prices are gone, and which one is only partly gone?
+6. So what single number would tell you nearly every sale?
+7. Draw a line at some price and raise it. What happens to the number of balls above it? Show `one-line`, one stage at a time.
+8. You count one line, and it has too many balls above it. Which lines are settled? What if the count fits?
+9. What are the lowest and the highest line worth trying? Show `halve-lines`, then step through it.
+10. How could you count the balls above a line without visiting every colour? Show `count-above`, then step through it.
+11. You have the line. How do you add up 4, 5 and 6 without a loop? What is still missing? Show `add-up`, then step through it.
+12. Why are there always enough balls priced at the line for the orders left over?
 
 ## Traps
 
-- **Dropping the sales at the cut-off.** They are still sold. Let them run `trap-leftover`.
-- **Selling from the biggest pile first.** The best sale can belong to a smaller colour. Let them run `trap-biggest-pile`.
-- **Summing from the wrong price.** The prices above the cut-off start at one more than it. Ask what a colour with 4 balls offers if the cut-off is 2. Let them run `typical-skewed`.
+- **Forgetting the orders left over.** Ask: "How many balls have you sold so far, and how many were ordered?" Let them run `trap-leftover`.
+- **Emptying the biggest colour first.** Ask what the smaller colour offers after one sale. Let them run `trap-biggest-pile`.
+- **Starting the sum at the line.** The prices sold start one above it. Ask for the lowest price a colour of 6 sells above a line at 3. Let them run `example-1`.
 
 ## Prerequisites
 
-- Binary search over a monotone quantity, and how to find the smallest value that satisfies a condition.
-- Sums of arithmetic series.
-- Keeping the modulo until the end, and why 64-bit integers matter for the intermediate products.
+- Binary search for the first value that passes a check.
+- Adding up a run of numbers: first plus last, times how many, halved.
+- A max-heap, for the slow version.

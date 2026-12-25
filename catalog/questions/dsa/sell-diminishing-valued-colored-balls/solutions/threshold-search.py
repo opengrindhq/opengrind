@@ -9,15 +9,19 @@ def max_profit(inventory, orders):
         suffix[i] = suffix[i + 1] + values[i]
 
     def balls_above(t):
-        # Balls priced above t: each colour with more than t balls contributes its count above t.
+        # Balls priced above t: every ball of the colours with more than t, minus the t cheapest of each.
         i = bisect.bisect_right(values, t)
-        return suffix[i] - t * (m - i)
+        whole = suffix[i]
+        cheap = t * (m - i)
+        over = whole - cheap
+        return over
 
     # The smallest price t with at most `orders` balls priced above it.
     lo, hi = 0, values[-1]
     while lo < hi:
         mid = (lo + hi) // 2
-        if balls_above(mid) <= orders:
+        above = balls_above(mid)
+        if above <= orders:
             hi = mid
         else:
             lo = mid + 1
@@ -26,8 +30,11 @@ def max_profit(inventory, orders):
     total, sold = 0, 0
     for v in values:
         if v > threshold:
-            count = v - threshold  # prices threshold + 1 through v
-            total += (v + threshold + 1) * count // 2
+            first = threshold + 1  # this colour sells the prices first through v
+            count = v - threshold
+            series = (first + v) * count // 2
+            total += series
             sold += count
-    total += (orders - sold) * threshold  # the rest sell at the threshold price
+    rest = orders - sold
+    total += rest * threshold  # the rest sell at the threshold price
     return total % (10 ** 9 + 7)
