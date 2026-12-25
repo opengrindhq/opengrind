@@ -8,7 +8,7 @@ The picture below does this on the first example. Watch where each look ends.
 
 <figure data-figure="cell-by-cell"></figure>
 
-This is correct. A view runs along a straight line, so the way from the cell to the guard is the way back. But compare the two empty cells between the corners of the top row. Both walk back to the same guard, over the same cells.
+This is correct. A view runs along a straight line, so the way from the cell to the guard is the way back. But compare the two empty cells between the corners of the top row. Both walk back to the same guard, along much the same stretch of row.
 
 One cell's four looks can cover its whole row and column, up to `m + n` cells. So the time is O(m n (m + n)). In a single row of 100,000 cells with its only guard at one end, that is billions of steps. The space is O(guards + walls), for the two sets of positions.
 
