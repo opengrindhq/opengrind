@@ -7,8 +7,9 @@ class Solution {
 
     public int maximumSum(int[] nums) {
         int best = -1;
-        for (int i = 0; i < nums.length; i++) {
-            for (int j = i + 1; j < nums.length; j++) {
+        int n = nums.length;
+        for (int i = 0; i < n - 1; i++) {
+            for (int j = i + 1; j < n; j++) {
                 int leftSum = digitSum(nums[i]);
                 int rightSum = digitSum(nums[j]);
                 if (leftSum == rightSum) {

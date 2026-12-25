@@ -1,7 +1,8 @@
 def maximum_sum(nums):
     best = -1
-    for i in range(len(nums)):
-        for j in range(i + 1, len(nums)):
+    n = len(nums)
+    for i in range(n - 1):
+        for j in range(i + 1, n):
             left_sum = sum(int(d) for d in str(nums[i]))
             right_sum = sum(int(d) for d in str(nums[j]))
             if left_sum == right_sum:

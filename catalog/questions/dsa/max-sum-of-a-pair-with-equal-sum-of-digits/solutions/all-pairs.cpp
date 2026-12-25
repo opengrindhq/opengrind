@@ -13,7 +13,7 @@ public:
     int maximumSum(vector<int>& nums) {
         int best = -1;
         int n = nums.size();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int leftSum = digitSum(nums[i]);
                 int rightSum = digitSum(nums[j]);
