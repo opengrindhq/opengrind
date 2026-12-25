@@ -1,13 +1,16 @@
-You have an array `nums` and a list of operations, given as `queries`. Each operation has the form `[l, r, val]`.
+You are given an integer array `nums` and a list `queries`. Each query is `[l, r, val]`.
 
-The operations are used one after another, starting with the first. An operation picks the stretch of positions from `l` to `r`, both included, and lets every position in that stretch drop by an amount that is at least 0 and at most `val`. The amount can differ from one position to the next.
+Queries are used in order, starting with the first. A query lowers every position from `l` to `r`, both included, by an amount from 0 to `val`. You choose the amount, and it can differ from one position to the next.
 
-Call an array flat when every entry in it is 0. Find the least number `k` (where `k` may be 0) such that, after the first `k` operations, the drops can be arranged to leave `nums` completely flat. If no value of `k` works, the answer is `-1`.
+Return the smallest `k` such that the first `k` queries can bring every element of `nums` to exactly 0. If `nums` is already all zeros, `k` is 0. If even all the queries are not enough, return `-1`.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The array holds at least 1 and at most 100,000 elements.
-- Each element is between 0 and 500,000.
-- There are between 1 and 100,000 operations, and each one has exactly three numbers.
-- Each operation's stretch starts at a valid position and does not end before it starts, and stays inside the array.
-- Each operation's value is between 1 and 5.
+- `nums` has 1 to 100,000 elements, each from 0 to 500,000.
+- There are 1 to 100,000 queries.
+- `0 <= l <= r < nums.length`
+- `val` is from 1 to 10.
