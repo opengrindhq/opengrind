@@ -1,6 +1,15 @@
-You are given a list `descriptions`. Each item is `[parent, child, is_left]`. It says that `child` is a child of `parent` in a binary tree whose values are all unique. If `is_left` is `1`, `child` is the left child of `parent`. If `is_left` is `0`, `child` is the right child of `parent`.
+You are given a list `descriptions` that describes a binary tree. Every node of the tree has a different value.
 
-Build the tree that the descriptions describe, and return its root. The descriptions always describe a valid binary tree.
+Each item is `[parent, child, is_left]` and names one link of the tree:
+
+- If `is_left` is `1`, `child` is the left child of `parent`.
+- If `is_left` is `0`, `child` is the right child of `parent`.
+
+<figure data-figure="question"></figure>
+
+The items can come in any order. Together they always describe one valid binary tree.
+
+Build the tree and return its root.
 
 ## Constraints
 
@@ -8,4 +17,3 @@ Build the tree that the descriptions describe, and return its root. The descript
 - `descriptions[i].length == 3`
 - `1 <= parent, child <= 10^5`
 - `is_left` is `0` or `1`
-- The descriptions describe a valid binary tree: every node has at most one left child and one right child, and every node except the root appears as a child in exactly one description.

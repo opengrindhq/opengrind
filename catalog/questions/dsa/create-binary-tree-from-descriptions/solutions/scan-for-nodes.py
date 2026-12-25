@@ -1,11 +1,11 @@
 def create_binary_tree(descriptions: list[list[int]]) -> TreeNode:
-    nodes = []  # every node built so far; each is found by scanning this list
+    nodes = []  # every node built so far, in the order they were made
     children = []
 
     def find(value: int) -> TreeNode:
-        for node in nodes:
-            if node.val == value:
-                return node
+        for i in range(len(nodes)):
+            if nodes[i].val == value:
+                return nodes[i]
         node = TreeNode(value, None, None)
         nodes.append(node)
         return node
@@ -18,7 +18,7 @@ def create_binary_tree(descriptions: list[list[int]]) -> TreeNode:
         else:
             p.right = c
         children.append(child)
-    # The root is the one parent that is never anyone's child.
+    # The root is the one value that never appears as a child.
     for node in nodes:
         if node.val not in children:
             return node

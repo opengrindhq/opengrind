@@ -18,14 +18,15 @@ public:
             return node;
         };
         for (const auto& d : descriptions) {
-            TreeNode* p = nodeFor(d[0]);
-            TreeNode* c = nodeFor(d[1]);
-            if (d[2] == 1) {
+            int parent = d[0], child = d[1], isLeft = d[2];
+            TreeNode* p = nodeFor(parent);
+            TreeNode* c = nodeFor(child);
+            if (isLeft == 1) {
                 p->left = c;
             } else {
                 p->right = c;
             }
-            hasParent.insert(d[1]);
+            hasParent.insert(child);
         }
         // The root is the one value that never appears as a child.
         for (const auto& [value, node] : nodes) {
