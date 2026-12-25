@@ -1,6 +1,10 @@
-You are given an array `nums` of even length. Split its elements into pairs so that every element belongs to exactly one pair. The score of a pair is the two values added together, and the cost of a whole split is the largest score among its pairs.
+You are given a list `nums` with an even number of positive integers. Split it into pairs, so that every item is in exactly one pair. Values may repeat.
 
-Return the smallest cost you can reach by choosing the pairs well.
+The **score** of a pair is the sum of its two values. The **cost** of a split is the largest score among its pairs.
+
+Return the **smallest cost** you can get by choosing the pairs well.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

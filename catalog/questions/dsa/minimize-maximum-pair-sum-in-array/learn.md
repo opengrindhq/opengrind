@@ -1,27 +1,32 @@
 ## Pattern
 
-Sort the values, then pair from both ends toward the middle.
+Greedy pairing with two pointers: sort the numbers, then pair the two ends and move inward.
 
 ## Key insight
 
-The largest value should be paired with the smallest value. Any other choice puts two large values together, and their sum is bigger than the one a sorted pairing would give.
+The largest number should take the smallest partner. In any split where it doesn't, trading its partner for the smallest number never raises the cost.
 
 ## Questions that lead there
 
-1. Which value is the hardest to place in a pair with a small sum?
-2. What is the smallest partner the largest value can have?
-3. What happens to the score when two large values share a pair?
-4. Once the largest and smallest are paired, what is left, and is it the same problem?
-5. Does the order you are given the values in change the answer?
+1. Show `question`. If you pair 8 with 9, what is the cost of the split, whatever the other pairs are?
+2. How would you find the best split with no cleverness at all? Six numbers have 15 splits. What about 100,000?
+3. Which number is the hardest to place? Which partner adds the least to it?
+4. Suppose a split puts 9 with 5, and 8 with 1. Show `swap`, only the first grid. Which of the two scores is worse?
+5. Now let 5 and 1 trade places. Show the second grid. Why are both new scores lower than 9 + 5?
+6. Would that trade ever raise the cost, whatever the numbers are?
+7. With the largest and the smallest set aside, what is the problem for the numbers left?
+8. What could you do once, at the start, so those two are always easy to find?
+9. Show `ends`, then step through it. Which pair sets the cost, and is it the first one?
+10. What if each number took its neighbour instead? Show `neighbours`, then step through it. Who is left for the largest number?
 
 ## Traps
 
-- **Pairing neighbours in sorted order.** Ask which value the largest one gets paired with. Let them run `four-ascending`.
-- **Pairing in the order given.** Ask whether the input order should decide the pairs. Let them run `unsorted-input`.
-- **Reading only the first pair.** Ask whether the smallest and largest always make the biggest score. Let them run `inner-pair-largest`.
+- **Pairing neighbours in sorted order.** Ask: "Who does the largest number end up with?" Let them run `four-ascending`.
+- **Pairing the ends in the order given.** Ask: "Is the first number in the input always the smallest?" Let them run `unsorted-input`.
+- **Returning the first pair's score.** Ask: "Can a pair further in score more than the first one?" Let them run `inner-pair-largest`.
 
 ## Prerequisites
 
-- Sorting an array.
-- Two pointers that move from both ends.
-- Why swapping two pairs never makes the largest sum smaller.
+- Sorting a list of numbers.
+- Walking a list from both ends at once.
+- Saying why a greedy choice is safe, at least informally.
