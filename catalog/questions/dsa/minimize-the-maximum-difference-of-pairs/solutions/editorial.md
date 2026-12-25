@@ -45,7 +45,7 @@ A limit is crossed out for one of two reasons. It is too small, or a smaller lim
 
 - **Using a value twice.** On `overlap-trap`, 1 with 2 and 2 with 3 both have a gap of 1. Counting both returns 1, but the answer is 97.
 - **Taking the smallest values.** On `far-first-trap`, the two smallest are 1 and 100. The answer is 1, further along.
-- **Walking the list unsorted.** On `unsorted-chain`, no two values standing side by side are 10 apart. Skipping the sort returns 20, but the answer is 10.
+- **Walking the list unsorted.** On `unsorted-chain`, no two values standing side by side are 10 apart. Walking the list as it stands, even with absolute gaps and the full spread as `high`, returns 20, but the answer is 10.
 
 ### Cost
 
