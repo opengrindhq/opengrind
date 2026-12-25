@@ -1,27 +1,34 @@
 ## Pattern
 
-Keep a collection that is changed and read at one end only.
+A collection that is changed and read at one end only, kept at the end that needs no walk.
 
 ## Key insight
 
-A stack reads and changes its top value. A linked list can change its first node in one step, so if the top is the first node, every operation is quick.
+A stack adds, removes and reads at its top. In a linked list, with only `head` kept, the first node is the only one you reach without a walk. So make the first node the top. A push puts a new node in front of it, and a pop moves `head` along one link.
 
 ## Questions that lead there
 
-1. Which value does a stack give back first? Which end of a list holds that value?
-2. What does it cost to add a value at the far end of a list you only have a pointer to the front of?
-3. If you add and remove at the front, what does the list look like after each call?
-4. What happens to the count when pop is called on an empty stack?
-5. Does top need to look at more than one node?
-6. Which operations need a count, and which can read the list directly?
+1. Show `question`. After the two pushes and the pop, which value is left, and why that one?
+2. Suppose each new value goes in at the end of the list. Show `walk-end`, then step to `push(7)`. How did the call find the last node?
+3. Step to `pop()` in `walk-end`. Why does the walk stop one node early?
+4. With a thousand values on the stack, how many nodes would each call pass?
+5. Which node can you reach with no walk at all? What if that node were the top?
+6. Show `one-step`, then step to `push(7)`. Which link is made, and where does `head` go?
+7. Step to `pop()` in `one-step`. Why is 3 the right top now?
+8. How can `size` answer without walking? Which calls must change `count`?
+9. Show `empty-stack`, then step to the first `pop()`. What would go wrong without the check?
+10. What if you add at one end and take from the other? Show `two-ends`, then step to `pop()`. Which value should have left?
 
 ## Traps
 
-- **Giving back the oldest value.** Ask: "Which value does a queue give back first, and which should a stack give back?" Let them run `trap-fifo`.
-- **Keeping an old top.** Ask: "After a pop, what should top give back?" Let them run `trap-stale-top`.
-- **Popping an empty stack.** Ask: "What should pop do when there is nothing to remove?" Let them run `pop-an-empty-stack` and then `drain-past-empty`.
+- **Taking from the other end.** That gives back the oldest value, as a queue does. Ask: "Which value was pushed last, and which one left?" Let them run `trap-fifo`.
+- **Keeping a copy of the top.** Ask: "After a pop, who updates the copy?" Let them run `trap-stale-top`.
+- **Counting a pop that did nothing.** Ask: "What is the size after you pop an empty stack?" Let them run `pop-an-empty-stack`.
+- **Forgetting the count on a pop.** Let them run `size-after-pops`.
+- **Treating a value of 0 as an empty stack.** Ask: "Is there a node, or is its value 0?" Let them run `zero-and-repeats` if top has the slip, or `example-2` if pop has it.
 
 ## Prerequisites
 
-- Changing the first node of a linked list.
-- Keeping a count alongside a structure.
+- Singly linked nodes: a value and a link to the next node.
+- Writing a class whose calls share fields.
+- What constant time per call means.
