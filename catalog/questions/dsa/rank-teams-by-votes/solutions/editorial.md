@@ -24,7 +24,7 @@ One pass over the votes is enough. A letter at some place in a vote adds one to 
 
 A sort key can do it. A key is the value a sort compares in place of the item itself. Make it from the team's row, read from first place onwards, and then the letter. More votes should come first, but a sort puts small numbers first, so give every count a minus sign. The letter needs no change, since `L` already sorts before `N`.
 
-Two such keys are compared part by part, and the first difference decides. That is the question's own rule. In the picture below, the lit cells are the ones that decide.
+Two such keys are compared part by part, and the first difference decides. That is the question's own rule. In the picture below, the green cells are the ones that decide.
 
 <figure data-figure="key"></figure>
 
