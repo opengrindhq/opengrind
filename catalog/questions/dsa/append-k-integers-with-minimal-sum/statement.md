@@ -1,8 +1,10 @@
-You are given a list `nums` of whole numbers, which may contain repeated values, and a whole number `k`.
+You are given a list `nums` of positive integers, in any order, and an integer `k`. Values in `nums` may repeat.
 
-Append exactly `k` new positive whole numbers to the list. Each new number must not already be in the list, and no two new numbers may be equal.
+Append exactly `k` positive integers to the list. The new numbers must all be different, and none of them may already be in `nums`.
 
-Choose the new numbers so that the total of the whole list is as small as possible. Return the sum of the `k` numbers you appended. The answer can be larger than a 32-bit integer can hold.
+Choose them so that their sum is as small as possible. Return the sum of the `k` numbers you appended, not of the whole list. It may not fit in a 32-bit integer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
