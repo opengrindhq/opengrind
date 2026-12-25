@@ -4,15 +4,17 @@ using namespace std;
 class Solution {
 public:
     int maximumGain(string s, int x, int y) {
-        string rest;
+        // Strip the pair worth more first. Then strip the other pair from what is left.
+        string rest, unused;
+        int gained, more;
         if (x >= y) {
-            int gained = strip(s, 'a', 'b', x, rest);
-            string unused;
-            return gained + strip(rest, 'b', 'a', y, unused);
+            gained = strip(s, 'a', 'b', x, rest);
+            more = strip(rest, 'b', 'a', y, unused);
+        } else {
+            gained = strip(s, 'b', 'a', y, rest);
+            more = strip(rest, 'a', 'b', x, unused);
         }
-        int gained = strip(s, 'b', 'a', y, rest);
-        string unused;
-        return gained + strip(rest, 'a', 'b', x, unused);
+        return gained + more;
     }
 
 private:
