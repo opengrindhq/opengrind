@@ -32,7 +32,7 @@ To get the order, walk outward from node 0 and write each node down when you rea
 
 ### Why it's correct
 
-No split can cut an edge whose lower part isn't divisible by k. So cutting every other edge gives the most pieces, if that split is good.
+No split can cut an edge whose lower part isn't divisible by k. So the most we can hope for is to cut every edge whose lower part is divisible by k, if that split is good.
 
 It is. Each piece is a part divisible by k, minus smaller parts that are divisible by k too. What is left is still divisible. The piece at the top works the same way, because the total of all the values is divisible by k.
 
