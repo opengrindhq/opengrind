@@ -21,7 +21,7 @@ public:
 private:
     // The values of one tree, smallest first, walked with an explicit stack.
     vector<int> inOrder(TreeNode* root) {
-        vector<int> out;
+        vector<int> values;
         vector<TreeNode*> stack;
         TreeNode* node = root;
         while (node || !stack.empty()) {
@@ -29,11 +29,11 @@ private:
                 stack.push_back(node);
                 node = node->left;
             }
-            node = stack.back();
+            TreeNode* top = stack.back();
             stack.pop_back();
-            out.push_back(node->val);
-            node = node->right;
+            values.push_back(top->val);
+            node = top->right;
         }
-        return out;
+        return values;
     }
 };

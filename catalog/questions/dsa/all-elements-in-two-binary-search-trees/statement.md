@@ -1,6 +1,10 @@
-You are given the roots of two binary search trees, `root1` and `root2`. In a binary search tree, every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger.
+You are given the roots of two binary search trees, `root1` and `root2`. In a binary search tree, every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger. So no value repeats inside one tree.
 
-Return one list with every value held by either tree, sorted from smallest to largest. A value held by both trees appears once for each tree that holds it.
+Return one list of every value in the two trees, sorted from smallest to largest. A value that is in both trees appears twice.
+
+<figure data-figure="question"></figure>
+
+Either tree can be empty. If both are, return an empty list.
 
 ## Constraints
 

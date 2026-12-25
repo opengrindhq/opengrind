@@ -14,16 +14,16 @@ function getAllElements(root1, root2) {
 
 // The values of one tree, smallest first, walked with an explicit stack.
 function inOrder(root) {
-    const out = [], stack = [];
+    const values = [], stack = [];
     let node = root;
     while (node || stack.length > 0) {
         while (node) {
             stack.push(node);
             node = node.left;
         }
-        node = stack.pop();
-        out.push(node.val);
-        node = node.right;
+        const top = stack.pop();
+        values.push(top.val);
+        node = top.right;
     }
-    return out;
+    return values;
 }

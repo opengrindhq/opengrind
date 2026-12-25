@@ -18,7 +18,7 @@ class Solution {
 
     // The values of one tree, smallest first, walked with an explicit stack.
     private int[] inOrder(TreeNode root) {
-        List<Integer> vals = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
         Deque<TreeNode> stack = new ArrayDeque<>();
         TreeNode node = root;
         while (node != null || !stack.isEmpty()) {
@@ -26,12 +26,12 @@ class Solution {
                 stack.push(node);
                 node = node.left;
             }
-            node = stack.pop();
-            vals.add(node.val);
-            node = node.right;
+            TreeNode top = stack.pop();
+            values.add(top.val);
+            node = top.right;
         }
-        int[] out = new int[vals.size()];
-        for (int t = 0; t < out.length; t++) out[t] = vals.get(t);
-        return out;
+        int[] array = new int[values.size()];
+        for (int t = 0; t < array.length; t++) array[t] = values.get(t);
+        return array;
     }
 }
