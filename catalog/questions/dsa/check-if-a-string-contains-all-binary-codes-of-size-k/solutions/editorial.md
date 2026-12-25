@@ -54,6 +54,6 @@ Two details matter:
 
 ### Cost
 
-If `s` has fewer windows than there are codes, the answer is false before any array is made. This also covers a `k` larger than the string.
+If `s` has fewer windows than there are codes, the answer is false before any array is made. This also covers a `k` larger than the string. It covers `k = 20` too: a million codes can't fit in half a million windows.
 
-Otherwise each character takes constant work and the array has 2^k slots, no more than `n`. So the time is O(n) and the space is O(2^k). For `k = 20` that would be about a million slots.
+Otherwise each character takes constant work and the array has 2^k slots, no more than `n`. So the time is O(n) and the space is O(2^k).
