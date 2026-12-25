@@ -1,15 +1,51 @@
 ## Walk every path
 
-From each node, walk every path that follows the arrows. Keep a count of each color on the current walk, and record the largest count seen. If a walk comes back to a node already on it, the graph has a loop, and the answer is -1. Every path gets checked, so the answer is right. But a graph can have far too many paths to list. A chain of 100,000 nodes alone has about 5 billion walks starting from its nodes. Time grows with the number of paths; space is O(n).
+The best path can start at any node, and its color can be any of 26. We don't know either one in advance.
+
+The simplest way is to try everything. From each node, follow every arrow, and keep a count of each color on the walk. When the walk backs up, take the node's color off again. If a walk returns to a node it is still on, that is a loop, so the answer is -1.
+
+The picture below does this on `colors = "bacb"`, where two routes lead from node 0 to node 3. Watch how often node 3 comes back.
+
+<figure data-figure="every-walk"></figure>
+
+No path is skipped, so the answer is right. But node 3 was walked onto five times. Put many such diamonds in a row, and each one doubles the routes to the next. With 25,000 of them, the routes to the last node number 2 multiplied by itself 25,000 times.
+
+Even one long chain is slow. With 100,000 nodes, there are about 5 billion walks to count.
+
+Each step of a walk ends a different path, so the time is O(paths). The arrows and the counts take O(n + m) space, for `n` nodes and `m` arrows.
 
 ## Sort the nodes, then pass tallies along the arrows
 
-Give each node a tally of 26 numbers: the most nodes of each color on any path that ends at it.
+Two routes that reach the same node go on in the same ways. So we don't need the routes themselves. We need only the most nodes of each color that any of them can bring.
 
-Put the nodes in an order where every arrow points forward. Start with the nodes that have no arrows coming in. When a node is taken, all the nodes pointing into it were taken earlier, so its tally is final once its own color is added. Pass the tally along each outgoing arrow, keeping the larger count for each color.
+Give each node a tally of 26 counts: for each color, the most nodes of that color on any path ending there. To fill it, take the larger count, color by color, from the nodes that point into it. Then add one for the node's own color.
 
-Work through `xyxxz`, with arrows 0 to 1, 1 to 2, 1 to 3 and 3 to 4. Node 0 goes first: x = 1. Node 1 takes that tally and adds y: x = 1, y = 1. Nodes 2 and 3 each take that tally. Node 2 adds x, making x = 2. Node 3 adds x, also making x = 2. Node 4 takes node 3's tally and adds z. The largest count seen is 2.
+That works only if those earlier nodes are finished. So take the nodes in an order where every arrow points forward. For each node, count the arrows coming in from nodes not yet taken. A node with a count of zero is free: take it, hand its tally along its arrows, and lower the counts it points at.
 
-If some nodes are never taken, they sit on a loop, and the answer is -1.
+The picture below runs this on the last example, with only the three columns that matter. Watch node 3, where two routes meet.
 
-Time is O(26 × (n + m)), since each arrow merges two tallies of 26 numbers. Space is O(26 × n).
+<figure data-figure="take"></figure>
+
+Node 3 keeps x = 2 from one route and y = 1 from the other. No single path needs to hold both. Each column is about its own best path, and y wins in the end.
+
+An order where every arrow points forward is called a topological sort. Building it by taking free nodes is Kahn's algorithm.
+
+### When there is a loop
+
+Each node on a loop waits for the one before it, all the way round. None of them ever becomes free, and neither does any node the loop leads to. So if some nodes are never taken, there is a loop, and the answer is -1.
+
+<figure data-figure="stuck"></figure>
+
+### Why it works
+
+A node is taken only after every node pointing into it has handed over its tally. Any path ending at this node came through one of those, or starts here. So its tally is already the best of all of them, and it never changes again.
+
+### The traps
+
+Keeping only the longest route at each node loses counts. On the last example, node 3 would keep the route with two x nodes and forget its y. That returns 2, and the answer is 3.
+
+Reaching a node twice is not a loop. On `diamond`, two routes meet at node 3, and the answer is 2, not -1.
+
+### Cost
+
+Each node is taken once. Each arrow merges 26 counts once. That is O(26 × (n + m)) time. The tallies take 26 numbers for each node, and the arrows are stored once, so the space is O(26 × n + m).

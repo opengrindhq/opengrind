@@ -1,29 +1,33 @@
 ## Pattern
 
-Work through the nodes in an order where every arrow points forward, and pass a running tally along each arrow.
+Take the nodes in an order where every arrow points forward, and pass a running count for each color along the arrows.
 
 ## Key insight
 
-The best tally at a node comes from the nodes pointing into it, plus the node's own color. In a good order every such node is finished before the node itself, so each tally is final when it is used. A loop shows up as nodes that never get their turn.
+All the routes that reach a node go on in the same ways. So keep one number for each color: the most any route can bring. When every node pointing into it is done, those numbers are final.
 
 ## Questions that lead there
 
-1. Write the walk over every path out. What happens on a ring of three nodes?
-2. How many paths can a graph with 100,000 arrows contain? Does listing them all make sense?
-3. Which nodes can go first, with no arrow feeding into them?
-4. If a node has two arrows coming in, what should it keep for each color?
-5. How can you tell that some nodes never got their turn?
-6. Once every node has had its turn, which number is the answer?
+1. Show `question`. Pick any path. How many of its nodes share one color?
+2. How would you find the best path with no cleverness at all? Show `every-walk`, then step through it.
+3. How often did that walk come to node 3? What was different each time, and what was the same?
+4. Two routes meet at a node. One brings two x nodes, the other brings one y. Which one should the node remember?
+5. So what should every node store, and how is it worked out from the nodes before it?
+6. When is it safe to hand a node's counts on? Which nodes are safe at the very start?
+7. What does taking one node change for the nodes it points at? Show `take`, then step through it.
+8. What happens to the nodes of a loop in this order? Show `stuck`, then step through it.
+9. How does the code tell at the end that there was a loop?
 
 ## Traps
 
-- **Taking the longest path.** Ask whether the longest path is always the richest one. Let them run `longest-not-richest`.
-- **Calling any revisit a loop.** Ask what it means when two routes meet at one node. Let them run `diamond`.
-- **Missing a loop away from the start.** Ask whether a loop must contain the first node. Let them run `loop-after-tail`.
-- **Arrows back to the same node.** Ask what a node pointing at itself means for the order. Let them run `self-loop`.
+- **Taking the longest path.** Ask whether the longest path always has the most of one color. Let them run `longest-not-richest`.
+- **Keeping only one route at a node.** Ask what happens to the y that the shorter route brought. Let them run `example-4`.
+- **Calling any second visit a loop.** Ask what it means when two routes meet at one node. Let them run `diamond`.
+- **Looking for a loop only from node 0.** Ask whether node 0 can reach every loop. Let them run `self-loop`.
+- **Returning the best count without checking for a loop.** Ask how many nodes were taken. Let them run `loop-in-the-middle`.
 
 ## Prerequisites
 
-- Following arrows and recognizing loops.
-- Counting with a small fixed alphabet.
-- Thinking about the order in which work can be done in a graph.
+- A graph stored as lists of outgoing arrows.
+- Following arrows from a node, and what a loop is.
+- Counting letters in an array of 26 numbers.
