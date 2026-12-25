@@ -82,7 +82,8 @@ function markedFinal(r, play, k) {
   const final = (t) => `${t} ${RULES.steps.view.finalWord}`;
   const figure = { ...r.figure, ...(ended(r.figure.title) ? { title: final(r.figure.title) } : {}) };
   if (subs.length) figure.figures = subs.map((f) => (ended(f.title) ? { ...f, title: final(f.title) } : f));
-  return { ...r, figure };
+  // A copy with the parts resolve() keeps off the contract (the step's sentence, what each part was made from) kept too.
+  return Object.create(Object.getPrototypeOf(r), { ...Object.getOwnPropertyDescriptors(r), figure: { value: figure, enumerable: true, configurable: true, writable: true } });
 }
 
 /**

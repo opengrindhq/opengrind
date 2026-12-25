@@ -94,3 +94,25 @@ test("say writes a sentence under the picture at each step, the first entry whos
   assert.ok(got.height > plain.height);
   assert.equal(plain.said, undefined);
 });
+
+test("the last step keeps its sentence when a figure's title names a variable of a function that has returned", () => {
+  const frames = [
+    { enter: { fn: "main", args: [["n", 2]], text: "main(2)" }, line: 9, read: ["n"] },
+    { enter: { fn: "f", args: [["n", 2]], text: "f(2)" }, line: 1, read: ["n"], set: { half: 1 } },
+    { line: 2, loop: 0, set: { half: 2 } },
+    { line: 2, loop: 1, set: { half: 3 } },
+    { line: 3, exit: 3 },
+    { line: 10, exit: 3 },
+  ];
+  const nested = { solution: "s", test: "t", args: { n: 2 }, expected: 3, walk: { steps: "loop", loop: 0, fn: "f" }, trace: { format: 1, entry: "main", language: "python", frames, result: 3 } };
+  const known = { kind: "function", params: [{ name: "n", type: "int", passed: true }], example: { id: "t", args: nested.args, out: 3 }, tests: ["t"], solutions: ["s"] };
+  const figure = {
+    format: 1, id: "ends", form: "row", made: "writer", look: "sketch", title: "half",
+    data: { test: "t", run: { solution: "s", steps: "loop", loop: 0, fn: "f" } },
+    row: { strips: [{ id: "half", cells: [{ text: "{{run.half}}" }] }] },
+    say: { start: "Before.", steps: [{ text: "half is {{run.half}}." }] },
+  };
+  const got = sketchRun({ figure, facts: known, runs: [nested], id: "f5", label: "x" });
+  assert.deepEqual(got.problems, []);
+  assert.deepEqual(got.said, ["Before.", "half is 2.", "half is 2."]);
+});
