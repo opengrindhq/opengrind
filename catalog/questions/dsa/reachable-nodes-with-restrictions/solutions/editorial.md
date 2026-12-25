@@ -6,7 +6,7 @@ In a tree there is exactly one path between node 0 and any other node. So a node
 
 That gives a direct method. First find every node's parent, the next node on the way to node 0. Then climb from each node, parent by parent, and stop at a blocked node. Count the nodes whose climb gets to node 0.
 
-The picture below climbs from each node of the fourth example in turn. In the list beside the tree, watch the same nodes come up again and again.
+The picture below climbs from each node of the fourth example in turn. In the list of climbs, watch the same nodes come up again and again.
 
 <figure data-figure="climb"></figure>
 
