@@ -1,26 +1,32 @@
 ## Pattern
 
-Look for a quantity that a move cannot change, then find the best state that keeps it.
+An invariant: find what a move can never change, then pick the best result that keeps it.
 
 ## Key insight
 
-Each move flips two cells, so the count of negative cells can only change by two. Its parity, odd or even, is fixed. An even count can all be made positive. An odd count always leaves one negative cell, and the cheapest one to leave is the cell with the smallest size anywhere in the grid.
+A move can shift a minus sign to a neighbour, or cancel two of them. So an even count of negatives can all go. An odd count leaves one minus sign, which can sit on any cell, and it costs least on the smallest size. A zero takes it for free.
 
 ## Questions that lead there
 
-1. What does one move do to the number of negative cells?
-2. Is there anything a move never changes?
-3. If the count is even, can every cell be positive?
-4. If the count is odd, what is the cost of the cell that stays negative?
-5. Which cell should stay negative to make that cost as small as possible?
+1. Show `question`. What is the best total you could hope for, if every number could be positive?
+2. Flip a negative cell with a positive neighbour. Where is the minus sign now?
+3. Flip two negative cells that touch. How many minus signs are left?
+4. So how would you clear three minus signs that are far apart? Show `push`, then step through it.
+5. One is left at the end. Could another order of moves have removed it?
+6. Which cell should hold it? Ask for a guess, then show `try-everywhere` and step through it.
+7. How much does the total drop when a cell of size 6 is subtracted, not added?
+8. Which facts about the grid gave us the answer? Do we need to make any move to find them? Show `count`, then step through it.
+9. What happens to a minus sign that is pushed onto a zero?
 
 ## Traps
 
-- **Flipping every negative number.** Ask: "After the moves, how many cells can be negative if the count started odd?" Let them run `one-negative`.
-- **Choosing the smallest negative cell.** Ask: "Must the cell left negative already be negative?" Let them run `small-positive-cell`.
+- **Turning every number positive.** Ask: "How many minus signs did you start with? Can a move remove just one of them?" Let them run `one-negative`.
+- **Choosing the smallest negative cell.** Ask: "Must the cell left negative be one that is negative now?" Let them run `small-positive-cell`.
+- **Taking off the smallest size once, not twice.** Ask what a number adds when it is positive, and what it adds when it is negative. Let them run `one-negative-large-cells`.
 
 ## Prerequisites
 
 - Reading a grid of rows and columns.
-- Parity: whether a count is odd or even, and what adding two does to it.
+- Absolute value: the size of a number without its sign.
+- Odd and even counts, and what adding or taking away two does to them.
 - Using a 64-bit integer when a total can get large.

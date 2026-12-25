@@ -1,6 +1,8 @@
-You have a square grid of integers with `n` rows and `n` columns. You may make the following move as often as you like: pick two cells that share a side (up, down, left or right) and flip the sign of both numbers. A number that is positive becomes negative, and a negative number becomes positive. Zero stays zero.
+You have a grid of integers with `n` rows and `n` columns. In one move, you pick two cells that share a side and flip the sign of both numbers. A positive number becomes negative, a negative number becomes positive, and zero stays zero.
 
-Return the largest total of all the numbers in the grid that you can reach.
+<figure data-figure="question"></figure>
+
+You may make as many moves as you like, including none, and pick the same cells again. Return the largest total of all the numbers in the grid that you can reach.
 
 ## Constraints
 
