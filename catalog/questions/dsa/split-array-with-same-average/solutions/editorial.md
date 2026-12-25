@@ -22,17 +22,17 @@ The two groups together hold `n` numbers, so one of them holds at most half. We 
 
 A size whose sum is not a whole number is ruled out at once. For the others, one question is left: can some `k` of the numbers make that sum?
 
-Many different groups have the same size and the same sum, and we don't care which one we find. So keep a grid. The mark in row `k`, column `s` says that some `k` of the numbers seen so far sum to `s`.
+Many different groups have the same size and the same sum, and we don't care which one we find. So keep a grid of boxes. A mark in row `k`, box `s` says that some `k` of the numbers seen so far sum to `s`.
 
-Take the numbers one at a time. A new number `x` can join any group of `k - 1` numbers. That moves its mark one row down and `x` columns right. The picture below fills the grid for `[1, 2, 4, 5]`.
+Take the numbers one at a time. A new number `x` can join any group of `k - 1` numbers. That moves its mark one row down and `x` boxes right. The picture below fills the boxes for `[1, 2, 4, 5]`.
 
 <figure data-figure="fill"></figure>
 
-Then read one box for each size.
+Then read one box for each size. Watch the box at 3: one row has it and the other doesn't.
 
 <figure data-figure="look-up"></figure>
 
-Deciding for each number whether it is in or out, and keeping only the sums reached, is called 0/1 knapsack. Here it has one extra row for each group size.
+Deciding for each number whether it is in or out, and keeping only the sums reached, is called 0/1 knapsack. Here there is one row of sums for each group size.
 
 ### Why it's correct
 
@@ -45,6 +45,6 @@ Two details matter:
 
 ### Cost
 
-Let `S` be the total. The grid has about `n / 2` rows and `S + 1` columns. Each of the `n` numbers updates every row, so the time is O(n² · S) and the space is O(n · S).
+Let `S` be the total. The grid has about `n / 2` rows and `S + 1` boxes in each. Each of the `n` numbers updates every row, so the time is O(n² · S) and the space is O(n · S).
 
 The Python code stores each row as one big integer, with bit `s` as the mark for sum `s`. Moving a whole row right by `x` is then a single shift.
