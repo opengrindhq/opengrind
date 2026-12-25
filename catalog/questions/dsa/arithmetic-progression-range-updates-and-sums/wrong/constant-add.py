@@ -3,7 +3,7 @@ class ProgressionArray:
         self.arr = list(arr)
 
     def update(self, l, r, val):
-        # Wrong on purpose: every cell in the range gets the same val, with no growing part.
+        # Wrong on purpose: every cell in the range gets the same val, and it never goes up.
         for i in range(l - 1, r):
             self.arr[i] += val
 

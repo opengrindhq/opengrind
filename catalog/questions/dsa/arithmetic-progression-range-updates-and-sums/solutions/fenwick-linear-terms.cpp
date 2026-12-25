@@ -7,10 +7,10 @@ public:
         n = (int)arr.size();
         prefix.assign(n + 1, 0);
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + arr[i];
-        sa.assign(n + 2, 0);
-        sb.assign(n + 2, 0);
-        sc.assign(n + 2, 0);
-        sd.assign(n + 2, 0);
+        constantSum.assign(n + 2, 0);
+        constantAway.assign(n + 2, 0);
+        positionSum.assign(n + 2, 0);
+        positionAway.assign(n + 2, 0);
     }
 
     void update(int l, int r, int val) {
@@ -20,13 +20,16 @@ public:
     }
 
     long long rangeSum(int l, int r) {
-        return prefixTotal(r) - prefixTotal(l - 1);
+        long long upToR = prefixTotal(r);
+        long long beforeL = prefixTotal(l - 1);
+        return upToR - beforeL;
     }
 
 private:
     int n;
-    vector<long long> prefix, sa, sb, sc, sd;
+    vector<long long> prefix, constantSum, constantAway, positionSum, positionAway;
 
+    // Each of the four is a Fenwick tree over the positions where changes were made.
     void add(vector<long long>& tree, int i, long long v) {
         for (; i < (int)tree.size(); i += i & -i) tree[i] += v;
     }
@@ -38,14 +41,23 @@ private:
     }
 
     void point(int j, long long da, long long db) {
-        add(sa, j, da);
-        add(sb, j, j * da);
-        add(sc, j, db);
-        add(sd, j, (long long)j * (j - 1) / 2 * db);
+        add(constantSum, j, da);
+        add(constantAway, j, j * da);
+        add(positionSum, j, db);
+        add(positionAway, j, (long long)j * (j - 1) / 2 * db);
     }
 
     long long prefixTotal(int x) const {
+        // Count every change from position 0, then take away the positions before it.
+        long long cells = x + 1;
         long long t = (long long)x * (x + 1) / 2;
-        return prefix[x] + (x + 1) * query(sa, x) - query(sb, x) + t * query(sc, x) - query(sd, x);
+        long long cSum = query(constantSum, x);
+        long long cAway = query(constantAway, x);
+        long long pSum = query(positionSum, x);
+        long long pAway = query(positionAway, x);
+        long long constantPart = cells * cSum - cAway;
+        long long positionPart = t * pSum - pAway;
+        long long total = prefix[x] + constantPart + positionPart;
+        return total;
     }
 };
