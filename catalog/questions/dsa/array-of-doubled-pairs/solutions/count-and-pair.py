@@ -3,12 +3,15 @@ from collections import Counter
 
 def can_reorder_doubled(arr):
     count = Counter(arr)
-    # Smallest size first: a value can only be paired with a value that is twice as large.
+    # Smallest size first: no value left is small enough to have this one as its double.
     for value in sorted(count, key=abs):
-        if count[value] == 0:
+        copies = count[value]
+        if copies == 0:
             continue
-        if count[2 * value] < count[value]:
+        twice = 2 * value
+        doubles = count[twice]
+        if doubles < copies:
             return False
-        count[2 * value] -= count[value]
+        count[twice] = doubles - copies
         count[value] = 0
     return True
