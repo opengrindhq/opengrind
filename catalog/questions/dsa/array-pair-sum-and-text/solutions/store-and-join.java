@@ -6,10 +6,10 @@ class ArrayWrapper {
     }
 
     public int add(int[] other) {
-        int total = 0;
-        for (int x : nums) total += x;
-        for (int x : other) total += x;
-        return total;
+        int own = 0, theirs = 0;
+        for (int x : nums) own += x;
+        for (int x : other) theirs += x;
+        return own + theirs;
     }
 
     @Override
