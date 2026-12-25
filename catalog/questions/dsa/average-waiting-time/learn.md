@@ -1,27 +1,31 @@
 ## Pattern
 
-One pass that carries a single running clock from one item to the next.
+One pass over a line of jobs, carrying a single number from each job to the next.
 
 ## Key insight
 
-Each dish can only start once the one before it is finished. So the whole queue is summed up by one number, the time the cook is next free. Each customer changes that number once.
+The dishes before this one matter only through the minute the last of them is ready. So each dish starts at the later of two minutes: when it was ordered, and when the cook is free.
 
 ## Questions that lead there
 
-1. How long does the first customer wait?
-2. A second customer orders while the first is still cooking. When does their dish start?
-3. What does the cook need to remember after each dish?
-4. How does that one number change when a dish is done?
-5. If the average does not come out as a whole number, what should you do about the division?
+1. Show `question`. The first customer orders at 3 and the dish takes 3 minutes. When is it ready, and how long was the wait?
+2. Could we average the cooking times? Show `ignore-the-line`, then step through it. What is wrong in the red minute?
+3. How would you find when a dish starts with no cleverness at all? What does that repeat for every customer?
+4. Of everything that happened before a customer, what does their dish need to know?
+5. When does a dish start, if the cook is still busy? What if the cook is already free? Show `line-up-dishes`, then step through it.
+6. How does the minute the cook is free change after each dish?
+7. The cook is free from 7 and the next order comes at 9. When does that dish start? Show `cook-idle`, then step through it.
+8. What if the waits don't divide evenly by the number of customers?
 
 ## Traps
 
-- **Ignoring the queue.** Ask: "Can the second customer start the moment they order?" Let them run `queued-behind`.
-- **Dividing whole numbers.** Ask what the average is when the total does not split evenly. Let them run `thirds-average`.
-- **Large totals.** Ask how big the sum of waits can get with 100,000 customers. Let them run `large-burst`.
+- **Ignoring the line.** Ask: "Can the second dish start the minute it is ordered?" Let them run `queued-behind`.
+- **Starting a dish before its order.** Adding up cooking times forgets the minutes when the cook has nothing to do. Let them run `spaced-out`.
+- **Dividing as whole numbers.** Ask what the average is when the sum does not split evenly. Let them run `thirds-average`.
+- **A sum too big for 32 bits.** Ask how much 100,000 waits can add up to. Let them run `large-burst`.
 
 ## Prerequisites
 
 - Loops over a list of pairs.
-- The max of two numbers, and running totals.
-- Floating-point division.
+- The larger of two numbers, and adding up a sum in a loop.
+- Division that keeps the fraction.
