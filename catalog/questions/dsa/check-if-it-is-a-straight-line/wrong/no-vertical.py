@@ -6,6 +6,9 @@ def check_straight_line(coordinates: list[list[int]]) -> bool:
         return False
     dx, dy = x1 - x0, y1 - y0
     for x, y in coordinates[2:]:
-        if dx * (y - y0) != dy * (x - x0):
+        across, up = x - x0, y - y0
+        height = dx * up
+        needed = dy * across
+        if height != needed:
             return False
     return True
