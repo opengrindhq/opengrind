@@ -1,27 +1,31 @@
 ## Pattern
 
-Two pointers from both ends, where a mismatch forces one end to change and the walk keeps moving inward.
+Two pointers from both ends. An equal pair is settled, and when the ends differ there is only one merge to make.
 
 ## Key insight
 
-When the two ends differ, the smaller one has to grow, and the only way to grow it is to merge it with its neighbour on the inside. That merge is forced, so it is always safe. When the ends match, both can be dropped for free.
+A merge only adds, so an end can stay or grow but never shrink. When the two ends differ, the smaller end cannot stay as it is. It has one neighbour, so every plan that works makes that merge. When the ends are equal, settle both with no merge.
 
 ## Questions that lead there
 
-1. What must be true of the two end elements before the array can be a palindrome?
-2. If they already match, does the rest of the array need any change at the ends?
-3. If they differ, which one can ever become equal to the other?
-4. Which neighbour can that end merge with, and what happens to the array length?
-5. Is there any choice besides that one merge? Does the middle change the answer?
-6. So what should the walk do at each step?
+1. Show `question`. What must be true of the first and last values of a palindrome?
+2. How many plans are there, if each gap between two neighbours is either merged away or kept?
+3. Show `forced-merge` up to the two ends. Can a merge ever make an end smaller?
+4. So which of the two ends cannot stay as it is? Does that depend on what happens to the other one?
+5. How many neighbours does an end have? Now show the rest of `forced-merge`.
+6. If the ends are already equal, could merging them further in ever save a merge?
+7. Show `ends-in`, then step through it. Before each step, which end will change?
+8. At the last step one value is left in the middle. Does it need a partner?
+9. What if the left end always merged when the ends differ? Show `always-left`, then step through it.
+10. How many steps can the walk take for `n` values?
 
 ## Traps
 
-- **Always merging the left end.** Ask: when the ends differ, which one has to change? Let them run `trap-left`.
-- **Counting a matching pair as a merge.** Ask: when the ends already match, does anything need merging? Let them run `pair-equal`.
-- **Keeping merged sums in 32-bit integers.** Ask how large a merged value can get. Let them run `overflow`.
+- **Always merging the left end.** Ask: "When the ends differ, which one cannot stay?" Let them run `trap-left`.
+- **Counting an equal pair as a merge.** Ask: "Which two neighbours were merged here?" Let them run `pair-equal`.
+- **Keeping sums in 32 bits.** Ask how large a sum can get. The tests do not catch this one, not even `overflow`: its sums pass 32 bits, but the count still comes out right. Give them `[1000000000, 1000000000, 1000000000, 1, 1000000000, 1000000000, 1000000000, 1]`. The answer is 6, and sums that wrap around at 32 bits give 7.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Saying why a greedy step is safe, at least informally.
+- Reading an array by position from both ends.
+- Saying why a step is safe before taking it.

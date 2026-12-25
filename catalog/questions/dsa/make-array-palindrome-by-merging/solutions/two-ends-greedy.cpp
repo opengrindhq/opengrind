@@ -7,15 +7,16 @@ public:
         vector<long long> a(arr.begin(), arr.end());
         int i = 0, j = (int)a.size() - 1, ops = 0;
         while (i < j) {
-            if (a[i] == a[j]) {
+            long long first = a[i], last = a[j];
+            if (first == last) {
                 i++;
                 j--;
-            } else if (a[i] < a[j]) {
-                a[i + 1] += a[i];
+            } else if (first < last) {
+                a[i + 1] += first;
                 i++;
                 ops++;
             } else {
-                a[j - 1] += a[j];
+                a[j - 1] += last;
                 j--;
                 ops++;
             }
