@@ -1,10 +1,19 @@
-You are given a string s made only of the characters '(' and ')'.
+You are given a string `s` made only of the brackets `(` and `)`.
 
-A string of brackets is balanced when every '(' has its own pair of ')' characters after it. The pair must be written side by side, as two ')' characters in a row, and it must come after the '(' it belongs to. Two different '(' characters cannot share a pair.
+The string is balanced when both of these hold:
 
-You may insert '(' or ')' at any position in s. Return the fewest insertions that make s balanced.
+- Every `(` has two `)` of its own. The two stand side by side, somewhere after that `(`.
+- Every `)` belongs to one such pair, and every pair to one `(`.
+
+So `())` and `(())))` are balanced, and `())(` is not.
+
+You may insert `(` or `)` at any position, including the start and the end. You can't remove or move the brackets already there.
+
+<figure data-figure="question"></figure>
+
+Return the fewest insertions that make `s` balanced. If it is balanced already, return `0`.
 
 ## Constraints
 
-- 1 <= s.length <= 10^5
-- s consists of '(' and ')' only.
+- `1 <= s.length <= 10^5`
+- `s[i]` is `(` or `)`
