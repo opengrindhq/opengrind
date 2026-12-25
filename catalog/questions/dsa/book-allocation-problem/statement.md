@@ -1,6 +1,8 @@
-You have a row of books. Book `i` has `pages[i]` pages. Split the row into `students` runs of neighbouring books, one run for each student, so that every book belongs to exactly one run and every student gets at least one book.
+You have a row of books. Book `i` has `pages[i]` pages. Split the row into `students` runs of neighbouring books, one run for each student, so that every book belongs to exactly one run and every student gets at least one book. The books stay in their order.
 
-Return the smallest possible value of the largest total page count that any one student gets.
+<figure data-figure="question"></figure>
+
+A student's total is the sum of the pages in their run. Return the smallest value that the largest total can have.
 
 If there are more students than books, no split is possible. Return `-1` in that case.
 

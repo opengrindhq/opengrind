@@ -11,20 +11,23 @@ public:
             int count = 1;
             int load = 0;
             for (int p : pages) {
-                if (load + p > limit) {
+                int grown = load + p;
+                if (grown > limit) {
                     count++;
                     load = p;
                 } else {
-                    load += p;
+                    load = grown;
                 }
             }
             return count;
         };
         int lo = *max_element(pages.begin(), pages.end());
-        int hi = accumulate(pages.begin(), pages.end(), 0);
+        int total = accumulate(pages.begin(), pages.end(), 0);
+        int hi = total;
         while (lo < hi) {
             int mid = lo + (hi - lo) / 2;
-            if (studentsNeeded(mid) <= students) {
+            int needed = studentsNeeded(mid);
+            if (needed <= students) {
                 hi = mid;
             } else {
                 lo = mid + 1;
