@@ -3,6 +3,10 @@ def can_be_valid(s: str, locked: str) -> bool:
     n = len(s)
     if n % 2:
         return False
-    fixed_open = sum(1 for b, l in zip(s, locked) if l == "1" and b == "(")
-    fixed_close = sum(1 for b, l in zip(s, locked) if l == "1" and b == ")")
+    fixed_open = fixed_close = 0
+    for bracket, lock in zip(s, locked):
+        if lock == "1" and bracket == "(":
+            fixed_open += 1
+        if lock == "1" and bracket == ")":
+            fixed_close += 1
     return fixed_open <= n // 2 and fixed_close <= n // 2
