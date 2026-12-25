@@ -1,15 +1,29 @@
-## Fill each cell from two distances
+## Distance to the centre
 
-The grid has `2n-1` rows and `2n-1` columns, so its middle sits at position `n-1` in both directions. Take any cell. Measure how far its row is from the middle row, and how far its column is from the middle column. The value is one more than the smaller of those two distances.
+The title makes you expect squares inside squares, but the rule draws something else. A cell has two distances, one to the middle row and one to the middle column. The work is to find both and use the right one.
 
-Why the smaller one? Cells with the same smaller distance get the same value. The middle row and middle column are all 1, and values grow as you move away from them toward the corners. Using the larger distance would give a different grid: for n = 2 every cell except the centre would be 2.
+**The slow way first.** For each cell, walk one row at a time to the middle row and count the steps. Then walk one column at a time to the middle column. Take the smaller count and add 1. This is right, but it counts the same steps again for every cell. For n = 100 the grid has 39,601 cells, and the walks take almost 4 million steps. In general that is O(n³).
 
-Each cell needs two subtractions, two absolute values and a minimum, so the work per cell is constant. There are `(2n-1)` squared cells, so the time is O(n^2). The output itself takes O(n^2) space, and nothing else is stored.
+**The insight.** A cell's position already says how far it is, so there is nothing to walk. The middle is at `mid = n - 1`. Row `i` is `abs(i - mid)` rows away, and column `j` is `abs(j - mid)` columns away. Two subtractions replace the walk.
 
-## Walkthrough for n = 2
+The picture below fills the grid for n = 3 one row at a time. Watch the tints: they say which of the two distances is the smaller one, and so decides the cell.
 
-The grid is 3 by 3 and the middle is at position 1. Take the top-left corner, at row 0 and column 0. Its row distance is 1 and its column distance is 1. The smaller is 1, so the value is 2.
+<figure data-figure="row-by-row"></figure>
 
-Now the top middle cell, at row 0 and column 1. Its row distance is 1 and its column distance is 0. The smaller is 0, so the value is 1. The centre has both distances 0, so it is 1 as well.
+**Why it is correct.** The statement defines each cell by its own two distances, and `abs` gives both exactly, on either side of the middle. No cell needs another cell's value. The loops visit every row and column once, so no cell is missed.
 
-The finished grid is 2 1 2, then 1 1 1, then 2 1 2. Each cell took one constant-time step, and the 9 cells took 9 steps in total.
+The middle row has distance 0 in every cell, so all of it holds 1. The middle column does too. Values grow only when both distances grow, which is towards the corners.
+
+**The trap: the larger distance.** It does give squares inside squares, so it looks like what the title promises. The picture below shows both grids for n = 3.
+
+<figure data-figure="smaller-or-larger"></figure>
+
+The top middle cell tells them apart. It is on the middle column, so it must hold 1. The larger distance makes it 3. The example `example-1` catches this as well. For n = 1 the two agree, because the only cell has both distances 0.
+
+**The other trap: two-digit values.** The corners hold n, so from n = 10 on a value can take two digits. Storing numbers is safe. Building the rows as text, or keeping only the last digit, is not.
+
+<figure data-figure="ten-in-one-cell"></figure>
+
+Both ideas pass every grid up to n = 9 and fail on `n-ten`.
+
+**Cost.** Each cell takes a fixed amount of work, and there are (2n - 1)² cells, so the time is O(n²). The grid we return takes O(n²) space, and the loops keep only a few numbers beside it. The output has that many cells, so no answer can write it in less time.
