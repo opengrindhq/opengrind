@@ -1,8 +1,12 @@
-You are given an `n x n` square table of integers, `grid`.
+You are given `grid`, a square grid of integers with `n` rows and `n` columns.
 
-Form a new `(n - 2) x (n - 2)` matrix called `result` where each entry `result[r][c]` equals the maximum number found in the `3 x 3` subgrid of `grid` whose top-left corner is at row `r` and column `c` (spanning rows `r` to `r + 2` and columns `c` to `c + 2`).
+A block is a square of 3 neighbouring rows and 3 neighbouring columns, so it holds nine numbers. Blocks can overlap.
 
-Return the computed `(n - 2) x (n - 2)` matrix.
+Build a new grid with `n - 2` rows and `n - 2` columns. The number at row `r`, column `c` is the largest number in the block whose top left corner is at row `r`, column `c` of `grid`. That block covers rows `r` to `r + 2` and columns `c` to `c + 2`.
+
+<figure data-figure="question"></figure>
+
+Return the new grid.
 
 ## Constraints
 
