@@ -1,25 +1,34 @@
 ## Pattern
 
-A window of fixed length slides along the string, and each window is one candidate code to record.
+A window of fixed size slides along the string. Each window is kept as a number, and an array remembers which numbers have come up.
 
 ## Key insight
 
-There are 2 to the power k codes, and a string of length n has at most n minus k plus 1 windows. Every code must show up as some window, so the answer is true exactly when the windows cover all 2 to the power k codes. Once a window is a number, moving it one step costs a fixed amount of work.
+A code can only appear as one of the string's windows of length k. So read the windows once and count the different ones, instead of searching for each code. Neighbouring windows share all but one character at each end, so the next window's number comes from the last one in constant time.
 
 ## Questions that lead there
 
-1. How many codes of length k exist? How many windows does the string have? What does it mean if there are fewer windows than codes?
-2. Which code does each window spell? Do two windows ever need to be compared letter by letter?
-3. When the window slides one step, how much of the old window is still there?
-4. Can you keep the window as a number and update it with a shift and a mask?
-5. What do you need to remember about the codes you have already seen?
+1. Show `question`. Where does each of the four codes appear? May two of them overlap?
+2. How would you check with no cleverness at all? Show `search-each`, then step through it.
+3. How many codes are there when k is 20? What does each search read again?
+4. Turn it around. Where in the string could a code be? How many places is that?
+5. Show `collect`, then step through it. There are more blocks than codes, so why is the answer false?
+6. When the block moves one place, which characters stay, which one leaves and which one joins?
+7. Read a block as a binary number. How do you get the next number from the last one? Show `slide`, then step through it.
+8. What does the mask clear, and when does it have nothing to clear?
+9. Each code is now a number from 0 up. How would you remember which ones have come up? Show `mark-off`, then step through it.
+10. Why does it stop before the end of the string?
 
 ## Traps
 
-- **Counting windows instead of codes.** Ask: "If the string is long enough, does every code have to appear?" Let them run `pigeonhole-trap`.
+- **Counting windows instead of different codes.** Ask: "If the string is long enough, does every code have to appear?" Let them run `pigeonhole-trap`.
 - **Dropping the last window.** Ask: "Which window does your loop reach last?" Let them run `last-window-needed`.
+- **Never clearing the old bit.** Ask: "After three characters, how many bits does your number hold?" Let them run `pigeonhole-trap`.
+- **Building the codes without zeros in front.** Ask: "What does your code for the number 0 look like when k is 2?" Let them run `missing-pair`.
+- **Counting before the first full window.** Ask: "You have read one character and k is 2. Which code is that?" Let them run `short-first-window`, where 00 is missing.
 
 ## Prerequisites
 
-- Sliding a fixed-size window along an array or string.
-- Bits and masks: shifting, OR, and AND with a mask.
+- Substrings, and sliding a window of fixed size along a string.
+- Binary numbers, bit shifts and masks.
+- A set, and an array used as a list of flags.

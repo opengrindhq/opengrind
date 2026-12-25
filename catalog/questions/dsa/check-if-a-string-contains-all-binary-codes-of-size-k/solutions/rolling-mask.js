@@ -10,10 +10,14 @@ function hasAllCodes(s, k) {
     const seen = new Uint8Array(total);
     let found = 0, code = 0;
     for (let i = 0; i < s.length; i++) {
-        code = ((code << 1) | (s[i] === '1' ? 1 : 0)) & mask;
-        if (i >= k - 1 && !seen[code]) {
-            seen[code] = 1;
-            if (++found === total) return true;
+        const shifted = (code << 1) | (s[i] === '1' ? 1 : 0);
+        code = shifted & mask;
+        if (i >= k - 1) {
+            const start = i - k + 1;  // where this window starts
+            if (!seen[code]) {
+                seen[code] = 1;
+                if (++found === total) return true;
+            }
         }
     }
     return false;
