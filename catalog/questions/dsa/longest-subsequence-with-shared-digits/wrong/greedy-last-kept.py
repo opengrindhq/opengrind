@@ -3,10 +3,10 @@ def longest_shared_digits(nums: list[int]) -> int:
     if not nums:
         return 0
     count = 1
-    last = set(str(nums[0]))
+    last_kept = nums[0]
     for x in nums[1:]:
-        digits = set(str(x))
-        if digits & last:
+        shared = set(str(x)) & set(str(last_kept))
+        if shared:
             count += 1
-            last = digits
+            last_kept = x
     return count
