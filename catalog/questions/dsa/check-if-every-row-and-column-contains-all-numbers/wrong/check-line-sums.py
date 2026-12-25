@@ -3,6 +3,10 @@ def check_valid(matrix: list[list[int]]) -> bool:
     n = len(matrix)
     target = n * (n + 1) // 2
     for i in range(n):
-        if sum(matrix[i]) != target or sum(matrix[r][i] for r in range(n)) != target:
+        row = matrix[i]
+        col = [matrix[r][i] for r in range(n)]
+        row_sum = sum(row)
+        col_sum = sum(col)
+        if row_sum != target or col_sum != target:
             return False
     return True
