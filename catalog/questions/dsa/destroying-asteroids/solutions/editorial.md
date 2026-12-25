@@ -1,6 +1,6 @@
 ## Each round, take the largest one that fits
 
-Every asteroid the planet destroys makes it bigger. So an asteroid that is too heavy now may be easy later, and the order decides everything. In example 4 the planet weighs 6 and the list starts with 14. Meeting them in the order given loses at once.
+Every asteroid the planet destroys makes it bigger. So an asteroid that is too heavy now may be easy later, and the order matters. In example 4 the planet weighs 6 and the list starts with 14. Meeting them in the order given loses at once.
 
 One fact makes this manageable: the planet never shrinks. An asteroid it can beat now, it can still beat later. So taking any asteroid that fits can't hurt.
 
