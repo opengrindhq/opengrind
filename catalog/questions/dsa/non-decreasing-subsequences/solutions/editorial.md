@@ -1,8 +1,8 @@
 ## Try every pick
 
-A run keeps some entries and drops the rest. The hard part is the repeats: with two 2s in the list, taking the first or the second can give the same run.
+A run takes some entries and leaves the rest. The hard part is the repeats: with two 2s in the list, taking the first or the second can give the same run.
 
-The simplest plan builds everything and checks it after. Each entry is kept or dropped, so `n` entries give 2 × 2 × … = 2^n picks. One number can hold a whole pick: its binary digits say which positions to keep. Counting from 0 to 2^n - 1 goes through every pick once.
+The simplest plan builds everything and checks it after. Each entry is taken or left, so `n` entries give 2 × 2 × … = 2^n picks. One number can hold a whole pick: its binary digits say which positions to take. Counting from 0 to 2^n - 1 goes through every pick once.
 
 Keep a pick if it has at least two entries and never drops. Put it in a set, which holds equal runs once. The picture below does this on `[1, 2, 2]`. Watch for the crossed-out boxes.
 
@@ -24,7 +24,7 @@ Each place in the run has its own choices: every later entry in the list. Go thr
 
 This is backtracking. To spot repeats, each place keeps its own small set of tried values.
 
-The picture below runs this on `[2, 3, 1, 3]`. The tree has a box for all sixteen picks. Watch how a cut takes everything under it too.
+The picture below runs this on `[2, 3, 1, 3]`. The tree has a box for all sixteen picks. Watch how a cut takes everything after it too.
 
 <figure data-figure="skip-repeats"></figure>
 

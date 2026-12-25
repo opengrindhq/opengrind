@@ -3,7 +3,7 @@ class Solution {
         int n = nums.length;
         Set<List<Integer>> found = new HashSet<>();
         for (int mask = 0; mask < (1 << n); mask++) {
-            // One bit for each position: 1 keeps the entry there, 0 drops it.
+            // One bit for each position: 1 takes the entry there, 0 leaves it.
             int[] bits = new int[n];
             for (int i = 0; i < n; i++) bits[i] = mask >> i & 1;
             List<Integer> picked = new ArrayList<>();

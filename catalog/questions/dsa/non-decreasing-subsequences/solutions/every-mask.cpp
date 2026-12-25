@@ -11,7 +11,7 @@ public:
         // A vector has no built-in hash, so each run is kept under its text.
         unordered_map<string, vector<int>> found;
         for (int mask = 0; mask < (1 << n); mask++) {
-            // One bit for each position: 1 keeps the entry there, 0 drops it.
+            // One bit for each position: 1 takes the entry there, 0 leaves it.
             vector<int> bits(n);
             for (int i = 0; i < n; i++) bits[i] = mask >> i & 1;
             vector<int> picked;
