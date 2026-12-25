@@ -1,5 +1,5 @@
-#include <set>
 #include <string>
+#include <vector>
 using namespace std;
 
 class Solution {
@@ -14,23 +14,28 @@ public:
         int length = (int)n.size();
         long long x = stoll(n);
         int half = (length + 1) / 2;
-        // The all-nines number one digit shorter, and the one-with-zeros number one digit longer.
-        set<long long> candidates = {pow10Of(length - 1) - 1, pow10Of(length) + 1};
+        // The largest number with one digit fewer, and the smallest palindrome with one digit more.
+        long long shorter = pow10Of(length - 1) - 1;
+        long long longer = pow10Of(length) + 1;
+        vector<string> candidates = {to_string(shorter), to_string(longer)};
         long long prefix = stoll(n.substr(0, half));
-        for (long long p = prefix - 1; p <= prefix + 1; p++) {
-            string s = to_string(p);
-            if ((int)s.size() != half) continue;
-            string rest = (length % 2 == 1) ? s.substr(0, s.size() - 1) : s;
-            string mirrored = s + string(rest.rbegin(), rest.rend());
-            candidates.insert(stoll(mirrored));
+        for (long long left = prefix - 1; left <= prefix + 1; left++) {
+            string front = to_string(left);
+            if ((int)front.size() != half) continue;
+            // On an odd length the middle digit is not copied.
+            string back = front.substr(0, length / 2);
+            back = string(back.rbegin(), back.rend());
+            string mirror = front + back;
+            candidates.push_back(mirror);
         }
-        candidates.erase(x);
-        long long best = -1;
-        for (long long c : candidates) {
-            long long d = c > x ? c - x : x - c;
-            long long bestDiff = best > x ? best - x : x - best;
-            if (best < 0 || d < bestDiff || (d == bestDiff && c < best)) best = c;
+        long long nearest = shorter;
+        for (const string& text : candidates) {
+            long long candidate = stoll(text);
+            long long gap = candidate > x ? candidate - x : x - candidate;
+            long long bestGap = nearest > x ? nearest - x : x - nearest;
+            if (gap == 0) continue;
+            if (gap < bestGap || (gap == bestGap && candidate < nearest)) nearest = candidate;
         }
-        return to_string(best);
+        return to_string(nearest);
     }
 };

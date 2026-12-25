@@ -1,22 +1,47 @@
 ## Walk outward from the number
 
-Check the numbers just below and just above the input, one distance at a time. At distance 1, try `x - 1` and then `x + 1`. At distance 2, try `x - 2` and `x + 2`. The first palindrome found is the closest, and trying the smaller number first at each distance handles ties.
+It is easy to tell whether a number is a palindrome. What's hard is knowing which ones are near `n`.
 
-This is correct, but the distance can be huge. For an 18-digit input, the nearest palindrome can be about a billion away, so the walk takes about a billion steps. That is far too slow.
+The simplest way is to look around. Check the numbers one away from `n`, then two away, and so on. The first palindrome we meet is the nearest, because every closer number has failed. At each distance we check the smaller number first, so a tie goes to it.
+
+The picture below does this for `n = 1997`.
+
+<figure data-figure="walk"></figure>
+
+Here the answer is only 5 away. But long palindromes are far apart. With 18 digits, the answer can be 550 million away, and every number on the way there is checked and thrown out. If the distance is `D` and `n` has `L` digits, that is O(D × L) time and O(L) space. It is too slow.
 
 ## Mirror the left half and add two edge palindromes
 
-The closest palindrome is almost always built from the left half of the digits. Take the first `half = ⌈L / 2⌉` digits, where `L` is the length. Mirror that half onto the right side to get a palindrome of length `L`. The mirror may land on the input, or it may land on the wrong side of it, so also try the half minus one and the half plus one.
+A palindrome's right half is its left half read backwards. So we never have to search for one. We pick a left half and copy it across.
 
-Two more candidates cover powers of ten, where the mirror can fail:
+This also puts palindromes of one length in order: a larger left half always makes a larger palindrome. Now look at `n = 1997`, whose left half is 19:
 
-- The all-nines number one digit shorter, `10^(L-1) - 1`. This is the closest below a number like `1000`.
-- The one-with-zeros number one digit longer, `10^L + 1`. This is the closest above a number like `99`.
+- The half 18 makes 1881, which must be below `n`. Any smaller half lands lower still, so it is further away.
+- The half 20 makes 2002, which must be above `n`. Any larger half lands higher still.
+- The half 19 makes 1991. It starts like `n`, so it can land on either side.
 
-Drop the input itself, then choose the candidate with the smallest difference. On a tie, take the smaller number.
+Of all the four-digit palindromes, only these three can win.
 
-On the first example, `n = "99"`, the length is 2 and the left half is `9`. The mirrors are `88` (from `8`), `99` (from `9`, which is the input and is dropped), and nothing from `10`, because that has the wrong length. The two edge palindromes are `9` and `101`. The closest is `101`, which is 2 away. `88` is 11 away. The answer is `101`.
+A palindrome with a different length can win too. The largest with fewer digits is all nines, here 999. The smallest with more digits is a 1, then zeros, then a 1, here 10001. We call these two the edge palindromes.
 
-There are at most five candidates, each built in O(L) time, so the work is O(L) time and O(L) space.
+That makes five candidates. The picture below builds them, then measures each one's distance from `n`. Watch the row of palindromes in order: everything outside the candidates is crossed out before we measure anything.
 
-Use 64-bit integers in languages that have them, since the answer can be `10^18 + 1`. In JavaScript, use `BigInt`.
+<figure data-figure="candidates"></figure>
+
+### When the length changes
+
+The edge palindromes looked useless for 1997. They matter next to a power of ten. The picture below runs the same steps on `n = 1000`. Lowering its left half, 10, leaves 9, which has lost a digit.
+
+<figure data-figure="power-of-ten"></figure>
+
+The same thing happens at the other end. For `n = 99`, raising the left half from 9 gives 10, which has gained a digit. The answer there is the longer edge palindrome, 101.
+
+### Details that catch people
+
+- **`n` can be a palindrome.** Then the middle candidate is `n` itself, at distance 0, and we skip it. For `1991` that leaves 1881 and 2002 on its two sides, and 2002 wins.
+- **An odd length has a middle digit.** It belongs to the left half but isn't copied. The half 123 makes 12321, not 123321.
+- **Large numbers.** The answer can be 10^18 + 1, which needs a 64-bit integer. In JavaScript, use `BigInt`.
+
+### Cost
+
+There are at most five candidates, however long `n` is. Building and measuring one takes work for each digit, so this is O(L) time. The candidates are stored as text, so it is O(L) space.

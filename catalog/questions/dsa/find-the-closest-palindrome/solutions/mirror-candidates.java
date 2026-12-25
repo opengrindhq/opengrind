@@ -9,24 +9,27 @@ class Solution {
         int length = n.length();
         long x = Long.parseLong(n);
         int half = (length + 1) / 2;
-        // The all-nines number one digit shorter, and the one-with-zeros number one digit longer.
-        Set<Long> candidates = new HashSet<>();
-        candidates.add(pow10Of(length - 1) - 1);
-        candidates.add(pow10Of(length) + 1);
+        // The largest number with one digit fewer, and the smallest palindrome with one digit more.
+        long shorter = pow10Of(length - 1) - 1;
+        long longer = pow10Of(length) + 1;
+        List<String> candidates = new ArrayList<>(List.of(Long.toString(shorter), Long.toString(longer)));
         long prefix = Long.parseLong(n.substring(0, half));
-        for (long p = prefix - 1; p <= prefix + 1; p++) {
-            String s = Long.toString(p);
-            if (s.length() != half) continue;
-            String rest = (length % 2 == 1) ? s.substring(0, s.length() - 1) : s;
-            candidates.add(Long.parseLong(s + new StringBuilder(rest).reverse()));
+        for (long left = prefix - 1; left <= prefix + 1; left++) {
+            String front = Long.toString(left);
+            if (front.length() != half) continue;
+            // On an odd length the middle digit is not copied.
+            String back = new StringBuilder(front.substring(0, length / 2)).reverse().toString();
+            String mirror = front + back;
+            candidates.add(mirror);
         }
-        candidates.remove(x);
-        long best = -1;
-        for (long c : candidates) {
-            long d = Math.abs(c - x);
-            long bestDiff = best < 0 ? Long.MAX_VALUE : Math.abs(best - x);
-            if (best < 0 || d < bestDiff || (d == bestDiff && c < best)) best = c;
+        long nearest = shorter;
+        for (String text : candidates) {
+            long candidate = Long.parseLong(text);
+            long gap = Math.abs(candidate - x);
+            long bestGap = Math.abs(nearest - x);
+            if (gap == 0) continue;
+            if (gap < bestGap || (gap == bestGap && candidate < nearest)) nearest = candidate;
         }
-        return Long.toString(best);
+        return Long.toString(nearest);
     }
 }
