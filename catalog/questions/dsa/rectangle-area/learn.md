@@ -23,7 +23,7 @@ The part both rectangles cover is itself a rectangle. It runs from the later sta
 - **Clipping only the width.** Ask what the height comes out as when one rectangle sits above the other. Let them run `vertical-gap-trap`.
 - **Clipping nothing.** Ask what two negative sides multiply to. Let them run `diagonal-gap-trap`.
 - **Using the outer edges.** Taking the smaller left and the larger right edge measures the box around both. Let them run `corner-overlap`.
-- **Dropping the minus sign instead of clipping.** A gap 3 wide is not a shared part 3 wide. Let them run `horizontal-apart`.
+- **Dropping the minus sign instead of clipping.** A gap 2 wide is not a shared part 2 wide. Let them run `horizontal-apart`.
 
 ## Prerequisites
 

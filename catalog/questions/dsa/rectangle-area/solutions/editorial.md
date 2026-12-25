@@ -1,6 +1,6 @@
 ## Count the unit cells
 
-One rectangle's area is width × height. Two rectangles together are harder, because the shape they cover may have no width or height of its own.
+One rectangle's area is width × height. Two rectangles together are harder, because the shape they cover need not be a rectangle.
 
 All the corners are integers, so we can cut the plane into unit squares. Take the box around both rectangles and look at every square in it. A square counts if either rectangle covers it.
 
