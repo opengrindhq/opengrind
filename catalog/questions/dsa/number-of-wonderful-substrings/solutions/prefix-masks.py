@@ -1,14 +1,13 @@
 def wonderful_substrings(word: str) -> int:
-    # seen[mask] counts the earlier running flag sets equal to mask, starting with the empty prefix.
-    seen = [0] * 1024
-    seen[0] = 1
-    mask = 0
+    seen = {0: 1}  # how many times each running set of odd letters came up; the empty start counts once
+    mask = 0  # one bit per letter: 1 when its count so far is odd
     total = 0
     for ch in word:
         mask ^= 1 << (ord(ch) - ord("a"))
-        # A substring is wonderful when its flags are zero or a single bit, so pair with those earlier sets.
-        total += seen[mask]
+        same = seen.get(mask, 0)  # starts that leave no odd letter
+        one_apart = 0  # starts that leave exactly one odd letter
         for bit in range(10):
-            total += seen[mask ^ (1 << bit)]
-        seen[mask] += 1
+            one_apart += seen.get(mask ^ (1 << bit), 0)
+        total += same + one_apart
+        seen[mask] = same + 1
     return total
