@@ -1,11 +1,13 @@
-You get a list of integers. The numbers are all different, and they go up from left to right.
+You are given `arr`, a list of integers in strictly increasing order. Positions are counted from 0.
 
-Look for a position where the number stored there equals the position itself. Positions start at 0. Return the smallest such position. If no position matches, return `-1`.
+A position matches when the number stored there equals the position itself. Return the smallest position that matches. If none does, return `-1`.
 
-Checking every position one by one is correct. Can you find the answer faster than that?
+<figure data-figure="question"></figure>
+
+Checking every position is correct. Can you find the answer without looking at them all?
 
 ## Constraints
 
 - `1 <= arr.length < 10^4`
 - `-10^9 <= arr[i] <= 10^9`
-- `arr` is sorted in strictly ascending order, so no two values are equal.
+- `arr[i] < arr[i + 1]` for every valid `i`
