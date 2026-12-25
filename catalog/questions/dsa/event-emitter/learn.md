@@ -1,29 +1,33 @@
 ## Pattern
 
-A small class design: group records by a key and keep each group in the order its records arrived.
+Group entries by a key, and keep each group in the order its entries arrived.
 
 ## Key insight
 
-Events never touch each other, so each event needs only its own list of listeners in the order added. Every add is a new entry with a mark saying whether it is a once listener. emit reads the list front to back, then keeps only the entries not marked once, built as a new list in one pass.
+A call on one event never needs another event's entries, so each event gets a list of its own. Every add is a new entry at the end, with a once mark. That keeps the list in the order `emit` must return. After an `emit`, build a new list from the entries not marked, and never delete from the list you are walking.
 
 ## Questions that lead there
 
-1. If you kept every listener of every event in one big list, what would emit have to step over?
-2. Does a call on one event ever need to look at another event's listeners?
-3. The same id can be added to one event three times. What must your structure hold after that?
-4. emit must report listeners in the order they were added. Which plain structure keeps that order for free?
-5. After emit, the once listeners must go. What goes wrong if you delete them one by one while walking the list by position?
-6. How could you end up with the listeners to keep without deleting anything in place?
+1. Show `question`. What should each of the last four calls return?
+2. What is the plainest thing to store that answers every call correctly? Show `one-list`, then step through it.
+3. In that picture, what did the `off` for `load` have to read? What would it cost with 90,000 entries of other events?
+4. Does a call on one event ever need another event's entries? What does that let you store instead?
+5. Show `own-list`, then step through it. Why does a new entry go at the end?
+6. The same id is added three times. How many entries must there be, and why isn't a set of ids enough?
+7. Which entry does `off` remove, and why is the first match the right one? Show `off-one`, then step through it.
+8. After an `emit`, the entries marked once must go. What could go wrong if you delete them during the walk? Show `skipped`, then step through it.
+9. How can you get the list that is left without deleting anything during the walk?
 
 ## Traps
 
-- **Keying listeners by id.** A set or a map keyed by id holds each id once, so repeated adds vanish. Ask: after adding id five three times, how many entries do you hold? Run `same-id-three-times`.
-- **Deleting while walking.** Removing an entry shifts the next one into the slot the loop just checked, so it is skipped. Ask: after deleting at a position, what sits at that position now? Run `adjacent-once`.
-- **off removes every copy.** A filter on the id drops all matches, but off removes only the earliest one. Ask: with the same id added twice and one off, how many should be left? Run `off-one-of-two`.
-- **Once listeners never removed.** Forgetting to drop them after emit makes them run again. Ask: what does a second emit return? Run `single-once`.
+- **Storing each id once.** A set, or a map keyed by id, loses the repeated adds. Let them run `same-id-three-times`.
+- **Deleting while walking.** Each delete moves the next entry into a position the walk has finished with. Let them run `adjacent-once`.
+- **Removing every copy.** One call removes only the earliest match. Let them run `off-one-of-two`.
+- **Never removing the once listeners.** They would run again on the next emit. Let them run `single-once`.
+- **An event with no list.** Every call must still answer for it. Let them run `empty-unknown-event`.
 
 ## Prerequisites
 
-- A hash map from a string to a list in your language.
-- Appending to a list, removing at a position, and building a filtered copy.
-- Writing a class with methods that share state.
+- Looking up a value by its key in a hash map.
+- Adding to the end of a list, removing at a position, and building a filtered copy.
+- Writing a class whose methods share state.

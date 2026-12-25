@@ -1,25 +1,51 @@
 ## One list of every listener
 
-Keep a single list of every listener of every event, each entry holding its event name, its id and whether it is a once listener, in the order added. subscribe and once append. off walks the list and deletes the first entry with the right event and id. emit collects the ids of the asked event in order, then drops that event's once entries. listener_count counts the event's entries.
+Listeners of many events arrive mixed together, some of them stay for only one emit, and the same id can be added twice.
 
-It is correct because one list in the order added is also in the order added for each event on its own. The cost is that every off, emit and listener_count walks all listeners of all events: `O(L)` per call for `L` listeners in all, and `O(L)` space. With up to `10^5` calls and tens of thousands of listeners attached at once, that is too slow for the largest tests.
+Start with the plainest thing that works: one list. Each `subscribe` or `once` adds an entry at the end, with the event, the id and a once mark. That mark says whether the listener goes after its next emit. The other three calls read through the list and look for entries of their event.
 
-## A map from each event to its own list
+The picture below runs the second example. Watch the brace, which marks the entries a call read.
 
-Keep a map from event name to that event's listeners, in the order added, each entry marked once or not. subscribe and once append to the event's list. off finds the first entry with the id, removes it and returns true; an unknown event or a missing id returns false. emit copies out every id in order, then builds a new list holding only the entries not marked once. listener_count is the list's length, or 0 for an unknown event.
+<figure data-figure="one-list"></figure>
 
-It is correct because events are independent, and an append-only list keeps exactly the order emit must report. Repeated ids are separate entries, so they run and count separately, and off stops at the earliest match. Building the kept list in one pass avoids skipping entries the way deleting in place would.
+It is correct. New entries only go at the end, so the entries of any one event are also in the order they were added.
 
-subscribe, once and listener_count are `O(1)`. off and emit are `O(k)` for `k` listeners of that event, at most `10^3`. Space is `O(L)`.
+The trouble is the reading. An `off` for `load` reads through the entries of `save`. Suppose 90 events have 1,000 listeners each. That is 90,000 entries, and an `emit` for a tiny event still reads them all. Ten thousand such calls read 900 million entries.
 
-Walking through Example 1 on the event click:
+Each `off`, `emit` and `listener_count` takes `O(L)` time, where `L` is the number of listeners of all events together. Space is `O(L)`.
 
-| Call | Listeners after it | Returns |
-|---|---|---|
-| subscribe(click, 3) | 3 | null |
-| once(click, 8) | 3, 8 (once) | null |
-| subscribe(click, 5) | 3, 8 (once), 5 | null |
-| listener_count(click) | 3, 8 (once), 5 | 3 |
-| emit(click) | 3, 5 | [3, 8, 5] |
-| emit(click) | 3, 5 | [3, 5] |
-| listener_count(click) | 3, 5 | 2 |
+## A list for each event
+
+**A call on one event never needs another event's entries, so give each event a list of its own.** A hash map, which finds a value by its key in about constant time, leads from the event's name to its list.
+
+The picture below runs the first example. Watch the entry marked `once: true` when the first `emit` comes.
+
+<figure data-figure="own-list"></figure>
+
+An `off` reads one list from the front and stops at the first match. The next picture shows the three `off` calls of the second example. The one for `load` finds no list and reads nothing.
+
+<figure data-figure="off-one"></figure>
+
+### Why it's correct
+
+Every add makes a new entry at the end, and removing an entry never reorders the rest. So the list is always in the order added, which is the order `emit` must return. For the same reason, the first match is the earliest one added.
+
+It is tempting to store each id once, as a key, so that `off` needs no search. But an id added three times must run three times, as the test `same-id-three-times` checks. A set of ids would run it once.
+
+An `off` that filters out every copy is wrong too. In the test `off-one-of-two`, one 4 must be left.
+
+### Removing the once listeners
+
+After an `emit`, the marked entries must go. Deleting each one during the walk looks simple. But each delete moves the next entry back, so the walk misses it. The picture below shows it on the test `adjacent-once`.
+
+<figure data-figure="skipped"></figure>
+
+So don't change the list you are walking. Copy out the ids first, then build a new list from the entries that stay. Every entry is looked at once, and none moves.
+
+### Cost
+
+`subscribe` and `once` add at the end, and `listener_count` reads a length. Each takes `O(1)` time on average.
+
+`off` and `emit` take `O(k)` time, where `k` is the number of listeners of that one event. It is at most 1,000 here, however many other events there are. If all listeners share one event, `k` equals `L` and nothing is saved.
+
+Space is `O(L)`, one entry for each listener. A name whose list became empty also stays in the map, and there are at most 1,000 names.
