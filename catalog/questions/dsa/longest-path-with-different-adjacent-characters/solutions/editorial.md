@@ -4,7 +4,7 @@ The longest path can start and end anywhere in the tree. Nothing tells us which 
 
 So try them all. From each node, walk outward along every edge whose two letters differ, and never turn straight back. Count the nodes on the way, and keep the longest count.
 
-The picture below does this on the first example. The crossed-out edge joins two nodes with the same letter. Watch how much of the tree each new start walks again.
+The picture below does this on the first example. One edge joins two nodes with the same letter, so no walk crosses it. Watch how much of the tree each new start walks again.
 
 <figure data-figure="every-start"></figure>
 
@@ -22,8 +22,8 @@ Many walks cross the same edges and learn the same thing. We want each node to d
 
 So take each node `v` in turn as the highest. Call the longest valid path that starts at a node and only goes down its **chain**. A child can bring its chain to `v` when the two letters differ. Let `first` and `second` be the two longest chains brought, or 0 where there is none. Two different sums come out:
 
-- **The best path through `v`** uses both sides: `first + 1 + second`. It competes for the answer.
-- **The chain of `v`** uses one side: `first + 1`. The parent gets this one, because a path that already used both sides can't also go up.
+- **The best path through `v`** uses both sides: `through = first + 1 + second`. It competes for the answer.
+- **The chain of `v`** uses one side: `chain = first + 1`. The parent gets this one, because a path that already used both sides can't also go up.
 
 A node needs its children's chains first. So list the nodes from the root outward (breadth-first order), where every parent comes before its children. Then go through that list backwards. Working out small answers below to build the one above is called tree DP, short for dynamic programming on a tree.
 
