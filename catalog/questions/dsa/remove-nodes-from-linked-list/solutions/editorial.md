@@ -18,7 +18,7 @@ Start from the other end. Nothing comes after the last node, so it always stays.
 
 Now step one node to the left. The values after this node are the ones we have already passed. So the largest value seen so far is the largest value after this node, and one comparison decides it.
 
-The links lead only forward, so first we turn them round. Take each node off the front of the list and put it at the front of a second list. Save the next node before changing a link, or the rest of the list is lost.
+The links lead only forward, so first we turn them round. The picture below points each node back at the node before it. Save the next node before changing a link, or the rest of the list is lost.
 
 <figure data-figure="turn-links"></figure>
 
