@@ -1,8 +1,8 @@
 def is_subset(arr1: list[int], arr2: list[int]) -> bool:
-    # Wrong on purpose: demands the two multisets be identical.
+    # Wrong on purpose: demands equal counts in both lists.
     counts = {}
-    for x in arr1:
-        counts[x] = counts.get(x, 0) + 1
-    for x in arr2:
-        counts[x] = counts.get(x, 0) - 1
-    return all(c == 0 for c in counts.values())
+    for value in arr1:
+        counts[value] = counts.get(value, 0) + 1
+    for value in arr2:
+        counts[value] = counts.get(value, 0) - 1
+    return all(count == 0 for count in counts.values())
