@@ -10,7 +10,8 @@ function longestSwitchingSubarray(arr) {
         if (!(right - 2 >= left && arr[right] === arr[right - 2])) {
             left = right - 1;
         }
-        best = Math.max(best, right - left + 1);
+        const length = right - left + 1;
+        best = Math.max(best, length);
     }
     return best;
 }
