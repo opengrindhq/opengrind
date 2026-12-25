@@ -1,8 +1,12 @@
-You are given a binary tree through its root. Take any node: its subtree is that node together with everything hanging below it. The subtree sum of a node is the total of every value inside its subtree.
+You are given the root of a binary tree. Each node holds an integer, and values may repeat.
 
-Find the subtree sum that appears most often when you check every node in the tree. If several sums are tied for the highest count, return every one of them, in any order.
+The subtree of a node is that node together with everything below it. Its subtree sum is the total of all the values in it. Every node has one, and the root's is the sum of the whole tree.
+
+<figure data-figure="question"></figure>
+
+Return a list that holds the subtree sum that comes up most often. If several sums tie for the highest count, the list holds each of them once, in any order.
 
 ## Constraints
 
-- The number of nodes in the tree is in the range `[1, 10^4]`.
+- The tree has between `1` and `10^4` nodes.
 - `-10^5 <= Node.val <= 10^5`

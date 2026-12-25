@@ -1,25 +1,30 @@
 ## Pattern
 
-Compute a value for each node from its children's values, then tally the results.
+Work out a value for each node from its children's values, and count the values in a hash map.
 
 ## Key insight
 
-A node's subtree sum is its own value plus its children's subtree sums. So once the children are done, each node costs one step. Count every sum as it is made, and the most frequent ones fall out of the tally.
+A node's subtree sum is its own value plus its two children's subtree sums. With every child done before its parent, each node takes one short sum, and nothing below it is read again.
 
 ## Questions that lead there
 
-1. How many nodes does the subtree of the root contain? How many subtrees does the tree have in all?
-2. If you walk each subtree to add it up, how often does each node get visited across all those walks?
-3. A node's subtree is its value plus its two children's subtrees. What do you need from the children to get the node's sum?
-4. In what order should you visit the nodes so the children are always done first?
-5. How would you keep track of how often each sum appears, and how would you pick out every sum tied for the top?
+1. Show `question`. How many subtrees does this tree have? What is the sum of each?
+2. How would you find every sum with no cleverness at all? Show `each-subtree`, then step through it.
+3. Look at the "nodes read" column. How often is a leaf read in total?
+4. In a chain of 10,000 nodes, how many reads is that, roughly?
+5. Take a node with two children. If you already had both children's sums, what would be left to add?
+6. So which nodes have to be done first? Show `children-first`, then step through it.
+7. How do you visit children before parents without recursion?
+8. How do you keep track of how often each sum came up?
+9. What do you return when several sums share the highest count? Show `tie`, then step through it.
 
 ## Traps
 
-- **Returning one sum when several tie.** Ask: "What if three sums each appear once?" Let them run `all-tied-trap`.
-- **Leaving out the root.** Ask: "Is the whole tree also a subtree?" Let them run `root-counts-trap`.
+- **Returning one sum when several tie.** Ask: "If three sums each come up once, how many do you return?" Let them run `all-tied-trap`.
+- **Leaving out the root.** Ask: "Is the whole tree a subtree too?" Let them run `root-counts-trap`.
+- **Recursing down a very deep tree.** Ask how many calls would be open at once in a chain of 10,000 nodes. The code can use a list instead.
 
 ## Prerequisites
 
-- Binary trees, and walking them without recursion.
-- Counting with a dictionary.
+- Binary trees, and walking one with your own stack.
+- Counting with a hash map.

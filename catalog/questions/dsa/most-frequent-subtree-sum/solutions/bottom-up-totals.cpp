@@ -1,5 +1,5 @@
 #include <algorithm>
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -15,15 +15,16 @@ public:
             if (node->left) stack.push_back(node->left);
             if (node->right) stack.push_back(node->right);
         }
-        map<TreeNode*, int> totalOf;
-        map<int, int> counts;
+        unordered_map<TreeNode*, int> totalOf;
+        unordered_map<int, int> counts;
         for (int i = (int)order.size() - 1; i >= 0; i--) {
             TreeNode* node = order[i];
-            int total = node->val;
-            if (node->left) total += totalOf[node->left];
-            if (node->right) total += totalOf[node->right];
+            int left = node->left ? totalOf[node->left] : 0;
+            int right = node->right ? totalOf[node->right] : 0;
+            int total = node->val + left + right;
             totalOf[node] = total;
-            counts[total]++;
+            int count = counts[total] + 1;
+            counts[total] = count;
         }
         int best = 0;
         for (auto& entry : counts) best = max(best, entry.second);

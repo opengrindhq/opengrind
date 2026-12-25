@@ -13,11 +13,12 @@ class Solution {
         Map<Integer, Integer> counts = new HashMap<>();
         for (int i = order.size() - 1; i >= 0; i--) {
             TreeNode node = order.get(i);
-            int total = node.val;
-            if (node.left != null) total += totalOf.get(node.left);
-            if (node.right != null) total += totalOf.get(node.right);
+            int left = node.left != null ? totalOf.get(node.left) : 0;
+            int right = node.right != null ? totalOf.get(node.right) : 0;
+            int total = node.val + left + right;
             totalOf.put(node, total);
-            counts.merge(total, 1, Integer::sum);
+            int count = counts.getOrDefault(total, 0) + 1;
+            counts.put(total, count);
         }
         int best = 0;
         for (int c : counts.values()) best = Math.max(best, c);
