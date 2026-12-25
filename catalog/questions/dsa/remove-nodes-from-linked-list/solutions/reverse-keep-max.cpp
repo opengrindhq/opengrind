@@ -1,25 +1,32 @@
 class Solution {
+    // Turn every link round, so the last node comes first.
+    ListNode* turnRound(ListNode* head) {
+        ListNode* turned = nullptr;
+        ListNode* node = head;
+        while (node != nullptr) {
+            ListNode* following = node->next;
+            node->next = turned;
+            turned = node;
+            node = following;
+        }
+        return turned;
+    }
+
 public:
     ListNode* removeNodes(ListNode* head) {
-        // Reverse the list, so the walk starts at the end.
-        ListNode* prev = nullptr;
-        while (head != nullptr) {
-            ListNode* next = head->next;
-            head->next = prev;
-            prev = head;
-            head = next;
-        }
-        // Walk from the end, keeping each node that is at least the largest value seen so far.
+        // Walk back from the last node. largest is the largest value after node, 0 when there is none.
         ListNode* kept = nullptr;
-        int best = 0;
-        while (prev != nullptr) {
-            ListNode* next = prev->next;
-            if (prev->val >= best) {
-                best = prev->val;
-                prev->next = kept;
-                kept = prev;
+        int largest = 0;
+        ListNode* node = turnRound(head);
+        while (node != nullptr) {
+            ListNode* following = node->next;
+            if (node->val >= largest) {
+                largest = node->val;
+                // Put the node at the front of the kept list.
+                node->next = kept;
+                kept = node;
             }
-            prev = next;
+            node = following;
         }
         return kept;
     }

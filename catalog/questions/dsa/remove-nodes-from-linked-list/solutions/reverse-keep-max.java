@@ -1,24 +1,31 @@
 class Solution {
-    public ListNode removeNodes(ListNode head) {
-        // Reverse the list, so the walk starts at the end.
-        ListNode prev = null;
-        while (head != null) {
-            ListNode next = head.next;
-            head.next = prev;
-            prev = head;
-            head = next;
+    // Turn every link round, so the last node comes first.
+    private ListNode turnRound(ListNode head) {
+        ListNode turned = null;
+        ListNode node = head;
+        while (node != null) {
+            ListNode following = node.next;
+            node.next = turned;
+            turned = node;
+            node = following;
         }
-        // Walk from the end, keeping each node that is at least the largest value seen so far.
+        return turned;
+    }
+
+    public ListNode removeNodes(ListNode head) {
+        // Walk back from the last node. largest is the largest value after node, 0 when there is none.
         ListNode kept = null;
-        int best = 0;
-        while (prev != null) {
-            ListNode next = prev.next;
-            if (prev.val >= best) {
-                best = prev.val;
-                prev.next = kept;
-                kept = prev;
+        int largest = 0;
+        ListNode node = turnRound(head);
+        while (node != null) {
+            ListNode following = node.next;
+            if (node.val >= largest) {
+                largest = node.val;
+                // Put the node at the front of the kept list.
+                node.next = kept;
+                kept = node;
             }
-            prev = next;
+            node = following;
         }
         return kept;
     }
