@@ -20,13 +20,13 @@ The best total is 12, at target 2, which is the value 8 in the grid. This is cor
 
 Look at the totals again: 18, 14, 12, 14, 16. They fall, turn once and rise. We can find the turn without adding anything up.
 
-Move the target up by one. Every cell ahead of it gets one move nearer, and every cell behind it gets one move further. **So only the number of cells on each side matters, not how far away they are.**
+Lift the target by one. Every cell with a larger count gets one move nearer, and every other cell gets one move further. **So only the number of cells on each side matters, not how far away they are.**
 
-The picture below puts the same six cells on a line. At each step, compare the dots on the blue side with the dots on the orange side.
+The picture below draws the same six cells as dots, with the target as a line across. At each step, count the dots on blue and the dots on orange.
 
 <figure data-figure="slide"></figure>
 
-The total falls while more dots are blue, and rises once more are orange. The turn comes at the middle dot. So sort the step counts and take the one at position `N / 2`, rounded down. This middle one is called the median. Then add up the distances to it.
+The total falls while more dots are on blue, and rises once more are on orange. The turn comes at the middle dots, counting from the bottom. So sort the step counts and take the one at position `N / 2`, rounded down. This middle one is called the median. Then add up the distances to it.
 
 <figure data-figure="add-up"></figure>
 
