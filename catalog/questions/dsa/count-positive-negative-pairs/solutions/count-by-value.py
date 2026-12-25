@@ -3,7 +3,9 @@ def count_pairs(arr: list[int]) -> int:
     for v in arr:
         counts[v] = counts.get(v, 0) + 1
     total = 0
-    for v, times in counts.items():
-        if v > 0:
-            total += times * counts.get(-v, 0)
+    for value, times in counts.items():
+        if value > 0:
+            negatives = counts.get(-value, 0)
+            pairs = times * negatives
+            total += pairs
     return total
