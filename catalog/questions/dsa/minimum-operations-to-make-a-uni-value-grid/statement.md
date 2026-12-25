@@ -1,13 +1,14 @@
-You are given a grid of integers with `m` rows and `n` columns, and a step size `x`. In one move you may add `x` to any single cell, or subtract `x` from any single cell.
+You are given `grid`, a grid of integers with `m` rows and `n` columns, and an integer `x`. In one move you pick one cell and add `x` to it, or subtract `x` from it. You may pick the same cell many times.
 
-A cell may hold any integer while you work, including zero or a negative number.
+<figure data-figure="question"></figure>
 
-Call the grid uniform if every cell holds the same value.
+Return the fewest moves that make every cell hold the same value. You choose the value. It can be any integer.
 
-Return the fewest moves needed to make the grid uniform. If no sequence of moves can make it uniform, return `-1`.
+If no moves can make all the cells equal, return `-1`.
 
 ## Constraints
 
-- `1 <= m`, `1 <= n`, and `m * n <= 10^5`
+- `1 <= m`, `1 <= n` and `m * n <= 10^5`
 - `1 <= x <= 10^4`
 - `1 <= grid[i][j] <= 10^4`
+- Values may repeat, and they come in any order.
