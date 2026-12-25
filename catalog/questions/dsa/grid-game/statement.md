@@ -1,10 +1,13 @@
-A game is played on a grid with two rows and `n` columns. Cell `(r, c)` holds `grid[r][c]` points.
+A grid has two rows and `n` columns. The cell in row `r` and column `c` holds `grid[r][c]` points.
 
-Two robots enter at the top-left cell, and each must finish at the bottom-right cell. A robot can move one cell right or one cell down at a time.
+<figure data-figure="question"></figure>
 
-The first robot makes its trip first and collects every point on the cells it visits; those cells are emptied to 0. Then the second robot makes its trip the same way, collecting whatever points remain on its cells. Their routes may overlap.
+Two robots cross the grid, one after the other. Each starts at the top-left cell and finishes at the bottom-right cell. A robot moves one cell right or one cell down at a time.
 
-The first robot picks its route so that the second robot collects as few points as possible. The second robot picks its route to collect as many points as it can. Both play perfectly.
+- The first robot collects the points of every cell on its route, start and finish included. Those cells then hold 0.
+- The second robot then crosses, and collects what is left on its own route. The two routes may share cells.
+
+The first robot picks the route that leaves the second robot as few points as possible. The second robot picks the route that collects as many as it can.
 
 Return the number of points the second robot collects.
 

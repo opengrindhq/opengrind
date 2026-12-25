@@ -10,7 +10,8 @@ def grid_game(grid: list[list[int]]) -> int:
         second = 0
         for k in range(n):
             prefix += top[k]
-            second = max(second, prefix + suffix)
+            total = prefix + suffix
+            second = max(second, total)
             suffix -= bottom[k]
         if best is None or second < best:
             best = second
