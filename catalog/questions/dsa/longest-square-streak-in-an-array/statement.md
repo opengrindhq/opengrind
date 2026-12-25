@@ -1,6 +1,10 @@
-You are given a list of whole numbers. A group of values from the list counts as a streak when it has at least two values, and when, after sorting the group from smallest to largest, every value after the first is the square of the value just before it.
+You are given a list of integers, `nums`. A **square streak** is a group of at least two values picked from the list. Sorted from smallest to largest, each value after the first must be the square of the one before it.
 
-Values are picked, not moved: you may skip any positions, and the order in which values appear in the list does not matter for a streak. Return the number of values in the longest streak you can build from the list. If no streak of two or more values exists, return -1.
+The values of a streak can sit anywhere in the list, in any order. Return the number of values in the longest square streak. If there is none, return -1.
+
+<figure data-figure="question"></figure>
+
+The list can hold repeated values. A repeat never makes a streak longer, because no value here is its own square.
 
 ## Constraints
 
