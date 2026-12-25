@@ -1,26 +1,30 @@
 ## Pattern
 
-Compare two ranges by their ends.
+Test for the opposite. Two events can clash in many ways but miss in only two, so rule those two out.
 
 ## Key insight
 
-Two closed ranges miss each other only when one of them finishes before the other begins. Any other arrangement, including a single shared endpoint, is a clash.
+The second event misses the first only when it lies wholly before it or wholly after it. If neither holds, the later of the two starts is a moment both events share.
 
 ## Questions that lead there
 
-1. How would you put two times like `10:30` in order?
-2. Draw both events on a line. When are they apart?
-3. Can one event start after the other one has ended? What about the reverse?
-4. If the events touch at one moment, which of your comparisons still holds?
-5. Which two checks cover every way the events can miss each other?
+1. Show `question`. Which times of day belong to both events?
+2. How would you answer it slowly, one minute at a time? How many minutes might you try?
+3. How would you turn `10:30` into one number? Step through `to-minutes`.
+4. How many ways can two events clash? Now, how many ways can they miss?
+5. Show `two-checks` at its start. If the second event is wholly before the first, which two times tell you that?
+6. Step through `two-checks`. At each grey stretch, ask if the second event fits wholly inside it.
+7. Both ways are ruled out. Name one moment that must be in both events, and say why.
+8. Is one of the two checks enough? Step through `one-side-fits`.
+9. What if the second event starts at the very minute the first one ends? Step through `touching`.
 
 ## Traps
 
-- **Strict comparison.** Ask: "What if one event ends at the exact moment the other begins?" Let them run `touch-at-one-moment`.
-- **One side only.** Ask: "Does the second event have to start before the first one ends too?" Let them run `second-starts-late`.
-- **Ignoring the minutes.** Ask: "What do the minutes tell you that the hour cannot?" Let them run `hours-only-trap`.
+- **Strict comparison.** Ask: "What if one event ends at the exact moment the other begins?" Let them run `touch-at-one-moment`, then show the picture touching.
+- **One check only.** Ask: "The second event starts long after the first is over. What does your check say?" Let them run `second-starts-late`, then show the picture one-side-fits.
+- **Dropping the minutes.** Ask: "Can two events touch the same hour and still miss?" Let them run `hours-only-trap`, then show the picture hours-only.
 
 ## Prerequisites
 
-- Comparing numbers and reading a time of day.
-- Closed ranges: whether the endpoints count.
+- Reading a time of day in 24-hour form.
+- Joining two comparisons with "and".
