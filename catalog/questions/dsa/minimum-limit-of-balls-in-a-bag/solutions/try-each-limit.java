@@ -1,12 +1,11 @@
 class Solution {
     public int minimumSize(int[] nums, int maxOperations) {
-        int limit = 1;
-        while (true) {
+        // The largest bag as the limit needs no split, so some limit always fits.
+        for (int limit = 1; ; limit++) {
             // A bag cut into pieces of at most limit balls needs (bag - 1) / limit splits.
             long needed = 0;
             for (int bag : nums) needed += (bag - 1) / limit;
             if (needed <= maxOperations) return limit;
-            limit++;  // by the largest bag no split is needed, which always fits
         }
     }
 }
