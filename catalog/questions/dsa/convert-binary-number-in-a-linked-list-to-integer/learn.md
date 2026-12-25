@@ -1,27 +1,32 @@
 ## Pattern
 
-Build a number one bit at a time while reading a sequence once.
+Build a number one digit at a time while reading a sequence once from left to right.
 
 ## Key insight
 
-Each bit read later sits one place further left. Before adding it, everything built so far must move one place left. Doubling does that move.
+A new bit takes the ones place, and every bit before it moves one place left. Moving left one place doubles their value. So the value so far is doubled, and then the new bit is added. No count of the nodes is needed.
 
 ## Questions that lead there
 
-1. What is the value of the two bits 1 and 1, read in that order? What about 1 then 0?
-2. When a new bit arrives, which part of the number already built changes, and by how much?
-3. What arithmetic moves every digit of a number one place to the left?
-4. Does the first bit you read need to know anything about the bits that follow it?
-5. What should the number be before you read the first node?
+1. Show `question`. What are the bits 1, 1 worth as a binary number? And 1, 1, 0?
+2. What decides how much one bit is worth: the nodes before it, or the nodes after it?
+3. You are on the head and can't see the rest. How could you find out what its place is worth? Show `by-place`, then step through it.
+4. How many times did that read each node? What did it have to know before it could add anything?
+5. Suppose the bits read so far were the whole list. What number would you have after 1, 1?
+6. One more bit is written on the right. Which place does it take, and where do the earlier bits go?
+7. What does that move do to the value they had?
+8. So what do you do with each node? Show `build-up`, then step through it. Ask where the head's bit sits in each row.
+9. What should the value be before the first node, and why?
 
 ## Traps
 
 - **Starting at one.** Ask what the value is before any bit has been read. Let them run `only-zero`.
-- **Reading from the wrong end.** Ask which bit should have the largest place value. Let them run `head-first-trap`.
-- **Stopping early.** Ask what happens when a zero appears in the middle of the list. Let them run `zero-in-middle`.
-- **Adding the bits.** Ask whether a one in the second place is worth the same as a one in the first. Let them run `all-ones`.
+- **Making the head worth the least.** Ask which end of the list has the largest place. Let them run `head-first-trap`.
+- **Stopping at a zero.** Ask what a zero does to the bits before it. Let them run `zero-in-middle`.
+- **Adding the bits without doubling.** Ask whether every one is worth the same. Let them run `all-ones`.
+- **One place too many when counting.** With the count as the head's power of two, every place is doubled. Ask how many nodes come after the last one. Let them run `only-one`.
 
 ## Prerequisites
 
 - Linked lists and a single pass over them.
-- Place values in binary.
+- Place values in binary: 1, 2, 4, 8 and so on, from the right.
