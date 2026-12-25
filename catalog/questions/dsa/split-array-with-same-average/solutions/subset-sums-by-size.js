@@ -22,8 +22,12 @@ function splitArraySameAverage(nums) {
     }
     // The group of k numbers must total k * total / n exactly.
     for (let k = 1; k <= half; k++) {
-        if ((total * k) % n !== 0) continue;
-        if (reach[k][(total * k) / n]) return true;
+        const needed = total * k;
+        const remainder = needed % n;
+        if (remainder === 0) {
+            const target = needed / n;
+            if (reach[k][target]) return true;
+        }
     }
     return false;
 }
