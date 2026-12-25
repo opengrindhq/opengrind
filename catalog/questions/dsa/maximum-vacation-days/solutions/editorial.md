@@ -8,7 +8,7 @@ So the tempting shortcut fails: go wherever this week pays most. The picture bel
 
 We can't judge a choice by its own week, so we follow every choice to the end. Ask one question: standing in this city on this Monday, what are the most days from here on? For each city you can be in this week, take its days plus the answer for the next Monday. Keep the largest.
 
-Step through the picture. The boxes at the bottom of the tree are after the last week, so they are worth 0. Each step answers the box above them. Watch for the two orange boxes, which ask the same question.
+Step through the picture. Each circle is a city on a Monday, and its answer is written above it. The bottom circles come after the last week, so their answer is 0. Watch for the two orange circles, which ask the same question.
 
 <figure data-figure="every-plan"></figure>
 
