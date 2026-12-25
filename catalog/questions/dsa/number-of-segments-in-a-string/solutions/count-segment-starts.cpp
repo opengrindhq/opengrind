@@ -5,7 +5,7 @@ class Solution {
 public:
     int countSegments(string s) {
         int count = 0;
-        bool previousIsSpace = true;
+        bool previousIsSpace = true;  // as if a space stood before the string
         for (char ch : s) {
             if (ch != ' ' && previousIsSpace) {
                 count++;
