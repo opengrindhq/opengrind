@@ -4,7 +4,7 @@ The pointer has up to three choices at every step, and most walks never get back
 
 So follow them all. From a cell with some steps left, try staying, moving left and moving right. Add up the walks each choice leads to. When no steps are left, the walk counts as 1 if it stands on cell 0, and 0 if not.
 
-The picture below makes 3 steps in a row of 3 cells. Boxes in the last column are finished walks, and the green ones ended on cell 0. Each step fills in one more box, in purple.
+The picture below makes 3 steps in a row of 3 cells. Boxes in the last column are finished walks, and the green ones ended on cell 0. Each step starts one more box, in purple.
 
 <figure data-figure="every-walk"></figure>
 
@@ -20,7 +20,7 @@ To make a step, each cell hands its count to the cells its walks can move to. Co
 
 <figure data-figure="hand-on"></figure>
 
-Read the old counts and write to a new list. If you change the list you are reading, a walk that moved right is read again and moves twice in one step. On 3 steps and 3 cells that gives 13, not 4.
+Read the old counts and write to a new list. If you change the list you are reading, a walk that moved right is read again and moves twice in one step. On 3 steps and 3 cells, keeping only the 2 useful cells, that gives 13, not 4.
 
 This is dynamic programming: the counts after one step are built from the counts before it. The numbers grow fast, so take the remainder after every addition.
 
