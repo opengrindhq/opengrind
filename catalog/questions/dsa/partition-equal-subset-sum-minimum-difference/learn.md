@@ -14,7 +14,7 @@ The gap is the total minus twice the smaller group's sum. So only a group's sum 
 4. A new element can stay out or go in. What does each choice do to the sums we had? Show `sums`, then step through it.
 5. In the last row, which mark gives the smallest gap? Let them say, then step through `closest`.
 6. Why is there no need to look past half the total?
-7. Each row reads only the one above. Could a single row do? Which sums should we visit first? Let them guess, then step through `upward`, then `downward`.
+7. Each row reads only the one above. Could a single row do? Which sums should we visit first? Let them guess, then step through `downward`, then `upward`.
 
 ## Traps
 
