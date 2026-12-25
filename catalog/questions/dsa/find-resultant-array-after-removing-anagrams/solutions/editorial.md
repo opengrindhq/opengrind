@@ -1,11 +1,43 @@
-## Sorted-letter key, keep when it changes
+## One key per word, kept when it changes
 
-Two words are anagrams exactly when their letters, sorted into order, come out the same. Call that sorted form the key of the word. Words with the same key are anagrams of each other, and words with different keys are not.
+Each removal changes which words stand side by side. So it looks as if we must sweep the list again and again.
 
-The rule deletes a word only when it matches the word before it. After a deletion the word before is the same one, because a deleted word has the same key as the word kept before it. So the list breaks into runs of equal keys, and each run keeps only its first word.
+That works, and it is the plain way. Compare each word with the word directly before it, remove the first match, and start again from the top. Stop when a whole sweep finds nothing. A removal can force another full sweep, so 100 words can take about 2,500 comparisons. The limits are small enough to allow that. But most sweeps only check the same pairs again.
 
-Walk the list once. Keep a word when its key differs from the key of the last word kept. Otherwise it is in the same run, and it goes.
+What does a removal really change? When eat is removed after tea, the next word is compared with tea instead. But tea and eat are anagrams, so whatever matches one matches the other. **A removal never changes a later comparison, so one pass is enough.**
 
-Take `["tea", "eat", "ate", "nap", "pan", "pan"]`. The keys are `aet`, `aet`, `aet`, `anp`, `anp` and `anp`. The first word is kept. `eat` and `ate` match the last key, so they go. `nap` has a new key, so it is kept. The two `pan` words match it, so they go. The result is `["tea", "nap"]`.
+Now the comparison itself. Anagrams differ only in the order of their letters. Sort the letters and the order is gone: tea, eat and ate all become aet. We call that string the word's key. Two words are anagrams exactly when their keys are equal.
 
-Sorting each word takes O(L log L) for a word of length L, and this runs for each of the n words. That is O(n * L log L) time. The result list holds up to n words, so space is O(n * L), and beyond the result the pass only needs the key of the last word kept.
+The first word always stays. For each later word:
+
+1. Sort its letters to get its key.
+2. If the key equals the last key, the key of the last word kept, remove the word.
+3. If not, keep the word, and its key becomes the last key.
+
+The picture below walks the first example. Watch the last key row: it shows the key each word is compared with. A kept word's key appears there at the next step.
+
+<figure data-figure="runs"></figure>
+
+### Why it is correct
+
+Call neighbouring words with equal keys a run. The first word of a run has a different key from the word before it, so it is never removed. Every other word in the run has an anagram directly before it, so in the end it goes. The order of the removals makes no difference. One word stays for each run, and that is what the pass keeps.
+
+### Two near misses
+
+It is tempting to remove a word when any earlier word is its anagram. The next picture tries that on `["ab", "cd", "ba"]`.
+
+<figure data-figure="far-back"></figure>
+
+Only the word directly before counts. The same key can come back later and start a new run.
+
+The other slip is to compare every word with the first one. The last picture tries it on `["ab", "ba", "cd", "dc"]`.
+
+<figure data-figure="first-only"></figure>
+
+The key must also hold every copy of a letter. The words aaaa and aaa use the same letter, but they are not anagrams. Sorting keeps all the copies, so their keys differ.
+
+### Cost
+
+Sorting a word of `L` letters takes O(L log L), and each of the `n` words is sorted once. That is O(n × L log L) time. The words kept take O(n × L) space at most. Only two keys are held at a time.
+
+With 100 words, one pass makes 99 comparisons.
