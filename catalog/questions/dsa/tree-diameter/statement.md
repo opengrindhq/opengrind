@@ -1,6 +1,8 @@
-A tree has `n` nodes, labelled from `0` to `n - 1`. It has no cycles, so any two nodes are joined by exactly one path. The tree is given as `edges`: each row `[a, b]` is an edge joining nodes `a` and `b`. An edge works in both directions, and the rows come in no particular order.
+A tree has `n` nodes, labelled from `0` to `n - 1`. Any two nodes are joined by exactly one path. The tree is given as `edges`: each row `[a, b]` is an edge between nodes `a` and `b`. An edge can be crossed either way, and the rows come in any order.
 
-The length of a path is the number of edges on it. The diameter of the tree is the greatest length of any path between two of its nodes.
+<figure data-figure="question"></figure>
+
+The length of a path is the number of edges on it. The diameter of the tree is the length of its longest path. A tree with one node has no edges, so its diameter is `0`.
 
 Return the diameter.
 
@@ -8,4 +10,4 @@ Return the diameter.
 
 - `1 <= n <= 10^4`
 - `edges` has `n - 1` rows, each `[a, b]` with `0 <= a, b < n` and `a != b`.
-- Every pair of nodes is joined by exactly one path.
+- `edges` always forms one tree.
