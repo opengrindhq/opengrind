@@ -3,11 +3,12 @@ class Solution {
         List<List<Integer>> buckets = new ArrayList<>();
         for (int i = 0; i < nums.length; i++) {
             for (int j = 0; j < nums[i].length; j++) {
+                int value = nums[i][j];
                 int d = i + j;
                 if (d == buckets.size()) {
                     buckets.add(new ArrayList<>());
                 }
-                buckets.get(d).add(nums[i][j]);
+                buckets.get(d).add(value);
             }
         }
         int total = 0;

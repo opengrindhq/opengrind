@@ -7,11 +7,12 @@ public:
         vector<vector<int>> buckets;
         for (int i = 0; i < (int)nums.size(); i++) {
             for (int j = 0; j < (int)nums[i].size(); j++) {
+                int value = nums[i][j];
                 int d = i + j;
                 if (d == (int)buckets.size()) {
                     buckets.push_back({});
                 }
-                buckets[d].push_back(nums[i][j]);
+                buckets[d].push_back(value);
             }
         }
         vector<int> out;
