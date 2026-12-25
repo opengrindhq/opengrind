@@ -20,7 +20,7 @@ We don't have to search, because two facts decide where every bit goes.
 
 **The other 1s belong on the left.** A place further left is always worth more. So moving a 1 left, into a place that holds a 0, makes the number larger.
 
-The picture below starts from the same string and makes one move at a time. Watch the number grow.
+The picture below starts from the same string and makes one move at a time. Watch the sum: the first move makes it odd, and the next two make it grow.
 
 <figure data-figure="moves"></figure>
 
