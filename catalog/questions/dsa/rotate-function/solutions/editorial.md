@@ -1,17 +1,45 @@
 ## Rotate and add up each time
 
-For each number of rotations `k` from 0 to `n - 1`, build the rotated array, which moves its last `k` elements to the front, and add up `i` times its `i`-th value. Keep the largest sum.
+One rotation changes the index of every element, so every part of the total changes at once. That makes it look as if each rotation needs a fresh sum.
 
-This is correct. But each rotation is a full pass over the array, so the total is O(n²) time, with O(n) space for the rotated copy.
+The simplest way does exactly that. For each `k` from 0 to `n - 1`, build the list after `k` rotations. Multiply each value by its index, add up, and keep the largest total.
 
-## Update from the last rotation
+The picture below runs this on `[3, 8, 1, 5]`. Each step fills one row. Watch how little changes from one row to the next.
 
-Let `S` be the sum of all values. Compare `F(k)` with `F(k - 1)`. Every element except one moves one place later, so its weight rises by one. Those `n - 1` elements together add `S - v` to the total, where `v` is the value of the one exception.
+<figure data-figure="every-rotation"></figure>
 
-The exception is the element that moves from the end to the front. Its weight falls from `n - 1` to `0`, so its contribution changes by `-(n - 1) · v`. Adding the two effects gives `(S - v) - (n - 1) · v = S - n · v`. So:
+It is correct, because every rotation is tried. But each one reads the whole list. For 100,000 elements that is 10 billion multiplications, or O(n²) time. The rotated copy takes O(n) space.
 
-`F(k) = F(k - 1) + S - n · nums[n - k]`
+## Update the value from the last rotation
 
-Start from `F(0)`, apply this for `k = 1` to `n - 1`, and keep the largest value. That is one pass after the first sum: O(n) time, O(1) space.
+Look at two neighbouring rows again. One value jumped to the front. Every other value slid one index right, so it counts exactly once more than before.
 
-Walk through `[5, 1, 1]`. Here `S = 7` and `F(0) = 0 + 1 + 2 = 3`. For `k = 1`, the element that moves is `nums[2] = 1`, so `F(1) = 3 + 7 - 3 × 1 = 7`. For `k = 2`, the element is `nums[1] = 1`, so `F(2) = 7 + 7 - 3 × 1 = 11`. The largest is 11.
+That gives a shortcut. Pretend that all the values slide right, the last one too. Then the total grows by one copy of each value, which is the sum of the list. Now fix the last value. It was heading for index `n`, but it really goes to index 0, so take `n` copies of it away.
+
+<figure data-figure="one-rotation"></figure>
+
+For a list whose sum is `total`, the element that moves in rotation `k` is `nums[n - k]`. So:
+
+`F(k) = F(k - 1) + total - n × nums[n - k]`
+
+Such a rule, which gives each value from the one before it, is called a recurrence. We add up `F(0)` once, then apply the rule `n - 1` times and keep the largest value.
+
+The picture below runs it on the same list. A value at index 2 is drawn as 2 copies, so the tinted cells that aren't crossed out add up to `F`. Each step puts one green copy on every column, then crosses out the one column that is now `n` high.
+
+<figure data-figure="carry-total"></figure>
+
+### Why it's correct
+
+`F(0)` is added up in full, so it is right. Each step then gives every value the count that matches its new index: one more for those that slid, and 0 for the one that moved. So each `F(k)` is exact, and none of the `n` rotations is skipped.
+
+### Two slips to avoid
+
+The factor `n` matters. The code has just added one more copy of the moved value, so taking a single copy away only cancels that. On `[3, 8]` this slip returns 11, but the answer is 8.
+
+Don't stop when a total drops, either. The totals can fall and then rise higher. On `[5, 0, 5]` they are 10, 5 and 15, so stopping at the first drop returns 10.
+
+### Cost
+
+One pass finds the sum and `F(0)`. Each of the other `n - 1` rotations then takes constant work, so this is O(n) time. We store only a few numbers, so it is O(1) space.
+
+The total can reach about 5 × 10^11, so C++ and Java need a 64-bit integer.
