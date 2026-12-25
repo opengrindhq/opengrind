@@ -12,9 +12,9 @@ function targetIndices(nums, target) {
             equal++;
         }
     }
-    const out = [];
+    const positions = [];
     for (let i = 0; i < equal; i++) {
-        out.push(below + i);
+        positions.push(below + i);
     }
-    return out;
+    return positions;
 }

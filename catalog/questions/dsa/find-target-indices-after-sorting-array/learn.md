@@ -1,27 +1,32 @@
 ## Pattern
 
-Sort in your head, then read off the answer from how many values come before the target. The positions are a block, so you only need where the block starts and how long it is.
+Find a number's position in sorted order by counting, without sorting.
 
 ## Key insight
 
-Sorting puts every smaller value in front of every copy of the target. So the copies start at the number of smaller values, and there are as many positions as copies. Nothing else about the order matters.
+After sorting, every smaller number comes before the copies of the target and every greater number comes after them. So the copies are one block. It starts at the number of smaller numbers and is as long as the number of copies.
 
 ## Questions that lead there
 
-1. If you sort the list, which values end up in front of the first 4 in the example?
-2. Are the copies of the target next to each other after sorting? Where does that group start?
-3. How could you find where the group starts without sorting anything?
-4. How many positions does the group take up?
-5. Put those two numbers together. What does the answer look like?
+1. Show `question`. The 4s are at positions 1, 2 and 5 here. Will they stay there once the list is sorted?
+2. What is the most direct way to answer? Show `sorted-walk`, then step through it.
+3. Look at the green positions. Why are they always side by side?
+4. Which numbers are in front of the first 4? Does the order among them matter?
+5. Go back to the list as given. Read a number smaller than 4. What does it do to the block of 4s?
+6. What does another 4 do to the block? What does a greater number do? Now show `block`, then step through it.
+7. The list is read. What do `below` and `equal` tell you about the block?
+8. What is the first position, and when do you stop? Show `write-out`, then step through it.
+9. What comes out when the target is not in the list?
 
 ## Traps
 
-- **Returning the original positions.** `shifted-sevens` fails when the sorted positions differ from the given ones.
-- **Returning only the first copy.** `all-target` has four copies, and the answer needs all four positions.
-- **Starting the count at 1.** `smallest-value` shows the first position is 0, not 1.
+- **Using the list as given.** Ask where the first 7 goes once the list is sorted. Let them run `shifted-sevens`.
+- **Returning only the first position.** Ask how many positions four copies take. Let them run `all-target`.
+- **Starting positions at 1.** Ask which position the smallest number takes after sorting. Let them run `smallest-value`.
+- **Counting copies as smaller.** They compare with "smaller or equal". Ask whether a 4 comes in front of the first 4. Let them run `example-1`.
 
 ## Prerequisites
 
-- Arrays and reading them by index.
-- Sorting, and what it does to the order of equal values.
-- Counting items that meet a condition in one pass.
+- Lists and positions that start at 0.
+- What sorting does to equal numbers.
+- Counting in one pass over a list.
