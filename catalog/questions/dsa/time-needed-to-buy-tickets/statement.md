@@ -1,8 +1,12 @@
-A queue of `n` people waits at a ticket counter. Positions run from `0` at the front to `n - 1` at the back. `tickets[i]` is how many tickets person `i` wants.
+People wait in a line at a ticket counter. Person `0` is at the front, and person `i` wants `tickets[i]` tickets.
 
-Buying one ticket takes exactly one second. After each purchase, the buyer goes to the back of the queue if they still want more tickets. A person who has all their tickets leaves the queue.
+The person at the front buys one ticket, which takes exactly one second. If they want more tickets, they go straight to the back of the line. If not, they leave.
 
-Given the array `tickets` and a position `k`, return the number of seconds that pass until the person at position `k` has bought every ticket they want.
+Given the array `tickets` and a position `k`, return how many seconds pass until person `k` has bought all their tickets.
+
+The picture below shows the line of the last example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
