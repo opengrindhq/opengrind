@@ -1,6 +1,10 @@
-Each character in a game has two values: an attack and a defense. A character is weak when some other character is higher on both, strictly. A tie does not count, so the other character must beat it on attack and on defense by at least one point each.
+Each character in a game has an attack and a defense. A character is weak when some other character has a strictly higher attack and a strictly higher defense. An equal value is not higher, so a tie on either one is not enough.
 
-You get a list of characters, one pair of values each. Return how many of them are weak.
+You are given `properties`, where `properties[i]` is `[attack, defense]` for character `i`. Two characters may have the same values.
+
+<figure data-figure="question"></figure>
+
+Return how many characters are weak. If none are, return 0.
 
 ## Constraints
 

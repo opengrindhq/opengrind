@@ -1,21 +1,47 @@
 ## Compare every pair of characters
 
-For each character, look through every other character. If one has a higher attack and a higher defense, the first character is weak, and there is no need to look further. Otherwise it is not weak.
+A character can be strong on one value and still be weak. One other character has to win on both values at once, and we don't know which one that is.
 
-This is correct and simple. It makes up to n² comparisons, which is about 10 billion for 100,000 characters: O(n²) time and O(1) space.
+The simplest way is to look. Draw each character as a dot, with attack across and defense up. A winner must be strictly further right and strictly higher. So take each character in turn, and go through the list until some other character is in that area.
 
-## Sort by attack, then sweep with a running maximum
+The picture below does this on the fourth example. Watch the blue area: a dot inside it is a winner, and a dot on its edge only ties.
 
-Sort the characters by attack, from low to high. For characters with the same attack, put the higher defense first. Then walk from the end of the list, which is the highest attack, and keep the highest defense seen so far.
+<figure data-figure="every-pair"></figure>
 
-When a character is reached, every character with a higher attack has already been seen, so the running maximum is the best defense that could beat it on attack. Characters with the same attack come before it in the walk, but their defense is equal or lower, so they can't count. That is why equal attacks are sorted high defense first. If the current defense is below the running maximum, the character is weak.
+This is correct, because a character is called not weak only after the whole list has been checked. Stopping at the first winner also counts each weak character once.
 
-Take the first example, `properties = [[7, 7], [3, 8], [6, 6]]`. Sorted by attack, it is `[3, 8]`, `[6, 6]`, `[7, 7]`. Walking from the end:
+But a character with no winner costs a full pass over the list. With 100,000 characters that can reach 10 billion comparisons. That is O(n²) time and O(1) space, which is too slow.
 
-| Character | Defense | Running max before | Weak? | Running max after |
-|---|---|---|---|---|
-| [7, 7] | 7 | 0 | no | 7 |
-| [6, 6] | 6 | 7 | yes | 7 |
-| [3, 8] | 8 | 7 | no | 8 |
+## Sort by attack, then sweep from the strongest with a running maximum
 
-The answer is 1. Sorting costs O(n log n) time, and the walk costs O(n), with O(n) space for the sorted copy.
+Two conditions make the search slow. We can settle one of them with the order we take the characters in.
+
+Take them from the highest attack to the lowest. Everyone with more attack than the current character has then already been passed. Only defense is left to compare, and only the highest defense passed matters. If that one isn't above the current defense, no other is.
+
+So sort by attack, walk from the highest end, and keep one number: the best defense passed. A character is weak when its defense is below that number.
+
+### Equal attacks
+
+One case can still go wrong. The best defense may belong to a character with the same attack, and that is a tie, not a win. The picture below meets the higher defense first, on `[[2, 2], [2, 5]]`.
+
+<figure data-figure="equal-attack"></figure>
+
+The fix is in the sort. Among equal attacks, the walk should meet the lower defense first. We walk from the end of the list, so equal attacks are sorted with the higher defense first. Then nobody passed with the same attack has a defense above the current one.
+
+### The whole walk
+
+The picture below runs it on the fourth example. The blue area covers everything still to come that is below the best defense passed. Watch where each new dot falls. Strictly inside means weak, and on the top edge means a tie.
+
+<figure data-figure="sweep"></figure>
+
+### Why it is right
+
+Suppose the best defense passed is above the current defense. It can't come from an equal attack, because of the tie order. So it comes from a character with more attack, and that character wins on both values.
+
+Now suppose it is not above. Every character with more attack has been passed, and none of them has a higher defense. So nobody wins on both, and the character is not weak.
+
+The comparison must be strict. On `[[1, 5], [5, 5]]` the defenses tie, so the answer is 0. Testing with `<=` returns 1.
+
+### Cost
+
+Sorting takes O(n log n) time. The walk then does one comparison for each character, which is O(n), so the sort decides the total: O(n log n). The sorted copy of the list takes O(n) space.
