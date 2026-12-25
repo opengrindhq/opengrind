@@ -1,24 +1,44 @@
 ## Scan the rest of the list for each node
 
-Copy the values out of the list. For each value, look at every value after it. If none of them is strictly bigger, the node stays. Build a new list from the kept values.
+Whether a node stays depends on every value after it, and a node can see only the next one. A greater value may sit many nodes away.
 
-This is correct, since each node's fate depends only on what comes after it. But for each of the n nodes it scans up to n values, so the time is O(n²). At 10^5 nodes that is far too many steps. The space is O(n) for the copied values.
+The simplest way is to look at them all. Copy the values into an array. For each value, find the largest value after it. If that one is greater, the node goes. If not, no later value is greater, so the node stays.
+
+The picture below walks the first example from the front. Watch how much of the row is shaded at each step: that is what the step has to look at.
+
+<figure data-figure="scan-ahead"></figure>
+
+This is correct, because every later value is looked at. But 100,000 nodes make about 5 billion looks. That is O(n²) time, which is too slow. The copy and the kept values take O(n) space.
+
+Look at the bottom row again: 7, 6, 6, 6, 2, 0. Neighbours are nearly the same, yet each was worked out from scratch.
 
 ## Reverse, keep the running largest, reverse back
 
-Walk from the end of the list instead. Reverse the list first, so the end becomes the front. Then walk it, keeping the largest value seen so far. When a node's value is at least that largest value, nothing after it is bigger, so it stays. Link each kept node onto the front of a new list. Walking backwards and linking at the front puts the kept nodes back in their original order.
+Start from the other end. Nothing comes after the last node, so it always stays.
 
-Each node is visited a constant number of times, so the time is O(n). The reversal and the new links reuse the nodes, so the extra space is O(1).
+Now step one node to the left. The values after this node are the ones we have already passed. So the largest value seen so far is the largest value after this node, and one comparison decides it.
 
-On the first example, `[4, 7, 1, 6, 6, 2]`:
+The links lead only forward, so first we turn them round. Take each node off the front of the list and put it at the front of a second list. Save the next node before changing a link, or the rest of the list is lost.
 
-| Node | Largest value after it | Keep? |
-|---|---|---|
-| 4 | 7 | no |
-| 7 | 6 | yes |
-| 1 | 6 | no |
-| 6 (first of two) | 6 | yes, equal is not greater |
-| 6 (second of two) | 2 | yes |
-| 2 | none | yes |
+<figure data-figure="turn-links"></figure>
 
-The kept nodes are `7, 6, 6, 2`.
+Then walk from the old last node, keeping the largest value seen so far. This is called a running maximum. A node smaller than it goes. Any other node stays, becomes the new largest, and joins the front of the kept list.
+
+The picture below does this on the same example. The bottom row is the one from before, but now it fills from the right. Each number is passed on from the step before, with no scan.
+
+<figure data-figure="walk-back"></figure>
+
+### Why it is correct
+
+At each node, `largest` covers exactly the nodes after it. So the comparison gives the same answer as the full scan. A removed node can be forgotten, because a greater value after it is already counted.
+
+The order also comes out right. Walking backwards meets the kept nodes last to first, and adding each at the front puts them first to last again.
+
+Two near-misses:
+
+- **Comparing with the next node only.** On `[3, 1, 5]` this keeps the 3, because its neighbour is 1. The 5 further along should remove it.
+- **Dropping equal values.** On `[7, 7, 7]` every node stays, because equal is not greater. Test with `>=`, not `>`.
+
+### Cost
+
+Each node is handled twice: once to turn its link, once on the walk back. Each time takes constant work, so this is O(n) time. The nodes themselves are relinked, and only a few variables are kept, so it is O(1) extra space.
