@@ -16,33 +16,36 @@ public:
 
         const int dx[4] = {1, -1, 0, 0};
         const int dy[4] = {0, 0, 1, -1};
-        auto reachable = [&](int threshold) {
-            if (grid[0][0] < threshold) return false;
-            vector<vector<bool>> seen(m, vector<bool>(n, false));
-            queue<pair<int, int>> frontier;
-            seen[0][0] = true;
-            frontier.push(make_pair(0, 0));
-            while (!frontier.empty()) {
-                pair<int, int> cell = frontier.front();
-                frontier.pop();
+        // The cells reached from the top-left through cells of at least score. It stops at the corner.
+        auto searchFrom = [&](int score) {
+            vector<vector<bool>> reached(m, vector<bool>(n, false));
+            if (grid[0][0] < score) return reached;
+            queue<pair<int, int>> waiting;
+            reached[0][0] = true;
+            waiting.push(make_pair(0, 0));
+            while (!waiting.empty()) {
+                pair<int, int> cell = waiting.front();
+                waiting.pop();
                 int i = cell.first, j = cell.second;
-                if (i == m - 1 && j == n - 1) return true;
+                if (i == m - 1 && j == n - 1) break;
                 for (int d = 0; d < 4; d++) {
                     int x = i + dx[d], y = j + dy[d];
-                    if (x >= 0 && x < m && y >= 0 && y < n && !seen[x][y] && grid[x][y] >= threshold) {
-                        seen[x][y] = true;
-                        frontier.push(make_pair(x, y));
+                    if (x >= 0 && x < m && y >= 0 && y < n && !reached[x][y] && grid[x][y] >= score) {
+                        reached[x][y] = true;
+                        waiting.push(make_pair(x, y));
                     }
                 }
             }
-            return false;
+            return reached;
         };
 
         int lo = 0, hi = (int)values.size() - 1;
         while (lo < hi) {
-            int mid = (lo + hi + 1) / 2;
-            if (reachable(values[mid])) lo = mid;
-            else hi = mid - 1;
+            int mid = (lo + hi + 1) / 2;  // rounds up, so lo = mid always moves lo
+            int score = values[mid];
+            vector<vector<bool>> reached = searchFrom(score);
+            if (reached[m - 1][n - 1]) lo = mid;  // every lower score works too
+            else hi = mid - 1;                    // every higher score fails too
         }
         return values[lo];
     }
