@@ -4,6 +4,7 @@ def min_insertions(s):
     i = 0
     n = len(s)
     while i < n:
+        cost = 0  # insertions this piece needs
         if s[i] == "(":
             opens += 1
             i += 1
@@ -12,15 +13,16 @@ def min_insertions(s):
             if opens:
                 opens -= 1
             else:
-                insertions += 1
+                cost = 1
             i += 2
         else:
             # A lone closing bracket: one insertion completes it if a bracket is waiting,
             # otherwise it needs an opening bracket and a closing bracket.
             if opens:
                 opens -= 1
-                insertions += 1
+                cost = 1
             else:
-                insertions += 2
+                cost = 2
             i += 1
+        insertions += cost
     return insertions + 2 * opens
