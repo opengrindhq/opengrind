@@ -22,7 +22,7 @@ Just after a meeting, one ant leaves that spot going left and one going right, e
 
 - **Measuring to the nearer end.** Ask which end an ant at 1 walking right falls off. Let them run `nearest-edge-trap`.
 - **Measuring every ant from the left end.** Ask how far a right walker near the right end still has to go. Let them run `far-right-trap`.
-- **Playing it out in whole steps.** Two ants one apart jump past each other and never turn. Let them run `meet-in-middle`: the loop never ends.
+- **Playing it out in whole steps.** Two ants one apart jump past each other and never turn. Let them run `meet-in-middle`, and look at where the two ants turn.
 
 ## Prerequisites
 
