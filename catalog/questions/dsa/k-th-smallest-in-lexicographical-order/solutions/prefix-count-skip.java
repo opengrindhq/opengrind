@@ -6,7 +6,9 @@ class Solution {
             // Count the numbers from 1 to n that start with cur, one capped range per digit length.
             long steps = 0, low = cur, high = cur;
             while (low <= n) {
-                steps += Math.min(high, n) - low + 1;
+                long last = Math.min(high, n);
+                long size = last - low + 1;
+                steps += size;
                 low *= 10;
                 high = high * 10 + 9;
             }

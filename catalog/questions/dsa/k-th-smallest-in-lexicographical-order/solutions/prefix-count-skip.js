@@ -10,7 +10,9 @@ function findKthNumber(n, k) {
         // Count the numbers from 1 to n that start with cur, one capped range per digit length.
         let steps = 0, low = cur, high = cur;
         while (low <= n) {
-            steps += Math.min(high, n) - low + 1;
+            const last = Math.min(high, n);
+            const size = last - low + 1;
+            steps += size;
             low *= 10;
             high = high * 10 + 9;
         }
