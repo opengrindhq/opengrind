@@ -4,6 +4,6 @@ def sum_zero(n: int) -> list[int]:
         values.append(k)
         values.append(-k)
     if n % 2 == 1:
-        # The zero is its own value, so it keeps the list distinct and adds nothing to the total.
+        # One place is left. Zero adds nothing to the total, and no pair contains it.
         values.append(0)
     return values
