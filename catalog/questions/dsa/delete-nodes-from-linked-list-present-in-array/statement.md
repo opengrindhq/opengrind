@@ -1,10 +1,16 @@
-A singly linked list begins at `head`, and `nums` is a plain list of integers. Any node whose value shows up in `nums` has to be taken out of the chain. A value may appear several times in `nums`, and the repeats make no difference.
+You are given `head`, the first node of a singly linked list, and `nums`, an array of integers.
 
-Give back the first node of whatever chain is left. If every node was taken out, give back an empty list.
+Remove every node whose value appears in `nums`. Keep the other nodes in their order, and return the first node of the list that is left.
+
+A value may appear more than once in `nums`, which changes nothing. If every node is removed, return an empty list.
+
+The picture shows the first example, with the list to return.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
 - `1 <= nums[i] <= 10^5`
-- the list has between `1` and `10^5` nodes
+- The list has between `1` and `10^5` nodes.
 - `1 <= Node.val <= 10^5`
