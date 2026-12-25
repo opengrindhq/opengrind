@@ -27,8 +27,11 @@ public:
         for (double d : dirs) doubled.push_back(d + 360.0);
         int best = 0, j = 0;
         for (int i = 0; i < n; i++) {
-            while (j < i + n && doubled[j] - doubled[i] <= angle + eps) j++;
-            best = max(best, j - i);
+            double start = doubled[i];
+            double edge = start + angle;
+            while (j < i + n && doubled[j] <= edge + eps) j++;
+            int seen = j - i;
+            best = max(best, seen);
         }
         return best + atSpot;
     }
