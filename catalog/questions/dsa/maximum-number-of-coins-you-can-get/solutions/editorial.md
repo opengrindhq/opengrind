@@ -1,8 +1,8 @@
 ## Deal out one round at a time
 
-You never get the largest pile of a round. So every pile you take costs you a bigger one, and the hard part is choosing which piles to give up.
+You never get the largest pile of a round. So every pile you take costs you one at least as large, and the hard part is choosing which piles to give up.
 
-Look at the largest pile on the table. It can never be yours, because no other pile beats it. The best you can hope for this round is the second-largest, and the largest is what wins it for you.
+Look at the largest pile on the table. It can never be yours, because no other pile beats it. The best you can hope for this round is the second-largest, and the largest is what wins it for you. If two piles tie for largest, one of them counts as the second.
 
 The third participant takes a pile too. Whatever they get is lost, so let it be the smallest.
 
@@ -18,7 +18,7 @@ The three rows above have a pattern. Over all the rounds, the third participant 
 
 So put the piles in order once, and no scan is needed. Skip the `n` smallest. In the rest, neighbours pair up: the smaller one is yours, and the larger one goes to the first participant. Your piles sit at positions `n`, `n + 2`, `n + 4` and so on.
 
-The rounds are paired differently here, but your piles are the same. The picture below runs it on the same example. Watch the brace: it shrinks by one pair at each step.
+The picture below runs it on the same example. You get the same three piles, this time from the smallest up. Watch the brace: it shrinks by one pair at each step.
 
 <figure data-figure="every-other"></figure>
 
