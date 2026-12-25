@@ -7,7 +7,8 @@ class Solution {
         for (String word : words) {
             StringBuilder code = new StringBuilder();
             for (char ch : word.toCharArray()) {
-                code.append(morse[ch - 'a']);
+                String piece = morse[ch - 'a'];
+                code.append(piece);
             }
             seen.add(code.toString());
         }

@@ -1,27 +1,31 @@
 ## Pattern
 
-Turn each item into a canonical key, then count the distinct keys. Two items with different text can still share a key.
+Turn each item into the form you want to compare, then count the distinct forms with a hash set.
 
 ## Key insight
 
-The answer is the number of different codes, not the number of different words. A code is just the letters' codes joined together, so one code can come from several words. Storing each code in a set counts each one once.
+The answer counts different codes, not different words. The pieces are joined with nothing between them, so several words can give one code. Build each word's code and put it in a set. The set keeps one copy of each, so its size is the answer.
 
 ## Questions that lead there
 
-1. What is the answer for ["ee", "i"]? What does each word turn into?
-2. Does the order of the letters change the code? Try ab and ba.
-3. Which kind of collection holds each value only once, no matter how often you add it?
-4. Why do you need the codes to compare, instead of the words?
-5. How much work does each word cost, as a function of its length?
+1. Show `question`. What string does tea turn into?
+2. Can two different words give the same string? Show `join`, then step through it.
+3. After ei is finished, can you tell from the code alone which letters made it?
+4. So what do we count, the words or the codes?
+5. With only a list, how would you know whether a code is new? Show `scan`, then step through it.
+6. The words tea and ate have the same letters. Why do they fill different columns?
+7. If every code is new, what does each word have to be compared with?
+8. What kind of collection keeps one copy of each code, and finds it without a scan? Show `lookup`, then step through it.
+9. How much work does one word cost now?
 
 ## Traps
 
 - **Counting words.** Ask: "Can two different words give the same code?" Let them run `same-code-trap`.
-- **Grouping by letters.** Ask whether two words with the same letters in a different order should count as one code. Let them run `anagram-trap`.
-- **Repeated words.** Ask what a repeated word should add to the count. Let them run `repeated-word`.
-- **Two words, one code.** Ask what the code of a pair of letters looks like. Let them run `same-code-pair`.
+- **Ignoring the order of the letters.** Ask whether ab and ba give the same code. Let them run `anagram-trap`.
+- **A space between the pieces.** Ask what ee and i turn into when the pieces are kept apart. Let them run `same-code-pair`.
+- **Adding one for every word.** Ask what a repeated word should add to the count. Let them run `repeated-word`.
 
 ## Prerequisites
 
-- Strings, and joining strings together.
-- Sets, and how a set keeps each value once.
+- Strings, and building one by adding to its end.
+- Sets: adding an item, and reading the size.
