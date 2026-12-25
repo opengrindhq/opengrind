@@ -1,10 +1,10 @@
 You are given a string `text` and a positive integer `d`.
 
-Rotate `text` left by `d` positions: the first `d` letters move to the end, keeping their order. Rotate `text` right by `d` positions: the last `d` letters move to the front, keeping their order.
+Rotating `text` left by one position moves its first letter to the end. Rotating it right by one position moves its last letter to the front. Rotating by `d` positions does that `d` times, and `d` can be larger than the length of the string.
 
-If `d` is larger than the length of the string, keep going around. A full turn brings every letter back to where it started.
+Return a list of two strings: `text` rotated left by `d` positions, then `text` rotated right by `d` positions. Both rotations start from the original `text`.
 
-Return a list of two strings: the left rotation first, then the right rotation.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
