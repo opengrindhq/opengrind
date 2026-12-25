@@ -1,4 +1,13 @@
 def inorder_traversal(root):
-    if root is None:
-        return []
-    return inorder_traversal(root.left) + [root.val] + inorder_traversal(root.right)
+    out = []
+
+    def visit(node):
+        if node is None:
+            return
+        visit(node.left)
+        value = node.val
+        out.append(value)
+        visit(node.right)
+
+    visit(root)
+    return out
