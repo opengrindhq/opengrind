@@ -1,25 +1,31 @@
 ## Pattern
 
-Compute a power with a huge exponent by reading the exponent in pieces and keeping every intermediate result small.
+Modular exponentiation: work out a power with a huge exponent by reading the exponent's digits, and keep only remainders.
 
 ## Key insight
 
-Read the exponent from left to right. Moving from the exponent so far to ten times it plus the next digit only needs the tenth power of the running result and one extra power of the base. Taking the remainder at every step keeps all the numbers small.
+One more digit makes the exponent ten times as big, plus that digit. So the new power is ten old results multiplied together, times that many new copies of the base.
 
 ## Questions that lead there
 
-1. How many digits would a to the power b have if you wrote it out? Could you ever store it?
-2. Which parts of the calculation can you reduce without changing the final remainder?
-3. If you know a to the power e, how do you get a to the power 10e? And then a to the power 10e plus d?
-4. What happens to the exponent when you shrink it modulo a number, and when does that stay safe?
-5. Does the base share a factor with 1337? Does that change which shortcuts are safe?
-6. If the loop handles one digit per step, how many steps does a 2,000 digit exponent need?
+1. Show `question`. What exponent do these digits spell? What do we have to return?
+2. How would you work out a small power, such as 10 to the power 6, by hand?
+3. The product keeps growing. What part of it can we throw away, and why is that safe? Show `one-copy`, then step through it.
+4. How many multiplications would a 2,000 digit exponent need this way?
+5. After reading the digit 2, the exponent is 2. The next digit is 6. How do you get from 2 to 26?
+6. So how many copies of the base do we need now, and which of them have we already multiplied? Show `copies-in-tens`, one part at a time.
+7. How do you write the new result using the old result? Show `read-digits`, then step through it.
+8. What should happen when the digit is 0?
+9. How much work does each digit take? And 2,000 of them?
 
 ## Traps
 
-- **Shrinking the exponent by a fixed number.** Ask what happens when the base shares a factor with 1337 and the shrunk exponent becomes 0. Let them run `trap-totient-seven`, and then `trap-totient-191`.
+- **Skipping a digit 0.** It adds no new copies, but it still makes the exponent ten times as big. Ask what is different between 26 and 260. Let them run `trap-last-digit-zero`.
+- **Shrinking the exponent by whole 1140s.** Ask what the idea answers when nothing is left of the exponent, and whether a power of 7 can leave that. Let them run `trap-totient-seven`, then show the picture titled "Shrinking the exponent, on a base of seven". The base in `trap-totient-191` fails the same way.
+- **Squaring the base before reducing it.** In C++ or Java the largest base squared overflows a 32-bit integer. Let them run `value-limits-top-base-long`.
 
 ## Prerequisites
 
-- Remainders and modular arithmetic, including why reducing after each product is safe.
-- Fast exponentiation by repeated squaring.
+- Remainders, and why you can take the remainder after every multiplication.
+- Place value: adding a digit on the right makes a number ten times as big, plus that digit.
+- Fast powers by repeated squaring. It helps, but the powers here are small enough for a plain loop.

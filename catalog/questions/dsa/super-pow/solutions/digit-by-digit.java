@@ -1,9 +1,12 @@
 class Solution {
     public int superPow(int a, int[] b) {
         long base = a % 1337;
-        long result = 1;
+        long result = 1; // a raised to the exponent read so far
         for (int digit : b) {
-            result = powMod(result, 10, 1337) * powMod(base, digit, 1337) % 1337;
+            // the exponent becomes 10 * exponent + digit: ten old results, and digit new copies of a
+            long tens = powMod(result, 10, 1337);
+            long extra = powMod(base, digit, 1337);
+            result = tens * extra % 1337;
         }
         return (int) result;
     }

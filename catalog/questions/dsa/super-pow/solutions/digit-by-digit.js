@@ -16,9 +16,12 @@ function superPow(a, b) {
         return r;
     };
     const base = a % MOD;
-    let result = 1;
+    let result = 1; // a raised to the exponent read so far
     for (const digit of b) {
-        result = (powMod(result, 10) * powMod(base, digit)) % MOD;
+        // the exponent becomes 10 * exponent + digit: ten old results, and digit new copies of a
+        const tens = powMod(result, 10);
+        const extra = powMod(base, digit);
+        result = (tens * extra) % MOD;
     }
     return result;
 }
