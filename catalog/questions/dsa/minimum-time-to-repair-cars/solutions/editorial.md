@@ -24,7 +24,7 @@ The picture below does this on the first example. Watch the blue cells: they are
 
 Each row only rises, so a mechanic's next offer is its smallest cell left. That makes the smallest offer the smallest cell left anywhere. Any split takes as many cells as there are cars, so its largest cell can't be below ours.
 
-A heap, a structure that hands back its smallest item quickly, holds the offers. This takes O(n + cars × log n) time and O(n) space. It passes, but a million cars means a million turns of the heap.
+A heap, a structure that hands back its smallest item quickly, holds the offers. This takes O((n + cars) × log n) time and O(n) space. It passes, but a million cars means a million turns of the heap.
 
 ## Binary search on the answer
 
