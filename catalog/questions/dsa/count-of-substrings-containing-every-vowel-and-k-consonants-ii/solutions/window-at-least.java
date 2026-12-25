@@ -1,6 +1,8 @@
 class Solution {
     public long countOfSubstrings(String word, int k) {
-        return atLeast(word, k) - atLeast(word, k + 1);
+        long atLeastK = atLeast(word, k);
+        long more = atLeast(word, k + 1);
+        return atLeastK - more;
     }
 
     // Substrings with all five vowels and at least `need` consonants.
@@ -8,8 +10,8 @@ class Solution {
         int[] counts = new int[5];
         int missing = 5, consonants = 0, left = 0;
         long total = 0;
-        for (int r = 0; r < word.length(); r++) {
-            int v = vowelIndex(word.charAt(r));
+        for (int right = 0; right < word.length(); right++) {
+            int v = vowelIndex(word.charAt(right));
             if (v >= 0) {
                 if (counts[v]++ == 0) missing--;
             } else {
@@ -24,8 +26,7 @@ class Solution {
                     consonants--;
                 }
             }
-            // Every start before `left` is valid for this right end.
-            total += left;
+            total += left;  // every start before `left` works for this end
         }
         return total;
     }

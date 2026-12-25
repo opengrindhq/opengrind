@@ -1,11 +1,11 @@
 def count_of_substrings(word, k):
-    # Wrong on purpose: each right end adds at most one substring, so extra leading vowels that could be trimmed are never counted.
+    # Wrong on purpose: each end adds at most one substring, so the later starts that also work are never counted.
     counts = {v: 0 for v in "aeiou"}
     missing = 5
     consonants = 0
     left = 0
     total = 0
-    for ch in word:
+    for right, ch in enumerate(word):
         if ch in counts:
             if counts[ch] == 0:
                 missing -= 1
