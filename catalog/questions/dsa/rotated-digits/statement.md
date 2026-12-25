@@ -1,15 +1,15 @@
-A number is *good* when a half-turn of each of its digits gives a valid number that is different from the original.
+Turn every digit of a number by 180 degrees, keeping each digit in its place:
 
-Turn every digit 180 degrees on its own, keeping each digit in its place:
-
-- 0, 1 and 8 look the same after a turn.
+- 0, 1 and 8 stay the same.
 - 2 and 5 turn into each other.
 - 6 and 9 turn into each other.
-- 3, 4 and 7 don't make any digit after a turn, so a number holding one of them is never valid.
+- 3, 4 and 7 don't turn into any digit, so a number that has one of them doesn't turn into a number.
 
-A good number has to be valid, and its turned form has to differ from the number itself. A number made only of 0, 1 and 8 stays the same, so it isn't good.
+A number is *good* when it turns into a number, and that number is different from the original.
 
-Given `n`, return how many good numbers lie between 1 and `n`, both included.
+<figure data-figure="question"></figure>
+
+Given an integer `n`, return how many good numbers there are from 1 to `n`, both included.
 
 ## Constraints
 
