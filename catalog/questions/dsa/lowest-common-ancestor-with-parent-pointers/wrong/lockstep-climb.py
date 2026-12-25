@@ -1,5 +1,5 @@
 def lowest_common_ancestor(parent: list[int], p: int, q: int) -> int:
-    # Wrong on purpose: climbs both at once with no depth alignment, and a pointer that reaches the root waits there.
+    # Wrong on purpose: moves both up together from different depths, and a pointer that reaches the root waits there.
     a, b = p, q
     while a != b:
         if parent[a] != -1:
