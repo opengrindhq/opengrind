@@ -1,8 +1,10 @@
-A city is laid out as an `n` by `n` block of lots. Each lot holds one building, shaped like a tall box. `grid[r][c]` is the height of the building on row `r`, column `c`.
+A city is an `n` by `n` grid of buildings. `grid[r][c]` is the height of the building in row `r`, column `c`. A height of 0 is an empty lot, and it can be built up like any other.
 
-Seen from the north or the south, the city's outline is set by the tallest building in each column. Seen from the east or the west, it is set by the tallest building in each row.
+Seen from the north or the south, each column looks as high as its tallest building. Seen from the east or the west, each row looks as high as its tallest building. These heights are the city's outlines.
 
-You may raise any buildings, by any amounts, and you may raise different buildings by different amounts. Raising a building must not change the outline seen from any of the four sides. Return the largest total height you can add to the city.
+<figure data-figure="question"></figure>
+
+You may raise any number of buildings, each by a different amount. No outline may change, seen from any of the four sides. Return the largest total height you can add. If no building can be raised, return 0.
 
 ## Constraints
 
