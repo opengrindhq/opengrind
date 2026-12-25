@@ -13,7 +13,7 @@ def can_split(digits, target):
         piece = 0
         for end in range(start, len(digits)):
             piece = piece * 10 + int(digits[end])
-            # Digits only make a piece bigger, so once the total passes the target, a longer piece can't fix it.
+            # Once the running total is over the target, later pieces and longer pieces can't bring it back.
             if running + piece > target:
                 break
             if walk(end + 1, running + piece):
