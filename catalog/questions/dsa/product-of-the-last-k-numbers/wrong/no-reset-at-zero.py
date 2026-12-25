@@ -7,6 +7,9 @@ class ProductOfNumbers:
         self.prefix.append(self.prefix[-1] * num)
 
     def get_product(self, k: int) -> int:
-        if k >= len(self.prefix):
+        start = len(self.prefix) - 1 - k
+        if start < 0:
             return 0
-        return self.prefix[-1] // self.prefix[-1 - k]
+        newest = self.prefix[-1]
+        before = self.prefix[start]
+        return newest // before
