@@ -1,8 +1,10 @@
-You are given two arrays of non-negative whole numbers, `nums1` and `nums2`.
+You are given two arrays of non-negative integers, `nums1` and `nums2`.
 
-Form a third array that holds the bitwise XOR of every pair made from one number of `nums1` and one number of `nums2`. Each number of `nums1` is paired with each number of `nums2` exactly once.
+Pair each number of `nums1` with each number of `nums2` exactly once, and take the bitwise XOR of each pair. XOR is the bitwise exclusive or, written `^` in most languages.
 
-Return the XOR of all the numbers in that third array.
+Return the XOR of all those results. Numbers can repeat, and equal numbers at different positions make separate pairs.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
