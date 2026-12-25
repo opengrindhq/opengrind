@@ -40,7 +40,7 @@ Remembering each answer like this is called memoization. It is safe because the 
 
 Any plan that eats more than the extra before a bite can bite sooner and finish earlier. Never biting is no better either, for a pile of 2 or more. So the best plan is always one of the two we try.
 
-A pile of 1 needs its own answer, 1 day. Without it, the code would add a day for a bite of nothing and return 2.
+An empty pile needs its own answer, 0 days. Without it, a pile of 2 leads to a pile of 0, which leads to itself, and the calls never stop.
 
 ### Cost
 

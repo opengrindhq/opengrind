@@ -17,13 +17,13 @@ Two oranges eaten before halving do the work of one eaten after it. Three eaten 
 7. So which two plans are left for a pile, and what does each one cost?
 8. Show `few-piles` and step through it. At each step, what is eaten first, what does the bite leave, and what is the sum? Why is there nothing under the orange piles?
 9. Which boxes stayed empty? How many piles can come up for 2 billion?
-10. Why does a pile of one orange need its own answer?
+10. Why does an empty pile need its own answer?
 
 ## Traps
 
 - **Always taking the biggest bite.** Ask: "At 10, what could you do instead of halving?" Let them run `twenty-oranges`.
 - **Leaving out the two-thirds bite.** Ask: "What can a pile of 9 become in one day?" Let them run `nine-oranges`.
-- **No answer of its own for a pile of one.** The code then pays a day for a bite of nothing. Let them run `one-orange`.
+- **No answer of its own for an empty pile.** A pile of 0 then asks about a pile of 0, and the calls never stop. Let them run `two-oranges`.
 - **Using the wrong remainder.** Taking the remainder by 2 for both plans gives the thirds plan the wrong cost. Let them run `five-oranges`.
 - **Trying one orange fewer from every pile.** The recursion then visits every pile below n. Let them run `at-limit`.
 
