@@ -1,8 +1,10 @@
 You are given the head of a singly linked list with `n` nodes. Each node holds a positive integer.
 
-For every node, look at the nodes that come after it. Its answer is the value of the first of them that is strictly larger than it, or `0` when no later node is larger.
+A node's answer is the value of the first later node that holds a strictly larger value. An equal value is not larger. If no later node is larger, the answer is `0`.
 
 Return a list with one answer per node, in list order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
