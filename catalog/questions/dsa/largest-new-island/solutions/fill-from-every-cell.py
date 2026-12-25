@@ -1,7 +1,8 @@
 def largest_new_island(grid: list[list[int]]) -> int:
     rows, cols = len(grid), len(grid[0])
 
-    def usable(r, c):
+    # A cell is free when it is water and none of its eight neighbours is land.
+    def is_free(r, c):
         if grid[r][c] == 1:
             return False
         for dr in (-1, 0, 1):
@@ -14,15 +15,15 @@ def largest_new_island(grid: list[list[int]]) -> int:
     best = 0
     for r in range(rows):
         for c in range(cols):
-            if not usable(r, c):
+            if not is_free(r, c):
                 continue
-            # A fresh walk from every cell, with no memory shared between walks.
+            # A fresh walk from every free cell, with no memory shared between walks.
             seen = {(r, c)}
             stack = [(r, c)]
             while stack:
                 y, x = stack.pop()
                 for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                    if 0 <= ny < rows and 0 <= nx < cols and (ny, nx) not in seen and usable(ny, nx):
+                    if 0 <= ny < rows and 0 <= nx < cols and (ny, nx) not in seen and is_free(ny, nx):
                         seen.add((ny, nx))
                         stack.append((ny, nx))
             best = max(best, len(seen))

@@ -1,30 +1,35 @@
 ## Pattern
 
-Grid connected components with a filter: first decide which cells may be used, then find the largest group of usable cells joined by sides.
+Connected components on a grid, with a filter first: find which cells may be used, then walk each group of them once and keep the largest.
 
 ## Key insight
 
-Whether a water cell may join the new island depends only on its own eight neighbours, never on which other cells the island takes. So mark every cell that touches land, by side or corner, as blocked in one pass. What is left is fixed, and the new island can be any shape made of it, so the answer is the largest side-joined group of what is left. Each cell is marked and walked a constant number of times, so the whole thing is linear.
+A water cell is free when none of the eight cells around it is land. The land never changes, so the free cells are settled before any island is chosen. The new island can be any shape made of them, so the answer is the largest group of free cells joined by sides.
 
 ## Questions that lead there
 
-1. In the first example, which water cells can't be part of the new island, and why?
-2. Does a cell's right to be used change depending on which other cells you pick?
-3. So can you decide, for every cell, whether it is usable before you build any island?
-4. The new island may be any shape. Once you know the usable cells, what exactly are you looking for among them?
-5. If you start a walk from every usable cell, how much work do you repeat?
-6. A group of usable cells can wind through tens of thousands of cells. What happens to a recursive walk on it, and how do you avoid that?
+1. Show `question`. Which water cells can't be part of the new island, and why?
+2. If you pick one cell for the island, does that change which other cells may be used? What does that depend on?
+3. Call the cells with no land around them free. What is the biggest island you can make from free cells joined by sides? Show `groups`, then step through it.
+4. Can the new island use both sides of the land? What do you do with the two sizes?
+5. How could you measure one group? If you start a walk from every free cell in it, what does the second walk tell you that the first one didn't?
+6. What would that cost on a big stretch of open water?
+7. Instead of looking around every cell, could each land cell say which cells it rules out? How many cells does it write at most?
+8. How do you make sure a group is walked only once? Show `scan`, then step through it. At each cell, ask whether a walk starts there, and why.
+9. How does one walk find every cell of its group? Show `one-walk`, then step through it. Before each step, ask which cell goes on the stack.
+10. What if you rule out only the four cells beside land? Show `corner-missed`, then step through it. Ask which cell should not be there.
+11. How much work does each cell cause, and how much space do the table and the stack need?
 
 ## Traps
 
-- **Only the four side neighbours.** The candidate blocks water that shares a side with land and forgets the corners. Ask: "Does the middle cell touch the land in the corner?" Run `corner-touch`.
-- **Joining groups at a corner.** The candidate walks to diagonal neighbours too, so two usable groups that meet only at a corner become one island. Ask: "Are these two cells joined up, down, left or right?" Run `diagonal-gap`.
-- **Adding up every free group.** The candidate counts all usable water, or sums the groups. Ask: "Can the new island sit on both sides of that land?" Run `two-pockets`.
-- **Marking land into the grid while scanning it.** The candidate writes the marks back as land, so each new mark blocks its own neighbours and the blocking spreads across the row. Ask: "When the scan reaches a cell you just marked, what does it think that cell is?" Run `one-row`.
-- **Deep recursion.** A recursive walk runs out of stack on a long winding path. Ask what the deepest call chain could be. Run `corridor-max`.
+- **Forgetting the corners.** Only the four cells beside land are ruled out. Ask: "Does the middle cell touch the land in the corner?" Let them run `corner-touch`.
+- **Joining groups at a corner.** The walk steps diagonally too, so two groups that meet at a corner become one. Ask: "Do these two cells share a side?" Let them run `diagonal-gap`.
+- **Adding up every group.** Ask: "Can the new island sit on both sides of that land?" Let them run `two-pockets`.
+- **Writing ruled-out cells into the grid as land.** The loop over land cells then takes them for land, and they rule out their own neighbours. Ask: "When the loop reaches a cell you just changed, what does it think that cell is?" Let them run `one-row`.
+- **Deep recursion.** A recursive walk runs out of call stack on a long winding path. Ask: "How deep could the calls go?" Let them run `corridor-max`.
 
 ## Prerequisites
 
-- Walking a grid with up, down, left and right moves, and checking bounds.
-- Finding connected groups with a stack or a queue and a visited mark.
-- The difference between side neighbours and all eight neighbours.
+- Moving up, down, left and right in a grid, and checking that a cell is inside it.
+- Finding a connected group with a stack or a queue.
+- The four cells that share a side with a cell, and the eight cells around it.

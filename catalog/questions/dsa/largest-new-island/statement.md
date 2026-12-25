@@ -4,6 +4,8 @@ You want to add one new island. A new island is a group of water cells joined to
 
 The edge of the grid is not land. Cells outside the grid don't exist and are ignored.
 
+<figure data-figure="question"></figure>
+
 Return how many cells the largest new island can have. Existing land is never changed or counted. If no water cell can be used, return `0`.
 
 ## Constraints
