@@ -1,4 +1,4 @@
-There is a tree with `n` nodes, labelled from `0` to `n - 1`: every node is connected to every other, and there are no cycles. Each entry of `edges` is a pair `[a, b]`, an edge that joins nodes `a` and `b`. You can walk along an edge in both directions.
+There is a tree with `n` nodes, labelled from `0` to `n - 1`: there is a path between any two nodes, and there are no cycles. Each entry of `edges` is a pair `[a, b]`, an edge that joins nodes `a` and `b`. You can walk along an edge in both directions.
 
 The nodes listed in `restricted` are blocked. You may never step onto a blocked node, not even to pass through it. Node 0 is never blocked.
 
