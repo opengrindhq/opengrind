@@ -24,5 +24,6 @@ function treeDiameter(n, edges) {
         return [far, dist[far]];
     };
     const end = farthest(0)[0];
-    return farthest(end)[1];
+    const [far, diameter] = farthest(end); // a longest path runs from end to far
+    return diameter;
 }

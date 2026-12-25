@@ -12,7 +12,8 @@ public:
             adj[e[1]].push_back(e[0]);
         }
         int end = farthest(adj, 0).first;
-        return farthest(adj, end).second;
+        auto [far, diameter] = farthest(adj, end);  // a longest path runs from end to far
+        return diameter;
     }
 
 private:

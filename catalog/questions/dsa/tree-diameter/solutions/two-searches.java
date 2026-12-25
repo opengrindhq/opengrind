@@ -7,7 +7,9 @@ class Solution {
             adj.get(e[1]).add(e[0]);
         }
         int end = farthest(adj, 0)[0];
-        return farthest(adj, end)[1];
+        int[] last = farthest(adj, end);
+        int far = last[0], diameter = last[1]; // a longest path runs from end to far
+        return diameter;
     }
 
     // Breadth-first search from start: the farthest node reached, and its distance.
