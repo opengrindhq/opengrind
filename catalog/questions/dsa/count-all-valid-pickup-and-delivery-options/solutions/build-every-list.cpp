@@ -12,7 +12,7 @@ public:
             int events = 2 * i;
             vector<vector<string>> longer;
             for (const vector<string>& old : lists) {
-                for (int pickup = 0; pickup < events; pickup++) {
+                for (int pickup = 0; pickup < events - 1; pickup++) {
                     for (int delivery = pickup + 1; delivery < events; delivery++) {
                         // The pair takes these two places; the old events fill the rest in their old order.
                         vector<string> made = old;

@@ -9,7 +9,7 @@ function countOrders(n) {
         const events = 2 * i;
         const longer = [];
         for (const old of lists) {
-            for (let pickup = 0; pickup < events; pickup++) {
+            for (let pickup = 0; pickup < events - 1; pickup++) {
                 for (let delivery = pickup + 1; delivery < events; delivery++) {
                     // The pair takes these two places; the old events fill the rest in their old order.
                     const made = old.slice();
