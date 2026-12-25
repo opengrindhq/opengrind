@@ -1,17 +1,49 @@
 ## Try every pair of lines
 
-Along one direction, a line only needs to sit at the far edge of some block, so those edges are the only places to try. Take every pair of edge positions, and check the two lines. Each block must sit wholly inside one of the three strips, and each strip must hold at least one block. Do this for both directions.
+A line must miss every block on the board, and you need two such lines at once.
 
-There are up to m² pairs for m blocks, and each check reads all m blocks, so the time is O(m³) per direction, with O(m) space for the edge positions. At 100,000 blocks that is far too slow.
+Take one direction at a time: two level (horizontal) lines, or two upright (vertical) ones. A valid line can slide back until it touches the far edge of a block behind it, and it still cuts nothing. So the far edges are the only spots worth trying. For each pair of them, put every block into one of the three strips. The pair fails if a line cuts a block, or if a strip stays empty.
 
-## Sort and count the gaps
+The picture below runs this on the third example. Watch for the two ways a pair can fail.
 
-Take one direction, say up and down. Sort the blocks by where they start. Walk through them and keep the furthest top edge seen so far.
+<figure data-figure="every-pair"></figure>
 
-A line fits in front of block `i` exactly when block `i` starts at or after that furthest edge. Then every earlier block is below the line, and none reaches past it. Count these places.
+This is correct, but slow. With m blocks there are up to m(m − 1) / 2 pairs in each direction, and each check reads up to m blocks. That is O(m³) time. The list of edges takes O(m) space. At 100,000 blocks this is far too slow.
 
-Two places give three strips. The first strip holds the first block, the last strip holds the last block, and the middle strip holds the blocks between the two places, which is at least one. So the answer is yes when the count reaches two. Do the same for left and right, and answer yes if either direction works.
+## Count the places where a line fits
 
-The sort dominates, so the time is O(m log m) and the space is O(m) for the sorted copy.
+You don't need to test lines two at a time. One line fits or fails on its own, whatever the other line does. So count the places where a line fits.
 
-Take the first example. Sorted by height, the blocks start at 0, 2 and 4. The furthest top edge starts at 1 after the first block. The second block starts at 2, which is at or after 1, so that is a place, and the furthest edge becomes 3. The third block starts at 4, which is at or after 3, so that is a second place. Two places give a yes. Left and right give no places at all.
+Going from left to right, only the x range of a block matters. Meet the blocks in the order they start, and keep one number: the furthest end so far. If the next block starts at or after that end, a line fits just before it. That is one place. Then do the same from bottom to top, with the count back at 0.
+
+The picture below walks the first example. Watch the grey area, which is as far as the earlier blocks reach.
+
+<figure data-figure="walk"></figure>
+
+### Why it never misses
+
+At a counted place, every earlier block has ended. Every later block starts no earlier than this one, because of the order. So the line cuts nothing.
+
+It works the other way too. Take any valid line, and the first block that starts at or after it. Every earlier block starts before the line and isn't cut, so it has ended by the line. The walk counts a place there. A valid pair has a block between its two lines, so it gives two different places.
+
+Two places make three strips. The first block is before the first place, and the last block is after the second. The block that gave the first place lies between them. So no strip is empty.
+
+### Two places in the same direction
+
+One line makes only two strips. A place in each direction doesn't help either, because an upright line and a level line are not a valid pair. The third example has exactly that.
+
+<figure data-figure="one-each-way"></figure>
+
+The test `trap-one-gap` catches code that stops at one place. The test `trap-vertical-only` catches code that never looks from left to right.
+
+### Looking back one block is not enough
+
+It is tempting to compare each block only with the one just before it. But a long block met earlier may still be in the way. The picture below shows the test `trap-consecutive`, where this goes wrong.
+
+<figure data-figure="neighbours-only"></figure>
+
+The furthest end so far fixes this, because it covers every earlier block, not only the last one. Several blocks may also start at the same spot. Once one of them is met, the furthest end lies past that start, so the same place is never counted twice.
+
+### Cost
+
+Sorting takes O(m log m) time, and each walk takes O(m). The total is O(m log m), done at most twice. The sorted copy takes O(m) space. The size of the board, n, doesn't matter.

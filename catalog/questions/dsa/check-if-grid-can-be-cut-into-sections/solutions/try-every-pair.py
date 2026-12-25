@@ -12,8 +12,10 @@ def check_valid_cuts(n: int, rectangles: list[list[int]]) -> bool:
             elif start >= first and end <= second:
                 counts[1] += 1
             else:
-                return False
-        return all(counts)
+                valid = False
+                return valid
+        valid = all(counts)
+        return valid
 
     for lo, hi in ((0, 2), (1, 3)):
         # A line only needs to sit at the end of some block, so those ends are the only places to try.
