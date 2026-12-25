@@ -9,7 +9,7 @@ public:
                 node = node->next;
                 kept++;
             }
-            // Point that node past the next n nodes, then carry on from wherever that lands.
+            // Link that node past the next n nodes. The next round starts where the link lands.
             ListNode* cut = node->next;
             for (int i = 0; i < n && cut; i++) {
                 cut = cut->next;
