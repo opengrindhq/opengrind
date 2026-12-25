@@ -1,26 +1,30 @@
 ## Pattern
 
-Split the work by kind of garbage. Each kind costs its bags plus the road its truck drives to reach its last stop, and the road comes from a running total.
+Split the total by kind of garbage. Each truck costs its bags plus the drive to its last stop, and a running total of the roads gives every drive.
 
 ## Key insight
 
-Every truck starts at house 0 and collects everything of its kind as it passes. So a truck only has to reach the last house that holds its kind. The distance from house 0 to any house is the sum of the roads before it, so one running total of the roads gives every answer.
+A truck can stop at the last house with its own kind, because every other bag of that kind is on the way there. It can't stop sooner. So each drive is fixed by one house number.
 
 ## Questions that lead there
 
-1. Think about metal alone. Which house is the last one that holds metal?
-2. How far does the metal truck drive to get there? Where does it start?
-3. Does the paper truck need to drive past its own last house?
-4. How many bags are there in total, and does each truck's collecting depend on the others?
-5. If you walk the street once, how can you get the distance from house 0 to any house without adding the roads again each time?
-6. What happens to a kind that never appears at all?
+1. Show `question`. Only one truck works at a time. Does the order of the trucks change the total?
+2. What does picking up all the bags cost? Does it matter which truck takes each one?
+3. Think about the glass truck alone. Does it have to go to the end of the street?
+4. When it reaches the last house with glass, can it have missed a bag?
+5. How can one walk along the houses find that house for all three kinds? Show `last-houses`, then step through it.
+6. One truck stops at house 2 and another at house 3. Which roads do they both drive?
+7. How can you add those roads only once? Show `drive-times`, then step through it.
+8. What is left to add for each truck? Show `truck-by-truck`, then step through it.
+9. What should happen for a kind no house has?
 
 ## Traps
 
-- **Driving every truck to the end of the street.** A truck only has to reach its last house. Let them run `trap-early-last-stop`.
-- **Starting the road count at the first stop.** The truck must drive from house 0 before it reaches its first stop. Let them run `trap-gap-before-first-stop`.
+- **Driving every truck to the end of the street.** Ask: "What does the glass truck pick up after house 0?" Let them run `trap-early-last-stop`.
+- **Counting roads from the truck's first stop.** Ask where every truck starts. Let them run `trap-gap-before-first-stop`.
+- **Sending a truck with nothing to pick up.** Ask what the code reads when a kind was never seen. Let them run `example-4`.
 
 ## Prerequisites
 
-- Running totals over a list, sometimes called prefix sums.
-- Tracking the last position where something happens while scanning once.
+- Running totals over a list, also called prefix sums.
+- Remembering the last place something was seen during one walk.
