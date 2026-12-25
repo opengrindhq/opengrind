@@ -1,3 +1,6 @@
 def mst_weight(n: int, edges: list[list[int]]) -> int:
-    weights = sorted(e[2] for e in edges)
-    return sum(weights[: n - 1])
+    by_weight = sorted(edges, key=lambda edge: edge[2])
+    total = 0
+    for u, v, w in by_weight[: n - 1]:
+        total += w
+    return total

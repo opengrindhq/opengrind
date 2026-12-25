@@ -1,11 +1,40 @@
 ## Take edges cheapest first, skipping loops
 
-Sort the edges by weight, from cheapest to dearest. Go through them in that order. For each edge, check whether its two nodes are already connected through the edges kept so far. If they are, keeping this edge would close a loop, so skip it. If they are not, keep it and add its weight to the total.
+Light edges are the ones we want, but a light edge can still be a waste.
 
-Why is this right? Take the cheapest edge that does not close a loop. Any spanning tree that leaves it out must include some dearer edge across the same cut, and swapping that dearer edge for this one keeps the tree valid and no heavier. So the cheapest safe edge is always part of a best tree.
+A spanning tree of `n` nodes always has `n - 1` edges. So we could list every set of `n - 1` edges and keep the lightest one that connects the graph. That is correct, but the number of sets is far too large, even for 30 nodes.
 
-Checking whether two nodes are connected is done with a union-find structure, which is almost constant time per check. Sorting costs `O(E log E)`, so the total is `O(E log E)` time and `O(V + E)` space.
+What about simply taking the `n - 1` cheapest edges? The picture below tries that on the fourth example. Watch the edge of weight 4.
 
-## Walkthrough
+<figure data-figure="cheapest-only"></figure>
 
-Take the first example, with edges of weight 1, 2, 3 and 10. Sorted, they are 0-1 (1), 1-2 (2), 2-3 (3), then 0-3 (10). Keep 0-1, since its nodes are separate. Keep 1-2, joining node 2. Keep 2-3, joining node 3. The edge 0-3 would close a loop, because 0 and 3 are already connected, so skip it. The total is 1 + 2 + 3 = 6.
+The edge closed a loop. Its two nodes were already connected, so it used up a place and connected nothing new. On `cheap-triangle` the same mistake returns 3, and the answer is 12.
+
+So think in groups. A group is a set of nodes connected by the edges kept so far, and at the start every node is alone. An edge is useful only if it joins two different groups.
+
+**Sort the edges by weight and walk them once: keep each edge that joins two groups, and skip the rest.** A skipped edge never needs a second look, because groups only grow. This is Kruskal's algorithm.
+
+### Why the cheapest join is safe
+
+Could keeping the cheapest join cost more later? Take any spanning tree that has the edges kept so far, but leaves that edge out. The picture below adds the edge to it.
+
+<figure data-figure="swap"></figure>
+
+The swap keeps every node connected and never costs more. So some cheapest spanning tree contains the edge we keep. This holds at every step, so the finished set is a cheapest tree too.
+
+### Telling groups apart
+
+For each edge we ask one question: are its two nodes in the same group? To answer it, each node points at a parent in its group. A node that is its own parent is a root, and the root names the group.
+
+- **Two different roots:** two groups. Keep the edge, and point one root at the other.
+- **The same root:** one group. Skip the edge.
+
+This structure is called union-find. The picture below runs the whole walk on the same example. Watch the edge of weight 4 again: this time it is skipped, and the edge of weight 8 gets its place.
+
+<figure data-figure="cheapest-first"></figure>
+
+Always join the roots, not the two nodes themselves. The edge 1–3 shows why. Pointing node 1 at node 3 would leave nodes 0 and 2 behind in a group of their own. The edge of weight 9 would then look useful, and the code would return 29, not 20.
+
+### Cost
+
+Let `V` be the number of nodes and `E` the number of edges. Sorting takes O(E log E) time. Each edge then costs two walks up to a root. On the way up, the code points each node it passes at its grandparent, which keeps later walks short. So the total stays O(E log E). The sorted edges and the parents take O(V + E) space.
