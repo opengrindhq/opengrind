@@ -1,5 +1,5 @@
 def floor_and_ceil(nums: list[int], x: int) -> list[int]:
-    # Wrong on purpose: the ceiling is only read when a value sits after the boundary.
+    # Wrong on purpose: the ceiling is only read when another value comes after it.
     lo, hi = 0, len(nums)
     while lo < hi:
         mid = (lo + hi) // 2
