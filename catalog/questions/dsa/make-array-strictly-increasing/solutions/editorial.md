@@ -1,19 +1,54 @@
 ## Try every value that fits
 
-Walk through `arr1` once, and track the fewest changes that end at each possible last value. For each value, the options are to keep it, if it is above the last value, or to change it to any value in `arr2` above the last value. Every option is legal, so the answer is correct. But with 2000 values in each array, there can be about 2000 states, each trying about 2000 replacements, for every one of the 2000 positions. That is roughly 8 billion steps. Time O(n × m²). Space O(n + m).
+Keeping a value costs nothing now, but it can block the values after it. So the obvious plan, to keep whatever fits, can get stuck.
 
-## Track the cheapest last value
+The picture below runs that plan on `arr1 = [2, 1]` and `arr2 = [0]`.
 
-The same walk, with one change. When a value has to be replaced, only the smallest value in `arr2` above the last one is worth trying. A smaller last value leaves more room for what comes next, and it costs the same single change. So each state has at most two moves: keep the value, or replace it with that smallest value.
+<figure data-figure="keep-first"></figure>
 
-Sort `arr2` and remove repeats. Find the smallest value above `last` by binary search. Keep a map from last value to the fewest changes, and at the end, the answer is the smallest count in the map.
+We can't settle each value on its own, so we must track more than one way at once. How much of the past matters? Only the last value, because the next one has to be above it. Two ways that end in the same last value have the same future. Keep the one with fewer changes.
 
-On the first example, `arr1 = [1, 5, 3]` and `arr2 = [2, 4]`. The states, as last value: fewest changes, are:
+So walk through `arr1` with a map from each last value to the fewest changes that reach it. For each value there are two moves:
 
-- After `1`: {1: 0, 2: 1}. Keep 1, or replace it with 2.
-- After `5`: {5: 0, 2: 1, 4: 2}. Keep 5, or replace it with 2 or 4.
-- After `3`: {3: 1, 4: 2}. Keeping 3 after the state 2 costs one change. The 4 comes from the state 2 with one more change, so two in all.
+- **Keep it,** if it is above the last value. This costs nothing.
+- **Change it** to any value in `arr2` above the last value. This costs one change.
 
-The fewest changes is 1: replace 5 with 2.
+The picture below runs this on the second example. Each box is one entry of the map. Watch how often an orange box already holds a count that is as good.
 
-Time O(n × m × log m). Space O(m).
+<figure data-figure="every-fit"></figure>
+
+It is correct, because every legal choice is tried. If no last value is left, the answer is `-1`.
+
+The map can hold every value of `arr2`, plus the current value. With both arrays 2,000 long, that is about 2,000 last values. Each tries up to 2,000 changes, at each of 2,000 positions: up to 8 billion tries. That is O(n × m²) time and O(m) space, where `n` and `m` are the lengths of `arr1` and `arr2`.
+
+## Try only the smallest value that fits
+
+Most of those tries are wasted. In the first example, the 5 can change to 2 or to 4 at the same cost. The picture below shows what each choice leaves open.
+
+<figure data-figure="room"></figure>
+
+That is the insight: **when a value changes, only the smallest value in `arr2` above the last one is worth trying.**
+
+So each last value now has two moves at most. On the second example, five changes are tried instead of twelve.
+
+To find that smallest value fast, sort `arr2` once and drop repeats. Then halve the sorted list until one place is left, which is called binary search.
+
+The picture below runs the first example. Look at the third value, 3. The way with no changes hits a dead end, and one with a change wins.
+
+<figure data-figure="smallest-fit"></figure>
+
+Building the best result for each last value from the results one step before is called dynamic programming.
+
+### Why nothing is missed
+
+Take any answer that changes a value to something bigger than it needed to. Use the smallest value that fits instead. The count is the same, and every later value still fits. So some best answer uses only moves we try.
+
+Three near-misses fail here:
+
+- **Taking the first value in `arr2` that fits.** On `arr1 = [2, 0]`, `arr2 = [1, 0]`, that changes the 2 to 1 and nothing fits after it. It returns -1, but the answer is 2.
+- **Starting the last value at 0.** On `arr1 = [0, 1, 2]`, `arr2 = [7]`, the 0 at the front then looks too small. It returns -1, but the answer is 0. Start below every possible value, at -1.
+- **Allowing equal values.** On `arr1 = [1, 1]`, `arr2 = [1]`, that returns 0. The answer is -1.
+
+### Cost
+
+There are `n` positions with at most `m + 1` last values each, and every one needs one binary search. That is O(n × m × log m) time. At full size it is about 4 million searches of 11 steps or so. Sorting adds only O(m × log m). The sorted list and the map take O(m) space.
