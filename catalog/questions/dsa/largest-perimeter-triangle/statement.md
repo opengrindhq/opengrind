@@ -1,6 +1,10 @@
-You have a list of stick lengths. Pick any three sticks. They form a triangle with a positive area only when the two shorter lengths add up to more than the longest one. For example, 2, 3 and 4 form a triangle, because 2 + 3 is more than 4. The lengths 1, 2 and 3 do not, because 1 + 2 is not more than 3.
+You have a list of stick lengths, `nums`. Lengths may repeat.
 
-Return the largest perimeter of a triangle that can be made from three of the sticks. The perimeter is the sum of the three lengths. If no three sticks form a triangle, return 0.
+Pick three different sticks. They form a triangle when the two shorter ones add up to more than the longest. If they only match it, the shape is flat, has no area and doesn't count.
+
+<figure data-figure="question"></figure>
+
+Return the largest perimeter of a triangle you can make from three of the sticks. The perimeter is the sum of the three lengths. If no three sticks form a triangle, return 0.
 
 ## Constraints
 
