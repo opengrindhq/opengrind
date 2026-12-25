@@ -1,25 +1,24 @@
 function imageSmoother(img) {
   const rows = img.length;
   const cols = img[0].length;
-  const out = [];
+  const out = Array.from({ length: rows }, () => new Array(cols).fill(0));
   for (let r = 0; r < rows; r++) {
-    const line = new Array(cols).fill(0);
     for (let c = 0; c < cols; c++) {
-      let total = 0;
-      let count = 0;
+      const block = [];
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const rr = r + dr;
           const cc = c + dc;
           if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) {
-            total += img[rr][cc];
-            count++;
+            block.push([rr, cc]);
           }
         }
       }
-      line[c] = Math.floor(total / count);
+      let total = 0;
+      for (const [rr, cc] of block) total += img[rr][cc];
+      const count = block.length;
+      out[r][c] = Math.floor(total / count);
     }
-    out.push(line);
   }
   return out;
 }
