@@ -4,9 +4,9 @@ Finding one good walk is easy. This question is about every walk, and one bad wa
 
 The simplest way is to follow every walk on its own, from the source until it stops or meets itself. That is correct, but there can be far too many walks. Each time two routes split and join again, the number of walks doubles. Thirty such joins in a row need only 120 roads, and already make over a billion walks.
 
-### A shortcut that fails
+### A tempting idea that fails
 
-It is tempting to search until we reach the destination, and then answer true. The picture below tries that on a source with two roads.
+The tempting idea is to search until we reach the destination, and then answer true. The picture below tries that on a source with two roads.
 
 <figure data-figure="only-reachable"></figure>
 

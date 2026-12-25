@@ -10,9 +10,9 @@ What comes after a node doesn't depend on how we got there, so each node needs f
 
 1. Show `question`. Name two walks from the source. Where does each one stop?
 2. What are the two ways a walk can go wrong?
-3. Would it be enough to search until you reach the destination? Show `only-reachable`, then step through it.
-4. What if the destination itself has a road out? Show `goes-on`, then step through it.
-5. How would you check every walk with no cleverness at all? What happens to the number of walks when routes keep splitting and joining?
+3. How would you check every walk with no cleverness at all? What happens to the number of walks when routes keep splitting and joining?
+4. Would it be enough to search until you reach the destination? Show `only-reachable`, then step through it.
+5. What if the destination itself has a road out? Show `goes-on`, then step through it.
 6. Two walks reach the same node. Can what comes after it be different for the two?
 7. So what could you write down about a node once all its roads are checked? Show `finish`, then step through it.
 8. At road 2 → 4, why don't we search node 4 again?
