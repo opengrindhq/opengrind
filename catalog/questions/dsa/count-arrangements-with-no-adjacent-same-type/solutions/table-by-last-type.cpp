@@ -4,7 +4,7 @@ using namespace std;
 class Solution {
 public:
     long long countArrangements(int a, int b, int c) {
-        // ways for counts (x, y, z) ending with type t, flattened.
+        // ways at (x, y, z, t): good rows using x A's, y B's and z C's that end with type t (0 = A, 1 = B, 2 = C), in one flat list.
         auto at = [&](int x, int y, int z, int t) { return ((x * (b + 1) + y) * (c + 1) + z) * 3 + t; };
         vector<long long> ways((a + 1) * (b + 1) * (c + 1) * 3, 0);
         for (int x = 0; x <= a; x++)

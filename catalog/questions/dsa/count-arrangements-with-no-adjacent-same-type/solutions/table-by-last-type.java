@@ -1,6 +1,6 @@
 class Solution {
     public long countArrangements(int a, int b, int c) {
-        // ways[x][y][z][t]: rows using x A's, y B's, z C's that end with type t.
+        // ways[x][y][z][t]: good rows using x A's, y B's and z C's that end with type t (0 = A, 1 = B, 2 = C).
         long[][][][] ways = new long[a + 1][b + 1][c + 1][3];
         for (int x = 0; x <= a; x++) {
             for (int y = 0; y <= b; y++) {
