@@ -1,2 +1,7 @@
 def most_words_found(sentences: list[str]) -> int:
-    return max(len(sentence.split()) for sentence in sentences)
+    most = 0
+    for sentence in sentences:
+        pieces = sentence.split()  # a new list, one item for each word
+        words = len(pieces)
+        most = max(most, words)
+    return most
