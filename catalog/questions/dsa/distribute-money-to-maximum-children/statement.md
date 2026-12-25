@@ -1,9 +1,12 @@
-You have a total sum of `money` in dollars and a group of `children`. Divide the entire amount among all children under these conditions:
-- Each child must receive an integer amount of dollars (at least 1 dollar).
-- No child may receive exactly 4 dollars.
-- All dollars must be handed out.
+You have `money` dollars to hand out to a group of `children`. Follow these rules:
 
-Return the maximum number of children who can receive exactly 8 dollars. If no valid distribution exists, return -1.
+- Hand out every dollar.
+- Give each child a whole number of dollars, at least 1.
+- Give no child exactly 4 dollars.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of children who can hold exactly 8 dollars. If no split follows the rules, return `-1`.
 
 ## Constraints
 
