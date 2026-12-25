@@ -5,5 +5,6 @@ def count_negatives(grid: list[list[int]]) -> int:
     for row in grid:
         while col >= 0 and row[col] < 0:
             col -= 1
-        total += cols - 1 - col
+        count = cols - 1 - col  # every cell right of col is negative
+        total += count
     return total
