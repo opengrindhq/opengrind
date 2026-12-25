@@ -1,6 +1,8 @@
 Given a string `bits`, return `true` if every character in it is `0` or `1`. Otherwise return `false`.
 
-A string with any other character is not a binary number, so the answer is `false`. That includes spaces, signs, letters and other digits.
+<figure data-figure="question"></figure>
+
+The string can hold any other character too, such as a space, a sign, a letter or another digit. One of those anywhere makes the answer `false`. A `0` at the front is fine.
 
 ## Constraints
 

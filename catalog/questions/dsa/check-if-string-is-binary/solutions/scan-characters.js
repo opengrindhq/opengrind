@@ -1,6 +1,6 @@
 function isBinary(bits) {
-    for (const c of bits) {
-        if (c !== '0' && c !== '1') return false;
+    for (const ch of bits) {
+        if (ch !== '0' && ch !== '1') return false;
     }
     return true;
 }
