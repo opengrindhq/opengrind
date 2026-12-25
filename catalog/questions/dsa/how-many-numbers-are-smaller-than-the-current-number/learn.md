@@ -1,26 +1,31 @@
 ## Pattern
 
-Count things by value, then turn the counts into running totals.
+Count by value, then keep a running total over the values in order (a prefix sum).
 
 ## Key insight
 
-Equal numbers are not smaller than each other. Once you know how many numbers sit below each value, every number's answer is one lookup.
+With one counter for each value, in order, the counters to the left of a value hold exactly the numbers smaller than it. One walk adds them up for every value.
 
 ## Questions that lead there
 
-1. Pick one number. What exactly do you need to compare it with?
-2. How many comparisons does checking every pair take for 500 numbers?
-3. The values are only 0 to 100. What repeats in your comparisons?
-4. If you knew how many numbers hold each value, how would you get the count below a given value?
-5. Does a number with an equal value add to that count? Why not?
+1. Show `question`. Pick a 5. What do you compare it with, and what is its answer?
+2. How would you answer every position with no cleverness? Show `every-pair`, then step through it.
+3. What was the same in the passes for the two 5s? How many comparisons is this for 500 numbers?
+4. If equal numbers share one answer, how many different answers can there be when values run from 0 to 100?
+5. What would you store for each value? Show `tally`, then step through it.
+6. Point at the slot for 5. Which counters hold the numbers smaller than 5?
+7. How do you get that sum for every slot without adding from the start each time? Show `add-up`, then step through it.
+8. At a value, which comes first: writing the total down, or adding its own counter? Why?
+9. How do you get from slots back to the order of the list? Show `read-off`, then step through it.
 
 ## Traps
 
-- **Counting distinct values.** Ask what happens when two smaller numbers share a value. Let them run `repeated-smaller`.
-- **Losing repeats in a table.** Ask which position a value gets when it appears several times. Let them run `all-sevens`.
-- **Counting equal numbers.** Ask whether a number is smaller than itself. Let them run `all-sevens`.
+- **Counting equal numbers.** They add the value's own counter before writing the total, or compare with "smaller or equal". Ask whether a number is smaller than itself. Let them run `all-sevens`.
+- **Counting different values.** Ask what happens when two smaller numbers share a value. Let them run `repeated-smaller`.
+- **Keeping the last sorted position.** They sort a copy and keep the last place of each value, not the first. Ask which copy has only smaller numbers before it. Let them run `all-sevens`.
+- **One slot too few.** They make 100 slots. Ask how many integers there are from 0 to 100. Let them run `zero-and-top`.
 
 ## Prerequisites
 
 - Lists and loops.
-- Counting with an array or a map.
+- Using a value as an index into a list of counters.
