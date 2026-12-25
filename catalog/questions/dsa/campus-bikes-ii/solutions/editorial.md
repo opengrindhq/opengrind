@@ -1,15 +1,53 @@
 ## Try every assignment
 
-Hand the first worker any bike, then the second worker any bike that is still free, and so on. Each complete hand-out is one assignment. Add up its distances, and keep the smallest total seen. This is correct, but the number of hand-outs is `m!` divided by `(m - n)!`. For ten workers and ten bikes that is 3,628,800 assignments, and the search builds many partial ones on the way. The count grows much faster than the table in the next approach.
+The nearest bike for one worker may be the one a later worker needs most.
 
-## Track the bikes taken as a bit mask
+The obvious plan is to let each worker in turn take the nearest free bike. The picture below runs it on the test `greedy-trap`. Watch what the first choice leaves for W1.
 
-The order in which bikes were handed out does not change what is left to do. What matters is which bikes are already taken, and how many workers have them. The number of taken bikes tells you which worker is next.
+<figure data-figure="nearest-first"></figure>
 
-Write the set of taken bikes as a bit mask: bit `j` is on when bike `j` is taken. Let `best[mask]` be the least total for giving the first few workers exactly the bikes in that mask. Start with `best[0] = 0`. For each mask, the next worker is the one whose number matches the count of bits on. Give that worker each free bike in turn, and store the cheaper total in the mask that adds the bike.
+W0 saves 2 by grabbing B1, and W1 pays 6 more. A choice that looks best for one worker can't be trusted, so we need to compare totals.
 
-The answer is the least total among the masks that have exactly `n` bits on. Those are the ways to give all `n` workers a bike.
+The safe way is to try them all. Give the first worker any bike, the next worker any bike still free, and so on. Once everyone has a bike, compare the total with the least seen so far.
 
-On the first example, workers `(0, 0)` and `(2, 1)`, bikes `(1, 2)` and `(3, 3)`: from the empty mask, the first worker costs 3 to bike 0 and 6 to bike 1. From mask `01`, the second worker costs 3 to bike 1, so mask `11` holds 6. From mask `10`, the second worker costs 2 to bike 0, so mask `11` also holds 8, which is kept out. The answer is 6.
+The picture below does this on the second example. Each path down the tree is one assignment.
 
-The table has `2^m` masks, and each mask tries at most `m` bikes, so the time is O(2^m * m), about ten thousand steps at the limits. The space is O(2^m). The exhaustive approach is correct, but it does far more work than this one.
+<figure data-figure="every-assignment"></figure>
+
+This is correct because no assignment is skipped. The cost is the trouble. Ten workers and ten bikes have 3,628,800 assignments. The search scans all `m` bikes at each step, so it takes O(m · m! / (m − n)!) time. Marking the bikes in use takes O(m) space.
+
+## Least totals, one worker at a time
+
+Two of those totals, 2 and 10, used the same bikes, B0 and B1. Only who rode which was different.
+
+Suppose a third worker were waiting. After either one, it would find the same bikes free. So whatever comes next costs the same, and the assignment that stands at 10 can never beat the one at 2.
+
+So we don't need every assignment. **For each set of bikes taken, only the least total matters.**
+
+We don't need to store whose turn it is. Each worker takes one bike, so the number of bikes taken says which worker is next.
+
+In the picture below, each set has a box. Watch the boxes with two bikes: two totals arrive at each, and one is kept.
+
+<figure data-figure="every-set"></figure>
+
+Two workers save little here: nine choices either way. The gain comes when more workers follow, since each box is continued once, not once for every way into it.
+
+### Storing a set as a number
+
+Give each bike one bit, which is 1 once the bike is taken. A whole set then fits in one integer, called a bit mask. Taking B0 and B2 gives binary `101`, which is 5.
+
+Taking a bike turns a bit on, so the number always grows. We go through the masks from 0 upwards. Every way into a mask comes from a smaller one, so its total is final before we go on from it.
+
+This is dynamic programming over subsets, or bitmask DP.
+
+### Where the answer is
+
+The answer is the least total among masks with exactly `n` bits on. It is not in the full mask unless `n` equals `m`. The test `spare-bikes` has two workers and four bikes, so its full mask is never reached and still holds -1.
+
+### Why nothing is missed
+
+Every assignment is a path that adds one bike at a time, starting from the empty set. We try every free bike from every set we reach. A total is dropped only when the same set has one at least as low, and that one can finish in all the same ways.
+
+### Cost
+
+There are `2^m` masks, and each tries at most `m` bikes: O(2^m · m) time and O(2^m) space. For ten workers and ten bikes that is about 10,000 steps, where trying every assignment needs millions.
