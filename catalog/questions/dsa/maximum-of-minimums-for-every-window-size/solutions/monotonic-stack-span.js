@@ -1,21 +1,26 @@
 function maxOfMins(arr) {
     const n = arr.length;
-    const none = -1e18;
+    const NONE = -Infinity;
     const left = new Array(n).fill(-1);
     const right = new Array(n).fill(n);
-    const open = [];
+    const stack = [];
     for (let i = 0; i < n; i++) {
-        while (open.length > 0 && arr[open[open.length - 1]] >= arr[i]) {
-            right[open.pop()] = i;
+        while (stack.length > 0 && arr[stack[stack.length - 1]] >= arr[i]) {
+            right[stack.pop()] = i;
         }
-        left[i] = open.length > 0 ? open[open.length - 1] : -1;
-        open.push(i);
+        left[i] = stack.length > 0 ? stack[stack.length - 1] : -1;
+        stack.push(i);
     }
-    const best = new Array(n + 2).fill(none);
+    const best = new Array(n + 2).fill(NONE);
     for (let i = 0; i < n; i++) {
-        const span = right[i] - left[i] - 1;
+        const first = left[i] + 1;
+        const last = right[i] - 1;
+        const span = last - first + 1;
         best[span] = Math.max(best[span], arr[i]);
     }
-    for (let k = n - 1; k >= 1; k--) best[k] = Math.max(best[k], best[k + 1]);
+    for (let k = n - 1; k >= 1; k--) {
+        const longer = best[k + 1];
+        best[k] = Math.max(best[k], longer);
+    }
     return best.slice(1, n + 1);
 }

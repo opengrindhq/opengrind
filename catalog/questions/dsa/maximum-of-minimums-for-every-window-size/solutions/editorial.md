@@ -1,15 +1,51 @@
 ## Scan every window
 
-For each starting position, extend the window one value at a time. Keep the smallest value seen so far in that window; adding a value either keeps that minimum or replaces it with the new value. Each time the window reaches a new length, compare its minimum with the best minimum recorded for that length.
+The question asks for `N` answers, and each one covers many windows. A window's smallest value can sit anywhere inside it.
 
-This checks every window once, so it is O(n^2) time and O(n) space. It's correct, but it does too much work when `N` is 10,000.
+So start by measuring them all. Choose a start, then take in one more value at a time. Keep the smallest value so far, so a longer window needs no fresh search. For each size, keep the largest result.
 
-## Widest window for each value
+The picture below does this on the fourth example. Each step fills one column of the grid, and each row is one size.
 
-For each value, find the widest window in which it is the smallest. Using a stack, scan left to right and pop values that are no smaller than the current one. The popped values get their right boundary, and the value left on top gives the left boundary. The width is the gap between the two boundaries, minus one.
+<figure data-figure="every-window"></figure>
 
-Record the value as a candidate for that width. Then go from the longest length down to length 1, carrying each answer into the length just below it. Every window of length k+1 contains a window of length k whose minimum is at least as large, so the answer for k is never smaller than the answer for k+1.
+No window is skipped, so the answer is right. But 10,000 values have about 50 million windows. That is O(n²) time. The list of best values takes O(n) space.
 
-On the example `arr = [8, 6, 3, 3]`, the widest windows are: 8 has width 1, 6 has width 2, the first 3 has width 3, and the second 3 has width 4. Recorded values: size 1 gets 8, size 2 gets 6, size 3 gets 3, size 4 gets 3. The carry step changes nothing here, so the answer is `[8, 6, 3, 3]`.
+## Widest window for each value, then carry answers down
 
-Each value is pushed and popped once, so the whole thing is O(n) time and O(n) space.
+Look at the grid again. The same few values fill it, over and over. So turn the question round. Don't ask each window for its smallest value. **Ask each value for the widest window where it is still the smallest.**
+
+There is one such window for each value, so there are only `N` to measure. In the picture below, watch how many cells stay blank.
+
+<figure data-figure="widest-window"></figure>
+
+### Fill the gaps
+
+Some sizes got no value, and some got one that is too small. A longer size can fix both. Drop an end value from a window, and its smallest value can only stay or go up. **So the answer for size `k` is never below the answer for size `k + 1`.**
+
+Go from the longest size to the shortest, and let each size take the larger of the two.
+
+<figure data-figure="carry-down"></figure>
+
+### Find where each window stops
+
+A value's window runs until it meets a smaller value on either side. Searching outward from every value can cost O(n²) again. One pass can find every stop.
+
+Keep the values that have not met their right stop yet. When a new value arrives, it ends every waiting value that is not smaller. What is left just before it is its own left stop.
+
+<figure data-figure="find-edges"></figure>
+
+The waiting values always rise, so the ones to end are the newest. That makes the list a stack. Because its values keep one order, it is called a monotonic stack.
+
+### Why nothing is missed
+
+Take any window, and call its smallest value `v`. If `v` appears twice in it, take the last one. That value's widest window covers this whole window, so it is at least as long. We recorded `v` there, and the carry brought it down to this size. And every number we record or carry comes from a real window, so no answer is too large.
+
+Three slips break this:
+
+- **Skipping the carry.** On `arr = [2, 1, 3]`, no value has a widest window of size 2, so that size is never filled.
+- **Stopping at an equal value on both sides.** On `arr = [5, 2, 5, 2, 5]`, each 2 would reach only 3 wide. Sizes 4 and 5 would get nothing. An equal value must stop the window on one side only.
+- **Starting the best values at zero.** On `arr = [-3, -8, -1, -5]`, every answer is negative, so zero would win every size.
+
+### Cost
+
+Each value goes on the stack once and leaves at most once. Measuring the windows and carrying the answers are one pass each. So this is O(n) time. The stack, the stops and the best values take O(n) space.
