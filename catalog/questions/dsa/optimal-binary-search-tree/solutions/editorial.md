@@ -1,18 +1,49 @@
 ## Try every root
 
-Any key can be the root. Once a root is picked, the keys on its left and on its right form two smaller trees, and every key in them sits one level deeper than it would in its own tree. So the cost of a run of keys is the sum of its search counts, plus the cheapest left part and right part over all roots.
+Keys with many searches should sit near the top. But keys must also stay in order, so lifting one key can push others down. We can't tell which key belongs on top.
 
-Trying every root and recursing with that rule is correct. But the same runs come up again and again, and the number of calls roughly triples with every extra key. For 200 keys that is hopeless, so this approach is exponential.
+So start with what a root does. The keys before it form the left side, and the keys after it form the right side. Each side is a smaller tree of its own. A side is always a run of neighbouring keys, because the keys are in order.
+
+What does putting a root on top of its sides cost? The picture below takes one side alone, then hangs it under a root. Each count stands once in every level its searches pass. Watch what happens to the blue block.
+
+<figure data-figure="one-level-down"></figure>
+
+Hanging a side one level lower doesn't change its own cells. It only adds a new top row, with every count of the run in it once. So for any root:
+
+cost of a run = the sum of its counts + the left side's cost + the right side's cost
+
+The sum is the same for every root. The two sides don't affect each other, so each should be as cheap as it can be.
+
+The simplest way is to try every key as the root and solve both sides in the same way. The picture below does this for the first example. At the last step, look at the orange boxes.
+
+<figure data-figure="every-root"></figure>
+
+It is correct, because some key must be the root and we tried each one. But the same runs are solved again and again. Each extra key triples the number of calls, so this takes O(3ⁿ) time. The calls go at most `n` deep, which is O(n) space.
 
 ## Best cost for every run of keys
 
-Store the answer for every run of consecutive keys, shortest runs first. A run with one key costs its search count. A longer run tries each key as its root, takes the cheapest pair of left and right costs, and adds the sum of the whole run once for the level shift. There are O(n^2) runs and each tries O(n) roots, so the time is O(n^3) and the space is O(n^2).
+There are not many different runs. A run is only a first key and a last key, so 200 keys have 20,100 of them. Solve each run once and write its cost down.
 
-Walk through the first example, keys 2, 4, 7 with search counts 4, 9, 2:
+Both sides of a root are shorter than the run itself. So go from short runs to long ones, and both sides are ready when we need them.
 
-- Single keys: 4, 9, 2.
-- The first two keys, 2 and 4, sum to 13. Root 2 gives 13 + 9 = 22. Root 4 gives 13 + 4 = 17. Best is 17.
-- The last two keys, 4 and 7, sum to 11. Root 4 gives 11 + 2 = 13. Root 7 gives 11 + 9 = 20. Best is 13.
-- All three keys sum to 15. Root 2 gives 15 + 13 = 28. Root 4 gives 15 + 4 + 2 = 21. Root 7 gives 15 + 17 = 32. Best is 21.
+The picture below fills the grid for the first example. A run starts at its row's key and stops just before its column's key. Watch the blue and orange cells: they are always filled before they are read. The top right cell is the whole list.
 
-The answer is 21, the cost of the tree with key 4 at the root.
+<figure data-figure="runs"></figure>
+
+Solving every run of a list from short to long is called interval dynamic programming.
+
+### Why not put the heaviest key on top?
+
+It is tempting to always pick the key with the most searches. The picture below tries that on counts 5, 4 and 4.
+
+<figure data-figure="heaviest-first"></figure>
+
+The heaviest key saves one level for itself. But at one end of the list it pushes all the others to one side, and they go deeper. Always picking the middle key fails too. With counts 10, 0 and 0 it costs 20, but the best tree costs 10.
+
+### Watch the empty side
+
+A root at the end of a run has no keys on one side. In the code, a run goes from `i` up to but not including `j`, so an empty run has `i` equal to `j` and costs 0. That is why the grid has one more row and column than there are keys.
+
+### Cost
+
+There are about `n²/2` runs, and each tries at most `n` roots. That is O(n³) time, about 1.4 million tries for 200 keys. Running sums of the counts, called prefix sums, give any run's sum in one subtraction. The grid takes O(n²) space.

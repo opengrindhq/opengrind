@@ -1,29 +1,34 @@
 ## Pattern
 
-Interval dynamic programming over consecutive runs of keys, where each run is solved from its smaller parts.
+Interval dynamic programming. Solve every run of neighbouring keys, shortest first. Build each longer run from a root and two shorter runs.
 
 ## Key insight
 
-Once a root is chosen, the keys on each side form a smaller problem of the same kind. Every key on those sides goes one level deeper, which adds the run's frequency sum once more. So each run needs only its best split, and every shorter run can be solved first.
+Putting a root on top moves each side down one level as a whole. That adds every count of the run once, whichever key is the root. So a run costs the sum of its counts plus the cheapest left and right sides, and each side is a smaller question of its own.
 
 ## Questions that lead there
 
-1. If you fix one key as the root, what happens to the keys on either side?
-2. How many different trees could there be for 200 keys? Can you check them all?
-3. Does each side of the root look like a smaller version of the same question?
-4. What do you need to know about each smaller run of consecutive keys?
-5. Which runs must be solved before a longer run?
-6. How does the cost of a run change when you place it under a new root?
+1. Show `question`. What does this tree cost? Can you find a cheaper one?
+2. If you fix one key as the root, which keys go left and which go right? Could the left side ever skip a key?
+3. Show `one-level-down` with only the first stage. What does this small tree cost, and why does one count appear twice?
+4. Now put it under a root. Which cells are new? Step to the end.
+5. Does that new row depend on which key is the root?
+6. How would you find the best root with no cleverness at all? Show `every-root`, then step through it.
+7. At the last step, which runs were worked out more than once? How many different runs can 200 keys have?
+8. Which runs can you solve first? Show `runs`, then step through it. Before each step, ask which two cells will be read.
+9. Would putting the heaviest key on top always work? Show `heaviest-first`, then step through it. Which keys paid for it?
 
 ## Traps
 
-- **Picking the heaviest key as root.** Ask whether a heavy key at the top always helps. Let them run `heaviest-root-trap`.
+- **Picking the heaviest key as root.** Ask: "Where do all the other keys go if the heaviest key is at one end?" Let them run `heaviest-root-trap`.
 - **Picking the middle key as root.** Ask what the search counts say about the shape. Let them run `median-root-trap`.
-- **Forgetting the level shift.** Ask how much deeper the keys on each side go. Let them run `two-keys`.
-- **Empty sides.** An empty side costs nothing. Ask what your code does with a run that has no keys. Let them run `single-zero`.
+- **Forgetting the sum of the counts.** Ask: "How much deeper does each side go under a root?" Let them run `two-keys`.
+- **Never trying a key at the end of a run as root.** Its missing side is empty and costs 0. Ask: "Which key is on top when only the last one is ever searched?" Let them run `heavy-last`.
+- **Filling the grid row by row from the top.** Ask which rows a run's right side is read from. Let them run `example-1`.
 
 ## Prerequisites
 
-- Binary search trees and what a level means in a tree.
-- Filling a table of smaller answers before larger ones.
-- Prefix sums, so any range sum takes one step.
+- Binary search trees, and what a level means in a tree.
+- Recursion that tries every choice.
+- Filling a grid of answers from small cases to large ones.
+- Prefix sums, so the sum of any run takes one subtraction.
