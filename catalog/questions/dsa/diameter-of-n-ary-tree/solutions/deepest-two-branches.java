@@ -23,7 +23,9 @@ class Solution {
                 }
             }
             height.put(node, first);
-            best = Math.max(best, first + second);
+            // bend: the longest path whose highest node is this one.
+            int bend = first + second;
+            best = Math.max(best, bend);
         }
         return best;
     }
