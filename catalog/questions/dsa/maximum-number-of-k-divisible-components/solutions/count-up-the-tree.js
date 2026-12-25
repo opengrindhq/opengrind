@@ -24,10 +24,13 @@ function maxKDivisibleComponents(n, edges, values, k) {
     let count = 0;
     for (let i = n - 1; i >= 0; i--) {
         const node = order[i];
-        if (rem[node] === 0) {
-            count++;
-        } else if (parent[node] !== -1) {
-            rem[parent[node]] = (rem[parent[node]] + rem[node]) % k;
+        const p = parent[node];
+        const left = rem[node];  // complete: every node below has been taken already
+        if (left === 0) {
+            count++;  // a finished piece: it can be cut off, and adds nothing to its parent
+        } else if (p !== -1) {
+            const total = rem[p] + left;
+            rem[p] = total % k;
         }
     }
     return count;

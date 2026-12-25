@@ -21,8 +21,11 @@ def max_k_divisible_components(n, edges, values, k):
     rem = [v % k for v in values]
     count = 0
     for node in reversed(order):
-        if rem[node] == 0:
-            count += 1  # the piece under this node is complete, so cut above it
-        elif parent[node] != -1:
-            rem[parent[node]] = (rem[parent[node]] + rem[node]) % k
+        p = parent[node]
+        left = rem[node]  # complete: every node below has been taken already
+        if left == 0:
+            count += 1  # a finished piece: it can be cut off, and adds nothing to its parent
+        elif p != -1:
+            total = rem[p] + left
+            rem[p] = total % k
     return count
