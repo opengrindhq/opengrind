@@ -9,4 +9,10 @@ def min_diff_in_b_s_t(root: TreeNode) -> int:
         if node.right is not None:
             stack.append(node.right)
     values.sort()
-    return min(b - a for a, b in zip(values, values[1:]))
+    best = float("inf")
+    for i in range(1, len(values)):
+        smaller = values[i - 1]
+        larger = values[i]
+        gap = larger - smaller
+        best = min(best, gap)
+    return best

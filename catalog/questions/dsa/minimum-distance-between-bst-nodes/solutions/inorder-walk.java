@@ -10,10 +10,14 @@ class Solution {
                 pending.push(node);
                 node = node.left;
             }
-            node = pending.pop();
-            if (prev != null) best = Math.min(best, node.val - prev);
-            prev = node.val;
-            node = node.right;
+            TreeNode current = pending.pop();
+            int value = current.val;
+            if (prev != null) {
+                int gap = value - prev;
+                best = Math.min(best, gap);
+            }
+            prev = value;
+            node = current.right;
         }
         return best;
     }
