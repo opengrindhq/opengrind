@@ -1,19 +1,43 @@
 ## Search the second tree for each partner
 
-Walk the first tree. For each value `v`, the partner that would make the target is `target - v`. Search the second tree for that number the way a binary search tree is searched: at each node, go left if the partner is smaller, right if it is larger, and stop on a match.
+The two values can be anywhere in their trees. Trying every pair means up to 25 million sums, with 5000 nodes in each tree.
 
-A search in a balanced tree of 5000 values takes about 13 steps, so the whole walk is fast. A lopsided tree can make each search run down all 5000 nodes, so the worst case is O(n * m) time, with O(h) space for the walk. At 5000 nodes per tree the walk still finishes in time on the largest tests, so this is correct at these limits, though it is not the best.
+But once you pick a value from the first tree, you know what the other must be: `target` minus that value. Call it the partner. The only question left is whether the second tree holds it.
+
+The second tree is a search tree, so look for the partner from its root. Go left when the partner is smaller than the node, and right when it is larger. That is the only path where the partner could be. If the path runs out, the partner isn't in the tree.
+
+The picture below runs this on the fourth example. Watch the grid: each search settles a whole row of pairs. Watch the blue nodes too, because every search starts again from the root.
+
+<figure data-figure="search-each"></figure>
+
+Notice the first two values, 8 and 12. They add up to 20, but both are in the first tree. The search never looks there, so it can't be fooled.
+
+Say the first tree has `n` nodes and the second has `m`. A search makes at most `h` comparisons, where `h` is the second tree's height. All the searches together take O(n × h) time. In a balanced tree of 5000 nodes, `h` is only 13. In one long chain, `h` is `m`, so the worst case is O(n × m). The only memory is the first tree's nodes still to visit, which is O(height of the first tree).
 
 ## Remember the first tree's values
 
-Put every value of the first tree into a set. Then walk the second tree, and for each value `v` ask whether `target - v` is in the set. Each value has exactly one partner, so one lookup settles it.
+The searches keep asking one kind of question: does the other tree hold this value? A hash set answers that in constant time on average, whatever shape the tree has.
 
-Walking both trees touches each node once, so this takes O(n + m) time and O(n) space for the set. The search order of a binary search tree is not needed for this method.
+So walk the first tree once and put its values in a set. Then walk the second tree. For each value, ask the set for its partner. If the partner is there, return true. If the walk ends without one, return false.
 
-Walking through example 1, `root1 = [2, 1, 3]` and `root2 = [5, 3, 6]` with `target = 9`:
+The picture below starts once the set is full. Each question now settles a whole column of pairs. The searches needed ten comparisons on these trees. The set needs three questions.
 
-- The set of the first tree holds 1, 2 and 3.
-- The second tree's root is 5. Its partner would be 4, which is not in the set.
-- Next is 6. Its partner is 3, which is in the set.
+<figure data-figure="ask-the-set"></figure>
 
-The answer is `true`.
+### Why no pair is missed
+
+Each value has only one possible partner. If the set doesn't hold it, no pair uses that value, and its whole column is out. The picture below shows the second example, where every column goes.
+
+<figure data-figure="no-pair"></figure>
+
+### Keep the trees apart
+
+Only the first tree's values go into the set, and only the second tree's values ask. Suppose you put both trees' values in one set. Then two values from the same tree can pair up. The `same-tree-trap` test catches this: 5 and 1 make the target 6, but both are in the first tree.
+
+The opposite mistake is to skip a partner that equals the value itself. In `half-target-trap` each tree holds one 4, and the target is 8. The two 4s come from different trees, so the answer is true.
+
+### Cost
+
+Every node is visited at most once, with one addition to the set or one question. That is O(n + m) time on average. The set takes O(n) space. The second tree's nodes still to visit take O(h), so the total is O(n + h).
+
+This walk never uses the order inside the trees, so it works on any two binary trees.
