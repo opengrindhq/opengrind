@@ -22,11 +22,18 @@ public:
         // Going backwards, each node's piece is complete before it is added into its parent's.
         vector<long long> sums;
         for (TreeNode* node : nodes) sums.push_back(node->val);
-        for (size_t j = nodes.size() - 1; j > 0; j--) sums[parent[j]] += sums[j];
+        for (size_t j = nodes.size() - 1; j > 0; j--) {
+            long long done = sums[j];
+            sums[parent[j]] += done;
+        }
         long long total = sums[0];
+        // Every node but the root has an edge above it to cut.
         long long best = 0;
-        for (size_t j = 1; j < nodes.size(); j++) {
-            best = max(best, sums[j] * (total - sums[j]));
+        for (size_t cut = 1; cut < nodes.size(); cut++) {
+            long long piece = sums[cut];
+            long long rest = total - piece;
+            long long product = piece * rest;
+            best = max(best, product);
         }
         return (int)(best % 1000000007LL);
     }
