@@ -6,7 +6,7 @@ So split the work in two. First list the cells in spiral order. Then give the fi
 
 To find the order, start with the one part that needs no turn: the top row. Take it. The spiral now goes down the right side of what is left. Turn those cells a quarter turn anticlockwise, and that right side becomes the top row. Now take a top row again.
 
-The picture below lists the cells of the third example this way. Watch the right side of the left grid. It becomes the top row of the right grid.
+The picture below lists the cells of the third example this way. Watch the right side of the first grid. The turn makes it the top row of the grid below.
 
 <figure data-figure="turned-rest"></figure>
 
