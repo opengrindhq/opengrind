@@ -1,10 +1,11 @@
-Given an `n` by `n` grid of binary values, make two changes and return the resulting grid.
+You get a square grid `image`, `n` by `n`, where every value is `0` or `1`. Return the grid after two changes:
 
-First, flip each row horizontally, which means reversing it. A row `[1, 1, 0]` becomes `[0, 1, 1]`.
+1. **Flip** each row left to right, which means reverse it. The row `[1, 1, 0]` becomes `[0, 1, 1]`.
+2. **Invert** every value: each `0` becomes a `1`, and each `1` becomes a `0`. The row `[0, 1, 1]` becomes `[1, 0, 0]`.
 
-Second, invert the grid, which means every `0` becomes a `1`, and every `1` becomes a `0`. The row `[0, 1, 1]` becomes `[1, 0, 0]`.
+The rows themselves stay in the same order.
 
-Apply the flip to every row first, then invert the whole grid.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
