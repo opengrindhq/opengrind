@@ -11,12 +11,14 @@ function survivedRobotsHealths(positions, healths, directions) {
         // A left-moving robot meets the nearest right-moving robots first.
         while (pending.length > 0 && health[i] > 0) {
             const top = pending[pending.length - 1];
-            if (health[top] < health[i]) {
+            const waiting = health[top];
+            const arriving = health[i];
+            if (waiting < arriving) {
                 pending.pop();
                 health[top] = 0;
-                health[i] -= 1;
-            } else if (health[top] > health[i]) {
-                health[top] -= 1;
+                health[i] = arriving - 1;
+            } else if (waiting > arriving) {
+                health[top] = waiting - 1;
                 health[i] = 0;
             } else {
                 pending.pop();

@@ -19,12 +19,13 @@ class Solution {
             // A left-moving robot meets the nearest right-moving robots first.
             while (!pending.isEmpty() && health[i] > 0) {
                 int top = pending.peek();
-                if (health[top] < health[i]) {
+                int waiting = health[top], arriving = health[i];
+                if (waiting < arriving) {
                     pending.pop();
                     health[top] = 0;
-                    health[i] -= 1;
-                } else if (health[top] > health[i]) {
-                    health[top] -= 1;
+                    health[i] = arriving - 1;
+                } else if (waiting > arriving) {
+                    health[top] = waiting - 1;
                     health[i] = 0;
                 } else {
                     pending.pop();
