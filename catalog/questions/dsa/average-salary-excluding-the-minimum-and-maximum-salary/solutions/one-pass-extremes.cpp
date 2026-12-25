@@ -13,6 +13,9 @@ public:
             lowest = min(lowest, value);
             highest = max(highest, value);
         }
-        return static_cast<double>(total - lowest - highest) / (salary.size() - 2);
+        long long rest = total - lowest - highest;
+        int count = salary.size() - 2;  // how many salaries are left
+        double answer = static_cast<double>(rest) / count;
+        return answer;
     }
 };
