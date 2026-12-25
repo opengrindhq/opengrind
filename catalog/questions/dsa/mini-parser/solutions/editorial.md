@@ -47,4 +47,4 @@ The near-miss is adding a number at every comma. A comma after a `]` has no numb
 
 Each character is read once and does constant work, so the time is O(n). The stack holds one entry for each open list, which is O(d) space besides the result.
 
-The C++ version pays a little more. There, `add` stores a copy of the finished list, so an item inside `d` lists is copied up to `d` times. The other three languages add a reference to the same object.
+The C++ version pays a little more. There, `add` stores a copy of the finished list, so an item inside `d` lists is copied about `2d` times. The other three languages add a reference to the same object.
