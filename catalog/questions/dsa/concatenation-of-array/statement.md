@@ -1,6 +1,8 @@
-You get a list of integers `nums` with length `n`. Build a new list of length `2n` made of two blocks. The first block holds the values of `nums` in their original order. The second block holds the same values again, in the same order.
+You are given a list of integers `nums` with `n` values. Build a new list of `2n` values: all of `nums` in order, then all of `nums` again in the same order.
 
-Return the new list. Leave `nums` unchanged.
+<figure data-figure="question"></figure>
+
+Return the new list. Leave `nums` unchanged. Values may repeat, and every repeat is kept.
 
 ## Constraints
 

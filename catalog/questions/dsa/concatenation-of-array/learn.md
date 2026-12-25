@@ -1,25 +1,29 @@
 ## Pattern
 
-Read the input by position and write each value to the answer once per block.
+Index arithmetic: work out where each value lands, then fill a list of known size in one pass.
 
 ## Key insight
 
-The answer is the input followed by a second copy of it. Position `i` in the second block reads the same input position as position `i` in the first, so no value is skipped, merged or moved.
+The second block starts at position `n`. So the value at position `i` belongs at position `i` and at position `i + n`, and one pass can write both.
 
 ## Questions that lead there
 
-1. How long is the answer compared with the input?
-2. For one position `i`, what sits at `i` and at `i` plus `n` in the answer?
-3. Does a value that appears twice in the input appear twice in the answer, or once?
-4. Could you write the input out, then write it out again?
-5. Which order should the second block follow? Check the examples.
+1. Show `question`. How long is the new list compared with `nums`?
+2. What is the simplest way to fill it, even with two loops? What does that cost?
+3. At which position does the second block start? Why that one?
+4. The first value of `nums` lands in two places. Which two?
+5. Now take the value at position `i`. What are its two places?
+6. So how many passes over `nums` do you need? Show `copy-twice`, then step through it.
+7. Is any place written twice, or never? How do you know?
+8. Why must every solution take at least O(n) time?
 
 ## Traps
 
-- **Reversing the second block.** Ask what order the example output shows for the second block. Let them run `reversed-copy-trap`.
-- **Keeping only distinct values.** Ask how many times a repeated value appears in the answer. Let them run `dedupe-trap`.
+- **Writing the second block backwards.** Ask: "Which value should the second block start with?" Let them run `reversed-copy-trap`.
+- **Dropping repeated values.** Ask: "How many values must the answer have?" Let them run `dedupe-trap`.
+- **Adding the second block onto the input list.** Ask what the question says about the input. The tests may not catch this one, so say it out loud.
 
 ## Prerequisites
 
-- Lists and indexing by position.
+- Lists, and positions that start at 0.
 - A single pass over a list.
