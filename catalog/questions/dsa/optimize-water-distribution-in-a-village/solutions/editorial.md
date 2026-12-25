@@ -6,7 +6,7 @@ The picture below shows a rule that ignores this. Each house pays for its own we
 
 <figure data-figure="each-alone"></figure>
 
-Both pay for the pipe between them, and neither digs. A pipe only passes water on. It has to start at a well.
+Both pay for the pipe between them, and neither digs. A pipe only passes water on. The water itself comes from a well.
 
 ### Make a well a line
 
