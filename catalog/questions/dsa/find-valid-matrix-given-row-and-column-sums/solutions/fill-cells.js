@@ -9,7 +9,9 @@ function restoreMatrix(rowSum, colSum) {
     const grid = rows.map(() => new Array(cols.length).fill(0));
     for (let i = 0; i < rows.length; i++) {
         for (let j = 0; j < cols.length; j++) {
-            const put = Math.min(rows[i], cols[j]);
+            const rowNeeds = rows[i];
+            const colNeeds = cols[j];
+            const put = Math.min(rowNeeds, colNeeds);
             grid[i][j] = put;
             rows[i] -= put;
             cols[j] -= put;
