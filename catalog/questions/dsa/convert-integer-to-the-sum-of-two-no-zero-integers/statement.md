@@ -1,8 +1,10 @@
-A positive whole number is zero-free when none of its decimal digits is `0`. For example, 16 is zero-free, but 102 is not.
+A positive integer is **zero-free** when none of its decimal digits is `0`. For example, 16 is zero-free, but 102 is not.
 
-You receive one integer, `n`. Produce a two-element list `[a, b]` in which both entries are positive, both are zero-free, and their sum equals `n`.
+You are given an integer `n`. Return a list `[a, b]` of two positive integers that are both zero-free and add up to `n`.
 
-The input always admits such a list. When more than one list fits, returning any valid one is acceptable.
+Every `n` in the range has at least one such pair. If there are several, return any of them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
