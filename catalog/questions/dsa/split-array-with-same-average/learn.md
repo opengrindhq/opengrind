@@ -24,7 +24,7 @@ If two groups have the same average, that is also the average of the whole list.
 - **Equal sizes only.** Ask: "Must both groups have the same number of values?" Let them run `trap-halves-only`.
 - **Rounding the needed sum.** Ask whether any group of whole numbers can sum to 7.67. Let them run `trap-floor-target`.
 - **Equal sums.** Ask whether the groups need the same sum or the same average. Let them run `trap-sum-half`.
-- **Using a number twice.** Ask what goes wrong if the small sizes are filled before the large ones. Step through the second number of the fill picture with that order.
+- **Using a number twice.** Ask what goes wrong if the small sizes are filled before the large ones. Try [0, 0, 0, 0, 1, 3]: the wrong order uses the 1 twice and says true. Step through the second number of the fill picture with that order.
 
 ## Prerequisites
 
