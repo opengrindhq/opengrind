@@ -4,7 +4,7 @@ def construct_distanced_sequence(n: int) -> list[int]:
     used = [False] * (n + 1)
 
     def place(pos: int) -> bool:
-        # Fill from pos onward; True once every spot is filled.
+        # Fill from pos onward; True once every position is filled.
         if pos == size:
             return True
         if seq[pos]:
