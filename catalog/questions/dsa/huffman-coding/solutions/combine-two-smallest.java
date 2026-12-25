@@ -3,23 +3,28 @@ class Solution {
         int n = freqs.length;
         PriorityQueue<long[]> heap = new PriorityQueue<>((x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : Long.compare(x[1], y[1]));
         for (int i = 0; i < n; i++) {
-            heap.add(new long[]{freqs[i], i});
+            heap.add(new long[]{freqs[i], i});  // one piece per symbol
         }
         int[] left = new int[2 * n];
         int[] right = new int[2 * n];
-        int next = n;
+        int nextId = n;  // ids below n are symbols, the rest are joins
         while (heap.size() > 1) {
-            long[] a = heap.poll();
-            long[] b = heap.poll();
-            left[next] = (int) a[1];
-            right[next] = (int) b[1];
-            heap.add(new long[]{a[0] + b[0], next});
-            next++;
+            long[] first = heap.poll();
+            long weightA = first[0];
+            int a = (int) first[1];
+            long[] second = heap.poll();
+            long weightB = second[0];
+            int b = (int) second[1];
+            long joined = weightA + weightB;
+            left[nextId] = a;
+            right[nextId] = b;
+            heap.add(new long[]{joined, nextId});
+            nextId++;
         }
         String[] codes = new String[n];
         ArrayDeque<Integer> nodes = new ArrayDeque<>();
         ArrayDeque<String> paths = new ArrayDeque<>();
-        nodes.push(next - 1);
+        nodes.push(nextId - 1);  // the last join is the root
         paths.push("");
         while (!nodes.isEmpty()) {
             int node = nodes.pop();

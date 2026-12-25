@@ -31,20 +31,21 @@ function huffmanCodes(freqs) {
         }
         return top;
     };
-    for (let i = 0; i < n; i++) push([freqs[i], i]);
+    for (let i = 0; i < n; i++) push([freqs[i], i]);  // one piece per symbol
     const left = new Array(2 * n);
     const right = new Array(2 * n);
-    let next = n;
+    let nextId = n;  // ids below n are symbols, the rest are joins
     while (heap.length > 1) {
-        const a = pop();
-        const b = pop();
-        left[next] = a[1];
-        right[next] = b[1];
-        push([a[0] + b[0], next]);
-        next++;
+        const [weightA, a] = pop();
+        const [weightB, b] = pop();
+        const joined = weightA + weightB;
+        left[nextId] = a;
+        right[nextId] = b;
+        push([joined, nextId]);
+        nextId++;
     }
     const codes = new Array(n);
-    const stack = [[next - 1, '']];
+    const stack = [[nextId - 1, '']];  // the last join is the root
     while (stack.length > 0) {
         const [node, path] = stack.pop();
         if (node < n) {
