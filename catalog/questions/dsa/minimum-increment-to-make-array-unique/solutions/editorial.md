@@ -33,7 +33,7 @@ Compare the two pictures. Different values did the moving, but both runs filled 
 
 Take a value that is not above `last`. The value before it was no larger, and it ended at `last`. It either stayed there or was pushed up past spots that were all full. So there is no gap between the new value and `last`.
 
-An empty spot can only be below the new value, as spot 6 is for the 7. A value can't go down, so later values can't use it either. Taking the nearest free spot and never going back makes this a greedy method.
+A spot stays empty only when a value starts above it, as the 7 does with spot 6. Later values are no smaller and can't go down, so none can use it. Taking the nearest free spot and never going back makes this a greedy method.
 
 ### Two traps
 
