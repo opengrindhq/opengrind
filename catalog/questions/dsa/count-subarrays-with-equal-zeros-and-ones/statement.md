@@ -1,8 +1,10 @@
-Given an array `arr` of length `n` that holds only 0s and 1s, count the subarrays that contain equally many 0s and 1s.
+You are given an array `arr` that holds only 0s and 1s. Return how many of its subarrays hold as many 0s as 1s.
 
-A subarray is a run of consecutive elements of `arr`. Subarrays are non-empty. Two subarrays count separately even when they hold the same values, if they sit in different places.
+A subarray is one or more consecutive values of `arr`. Two subarrays at different positions count separately, even when their values are the same.
 
-Return the number of subarrays with equally many 0s and 1s.
+<figure data-figure="question"></figure>
+
+If no subarray holds as many 0s as 1s, return 0.
 
 ## Constraints
 
