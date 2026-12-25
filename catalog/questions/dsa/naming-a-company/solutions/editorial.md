@@ -8,7 +8,7 @@ The picture below runs this on `dog`, `cog` and `mouse`. Watch the two words eac
 
 <figure data-figure="every-pair"></figure>
 
-Each valid pair makes its own name. From a name such as `cog mouse` you could swap the letters back and find the two ideas, in order. So counting pairs counts distinct names.
+Each valid pair makes its own name. From a name such as `mog couse` you could swap the letters back and find the two ideas, in order. So counting pairs counts distinct names.
 
 This is correct, because it tries every pair. But 50,000 ideas make about 2.5 billion ordered pairs. With `L` as the length of the longest word, that is O(n² × L) time. The set takes O(n × L) space.
 
