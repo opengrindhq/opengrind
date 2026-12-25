@@ -1,28 +1,33 @@
 ## Pattern
 
-A window of fixed size k that slides one step at a time, with a count kept for each value inside it.
+A sliding window of fixed size, with a count kept for each value inside it. Each move updates the counts from the value that leaves and the value that joins.
 
 ## Key insight
 
-Neighbouring windows share k - 1 values. Going one step means one value leaves on the left and one joins on the right, so each step costs constant work. A value counts toward the answer only while at least one copy is still in the window.
+Neighbouring windows share all but two values. So one move changes at most two entries in the counts, and the number of entries is the number of distinct values. An entry lasts exactly as long as a copy of its value is inside.
 
 ## Questions that lead there
 
-1. Write the answer for the first window. How many values did you look at to get it?
-2. Now slide the window one step. Which values are the same as before?
-3. Which single value left the window, and which single value joined?
-4. If the leaving value still has copies in the window, did the number of distinct values change?
-5. So when exactly should the leaving value stop counting?
-6. What does that mean for how you store the counts?
+1. Show `question`. What is the answer for the first window, and which value did you count only once?
+2. How would you answer every window with no cleverness at all? Show `every-window`, then step through it.
+3. What do the orange cells say about the work?
+4. Go from one window to the next. Which value leaves, and which value joins?
+5. What could you keep about the first window, so that you never read all of it again?
+6. The first window holds two copies of 1. What would you write down for 1, and why is a plain list of values not enough?
+7. Now a 1 leaves, but another 1 is still inside. Is there one distinct value fewer?
+8. So when exactly should a value stop counting? Show `next-windows`, then step through it.
+9. What goes wrong if an entry stays when its count reaches 0? Show `stale-entry`, then step through it.
+10. What goes wrong if every value that leaves takes one off the answer? Show `always-minus`, then step through it.
+11. How many times does each value join, and how many times can it leave? What does that make the cost?
 
 ## Traps
 
-- **Keeping values whose count fell to zero.** Ask what the number of keys in your map means once a value has left for good. Let them run `drop-zero-trap`.
-- **Subtracting from the distinct total on every removal.** Ask whether the value that left still has copies in the window. Let them run `leave-one-copy`.
-- **Running the windows to the end of the array.** Ask how many windows there are when the window size is k. Let them run `whole-array`.
+- **Keeping an entry at 0.** Ask what the number of entries means once a value's last copy has left. Let them run `drop-zero-trap`.
+- **Taking one off for every value that leaves.** Ask whether another copy is still inside. Let them run `leave-one-copy`.
+- **Keeping a set in place of counts.** A set can't say that a second copy is inside, so one copy leaving wipes out both. Let them run `leave-one-copy`.
+- **Starting a window at every position.** Ask how many windows there are when k is the size of the array. Let them run `whole-array`.
 
 ## Prerequisites
 
-- Arrays and indexing from zero.
-- Hash maps for counting.
-- The idea of a fixed-size window over a sequence.
+- Arrays, and positions that start from 0.
+- Counting with a hash map, and removing an entry when its count reaches 0.
