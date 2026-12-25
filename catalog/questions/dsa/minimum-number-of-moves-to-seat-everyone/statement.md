@@ -1,10 +1,12 @@
-A hall has a row of seats. Each seat sits at a spot on a line, and each spot has a number. There are as many students as seats. Each student also stands at a spot on the same line.
+A hall has `n` seats and `n` students, all on one straight line. Spots on the line are numbered. `seats[i]` is the spot of a seat, and `students[j]` is the spot where a student stands. Neither list is in any particular order.
 
-In one move, a student steps one spot to the left or to the right. Several seats may share a spot, and several students may start on the same spot.
+In one move, a student steps to the next spot on the left or on the right. Students can pass each other and walk past seats.
 
-Find the fewest total steps needed so that every student ends up in a seat of their own.
+Several seats may share a spot, and several students may start on the same spot. Each seat holds one student.
 
-Return that number.
+Return the fewest moves, added up over all the students, that put every student in a seat of their own.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
