@@ -6,7 +6,7 @@ The whole tree always works, so start at the root and try to shrink it. Look at 
 
 If one side is higher, it reaches deeper. The other side stops short of the deepest level, so it holds no deepest node. Step to the child on the higher side: its subtree is smaller and still holds them all.
 
-If both sides are equally high, each one holds a deepest node. Going down either side would lose the other one. So stop: this node is the answer.
+If both sides are equally high, stop: this node is the answer. Either each side holds a deepest node, or both are empty and this node is the deepest.
 
 The picture below runs it on the first example. Watch what gets crossed out at each step.
 
@@ -35,7 +35,7 @@ Children finish before their parent, an order called post-order. Recursion gives
 
 ### Why nothing is missed
 
-A deepest node below some node is on its left side or its right side. If one side is higher, all of them are there, and that side has already found its smallest subtree. If the sides tie, each holds at least one. No node below this one has both sides under it, so this node is the lowest that works.
+A deepest node below some node is on its left side or its right side. If one side is higher, all of them are there, and that side has already found its smallest subtree. If the sides tie and are not empty, each holds at least one. If both are empty, this node is the one. No node below this one has both sides under it, so this node is the lowest that works.
 
 ### The traps
 
