@@ -24,7 +24,7 @@ The insight: the starts that work are one unbroken stretch, and two positions gi
 1. If the new entry is a blocker, move `last_blocker` here. If it is in range, move `last_inside` here. An entry below `left` moves neither.
 2. The starts from `last_blocker + 1` to `last_inside` work. That is `last_inside - last_blocker` of them, or none when this is negative. Add them.
 
-In the picture below, each step settles a whole column. Watch the green cells: they start just below the red ones and stop at the row of the purple entry. When a small entry joins, the green stretch keeps its rows and moves one column on.
+In the picture below, each step settles a whole column. Watch the green cells: they start below the red ones, or at the top if there are none, and stop at the row of the purple entry. When a small entry joins, the green stretch keeps its rows and moves one column on.
 
 <figure data-figure="one-column"></figure>
 
