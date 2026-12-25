@@ -1,12 +1,14 @@
-A word uses its capital letters correctly when it has one of these shapes:
+A word uses capital letters correctly when it has one of these shapes:
 
-- every letter is a capital letter;
-- no letter is a capital letter;
-- only the first letter is a capital letter, and the rest are lower case.
+- Every letter is a capital.
+- No letter is a capital.
+- Only the first letter is a capital.
 
-Given a word, return true if its capital letters are used correctly, and false otherwise.
+Given a string `word`, return `true` if it has one of these shapes, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The word has between 1 and 100 letters.
-- The word uses only the letters a to z and A to Z.
+- `1 <= word.length <= 100`
+- `word` contains only the letters `a` to `z` and `A` to `Z`.
