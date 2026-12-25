@@ -1,8 +1,12 @@
-You are given a list of whole numbers and a whole number `k`. For each position in the list you may add one whole number from `-k` to `k` to the value there. Each position can be changed at most once, and some can be left alone.
+You are given a list of integers `nums` and an integer `k`. You may change each value once, by adding any integer from `-k` to `k`. Adding 0 leaves the value as it is, and a changed value may be negative.
 
-The spread of a list is its largest value minus its smallest value. After making your changes, the spread should be as small as possible.
+The spread of a list is its largest value minus its smallest value.
 
-Return the smallest spread you can reach.
+Return the smallest spread the list can have after your changes.
+
+<figure data-figure="question"></figure>
+
+The list is never empty, and values can repeat. A list of one value has a spread of 0.
 
 ## Constraints
 
