@@ -6,5 +6,7 @@ def max_increase_keeping_skyline(grid: list[list[int]]) -> int:
             # Look up the tallest in this building's row and column again for every building.
             row_tallest = max(grid[r])
             col_tallest = max(grid[i][c] for i in range(n))
-            total += min(row_tallest, col_tallest) - grid[r][c]
+            cap = min(row_tallest, col_tallest)
+            gain = cap - grid[r][c]
+            total += gain
     return total

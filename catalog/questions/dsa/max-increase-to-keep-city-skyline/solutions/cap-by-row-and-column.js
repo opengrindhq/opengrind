@@ -12,7 +12,9 @@ function maxIncreaseKeepingSkyline(grid) {
     for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
             // A building may grow to the lower of its row's and its column's tallest.
-            total += Math.min(rowMax[r], colMax[c]) - grid[r][c];
+            const cap = Math.min(rowMax[r], colMax[c]);
+            const gain = cap - grid[r][c];
+            total += gain;
         }
     }
     return total;

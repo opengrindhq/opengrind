@@ -13,7 +13,9 @@ class Solution {
         for (int r = 0; r < n; r++) {
             for (int c = 0; c < n; c++) {
                 // A building may grow to the lower of its row's and its column's tallest.
-                total += Math.min(rowMax[r], colMax[c]) - grid[r][c];
+                int cap = Math.min(rowMax[r], colMax[c]);
+                int gain = cap - grid[r][c];
+                total += gain;
             }
         }
         return total;

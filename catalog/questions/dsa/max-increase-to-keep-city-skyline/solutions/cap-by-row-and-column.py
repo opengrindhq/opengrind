@@ -7,5 +7,7 @@ def max_increase_keeping_skyline(grid: list[list[int]]) -> int:
     for r in range(n):
         for c in range(n):
             # A building may grow to the lower of its row's and its column's tallest, and no further.
-            total += min(row_max[r], col_max[c]) - grid[r][c]
+            cap = min(row_max[r], col_max[c])
+            gain = cap - grid[r][c]
+            total += gain
     return total
