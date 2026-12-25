@@ -15,13 +15,14 @@ def survived_robots_healths(positions: list[int], healths: list[int], directions
             break
         k = best[1]
         a, b = alive[k], alive[k + 1]
-        if health[a] < health[b]:
+        left, right = health[a], health[b]
+        if left < right:
             health[a] = 0
-            health[b] -= 1
+            health[b] = right - 1
             del alive[k]
-        elif health[a] > health[b]:
+        elif left > right:
             health[b] = 0
-            health[a] -= 1
+            health[a] = left - 1
             del alive[k + 1]
         else:
             health[a] = 0

@@ -1,10 +1,19 @@
-There are `n` robots on a number line, numbered `1` to `n` in the order they are given. Robot `i` starts at `positions[i]` with `healths[i]` health, and moves in the direction `directions[i]`: `L` means left and `R` means right. All robots move at the same speed.
+There are `n` robots on a number line, listed in no particular order. For robot `i`:
 
-When two robots reach the same point they collide. The robot with the lower health is removed, and the other loses one health. If both have the same health, both are removed. A robot that survives keeps moving in its own direction.
+- `positions[i]` is where it starts. No two robots start at the same place.
+- `healths[i]` is its health.
+- `directions[i]` is the way it moves: `L` for left, `R` for right.
 
-Once no more collisions can happen, return the health of each robot still standing, in the order the robots were given. If no robot survives, return an empty list.
+All robots start together, move at the same speed and never turn round.
 
-The positions are not given in order along the line.
+When two robots reach the same point, they collide:
+
+- If one has less health, it is removed. The other loses one health and keeps moving.
+- If their healths are equal, both are removed.
+
+Once no more collisions can happen, return the healths of the robots that are left, in the order the robots were given. If none are left, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

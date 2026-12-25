@@ -9,12 +9,13 @@ def survived_robots_healths(positions: list[int], healths: list[int], directions
         # A left-moving robot meets the nearest right-moving robots first.
         while pending and health[i] > 0:
             top = pending[-1]
-            if health[top] < health[i]:
+            waiting, arriving = health[top], health[i]
+            if waiting < arriving:
                 pending.pop()
                 health[top] = 0
-                health[i] -= 1
-            elif health[top] > health[i]:
-                health[top] -= 1
+                health[i] = arriving - 1
+            elif waiting > arriving:
+                health[top] = waiting - 1
                 health[i] = 0
             else:
                 pending.pop()
