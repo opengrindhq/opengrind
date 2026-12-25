@@ -1,8 +1,15 @@
-A stack is given as a list of `n` values, with the bottom element first and the top element last.
+You are given a stack as a list of `n` integers. The first element of the list is the bottom of the stack, and the last is the top.
 
-Remove the middlemost element, so the stack ends up with one fewer element. Count positions from the bottom, starting at 0. When `n` is odd, the middle is the element at position `(n - 1) / 2`. When `n` is even, there are two middle elements, and the first of them, at position `n / 2 - 1`, is removed.
+Remove the middle element and return what is left, as a list with the bottom element first. The other elements keep their order.
 
-Return the remaining stack as a list, bottom element first.
+Positions count from the bottom, starting at 0.
+
+- When `n` is odd, the middle is at position `(n - 1) / 2`.
+- When `n` is even, there are two middle elements. Remove the first of them, at position `n / 2 - 1`.
+
+<figure data-figure="question"></figure>
+
+Values can repeat. A stack of one element becomes an empty list.
 
 ## Constraints
 
