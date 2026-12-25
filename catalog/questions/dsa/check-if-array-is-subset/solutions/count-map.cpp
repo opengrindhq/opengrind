@@ -6,15 +6,15 @@ class Solution {
 public:
     bool isSubset(vector<int>& arr1, vector<int>& arr2) {
         unordered_map<int, int> counts;
-        for (int x : arr1) {
-            counts[x]++;
+        for (int value : arr1) {
+            counts[value]++;
         }
-        for (int x : arr2) {
-            int left = counts[x];
+        for (int value : arr2) {
+            int left = counts[value];
             if (left == 0) {
                 return false;
             }
-            counts[x] = left - 1;
+            counts[value] = left - 1;
         }
         return true;
     }
