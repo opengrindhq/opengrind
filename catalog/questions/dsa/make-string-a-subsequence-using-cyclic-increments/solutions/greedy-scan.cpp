@@ -7,8 +7,8 @@ public:
         size_t j = 0;
         for (char c : str1) {
             if (j == str2.size()) break;
-            char next = c == 'z' ? 'a' : c + 1;
-            if (str2[j] == c || str2[j] == next) j++;
+            char bumped = c == 'z' ? 'a' : c + 1;
+            if (str2[j] == c || str2[j] == bumped) j++;
         }
         return j == str2.size();
     }

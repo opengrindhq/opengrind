@@ -1,27 +1,34 @@
 ## Pattern
 
-A single pass over one string, matching a pointer into the other string as it goes.
+Two pointers moving the same way: one position in each string, and the one in `str2` moves only on a match.
 
 ## Key insight
 
-Each letter of `str2` takes the earliest letter of `str1` that fits, either as it is or one step forward. Taking the earliest fit never leaves less room for the rest than a later one would.
+A letter of `str1` has two versions, as it is or bumped, so decide only when you reach it. Match each letter of `str2` at its first chance. A later match leaves less of `str1` for the rest, never more.
 
 ## Questions that lead there
 
-1. Which letters of `str1` could stand in for the first letter of `str2`?
-2. If two letters could serve the same letter of the second string, does the choice matter?
-3. Could an early match ever make a later match impossible?
-4. What does one bump change, and what does it leave alone?
-5. What does a bump do to a z?
+1. Show `question`. Which letters would you bump, and what does `str1` become?
+2. How could you be sure without any trick? How many groups of letters are there to bump, and what does one more letter do to that number?
+3. Take one letter of `str1`. How many different letters can it end up as?
+4. You read `str1` from the left. What must you remember to know whether to bump the letter you are on? Show `walk`, then step through it.
+5. What does the `z` become, and why?
+6. Two letters of `str1` can match the same letter of `str2`. Would you take the first or wait? Show `wait-or-take`, then step through it.
+7. Which letters are left after the earlier match, and which after the later one? Can waiting ever help?
+8. When `str1` ends, how do you know the answer? Show `walk-fails`, then step through it.
+9. What happens if you compare only the letter as it is? Show `no-bump`, then step through it.
 
 ## Traps
 
-- **Forgetting the wrap.** Ask what a bump from z gives. Let them run `wrap-around-letter`.
-- **Ignoring the operation.** Ask what the operation is for. Let them run `bump-needed`.
-- **Matching out of order.** Ask whether the second string can be matched in any order. Let them run `order-trap`.
-- **Bumping backwards.** Ask whether a bump can turn c into b, or a into z. Let them run `backward-step` and `no-backward-wrap`.
+- **Forgetting the bump.** Ask how many versions each letter has. Let them run `bump-needed`.
+- **Forgetting the wrap.** Ask what a bumped z becomes. Let them run `wrap-around-letter`.
+- **Bumping backwards.** Ask: "Can a bump turn c into b?" Let them run `backward-step`.
+- **Ignoring the order.** Ask whether the letters of str2 can be matched in any order. Let them run `order-trap`.
+- **Waiting for a letter that needs no bump.** Ask what waiting leaves for the next letter. Let them run `each-letter-once`.
+- **Reading past the end of str2.** Ask which letter is needed once all of str2 is matched. Let them run `skip-gaps` in Python or Java, which stop with an error there.
 
 ## Prerequisites
 
-- Checking for a subsequence with a pointer into each string.
-- Letters as numbers, and the wrap-around from `z` back to `a`.
+- Strings, and reading a letter by its position.
+- What a subsequence is.
+- Turning a letter into a number and back, to find the letter after it.

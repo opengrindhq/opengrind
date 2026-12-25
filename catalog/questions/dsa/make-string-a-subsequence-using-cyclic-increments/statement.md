@@ -1,8 +1,14 @@
-You are given two strings, `str1` and `str2`. You may make one change to `str1`, or none at all. The change picks any group of positions in `str1` and shifts the letter at each one position forward through the alphabet. `a` turns into `b`, `b` into `c`, and so on, with `z` wrapping around to `a`.
+You are given two strings, `str1` and `str2`. You may bump letters of `str1`, or leave it as it is.
 
-Decide whether `str2` can be found as a subsequence of `str1` after that change. Return `true` or `false`.
+To bump a letter is to move it one step forward in the alphabet. `a` becomes `b`, `b` becomes `c`, and so on. `z` wraps around to `a`. Choose any positions in `str1`, and the letter at each one is bumped once. No letter can be bumped twice.
 
-A subsequence keeps the order of the original string but may drop some of its letters, possibly none.
+A subsequence of a string is what remains after deleting zero or more of its letters, keeping the other letters in order.
+
+Return `true` if `str2` can be a subsequence of `str1` after the bumps you choose, and `false` otherwise.
+
+<figure data-figure="question"></figure>
+
+A letter may appear more than once in either string, and `str2` may be longer than `str1`.
 
 ## Constraints
 
