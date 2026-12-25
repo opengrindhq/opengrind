@@ -18,7 +18,8 @@ function allPermutations(s) {
             used[i] = true;
             chosen.push(s[i]);
             build();
-            const taken = chosen.pop(); // taken back, so the next letter starts from the same word
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            const taken = chosen.pop();
             used[i] = false;
         }
     }

@@ -17,7 +17,8 @@ class Solution {
             used[i] = true;
             chosen.append(s.charAt(i));
             build(s, used, chosen, out);
-            char taken = chosen.charAt(position); // taken back, so the next letter starts from the same word
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            char taken = chosen.charAt(position);
             chosen.deleteCharAt(position);
             used[i] = false;
         }

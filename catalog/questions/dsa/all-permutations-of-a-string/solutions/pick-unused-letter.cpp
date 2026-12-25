@@ -24,7 +24,8 @@ public:
             used[i] = true;
             chosen.push_back(s[i]);
             build(s, used, chosen, out);
-            char taken = chosen.back(); // taken back, so the next letter starts from the same word
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            char taken = chosen.back();
             chosen.pop_back();
             used[i] = false;
         }

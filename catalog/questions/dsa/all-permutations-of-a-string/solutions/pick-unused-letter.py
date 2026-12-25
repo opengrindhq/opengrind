@@ -16,7 +16,8 @@ def all_permutations(s: str) -> list[str]:
             used[i] = True
             chosen.append(s[i])
             build()
-            taken = chosen.pop()  # taken back, so the next letter starts from the same word
+            # Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            taken = chosen.pop()
             used[i] = False
 
     build()
