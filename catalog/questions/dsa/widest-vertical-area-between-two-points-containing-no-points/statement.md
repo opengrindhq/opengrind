@@ -1,8 +1,12 @@
-You are given a collection of points on a two-dimensional grid, where each point has an x-coordinate and a y-coordinate.
+You are given a list of `points` on a plane. Each point is `[x, y]`.
 
-A vertical area is formed between two vertical boundaries at horizontal positions `x1` and `x2` with `x1 < x2`, where each boundary is the x-coordinate of some point in the collection. The area spans indefinitely along the vertical direction. Points located directly on either boundary line are not considered inside the area.
+A vertical strip lies between two vertical lines, and each line goes through at least one of the points. The strip runs up and down forever. Its width is the distance between the two lines.
 
-Find the maximum width `x2 - x1` of such an area that contains no points strictly inside it. Several points may share an x-coordinate. If every point has the same x-coordinate, no area exists and the answer is 0.
+Return the width of the widest strip with no point strictly inside it. A point on one of the two lines is not inside.
+
+<figure data-figure="question"></figure>
+
+The points come in any order, and several may share an x-coordinate. If all of them do, return 0.
 
 ## Constraints
 
