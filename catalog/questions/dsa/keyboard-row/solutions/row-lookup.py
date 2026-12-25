@@ -1,13 +1,14 @@
-ROW_OF = {}
-for index, row in enumerate(["qwertyuiop", "asdfghjkl", "zxcvbnm"]):
-    for letter in row:
-        ROW_OF[letter] = index
-
-
 def find_words(words):
+    rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+    row_of = {}
+    for number, row in enumerate(rows):
+        for letter in row:
+            row_of[letter] = number
+
     result = []
     for word in words:
-        rows = {ROW_OF[letter] for letter in word.lower()}
-        if len(rows) == 1:
+        lower = word.lower()
+        rows_used = {row_of[letter] for letter in lower}
+        if len(rows_used) == 1:
             result.append(word)
     return result

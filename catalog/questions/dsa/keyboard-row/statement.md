@@ -1,6 +1,14 @@
-A standard keyboard has three rows of letters. The top row is `qwertyuiop`, the middle row is `asdfghjkl`, and the bottom row is `zxcvbnm`.
+The letters of a standard keyboard sit on three rows:
 
-Given a list of words, return every word whose letters all come from a single row. Letter case does not matter, so `Q` and `q` are on the same row. Keep the words in their original order. If a word appears more than once, keep every copy.
+- top: `qwertyuiop`
+- middle: `asdfghjkl`
+- bottom: `zxcvbnm`
+
+You get a list of words, `words`. Return the words whose letters all sit on the same row. Different words may use different rows.
+
+A capital letter is on the same row as its small letter: `Q` and `q` share a key. Return each word exactly as it was given, in the original order. If a word appears more than once, keep every copy. If no word qualifies, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
