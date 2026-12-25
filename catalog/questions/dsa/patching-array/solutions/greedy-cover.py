@@ -3,7 +3,8 @@ def min_patches(nums, n):
     missing, i, patches = 1, 0, 0
     while missing <= n:
         if i < len(nums) and nums[i] <= missing:
-            missing += nums[i]
+            x = nums[i]
+            missing += x
             i += 1
         else:
             missing += missing

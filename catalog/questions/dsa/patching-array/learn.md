@@ -1,26 +1,31 @@
 ## Pattern
 
-Scan a sorted list once, while tracking how far the sums already reach. When the list cannot reach the next gap, add the gap itself.
+A greedy walk over a sorted list, keeping only how far the sums reach without a gap.
 
 ## Key insight
 
-If every value from 1 to `missing - 1` can be made, then the list's next number helps only if it is no bigger than `missing`. When it is not, the cheapest fix is to add `missing` itself. That doubles the range, so there are only about 31 patches at most.
+If every sum below `missing` can be made, a number `x` no bigger than `missing` moves the gap to `missing + x`. A bigger number leaves the gap open. So use the next list number when it is small enough, and otherwise add `missing` itself, which moves the gap furthest.
 
 ## Questions that lead there
 
-1. If every value up to some k is made, what is the first value you cannot make?
-2. When the next list number is at most that value, what range do the sums cover afterwards?
-3. When it is bigger, which single added number closes the gap, and why not a smaller one?
-4. After adding that number, how far does the covered range now reach?
-5. Why does the answer never need more than about 31 patches for a limit under 2^31?
+1. Show `question`. Which numbers from 1 to 12 can this list already make?
+2. When we put one more number in, which new sums appear?
+3. How would you find a number worth adding, with no cleverness at all? Show `every-sum`, then step through it.
+4. How big does that set get when `n` is two billion?
+5. What do we know about every sum below the first gap? So what is the least we need to remember?
+6. Say sums 1 to 3 can be made. What does adding a 2 do? A 4? A 5? Show `one-more`, one row at a time.
+7. So when does the next list number help, and what do we do when it doesn't?
+8. Show `first-gap`, then step through it. Before each step, ask whether the next list number fills the gap.
+9. Why must we add something when the next list number is bigger than the gap?
+10. What happens to the gap each time we add it? How many added numbers can there be for `n` near two billion?
 
 ## Traps
 
-- **Ignoring the list.** Ask: "Which numbers in the list already help before you add anything?" Let them run `gap-after-one`.
-- **A gap that grows past 32 bits.** Ask: "How large can the missing value get when it doubles near the limit?" Let them run `top-end`.
-- **Refusing a number equal to the gap.** Ask: "If the list has exactly the value you are missing, must you still add it?" Let them run `powers-of-two`.
+- **Refusing a number equal to the gap.** Ask: "The list has exactly the value you are missing. Must you still add it?" Let them run `powers-of-two`.
+- **Ignoring the list.** Ask: "Which numbers in the list help before you add anything?" Let them run `gap-after-one`.
+- **A gap that outgrows 32 bits.** In C++ or Java, ask: "How large can the gap get when it doubles near the limit?" Let them run `top-end`.
 
 ## Prerequisites
 
-- Subset sums, and why each number is used at most once.
-- Integers near 2^31, and what happens when a value doubles past that.
+- Sums of some of the numbers in a list, each used at most once.
+- The largest value a 32-bit integer holds.

@@ -3,7 +3,8 @@ function minPatches(nums, n) {
     let missing = 1, i = 0, patches = 0;
     while (missing <= n) {
         if (i < nums.length && nums[i] <= missing) {
-            missing += nums[i];
+            const x = nums[i];
+            missing += x;
             i++;
         } else {
             missing += missing;
