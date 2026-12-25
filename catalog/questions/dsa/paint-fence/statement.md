@@ -11,4 +11,4 @@ Return the number of different ways to paint the fence. Two ways are different i
 - `n` and `k` are integers.
 - `1 <= n <= 50`
 - `1 <= k <= 10`
-- The answer can be 0, and it always fits in a signed 32-bit integer.
+- The answer can be 0. `n` and `k` are only given where the answer fits in a signed 32-bit integer.
