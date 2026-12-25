@@ -1,17 +1,19 @@
 function findRestaurant(list1, list2) {
     const position = new Map();
-    list1.forEach((name, i) => position.set(name, i));
+    for (let i = 0; i < list1.length; i++) position.set(list1[i], i);
     let best = Infinity;
     let result = [];
-    list2.forEach((name, j) => {
-        if (!position.has(name)) return;
-        const total = position.get(name) + j;
+    for (let j = 0; j < list2.length; j++) {
+        const name = list2[j];
+        const i = position.has(name) ? position.get(name) : -1;
+        if (i < 0) continue;
+        const total = i + j;
         if (total < best) {
             best = total;
             result = [name];
         } else if (total === best) {
             result.push(name);
         }
-    });
+    }
     return result;
 }

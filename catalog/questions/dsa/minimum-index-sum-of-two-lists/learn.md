@@ -1,25 +1,31 @@
 ## Pattern
 
-Remember where each item sits in one list, then look up each item of the other list.
+Store where each item sits in one list, then walk the other list and look each item up.
 
 ## Key insight
 
-Looking up a string's position is the slow part if you search for it each time. Store the positions once, and each lookup becomes a single step. The index sum is then known for every common string as you walk the second list, and only the strings that tie for the least sum need to be kept.
+A string of `list2` matches at most one string of `list1`. A table from string to position finds that match in one lookup, so one walk over `list2` sees every index sum.
 
 ## Questions that lead there
 
-1. How many comparisons does checking every pair take, if each list has 1,000 strings?
-2. What do you need to know about a string in the second list to find its sum?
-3. Could you answer "where is this string in the first list?" without searching the list again?
-4. As you walk the second list, when do you keep a string, and when do you throw the current answer away?
-5. What happens when two common strings give the same least sum?
+1. Show `question`. Which strings are in both lists, and what does each one's index sum come to?
+2. How would you find the answer with no cleverness at all? Show `every-pair`, then step through it.
+3. How many comparisons is that for two lists of 1,000 strings? How many of them can be matches?
+4. Take one string of `list2`, say milk. How many strings of `list1` can it match?
+5. What would you need to have stored to find that match without scanning `list1`?
+6. Show `lookup`, then step through it. What does one lookup rule out?
+7. When milk has a smaller sum than rice, what happens to rice?
+8. When tea has the same sum as milk, what changes, and what stays?
+9. Why can we be sure of the answer only after the walk has seen every common string that could still win?
 
 ## Traps
 
-- **Keeping only the first of several ties.** Ask: "If two strings have the same least sum, should both be in the answer?" Let them run `three-way-tie`.
-- **Matching across capital letters.** Ask whether "Tea" and "tea" are the same string here. Let them run `case-trap`.
+- **Dropping a tie.** Ask: "If two strings have the same smallest sum, should both come back?" Let them run `three-way-tie`.
+- **Stopping at the first match.** Ask: "Can a string later in the second list still have a smaller sum?" Let them run `best-inside`.
+- **Not clearing the answer.** When a smaller sum turns up, ask what should happen to the strings already kept. Let them run `best-inside`.
+- **Reading position 0 as missing.** Ask: "What does your lookup give for the first string of the first list?" Let them run `best-at-ends`.
 
 ## Prerequisites
 
-- Lookup by key in a hash table or dictionary.
-- Walking two lists with indexes.
+- Lists, positions counted from 0, and a single pass.
+- Storing a value under a key and looking it up, and what a lookup costs.
