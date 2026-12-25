@@ -1,16 +1,49 @@
 ## Search from the source with three marks
 
-Build a list of roads out of each node. Then search depth first from the source. Each node gets one of three marks: not yet seen, on the walk being explored, or finished. A finished node means every walk from it ends at the destination.
+Finding one good walk is easy. This question is about every walk, and one bad walk is enough to make the answer false.
 
-When the search looks at a road from the node it is on, one of four things happens:
+The simplest way is to follow every walk on its own, from the source until it stops or meets itself. That is correct, but there can be far too many walks. Each time two routes split and join again, the number of walks doubles. Thirty such joins in a row need only 120 roads, and already make over a billion walks.
 
-- The road goes to a node on the walk. Some walk loops forever, so the answer is false.
-- The road goes to a finished node. Nothing new to check, so skip it.
-- The road goes to a node with no roads out, and that node is not the destination. A walk stops there, so the answer is false.
-- Otherwise the search goes on into that node.
+### A shortcut that fails
 
-Before the search, two quick checks finish the job. If the destination has a road out, a walk that reaches it must keep going, so the answer is false. If the source has no road out, the only walk is the one that stays at the source, so the answer is true exactly when the source is the destination.
+It is tempting to search until we reach the destination, and then answer true. The picture below tries that on a source with two roads.
 
-On the first example, `n = 5` with roads `[0,1]`, `[1,4]`, `[0,2]`, `[2,4]`, `[3,4]`, and source 0, destination 4: node 4 has no road out, so it is safe. The search goes 0, then 1, then 4, which is safe, so 1 finishes. Back at 0, it tries 2, which leads to 4, so 2 finishes too. Node 0 finishes, and the answer is true. Node 3 is never reached.
+<figure data-figure="only-reachable"></figure>
 
-Each node is marked finished at most once, and each road is looked at once, so the time is O(n + edges) and the space is O(n + edges). The search keeps its own stack, so a chain of ten thousand nodes does not overflow the call stack.
+The idea visits a node where a walk stops in the wrong place, and says nothing. So reaching the destination is not enough. We must look for walks that go wrong.
+
+### Two checks before the search
+
+A walk stops only at a node with no road out. So if the destination has a road out, no walk can stop there, and the answer is false.
+
+<figure data-figure="goes-on"></figure>
+
+If the source has no road out, its only walk stops at once. The answer is then true exactly when the source is the destination.
+
+### Finish each node once
+
+What comes after a node doesn't depend on how we got there. So once every walk from a node is known to stop at the destination, we never need to search that node again.
+
+Give each node one of three marks: unseen, on the walk, or finished. Then follow one walk as deep as it goes, and step back to try the next road. This is a depth-first search. A node is finished when every road out of it leads to a finished node. The destination is finished at once.
+
+The picture below runs this on the first example. Watch road 2 → 4: node 4 is already finished, so nothing is searched twice.
+
+<figure data-figure="finish"></figure>
+
+There are two ways to fail. The first is a dead end: a node with no road out that is not the destination.
+
+<figure data-figure="wrong-stop"></figure>
+
+The second is a road back to a node that is still on the walk. That is a loop, also called a cycle, and a walk can go round it forever.
+
+<figure data-figure="comes-back"></figure>
+
+### Why it is correct
+
+When a search ends in false, it has found a real walk that stops in the wrong place or never stops. When it ends in true, the source is finished. Each node was finished only after all the nodes its roads lead to. So a walk that follows roads between finished nodes can't come back to a node, and it must stop at the destination.
+
+The near miss is one mark, "seen", in place of two. With roads 0 → 1, 1 → 1 and 1 → 2, node 1 is seen when its own road leads back to it. Taking seen as finished answers true, but a walk can stay at node 1 forever.
+
+### Cost
+
+Each node is finished at most once, and each road is tried at most once. With `n` nodes and `m` roads that is O(n + m) time. The road lists, the marks and the walk take O(n + m) space. The walk is kept in a list of our own, because 10,000 nodes in a line would be too deep for a function that calls itself.

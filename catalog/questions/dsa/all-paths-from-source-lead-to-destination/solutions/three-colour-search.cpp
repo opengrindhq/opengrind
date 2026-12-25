@@ -7,11 +7,12 @@ public:
     bool allPathsLeadToDestination(int n, vector<vector<int>>& edges, int source, int destination) {
         vector<vector<int>> graph(n);
         for (size_t k = 0; k < edges.size(); k++) {
-            graph[edges[k][0]].push_back(edges[k][1]);
+            int a = edges[k][0], b = edges[k][1];
+            graph[a].push_back(b);
         }
         if (!graph[destination].empty()) return false;
         if (graph[source].empty()) return source == destination;
-        // 0: not reached, 1: on the walk being explored, 2: every walk from here ends at the destination.
+        // 0: unseen, 1: on the walk, 2: finished, so every walk from here ends at the destination.
         vector<int> state(n, 0);
         state[source] = 1;
         vector<pair<int, int>> stack;

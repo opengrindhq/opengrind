@@ -10,7 +10,7 @@ function allPathsLeadToDestination(n, edges, source, destination) {
     for (const [a, b] of edges) graph[a].push(b);
     if (graph[destination].length > 0) return false;
     if (graph[source].length === 0) return source === destination;
-    // 0: not reached, 1: on the walk being explored, 2: every walk from here ends at the destination.
+    // 0: unseen, 1: on the walk, 2: finished, so every walk from here ends at the destination.
     const state = new Array(n).fill(0);
     state[source] = 1;
     const stack = [[source, 0]];
