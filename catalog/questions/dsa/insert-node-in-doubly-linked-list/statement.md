@@ -1,12 +1,14 @@
-You are given a doubly linked list of positive integers. Each node has a `val`, a `prev` pointer to the node before it, and a `next` pointer to the node after it. The first node has no previous node, and the last node has no next node.
+You are given the head of a doubly linked list of positive integers. Each node has a `val`, a `prev` pointer to the node before it, and a `next` pointer to the node after it. The first node's `prev` and the last node's `next` are empty.
 
-Insert a new node holding `val` so that it sits at position `k` of the list, counting positions from 0. The new node goes in front of the node that was at position `k`. When `k` equals the length of the list, the new node goes at the end.
+Insert a new node holding `val` so that it stands at position `k`. Positions count from 0. The node that was at position `k`, and every node after it, moves one position along. When `k` equals the length of the list, the new node goes after the last node.
 
-Return the head of the resulting list. Every prev and next pointer in the result must agree with the order of the nodes, in both directions.
+<figure data-figure="question"></figure>
+
+Return the head of the resulting list. The `next` pointers must give the nodes in order, and the `prev` pointers must give the same nodes in reverse. Values can repeat.
 
 ## Constraints
 
 - `1 <= length of the list <= 10^4`
-- Each value in the list is a positive integer.
+- `1 <= value of each node <= 10^5`
 - `0 <= k <= length of the list`
 - `1 <= val <= 10^5`
