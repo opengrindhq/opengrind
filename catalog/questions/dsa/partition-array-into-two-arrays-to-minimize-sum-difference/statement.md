@@ -1,8 +1,10 @@
-You are given `2 * n` integers in the array `nums`. Split them into two groups so that each group holds exactly `n` of the integers. Every integer goes into exactly one group.
+You are given an array `nums` of `2n` integers. Split them into two groups of exactly `n` integers each. Every integer goes into exactly one group, and equal values count separately.
 
-Find the split whose two group sums are as close as possible. Return the smallest possible absolute difference between the two sums.
+Return the smallest possible absolute difference between the two group sums.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= n <= 15`, where `nums.length == 2 * n`
+- `1 <= n <= 15`, where `nums.length == 2n`
 - `-10^7 <= nums[i] <= 10^7`
