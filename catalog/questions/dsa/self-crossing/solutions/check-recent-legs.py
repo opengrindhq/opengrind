@@ -1,13 +1,21 @@
 def is_self_crossing(distance: list[int]) -> bool:
-    d = distance
-    for i in range(3, len(d)):
+    for i in range(3, len(distance)):
+        leg = distance[i]
+        one_back = distance[i - 1]
+        two_back = distance[i - 2]
+        three_back = distance[i - 3]
+        four_back = distance[i - 4] if i >= 4 else 0
+        five_back = distance[i - 5] if i >= 5 else 0
+        # How far ahead the near end of the leg four back is, and the whole leg five back.
+        gap = two_back - four_back
+
         # The new leg cuts across the leg three back.
-        if d[i] >= d[i - 2] and d[i - 1] <= d[i - 3]:
+        if one_back <= three_back and leg >= two_back:
             return True
-        # The new leg lands on the leg four back, closing a loop.
-        if i >= 4 and d[i - 1] == d[i - 3] and d[i] + d[i - 4] >= d[i - 2]:
+        # The new leg runs into the end of the leg four back, on the same line.
+        if i >= 4 and one_back == three_back and leg >= gap:
             return True
-        # The new leg wraps around and crosses the leg five back.
-        if i >= 5 and d[i - 2] >= d[i - 4] and d[i - 1] <= d[i - 3] and d[i - 1] + d[i - 5] >= d[i - 3] and d[i] + d[i - 4] >= d[i - 2]:
+        # The new leg meets the leg five back from outside.
+        if i >= 5 and gap >= 0 and one_back <= three_back and one_back + five_back >= three_back and leg >= gap:
             return True
     return False
