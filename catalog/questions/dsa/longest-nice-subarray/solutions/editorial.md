@@ -14,7 +14,7 @@ Two things are wasted. A run with a clash stays broken however far it stretches.
 
 ## Slide a window and keep the bits used so far
 
-In a nice run, each binary place has a `1` in at most one value. That is the insight: one number can hold the bits of the whole run, and we never lose track of whose they are.
+In a nice run, each binary place has a `1` in at most one value. That is the insight: one number can hold the bits of the whole run, and each of its `1`s comes from exactly one value.
 
 Call the run we keep the window, and that number `used`. It has a `1` wherever some value in the window has one. For the next value `x`, compute `used & x`. If it is zero, `x` clashes with nothing in the window, and one operation told us so.
 
