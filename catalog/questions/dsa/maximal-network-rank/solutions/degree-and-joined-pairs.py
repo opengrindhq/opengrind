@@ -8,8 +8,9 @@ def maximal_network_rank(n, roads):
     best = 0
     for x in range(n):
         for y in range(x + 1, n):
-            rank = degree[x] + degree[y]
-            if (x, y) in joined:
-                rank -= 1  # the shared road is counted once
+            pair = (x, y)
+            total = degree[x] + degree[y]
+            shared = 1 if pair in joined else 0
+            rank = total - shared  # the shared road was counted at both ends
             best = max(best, rank)
     return best
