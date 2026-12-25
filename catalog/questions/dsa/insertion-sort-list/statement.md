@@ -1,6 +1,10 @@
-Given the head of a singly linked list of integers, sort the list in ascending order and return the head of the sorted list.
+You get `head`, the first node of a singly linked list of integers. Sort the list in ascending order and return the head of the sorted list.
 
-Build the sorted list one node at a time. Take the next node that is not yet in order, find the place it belongs among the nodes already in order, and link it in there. Repeat until every node is in order. Relink the existing nodes; do not copy their values into new nodes.
+Build the sorted list one node at a time. Take the nodes in list order, and link each one into its place among the nodes already in order. Relink the nodes you are given; do not copy their values into new nodes.
+
+<figure data-figure="question"></figure>
+
+Values may repeat and may be negative.
 
 ## Constraints
 
