@@ -1,6 +1,9 @@
 def find_center(edges):
     degree = {}
     for u, v in edges:
-        degree[u] = degree.get(u, 0) + 1
-        degree[v] = degree.get(v, 0) + 1
-    return max(degree, key=degree.get)
+        u_count = degree.get(u, 0) + 1
+        v_count = degree.get(v, 0) + 1
+        degree[u] = u_count
+        degree[v] = v_count
+    center = max(degree, key=degree.get)
+    return center
