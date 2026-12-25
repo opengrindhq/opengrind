@@ -1,6 +1,10 @@
-Compute `a` raised to the power `b`, then give the remainder after dividing by 1337. Here `a` is a positive whole number. The exponent `b` is far too large to fit in any integer type, so it is given as its list of decimal digits, most significant digit first.
+You are given a positive integer `a` and an exponent `b`. The exponent can be too large for any integer type, so it comes as a list of its decimal digits, most significant digit first. For example, `b = [2, 6]` means the exponent 26.
 
-Return `a^b mod 1337`.
+Return the remainder when `a` raised to the power `b` is divided by 1337.
+
+Any `a` raised to the power 0 is 1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
