@@ -1,6 +1,12 @@
 def missing_rolls(rolls: list[int], mean: int, n: int) -> list[int]:
-    needed = mean * (len(rolls) + n) - sum(rolls)
+    total = mean * (len(rolls) + n)
+    known = sum(rolls)
+    needed = total - known
     if needed < n or needed > 6 * n:
         return []
-    # Wrong on purpose: rounds each lost roll down and drops whatever is left over.
-    return [needed // n] * n
+    result = []
+    # Wrong on purpose: every lost roll gets the same share, and the leftover is forgotten.
+    base = needed // n
+    for i in range(n):
+        result.append(base)
+    return result
