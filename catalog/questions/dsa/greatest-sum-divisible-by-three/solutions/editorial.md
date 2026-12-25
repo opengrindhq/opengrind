@@ -44,4 +44,4 @@ Three slips break this:
 
 ### Cost
 
-Each number takes three additions and three comparisons, so the time is O(n). Only three sums and their copy are stored, so the space is O(1).
+Each number takes at most three additions and three comparisons, so the time is O(n). Only three sums and their copy are stored, so the space is O(1).
