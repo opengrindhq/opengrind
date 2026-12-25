@@ -1,8 +1,15 @@
-You are standing at coordinate `(x, y)` on a 2D plane and given a list of coordinates `points`, where each `points[i] = [px, py]`.
+You are standing at `(x, y)` on a flat plane. You are given a list `points`, where `points[i] = [px, py]` is the location of one point.
 
-A point is considered valid if it lies on the same vertical or horizontal line as your location—that is, if `px == x` or `py == y`.
+A point is **valid** if it shares your x or your y: `px == x` or `py == y`. In other words, it is on the vertical or the horizontal line through you. A point exactly where you stand is valid too.
 
-Among all valid points, find the one with the smallest Manhattan distance to `(x, y)`. The Manhattan distance between `(x1, y1)` and `(x2, y2)` is `|x1 - x2| + |y1 - y2|`. If multiple valid points tie for the minimum distance, return the one with the smallest index `i`. If no valid points exist, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the index of the valid point closest to you, counting indexes from 0.
+
+- Closest means the smallest Manhattan distance. Between `(x1, y1)` and `(x2, y2)` that is `|x1 - x2| + |y1 - y2|`.
+- If several valid points tie for closest, return the smallest index among them.
+- If no point is valid, return `-1`.
+- The same location may appear in the list more than once.
 
 ## Constraints
 

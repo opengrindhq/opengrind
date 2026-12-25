@@ -1,24 +1,30 @@
 ## Pattern
 
-Linear scan maintaining running extremum with tie-breaking.
+One pass over a list, keeping the best item so far, with a rule for ties.
 
 ## Key insight
 
-A point is valid when `px == x or py == y`. By scanning through the array once and using a strict inequality check (`dist < best_dist`), we automatically keep the earliest encountered point whenever two points tie in distance.
+Of two valid points, the farther one can never be the answer, so one kept point is enough. Reading in index order and moving only on a strictly smaller distance keeps the smallest index on a tie.
 
 ## Questions that lead there
 
-1. When is a point considered valid? Can it share just one coordinate?
-2. How do you compute Manhattan distance when one of the coordinates is already identical?
-3. How should ties be broken when multiple valid points have the same distance?
-4. How does using `<` versus `<=` affect which index is returned on a tie?
+1. Show `question`. Which points are valid? Do they need to be on both blue lines, or on one?
+2. If a point shares your x, which part of the distance is 0? What is left to measure?
+3. Suppose you collect every valid point and sort by distance. What does that store and put in order that nobody asked for?
+4. You hold a valid point at distance 3 and read one at distance 2. Can the first one still be the answer?
+5. So what is the least you must remember while reading?
+6. Show `keep-closest`, then step through it. Before each step, ask whether the green point will change.
+7. What should the index be before any valid point is found, so that no extra check is needed at the end?
+8. Two points are equally close. Which one was read first, and should you move? Show `tie-moves`, then step through it.
 
 ## Traps
 
-- **Updating on equal distance:** Using `<=` updates to the latest index, violating the rule that the smallest index wins ties, as tested in `tie-smallest-index-trap`.
-- **Requiring both coordinates:** Requiring both `px == x` and `py == y` only finds points at the exact same location, ignoring all other valid points along the axes, as in `single-axis-match-trap`.
+- **Moving on a tie.** Ask: "Both points are at the same distance. Which index do you return?" With `<=` the later one wins. Let them run `tie-smallest-index-trap`.
+- **Asking for both coordinates.** Ask: "Does [5, 12] count when you stand at (5, 9)?" Asking for both skips it. Let them run `single-axis-match-trap`.
+- **Checking one line only.** Show the picture of the version that checks one line, and step through it. Ask which line the closest point is on. Let them run `best-on-same-row`.
+- **Skipping a point at distance 0.** Ask: "What if a point is exactly where you stand?" It is valid, and nothing is closer. Let them run `coincident-point`.
 
 ## Prerequisites
 
-- Array iteration with index tracking.
-- Manhattan distance calculation.
+- Reading a list with its indexes.
+- Absolute value, and Manhattan distance as steps across plus steps up or down.
