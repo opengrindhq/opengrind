@@ -3,13 +3,14 @@ class Solution {
         int n = deck.length;
         int[] sortedDeck = deck.clone();
         Arrays.sort(sortedDeck);
-        // The queue holds the positions in the order the reveal routine reaches them.
-        ArrayDeque<Integer> order = new ArrayDeque<>();
-        for (int i = 0; i < n; i++) order.addLast(i);
+        // The queue holds the positions still in the deck, top first.
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        for (int i = 0; i < n; i++) queue.addLast(i);
         int[] answer = new int[n];
         for (int value : sortedDeck) {
-            answer[order.pollFirst()] = value;
-            if (!order.isEmpty()) order.addLast(order.pollFirst());
+            int position = queue.pollFirst();
+            answer[position] = value;
+            if (!queue.isEmpty()) queue.addLast(queue.pollFirst());
         }
         return answer;
     }

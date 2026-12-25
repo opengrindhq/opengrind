@@ -1,14 +1,16 @@
-You are given a list `deck` of whole numbers, all different from each other. The list gives the cards of a deck, and you may arrange the cards in any order you like before you start.
+You are given the cards of a deck as a list of positive integers, `deck`. All the cards are different. Before you start, you may put them in any order you like.
 
-All the cards start face down. Reveal them with this routine, repeated until every card is face up:
+The deck then lies face down, and this turn repeats until every card is face up:
 
-- Take the top card, turn it face up, and remove it from the deck.
-- If any cards are still in the deck, move the new top card to the bottom of the deck.
+1. Turn the top card face up and take it out of the deck.
+2. If any cards are left, move the card that is now on top to the bottom.
 
-Return an arrangement of the cards, listed from top to bottom, so that the cards are revealed in increasing order.
+Return the order to put the cards in, listed from top to bottom, so that they are turned up from smallest to largest. There is always exactly one such order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= deck.length <= 1000`
 - `1 <= deck[i] <= 10^6`
-- All the values in `deck` are unique.
+- All the values in `deck` are different.
