@@ -14,16 +14,18 @@ public:
             }
             return x;
         };
-        sort(edges.begin(), edges.end(),
+        vector<vector<int>> byWeight = edges;
+        sort(byWeight.begin(), byWeight.end(),
              [](const vector<int>& a, const vector<int>& b) { return a[2] < b[2]; });
-        long long total = 0;
-        for (const auto& e : edges) {
-            int ru = find(e[0]), rv = find(e[1]);
-            if (ru != rv) {
-                parent[ru] = rv;
-                total += e[2];
+        int total = 0;
+        for (const auto& edge : byWeight) {
+            int u = edge[0], v = edge[1], w = edge[2];
+            int rootU = find(u), rootV = find(v);
+            if (rootU != rootV) {
+                parent[rootU] = rootV;
+                total += w;
             }
         }
-        return (int)total;
+        return total;
     }
 };

@@ -7,13 +7,13 @@ function mstWeight(n, edges) {
     }
     return x;
   };
-  const sorted = [...edges].sort((a, b) => a[2] - b[2]);
+  const byWeight = [...edges].sort((a, b) => a[2] - b[2]);
   let total = 0;
-  for (const [u, v, w] of sorted) {
-    const ru = find(u);
-    const rv = find(v);
-    if (ru !== rv) {
-      parent[ru] = rv;
+  for (const [u, v, w] of byWeight) {
+    const rootU = find(u);
+    const rootV = find(v);
+    if (rootU !== rootV) {
+      parent[rootU] = rootV;
       total += w;
     }
   }
