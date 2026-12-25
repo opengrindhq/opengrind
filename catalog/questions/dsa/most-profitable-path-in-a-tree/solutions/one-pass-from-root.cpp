@@ -29,9 +29,12 @@ public:
         }
         // Bob's time at each node on his walk to node 0. Other nodes never see him.
         vector<int> bobTime(n, -1);
-        int t = 0;
-        for (int v = bob; v != -1; v = parent[v]) {
-            bobTime[v] = t++;
+        int v = bob, t = 0;
+        bobTime[v] = t;
+        while (v != 0) {
+            v = parent[v];
+            t++;
+            bobTime[v] = t;
         }
         vector<long long> income(n, 0);
         bool found = false;
@@ -45,7 +48,8 @@ public:
             } else {
                 share = 0;
             }
-            income[u] = share + (parent[u] == -1 ? 0 : income[parent[u]]);
+            long long above = parent[u] == -1 ? 0 : income[parent[u]];
+            income[u] = above + share;
             if (u != 0 && adj[u].size() == 1) {
                 if (!found || income[u] > best) {
                     best = income[u];

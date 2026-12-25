@@ -1,15 +1,23 @@
-There is a tree with `n` nodes labelled `0` to `n - 1`, rooted at node `0`. `edges[i] = [a, b]` joins nodes `a` and `b`.
+A tree has `n` nodes, labelled `0` to `n - 1`. `edges[i] = [a, b]` joins nodes `a` and `b`. Node `0` is the root.
 
-Every node has a gate. `amount[i]` is the price to open the gate at node `i` when it is negative, and the reward for opening it when it is positive. Every amount is even, so a split is always an integer.
+Every node has a closed gate. If `amount[i]` is negative, opening the gate at node `i` costs that much. If it is positive, opening the gate pays that much.
 
-Alice starts at node `0`. Bob starts at node `bob`. Each second, both walkers move to a neighbouring node.
+Alice starts at node `0` and Bob starts at node `bob`. They set off together, and each moves to a neighbouring node every second.
 
-- Alice walks towards a leaf, which is any node other than `0` with only one neighbour, and stops there.
-- Bob walks towards node `0` and stops there.
+- Alice picks a leaf, walks straight to it and stops. A leaf is any node other than `0` with exactly one neighbour.
+- Bob walks straight to node `0` and stops.
 
-Each walker also opens the gate at the node where it starts, at second 0. A gate that is still closed when a walker reaches it is opened by that walker, who pays the price or takes the reward. A gate that is already open gives nothing. If both walkers reach a closed gate in the same second, they open it together, and each one gets half of the amount.
+Both open gates as they go, including the one where they start:
 
-Return the largest net income Alice can get by choosing her leaf.
+- The first to reach a gate opens it, and pays or takes its whole amount.
+- If both reach it in the same second, they open it together, and each pays or takes half. Every amount is even.
+- A gate that is already open costs nothing and pays nothing.
+
+In the picture below, `bob = 4`. Alice can choose leaf 1, 3 or 4.
+
+<figure data-figure="question"></figure>
+
+Return the largest net income Alice can end with. It can be negative.
 
 ## Constraints
 

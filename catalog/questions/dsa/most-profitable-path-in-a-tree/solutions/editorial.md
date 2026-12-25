@@ -1,13 +1,55 @@
-## Walk up from each leaf
+## Add up every leaf's path
 
-For each leaf, walk up to node `0`. Alice reaches a gate after as many seconds as it is steps from `0`. Bob reaches it after as many seconds as it is steps from his start. The gate gives Alice its full amount if she is first, half if they arrive together, and nothing if Bob is first. Keep the best total over all leaves.
+What a gate gives Alice depends on where Bob is at that moment. That sounds as if we must move both of them second by second, for every leaf she could pick.
 
-This is correct. But a long path is walked again for every leaf below it, so the time is O(L × d) for `L` leaves at depth `d`, and O(n) space.
+We don't. A tree has only one path between two nodes, so Bob has no choices. He reaches each node on his way to node `0` at a fixed second. Alice never waits or turns back, so she reaches a node after as many seconds as it is steps from node `0`. That is the same for every leaf below it.
+
+So we compare the two times at each of Bob's nodes. The picture below follows him in the second example.
+
+<figure data-figure="who-is-first"></figure>
+
+Call what a gate gives Alice her **share**. There are three cases:
+
+- She is first, or Bob never comes: the whole amount.
+- They arrive together: half.
+- Bob is first: nothing.
+
+To get these times in code, first go outward from node `0` and note each node's parent, the next node on the way back. Following parents from `bob` gives his times.
+
+Now the simplest way to choose a leaf is to try them all. Take each leaf's path from node `0`, add the shares on it, and keep the best total. Watch the orange cells below: they are gates we had already added.
+
+<figure data-figure="leaf-by-leaf"></figure>
+
+This is correct, but it repeats work. In the test `caterpillar-deep`, 50,000 leaves hang along one long path. Their paths hold about 1.25 billion nodes in all. For `L` leaves at depth up to `d`, that is O(L × d) time, and O(n) space.
 
 ## One pass from the root
 
-Bob's walk is a single path from his start up to node `0`, so his time at each gate on it is known up front. Every other gate is never reached by Bob.
+Two leaves below the same node share the whole way down to it. So **Alice's total at a node is her total at its parent, plus one share.** If we write that total down once, every node below can use it.
 
-Now go down the tree once, from node `0`. Each node's total is its own share plus its parent's total, so a shared prefix is added only once. Take the best total at any leaf. That is O(n) time and O(n) space.
+This only needs a parent to be done before its children. Breadth-first search, which visits the nodes nearest node `0` first, gives such an order. It also gives each node's parent and its depth, which is Alice's time.
 
-Take the first example, `edges = [[0,2],[2,1],[0,3],[3,4]]`, `bob = 1`, `amount = [6,-4,8,2,-6]`. Bob's times are 0 at node 1, 1 at node 2, and 2 at node 0. Leaf 1 is reached through nodes 0, 2 and 1. Node 0 is Alice's alone, so she takes 6. Node 2 is reached at second 1 by both, so she takes half of 8, which is 4. Node 1 was opened by Bob at the start, so it gives nothing. Leaf 1 totals 6 + 4 = 10. Leaf 4 totals 6 + 2 - 6 = 2. The answer is 10.
+In the picture below, watch the green cells. The total at node 2 is written once and used by both leaves below it.
+
+<figure data-figure="hand-down"></figure>
+
+The leaf totals are the same as before, −8, −15 and −7. This time they took five additions, not eight. The answer is the best total at a leaf.
+
+A depth-first search works too, because it also reaches a parent before its children. If it is recursive, a path of 100,000 nodes needs 100,000 nested calls. The breadth-first loop needs none.
+
+### Why it's correct
+
+Alice has one path to each leaf, and her time at every node on it is its depth. Bob's times don't depend on her choice. So each share is fixed, and a leaf's total is the sum of the shares above it and its own. The pass works out that sum for every leaf, so the best one can't be missed.
+
+### Near misses
+
+**Giving Alice a shared gate in full.** On `tie-half`, both reach a gate of −6 together. Charging her all of it gives −2, but the answer is 1.
+
+**Counting node `0` as a leaf.** It can have only one neighbour, as in `root-one-neighbour`. Alice still has to walk on. Stopping her there gives 10, but the answer is 6.
+
+**Timing Bob to every node.** Bob never turns away from node `0`, so gates off his way stay closed until Alice comes. On `negative-tie`, giving him a time at every node returns −4, but the answer is −14.
+
+**Starting the best at 0.** Every leaf can lose money, as in the example above. The best has to start from a real leaf's total.
+
+### Cost
+
+The search looks at each edge twice, Bob's walk visits each node at most once, and the last pass does constant work per node. That is O(n) time. The neighbour lists, parents, depths, times and totals take O(n) space.
