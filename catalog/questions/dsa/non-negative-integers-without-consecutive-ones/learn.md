@@ -1,25 +1,32 @@
 ## Pattern
 
-Count values in a range by walking their digits, and at each place where the bound has a 1, count the choices that drop below the bound.
+Digit DP on bits: walk the limit from its top bit, and at each 1 count every number that drops below the limit there.
 
 ## Key insight
 
-The number of valid bit patterns of a given length does not depend on what came before, so it can be computed once for each length. Walking the bits of n then adds the right count at each 1, and stops at the first clash.
+Put a 0 where `n` has a 1, and the number is below `n` whatever follows. The lower bits are then free, and how many good patterns they have depends only on how many bits there are.
 
 ## Questions that lead there
 
-1. How many numbers are there from 0 to a billion?
-2. Where n has a 1, what can the bits below it be if the number is to stay below n?
-3. How many valid patterns are there of length 1, of length 2, and of length 3?
-4. How does the count of length k relate to the counts before it?
-5. When n shows two 1s side by side, what can the walk still add?
+1. Show `question`. Which of these numbers have two 1s side by side?
+2. How could you test one number without looking at its bits one by one? Show `every-number`, then step through it.
+3. How many tests is that when n is a billion?
+4. Forget n. How many patterns of one bit are allowed? Of two bits?
+5. If a pattern starts with 0, what can follow? If it starts with 1, what must come next? Show `patterns`, then step through it.
+6. Take n equal to 10, which is 1010. Compare a number with it from the top. What makes the number smaller?
+7. Once a number is smaller, what must its remaining bits avoid? Do the bits above matter?
+8. Show `walk` and step through it. What does a 1 in n add, and what does a 0 add?
+9. The walk reached the end. Which number is not counted yet, and does it qualify?
+10. What if n has two 1s in a row? Show `stop`, then step through it. Why is it safe to stop?
 
 ## Traps
 
-- **Stopping before n.** Ask whether n itself qualifies. Let them run `single-bit`.
-- **Continuing past a clash.** Ask whether a number can still qualify once n has two 1s in a row. Let them run `three`.
+- **Forgetting n itself.** When every bit is matched and no pair came up, one number is left uncounted. Let them run `single-bit`.
+- **Walking on past a pair of 1s.** Every number that still matches n has that pair, so the later places add numbers that are not allowed. Let them run `three`.
+- **Stopping before adding at the second 1.** A 0 in its place still gives good numbers below n. Let them run `example-1`.
+- **Using the count for one bit too many.** The bit that became 0 is fixed, so only the bits below it are free. Let them run `example-2`.
 
 ## Prerequisites
 
-- Binary notation and the bit shifts that test it.
-- Counting strings with a rule about neighbours, by a recurrence.
+- Writing a number in binary, and shifting it right by one place.
+- Building a list where each entry is the sum of the two before it.
