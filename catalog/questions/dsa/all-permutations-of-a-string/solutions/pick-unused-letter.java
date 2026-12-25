@@ -6,8 +6,10 @@ class Solution {
     }
 
     private void build(String s, boolean[] used, StringBuilder chosen, List<String> out) {
-        if (chosen.length() == s.length()) {
-            out.add(chosen.toString());
+        int position = chosen.length(); // the position this call fills
+        if (position == s.length()) {
+            String word = chosen.toString();
+            out.add(word);
             return;
         }
         for (int i = 0; i < s.length(); i++) {
@@ -15,7 +17,9 @@ class Solution {
             used[i] = true;
             chosen.append(s.charAt(i));
             build(s, used, chosen, out);
-            chosen.deleteCharAt(chosen.length() - 1);
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            char taken = chosen.charAt(position);
+            chosen.deleteCharAt(position);
             used[i] = false;
         }
     }

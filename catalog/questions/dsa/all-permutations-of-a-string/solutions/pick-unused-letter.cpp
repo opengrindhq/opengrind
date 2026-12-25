@@ -13,8 +13,10 @@ public:
     }
 
     void build(const string& s, vector<bool>& used, string& chosen, vector<string>& out) {
-        if (chosen.size() == s.size()) {
-            out.push_back(chosen);
+        size_t position = chosen.size(); // the position this call fills
+        if (position == s.size()) {
+            string word = chosen;
+            out.push_back(word);
             return;
         }
         for (size_t i = 0; i < s.size(); i++) {
@@ -22,6 +24,8 @@ public:
             used[i] = true;
             chosen.push_back(s[i]);
             build(s, used, chosen, out);
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            char taken = chosen.back();
             chosen.pop_back();
             used[i] = false;
         }

@@ -7,8 +7,10 @@ function allPermutations(s) {
     const chosen = [];
     const out = [];
     function build() {
-        if (chosen.length === s.length) {
-            out.push(chosen.join(""));
+        const position = chosen.length; // the position this call fills
+        if (position === s.length) {
+            const word = chosen.join("");
+            out.push(word);
             return;
         }
         for (let i = 0; i < s.length; i++) {
@@ -16,7 +18,8 @@ function allPermutations(s) {
             used[i] = true;
             chosen.push(s[i]);
             build();
-            chosen.pop();
+            // Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            const taken = chosen.pop();
             used[i] = false;
         }
     }

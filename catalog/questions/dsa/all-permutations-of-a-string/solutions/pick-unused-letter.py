@@ -5,8 +5,10 @@ def all_permutations(s: str) -> list[str]:
     out: list[str] = []
 
     def build() -> None:
-        if len(chosen) == n:
-            out.append("".join(chosen))
+        position = len(chosen)  # the position this call fills
+        if position == n:
+            word = "".join(chosen)
+            out.append(word)
             return
         for i in range(n):
             if used[i]:
@@ -14,7 +16,8 @@ def all_permutations(s: str) -> list[str]:
             used[i] = True
             chosen.append(s[i])
             build()
-            chosen.pop()
+            # Taken back, so the next piece starts from the same word. Only the pictures read this variable.
+            taken = chosen.pop()
             used[i] = False
 
     build()
