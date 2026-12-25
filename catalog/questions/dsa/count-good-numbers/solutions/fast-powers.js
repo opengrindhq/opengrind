@@ -3,19 +3,26 @@
  * @return {number}
  */
 function countGoodNumbers(n) {
-    // n can reach 10^15, and products of two residues can pass the exact range of a number, so use BigInt.
+    // Two remainders multiplied can pass the largest exact integer of a number, so the powers use BigInt.
     const mod = 1000000007n;
-    const power = (base, exp) => {
-        let result = 1n;
-        base %= mod;
-        while (exp > 0n) {
-            if (exp & 1n) result = result * base % mod;
-            base = base * base % mod;
-            exp >>= 1n;
+    // Even positions are 0, 2, 4, ...; there are (n + 1) / 2 of them. The rest are odd.
+    const evenPositions = Math.floor((n + 1) / 2);
+    const oddPositions = Math.floor(n / 2);
+    const evenWays = power(5n, evenPositions, mod);
+    const oddWays = power(4n, oddPositions, mod);
+    const total = (evenWays * oddWays) % mod;
+    return Number(total);
+}
+
+function power(base, exp, mod) {
+    let result = 1n;
+    let left = exp;
+    while (left > 0) {
+        if (left % 2 === 1) {
+            result = (result * base) % mod;
         }
-        return result;
-    };
-    const big = BigInt(n);
-    // Even positions are 0, 2, 4, ...; there are (n + 1) / 2 of them.
-    return Number(power(5n, (big + 1n) / 2n) * power(4n, big / 2n) % mod);
+        base = (base * base) % mod;
+        left = Math.floor(left / 2);
+    }
+    return result;
 }
