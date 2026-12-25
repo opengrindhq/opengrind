@@ -1,26 +1,31 @@
 ## Pattern
 
-Put the values in order, then decide which neighbours to group together.
+Greedy pairing: sort the numbers, then pair each one with its neighbour.
 
 ## Key insight
 
-Each pair gives only its smaller value, so a big value should never be paired with another big value if a small one can take its place. Once sorted, pairing neighbours does exactly that: every value at an even position is matched with a neighbour that is no smaller, and no other grouping can do better.
+The smallest number left counts whoever its partner is, and that partner is lost. So lose the cheapest partner, the next smallest. In sorted order, those two are always neighbours.
 
 ## Questions that lead there
 
-1. Pick four numbers and try all three ways to make two pairs. Which way gives the biggest total?
-2. In the winning pairing, what do the pairs look like in value order?
-3. If you pair the biggest value with the smallest, what happens to the second pair?
-4. Once the numbers are in order, which positions hold the smaller value of each pair?
-5. How many values count toward the total, and which positions are they?
+1. Show `question`. In a pair such as 5 and -2, which value counts, and what happens to the other?
+2. Look at the smallest number, -7. Can you choose a partner that stops it from counting?
+3. So whatever joins -7 is lost. Which partner costs you the least?
+4. With those two gone, what is the same question about the numbers left? Show `two-smallest`, then step through it.
+5. What if the smallest took the largest instead? Show `ends`, then step through it. Which values were lost?
+6. Back to the pairing that works. How much scanning does it take for 20,000 numbers?
+7. What could you do once, at the start, so the two smallest left are always next to each other?
+8. Show `neighbours`, then step through it. Which positions hold the values that count?
+9. Suppose someone has a different best pairing. How could you swap partners to get ours without lowering the total?
 
 ## Traps
 
-- **Pairing the two ends.** Ask: "If the biggest value is paired with the smallest, does the biggest value still get wasted?" Let them run `ends-trap`.
-- **Pairing in the order given.** Ask: "Does the input order say anything about which values are big?" Let them run `input-order-trap`.
-- **Summing the odd positions.** Ask: "In a pair, which value is the one that counts?" Let them run `typical-six`.
+- **Pairing the two ends.** Ask: "Does the smallest number count for more when its partner is large?" Let them run `ends-trap`.
+- **Pairing in the order given.** Ask: "Is the first number of each two always the smaller one?" Let them run `input-order-trap`.
+- **Adding the odd positions.** Ask: "In a sorted pair, is the first or the second value the one that counts?" Let them run `typical-six`.
 
 ## Prerequisites
 
-- Sorting an array and reading it by position.
-- The idea of an exchange argument: why swapping a pair never makes the total larger.
+- Sorting a list of numbers.
+- Walking a list two positions at a time.
+- Saying why a greedy choice is safe, at least informally.

@@ -11,6 +11,6 @@ def array_pair_sum(nums: list[int]) -> int:
         for i in range(1, len(remaining)):
             if remaining[i] < remaining[second]:
                 second = i
-        remaining.pop(second)
+        partner = remaining.pop(second)  # lost: only smallest counts
         total += smallest
     return total

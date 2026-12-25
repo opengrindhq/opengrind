@@ -9,7 +9,8 @@ public:
         sort(ordered.begin(), ordered.end());
         int total = 0;
         for (size_t i = 0; i < ordered.size(); i += 2) {
-            total += ordered[i];
+            int smaller = ordered[i];
+            total += smaller;
         }
         return total;
     }
