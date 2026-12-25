@@ -1,29 +1,35 @@
 ## Pattern
 
-Walk the tree one depth at a time to get one number per level. Then rank those numbers and keep only what the ranking needs.
+Walk the tree one level at a time to get one total per level. Then keep only the k largest totals, in a min-heap.
 
 ## Key insight
 
-The answer is a rank, not a search. Only the top `k` totals can ever be the answer, so once the totals exist, a small structure that holds the best `k` and exposes the weakest of them does all the work.
+Once k totals at least as big are kept, a smaller total can never reach place k. So keep k totals, and let the smallest of them decide who gets in.
 
 ## Questions that lead there
 
-1. How many numbers will you have once every level is totalled? Does the tree shape matter for that count?
-2. If you sorted those numbers, which position is the answer?
-3. Do you need every total in order, or only the top k?
-4. Of the top k totals you keep, which one decides whether a new total gets in?
-5. Which container hands you that one value quickly, and how do you keep it at k entries?
-6. What should happen when the tree has fewer levels than k?
+1. Show `question`. How many totals does this tree have, and which one do we want?
+2. While you add up one level, what can you collect for the next one? Show `level-totals`, then step through it.
+3. Take one total. What could you count to find its place? Show `two-counts`, then step through it.
+4. In that picture, 9 appears twice. Which places do the two 9s take?
+5. A chain of 60,000 nodes has 60,000 levels. How much counting is that?
+6. What would sorting the totals save? Which index holds place k?
+7. Is it safe to drop repeated totals first? Show `dropped-repeat`, then step through it.
+8. You have kept k totals, and a new one is smaller than all of them. Can it ever be the answer?
+9. So which one of the kept totals does a new total have to beat?
+10. What container always has that one in front? Show `keep-k`, then step through it.
+11. What if the new total equals the front?
 
 ## Traps
 
-- **Dropping repeats.** Ask: "Two levels total the same amount. How many places do they take?" Let them run `repeat-level-sums`.
-- **Ranking from the wrong end.** Ask: "Is position k counted from the top or the bottom of the sorted list?" Let them run `largest-of-three`.
-- **Reading the depth instead of the rank.** Ask: "Does k name a level or a place in the ranking?" Let them run `largest-of-three` as well.
-- **Missing levels.** Ask: "What should come back when the tree is too shallow?" Let them run `too-few-levels`.
+- **Dropping repeats.** Ask: "Two levels have the same total. How many places do they take?" Let them run `repeat-level-sums`.
+- **Ranking from the wrong end.** Ask: "Is place 1 the largest or the smallest?" Let them run `largest-of-three`.
+- **Reading k as a level number.** Ask: "Does k name a level, or a place in the ranking?" Let them run `largest-of-three`.
+- **Too few levels.** Ask: "What comes back when the tree is too shallow?" Let them run `too-few-levels`.
+- **A max-heap.** Ask: "Which kept total should leave when a bigger one arrives?" Let them run `middle-pick`.
+- **Totals in 32 bits.** Ask: "How large can one level's total get?" Let them run `value-cap`.
 
 ## Prerequisites
 
-- Breadth-first walks over a binary tree, one level at a time.
-- The difference between a min-heap and a max-heap, and what each one keeps on top.
-- Why sums of many large values need a wide integer.
+- Walking a binary tree one level at a time with a queue.
+- What a min-heap keeps in front, and what adding and removing cost.

@@ -1,12 +1,16 @@
-Each node of a binary tree holds a whole number. The root is at depth 1, and all nodes at the same depth form one level. The total of a level is the sum of the values on that level.
+You are given the root of a binary tree and a number `k`. Each node holds a positive integer.
 
-Given the root of the tree and a positive whole number `k`, return the `k`-th largest level total. Totals that are equal count as separate entries, so two levels that both total 7 take two places in the ranking, one after the other.
+The root is level 1, its children are level 2, and so on. The total of a level is the sum of the values on it.
 
-If the tree has fewer than `k` levels, return `-1`.
+Return the `k`-th largest level total. Each level counts separately, so two levels with the same total take two places. If the tree has fewer than `k` levels, return `-1`.
+
+<figure data-figure="question"></figure>
+
+In the examples the tree is written as a list, from the top level down, each level left to right. `null` marks a missing child. A missing node has no entries of its own, and `null` entries at the end are left out.
 
 ## Constraints
 
-- the tree has `n` nodes, with `2 <= n <= 10^5`
+- The tree has `n` nodes, with `2 <= n <= 10^5`.
 - `1 <= Node.val <= 10^6`
 - `1 <= k <= n`
-- a level total can be larger than 2^31, so use a wide integer for totals
+- A level total can be larger than `2^31 - 1`, so it needs a 64-bit integer.
