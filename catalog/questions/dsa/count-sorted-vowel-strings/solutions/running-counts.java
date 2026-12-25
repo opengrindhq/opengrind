@@ -1,10 +1,11 @@
 class Solution {
     public int countVowelStrings(int n) {
         int[] counts = {1, 1, 1, 1, 1};
-        for (int step = 1; step < n; step++) {
+        for (int length = 2; length <= n; length++) {
             int total = 0;
             for (int v = 0; v < 5; v++) {
-                total += counts[v];
+                int same = counts[v];  // read before it is written over
+                total += same;
                 counts[v] = total;
             }
         }

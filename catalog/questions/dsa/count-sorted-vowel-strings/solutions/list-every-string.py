@@ -1,7 +1,15 @@
 def count_vowel_strings(n: int) -> int:
-    def extend(length: int, first: int) -> int:
+    def extend(length: int, last: int) -> int:
+        # How many ways `length` letters that end in vowel `last` can grow to n letters.
         if length == n:
             return 1
-        return sum(extend(length + 1, v) for v in range(first, 5))
+        count = 0
+        for v in range(last, 5):  # never back to an earlier vowel
+            count += extend(length + 1, v)
+        return count
 
-    return extend(0, 0)
+    total = 0
+    for first in range(5):
+        found = extend(1, first)
+        total += found
+    return total
