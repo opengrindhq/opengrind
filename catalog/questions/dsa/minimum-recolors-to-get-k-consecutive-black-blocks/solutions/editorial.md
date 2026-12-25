@@ -16,7 +16,7 @@ Put two neighbouring windows side by side. They share all but two blocks: the fi
 
 So we never need to recount. Keep the count of whites. Add 1 if the block that enters is white, and take off 1 if the block that leaves is white. The shared blocks stay counted.
 
-The picture below uses the same row. Watch the two coloured ends of each move. When both are the same colour, the count stays as it is.
+The picture below uses the same row. Watch the two coloured ends of each move. When both carry the same letter, the count stays as it is.
 
 <figure data-figure="slide"></figure>
 
