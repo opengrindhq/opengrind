@@ -12,7 +12,9 @@ The picture below runs this on the fourth example. Watch the grid: each search s
 
 Notice the first two values, 8 and 12. They add up to 20, but both are in the first tree. The search never looks there, so it can't be fooled.
 
-Say the first tree has `n` nodes and the second has `m`. A search makes at most `h` comparisons, where `h` is the second tree's height. All the searches together take O(n × h) time. In a balanced tree of 5000 nodes, `h` is only 13. In one long chain, `h` is `m`, so the worst case is O(n × m). The only memory is the first tree's nodes still to visit, which is O(height of the first tree).
+Say the first tree has `n` nodes and the second has `m`. A search makes at most `h` comparisons, where `h` is the second tree's height. All the searches together take O(n × h) time. The only memory is the first tree's nodes still to visit, which is O(height of the first tree).
+
+In a balanced tree of 5000 nodes, `h` is only 13. In one long chain, `h` is `m`, so the worst case is O(n × m).
 
 ## Remember the first tree's values
 
