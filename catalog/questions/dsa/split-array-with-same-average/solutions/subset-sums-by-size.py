@@ -10,6 +10,10 @@ def split_array_same_average(nums: list[int]) -> bool:
             reach[k] |= reach[k - 1] << x
     # The group of k numbers must total k * total / n exactly.
     for k in range(1, half + 1):
-        if (total * k) % n == 0 and ((reach[k] >> (total * k // n)) & 1):
-            return True
+        needed = total * k
+        remainder = needed % n
+        if remainder == 0:
+            target = needed // n
+            if (reach[k] >> target) & 1:
+                return True
     return False
