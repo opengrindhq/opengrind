@@ -1,29 +1,43 @@
 ## Check every stretch from every start
 
-A stretch can become one letter with at most `k` changes exactly when the other letter appears at most `k` times in it. So for each start, extend the stretch one answer at a time, keep the counts of `T` and `F`, and stop as soon as both counts are above `k`. Extending a stretch only adds answers, so a stretch that fails never becomes valid again.
+You may change only `k` answers. You don't know which ones, or whether the best run will be `T`s or `F`s.
 
-Each start can take up to n steps, so the time is O(n²) and the space is O(1). That is fine for a short key, but a key of fifty thousand answers has far too many stretches.
+So don't pick answers. Pick a stretch, meaning some answers in a row, and ask what it costs. Making it all `T` changes its `F`s. Making it all `F` changes its `T`s. The cheaper choice changes the letter there is less of, so the cost is the smaller of the two counts. The stretch fits if that is at most `k`.
+
+The plain way tries every start. From each one, walk right and count both letters. Stop when both counts are above `k`. A longer stretch from that start has at least as many of each, so it fails too.
+
+The picture below runs this on the fourth example, `TTFTFFFT` with `k = 1`. The grid has a cell for every stretch: its row is the start, its column the end. Watch row 0: `TTFTF` has three `T`s and two `F`s, so either choice takes too many changes. The rest of the row is crossed out.
+
+<figure data-figure="every-start"></figure>
+
+Each walk can run to the end of the key, so the time is O(n²). On 50,000 answers that all match, it is about 1.25 billion steps. The space is O(1).
+
+The waste shows in the lower rows. The later walks count letters that earlier walks already counted.
 
 ## Slide a window over the answers
 
-Keep one window of answers, with a count of `T` and a count of `F` inside it. For each new answer on the right:
+When a stretch fails, we don't have to start again. Most of it may still be good.
 
-1. Add it to the window.
-2. While both counts are above `k`, remove the answer on the left and move the left end forward.
-3. Record the window's length if it is the longest so far.
+Keep a window from `left` to `right`, with a count of each letter inside. Move `right` one letter at a time. While both counts are above `k`, drop the letter at `left`, lower its count, and move `left` forward. Then measure the window. This is a sliding window.
 
-A stretch inside a valid stretch is valid too. So when the right end moves forward, the earliest left end that works can only stay or move forward, never back. Each answer therefore enters the window once and leaves it at most once.
+The picture below uses the same grid, but now each step settles a whole column: every stretch that ends at `right`. Watch the counts too. The tinted letter is the one to change. It starts as `F` and becomes `T`, and the code never has to choose.
 
-Take the key `T, F, T, F, T` with `k = 1`. Each row is one step: add the answer at the right end, then drop answers from the left while both counts are above 1.
+<figure data-figure="window"></figure>
 
-| Right end | Window after the step | T count | F count | Length |
-|---|---|---|---|---|
-| 0 | T | 1 | 0 | 1 |
-| 1 | T F | 1 | 1 | 2 |
-| 2 | T F T | 2 | 1 | 3 |
-| 3 | F T F (the first T was dropped) | 1 | 2 | 3 |
-| 4 | T F T (the first F was dropped) | 2 | 1 | 3 |
+### Why nothing is missed
 
-The longest valid window has length 3. Changing its one `F` to `T` gives three `T`s in a row, so the answer is 3.
+`left` moves past a start only when the stretch from there to `right` has too many of both letters. Adding more answers can't take any away. So that start is finished, and `left` never needs to go back.
 
-The time is O(n) and the space is O(1).
+`left` stops as soon as the window fits. So the window is the longest stretch that ends at `right` and fits. The best stretch ends somewhere, and we measure the window at every end.
+
+### The traps
+
+**Only turning `F` into `T`.** On `TFFFFT` with `k = 1`, this finds a run of 2. Changing one `T` instead gives five `F`s.
+
+**Starting again at the letter that broke the window.** On `FTTFFTTTFF` with `k = 2`, this returns 5. The answer is 7: `TTFFTTT` starts inside the window that was thrown away.
+
+**Measuring before the window fits.** The length must be taken after `left` has moved. Taken before, the fourth example returns 6, a stretch that needs two changes.
+
+### Cost
+
+There is a loop inside a loop, but `left` only moves forward. Each answer enters the window once and leaves it at most once. That is at most `2n` moves, so the time is O(n). Two counts and a few numbers are kept, so the space is O(1).

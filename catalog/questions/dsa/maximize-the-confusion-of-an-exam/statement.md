@@ -1,8 +1,10 @@
-A teacher is writing a test of `n` true/false questions. Her answer key is a string `answer_key` of length `n`, where `answer_key[i]` is `T` for true or `F` for false, the correct answer to question `i`.
+A teacher has the answer key of a true/false test. It is a string `answer_key`, where `answer_key[i]` is `T` if the answer to question `i` is true, and `F` if it is false.
 
-She wants a long run of identical answers in the key, because a long run is confusing to students. She may change the answer to any question, to `T` or to `F`, at most `k` times in total. Each change alters one question.
+She may change at most `k` of the answers, each from `T` to `F` or from `F` to `T`. She wants a long run of the same answer in a row, because that confuses students.
 
-Return the length of the longest run of identical answers that can be made after at most `k` changes.
+Return the length of the longest run of identical answers she can make. It can be a run of `T`s or a run of `F`s.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
