@@ -1,15 +1,38 @@
 ## Play the game move by move
 
-Keep the row as a list. On each turn, find the first piece the current player may remove: an A with A on both sides for Alice, or a B with B on both sides for Bob. Remove it, pass the turn, and repeat. When the player to move finds nothing, that player loses.
+It looks as if each player must plan ahead, because every removal changes the row. So let's start by playing one game and watching what changes.
 
-Each turn scans the row and each removal shifts the list, so the work is O(n²) time and O(n) space. It is correct, but it is too slow for 100,000 pieces.
+Keep the row as a list. On each turn, find the first piece the current player may take, remove it, and pass the turn. A player who finds nothing loses.
+
+The picture below plays the fourth example. Watch the other player's pieces at each step.
+
+<figure data-figure="play"></figure>
+
+A removed A stood between two A pieces, and those two close up. So every B keeps the neighbours it had. Bob's options are exactly what they were, and the same holds the other way round.
+
+It also doesn't matter which piece a player takes. Any choice makes one of their own runs shorter by one. (A run is a stretch of equal pieces side by side.) So taking the first piece found is as good as any other choice.
+
+This is correct but slow. There can be almost `n` turns, and each may scan the whole row and shift the list. That is O(n²) time, and O(n) space for the list.
 
 ## Count the triples of each colour
 
-Look at what one removal does. Alice removes an A whose two neighbours are also A. Those neighbours stay next to each other, so no new B pair appears and no B piece gains a neighbour. A run of `L` A pieces holds `L - 2` places where a piece can be removed. Removing one leaves a run of `L - 1`, which holds one fewer. So each of Alice's moves uses up exactly one of her places, and Bob's moves are the same for B.
+No move ever helps or hurts the other player. So how many moves does each player have in total?
 
-That means the whole game comes down to two numbers. Let `a` be the number of places where three A pieces sit in a row, and `b` the number of places where three B pieces sit in a row. Alice moves first. If `a > b`, Bob runs out of moves first and Alice wins. If `a <= b`, Alice runs out first.
+Look at one run. Its two edge pieces have the other colour, or the end of the row, on one side. They can never be removed, so the run never disappears, and the runs around it never join. Every piece inside the run has its own colour on both sides until it is taken. So a run of `L` pieces, with `L` at least 3, gives exactly `L - 2` moves, in any order.
 
-The scan looks at each triple once, so the time is O(n) and the space is O(1).
+That means we can count the moves before the game starts. Each one is a piece in the middle of `AAA` or `BBB`. The picture below looks at every inner piece once. Watch the grey pieces: they stay for the whole game, and the coloured ones are the moves.
 
-Walk through example 3, `colors = "AAABBB"`. The A triple sits at indices 0 to 2, so `a = 1`. The B triple sits at indices 3 to 5, so `b = 1`. Since `a` is not larger than `b`, the answer is false. Play it out: Alice removes index 1, Bob removes index 4, and Alice has no move left.
+<figure data-figure="count"></figure>
+
+Now the players just use up their moves in turn. Alice goes first, so she needs a move left when Bob has none. She wins only when her count is strictly larger. This is a greedy game with nothing to plan: every legal move is equally good.
+
+### Where near-misses break
+
+- **A tie is a loss for Alice.** In the third example, `AAABBB`, each player has one move. Alice uses hers, Bob uses his, and Alice is stuck.
+- **Counting pieces is not counting moves.** `AAB` has more A than B, but no A can be removed, so Alice loses at once.
+- **A long run is many moves.** In `AAAAABBB` both players have one run, but Alice has 3 moves and Bob has 1.
+- **The ends have only one neighbour.** Start the loop at position 1 and stop one before the last. In `AABAA`, joining the ends into a ring would invent moves for Alice.
+
+### Cost
+
+The loop looks at each inner piece once and compares three characters, so it takes O(n) time. It stores two counts, so it uses O(1) space.
