@@ -3,13 +3,15 @@ function numOfSubarrays(arr) {
     let even = 1, odd = 0, answer = 0, parity = 0;
     for (const x of arr) {
         parity ^= x % 2;
+        let found;
         if (parity) {
-            answer = (answer + even) % MOD;
+            found = even;
             odd++;
         } else {
-            answer = (answer + odd) % MOD;
+            found = odd;
             even++;
         }
+        answer = (answer + found) % MOD;
     }
     return answer;
 }

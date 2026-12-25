@@ -1,6 +1,10 @@
-You are given a list of positive whole numbers. A run is any unbroken stretch of the list: it begins at one position, ends at the same or a later position, and holds at least one number.
+You get a list of positive integers `arr`. A run is one or more numbers that sit next to each other in the list. Count the runs whose total is odd.
 
-Count the runs whose total is odd. The count can grow very large, so report it modulo 1000000007.
+Runs at different positions count separately, even when they hold the same numbers. If no run has an odd total, return 0.
+
+<figure data-figure="question"></figure>
+
+The count can be very large, so return it modulo 1000000007.
 
 ## Constraints
 

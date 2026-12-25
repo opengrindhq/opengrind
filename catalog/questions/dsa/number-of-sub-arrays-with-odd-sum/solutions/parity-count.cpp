@@ -9,13 +9,15 @@ public:
         int parity = 0;
         for (int x : arr) {
             parity ^= x % 2;
+            long long found;
             if (parity) {
-                answer = (answer + even) % MOD;
+                found = even;
                 odd++;
             } else {
-                answer = (answer + odd) % MOD;
+                found = odd;
                 even++;
             }
+            answer = (answer + found) % MOD;
         }
         return (int)answer;
     }
