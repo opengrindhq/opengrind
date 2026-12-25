@@ -1,6 +1,8 @@
-Two lists of lowercase words are given. A list stands for the text you get by joining its pieces in order, with nothing added between them. Where the pieces are cut is up to the list, so two lists with different pieces can still stand for the same text.
+You get two lists of strings, `word1` and `word2`. Each string is a piece of text. Joining the pieces of a list in order, with nothing added between them, gives that list's full text.
 
-Return `true` if both lists stand for the same text, and `false` otherwise.
+Return `true` if both lists give the same full text, and `false` otherwise. The two lists may cut the text in different places, and may have different numbers of pieces.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
