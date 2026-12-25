@@ -8,7 +8,7 @@ def first_complete_index(arr, mat):
     for step, value in enumerate(arr):
         r, c = where[value]
         painted[r][c] = True
-        # Only the row and column of the new cell can have just become full: scan them.
+        # Only the row and column of the new cell can have just become full: check them.
         if all(painted[r]) or all(painted[i][c] for i in range(m)):
             return step
     return -1
