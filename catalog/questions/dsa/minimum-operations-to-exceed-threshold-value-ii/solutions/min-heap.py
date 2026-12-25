@@ -8,6 +8,7 @@ def min_operations(nums: list[int], k: int) -> int:
     while heap[0] < k:
         x = heapq.heappop(heap)
         y = heapq.heappop(heap)
-        heapq.heappush(heap, 2 * x + y)
+        merged = 2 * x + y
+        heapq.heappush(heap, merged)
         ops += 1
     return ops
