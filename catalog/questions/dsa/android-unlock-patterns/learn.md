@@ -23,8 +23,8 @@ The ways to finish a pattern depend only on which dots are used and which dot it
 
 - **No check on the middle dot.** Ask what lies between 1 and 3. Let them run `three-with-jumps`.
 - **Only rows and columns checked.** Ask which dot the line from 1 to 9 passes over. Let them run `one-to-four-diagonal`.
-- **A middle dot treated as blocked for ever.** Ask whether 2, 1, 3 is valid. Show the right pattern in the picture of two orders.
-- **A knight's move treated as blocked.** Ask what lies exactly halfway from 1 to 6. Nothing does.
+- **A middle dot treated as blocked for ever.** Ask whether 2, 1, 3 is valid. Let them run `three-with-jumps`: the count comes out too small. Show the right pattern in the picture of two orders.
+- **A move that slips between the dots treated as blocked.** Ask what lies exactly halfway from 1 to 6. Nothing does. Let them run `example-1`: it gives 40, not 56.
 - **An empty range.** Let them run `range-empty`.
 
 ## Prerequisites

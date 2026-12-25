@@ -6,11 +6,11 @@ A pattern can wander over the grid in any order. But some moves are blocked, and
 
 The simplest way is to build every pattern. Start on each dot, then try every unused dot as the next one. Skip a move when it passes over an unused dot. Count each pattern whose length is from `m` to `n`, then take the last dot back and try another. This is called backtracking.
 
-It is correct, because no valid pattern is skipped. For lengths 1 to 9 it builds all 389,497 of them, one by one, and looks at nine dots each time. The grid never grows, so that is still possible. But most of the work is repeated.
+It is correct, because no valid pattern is skipped. For lengths 1 to 9 it builds all 389,497 of them, one by one. For each it tries nine next dots, about 3.5 million checks in all. The grid never grows, so that is easily within the limits. But most of the work is repeated.
 
 ### Which dot is in the way?
 
-Both searches need the same check, so do it once for every pair of dots. If the two row numbers add up to an even number, and the two column numbers do too, there is a dot exactly halfway. That is the middle dot. Otherwise the line slips between the dots.
+Every search needs the same check, so do it once for every pair of dots. If the two row numbers add up to an even number, and the two column numbers do too, there is a dot exactly halfway. That is the middle dot. Otherwise the line slips between the dots.
 
 The picture below runs this on every dot. Watch the diagonals: the centre is a middle dot too.
 
@@ -24,11 +24,11 @@ In the picture below, two orders use the same dots and stop on the same one. Wat
 
 <figure data-figure="same-finish"></figure>
 
-So for each set of used dots and each current dot, keep a list. Entry `t` is the number of ways to add exactly `t` more dots. When the same pair comes up again, read its list. Keeping answers like this is called memoisation.
+So for each set of used dots and each current dot, keep a list (`counts` in the code). Entry `t` is the number of ways to add exactly `t` more dots. When the same pair comes up again, read its list. Keeping answers like this is called memoisation.
 
 To build a list, start with 1 for stopping here. Then take each allowed next dot. Moving there adds one dot, so its list goes in one place further right.
 
-The picture below does this near the end of a pattern, with three dots left.
+The picture below does this near the end of a pattern, with three dots left. Purple boxes are lists read again.
 
 <figure data-figure="finish-counts"></figure>
 
@@ -36,7 +36,7 @@ The code holds a set of used dots as one number, where bit `d` is 1 when dot `d`
 
 ### Add up the starts
 
-A pattern of `length` dots is one starting dot and `length - 1` more. So read entry `length - 1` for each of the nine starts, and add. The picture below does it for the first example, `m = 2, n = 2`.
+A pattern of `length` dots is one starting dot and `length - 1` more. So read entry `length - 1` for each of the nine starts, and add. The picture below does it for the first example, `m = 2, n = 2`. Its last frame shows the longest patterns: the nine-dot count, 140,704.
 
 <figure data-figure="start-totals"></figure>
 
@@ -50,6 +50,6 @@ The check on the middle dot is where near misses fail. With no check at all, pat
 
 ### Cost
 
-The current dot is one of 9, and each of the other 8 is used or not. That is at most 9 × 2⁸ = 2,304 lists, and the search meets 2,095 of them. Each list looks at 9 next dots and adds 9 counts for each.
+The current dot is one of 9, and each of the other 8 is used or not. That is at most 9 × 2⁸ = 2,304 lists, and the search meets 2,095 of them. Each list looks at 9 next dots and adds at most 9 entries for each. So the whole search takes at most 2,095 × 81, about 170,000 steps.
 
-That is 2,095 lists in place of 389,497 patterns. The list always covers every length, so a very short range such as `n = 2` gains nothing. The memory is one list of ten counts for each pair.
+That is 2,095 lists in place of 389,497 patterns. The list always covers every length, so a very short range such as `n = 2` gains nothing. The memory is one list of ten entries for each pair.
