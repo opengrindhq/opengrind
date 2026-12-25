@@ -10,4 +10,8 @@ class ValidWordAbbr:
 
     def is_unique(self, word):
         target = abbreviate(word)
-        return all(w == word or abbreviate(w) != target for w in self.words)
+        for w in self.words:
+            key = abbreviate(w)
+            if key == target and w != word:
+                return False
+        return True
