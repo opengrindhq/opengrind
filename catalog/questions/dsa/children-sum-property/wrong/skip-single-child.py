@@ -1,5 +1,5 @@
 def check_children_sum(root):
-    # Wrong on purpose: nodes with only one child are never checked.
+    # Wrong on purpose: a parent with one child is never checked.
     stack = [root]
     while stack:
         node = stack.pop()
