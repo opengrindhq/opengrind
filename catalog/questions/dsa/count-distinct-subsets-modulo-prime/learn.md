@@ -1,28 +1,33 @@
 ## Pattern
 
-Counting choices where each group of equal items contributes independently. Multiply the number of ways for each group.
+Counting choices one group at a time. When the option taken in one group never limits another, the options multiply.
 
 ## Key insight
 
-Positions with the same value compete: a valid choice takes at most one of them. So a value that appears `c` times gives `c` plus one options, and the options for different values combine by multiplying.
+Positions with the same value form a group, and a valid choice takes at most one of them. So a group of `c` positions gives `c + 1` options, and the options of all the groups multiply.
 
 ## Questions that lead there
 
-1. For the list 2, 2, 3, how many valid choices are there? List them.
-2. Can a valid choice contain both 2s? Why not?
-3. For a value that appears three times, how many options does it give, counting nothing?
-4. Do the options for one value depend on the options for another?
-5. What does the answer look like if every value is different?
-6. The answer can be huge. Where should you reduce it?
+1. Show `question`. Which sets of positions are valid choices here? Is taking nothing one of them?
+2. Are the first 2 and the second 2 the same choice or two different ones?
+3. Show `every-choice`, then step through it. Which columns get red under them, and what do they share?
+4. What happens to the number of columns when the list gets one more position?
+5. Take only the two 2s. What are the options, counting taking none?
+6. How many options does a group of `c` positions give?
+7. Does what you did with the 2s change what you can do with the 3?
+8. Show `by-group`, then step through it. Before each of the last two steps, ask how many boxes will be tinted.
+9. What does the answer look like if every value is different?
+10. What if you put the values in a set and took or left each one? Show `one-copy`, then step through it.
+11. The answer can be huge. When should you take the modulus?
 
 ## Traps
 
-- **Treating repeats as one.** Ask: "If ten 1s are in the list, how many different positions can you pick a 1 from?" Let them run `ten-ones`.
-- **Forgetting the empty choice.** Ask what a single value with one position gives you, counting the choice of nothing. Let them run `single-element`.
-- **Overflow.** Ask what happens to the product before the modulus is applied. Let them run `sixty-four-distinct`.
+- **Treating equal values as one.** Ask: "If ten 1s are in the list, from how many positions can you pick a 1?" Let them run `ten-ones`.
+- **Forgetting the option of taking none.** Ask: "A group has one position. What are its options?" Without the `+ 1` the answer comes out as 1. Let them run `single-element`.
+- **Taking the modulus too late.** Ask: "How big is the product after 64 different values?" In C++ and Java a 64-bit product overflows. Let them run `sixty-four-distinct`. In JavaScript the product turns into Infinity later, and `all-distinct-large` catches it.
 
 ## Prerequisites
 
-- Hash maps for counting.
-- Modular arithmetic: reducing after each multiplication.
-- Multiplication principle for counting independent choices.
+- Counting with a hash map.
+- Taking a modulus after each multiplication.
+- Why options multiply when one never limits another.

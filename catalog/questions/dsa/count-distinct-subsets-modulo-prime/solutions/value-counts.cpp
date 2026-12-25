@@ -5,7 +5,10 @@ public:
         unordered_map<int, long long> counts;
         for (int x : arr) counts[x]++;
         long long ways = 1;
-        for (auto& entry : counts) ways = ways * (entry.second + 1) % MOD;
+        for (auto& entry : counts) {
+            long long options = entry.second + 1;
+            ways = ways * options % MOD;
+        }
         return (int)ways;
     }
 };
