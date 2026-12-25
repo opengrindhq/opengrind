@@ -1,8 +1,8 @@
-You are given a word and a single letter `ch`. Find the first place where `ch` appears in the word. Reverse the characters from the start of the word up to and including that place. The rest of the word stays the same.
+You are given a word and a single letter `ch`. Find the first place where `ch` appears in the word. Reverse the letters from the start of the word up to that place, with `ch` itself included. The rest of the word stays the same.
 
-If `ch` does not appear in the word, the word stays exactly as it is.
+<figure data-figure="question"></figure>
 
-Return the resulting word.
+If `ch` does not appear in the word, return the word as it is. Otherwise, return the changed word.
 
 ## Constraints
 
