@@ -12,7 +12,7 @@ public:
             adj[edges[i][1]].push_back({edges[i][0], i});
         }
         tin.assign(n, -1);
-        low.assign(n, 0);
+        low.assign(n, -1);
         timer = 0;
         found.clear();
         visit(0, -1);
@@ -27,15 +27,16 @@ private:
     vector<vector<int>> found;
 
     void visit(int v, int parentEdge) {
-        tin[v] = low[v] = timer++;
+        int reach = timer++; // the smallest number this part can get back to
+        tin[v] = low[v] = reach;
         for (auto step : adj[v]) {
             int to = step.first, idx = step.second;
             if (idx == parentEdge) continue;
             if (tin[to] != -1) {
-                low[v] = min(low[v], tin[to]);
+                low[v] = reach = min(reach, tin[to]);
             } else {
                 visit(to, idx);
-                low[v] = min(low[v], low[to]);
+                low[v] = reach = min(reach, low[to]);
                 if (low[to] > tin[v]) {
                     found.push_back({min(v, to), max(v, to)});
                 }
