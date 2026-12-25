@@ -1,18 +1,48 @@
 ## Walk the dictionary order one number at a time
 
-Start at 1 and step to the next number in dictionary order, `k - 1` times. From a number `x`, if `10x` is at most `n`, the next number is `10x`, its first child. Otherwise the next number is `x + 1`, its next sibling. If `x` has no sibling left, climb up by dropping digits first, then add one and drop any trailing zeros.
+Dictionary order puts 10 before 2, so position `k` doesn't tell you the number. Listing and sorting a billion strings would take too much time and memory.
 
-Each step is constant work, so this is correct. But `k` can be a billion, so it is far too slow.
+But you can step from any number `cur` to the next one. If `10 × cur` is at most `n`, that comes next: it is the first longer number that starts with `cur`. Otherwise add one. Adding one to a number that ends in 9 leaves zeros at the end, so drop them: after 19 comes 2, not 20. And `n` itself has no number above it, so drop its last digit before adding one.
+
+Position 1 holds the number 1. So `k - 1` of these moves reach the answer. The picture below makes 13 of them, for `n = 25` and `k = 14`.
+
+<figure data-figure="one-by-one"></figure>
+
+This is O(k) time and O(1) space. A move may drop several digits, but each was added by an earlier move. For `k` near a billion, that is still a billion moves, which is too slow.
 
 ## Count whole blocks and skip them
 
-Think of each number as the root of a block: every number that starts with its digits. In dictionary order, a number comes first, and then its whole block follows.
+The walk above passed ten numbers that start with 1 before it reached 2. It never needed to look at them. It only needed to know how many there were.
 
-Keep a current prefix `cur`, starting at 1, with `k - 1` moves still to make. For `cur`, count how many numbers from 1 to `n` start with it. The numbers that start with `cur` form ranges: `cur` on its own, then `10·cur` to `10·cur + 9`, then `100·cur` to `100·cur + 99`, and so on. Cap each range at `n`, and add up the sizes. Call the total `steps`.
+Call a number and every longer number that starts with it a **block**. Dictionary order keeps each block together, with its shortest number first. So if you can count a block without listing it, you can jump past it at once.
 
-- If `steps` is at most the moves left, the whole block of `cur` comes before the answer. Skip it: move to `cur + 1` and use up `steps` moves.
-- Otherwise the answer starts with `cur`, so go one digit deeper, to `10·cur`, and use one move.
+### Counting a block
 
-Walk through example 1, `n = 15`, `k = 9`. Start at `cur = 1` with 8 moves left. The block of 1 holds 1 and 10 to 15, which is 7 numbers. Since 7 is at most 8, skip it: `cur = 2` with 1 move left. The block of 2 is just 2, which is 1 number, at most 1, so skip it: `cur = 3` with no moves left. The answer is 3.
+The numbers that start with `cur` form one range for each length. First `cur` itself, then `10 × cur` to `10 × cur + 9`, then `100 × cur` to `100 × cur + 99`, and so on. The size of a range is its last number minus its first, plus one.
 
-Each count takes O(log n) ranges, and the walk goes down at most about nine digit levels and across each level once, so the whole method is O(log^2 n) time and O(1) space.
+The final range may run past `n`, so stop it there. The picture below counts the three blocks we need for `n = 25`. Watch the second range of the block of 2: it holds 6 numbers, not 10.
+
+<figure data-figure="count-block"></figure>
+
+### Skip it, or go down
+
+Start on 1 with `k - 1` moves to make, and count the block of `cur`.
+
+- **The block is at most the moves left.** The answer lies past it. Jump to `cur + 1` and pay one move for each number in the block.
+- **The block is larger.** The moves run out inside it, so the answer starts with `cur`. Go down to `10 × cur`, the next number in the block, and pay one move.
+
+The picture below runs this on the same example. Compare the two bars at each step. Three steps do the work of 13 moves.
+
+<figure data-figure="skip-blocks"></figure>
+
+The numbers from 1 to `n` form a tree by their digits, called a trie or prefix tree. A block is one branch of it, and we count branches without ever building the tree.
+
+### Why it is correct
+
+Every jump pays for exactly the numbers it passes. So `cur` and the moves left always describe the same place the slow walk would reach. With no moves left, `cur` is the answer.
+
+Two slips are common, and `n = 13`, `k = 6` catches both. There the block of 1 holds 5 numbers, and 5 moves are left. A block that exactly fits must still be skipped, which lands on 2. Counting up to 19 instead of 13 makes the block look like 11, so the walk wrongly goes down into it.
+
+### Cost
+
+At each length the walk jumps at most nine times before it goes down. There are at most ten lengths, and each count adds up at most ten ranges. So the time is O(log² n), and the space is O(1). In C++ and Java, hold `cur` and the range ends in 64 bits, because `10 × cur` can pass the 32-bit limit.

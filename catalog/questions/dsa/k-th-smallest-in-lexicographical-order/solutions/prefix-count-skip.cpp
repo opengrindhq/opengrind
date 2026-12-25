@@ -10,7 +10,9 @@ public:
             // Count the numbers from 1 to n that start with cur, one capped range per digit length.
             long long steps = 0, low = cur, high = cur;
             while (low <= n) {
-                steps += min(high, (long long)n) - low + 1;
+                long long last = min(high, (long long)n);
+                long long size = last - low + 1;
+                steps += size;
                 low *= 10;
                 high = high * 10 + 9;
             }
