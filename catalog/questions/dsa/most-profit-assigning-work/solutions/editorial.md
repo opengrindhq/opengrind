@@ -34,7 +34,7 @@ In the picture below, look at the worker with ability 8. The last job they can d
 
 We don't need to walk along the block. Look at the job in the middle. If the worker can do it, they can do everything before it. If they can't, everything after it is too hard as well.
 
-Either way, one look settles half of the jobs still unknown. This is binary search. The picture below runs it for all four workers.
+Either way, one look settles at least half of the jobs still unknown. This is binary search. The picture below runs it for all four workers.
 
 <figure data-figure="search"></figure>
 
