@@ -4,21 +4,26 @@
  */
 function findIntegers(n) {
     const length = n.toString(2).length;
-    // ways[k]: binary strings of length k with no two 1s side by side.
+    // ways[k]: how many patterns of k bits have no two 1s side by side.
     const ways = [1, 2];
     while (ways.length <= length) {
-        ways.push(ways[ways.length - 1] + ways[ways.length - 2]);
+        const size = ways.length;
+        const starts0 = ways[size - 1]; // a 0, then any shorter pattern
+        const starts10 = ways[size - 2]; // a 1 needs a 0 after it, then any pattern of what is left
+        ways.push(starts0 + starts10);
     }
     let total = 0;
     for (let index = 0; index < length; index++) {
-        const shift = length - index - 1;
-        if ((n >> shift) & 1) {
-            // Put a 0 here. The bits below it are free, as long as they have no two 1s side by side.
-            total += ways[shift];
-            // Matching this 1 would need the previous bit of n to be 0, so the walk ends here.
-            if (index > 0 && ((n >> (shift + 1)) & 1)) return total;
+        const shift = length - index - 1; // how many bits are below this one
+        const bit = (n >> shift) & 1;
+        if (bit === 1) {
+            // A 0 here makes the number smaller than n, so the bits below are free.
+            const added = ways[shift];
+            total += added;
+            // Two 1s in a row: nothing that still matches n can count, n included.
+            if (index > 0 && ((n >> (shift + 1)) & 1) === 1) return total;
         }
     }
-    // Every bit of n was matched without a clash, so n itself qualifies.
-    return total + 1;
+    total += 1; // every bit matched without a pair of 1s, so n itself counts
+    return total;
 }
