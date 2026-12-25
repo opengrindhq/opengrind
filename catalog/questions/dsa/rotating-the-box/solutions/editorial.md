@@ -24,7 +24,7 @@ It starts at the right end of the row, `n - 1`. Then each cell does one of three
 - An obstacle stays in its column. The next stone can't pass it, so the landing spot becomes the column just left of the obstacle.
 - A stone goes to the landing spot. The next stone will rest on it, so the spot moves one column left.
 
-The picture below walks the same example. The orange cell is the landing spot, shown in both crates. Watch it jump past the obstacle, then step left after each stone.
+The picture below walks the same example. The orange cell is the landing spot, shown in both crates. Grey cells have been read, and their stones have already moved. Watch it jump past the obstacle, then step left after each stone.
 
 <figure data-figure="one-walk"></figure>
 
@@ -32,7 +32,7 @@ Each answer is written straight into the turned crate. A stone from row `r` that
 
 ### Why it is correct
 
-Every cell between a stone and the landing spot is empty once the stones to its right have settled. So the stone can slide that far. It can go no further, because the next cell holds the floor's edge, an obstacle or a settled stone.
+Every cell between a stone and the landing spot is empty once the stones to its right have settled. So the stone can slide that far. It can go no further, because the next cell is an obstacle, a settled stone or the floor.
 
 The direction of the walk matters. Read from the left, a stone comes up before the obstacle that should stop it. On the row `["#", "*", "."]` it would go to the right end, past the obstacle.
 
