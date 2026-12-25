@@ -1,5 +1,7 @@
 Given a list of points in the plane, each written as an `[x, y]` pair, find how close together the closest two entries are.
 
+<figure data-figure="question"></figure>
+
 The squared distance between `(x1, y1)` and `(x2, y2)` is `(x1 - x2)^2 + (y1 - y2)^2`. Do not take a square root: return the squared value.
 
 Two entries of the list count as different points even when they hold the same coordinates. Two copies of one point are at distance 0.
