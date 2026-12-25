@@ -1,27 +1,32 @@
 ## Pattern
 
-Neighbours that may be rearranged among themselves, with a check on the order that is left over.
+Find what the allowed moves can never change, then put each part that can move in its best order.
 
 ## Key insight
 
-Two numbers with different set-bit counts never change places, so the pattern of counts is fixed. Inside each run of equal counts, any order is possible. So sort each run and check the whole array.
+A swap never changes the counts from left to right, so no number leaves its run. Inside a run any order can be reached. So sort each run where it stands, and check that the whole array is ascending.
 
 ## Questions that lead there
 
-1. Which two neighbours can ever trade places?
-2. If a number with one set bit sits before a number with two set bits, can they ever swap? What does that fix about the array?
-3. Inside a stretch of numbers that all have the same set-bit count, what orders can you reach?
-4. What would the array look like if every such stretch were sorted?
-5. How would you check that the result is in order?
+1. Show `question`. Which neighbours in this array may swap?
+2. How would you try it with no cleverness at all? Show `scan`, then step through it. Why does the 1 stay behind the 13?
+3. When can you stop scanning? Show `rescan`, then step through it. How far left does the 1 move in one scan?
+4. Look at the counts from left to right before and after a swap. What changed?
+5. So how far can a number ever travel? What stops it?
+6. Inside a stretch where every count is the same, which orders can swaps reach?
+7. Which of those orders do you want? Show `runs`, then step through it.
+8. The 9 has the same count as the 6 and the 5. Why is it not in their run?
+9. If the result still falls somewhere, could other swaps have fixed it?
+10. What if we gathered equal counts from the whole array? Show `jump`, then step through it. Which number was jumped?
 
 ## Traps
 
-- **Counting binary digits instead of set bits.** Ask: "Do 3 and 2 have the same number of set bits?" Let them run `trap-bit-length`.
-- **Letting a number pass one with a different count.** Ask: "Can a number with one set bit ever move past one with three?" Let them run `trap-global-groups`.
-- **Stopping after one pass of swaps.** Ask: "Does one pass move the smallest value all the way to the front?" Let them run `trap-single-pass`.
-- **Assuming unequal counts can swap.** Ask: "Can 3 and 1 change places?" Let them run `pair-blocked`.
+- **Counting binary digits, not set bits.** Ask: "How many set bits has 3? And 2?" Let them run `trap-bit-length`.
+- **Gathering equal counts from the whole array.** Ask: "What would the 2 have to pass to reach the front?" Let them run `trap-global-groups`.
+- **Stopping after one scan.** Ask: "Where is the smallest number after one scan?" Let them run `trap-single-pass`.
+- **Forgetting the last run.** A loop that writes a run only when the count changes never writes the last one. Let them run `pair-blocked` and `last-run-unsorted`.
 
 ## Prerequisites
 
-- Binary representation and counting set bits.
-- Sorting a list and comparing neighbours.
+- Binary form, and counting the set bits of a number.
+- Sorting a list, and checking that a list is ascending.
