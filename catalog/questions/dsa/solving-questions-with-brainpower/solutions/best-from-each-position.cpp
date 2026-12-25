@@ -12,7 +12,10 @@ public:
             long long points = questions[i][0];
             int brainpower = questions[i][1];
             long long skip = best[i + 1];
-            long long solve = points + best[min(n, i + brainpower + 1)];
+            // Solving question i blocks the next brainpower questions, so land is the first one still open.
+            int land = min(n, i + brainpower + 1);
+            long long rest = best[land];
+            long long solve = points + rest;
             best[i] = max(skip, solve);
         }
         return best[0];
