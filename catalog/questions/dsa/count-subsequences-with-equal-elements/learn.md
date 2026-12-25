@@ -1,26 +1,32 @@
 ## Pattern
 
-Counting by group: split the array into groups of equal values, count inside each group, then add the results.
+Counting by group: put equal elements together, count the choices inside each group, then add the groups.
 
 ## Key insight
 
-Inside one group of c equal elements, every non-empty set of positions is one valid subsequence, and there are 2 to the power c minus 1 of those sets. Different groups never share a subsequence, so their counts simply add. Take the modulo at every step, so the numbers stay small.
+Each copy of a value is either left out or kept, so every copy doubles the number of choices. One choice keeps nothing and does not count. A subsequence of equal elements holds one value only, so the values' counts add.
 
 ## Questions that lead there
 
-1. If an element appears once, how many subsequences of only that value are there?
-2. If it appears twice, how many are there? List them by position.
-3. Does the answer for one value depend on any other value?
-4. For c copies, how many sets of positions can you choose? Which of those sets is the empty one?
-5. How do the answers for different values combine?
+1. Show `question`. Which subsequences use only the 1s? List them by position.
+2. How many subsequences would you have to look at to check them all, with 40 elements?
+3. Take only the three 2s. For one copy, what can you do with it? Show `each-copy-doubles`, then step through it.
+4. When one more copy arrives, what happens to the number of choices, and why?
+5. Which box at the bottom of the tree must not be counted?
+6. Can one subsequence belong to two values? So how do the values' counts combine?
+7. How would you find how many copies each value has, using no extra memory? Show `scan-each-value`, then step through it.
+8. What does that scan read again and again? What could you keep instead? Show `count-copies`.
+9. Show `choices-to-total`, then step through it. How many times does the doubling run in all?
 
 ## Traps
 
-- **Counting elements, not subsequences.** Ask how many subsequences a pair of equal values makes. Let them run `two-equal`.
-- **Forgetting the sets with three or more elements.** Ask whether a value that appears three times has a subsequence of length three. Let them run `triple-trap`.
-- **Counting the empty subsequence.** Ask what the answer is for one element. Let them run `single-element`.
+- **Counting elements, not subsequences.** Ask: "How many subsequences does a pair of equal elements make?" Let them run `two-equal`.
+- **Stopping at pairs.** Ask: "What if a value has three copies and you keep them all?" Let them run `triple-trap`.
+- **Leaving the empty choice in.** Ask: "What is the answer for one element?" Let them run `single-element`.
+- **Forgetting the modulo.** Ask: "How big is the count when every element is equal?" Let them run `full-equal`.
 
 ## Prerequisites
 
-- Hash maps, or sorting, to group equal values.
-- Powers of two and modular arithmetic.
+- Lists, and a single pass over them.
+- A map from a key to a count.
+- Taking a remainder after each step of a sum or a product.

@@ -11,7 +11,8 @@ class Solution {
             for (int i = 0; i < c; i++) {
                 power = power * 2 % MOD;
             }
-            total = (total + power - 1 + MOD) % MOD;
+            long added = power - 1;
+            total = (total + added) % MOD;
         }
         return (int) total;
     }

@@ -12,7 +12,8 @@ public:
         for (auto& kv : counts) {
             long long power = 1;
             for (int i = 0; i < kv.second; i++) power = power * 2 % MOD;
-            total = (total + power - 1 + MOD) % MOD;
+            long long added = power - 1;
+            total = (total + added) % MOD;
         }
         return (int)total;
     }
