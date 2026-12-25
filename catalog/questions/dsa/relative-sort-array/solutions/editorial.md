@@ -1,17 +1,51 @@
 ## Sort by position in arr2
 
-Give each value in arr2 its position as a rank. Every other value gets a rank after the last position. Then sort arr1 by rank, breaking ties by value, so the leftover values come out in ascending order.
+An ordinary sort puts small numbers first. Here `arr2` makes its own order, and the numbers it leaves out follow a different rule.
 
-Each copy of a value gets the same rank, so the copies stay together. The sort does the whole job: a value in arr2 lands in its slot, and a leftover value lands after all of them, in order.
+One sort can handle both if we give it something better to compare. Give each number a rank: its position in `arr2`. A number that isn't in `arr2` gets `len(arr2)`, one more than the highest position. Then sort by rank, and settle ties by value.
 
-On the first example, `arr1 = [5, 1, 4, 4, 9, 0, 5, 2]` and `arr2 = [4, 5, 0]`, the ranks are 4 to 0, 5 to 1, 0 to 2, and every other value to 3. Sorting by those ranks puts the 4s, then the 5s, then the 0, then 1, 2 and 9.
+The picture below ranks the first example. The numbers of `arr2` keep one colour each. At the last step, look at where the plain numbers land.
 
-Sorting costs O(n log n) time and O(n) space. With at most 1000 values that is fast enough, so this is a sound answer in an interview.
+<figure data-figure="rank"></figure>
+
+It is correct because the ranks put `arr2` in its own order and everything else behind it. Copies share a rank, so they stay together. The leftover numbers all share the last rank, so there the value decides.
+
+The tie rule is easy to forget. Without it, leftover numbers come out in input order. On `arr1 = [9, 1, 5]` and `arr2 = [5]` that gives `[5, 9, 1]`, but the answer is `[5, 1, 9]`.
+
+Sorting takes O(n log n) time, where `n` is the length of `arr1`. The ranks take O(n) space. For 1000 numbers that is fast enough, and it is a sound answer in an interview.
 
 ## Count and write out
 
-Values are at most 1000, so there are few possible values to count. Count how many copies of each value arr1 holds. Then walk arr2 in order and write out each value as many times as it was counted. Clear its count so it is not written again. Finally walk the values from 0 to 1000 and write out whatever counts remain.
+The sort compares numbers to find an order. But we already know the order: `arr2` first, then the values going up. All we don't know is how many copies of each value to write.
 
-On the same example, the counts are 0 once, 1 once, 2 once, 4 twice, 5 twice and 9 once. Walking arr2 writes 4, 4, then 5, 5, then 0. The final walk writes 1, 2 and 9. The answer is `[4, 4, 5, 5, 0, 1, 2, 9]`.
+Values never go past 1000. So keep one counter for each value from 0 to the largest in `arr1`. Read `arr1` once to fill them.
 
-Time is O(n + 1001), which is O(n) because the value range is fixed. Space is one table of 1001 counts, so it is constant.
+<figure data-figure="tally"></figure>
+
+Now walk along `arr2`. For each number, write as many copies as its counter says, then set the counter back to 0.
+
+<figure data-figure="write-order"></figure>
+
+The counters that still hold something belong to the leftover numbers. They already stand from smallest to largest. **Walking the counters from 0 up writes the leftovers in order, without sorting them.** This is called counting sort.
+
+The picture below makes that last walk. Watch what it does at a grey counter, and why the counter is empty.
+
+<figure data-figure="write-rest"></figure>
+
+### Why it is correct
+
+Each number of `arr1` raised one counter by one, and each counter is written out once. So every number appears in the answer exactly as often as in `arr1`. The two walks give the two parts of the order.
+
+Three slips break it:
+
+- **Writing a number of `arr2` once.** On `arr1 = [2, 2, 1, 2]` and `arr2 = [2, 1]` that returns `[2, 1]`. The answer is `[2, 2, 2, 1]`.
+- **Not clearing the counter.** The last walk then writes the numbers of `arr2` a second time. Even `arr1 = [0]` and `arr2 = [0]` returns `[0, 0]`.
+- **Stopping one value short.** On `arr1 = [1000, 3, 1000, 1]` and `arr2 = [3]` both copies of 1000 are lost. The values 0 to 1000 need 1001 counters.
+
+### Cost
+
+Filling the counters takes `n` steps, writing takes `n`, and the last walk visits at most 1001 counters. The range is fixed, so this is O(n) time.
+
+There are never more than 1001 counters, however long the list is, so they take O(1) space besides the answer.
+
+This works because the range is small. If values could be any 32-bit integer, sort by rank instead.
