@@ -6,5 +6,6 @@ def minimum_total_distance(robot: list[int], factory: list[list[int]]) -> int:
         open_sites = [pos for pos in room if room[pos] > 0]
         pos = min(open_sites, key=lambda p: abs(p - x))
         room[pos] -= 1
-        total += abs(pos - x)
+        walk = abs(pos - x)
+        total += walk
     return total

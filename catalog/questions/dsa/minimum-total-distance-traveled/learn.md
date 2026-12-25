@@ -1,24 +1,30 @@
 ## Pattern
 
-Sort both lines of positions, then cut the robots into blocks, one block per factory. Use a table over how many robots are repaired so far.
+Put both lists in order, then cut the robots into blocks, one block for each factory. A table keeps the least total for each number of robots repaired so far.
 
 ## Key insight
 
-Once the robots and factories are in order, a factory that repairs several robots can take neighbours only. Skipping over a robot that stands between two of its own never helps.
+Uncrossing two walks never makes the total larger. So with everything in order along the road, each factory repairs a block of neighbours or nobody.
 
 ## Questions that lead there
 
-1. Put the robots and the factories in order along the road. Which robot and which factory meet first?
-2. If one factory repairs three robots, which three would make the shortest walk for it?
-3. Can a factory with room for two ever be better off taking two robots that are far apart?
-4. How many robots can one factory take at most? How does that limit the choices?
-5. Suppose you know the cheapest way to repair the first few robots using the first few factories. What does one more factory add to that?
+1. Show `question`. Why can't every robot just walk to its nearest factory?
+2. How would you find the best plan with no cleverness at all? Show `every-plan`, then step through it.
+3. Look at the two orange boxes. What did we do twice?
+4. Let each robot in turn grab the nearest factory with room. Show `nearest-first`, then step through it. What do you notice about the two red walks?
+5. If you swap two crossed walks, can the total ever get larger?
+6. So with no walks crossed, can a factory skip a robot that stands between two of its own?
+7. Then what is left to decide for each factory?
+8. Suppose you know the least walking for the first one, two or three robots. What does one more factory add? Show `blocks`, then step through it.
+9. Why does an impossible box have to say ∞ and not 0?
 
 ## Traps
 
 - **Nearest factory first.** Ask: "What does the first robot take away from the second?" Let them run `trap-nearest-first`.
 - **Ignoring the room.** Ask: "How many robots can the factory at 1 actually repair?" Let them run `trap-ignore-limits`.
-- **Only one of the lists sorted.** Ask which robot is next to which factory after you sort only the robots. Let them run `unsorted-input`. If only the robots are sorted and the factories are left in the order given, `unsorted-factories` fails.
+- **Sorting only the robots.** Ask which factory comes first along the road. Let them run `unsorted-factories`.
+- **Filling the row you are reading.** Ask: "Could one factory take two blocks this way?" Let them run `trap-ignore-limits`.
+- **Starting every box at 0.** Ask: "Can no factory at all repair one robot for free?" Let them run `lone-robot`.
 
 ## Prerequisites
 
