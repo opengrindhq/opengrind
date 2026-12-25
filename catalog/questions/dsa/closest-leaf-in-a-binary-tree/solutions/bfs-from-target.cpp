@@ -11,32 +11,34 @@ public:
         TreeNode* target = nullptr;
         vector<TreeNode*> stack{root};
         while (!stack.empty()) {
-            TreeNode* node = stack.back();
+            TreeNode* current = stack.back();
             stack.pop_back();
-            if (node->val == k) target = node;
-            for (TreeNode* child : {node->left, node->right}) {
+            if (current->val == k) target = current;
+            for (TreeNode* child : {current->left, current->right}) {
                 if (child) {
-                    parent[child] = node;
+                    parent[child] = current;
                     stack.push_back(child);
                 }
             }
         }
         unordered_set<TreeNode*> seen{target};
-        vector<TreeNode*> level{target};
+        vector<TreeNode*> ring{target};
+        int edges = 0; // from the target to every node on this ring
         while (true) {
             int best = -1;
-            for (TreeNode* node : level) {
+            for (TreeNode* node : ring) {
                 if (!node->left && !node->right && (best == -1 || node->val < best)) best = node->val;
             }
             if (best != -1) return best;
-            vector<TreeNode*> next;
-            for (TreeNode* node : level) {
+            vector<TreeNode*> outer;
+            for (TreeNode* node : ring) {
                 TreeNode* up = parent.count(node) ? parent[node] : nullptr;
                 for (TreeNode* near : {node->left, node->right, up}) {
-                    if (near && seen.insert(near).second) next.push_back(near);
+                    if (near && seen.insert(near).second) outer.push_back(near);
                 }
             }
-            level = next;
+            ring = outer;
+            edges++;
         }
     }
 };
