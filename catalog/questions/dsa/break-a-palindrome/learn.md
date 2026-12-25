@@ -1,25 +1,31 @@
 ## Pattern
 
-Make one change to a palindrome, so it stops reading the same both ways, and choose the change that gives the smallest word.
+Greedy: scan from the left and take the first change that makes the word smaller.
 
 ## Key insight
 
-The first position where the word can get smaller decides the order. A change in the first half also breaks the mirror, so you only need to look at the first half, from the left, for the first letter above a.
+The first difference decides which word is smaller, so the earliest letter that can go down to a wins. Letters come in equal pairs, so that letter is always in the left half. If the left half is all a, the word has to grow, and raising the last letter to b hurts least.
 
 ## Questions that lead there
 
-1. If you change one letter, which other letter must it stop matching? Where is that letter?
-2. Which change makes the word smallest? Does its position matter more than its letter?
-3. Does a change in the second half ever matter, given that the second half mirrors the first?
-4. What if every letter in the first half is already a? Which change still breaks the palindrome?
-5. What happens to a word of length one?
+1. Show `question`. If you change one letter, which other letter does it stop matching?
+2. How would you find the best word with no cleverness at all? Show `every-change`, then step through it.
+3. Two rows turn a letter into a. Why does the earlier one win?
+4. Which position gave no word at all, and why?
+5. Say a letter on the right can go down to a. What about its partner on the left, and which of the two would you change? Show `partners`.
+6. So which letters are worth looking at, and what do you do at the first one above a? Show `scan`, then step through it.
+7. What if every letter in the left half is already a? Is there still a change that works?
+8. The word must grow now. Which place hurts least, and which letter? Show `all-smallest`, then step through it.
+9. What happens to a word of one letter?
 
 ## Traps
 
-- **Scanning the whole word.** Ask: "Does a change in the second half still break the mirror?" Let them run `middle-trap`.
-- **Keeping the same letter.** Ask: "Is the word different after your change?" Let them run `two-as`.
+- **Scanning the whole word.** Ask: "Your scan stopped on the middle letter. Which letter does it stop matching?" Let them run `deep-middle`.
+- **Setting the last letter to a.** Ask: "Is the word any different after your change?" Let them run `two-as`.
+- **Raising the first letter when all are a.** Ask: "The word has to grow. Is it better to grow early or late?" Let them run `all-as`.
+- **Forgetting the one-letter word.** Ask: "Which letter is its partner?" Let them run `single-letter`.
 
 ## Prerequisites
 
 - Strings as sequences of letters, and comparing them in alphabetical order.
-- Palindromes, and how a word's mirror positions are paired.
+- Palindromes, and how to find a letter's mirrored position.
