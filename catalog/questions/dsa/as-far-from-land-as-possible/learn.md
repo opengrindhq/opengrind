@@ -1,23 +1,33 @@
 ## Pattern
 
-Many sources spread outward at once, and each cell takes the distance of the first source that reaches it.
+Breadth-first search from many starting cells at once: every land cell starts at distance 0, and each water cell keeps the first distance it gets.
 
 ## Key insight
 
-Growing the search one ring at a time means each water cell is reached first by its nearest land cell. The last cell reached is the farthest from all land.
+If all the land spreads together, one step at a time, the first to reach a water cell is its nearest land. The last cell reached is the farthest from land.
 
 ## Questions that lead there
 
-- Which land cell is nearest to a given water cell, and how would you find it for every water cell at once?
-- If you grow outward one step at a time from all land, what does the first arrival at a cell tell you?
+1. Show `question`. How many rows and columns away is the green cell from land?
+2. With two land cells, which one decides a water cell's distance?
+3. How would you find every distance with no cleverness at all? Show `every-land`, then step through it.
+4. How many pairs is that on a 100 by 100 grid that is half land?
+5. Could a water cell look only along its own row and column? Show `only-straight`, then step through it.
+6. What if we start from the land instead? Which cells are exactly one step from some land?
+7. Knowing all the cells at distance 1, how do you find the cells at distance 2?
+8. Two land cells spread toward the same water cell. Whose number should it keep, and why?
+9. Which order must the cells be handled in for that to work? Show `spread`, then step through it.
+10. Which cell is reached last, and what does that tell you?
+11. What should happen when nothing can spread, or there is nothing to reach?
 
 ## Traps
 
-- Looking only in the same row and column as a water cell misses land on a diagonal: `diagonal-gap`.
-- Only spreading down and right misses land on the far side: `land-bottom-right`.
-- Starting the search from just one land cell measures the wrong distances when there are several: `two-corner-lands`.
-- Forgetting that a grid with no land, or no water, has no answer: `lone-water-cell` and `all-land-grid`.
+- **Looking only along the row and the column.** Ask where the nearest land to the far corner is. Let them run `diagonal-gap`.
+- **Spreading only down and right.** Ask what happens when the land is in the last corner. Let them run `land-bottom-right`.
+- **Starting from one land cell.** Ask which land the far corner is measured from. Let them run `two-corner-lands`.
+- **Forgetting that there may be no answer.** Ask what the code returns when there is no land, and when there is no water. Let them run `lone-water-cell` and `all-land-grid`.
 
 ## Prerequisites
 
-Grids as graphs, queues, and the Manhattan distance between two cells.
+- A grid as cells with up to four neighbours.
+- A queue: first in, first out.
