@@ -5,9 +5,10 @@
  */
 function isPrefixOfWord(sentence, searchWord) {
     const words = sentence.split(" ");
-    for (let i = 0; i < words.length; i++) {
-        if (words[i].startsWith(searchWord)) {
-            return i + 1;
+    for (let number = 1; number <= words.length; number++) {
+        const word = words[number - 1];
+        if (word.startsWith(searchWord)) {
+            return number;
         }
     }
     return -1;

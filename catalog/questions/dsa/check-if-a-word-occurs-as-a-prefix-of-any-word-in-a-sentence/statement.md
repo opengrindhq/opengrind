@@ -4,6 +4,8 @@ Given a `sentence` and a `search_word`, find the first word of the sentence that
 
 Return the number of that first word. If no word begins with `search_word`, return -1.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= sentence.length <= 100`
