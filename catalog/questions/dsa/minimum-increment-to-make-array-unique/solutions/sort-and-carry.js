@@ -9,7 +9,8 @@ function minIncrementForUnique(nums) {
     for (const x of values) {
         // Take the lowest spot that is at least x and above the spot the previous value took.
         const slot = Math.max(x, last + 1);
-        moves += slot - x;
+        const distance = slot - x;
+        moves += distance;
         last = slot;
     }
     return moves;

@@ -4,7 +4,10 @@ def min_increment_for_unique(nums: list[int]) -> int:
     a = sorted(nums)
     moves = 0
     for i in range(1, len(a)):
-        if a[i] == a[i - 1]:
+        before = a[i - 1]
+        value = a[i]
+        if value == before:
             a[i] += 1
             moves += 1
+        spot = a[i]
     return moves
