@@ -10,11 +10,11 @@ def random_values(rng):
 
 def power_cycle(rng):
     # Powers of two that repeat every 30 values, starting at a random one. Only 30 bits exist below the limit,
-    # so the longest pleasant part is exactly 30 values long.
+    # so the longest nice run is exactly 30 values long.
     offset = rng.int(0, 29)
     return {"nums": [1 << ((i + offset) % 30) for i in range(N)]}
 
 
 def small_values(rng):
-    # Small values share bits often, so pleasant parts stay short and many of them tie for the best.
+    # Small values share bits often, so nice runs stay short and many of them tie for the best.
     return {"nums": [rng.int(1, 63) for _ in range(N)]}
