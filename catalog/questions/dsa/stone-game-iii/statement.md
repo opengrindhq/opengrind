@@ -1,10 +1,12 @@
-Alice and Bob play a game with a row of piles. Each pile has an integer value, and a value may be negative.
+Alice and Bob play a game with a row of piles. Each pile has an integer value, which may be negative.
 
-Alice moves first, then the two take turns. On a turn, a player takes 1, 2 or 3 piles from the front of the row that are still left (all of them, if fewer than that remain). A player must take at least one pile while any remain. A player's score is the sum of the values of the piles that player has taken. The game ends when every pile has been taken.
+Alice moves first, then they take turns. On a turn, a player must take the first 1, 2 or 3 piles still in the row, or fewer if fewer are left. The game ends when every pile has been taken.
 
-Both players try to finish with a higher score than the other. Each plays as well as they can, which means a player who cannot win still prefers a tie to a loss.
+<figure data-figure="question"></figure>
 
-Given `values`, return `"Alice"` if Alice finishes with the higher score, `"Bob"` if Bob does, or `"Tie"` if the two scores are equal.
+A player's score is the sum of the values of the piles they took. The higher score wins. Both players play as well as they can: each wants to win, and prefers a tie to a loss.
+
+Given `values`, return `"Alice"` if Alice wins, `"Bob"` if Bob wins, or `"Tie"` if the scores are equal.
 
 ## Constraints
 

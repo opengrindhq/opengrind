@@ -7,11 +7,11 @@ def stone_game_iii(values: list[int]) -> str:
     # lead[i] is how far ahead the player to move can finish from pile i onward.
     lead = [0] * (n + 1)
     for i in range(n - 1, -1, -1):
-        lead[i] = max(
-            rest[i] - rest[i + take] - lead[i + take]
-            for take in range(1, 4)
-            if i + take <= n
-        )
+        options = []  # how each choice, taking 1, 2 or 3 piles, would end
+        for take in range(1, min(3, n - i) + 1):
+            gain = rest[i] - rest[i + take]
+            options.append(gain - lead[i + take])
+        lead[i] = max(options)
     if lead[0] > 0:
         return "Alice"
     if lead[0] < 0:

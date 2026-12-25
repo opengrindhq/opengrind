@@ -13,11 +13,12 @@ public:
         // lead[i] is how far ahead the player to move can finish from pile i onward.
         vector<long long> lead(n + 1, 0);
         for (int i = n - 1; i >= 0; i--) {
-            long long best = -(1LL << 60);
-            for (int take = 1; take <= 3 && i + take <= n; take++) {
-                best = max(best, rest[i] - rest[i + take] - lead[i + take]);
+            vector<long long> options;  // how each choice, taking 1, 2 or 3 piles, would end
+            for (int take = 1; take <= min(3, n - i); take++) {
+                long long gain = rest[i] - rest[i + take];
+                options.push_back(gain - lead[i + take]);
             }
-            lead[i] = best;
+            lead[i] = *max_element(options.begin(), options.end());
         }
         if (lead[0] > 0) return "Alice";
         if (lead[0] < 0) return "Bob";
