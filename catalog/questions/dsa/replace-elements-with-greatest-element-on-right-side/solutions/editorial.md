@@ -1,20 +1,40 @@
 ## Scan the right side for each position
 
-For each position, look at every value after it and keep the largest. The last position has nothing after it, so it gets -1. This is correct, and it is easy to check by eye. But each position scans up to the end of the list, so for a list of 10,000 values the scans add up to about 50 million comparisons. The time is O(n²). The result list is O(n) space.
+The largest value after a position can be anywhere: right beside it, or at the far end. One look at the neighbour can't settle it.
+
+The simplest way is to look at everything. For each position, go through every value after it and keep the largest. Start that largest at -1, so the last position, with nothing after it, gets -1.
+
+The picture below runs this on the fourth example, one position at a time. The grid has a cell for every look. Its row is the position asking, and its column is the later position it looks at.
+
+<figure data-figure="every-look"></figure>
+
+It is correct, because no later value is skipped. But watch the grid: each row looks at the same values as the row above, except one. For 10,000 values that makes about 50 million looks. The time is O(n²). The new list takes O(n) space, and nothing else grows.
 
 ## Walk from the right with a running largest
 
-Every position needs the largest value after it, and that is the largest value after the position beside it, plus the value beside it. So one pass from the right is enough. Keep a running largest, which starts at -1 for the last place. For each position, store the running largest, then raise it with that position's own value, and move left.
+Take two positions side by side. Everything after the left one is the right one's own value and everything after the right one. So if the right one already has its answer, the left one needs a single comparison.
 
-Storing before updating matters. The position must get the largest value after it, and it must not see its own value. The loop runs once per position, so the time is O(n).
+That means the right end must go first. The picture below fills the answers from right to left. Watch the two coloured boxes: blue is the value next door, orange the answer next door. The larger one wins, and the rest of the grid row is never looked at.
 
-Walk through `arr = [4, 9, 2, 7]`:
+<figure data-figure="one-new-value"></figure>
 
-| Position | Value | Stored in result | Running largest after the update |
-|---|---|---|---|
-| 3 | 7 | -1 | max(-1, 7) = 7 |
-| 2 | 2 | 7 | max(7, 2) = 7 |
-| 1 | 9 | 7 | max(7, 9) = 9 |
-| 0 | 4 | 9 | max(9, 4) = 9 |
+In code, one variable is enough to carry this along. `best` holds the largest value passed so far, and it starts at -1. At each position, do two things in this order:
 
-The result is `[9, 7, 7, -1]`.
+1. Write `best` into the result.
+2. Raise `best` to the position's own value, if that is larger.
+
+The picture below walks the same example this way. The blue part is everything after the current position. Watch the green line at its largest value: that is the number written.
+
+<figure data-figure="walk-left"></figure>
+
+This is called a suffix maximum: the largest value in the part of the list from some position to the end.
+
+### Why it is correct
+
+When we reach a position, we have passed exactly the values after it. So `best` is the largest of those, or -1 if there are none. That is the answer the question asks for.
+
+The order of the two steps matters. Raise `best` first, and the position counts its own value. On `arr = [9]` that mistake returns `[9]`, but the answer is `[-1]`.
+
+### Cost
+
+The loop visits each position once and makes one comparison there, so this is O(n) time. The new list takes O(n) space. Besides it, we keep only `best` and the position.

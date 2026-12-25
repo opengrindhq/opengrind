@@ -9,7 +9,8 @@ public:
         int best = -1;
         for (int i = (int)arr.size() - 1; i >= 0; --i) {
             result[i] = best;
-            best = max(best, arr[i]);
+            int value = arr[i];
+            best = max(best, value);
         }
         return result;
     }
