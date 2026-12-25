@@ -12,7 +12,7 @@ This is correct. Every string in order has one first letter, one second letter a
 
 The trouble is that we build every string just to count it. Length 2 has 15 of them, and length 50 has 316,251. Counting the shorter strings on the way, that is about 3.5 million calls. It still passes here, but the work keeps growing quickly with `n`.
 
-There are C(n+5, 5) calls, so that is the time. The recursion goes `n` deep, which is O(n) space.
+There are about C(n+5, 5) calls, so the time is O(C(n+5, 5)). The recursion goes `n` deep, which is O(n) space.
 
 ## Five running counts
 

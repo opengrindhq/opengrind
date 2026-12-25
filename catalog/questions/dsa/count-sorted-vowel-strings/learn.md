@@ -21,7 +21,7 @@ What may follow a string depends only on its last letter. So the strings that en
 
 - **Adding up counts already written over.** Ask: "Is the number you're reading from the old length or the new one?" Let them run `example-1`.
 - **One pass too many.** The five starting counts are already length 1. Let them run `one-letter`.
-- **Allowing only the same vowel or the next one.** Ask whether `u` can come right after `a`. Let them run `two-letters`.
+- **Allowing only the same vowel or the next one.** Ask whether the last vowel can come right after the first one. Let them run `two-letters`.
 - **Working out a formula with floats.** Ask: "Is that exactly a whole number, or only close to one?" Let them run `six-letters`.
 
 ## Prerequisites
