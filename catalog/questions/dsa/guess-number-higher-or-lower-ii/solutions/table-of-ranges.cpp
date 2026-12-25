@@ -13,7 +13,9 @@ public:
                 int hi = lo + length - 1;
                 int cheapest = INT_MAX;
                 for (int x = lo; x <= hi; x++) {
-                    int worst = x + max(best[lo][x - 1], best[x + 1][hi]);
+                    int below = best[lo][x - 1];
+                    int above = best[x + 1][hi];
+                    int worst = x + max(below, above);
                     cheapest = min(cheapest, worst);
                 }
                 best[lo][hi] = cheapest;

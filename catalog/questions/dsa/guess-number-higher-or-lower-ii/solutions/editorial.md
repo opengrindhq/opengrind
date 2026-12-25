@@ -1,27 +1,47 @@
 ## Try every guess, with no memory
 
-Take a range of numbers `lo` to `hi`. Try each guess `x` in it. A wrong guess costs `x`, and then the number is on one side, either `lo` to `x - 1` or `x + 1` to `hi`. We have to plan for the worse side. So the cost of guessing `x` is `x` plus the larger of the two side costs. The best first guess is the one with the least such cost.
+Halving a range finds a number in the fewest guesses. Here guesses don't cost the same: a wrong 4 costs four times as much as a wrong 1. We want the least money, not the fewest guesses.
 
-Each side is a smaller version of the same game, so this recursion is correct. But it solves the same smaller ranges over and over. The number of calls grows exponentially with `n`, and it is far too slow even for n around 20.
+The picture below plays the halving plan on the third example. Watch the last step: the two halves have two numbers each, but the upper one costs far more.
+
+<figure data-figure="halving"></figure>
+
+It also shows how to price a guess. After a wrong guess the number is on one side, and we don't choose which. To be sure of winning, we need money for the dearer side. So guessing `x` costs `x` plus the larger of the two side costs.
+
+Which `x` should go first? We don't know, so try each one and keep the cheapest. Each side is the same question on a smaller range. A range with one number costs nothing, because you know it and your guess is right.
+
+The picture below does this for `n = 3`. Watch the whole range get three prices: 3, 2 and 4.
+
+<figure data-figure="every-guess"></figure>
+
+This is correct, because no first guess is skipped. But the same ranges are worked out again and again. Each extra number makes about three times as many calls. That is O(3ⁿ) time, and O(n) space for the calls waiting on each other. At `n = 40` it would never finish.
 
 ## Fill a table over ranges, short to long
 
-Store the answer for each range, `best[lo][hi]`, in a table. A range of one number costs nothing. For a range of two or more numbers, try each guess `x`:
+What a range costs depends only on its lowest and highest number. How we got there doesn't matter, because the money already paid is the same whatever we guess next. So each range needs working out only once.
 
-`cost(x) = x + max(best[lo][x - 1], best[x + 1][hi])`
+Keep the answers in a table, `best[lo][hi]`. For each guess `x` from `lo` to `hi`:
 
-An empty side costs nothing. Fill the table by range length, so both sides are ready before they are used.
+`worst = x + max(best[lo][x - 1], best[x + 1][hi])`
 
-Take `n = 5`. The first guess options for the whole range are:
+The cell gets the smallest `worst`. An empty side costs 0.
 
-| First guess | Pay if wrong | Worse side | Total |
-|---|---|---|---|
-| 1 | 1 | 2 to 5 costs 6 | 7 |
-| 2 | 2 | 3 to 5 costs 4 | 6 |
-| 3 | 3 | 1 to 2 costs 1, and 4 to 5 costs 4, so 4 | 7 |
-| 4 | 4 | 1 to 3 costs 2 | 6 |
-| 5 | 5 | 1 to 4 costs 4 | 9 |
+Both sides of a guess are shorter than the range itself. So fill the table by length: first every range of two numbers, then of three, up to the whole range.
 
-The cheapest first guess costs 6, so `n = 5` gives 6.
+The picture below runs this on the second example. Watch the blue and orange cells: they are the two sides, always filled before they are read. The top right cell is the whole range, and it holds the answer.
 
-The table has about n² entries, and each one tries about n guesses, so the time is O(n³). At n = 200 that is roughly a million steps, which runs well within the limit.
+<figure data-figure="ranges"></figure>
+
+Filling a table of ranges from short to long is called interval dynamic programming. Taking the best choice against the worst reply is called minimax.
+
+### Why it is correct
+
+Some number has to be the first guess, and we price every one. The price uses the dearer side, so it is always enough. Each side's cost is the least for that side, so no plan with that first guess can promise less.
+
+Planning for the cheaper side breaks this. For `n = 3` it guesses 1 and hopes, and returns 1. If the number is 2 or 3, one dollar may not be enough. The answer is 2.
+
+Adding both sides is wrong too, because the number is on only one of them. For `n = 6` that gives 9, but the answer is 8.
+
+### Cost
+
+There are about `n²/2` ranges, and each tries at most `n` guesses. That is O(n³) time, about 1.35 million tries for `n = 200`. The table takes O(n²) space.
