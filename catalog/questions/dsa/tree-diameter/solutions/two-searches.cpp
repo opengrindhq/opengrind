@@ -11,13 +11,13 @@ public:
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        int end = search(adj, 0).first;
-        return search(adj, end).second;
+        int end = farthest(adj, 0).first;
+        return farthest(adj, end).second;
     }
 
 private:
     // Breadth-first search from start: the farthest node reached, and its distance.
-    pair<int, int> search(const vector<vector<int>>& adj, int start) {
+    pair<int, int> farthest(const vector<vector<int>>& adj, int start) {
         int n = adj.size();
         vector<int> dist(n, -1);
         dist[start] = 0;

@@ -5,7 +5,7 @@ function treeDiameter(n, edges) {
         adj[b].push(a);
     }
     // Breadth-first search from start: the farthest node reached, and its distance.
-    const search = (start) => {
+    const farthest = (start) => {
         const dist = new Array(n).fill(-1);
         dist[start] = 0;
         const queue = [start];
@@ -23,6 +23,6 @@ function treeDiameter(n, edges) {
         }
         return [far, dist[far]];
     };
-    const end = search(0)[0];
-    return search(end)[1];
+    const end = farthest(0)[0];
+    return farthest(end)[1];
 }
