@@ -1,8 +1,12 @@
-You are given `intervals`, a list in which `intervals[i] = [start_i, end_i]`. Every start value is different from all the other start values.
+You are given `intervals`, a list in which `intervals[i] = [start_i, end_i]`. No two intervals have the same start.
 
-For an interval `i`, call an interval `j` a follower of `i` when `start_j` is at least `end_i`. The partner of `i` is the follower whose start is the smallest. An interval may be a follower of itself.
+The **partner** of interval `i` is the interval `j` with the smallest `start_j` that is at least `end_i`. An interval can be its own partner.
 
-Return an array whose entry `i` is the index of the partner of interval `i`, or `-1` if interval `i` has no follower.
+Return an array whose entry `i` is the index of the partner of interval `i`, or `-1` if no start is at least `end_i`.
+
+The picture shows the intervals of the first example on a line.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
