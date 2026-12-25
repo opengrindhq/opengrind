@@ -1,6 +1,10 @@
-You are given a list of integers. A move lets you replace one entry with any integer you choose. You may make up to three moves.
+You are given a list of integers `nums`. In one move, you pick one entry and change it to any integer you like. You may make up to three moves.
 
-After the moves, look at the largest and the smallest entries in the list. Return the least possible gap between them.
+After the moves, take the largest entry minus the smallest entry. Return the smallest gap you can reach.
+
+<figure data-figure="question"></figure>
+
+Values may repeat, and may be negative.
 
 ## Constraints
 

@@ -1,10 +1,15 @@
 function minDifference(nums) {
-    if (nums.length <= 4) return 0;
+    const n = nums.length;
+    if (n <= 4) return 0; // at most one value is left unchanged
     const values = [...nums].sort((a, b) => a - b);
-    const n = values.length;
-    let best = Infinity;
-    for (let p = 0; p < 4; p++) {
-        best = Math.min(best, values[n - 4 + p] - values[p]);
+    let best = values[n - 1] - values[0];
+    for (let bottom = 0; bottom < 4; bottom++) {
+        const top = 3 - bottom; // the moves not used at the bottom are used at the top
+        const last = n - 1 - top;
+        const low = values[bottom];
+        const high = values[last];
+        const gap = high - low;
+        best = Math.min(best, gap);
     }
     return best;
 }

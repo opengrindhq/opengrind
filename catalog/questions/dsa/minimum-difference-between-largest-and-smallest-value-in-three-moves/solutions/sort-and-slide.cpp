@@ -5,13 +5,18 @@ using namespace std;
 class Solution {
 public:
     int minDifference(vector<int>& nums) {
-        if (nums.size() <= 4) return 0;
+        int n = nums.size();
+        if (n <= 4) return 0;  // at most one value is left unchanged
         vector<int> values = nums;
         sort(values.begin(), values.end());
-        int n = values.size();
         int best = values[n - 1] - values[0];
-        for (int p = 0; p < 4; p++) {
-            best = min(best, values[n - 4 + p] - values[p]);
+        for (int bottom = 0; bottom < 4; bottom++) {
+            int top = 3 - bottom;  // the moves not used at the bottom are used at the top
+            int last = n - 1 - top;
+            int low = values[bottom];
+            int high = values[last];
+            int gap = high - low;
+            best = min(best, gap);
         }
         return best;
     }

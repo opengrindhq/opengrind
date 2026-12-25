@@ -1,12 +1,17 @@
 class Solution {
     public int minDifference(int[] nums) {
-        if (nums.length <= 4) return 0;
+        int n = nums.length;
+        if (n <= 4) return 0; // at most one value is left unchanged
         int[] values = nums.clone();
         Arrays.sort(values);
-        int n = values.length;
-        int best = Integer.MAX_VALUE;
-        for (int p = 0; p < 4; p++) {
-            best = Math.min(best, values[n - 4 + p] - values[p]);
+        int best = values[n - 1] - values[0];
+        for (int bottom = 0; bottom < 4; bottom++) {
+            int top = 3 - bottom; // the moves not used at the bottom are used at the top
+            int last = n - 1 - top;
+            int low = values[bottom];
+            int high = values[last];
+            int gap = high - low;
+            best = Math.min(best, gap);
         }
         return best;
     }
