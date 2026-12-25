@@ -24,7 +24,7 @@ A crossing is a repeated square, not a pattern in the letters. Each new square n
 - **Adding the square before asking for it.** Ask what the lookup then finds on the very first step. Let them run `straight-east`.
 - **Looking only for a step that undoes the one before.** Ask how a loop closes. Let them run `square-loop`.
 - **Looking only at which letters appear.** Ask which column the walker is in when it goes south. Let them run `north-then-south-away`.
-- **Checking only where the walk ends.** Ask whether the walker could cross an old square and walk on. Let them run `back-in-the-middle`.
+- **Checking only where the walk ends.** Ask whether the walker could cross an old square and walk on. Let them run `example-4`.
 
 ## Prerequisites
 
