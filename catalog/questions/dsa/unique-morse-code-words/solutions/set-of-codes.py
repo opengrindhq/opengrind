@@ -3,5 +3,9 @@ def unique_morse_representations(words: list[str]) -> int:
              "---", ".--.", "--.-", ".-.", "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--.."]
     seen = set()
     for word in words:
-        seen.add("".join(morse[ord(ch) - ord("a")] for ch in word))
+        code = ""
+        for ch in word:
+            piece = morse[ord(ch) - ord("a")]
+            code += piece
+        seen.add(code)  # a code already in the set changes nothing
     return len(seen)
