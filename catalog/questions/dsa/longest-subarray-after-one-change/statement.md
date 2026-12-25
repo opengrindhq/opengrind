@@ -1,8 +1,10 @@
-A list of whole numbers, `arr`, is given. A subarray is a run of neighbouring values taken from `arr`, at least one value long.
+You are given an array of integers, `arr`. A subarray is one or more values that sit next to each other in `arr`.
 
-A subarray is fixable if you can change at most one of its values to any integer (negative or very large values are allowed) so that the subarray becomes strictly increasing from left to right. A subarray that is already strictly increasing is fixable with no change at all.
+A subarray is fixable if you can change at most one of its values, to any integer you like, so that it becomes strictly increasing: each value is above the one before it. The new value may be negative, or larger than any value in `arr`. A subarray that is already strictly increasing needs no change, so it is fixable too.
 
 Return the length of the longest fixable subarray.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
