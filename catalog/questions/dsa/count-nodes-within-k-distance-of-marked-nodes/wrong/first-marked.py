@@ -2,7 +2,7 @@ from collections import deque
 
 
 def count_within_k(n, edges, k, marked):
-    # Wrong on purpose: only the first marked node is measured.
+    # Wrong on purpose: the only search is from the first marked node.
     adj = [[] for _ in range(n)]
     for u, v in edges:
         adj[u].append(v)
