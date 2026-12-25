@@ -21,13 +21,17 @@ function treeQueries(root, queries) {
         height.set(node, h);
     }
 
+    // best: for each node, the greatest depth still in the tree once its subtree is removed.
     const best = new Map([[root, -1]]);
     for (const node of order) {
+        const d = depth.get(node);
+        const above = best.get(node); // what stays when `node` itself goes also stays when only a child goes
         for (const [child, other] of [[node.left, node.right], [node.right, node.left]]) {
             if (!child) continue;
-            let via = depth.get(node);
-            if (other) via = Math.max(via, depth.get(node) + 1 + height.get(other));
-            best.set(child, Math.max(best.get(node), via));
+            const h = other ? height.get(other) : -1; // no other side: only `node` itself is left
+            const via = d + 1 + h;
+            const kept = Math.max(above, via);
+            best.set(child, kept);
         }
     }
 

@@ -33,15 +33,19 @@ public:
                 if (child) h = max(h, height[child] + 1);
             height[node] = h;
         }
+        // best[node]: the greatest depth still in the tree once the subtree of `node` is removed.
         best[root] = -1;
         for (TreeNode* node : order) {
+            int d = depth[node];
+            int above = best[node];  // what stays when `node` itself goes also stays when only a child goes
             for (int side = 0; side < 2; side++) {
                 TreeNode* child = side == 0 ? node->left : node->right;
                 TreeNode* other = side == 0 ? node->right : node->left;
                 if (!child) continue;
-                int via = depth[node];
-                if (other) via = max(via, depth[node] + 1 + height[other]);
-                best[child] = max(best[node], via);
+                int h = other ? height[other] : -1;  // no other side: only `node` itself is left
+                int via = d + 1 + h;
+                int kept = max(above, via);
+                best[child] = kept;
             }
         }
         vector<int> answer;
