@@ -3,12 +3,13 @@ def reverse_only_letters(s: str) -> str:
     chars = list(s)
     left, right = 0, len(chars) - 1
     while left < right:
-        if not ("a" <= chars[left] <= "z"):
+        first, last = chars[left], chars[right]
+        if not ("a" <= first <= "z"):
             left += 1
-        elif not ("a" <= chars[right] <= "z"):
+        elif not ("a" <= last <= "z"):
             right -= 1
         else:
-            chars[left], chars[right] = chars[right], chars[left]
+            chars[left], chars[right] = last, first
             left += 1
             right -= 1
     return "".join(chars)
