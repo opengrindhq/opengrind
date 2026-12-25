@@ -1,13 +1,15 @@
-Two soups, A and B, each start with `n` ml. Each turn, one of four servings is picked at random, each with chance one quarter:
+Two soups, A and B, each start with `n` ml. Every turn, one of four servings is picked at random, each with chance one quarter:
 
-- 100 ml of A and no B,
+- 100 ml of A and 0 ml of B,
 - 75 ml of A and 25 ml of B,
 - 50 ml of A and 50 ml of B,
 - 25 ml of A and 75 ml of B.
 
-If a serving needs more of a soup than is left, the serving takes whatever remains of that soup. The process ends as soon as either soup is empty. If `n` is 0, both soups are empty from the start, which counts as both becoming empty at the same time.
+<figure data-figure="question"></figure>
 
-Return the chance that soup A is empty first, plus half the chance that both soups become empty at the same time. An answer within 10^-5 of the true value is accepted.
+If a serving asks for more of a soup than is left, it takes all that is left. The turns stop as soon as either soup is empty. If `n` is 0, both soups are empty from the start, and that counts as emptying at the same time.
+
+Return the chance that A empties first, plus half the chance that both empty at the same time. An answer within 10^-5 of the true value is accepted.
 
 ## Constraints
 
