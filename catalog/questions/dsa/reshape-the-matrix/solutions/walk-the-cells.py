@@ -4,5 +4,8 @@ def matrix_reshape(mat: list[list[int]], r: int, c: int) -> list[list[int]]:
         return mat
     result = [[0] * c for _ in range(r)]
     for index in range(m * n):
-        result[index // c][index % c] = mat[index // n][index % n]
+        i, j = index // n, index % n
+        row, col = index // c, index % c
+        value = mat[i][j]
+        result[row][col] = value
     return result
