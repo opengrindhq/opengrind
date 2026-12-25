@@ -1,8 +1,12 @@
-A shop sells ice cream bars. Bar `i` costs `costs[i]` coins. A buyer has `coins` coins and wants to buy as many bars as possible. Each bar can be bought once, and the buyer may buy the bars in any order.
+A shop sells ice cream bars. Bar `i` costs `costs[i]` coins, and a buyer has `coins` coins to spend.
 
-Return the largest number of bars the buyer can buy.
+The buyer may choose any of the bars, in any order. Each bar can be bought once.
 
-Solve it with a counting sort: count how many bars cost each price, then work through the prices in order. Your solution should run in time that grows with the number of bars plus the highest price.
+<figure data-figure="question"></figure>
+
+Return the largest number of bars the buyer can buy. If the coins don't cover any bar, return `0`.
+
+Solve it with a counting sort: count how many bars cost each price. The running time should grow with the number of bars plus the highest price.
 
 ## Constraints
 

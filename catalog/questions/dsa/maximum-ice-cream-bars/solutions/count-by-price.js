@@ -4,15 +4,18 @@
  * @return {number}
  */
 function maxIceCream(costs, coins) {
-    const highest = Math.max(...costs);
+    let highest = 0;
+    for (const cost of costs) highest = Math.max(highest, cost);
     const counts = new Array(highest + 1).fill(0);
-    for (const price of costs) counts[price]++;
+    for (const cost of costs) counts[cost]++;
     let bought = 0;
     for (let price = 1; price <= highest; price++) {
-        const affordable = Math.min(counts[price], Math.floor(coins / price));
+        const most = Math.floor(coins / price); // how many bars the coins cover at this price
+        const affordable = Math.min(counts[price], most);
+        const spend = affordable * price;
         bought += affordable;
-        coins -= affordable * price;
-        if (affordable < counts[price]) break;
+        coins -= spend;
+        if (affordable < counts[price]) break; // the coins left are below this price
     }
     return bought;
 }
