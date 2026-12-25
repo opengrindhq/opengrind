@@ -1,26 +1,32 @@
 ## Pattern
 
-Finding values that match a rule about how often they appear, by tallying first and then checking each value.
+Finding the values that match a rule about how many copies they have: count everything in one pass, then compare each value once.
 
 ## Key insight
 
-The rule compares a value with its own count. So the count of each value is the only thing you need, and each count only has to be found once. After tallying, the check for each value is one comparison.
+The rule compares a value with its own count, and nothing else. A value's count is the same whichever copy you start from, so each count only has to be found once. After that, one comparison settles each value.
 
 ## Questions that lead there
 
-1. For one value, what do you need to know to decide whether it is lucky?
-2. If you scan the array again for every value, how much repeated work is that?
-3. Once you know each value's count, what does the rule ask you to compare?
-4. Is the first lucky value you find always the largest?
-5. What should the answer be when no value passes the check?
+1. Show `question`. What do you need to know about the value 4 to say whether it is lucky?
+2. How would you find that with no cleverness at all? Show `count-again`, then step through it.
+3. Which rows of the grid told you something new, and which repeated an earlier row?
+4. What could you keep, so that meeting a value again costs one addition and not a whole read?
+5. Show `count-once`, then step through it. When 4 has its fourth copy, why can't we call it lucky yet?
+6. Once the array has ended, what do you compare for each value? Show `compare`, then step through it.
+7. Both 4 and 1 are lucky. Which one is the answer, and does the order you compare them in matter?
+8. What if the rule were "at least as many copies"? Show `one-too-many`, then step through it.
+9. What should the code return when nothing is lucky, and where does that come from?
 
 ## Traps
 
-- **Treating any repeat as lucky.** Ask whether the value 3 is lucky when it appears four times. Let them run `repeated-trap`.
-- **Returning the first lucky value.** Ask whether the answer is the first one found or the largest. Let them run `first-lucky-trap`.
-- **Accepting at least as many copies.** Ask whether five copies of 4 make 4 lucky. Let them run `over-count-trap`.
+- **Calling any repeated value lucky.** Ask: "Is 3 lucky when the array holds four 3s?" Let them run `repeated-trap`.
+- **Returning the first lucky value.** Ask: "Is the first lucky value always the largest?" Let them run `first-lucky-trap`.
+- **Accepting at least as many copies.** Ask: "Do five copies of 4 make 4 lucky?" Let them run `over-count-trap`.
+- **Starting the best value at 0.** Ask: "What do you return when nothing is lucky?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Counting items with a table keyed by value.
-- Tracking a largest value while scanning, starting from a sentinel such as -1.
+- A single pass over an array.
+- Reading and changing a count in a hash map, a table that finds an entry by its key.
+- Keeping the largest value seen, starting from one that any real value beats.
