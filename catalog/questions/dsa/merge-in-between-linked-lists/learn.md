@@ -4,7 +4,7 @@ Splicing a linked list: find the nodes at each join, then change the links betwe
 
 ## Key insight
 
-Only two links change. The node before the gap leads to the head of list2, and the end of list2 leads to the first node after the gap. Find all three nodes before writing either link, because the first link written cuts off the rest of list1.
+Only two links change. The node before the gap leads to the head of list2, and the end of list2 leads to the first node after the gap. Find all three nodes before writing either link, because changing the link of the node before the gap cuts off the rest of list1.
 
 ## Questions that lead there
 
