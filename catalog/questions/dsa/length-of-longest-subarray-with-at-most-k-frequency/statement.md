@@ -1,8 +1,10 @@
-You get an array of integers, `nums`, and a whole number `k`.
+You are given an array of integers, `nums`, and an integer `k`. Find the longest subarray in which no value appears more than `k` times, and return its length.
 
-Call a stretch of consecutive entries from the array acceptable when no single value appears more than `k` times inside that stretch. A stretch must hold at least one entry.
+A subarray is one or more values that sit next to each other in `nums`. Call it good when every value in it appears at most `k` times. The limit is on each value separately, not on the number of different values.
 
-Find the length of the longest acceptable stretch.
+<figure data-figure="question"></figure>
+
+A single value is always good, so the answer is at least 1.
 
 ## Constraints
 
