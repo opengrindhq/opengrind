@@ -10,8 +10,11 @@ function minimumReplacement(nums) {
         if (x <= limit) {
             limit = x;
         } else {
+            // The fewest pieces that each fit under the limit: x / limit, rounded up.
             const parts = Math.ceil(x / limit);
-            ops += parts - 1;
+            const cuts = parts - 1;
+            ops += cuts;
+            // Cut evenly, so the smallest piece is as large as it can be.
             limit = Math.floor(x / parts);
         }
     }
