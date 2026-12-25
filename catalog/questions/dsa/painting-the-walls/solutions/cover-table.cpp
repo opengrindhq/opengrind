@@ -17,7 +17,8 @@ public:
             for (int covered = n; covered >= 0; covered--) {
                 if (best[covered] == INF) continue;
                 int reach = min(n, covered + gain);
-                best[reach] = min(best[reach], best[covered] + cost[i]);
+                long long total = best[covered] + cost[i];
+                best[reach] = min(best[reach], total);
             }
         }
         return (int)best[n];

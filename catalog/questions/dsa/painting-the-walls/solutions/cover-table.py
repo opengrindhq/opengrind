@@ -12,5 +12,6 @@ def paint_walls(cost, time):
             if best[covered] == INF:
                 continue
             reach = min(n, covered + gain)
-            best[reach] = min(best[reach], best[covered] + cost[i])
+            total = best[covered] + cost[i]
+            best[reach] = min(best[reach], total)
     return best[n]
