@@ -1,4 +1,11 @@
-Given an integer `num`, write it in base 7 and return the digits as a string. The digits are 0 to 6. The digits have no leading zeros, and zero itself is written `"0"`. A negative number keeps its minus sign in front of its digits.
+Given an integer `num`, return it written in base 7, as a string.
+
+Base 7 uses only the digits 0 to 6. From the right, the places are worth 1, 7, 49, 343 and so on.
+
+- A negative number has a minus sign in front of its digits.
+- There are no zeros at the front. Zero itself is written `"0"`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
