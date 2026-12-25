@@ -1,24 +1,32 @@
 ## Pattern
 
-Settle each waiting item the moment a later value answers it, using a stack of items still waiting.
+Keep the items that are still waiting for a discount on a stack, and let each new price settle the ones it can.
 
 ## Key insight
 
-When a new price comes in, every waiting item priced at or above it has just found its discount. The waiting items can be kept in a stack, so each one is pushed once and popped once.
+An item still waiting has met only higher prices so far. So the waiting prices rise from oldest to newest, and the newest is the highest. A new price checks the newest first and stops at the first item that costs less than it.
 
 ## Questions that lead there
 
-1. For one item, how would you find its discount by looking forward?
-2. If you do that for every item, how much work is that for 500 items?
-3. Once a new price answers a waiting item, does that item need to wait any longer?
-4. Which waiting item is the one most likely to be answered next?
+1. Show `question`. What is taken off item 0, and how did you find it?
+2. Item 5 costs even less than item 1. Why doesn't item 0 get that discount?
+3. What is the simplest way to do this for every item? Show `scan-each-item`, then step through it.
+4. If prices only rise, how many looks is that for 500 items? For a million?
+5. Turn it round. When item 5 arrives, which earlier items can it settle?
+6. Items 2 and 4 are both waiting just before that. Could item 4 be the cheaper one? Why not?
+7. So which waiting item should a new price check first, and when can it stop? Show `waiting-items`, then step through it.
+8. Item 2 costs the same as item 1. What should happen?
+9. How many times can one item go on the stack, and come off? Show `skipped-looks`, and ask why each cross is safe.
+10. Which items are on the stack at the end, and what do they cost?
 
 ## Traps
 
-- **Only the next item.** Ask what happens when the cheaper item is not right after it. Let them run `skips-bigger`.
-- **Equal prices.** Ask whether an item with the same price counts as a discount. Let them run `all-equal`.
+- **Checking only the next item.** Ask what happens when the discount is further along. Let them run `skips-bigger`.
+- **Skipping equal prices.** Ask: "Does an item with the same price count?" Let them run `all-equal`.
+- **Taking the lowest later price.** Ask which comes first, the first price that is low enough or the lowest one. Let them run `example-4`.
+- **Calling it quadratic.** There is a loop inside a loop. Ask how many items can come off the stack in the whole run.
 
 ## Prerequisites
 
-- Looping over a list and reading ahead in it.
-- Using a list as a stack, with push and pop at the end.
+- Using a stack: push, pop and look at the top.
+- Walking a list while keeping something from earlier items.

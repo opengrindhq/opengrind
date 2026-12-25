@@ -1,18 +1,46 @@
-## Scan forward, then keep a stack of waiting items
+## Scan forward from each item
 
-The direct method looks forward from each item and stops at the first later price that is at most its own. That is correct. With at most 500 items it is about 125,000 comparisons at most, so it is fast enough here. Its time is O(n²) and its extra space is O(1).
+An item's discount may sit right beside it, or many items later. Or there may be none. From one price alone we can't tell how far to look.
 
-The faster method walks the prices once, from left to right. It keeps a stack of items that are still waiting for a discount. The stack's prices never need to be searched: when a new price comes in, every waiting item priced at or above it has just found its discount. Those items are popped and their final price is set. Then the new item joins the waiting stack.
+The simplest way is to go and look. For each item, check the later prices in order. Stop at the first one that is no higher, and take it off. If the row ends first, nothing is taken off.
 
-Walk through the first example, `prices = [5, 5, 2, 9]`:
+The picture below does this on the fourth example. Its grid has a cell for every look an item could take. Each step fills one row, up to the look that finds the discount.
 
-| New price | Waiting before | Popped and settled | Waiting after |
-|---|---|---|---|
-| 5 (item 0) | none | none | [0] |
-| 5 (item 1) | [0] | item 0: 5 − 5 = 0 | [1] |
-| 2 (item 2) | [1] | item 1: 5 − 2 = 3 | [2] |
-| 9 (item 3) | [2] | none | [2, 3] |
+<figure data-figure="scan-each-item"></figure>
 
-Items 2 and 3 never find a discount, so they keep their prices. The answer is `[0, 3, 2, 9]`.
+This is correct, because it applies the rule exactly as it is written. But look at column 5. Items 2, 3 and 4 all pass over or stop at the prices around it, each on its own.
 
-Each item is pushed once and popped at most once, so the method is O(n) time and O(n) space.
+When prices only rise, no item finds a discount, and every item looks to the end of the row. For 500 items that is about 125,000 looks, so this passes here. For a million items it would be about 500 billion. The time is O(n²). Beyond the answer list, it stores only a few numbers, so the extra space is O(1).
+
+## Keep the waiting items on a stack
+
+Turn the question round. Don't ask each item to look ahead. Let each new price settle the earlier items that are still waiting for a discount.
+
+Which ones does it settle? **If an item is still waiting, every price after it so far was higher than its own. So the waiting prices rise from oldest to newest, and the newest is always the highest.**
+
+So a new price is compared with the newest waiting item first. If the new price is no higher, that item has found its discount, and we check the next one. If the new price is higher, it is higher than all the older ones too, and we stop. Then the new item starts to wait.
+
+We only add and remove at the newest end, so the waiting items are a stack. Its prices always rise from bottom to top, so it is called a monotonic stack. We store item numbers, because we need to know which final price to write.
+
+In the picture below, orange is the part taken off a price. What is left above it is what you pay. Watch item 5 settle two items, one after the other.
+
+<figure data-figure="waiting-items"></figure>
+
+### Why nothing is missed
+
+An item comes off at the first price that is no higher than its own. Any earlier one would have taken it off already. An item left at the end never met such a price, so it costs its full price.
+
+The last picture runs the same code beside the grid of looks. A pair is crossed out for one of two reasons. Its row's item already has a discount, or an item nearer the top was already cheaper than the new price.
+
+<figure data-figure="skipped-looks"></figure>
+
+Two slips break this:
+
+- **Leaving equal prices waiting.** Writing `>` in place of `>=` skips a discount of the same price. On `[4, 4, 4, 4]` it returns `[4, 4, 4, 4]`. The right answer is `[0, 0, 0, 4]`.
+- **Checking only the next item.** On `[10, 20, 30, 5]`, item 0 would keep its price of 10. Its discount is 3 places away, and it should cost 5.
+
+### Cost
+
+One price may settle many items, so the loop inside a loop looks slow. But each item goes on the stack once and comes off at most once. Each new price also makes at most one comparison that settles nothing. So the whole run is O(n) time.
+
+If the prices only rise, every item stays on the stack, so it is O(n) space.
