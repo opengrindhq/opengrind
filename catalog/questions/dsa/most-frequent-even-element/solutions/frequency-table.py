@@ -1,8 +1,10 @@
 def most_frequent_even(nums: list[int]) -> int:
     counts = {}
     for x in nums:
-        if x % 2 == 0:
-            counts[x] = counts.get(x, 0) + 1
+        remainder = x % 2
+        if remainder == 0:
+            count = counts.get(x, 0) + 1
+            counts[x] = count
     if not counts:
         return -1
     best_val = -1
