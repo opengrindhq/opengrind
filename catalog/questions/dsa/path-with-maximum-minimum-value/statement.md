@@ -1,10 +1,12 @@
-A grid has `m` rows and `n` columns. Every cell holds a whole number.
+A grid has `m` rows and `n` columns. Each cell holds an integer, and values may repeat.
 
-A route starts at the top-left cell and ends at the bottom-right cell. Each step moves to a neighbouring cell up, down, left or right. A route may pass back over cells it has already visited.
+A route starts at the top-left cell and ends at the bottom-right cell. Each step moves up, down, left or right to a neighbouring cell. A route may use a cell more than once.
 
-The score of a route is the smallest value among the cells it visits, including both end cells.
+The score of a route is the smallest value on it. The first and last cells count too.
 
-Return the highest score that any route can reach.
+<figure data-figure="question"></figure>
+
+Return the highest score any route can have. If the grid has a single cell, the score is that cell's value.
 
 ## Constraints
 
