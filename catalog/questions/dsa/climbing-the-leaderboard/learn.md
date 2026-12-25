@@ -1,27 +1,32 @@
 ## Pattern
 
-Two sorted lists walked together in one direction, with a cut point that only moves one way.
+Two sorted lists read together in one direction, where nothing passed is looked at again.
 
 ## Key insight
 
-Game scores rise, so the number of different board scores above them can only fall. Once a board entry is at or below the current score, it can never count as higher again. So one pointer over the sorted board is enough, and the rank is read straight off where it stops.
+The game scores never fall. So once a game score has reached a board score, that board score can't be above any later one. Pass it for good. The rank is one more than the number of different board scores not passed yet.
 
 ## Questions that lead there
 
-1. For one game score, how would you count the board scores above it?
-2. If you do that for every round, how much work is that in total?
-3. As the game score rises, does that count go up or down?
-4. Once a board entry is at or below a score, can it ever count as higher for a bigger score?
-5. So where should the cut point start, and which way should it move?
-6. What does the cut point tell you about the rank?
+1. Show `question`. Which different board scores are above 30? So what is its rank?
+2. How would you rank every game score the simple way? Show `scan`, then step through it.
+3. Three players share the top score. How many places do they take? Show `every-copy`, then step through it.
+4. Is a board score equal to the game score above it? Show `tie-above`, then step through it.
+5. How many looks does the simple way take for 10,000 board scores and 1,000 rounds?
+6. A game score of 30 reached the board's 12. Can 12 be above any later game score?
+7. The board is sorted. How can one look back tell you a score is a repeat? Show `repeats`, then step through it.
+8. Which board score should a game score look at first, and when can it stop? Show `pass`, then step through it.
+9. Why do the white boxes need no look?
+10. How many looks can there be in total, over all the rounds?
 
 ## Traps
 
-- **Counting repeats.** Ask whether two players sharing the top score take two places. Let them run `tie-top-trap`.
-- **Ties ranking below.** Ask what rank a score equal to a board entry should get. Let them run `equal-score-trap`.
-- **Forgetting to drop repeats.** Ask whether the cut point can tell a repeated score from a new one. Let them run `value-limits-top`.
+- **Counting every copy.** Ask: "Do two players sharing the top score take two places?" Let them run `tie-top-trap`.
+- **Counting a tie as above.** Ask: "What rank should a score equal to a board score get?" Let them run `equal-score-trap`.
+- **Forgetting to drop the repeats before passing.** Ask: "Two equal scores are not passed yet. How many places do they take?" Let them run `value-limits-top`.
+- **Running off the board.** Ask: "What is left to compare with once every board score is passed?" Let them run `all-above`.
 
 ## Prerequisites
 
-- Sorted arrays, and what sorted order means for where values sit.
-- Walking two lists in one pass.
+- Sorted lists, and which values sit at each end.
+- Reading two lists in one pass.
