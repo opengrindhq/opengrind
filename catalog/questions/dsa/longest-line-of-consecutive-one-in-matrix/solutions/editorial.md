@@ -1,15 +1,50 @@
 ## Walk out from every one
 
-For each cell holding a 1, walk out in each of the four directions, counting ones until the run breaks or the edge of the matrix is reached. Keep the largest count. Every line is found from its start, so this is correct.
+A line can run in four directions, and it can start at any cell that holds a `1`. We don't know which cell starts the longest one.
 
-A walk can run as far as the matrix is long. The worst case is a single row of 10,000 ones: the walks from its cells add up to about 5 × 10^7 steps. So the total is O(mn · max(m, n)) time. At these limits the walk can still pass, but it does much more work than it needs to. The walk needs no extra space: O(1).
+The simplest way is to try them all. From each `1`, walk out across, down, down-right and down-left. Count ones until the walk meets a `0` or leaves the matrix, and keep the largest count.
+
+The picture below does this on the fourth example. The purple cell is the start, and the blue ones are what its walks reach. The same ones turn blue again and again.
+
+<figure data-figure="every-walk"></figure>
+
+It is correct, because every line is counted in full by the walk from its first cell.
+
+But a walk can be as long as the matrix. In a single row of 10,000 ones, the walks along the row add up to about 50 million steps. For an `m` by `n` matrix that is O(mn · max(m, n)) time. The space is O(1), since we keep only four lengths and the best.
 
 ## Run tables
 
-Keep four tables the size of the matrix. The first holds, for each cell, the run of ones that ends there going across. The second goes down, the third goes down and to the right, and the fourth goes down and to the left.
+The walks repeat work because each one forgets what the others counted. So turn the question round. Ask how long the line is that **ends** at each cell, not the one that starts there.
 
-Each entry is one more than the entry for the neighbour just before it in that direction, or just 1 when there is no such neighbour or it holds a 0. The cells are filled from the top row down, so every neighbour is already done. The answer is the largest value in any table.
+If a cell holds a `1`, the line that ends there is one longer than the line that ended at the cell just before it. The picture below shows this on one diagonal, then the cell to look at for each direction.
 
-On the first example, column 2 gives the down table the values 1, 2, 3 and then 0, because the cell below row 2 holds a zero. The diagonal from row 1, column 1 gives the down and right table the values 1, 2, 3 for rows 1 to 3. Both reach three, and nothing reaches four.
+<figure data-figure="one-longer"></figure>
 
-Each cell is handled once in each of the four tables: O(mn) time, and O(mn) space for the tables.
+So keep four tables the size of the matrix, one for each direction. For each cell:
+
+- If it holds a `0`, no line ends there, and its four lengths stay 0.
+- If it holds a `1`, each length is the neighbour's length plus 1. With no neighbour inside the matrix, it is 1.
+
+Go row by row, left to right. The neighbour is then always to the left or in the row above, so its length is ready. Building each answer from smaller ones already worked out is called dynamic programming.
+
+The code fills all four tables in one pass. To keep the pictures small, the first shows across and down. Blue is the neighbour being read.
+
+<figure data-figure="fill-straight"></figure>
+
+The second shows the two diagonals in the same pass. Watch the main diagonal grow from 1 to 2 to 3, with one look back each time.
+
+<figure data-figure="fill-diagonal"></figure>
+
+### Why nothing is missed
+
+Every line has a last cell. When we reach that cell, its length in that direction is the whole line. So the largest number in the four tables is the answer.
+
+The two diagonals are easy to get wrong. Leave out down-left, and the test `anti-diagonal-4` returns 1, but the answer is 4.
+
+The edges matter too. In Python, column `-1` is the last column, so a missing edge check gives no error. The first column then adds to a line from the far side of the matrix. On `mat = [[0, 0, 1], [1, 0, 0]]` that mistake returns 2, but the answer is 1.
+
+### Cost
+
+Each cell does the same small amount of work in four tables, so this is O(mn) time. The four tables take O(mn) space.
+
+Each row reads only itself and the row above. So we could keep just two rows of each table, which is O(n) space. The code keeps the full tables because they are easier to follow.
