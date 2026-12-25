@@ -32,7 +32,7 @@ So collect `p` and everything above it. Then climb from `q`, checking `q` itself
 
 A collected node has `p` in its subtree. Every node on the climb has `q` in its subtree. So the node where the climb stops has both. The nodes passed before it don't have `p`, so nothing deeper can be the answer. The climb always stops, because the root is above every node.
 
-The case that breaks near-misses is `p` above `q`. The picture below shows it on the third example. It works because `p` itself is collected.
+The case that breaks near-misses is `p` above `q`. The picture below runs `ancestor-trap`, where `p` is 4 and `q` is 3, just under it. It works because `p` itself is collected.
 
 <figure data-figure="one-above"></figure>
 
