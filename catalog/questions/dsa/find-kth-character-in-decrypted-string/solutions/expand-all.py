@@ -10,4 +10,5 @@ def kth_character(s: str, k: int) -> str:
             e += 1
         parts.append(s[i:j] * int(s[j:e]))
         i = e
-    return ''.join(parts)[k - 1]
+    text = ''.join(parts)
+    return text[k - 1]
