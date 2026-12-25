@@ -1,3 +1,4 @@
+#include <cmath>
 #include <vector>
 using namespace std;
 
@@ -12,14 +13,18 @@ public:
 
 private:
     void walk(int left, int smallest, vector<int>& path, vector<vector<int>>& result) {
-        for (int f = smallest; f * f <= left; f++) {
+        // A factor past the square root would leave a partner smaller than itself: out of order.
+        int last = (int)sqrt((double)left);
+        for (int f = smallest; f <= last; f++) {
             if (left % f != 0) continue;
+            int rest = left / f;
             vector<int> combo = path;
             combo.push_back(f);
-            combo.push_back(left / f);
+            combo.push_back(rest);
             result.push_back(combo);
             path.push_back(f);
-            walk(left / f, f, path, result);
+            // Pass f, not f + 1: the same factor may be used again, but never a smaller one.
+            walk(rest, f, path, result);
             path.pop_back();
         }
     }
