@@ -7,7 +7,9 @@ def get_money_amount(n: int) -> int:
             hi = lo + length - 1
             cheapest = None
             for x in range(lo, hi + 1):
-                worst = x + max(best[lo][x - 1], best[x + 1][hi])
+                below = best[lo][x - 1]
+                above = best[x + 1][hi]
+                worst = x + max(below, above)
                 if cheapest is None or worst < cheapest:
                     cheapest = worst
             best[lo][hi] = cheapest

@@ -1,26 +1,33 @@
 ## Pattern
 
-Choose a split point, pay for it, and carry the worst side forward. Solve the short ranges first, so each side is ready when it is needed.
+Interval dynamic programming: try every split of a range, pay for it, and read both sides from shorter ranges already solved.
 
 ## Key insight
 
-After any guess, you have to plan for the worse of the two sides, since the number could be on either. So each range's cost is the cheapest guess, measured as the guess plus the larger side. Ranges are smaller than the whole, so a table filled from short to long works.
+A first guess costs its own number plus the dearer of its two sides, because the hidden number may be on either. Both sides are shorter ranges, so solve the short ones first.
 
 ## Questions that lead there
 
-1. Suppose you know the answer for every smaller range. What does the first guess in the whole range cost in the worst case?
-2. After a wrong guess, which side must you plan for, and why?
-3. What is the cost of a range with one number?
-4. Which ranges must be solved before a given range, and in what order should you fill them?
-5. How many ranges are there, and how many guesses does each one try?
+1. Show `question`. What does a wrong guess cost, and what does it tell you?
+2. If every guess cost the same, how would you play? Show `halving`, then step through it. Why are the two halves not equal in price?
+3. After a wrong guess, you don't choose the side. How much money must you keep ready?
+4. What does a range with one number cost? And an empty side?
+5. Which number should go first? Show `every-guess`, then step through it. What are the three prices for the whole range?
+6. Which ranges were worked out more than once? What decides the cost of a range?
+7. If you write each range's cost down once, which ranges must be ready first?
+8. Show `ranges`, then step through it. Where in the table are the two sides of this guess?
+9. How many ranges are there, and how many guesses does each one try?
 
 ## Traps
 
-- **Guessing the middle.** Ask whether the middle is always the cheapest guess. Let them run `midpoint-trap`.
-- **Planning for the cheaper side.** Ask which side the number can be on after a wrong guess. Let them run `cheap-side-trap`.
-- **Recomputing sides.** Ask how many times the same range is solved in the plain recursion. Let them run `forty` and watch the plain recursion time out.
+- **Guessing the middle.** Ask: "Are the two halves equal in price?" Let them run `midpoint-trap`.
+- **Planning for the cheaper side.** Ask: "What if the number is on the other side?" Let them run `cheap-side-trap`.
+- **Adding both sides.** The number is on only one of them, so only the dearer one counts. Let them run `six`.
+- **Paying for the last number.** When one number is left, the guess is right and free. Let them run `one-number`.
+- **Filling the table row by row from the top.** The side above the guess is read before it is filled. Let them run `cheap-side-trap`.
+- **Solving the same range again.** Ask how often a short range comes up in the plain recursion. Let them run `forty` with it and watch the time run out.
 
 ## Prerequisites
 
-- Recursion, and the idea of a table that stores answers to smaller problems.
-- Ranges of indexes, and filling a table in an order where dependencies come first.
+- Recursion on a smaller version of the same question.
+- A table that stores the answers to smaller questions, filled in an order where each one is ready before it is read.

@@ -1,8 +1,10 @@
-A hidden whole number `x` is picked from 1 to `n`. You try to find it by guessing.
+A hidden integer is picked from 1 to `n`. You guess until you say it.
 
-Each guess you make is a number from the range. If it is right, you win. If it is wrong, you pay that many dollars, and you are told whether `x` is higher or lower than your guess. You then guess again, using what you have learned. You must keep going until you find `x`.
+A wrong guess costs its own number in dollars: a wrong guess of 7 costs 7 dollars. You are then told whether the hidden number is higher or lower than your guess. The right guess costs nothing.
 
-Return the least amount of money you need to be sure of winning, whatever `x` turns out to be.
+Return the least money that is sure to be enough, whichever number is hidden.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

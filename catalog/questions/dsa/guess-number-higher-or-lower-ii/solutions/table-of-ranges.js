@@ -10,7 +10,9 @@ function getMoneyAmount(n) {
             const hi = lo + length - 1;
             let cheapest = Infinity;
             for (let x = lo; x <= hi; x++) {
-                const worst = x + Math.max(best[lo][x - 1], best[x + 1][hi]);
+                const below = best[lo][x - 1];
+                const above = best[x + 1][hi];
+                const worst = x + Math.max(below, above);
                 cheapest = Math.min(cheapest, worst);
             }
             best[lo][hi] = cheapest;
