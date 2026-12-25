@@ -1,10 +1,13 @@
 function fairCandySwap(aliceSizes, bobSizes) {
-  const sumA = aliceSizes.reduce((s, x) => s + x, 0);
-  const sumB = bobSizes.reduce((s, y) => s + y, 0);
-  const halfGap = (sumA - sumB) / 2;
+  const aliceTotal = aliceSizes.reduce((sum, size) => sum + size, 0);
+  const bobTotal = bobSizes.reduce((sum, size) => sum + size, 0);
+  const gap = aliceTotal - bobTotal;
+  const halfGap = gap / 2;
   const bobSet = new Set(bobSizes);
   for (const a of aliceSizes) {
-    if (bobSet.has(a - halfGap)) return [a, a - halfGap];
+    const needed = a - halfGap;
+    const inBob = bobSet.has(needed);
+    if (inBob) return [a, needed];
   }
   return [];
 }
