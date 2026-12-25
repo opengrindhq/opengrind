@@ -1,27 +1,31 @@
 ## Pattern
 
-Sort the values, then pick one cut: everything below moves up, everything above moves down.
+Greedy after sorting: pick one cut, raise every number before it and lower every number after it.
 
 ## Key insight
 
-Once the values are in order, a choice that sends a lower value down while a higher one goes up is never better than the same choice with the two directions swapped. So the best answer is always a single cut, and each cut's spread depends only on the two values at its edges.
+If a smaller number goes down while a larger one goes up, swapping their two directions never makes the spread worse. So in sorted order, one cut is enough. At each cut, only the four end numbers of the two groups can be the lowest or highest result.
 
 ## Questions that lead there
 
-1. What is the spread if nothing moves? What if every value moves up?
-2. Take two values, one smaller than the other. Is there a reason to move the smaller one down and the larger one up?
-3. Once the values are in order, what does a choice of directions look like?
-4. For one cut, which value sets the lowest result? Which sets the highest?
-5. How many cuts are there for `n` values?
+1. Show `question`. How many different sets of choices are there for four numbers? For 10,000?
+2. Show `swap-directions` up to the first pair. Where do 7 and 12 land when they move apart?
+3. Swap the two directions. Can either number land outside the old band? Now show the second pair.
+4. Keep swapping like that. Which numbers end up going up, and which going down?
+5. So with the numbers in order, how many cuts are there to try? What is the spread with no cut?
+6. Show `every-cut`, then step through it. What work do we repeat at every cut?
+7. Within the raised group, which number lands lowest and which lands highest? What about the lowered group?
+8. Show `four-ends`, then step through it. Which two ends never change?
+9. What does each cut cost now, and which part of the whole solution takes longest?
 
 ## Traps
 
-- **Only the value above the cut can be lowest.** Ask: "Could the first value, moved up, ever be the lowest?" Let them run `lowest-raised-trap`.
-- **Shrinking the spread by 2k.** Ask what happens when the high values cross below the low ones. Let them run `narrow-spread-trap`.
-- **Forgetting no cut.** Ask what the spread is when the shift is large and every move makes things worse. Let them run `no-cut-best`.
-- **Equal values.** When several values are the same, moving any of them the same way costs nothing. Ask why. Let them run `all-equal`.
+- **Only the first lowered number can be lowest.** Ask: "Could the smallest number, moved up, still be the lowest?" Let them run `lowest-raised-trap`.
+- **Only the largest number, lowered, can be highest.** Ask where the last raised number lands. Let them run `narrow-spread-trap`.
+- **Subtracting 2k from the spread.** Ask what happens to a number in the middle, which must move too. Let them run `narrow-spread-trap`.
+- **Forgetting no cut.** Ask what the spread is when every number moves the same way. Let them run `no-cut-best`.
 
 ## Prerequisites
 
-- Sorting a list and reading it from both ends.
-- Taking a minimum and a maximum over a few candidates.
+- Sorting a list and reading it by position.
+- Taking the smaller or larger of two candidates.

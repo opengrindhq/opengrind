@@ -1,8 +1,10 @@
-Each wall in a row has a height. You must move every wall exactly once: up by `k`, or down by `k`.
+You are given a list of integers `nums` and an integer `k`. Change every number exactly once: either add `k` to it or subtract `k` from it. You choose the direction for each number separately.
 
-After the moves, look at the lowest wall and the highest wall. The spread is the highest height minus the lowest height.
+<figure data-figure="question"></figure>
 
-Choose the direction for each wall so that the spread is as small as possible. Return that smallest spread.
+The spread is the largest result minus the smallest result. Return the smallest spread you can reach.
+
+The same number may appear more than once in `nums`, and a result may be negative.
 
 ## Constraints
 
