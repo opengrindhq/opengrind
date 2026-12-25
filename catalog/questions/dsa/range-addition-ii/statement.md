@@ -1,12 +1,13 @@
-A grid has `m` rows and `n` columns, with every entry initialized to `0`.
+A grid has `m` rows and `n` columns, numbered from 0. Every cell starts at `0`.
 
-You are given a list of operations `ops`, where each element `[a, b]` updates the grid: every cell `(r, c)` satisfying `0 <= r < a` and `0 <= c < b` has its value incremented by `1`.
+You are given a list of operations, `ops`. Each operation `[a, b]` adds `1` to every cell in the first `a` rows and the first `b` columns. That is every cell `(r, c)` with `0 <= r < a` and `0 <= c < b`.
 
-Return the number of cells that contain the maximum value in the grid after all operations have been applied. If `ops` is empty, every cell is still `0`, so every cell holds the maximum.
+<figure data-figure="question"></figure>
+
+Return how many cells hold the largest value in the grid after all the operations. If `ops` is empty, every cell still holds `0`, so all of them count.
 
 ## Constraints
 
 - `1 <= m, n <= 40000`
 - `0 <= len(ops) <= 10000`
-- Each operation in `ops` has length `2`
-- `1 <= a <= m` and `1 <= b <= n` for every `[a, b]` in `ops`
+- Each operation is a pair `[a, b]` with `1 <= a <= m` and `1 <= b <= n`. The same pair can appear more than once.
