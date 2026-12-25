@@ -23,7 +23,7 @@ Fix the later run of the pair. Its best partner is the shortest matching run tha
 ## Traps
 
 - **Taking the first run that finishes.** It can be long. Ask: "Must the best pair use that run?" Let them run `greedy-trap`.
-- **Pairing a run with itself.** Ask: "Where did the shortest run so far end?" Let them run `overlap-trap`, then show `own-partner`.
+- **Pairing a run with itself.** Ask: "Where did the shortest run so far end?" Let them run `overlap-trap`, then step through the own-partner picture.
 - **Wanting the partner to end right before the run starts.** There may be a gap between the two. Let them run `ends`.
 - **Dropping from the left when the sum equals the target.** The match is gone before it is seen. Let them run `two-threes`.
 
