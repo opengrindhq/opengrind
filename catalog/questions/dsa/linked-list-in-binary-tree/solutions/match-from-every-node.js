@@ -11,10 +11,10 @@ function isSubPath(head, root) {
     };
     const stack = [root];
     while (stack.length > 0) {
-        const node = stack.pop();
-        if (node == null) continue;
-        if (matches(head, node)) return true;
-        stack.push(node.left, node.right);
+        const start = stack.pop();
+        if (start == null) continue;
+        if (matches(head, start)) return true;
+        stack.push(start.left, start.right);
     }
     return false;
 }

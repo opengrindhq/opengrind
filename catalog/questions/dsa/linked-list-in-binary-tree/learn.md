@@ -1,24 +1,30 @@
 ## Pattern
 
-Trying a short pattern at every possible starting point, then matching it one step at a time along the structure.
+Depth-first search from each node of a tree, with a list that moves on one value per level.
 
 ## Key insight
 
-The path may start at any node, so the search must try every node as a start. From one start, the list is matched step by step, and a branch stops as soon as one value fails. Since a node and a list position fix the start, each pair is checked at most once.
+The list may start at any node, so each node gets a try. From one start, a match moves the list on and asks both children. When a side fails, the search comes back to the same list value and tries the other side. A node and a list value fix the start, so no comparison happens twice.
 
 ## Questions that lead there
 
-1. Where may the matching path begin? What does that say about how many starting points to try?
-2. From one starting node, how many children can the next list value be on?
-3. When one child matches and its path dead-ends, what should happen to the other child?
-4. Can the same node be reached from two different starts at the same list position?
-5. How much work is one start, and how many starts are there?
+1. Show `question`. Where in the tree could the first list value sit?
+2. Suppose I tell you the start. How do you check the list from there?
+3. Show `starts` and step through it. Why is 7 out after one comparison, while its children still get a try?
+4. At start 3 the left child fails. Why isn't the start out yet?
+5. Show `dead-end` up to the left 6. It matches. Can we be sure this is the way?
+6. Step on. When the search comes back up to 5, which list value is needed now?
+7. What must a call do when the list is used up? What if the place is empty too?
+8. Could the same node be compared with the same list value twice? Show `pairs`, then step through it.
+9. So how many comparisons can there be for `n` tree nodes and `m` list values?
 
 ## Traps
 
 - **Only the root.** Ask where the statement says the path must begin. Let them run `start-below-root`.
-- **Committing to one child.** Ask what happens when the child that matches leads to a dead end. Let them run `left-dead-end`.
-- **Stopping on a prefix.** Ask whether three matching values mean the list matches. Let them run `left-branch-dead-end`.
+- **Committing to one child.** Ask what happens when the child that matches leads nowhere. Let them run `dead-end-below-root`.
+- **Checking for an empty place first.** The list can end on a node with no children. Ask what the next call gets, then let them run `root-to-leaf`.
+- **Calling a part of the list a match.** Ask what is left of the list when the tree runs out. Let them run `left-branch-dead-end`.
+- **Skipping a level.** This comes from one recursion that both looks for a start and matches. After a match, the next value must be on a child, not anywhere below. Let them run `skipped-level`.
 
 ## Prerequisites
 

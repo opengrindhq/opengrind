@@ -1,19 +1,20 @@
 def is_sub_path(head, root):
-    def match(node, cur):
+    # cur is the list node that must sit on this tree node.
+    def matches(cur, node):
         if cur is None:
             return True
         if node is None or node.val != cur.val:
             return False
-        return match(node.left, cur.next) or match(node.right, cur.next)
+        return matches(cur.next, node.left) or matches(cur.next, node.right)
 
-    # Explicit stack instead of recursion, so a deep tree can't overflow the call stack.
+    # The starts wait on an explicit stack, so a deep tree can't overflow the call stack.
     stack = [root]
     while stack:
-        node = stack.pop()
-        if node is None:
+        start = stack.pop()
+        if start is None:
             continue
-        if match(node, head):
+        if matches(head, start):
             return True
-        stack.append(node.left)
-        stack.append(node.right)
+        stack.append(start.left)
+        stack.append(start.right)
     return False
