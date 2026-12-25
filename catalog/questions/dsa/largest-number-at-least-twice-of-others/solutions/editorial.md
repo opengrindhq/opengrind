@@ -36,7 +36,7 @@ The next picture walks the second example, where it doesn't.
 
 When a value is skipped or pushed out, the second value is at least as big. Its double is at least as high too. So a dropped value can never be the one that makes the largest fail.
 
-The answer can't be any other number either. A smaller number is never at least twice the largest, because the largest is above zero.
+The answer can't be any other number either. The largest appears once, so every other number is smaller than it. None of them can be twice as big.
 
 Both values start at -1, below every allowed number. There are at least two numbers, so both are always filled by the end.
 
