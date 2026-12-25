@@ -11,8 +11,10 @@ public:
         }
         int total = 0;
         for (const auto& entry : counts) {
-            if (entry.second == 1) {
-                total += entry.first;
+            int value = entry.first;
+            int count = entry.second;
+            if (count == 1) {
+                total += value;
             }
         }
         return total;

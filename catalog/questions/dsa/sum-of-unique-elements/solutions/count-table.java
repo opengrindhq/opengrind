@@ -6,8 +6,10 @@ class Solution {
         }
         int total = 0;
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            if (entry.getValue() == 1) {
-                total += entry.getKey();
+            int value = entry.getKey();
+            int count = entry.getValue();
+            if (count == 1) {
+                total += value;
             }
         }
         return total;
