@@ -1,4 +1,5 @@
 function balanceBst(root) {
+    // Read the values in order with an explicit stack, so a 10,000-node chain never overflows the call stack.
     const values = [];
     const pending = [];
     let node = root;
@@ -7,15 +8,19 @@ function balanceBst(root) {
             pending.push(node);
             node = node.left;
         }
-        node = pending.pop();
-        values.push(node.val);
-        node = node.right;
+        const top = pending.pop();
+        values.push(top.val);
+        node = top.right;
     }
     return buildRange(values, 0, values.length);
 }
 
 function buildRange(values, lo, hi) {
+    // Builds the tree for the positions from lo up to, but not including, hi.
     if (lo >= hi) return null;
     const mid = Math.floor((lo + hi) / 2);
-    return new TreeNode(values[mid], buildRange(values, lo, mid), buildRange(values, mid + 1, hi));
+    const made = new TreeNode(values[mid]);
+    made.left = buildRange(values, lo, mid);
+    made.right = buildRange(values, mid + 1, hi);
+    return made;
 }
