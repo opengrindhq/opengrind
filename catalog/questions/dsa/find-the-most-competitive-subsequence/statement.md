@@ -1,6 +1,10 @@
-You get a list of whole numbers `nums` and a count `k`. Build a new list of exactly `k` numbers by picking values from `nums`, keeping their original order.
+You get a list of integers `nums` and a number `k`. Pick exactly `k` of the values and keep them in their original order. A value that appears more than once can be picked each time it appears.
 
-Compare two lists of the same length from the left. The list that holds the smaller number at the first place they differ is the more competitive one. Return the most competitive list you can build.
+To compare two lists of `k` values, find the first place where they differ. The list with the smaller value there is the **more competitive** one.
+
+Return the most competitive list you can build.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
