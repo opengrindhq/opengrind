@@ -1,23 +1,28 @@
 function maximumBeauty(items, queries) {
     items.sort((a, b) => a[0] - b[0]);
     const n = items.length;
-    const prices = items.map(item => item[0]);
+    // bestSoFar[i] is the highest beauty among items 0 to i, in price order.
     const bestSoFar = [];
     let top = 0;
-    for (const item of items) {
-        top = Math.max(top, item[1]);
+    for (let i = 0; i < n; i++) {
+        const beauty = items[i][1];
+        top = Math.max(top, beauty);
         bestSoFar.push(top);
     }
-    return queries.map(budget => {
+    const answer = [];
+    for (const budget of queries) {
+        // Find how many items the budget can buy. The count is always between lo and hi.
         let lo = 0, hi = n;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (prices[mid] <= budget) {
+            const price = items[mid][0];
+            if (price <= budget) {
                 lo = mid + 1;
             } else {
                 hi = mid;
             }
         }
-        return lo > 0 ? bestSoFar[lo - 1] : 0;
-    });
+        answer.push(lo > 0 ? bestSoFar[lo - 1] : 0);
+    }
+    return answer;
 }

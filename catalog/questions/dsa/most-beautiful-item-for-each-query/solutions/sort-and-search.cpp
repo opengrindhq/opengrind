@@ -7,18 +7,28 @@ public:
     vector<int> maximumBeauty(vector<vector<int>>& items, vector<int>& queries) {
         sort(items.begin(), items.end());
         int n = items.size();
-        vector<int> prices(n), bestSoFar(n);
+        // bestSoFar[i] is the highest beauty among items 0 to i, in price order.
+        vector<int> bestSoFar;
         int top = 0;
         for (int i = 0; i < n; i++) {
-            prices[i] = items[i][0];
-            top = max(top, items[i][1]);
-            bestSoFar[i] = top;
+            int beauty = items[i][1];
+            top = max(top, beauty);
+            bestSoFar.push_back(top);
         }
         vector<int> answer;
-        answer.reserve(queries.size());
         for (int budget : queries) {
-            int count = upper_bound(prices.begin(), prices.end(), budget) - prices.begin();
-            answer.push_back(count ? bestSoFar[count - 1] : 0);
+            // Find how many items the budget can buy. The count is always between lo and hi.
+            int lo = 0, hi = n;
+            while (lo < hi) {
+                int mid = lo + (hi - lo) / 2;
+                int price = items[mid][0];
+                if (price <= budget) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            answer.push_back(lo > 0 ? bestSoFar[lo - 1] : 0);
         }
         return answer;
     }
