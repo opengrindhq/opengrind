@@ -1,7 +1,7 @@
 def get_max_len(nums: list[int]) -> int:
     # pos: longest run ending here with a positive product; neg: with a negative product.
     pos, neg, best = 0, 0, 0
-    for x in nums:
+    for i, x in enumerate(nums):
         if x == 0:
             pos, neg = 0, 0
         elif x > 0:

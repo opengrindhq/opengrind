@@ -6,7 +6,8 @@ class Solution {
 public:
     int getMaxLen(vector<int>& nums) {
         int pos = 0, neg = 0, best = 0;
-        for (int x : nums) {
+        for (size_t i = 0; i < nums.size(); i++) {
+            int x = nums[i];
             if (x == 0) {
                 pos = 0;
                 neg = 0;

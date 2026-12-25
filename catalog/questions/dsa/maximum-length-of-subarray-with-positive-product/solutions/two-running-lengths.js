@@ -4,7 +4,8 @@
  */
 function getMaxLen(nums) {
     let pos = 0, neg = 0, best = 0;
-    for (const x of nums) {
+    for (let i = 0; i < nums.length; i++) {
+        const x = nums[i];
         if (x === 0) {
             pos = 0;
             neg = 0;
