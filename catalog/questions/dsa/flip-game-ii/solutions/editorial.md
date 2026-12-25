@@ -38,7 +38,7 @@ The picture below scores every length up to 5. Blue and orange are the two parts
 
 ### The whole string
 
-XOR the scores of all the blocks. The first player wins exactly when the total is not 0. The picture below reads `++-++`.
+XOR the scores of all the blocks. The first player wins exactly when the total is not 0. This is known as the Sprague-Grundy theorem. The picture below reads `++-++`.
 
 <figure data-figure="combine"></figure>
 
@@ -53,7 +53,7 @@ So a player who faces 0 faces it on every later turn. The player who is stuck ha
 
 Take `++++-++`. The scores are 2 and 1, and 2 XOR 1 = 3, so the first player wins. Flipping the first pair leaves `--++-++`, with scores 1 and 1. The other player now faces 0.
 
-Adding the scores instead of using XOR breaks this. For `++-++` it gives 1 + 1 = 2, a win, but the first player loses. This way of scoring a game is known as the Sprague-Grundy theorem.
+Adding the scores instead of using XOR breaks this. For `++-++` it gives 1 + 1 = 2, a win, but the first player loses.
 
 ### Cost
 
