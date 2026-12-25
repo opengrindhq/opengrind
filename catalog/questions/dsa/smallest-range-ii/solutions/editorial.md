@@ -1,20 +1,42 @@
 ## Try every cut, rescanning each time
 
-Sort the values. Any choice of directions can be described by a cut: values up to some point go up by `k`, the rest go down. Also include no cut at all, where every value moves the same way; that gives the original spread.
+Every number has two choices, so `n` numbers have 2ⁿ sets of choices. That is far too many to try. We need a reason to skip most of them.
 
-For each cut, rebuild the moved values and scan them for the lowest and highest. This is correct, but every cut rescans all `n` values, so the time is O(n²) with O(n) space for the moved values. At 10,000 values that is about 10⁸ steps.
+Take two numbers, 4 and 9, with `k = 4`. Should the smaller one ever go down while the larger one goes up? The picture below tries that, then swaps the two directions.
+
+<figure data-figure="swap-directions"></figure>
+
+The swapped pair always lands inside the band the first pair made. So a swap never makes the spread worse. Keep swapping, and every number that goes up ends up at or below every number that goes down.
+
+So sort the numbers. Some of the smallest go up, and all the rest go down. The place where the direction changes is the cut. With `n` numbers there are only `n - 1` cuts, plus one more case: no cut, where all the numbers move the same way. Then the spread doesn't change.
+
+The picture below tries each cut on `nums = [9, 4, 13, 2, 11, 6]`, with `k = 4`. Watch the shaded band, which is the spread.
+
+<figure data-figure="every-cut"></figure>
+
+The smallest spread is 5, with three numbers going up. But every cut moves and scans all `n` numbers. That is O(n²) time and O(n) space. For 10,000 numbers it takes about 100 million steps.
 
 ## Sort, then check each cut in one pass
 
-Sort the values and walk the cuts from left to right. For any cut, only two values can set the lowest result: the first value moved up, or the value just above the cut moved down. Only two can set the highest: the value just below the cut moved up, or the last value moved down. Each cut therefore costs constant time, and the whole scan is O(n) after sorting.
+Most of that scan is wasted. Numbers that move the same way stay in order. So each group's lowest and highest results come from its two end numbers.
 
-Total time is O(n log n) for the sort, and O(n) space for the sorted copy.
+Two groups have four ends:
 
-Walkthrough on the first example, `nums = [4, 8, 2, 9]` with `k = 3`. Sorted, the values are `[2, 4, 8, 9]`.
+- The raised group runs from the smallest number plus `k` to the last raised number plus `k`.
+- The lowered group runs from the first lowered number minus `k` to the largest number minus `k`.
 
-- No cut: 9 − 2 = 7.
-- Cut after 2: the 2 goes up to 5, and 4, 8, 9 go down to 1, 5, 6. Spread 6 − 1 = 5.
-- Cut after 4: 2 and 4 go up to 5 and 7, and 8 and 9 go down to 5 and 6. Spread 7 − 5 = 2.
-- Cut after 8: 2, 4, 8 go up to 5, 7, 11, and 9 goes down to 6. Spread 11 − 5 = 6.
+The lowest result is the smaller of the two bottoms. The highest is the larger of the two tops. In the picture below, each group is a block. Watch which block holds the lowest and highest results as the cut moves right.
 
-The best is 2.
+<figure data-figure="four-ends"></figure>
+
+The bottom of the blue block and the top of the orange one never move. Each new cut needs only two new sums, one on each side of it. This is a greedy choice: the swap showed that one cut is enough, so we never look at any other set of choices.
+
+### Where it goes wrong
+
+The lowest result has two candidates. It is easy to look only at the first lowered number and forget the smallest number, raised. On `nums = [0, 10, 20]` with `k = 2`, that mistake returns 0. The answer is 16.
+
+No cut must be counted too. On `nums = [1, 2, 3]` with `k = 10`, every cut pushes the groups far apart. Moving all three the same way keeps the spread at 2, which is the answer.
+
+### Cost
+
+Sorting takes O(n log n) time. The pass after it does constant work at each of the `n - 1` cuts, so sorting decides the total: O(n log n). The sorted copy takes O(n) space.
