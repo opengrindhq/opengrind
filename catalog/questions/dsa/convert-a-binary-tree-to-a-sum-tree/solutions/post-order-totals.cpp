@@ -6,13 +6,15 @@ public:
     }
 
 private:
-    // Returns the sum of the original values in this subtree.
+    // Returns the total of this subtree's original values.
     int convert(TreeNode* node) {
         if (!node) return 0;
         int original = node->val;
         int left = convert(node->left);
         int right = convert(node->right);
-        node->val = left + right;
-        return original + left + right;
+        int newValue = left + right;
+        int total = original + left + right;
+        node->val = newValue;
+        return total;
     }
 };
