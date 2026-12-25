@@ -4,14 +4,14 @@
  * @return {number[]}
  */
 function convertDecimal(integerPart, fractionalPart) {
-    const num = BigInt(integerPart) * 100000000n + BigInt(fractionalPart);
-    const den = 100000000n;
-    let a = num;
-    let b = den;
-    while (b !== 0n) {
-        const t = a % b;
-        a = b;
-        b = t;
+    const top = BigInt(integerPart) * 100000000n + BigInt(fractionalPart);
+    const bottom = 100000000n;
+    let factor = top;
+    let other = bottom;
+    while (other !== 0n) {
+        const leftover = factor % other;
+        factor = other;
+        other = leftover;
     }
-    return [Number(num / a), Number(den / a)];
+    return [Number(top / factor), Number(bottom / factor)];
 }
