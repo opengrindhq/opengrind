@@ -8,7 +8,9 @@ def largest_overlap(img1: list[list[int]], img2: list[list[int]]) -> int:
             for r in range(n):
                 for c in range(n):
                     r2, c2 = r + dr, c + dc
-                    if 0 <= r2 < n and 0 <= c2 < n and img1[r][c] == 1 and img2[r2][c2] == 1:
-                        overlap += 1
+                    if img1[r][c] == 1 and 0 <= r2 < n and 0 <= c2 < n:
+                        # A black cell of img1 lands here, still on the grid.
+                        if img2[r2][c2] == 1:
+                            overlap += 1
             best = max(best, overlap)
     return best

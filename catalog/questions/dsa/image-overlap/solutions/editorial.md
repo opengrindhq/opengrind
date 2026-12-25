@@ -24,7 +24,7 @@ Now look at several pairs together. In the first example, three pairs need the s
 
 That gives the whole answer. **The overlap of a slide is the number of pairs that need it.** So go through the pairs once, count how many need each slide, and keep the largest count. A hash map holds the counts, with the slide as its key.
 
-The picture below runs this on the first example. The arrow shows the slide each pair needs. Watch the count of slide `(1, 1)`.
+The picture below runs this on the first example. Going from the orange place to the green cell in `img2` is the slide the pair needs. Watch the count of slide `(1, 1)`.
 
 <figure data-figure="tally"></figure>
 

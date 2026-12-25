@@ -13,7 +13,10 @@ function largestOverlap(img1, img2) {
             for (let r = 0; r < n; r++) {
                 for (let c = 0; c < n; c++) {
                     const r2 = r + dr, c2 = c + dc;
-                    if (0 <= r2 && r2 < n && 0 <= c2 && c2 < n && img1[r][c] === 1 && img2[r2][c2] === 1) overlap++;
+                    if (img1[r][c] === 1 && 0 <= r2 && r2 < n && 0 <= c2 && c2 < n) {
+                        // A black cell of img1 lands here, still on the grid.
+                        if (img2[r2][c2] === 1) overlap++;
+                    }
                 }
             }
             best = Math.max(best, overlap);
