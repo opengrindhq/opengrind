@@ -4,10 +4,13 @@ function maximumImportance(n, roads) {
     degree[a]++;
     degree[b]++;
   }
+  // Cities in increasing order of roads; the city with the most roads takes the largest value.
   const order = Array.from({ length: n }, (_, i) => i).sort((x, y) => degree[x] - degree[y]);
   let total = 0;
-  order.forEach((city, i) => {
-    total += (i + 1) * degree[city];
-  });
+  for (let value = 1; value <= n; value++) {
+    const city = order[value - 1];
+    const added = value * degree[city];
+    total += added;
+  }
   return total;
 }
