@@ -1,25 +1,31 @@
 ## Pattern
 
-Match each item with a partner that is waiting, found by a lookup as you go.
+One pass over the list, with a hash set of the words still waiting for a partner.
 
 ## Key insight
 
-Every word has exactly one possible partner, its reverse. A set of words still waiting finds that partner in one step. A word that reads the same both ways never matches itself, because it is not waiting when it is checked.
+A word has only one possible partner: its reverse. So there is no need to compare it with every earlier word. One look in a set of waiting words says whether the partner has come. A word looks before it joins the set, so a palindrome never finds itself.
 
 ## Questions that lead there
 
-1. What is the only word that can pair with a given word?
-2. How could you tell, quickly, whether that partner has already appeared?
-3. When a pair forms, what must happen to the two words afterwards?
-4. Can a word that reads the same both ways ever form a pair here?
-5. Why does a count of matches overstate the answer?
+1. Show `question`. Which words form a pair, and which word is left over?
+2. How would you count the pairs with no cleverness at all? Show `every-two`, then step through it.
+3. How many cells of the grid does one comparison settle?
+4. Take the word "xo". Which words could be its partner?
+5. Could making one pair ever spoil another? Why not?
+6. What could you keep as you walk, so that one look tells you whether the partner has come?
+7. Show `one-pass`, then step through it. When the look finds nothing, which cells does it rule out?
+8. When a pair forms, what happens to each of its two words?
+9. Should a word join the set before or after it looks? What would "yy" do?
+10. Show `both-counted`, then step through it. Why does it answer 5?
 
 ## Traps
 
-- **Counting both words of a pair.** Ask how many pairs a matching couple makes. Let them run `pair-simple`.
-- **Halving the non-palindromes.** Ask whether every word has a partner in the list. Let them run `no-partners`.
+- **Counting both words of a pair.** Ask: "How many pairs do ab and ba make?" Let them run `pair-simple`.
+- **Joining the set before looking.** Ask: "What does a palindrome find then?" Let them run `lone-palindrome`.
+- **Halving the words that aren't palindromes.** Ask: "Does every one of them have a partner in the list?" Let them run `no-partners`.
 
 ## Prerequisites
 
-- Sets, with constant-time lookup and removal.
+- Hash sets: adding, finding and removing an item.
 - Reversing a short string.
