@@ -1,5 +1,5 @@
 def count_vowels_consonants_spaces(s: str) -> list[int]:
-    # Wrong on purpose: only lowercase vowels are recognised.
+    # Wrong on purpose: only lower-case vowels are recognised.
     vowels, consonants, spaces = 0, 0, 0
     for ch in s:
         if ch == " ":
