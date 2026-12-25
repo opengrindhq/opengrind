@@ -4,10 +4,12 @@ class Solution {
         for (int q = 0; q < l.length; q++) {
             int[] part = Arrays.copyOfRange(nums, l[q], r[q] + 1);
             Arrays.sort(part);
-            int gap = part[1] - part[0];
+            int first = part[1] - part[0];
             boolean ok = true;
             for (int i = 0; i + 1 < part.length; i++) {
-                if (part[i + 1] - part[i] != gap) {
+                int left = part[i], right = part[i + 1];
+                int gap = right - left;
+                if (gap != first) {
                     ok = false;
                     break;
                 }
