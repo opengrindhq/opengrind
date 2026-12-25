@@ -1,4 +1,5 @@
 def make_array_increasing(arr1: list[int], arr2: list[int]) -> int:
+    # cheapest[last] is the fewest changes so far, when the array ends with the value last.
     cheapest = {-1: 0}
     for x in arr1:
         after = {}
