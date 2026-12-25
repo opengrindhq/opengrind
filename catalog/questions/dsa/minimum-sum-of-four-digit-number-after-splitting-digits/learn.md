@@ -19,7 +19,7 @@ A tens digit counts ten times and a units digit counts once. Two digits must tak
 
 ## Traps
 
-- **Cutting the ordered digits in half.** It puts the third digit in a tens place and the second in a units place. Let them run `sorted-adjacent-trap`, then show `neighbours`.
+- **Cutting the ordered digits in half.** It puts the third digit in a tens place and the second in a units place. Let them run `sorted-adjacent-trap`, then show the picture neighbours.
 - **Refusing a zero in front.** Ask what 09 is worth. Let them run `no-leading-zero-trap`.
 - **Keeping the digits in the order given.** The digits may move, so cutting num as it stands isn't enough. Let them run `four-three-two-one`.
 
