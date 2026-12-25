@@ -1,27 +1,39 @@
 ## Pattern
 
-The answer is a number of minutes, and it is easy to check whether a given number of minutes is enough. Search over the possible answers instead of building the schedule.
+Binary search on the answer: try a time, check whether it is enough, and rule out every time on one side of it.
 
 ## Key insight
 
-If a time is enough, every longer time is enough too. So the answers that work form a range that starts at the smallest one. Searching for where that range starts finds the answer, and each check only needs to count the cars that fit in the time.
+A finished car stays finished, so the count never drops as time grows. The minutes split once, into too early and enough, and one count in the middle settles a whole side.
 
 ## Questions that lead there
 
-1. Suppose you fix the minutes. For one mechanic, how many cars can it finish within that time?
-2. Does the total cars done only grow as the minutes grow?
-3. Given that, how would you find the smallest minute count that covers every car?
-4. Which values could the answer take? What is the smallest and the largest that could ever be needed?
-5. Do the ranks need to be checked one by one, or can equal ranks be counted together?
+1. Show `question`. How long does the rank 3 mechanic need for one car, and for two? What about the rank 1 mechanic?
+2. Stop the clock at minute 8. How many cars can each mechanic have finished? Show `one-minute`, then step through it.
+3. How do you get that number from the minute and the rank, without counting up? Which way do you round?
+4. With no cleverness at all, how would you find the least minute with enough cars? Show `each-minute`, then step through it.
+5. How many minutes could that try, with one rank 100 mechanic and a million cars?
+6. Could you hand out the cars one by one instead? Who should get the next car? Show `next-car`, then step through it.
+7. How many turns does that take for a million cars? Go back to naming a minute.
+8. Let the clock run one more minute. Can the count of finished cars go down?
+9. So what do the counts look like across all the minutes? Show `never-drops`, one stage at a time.
+10. You count at one minute and it is enough. Which minutes are settled? What if it is too early?
+11. Name a minute that is surely enough, using one mechanic only.
+12. Which minute should you try first? Show `halve-minutes`, then step through it.
+13. When mid is enough, why does high move onto mid and not below it?
+14. A hundred thousand mechanics share only 100 ranks. How does that make each check cheaper?
 
 ## Traps
 
-- **Giving every car to the fastest mechanic.** Ask: "Could two mechanics finish sooner than one?" Let them run `split-beats-best`.
+- **Giving every car to the fastest mechanic.** Ask: "What is the other mechanic doing in those minutes?" Let them run `split-beats-best`.
 - **Splitting the cars evenly.** Ask: "Should a rank 100 mechanic get as many cars as a rank 1 mechanic?" Let them run `split-with-slow-mechanic`.
-- **Keeping minutes in a 32-bit integer.** Ask how large the answer can get. Let them run `lone-mechanic-max`.
+- **Leaving out the square root.** Ask how long two cars take, against one. Let them run `single-mechanic`.
+- **Asking for more cars than there are.** Ask whether reaching the number exactly is enough. Let them run `tie-pair`.
+- **Moving high below a mid that is enough.** Ask what happens if mid was the answer. Let them run `wide-gaps`.
+- **Keeping minutes in 32 bits.** Ask how large the answer can get. Let them run `lone-mechanic-max`.
 
 ## Prerequisites
 
-- Integer division and square roots.
-- Searching over a range of possible answers, one halving at a time.
-- Why a monotone check, one that only turns from false to true, makes such a search valid.
+- Integer division and square roots, both rounded down.
+- Binary search on a sorted list.
+- What a heap gives you: its smallest item, quickly.
