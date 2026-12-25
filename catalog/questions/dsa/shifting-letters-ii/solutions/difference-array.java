@@ -4,14 +4,18 @@ class Solution {
         int[] changes = new int[n + 1];
         for (int[] shift : shifts) {
             int step = shift[2] == 1 ? 1 : -1;
-            changes[shift[0]] += step;
-            changes[shift[1] + 1] -= step;
+            int start = shift[0];
+            int past = shift[1] + 1; // the first letter after the range
+            changes[start] += step;
+            changes[past] -= step;
         }
         char[] out = s.toCharArray();
         int net = 0;
         for (int i = 0; i < n; i++) {
             net += changes[i];
-            int letter = ((s.charAt(i) - 'a' + net) % 26 + 26) % 26;
+            int place = s.charAt(i) - 'a';
+            int moved = place + net;
+            int letter = (moved % 26 + 26) % 26; // % can be negative here, so add 26 and wrap again
             out[i] = (char) ('a' + letter);
         }
         return new String(out);
