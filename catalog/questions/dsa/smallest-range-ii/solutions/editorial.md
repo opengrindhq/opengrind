@@ -2,7 +2,7 @@
 
 Every number has two choices, so `n` numbers have 2ⁿ sets of choices. That is far too many to try. We need a reason to skip most of them.
 
-Take two numbers, 4 and 9, with `k = 4`. Should the smaller one ever go down while the larger one goes up? The picture below tries that, then swaps the two directions.
+Take two numbers, 7 and 12, with `k = 4`. Should the smaller one ever go down while the larger one goes up? The picture below tries that, then swaps the two directions.
 
 <figure data-figure="swap-directions"></figure>
 
@@ -10,7 +10,7 @@ The swapped pair always lands inside the band the first pair made. So a swap nev
 
 So sort the numbers. Some of the smallest go up, and all the rest go down. The place where the direction changes is the cut. With `n` numbers there are only `n - 1` cuts, plus one more case: no cut, where all the numbers move the same way. Then the spread doesn't change.
 
-The picture below tries each cut on `nums = [9, 4, 13, 2, 11, 6]`, with `k = 4`. Watch the shaded band, which is the spread.
+The picture below tries each cut on `nums = [12, 7, 16, 5, 14, 9]`, with `k = 4`. Watch the shaded band, which is the spread.
 
 <figure data-figure="every-cut"></figure>
 

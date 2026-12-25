@@ -9,7 +9,7 @@ If a smaller number goes down while a larger one goes up, swapping their two dir
 ## Questions that lead there
 
 1. Show `question`. How many different sets of choices are there for four numbers? For 10,000?
-2. Show `swap-directions` up to the first pair. Where do 4 and 9 land when they move apart?
+2. Show `swap-directions` up to the first pair. Where do 7 and 12 land when they move apart?
 3. Swap the two directions. Can either number land outside the old band? Now show the second pair.
 4. Keep swapping like that. Which numbers end up going up, and which going down?
 5. So with the numbers in order, how many cuts are there to try? What is the spread with no cut?
