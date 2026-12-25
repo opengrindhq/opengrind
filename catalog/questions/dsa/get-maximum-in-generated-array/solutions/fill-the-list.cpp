@@ -10,7 +10,13 @@ public:
         values[1] = 1;
         int best = 1;
         for (int k = 2; k <= n; k++) {
-            values[k] = (k % 2 == 0) ? values[k / 2] : values[k / 2] + values[k / 2 + 1];
+            int half = k / 2;
+            if (k % 2 == 0) {
+                values[k] = values[half];
+            } else {
+                int after = half + 1;
+                values[k] = values[half] + values[after];
+            }
             best = max(best, values[k]);
         }
         return best;
