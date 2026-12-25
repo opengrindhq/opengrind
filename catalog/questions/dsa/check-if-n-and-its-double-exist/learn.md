@@ -1,27 +1,31 @@
 ## Pattern
 
-Remember what you have passed, so that each new item needs one quick question about the past instead of a search through it.
+One pass over the list, looking up each value's partner among the values already seen.
 
 ## Key insight
 
-A matching pair is always complete when its second value arrives. So one pass that remembers the earlier values finds every pair, as long as it checks both the double and the half of each new value.
+Only two values can pair with `x`: its double and its half. A pair is complete when its second value arrives, so asking for both among the earlier values finds every pair.
 
 ## Questions that lead there
 
-1. How many pairs are there in an array of 500 values?
-2. When two values form a pair, which one is seen first?
-3. If you have seen the half already, what do you need to ask about the current value?
-4. If the double was seen already, what is the question then?
-5. What goes wrong with integer division for an odd value?
-6. Can one position count as a pair with itself?
+1. Show `question`. How would you find the answer with no cleverness at all?
+2. Show `every-pair`, then step through it. How many pairs does one comparison settle?
+3. Why are the cells on the diagonal dotted? What would the 0 do without that rule?
+4. Take one value, the 4. Which values could pair with it?
+5. How could you tell whether one of those came earlier, without scanning back?
+6. Show `both-questions`, then step through it. When a value finds nothing, which pairs does it rule out?
+7. Why does the 5 ask only one question?
+8. The 6 needs a 3, and the 3 comes later. Why is that pair not missed?
+9. Suppose each value asks only for its double. What happens on the list 7, 14, 2? Show `double-only`, then `half-first`.
+10. Should a value join the set before or after it asks? What does a single 0 do in each case?
 
 ## Traps
 
-- **Checking only the double.** Ask what happens when the half comes first. Let them run `half-first`.
-- **Putting every value in the set first.** Ask whether a single zero is twice itself. Let them run `zero-trap`.
-- **Halving odd values.** Ask what integer division does to 3. Let them run `min-size-odd-half`, and for negative odd values `negative-odd-floor` and `negative-odd-trunc`.
+- **Checking only the double.** Ask: "What if the half comes first?" Let them run `half-first`.
+- **Putting every value in the set first.** Ask: "Can a single zero find itself?" Let them run `zero-trap`.
+- **Halving odd values.** Ask: "What does integer division make of 3 divided by 2?" Let them run `min-size-odd-half`. For negative odd values, use `negative-odd-floor` where division rounds down and `negative-odd-trunc` where it rounds toward zero. In JavaScript, plain division gives 1.5, so this mistake does no harm there.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Sets, and checking whether a value is in one.
+- Sets, and what it costs to check whether a value is in one.

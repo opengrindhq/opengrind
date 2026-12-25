@@ -1,6 +1,8 @@
-You are given an array of integers `arr`. Decide whether there are two different positions `i` and `j` such that `arr[i]` is exactly twice `arr[j]`.
+You are given an array of integers `arr`. Return `true` if there are two different positions `i` and `j` where `arr[i]` is exactly twice `arr[j]`. Otherwise return `false`.
 
-The positions must be different, but the values may repeat.
+Either position can come first. Values can be negative or zero, and they can repeat. Zero is twice zero, so two zeros make a pair, but a single zero does not.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
