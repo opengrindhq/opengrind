@@ -2,6 +2,7 @@ def is_prime(n: int) -> bool:
     if n < 2:
         return False
     for d in range(2, n):
-        if n % d == 0:
+        remainder = n % d
+        if remainder == 0:
             return False
     return True
