@@ -1,8 +1,10 @@
-You have two black-and-white pictures, `img1` and `img2`. Each is a square grid of `n` rows and `n` columns. A `1` is a black cell and a `0` is a white cell.
+You have two black-and-white pictures, `img1` and `img2`. Each is a grid of `n` rows and `n` columns. A `1` is a black cell and a `0` is a white cell.
 
-You may slide every black cell of `img1` together by the same amount, any number of steps up, down, left or right, and then lay the picture over `img2`. Black cells that slide past the edge of the grid disappear. The pictures cannot be turned.
+You may slide `img1` over `img2`: all its cells move together, any number of steps up, down, left or right. Cells that slide past the edge are lost. The picture can't be turned or flipped.
 
-The overlap for a slide is the number of cells that are black in both pictures once the slide is done. Return the largest overlap you can get with any slide, including no slide at all.
+The overlap of a slide is the number of cells that are then black in both pictures. Return the largest overlap any slide can give. Not moving at all is also a slide.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
