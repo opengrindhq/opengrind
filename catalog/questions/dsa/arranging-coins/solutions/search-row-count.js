@@ -7,7 +7,8 @@ function arrangeCoins(n) {
     let low = 0, high = Math.min(n, 100000);
     while (low < high) {
         const mid = Math.floor((low + high + 1) / 2);
-        if (mid * (mid + 1) / 2 <= n) {
+        const needed = mid * (mid + 1) / 2;  // coins in rows 1 to mid
+        if (needed <= n) {
             low = mid;
         } else {
             high = mid - 1;

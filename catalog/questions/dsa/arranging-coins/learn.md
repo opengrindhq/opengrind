@@ -1,25 +1,34 @@
 ## Pattern
 
-Find the largest row count that still fits, by peeling rows off or by searching over the count.
+Binary search on the answer. There is no list to search, only the row counts that could be the answer, and a test for each: does this many rows fit in n coins?
 
 ## Key insight
 
-If k complete rows fit, every smaller count fits too. So the answer is the last count that still fits, and a row that uses up every coin still counts.
+More rows always need more coins. So one try settles many counts: if k rows fit, no smaller count can be the largest, and if they don't, no larger count fits either.
 
 ## Questions that lead there
 
-1. How many coins do rows 1 to k need together? Write that as a formula.
-2. Placing coins one at a time works. How many steps is that for a billion coins?
-3. Can you take whole rows off the pile instead, and how many rows can that take?
-4. If you test a count of rows, which way do you move when it fits? When it does not?
-5. What happens to the answer when the coins exactly fill the last row?
+1. Show `question`. With 10 coins, how many rows can you complete?
+2. What would you do with no cleverness at all? Show `coin-by-coin`, then step through it. How many steps is that for two billion coins?
+3. Before you lay a row, can you already tell whether it will be complete?
+4. Show `peel`, then step through it. When does it stop? What if the pile holds exactly what the next row needs?
+5. The largest n completes 65,535 rows. How many steps does peeling take there?
+6. Suppose I ask whether 1,000 rows fit. What would you need to know?
+7. Show `two-stairs`, one part at a time. How many coins do k rows need in all?
+8. If 7 rows need too many coins, what do you know about 8 rows? If 3 rows fit, can the answer be 2?
+9. So which count should we try first? Show `halve-counts`, then step through it. After each step, ask which counts are left.
+10. When a count fits, why does low move onto it and not past it?
 
 ## Traps
 
-- **Strict comparison.** A row that uses every remaining coin is still complete. Let them run `exact-fit-trap`.
-- **Square root of twice the coins.** It rounds the wrong way for many counts. Let them run `two-coins-trap`.
+- **A strict comparison.** Ask: "The next row takes every coin you have left. Is it complete?" Let them run `exact-fit-trap`.
+- **Trusting the square root of twice n.** Rounded down, it is often one row too high. Let them run `two-coins-trap`.
+- **Rounding the middle down.** Ask what the middle of 1 and 2 is, and what low becomes when it fits. The loop never ends. Let them run `two-coins-trap`.
+- **Overflow in the total.** Ask how large the product is when 50,000 rows are tried. Let them run `max-coins` with 32-bit integers.
+- **Starting high too low.** A top below 65,535 misses the largest answer. Let them run `top-row-exact`.
 
 ## Prerequisites
 
-- Loops and integer arithmetic.
-- Binary search on a sorted range of answers, at least as an idea.
+- Binary search in a sorted list.
+- Integer division, and a middle that is rounded up.
+- The largest value a 32-bit integer can hold.
