@@ -10,7 +10,7 @@ The picture below does this for 6:30. Watch the orange hour hand leave the 6.
 
 <figure data-figure="ticks"></figure>
 
-The **gap** is one hand's place minus the other's, without its sign. Multiply it by 6 to turn ticks into degrees. Then return the smaller of the gap and 360 minus the gap.
+The **gap in ticks** is one hand's tick minus the other's, without its sign. Multiply it by 6 to get the **gap in degrees**. Then return the smaller of the gap in degrees and 360 minus that gap.
 
 ### The trap: whole-number division
 

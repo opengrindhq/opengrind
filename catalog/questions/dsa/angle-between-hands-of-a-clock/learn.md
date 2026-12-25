@@ -1,6 +1,6 @@
 ## Pattern
 
-Turn a moving picture into numbers: place each thing with its steady speed, then compare the places on a circle.
+Turn a moving picture into numbers: place each thing with its steady speed, then compare the angles on a circle.
 
 ## Key insight
 
@@ -25,7 +25,7 @@ Each hand turns at a steady speed, so its angle from the 12 is one short sum. Th
 - **Leaving the hour hand on its number.** Ask where the hour hand is at half past six on a real clock. Let them run `half-past-six`.
 - **Returning the gap as it is.** Ask whether the result fits the range in the statement. Let them run `reflex-angle-trap`.
 - **Losing the half tick.** In C++ and Java, `minutes / 12` on integers drops the fraction. Let them run `quarter-past-one`.
-- **Reading 12 as 360 degrees.** The hour hand at 12:00 is at 0. Let them run `noon-midnight` and say both angles out loud.
+- **Reading 12 as 360 degrees.** Not a bug: without `hour % 12` the answer is still right. Ask why it still works, and which angle the face shows at 12:00.
 
 ## Prerequisites
 
