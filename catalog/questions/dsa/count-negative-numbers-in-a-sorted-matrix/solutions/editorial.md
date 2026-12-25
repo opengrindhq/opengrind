@@ -50,7 +50,7 @@ Cells right of the marker are negative: the marker passed them in this row, or p
 ### Three traps
 
 - **Adding only the cells passed in this row.** The cells under older negatives count too. On `repeated-negatives` the marker does all its moving in the top row, so this returns 2 when the answer is 6.
-- **Running off the grid.** When a whole row is negative, the marker ends at column -1. Check `col >= 0` before reading the cell. The test `all-negative-2x2` catches a missing check.
+- **Running off the grid.** When a whole row is negative, the marker ends at column -1. Check `col >= 0` before reading the cell. The test `all-negative-2x2` pushes the marker off the grid.
 - **Counting zero.** Stop on zero, because it isn't negative. On `zero-cells`, a loop that passes zeros returns 4 when the answer is 1.
 
 ### Cost
