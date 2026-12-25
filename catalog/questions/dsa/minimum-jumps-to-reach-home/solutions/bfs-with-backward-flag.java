@@ -1,29 +1,35 @@
 class Solution {
     public int minimumJumps(int[] forbidden, int a, int b, int x) {
+        // Spots above this are never needed: every input value is at most 2000.
         int limit = 6000;
         Set<Integer> banned = new HashSet<>();
         for (int spot : forbidden) {
             banned.add(spot);
         }
-        boolean[][] seen = new boolean[limit + 1][2];
+        // jumps[back][spot]: fewest jumps to land on spot, or -1. back is 1 when the last jump went backward.
+        int[][] jumps = new int[2][limit + 1];
+        Arrays.fill(jumps[0], -1);
+        Arrays.fill(jumps[1], -1);
+        jumps[0][0] = 0;
         Deque<int[]> queue = new ArrayDeque<>();
-        seen[0][0] = true;
-        queue.add(new int[] {0, 0, 0});
+        queue.add(new int[] {0, 0});
         while (!queue.isEmpty()) {
             int[] current = queue.poll();
-            int pos = current[0], cameBack = current[1], steps = current[2];
-            if (pos == x) {
+            int spot = current[0], back = current[1];
+            int steps = jumps[back][spot];
+            int nextSteps = steps + 1;
+            int ahead = spot + a;
+            int behind = spot - b;
+            if (spot == x) {
                 return steps;
             }
-            int forward = pos + a;
-            if (forward <= limit && !banned.contains(forward) && !seen[forward][0]) {
-                seen[forward][0] = true;
-                queue.add(new int[] {forward, 0, steps + 1});
+            if (ahead <= limit && !banned.contains(ahead) && jumps[0][ahead] == -1) {
+                jumps[0][ahead] = nextSteps;
+                queue.add(new int[] {ahead, 0});
             }
-            int backward = pos - b;
-            if (cameBack == 0 && backward >= 0 && !banned.contains(backward) && !seen[backward][1]) {
-                seen[backward][1] = true;
-                queue.add(new int[] {backward, 1, steps + 1});
+            if (back == 0 && behind >= 0 && !banned.contains(behind) && jumps[1][behind] == -1) {
+                jumps[1][behind] = nextSteps;
+                queue.add(new int[] {behind, 1});
             }
         }
         return -1;
