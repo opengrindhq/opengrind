@@ -1,8 +1,12 @@
-You get a word made only of lowercase letters. Encode it as follows, starting with an empty result.
+You get a word made only of lowercase letters. Encode it as counts and letters, starting with an empty result.
 
-Look at the start of what is left of the word. Take the longest stretch of one letter that begins there, but never more than nine letters. Append its length as a digit, then the letter. Remove that stretch from the word, and repeat until the word is empty.
+1. Look at the start of what is left of the word. Take the longest stretch of one repeated letter there, but never more than nine letters.
+2. Add the length of that stretch to the end of the result as a digit, then the letter.
+3. Remove the stretch from the word. Repeat until the word is empty.
 
-Return the encoded result.
+Return the result.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
