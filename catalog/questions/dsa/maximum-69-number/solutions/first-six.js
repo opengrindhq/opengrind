@@ -1,3 +1,10 @@
 function maximum69Number(num) {
-    return Number(String(num).replace('6', '9'));
+    const digits = String(num).split('');
+    for (let i = 0; i < digits.length; i++) {
+        if (digits[i] === '6') {
+            digits[i] = '9';
+            break;
+        }
+    }
+    return Number(digits.join(''));
 }

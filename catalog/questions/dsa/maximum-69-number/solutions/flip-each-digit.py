@@ -3,5 +3,6 @@ def maximum69_number(num: int) -> int:
     best = num
     for i, digit in enumerate(s):
         flipped = "6" if digit == "9" else "9"
-        best = max(best, int(s[:i] + flipped + s[i + 1:]))
+        candidate = s[:i] + flipped + s[i + 1:]
+        best = max(best, int(candidate))
     return best
