@@ -14,7 +14,7 @@ public:
         }
         if (diff.empty()) return true;
         if (diff.size() == 1) return false;
-        int i = diff[0], j = diff[1];
-        return s1[i] == s2[j] && s1[j] == s2[i];
+        int first = diff[0], second = diff[1];
+        return s1[first] == s2[second] && s1[second] == s2[first];
     }
 };

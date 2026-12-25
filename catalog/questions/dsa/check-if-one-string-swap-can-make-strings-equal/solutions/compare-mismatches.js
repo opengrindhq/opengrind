@@ -8,6 +8,6 @@ function areAlmostEqual(s1, s2) {
   }
   if (diff.length === 0) return true;
   if (diff.length === 1) return false;
-  const [i, j] = diff;
-  return s1[i] === s2[j] && s1[j] === s2[i];
+  const [first, second] = diff;
+  return s1[first] === s2[second] && s1[second] === s2[first];
 }
