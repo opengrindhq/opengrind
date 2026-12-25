@@ -2,7 +2,8 @@ class Solution {
     public boolean canArrange(int[] arr, int k) {
         int[] count = new int[k];
         for (int x : arr) {
-            count[((x % k) + k) % k]++;
+            int left = ((x % k) + k) % k; // from 0 to k - 1, for a negative x too
+            count[left]++;
         }
         for (int r = 0; r < k; r++) {
             int partner = (k - r) % k;

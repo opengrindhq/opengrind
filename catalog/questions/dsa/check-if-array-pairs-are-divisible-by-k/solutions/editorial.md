@@ -1,26 +1,51 @@
-## Trying every pairing
+## Find each value a partner
 
-A list of even length can be split into pairs in many ways. Trying each way and checking every pair is correct, but the number of ways grows too fast to be useful past a handful of values.
+The pairs can join any two values, however far apart they sit. A list of 20 values can already be split into pairs in more than 600 million ways, so trying every split is hopeless.
+
+We don't have to. Take the first value and scan to its right for one that makes a multiple of `k`. Take both, then do the same for the next free value. If a scan finds nobody, the answer is `false`.
+
+The picture below runs this on `arr = [8, 7, 3, -1, 13, 10, 9, 5]` with `k = 6`. The grid has a cell for every pair. Watch how each pair made rules out every other pair of its two values.
+
+<figure data-figure="find-partner"></figure>
+
+Taking the first fit looks greedy, but it is safe. Here 7 could pair with -1 or with 5. Those two differ by 6, so any value that fits one fits the other. Whichever 7 leaves behind can do the same job.
+
+Each scan may cross most of the list. For 100,000 values that can mean over 2 billion sums. This is O(n²) time, and O(n) space to mark the values already used.
 
 ## Count values by leftover
 
-Two values make a pair whose sum is a multiple of `k` exactly when their leftovers after dividing by `k` add up to `k`, or both leftovers are 0. So each value belongs to a group, one group per leftover from 0 to `k - 1`, and groups have partners: group `r` pairs with group `k - r`.
+The safety argument hides a better idea. Values such as -1 and 5 are interchangeable because dividing by 6 leaves 5 for both. So only that leftover matters, not the value or its place in the list.
 
-A group needs a partner group of the same size, because each value in it needs a partner from the other side. A group that is its own partner, 0 or `k / 2`, can only pair with itself, so its size must be even.
+Put each value in a group by its leftover, from 0 to `k - 1`, and keep only the size of each group. A negative value works the same way: -1 is 5 more than -6, so it joins group 5.
 
-If every group passes this check, the values can be paired off, and the answer is `true`.
+<figure data-figure="count-groups"></figure>
 
-Walk through `arr = [4, 8, 3, 9, 7, 5]` with `k = 6`. The leftovers are 4, 2, 3, 3, 1 and 5:
+Two values make a multiple of `k` when their leftovers add up to 0 or to `k`. So group 1 can pair only with group 5, and group 2 only with group 4. Two such groups must be the same size.
 
-| Leftover | Count | Partner | Check |
-|---|---|---|---|
-| 0 | 0 | 0 | even, passes |
-| 1 | 1 | 5 (count 1) | matches |
-| 2 | 1 | 4 (count 1) | matches |
-| 3 | 2 | 3 (itself) | even, passes |
-| 4 | 1 | 2 (count 1) | matches |
-| 5 | 1 | 1 (count 1) | matches |
+Some groups can pair only with themselves. Group 0 is always one, and so is group `k / 2` when `k` is even. Such a group must split into twos, so its size must be even.
 
-Every check passes, so the answer is `true`, with pairs (4, 8), (3, 9) and (7, 5).
+The picture below checks every group.
 
-Counting takes one pass over the values, and checking takes one pass over the `k` groups: O(n + k) time and O(k) space.
+<figure data-figure="match-groups"></figure>
+
+The leftover has a standard name, the remainder, and working with remainders alone is called modular arithmetic.
+
+### When the answer is false
+
+One failure is two partner groups of different sizes. With `arr = [2, 5, -3, 6]` and `k = 4`, two values leave 1 and nobody leaves 3.
+
+<figure data-figure="no-partner"></figure>
+
+The other failure is easy to miss. With `arr = [2, 1, 3, 4]` and `k = 4`, every group holds one value, so all the sizes match. But group 0 is its own partner, and one value can't pair with itself.
+
+<figure data-figure="left-alone"></figure>
+
+### Why it's correct
+
+If a check fails, some value has no partner in any split. If every check passes, we can build the split: pair each group off with its partner, and the self-partnered groups among themselves. So the checks say exactly when a split exists.
+
+Watch the negatives in code. In C++, Java and JavaScript, `-7 % 5` is -2, not 3. Adding `k` and taking `% k` again gives the right group. Python's `%` already does.
+
+### Cost
+
+Counting visits each value once, and checking visits each of the `k` groups once. That is O(n + k) time. The counts take O(k) space.
