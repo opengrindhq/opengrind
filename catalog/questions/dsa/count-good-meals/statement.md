@@ -1,4 +1,4 @@
-You are given a list `deliciousness`, where `deliciousness[i]` is the score of dish `i`.
+You are given a list of integers `deliciousness`, where `deliciousness[i]` is the score of dish `i`.
 
 A meal is any two different dishes. It is good when its two scores add up to a power of two: 1, 2, 4, 8, 16, and so on.
 
