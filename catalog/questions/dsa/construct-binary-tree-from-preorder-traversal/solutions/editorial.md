@@ -1,21 +1,35 @@
-## One pass with a shared position
+## Single pass with a shared position
 
-The preorder array lists every node before its children, so the next unread position is always the next node to build. Keep one position that moves forward as nodes are read.
+The first value is the root. If its flag is false, it has two children, and the left one is the next value. But where is the right child? The whole left subtree comes before it, and we don't know how long that is.
 
-Take the node at the position. If its flag says leaf, it has no children: return it and move on. Otherwise it has two children, so build its left subtree first, which reads the positions right after it. Then build its right subtree, which starts at whatever position the left subtree stopped on. Attach both children and return the node.
+A tempting guess is that both children sit just after their parent. Build the left subtree, then go back to the value after the parent and build the right one. The picture below tries this on the fourth example, `[20, 14, 35, 11, 27, 8, 16]`. Watch for red: a value read a second time.
 
-The flags make this work without any comparisons. A leaf ends a branch at once, so nothing has to guess where a subtree stops.
+<figure data-figure="go-back"></figure>
 
-Walk through `[7, 1, 5, 3, 9]` with flags false, true, false, true, true:
+Four values were never read. A right child comes after the whole left subtree, not right after the parent.
 
-| Position | Value | Flag | What happens |
-|---|---|---|---|
-| 0 | 7 | internal | Make node 7. Build its left subtree from position 1. |
-| 1 | 1 | leaf | Left subtree of 7 is the leaf 1. Position moves to 2. |
-| 2 | 5 | internal | Make node 5. Build its left subtree from position 3. |
-| 3 | 3 | leaf | Left subtree of 5 is the leaf 3. |
-| 4 | 9 | leaf | Right subtree of 5 is the leaf 9. Node 5 is complete, and so is node 7. |
+The next thought is to search for the place where the left subtree ends. We don't have to. By the time the left subtree is built, all of its values have been read. So the first unread value must be the right child.
 
-Each position is read once, so the time is O(n) for n nodes. The output tree uses O(n) space, and the recursion never goes deeper than the tree, so the total space is O(n).
+That gives one short routine. Take the next unread value and move the position on. If its flag is true, it is a leaf: return it. If not, build the left subtree, then the right one, with the same routine. Every call moves the same position, so each one starts where the last one stopped.
 
-Do not split the values by size or by order. Splitting the remaining nodes in half is wrong, because the two subtrees can have different sizes.
+The picture below runs this on the same example. Watch the blue values: each time a left subtree is complete, `next` is already on the right child.
+
+<figure data-figure="one-pass"></figure>
+
+A function that calls itself on smaller parts like this is called recursion.
+
+### Why it is correct
+
+Preorder lists a node, then its left subtree, then its right subtree. The routine reads in exactly that order. A leaf reads one value and stops. A node with two children stops when its right subtree does. So every call reads the values of its own subtree, no more and no fewer.
+
+The values themselves are never compared. They can repeat, and they need no order.
+
+### Two mistakes to avoid
+
+Each call must not get its own copy of the position. Then the right child reads from just after the parent again, as in the first picture. The `shared-index-trap` test catches it.
+
+Cutting the values after the root into two equal halves fails too. The two subtrees can differ in size, as the five and one in our example do. The `uneven-split-trap` test catches it.
+
+### Cost
+
+Each value is read once, with constant work, so this is O(n) time for n nodes. The tree we return holds n nodes. The calls waiting for a child go as deep as the tree, at most about n / 2. Together that is O(n) space.
