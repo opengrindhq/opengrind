@@ -4,7 +4,7 @@ Some of the letters that must go are not side by side at first. In `aAbcCBd` the
 
 The simplest way does what the question says. Scan from the first letter, remove the first bad pair, and scan again. Stop when a whole scan finds none.
 
-The picture below runs this on `aAbcCBd`. Watch the second scan: it goes by the `b`, and then a removal behind it gives that `b` a new neighbour.
+The picture below runs this on `aAbcCBd`. Watch the second scan: it goes by the `b`, and only then does a removal give that `b` a new neighbour.
 
 <figure data-figure="scan-again"></figure>
 
