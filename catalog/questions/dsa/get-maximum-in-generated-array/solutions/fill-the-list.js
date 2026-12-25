@@ -4,7 +4,13 @@ function getMaximumGenerated(n) {
   values[1] = 1;
   let best = 1;
   for (let k = 2; k <= n; k++) {
-    values[k] = k % 2 === 0 ? values[k / 2] : values[(k - 1) / 2] + values[(k + 1) / 2];
+    const half = Math.floor(k / 2);
+    if (k % 2 === 0) {
+      values[k] = values[half];
+    } else {
+      const after = half + 1;
+      values[k] = values[half] + values[after];
+    }
     best = Math.max(best, values[k]);
   }
   return best;
