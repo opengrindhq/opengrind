@@ -10,10 +10,9 @@ def to_postfix(expression: str) -> str:
                 out.append(ops.pop())
             ops.pop()
         elif ch in rank:
-            # Release waiting operators that bind at least as tightly. A power sign never releases another power sign.
-            while ops and ops[-1] != "(" and (
-                rank[ops[-1]] > rank[ch] or (rank[ops[-1]] == rank[ch] and ch != "^")
-            ):
+            # Release waiting operators that bind at least as tightly.
+            # A power sign never releases another power sign.
+            while ops and ops[-1] != "(" and (rank[ops[-1]] > rank[ch] or (rank[ops[-1]] == rank[ch] and ch != "^")):
                 out.append(ops.pop())
             ops.append(ch)
         else:
