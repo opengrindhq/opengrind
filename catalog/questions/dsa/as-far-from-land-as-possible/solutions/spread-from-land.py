@@ -1,12 +1,7 @@
 def max_distance(grid: list[list[int]]) -> int:
     n = len(grid)
-    dist = [[-1] * n for _ in range(n)]
-    queue = []
-    for r in range(n):
-        for c in range(n):
-            if grid[r][c] == 1:
-                dist[r][c] = 0
-                queue.append((r, c))
+    dist = [[0 if cell == 1 else -1 for cell in row] for row in grid]
+    queue = [(r, c) for r in range(n) for c in range(n) if grid[r][c] == 1]
     if not queue or len(queue) == n * n:
         return -1
     farthest = 0
