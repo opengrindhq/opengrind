@@ -4,7 +4,7 @@ A line can run in four directions, and it can start at any cell that holds a `1`
 
 The simplest way is to try them all. From each `1`, walk out across, down, down-right and down-left. Count ones until the walk meets a `0` or leaves the matrix, and keep the largest count.
 
-The picture below does this on the fourth example. Watch the arrows: the same ones are walked over again and again.
+The picture below does this on the fourth example. The purple cell is the start, and the blue ones are what its walks reach. The same ones turn blue again and again.
 
 <figure data-figure="every-walk"></figure>
 
@@ -27,7 +27,7 @@ So keep four tables the size of the matrix, one for each direction. For each cel
 
 Go row by row, left to right. The neighbour is then always to the left or in the row above, so its length is ready. Building each answer from smaller ones already worked out is called dynamic programming.
 
-The code fills all four tables in one pass. To keep the pictures small, the first shows across and down.
+The code fills all four tables in one pass. To keep the pictures small, the first shows across and down. Blue is the neighbour being read.
 
 <figure data-figure="fill-straight"></figure>
 
