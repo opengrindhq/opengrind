@@ -12,7 +12,7 @@ This is correct, because no interval is skipped. But 10,000 days make about 50 m
 
 ## Running totals and a stack of starts
 
-Each start above added up the same days again. One pass is enough if we keep the total after every day. Let `score[i]` be the total after `i` days, with `score[0] = 0`.
+Each start above added up the same days again. Linear time is enough if we keep the total after every day. Let `score[i]` be the total after `i` days, with `score[0] = 0`.
 
 Watch the line in the picture below: up for a tiring day, down for any other.
 
@@ -49,7 +49,7 @@ One end can take off several starts. The picture below shows it on `[0, 9, 9]`.
 
 ### Why nothing is missed
 
-The longest good interval must begin at a start, because an earlier point beats any other. Each start is paired with the last end above it. A start with no higher end after it may meet a higher point before it. Then `j - start` is negative, and `best` ignores it.
+The longest good interval must begin at a start, because any other point has an earlier one, no higher, that gives a longer interval. Each start is paired with the last end above it. A start with no higher end after it may meet a higher point before it. Then `j - start` is negative, and `best` ignores it.
 
 A sliding window looks simpler, but it fails here. On `[0, 9, 9]` it drops the first day, because that day alone is not good. It returns 2, and the right answer is 3.
 
