@@ -1,10 +1,10 @@
-Two integer arrays, `arr1` and `arr2`, are given, along with a non-negative integer `d`.
+You are given two integer arrays, `arr1` and `arr2`, and an integer `d`. Neither array has to be in order, and numbers can repeat.
 
-Call a value `arr1[i]` **clear** when every value in `arr2` is more than `d` away from it:
+A value `x` in `arr1` is **clear** when every entry `y` in `arr2` is more than `d` away from it: `|x - y| > d`. A gap of exactly `d` is not enough.
 
-`|arr1[i] - arr2[j]| > d` for every index `j`.
+Return the **distance value**: how many values in `arr1` are clear. Each position counts on its own, so two equal values can both be clear.
 
-Return the distance value of the pair: the number of values of `arr1` that are clear. Each position of `arr1` is judged on its own, so two equal values can both be clear.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

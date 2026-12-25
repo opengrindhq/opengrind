@@ -1,18 +1,50 @@
 ## Check every pair
 
-For each value `x` in `arr1`, walk over `arr2` and look at `|x - y|` for every `y`. If any gap is at most `d`, the value does not count. This is `O(n * m)` time and `O(1)` extra space, with `n` and `m` the two lengths.
+A value in `arr1` is clear only when every entry of `arr2` is far enough away. The entries come in no order, so we don't know which one might be too near.
 
-At the stated limits that is at most 500 × 500 = 250,000 comparisons, which finishes quickly. So this version is a fair answer here, not a wrong one.
+The simplest way is to measure them all. For each value, take its gap to one entry after another. A gap of `d` or less settles it: the value is not clear, and we can stop there. If every gap passes, count it.
 
-## Order arr2 and check the neighbours
+The picture below runs this on the first example. Each row is a value of `arr1`, and each step measures one gap.
 
-Sort a copy of `arr2`. For a value `x` of `arr1`, the entry closest to `x` is either the first entry that is not below `x` or the entry just before that one. Any entry further away in the ordering cannot be closer than one of these two, so checking the pair around the insertion position is enough.
+<figure data-figure="every-pair"></figure>
 
-For each `x`, the lookup is a binary search over the sorted copy. Sorting costs `O(m log m)`, and the `n` lookups add `O(n log m)`, so the total is `O(m log m + n log m)` time and `O(m)` space for the sorted copy.
+This is correct, because no entry is skipped until the value is settled. The cost is one gap for every pair, at worst. With `n` values and `m` entries that is O(n·m) time and O(1) space.
 
-Walk through the first example, `arr1 = [6, 3]`, `arr2 = [2, 9]` and `d = 1`. The sorted copy is `[2, 9]`.
+Here that means at most 500 × 500 = 250,000 gaps, which is fast. So this version is a fine answer at these sizes. It is only slow when the arrays grow.
 
-- For `x = 6`, the insertion position is 1, between 2 and 9. The gaps are `|6 - 2| = 4` and `|6 - 9| = 3`. Both are greater than 1, so 6 counts.
-- For `x = 3`, the insertion position is also 1. The gaps are `|3 - 2| = 1` and `|3 - 9| = 6`. The gap to 2 is exactly `d`, not more, so 3 does not count.
+## Check the entry on each side
 
-The distance value is 1.
+For one value, only its nearest entry matters. If the nearest is more than `d` away, every other entry is too.
+
+So put a copy of `arr2` in order. Now a value `x` falls somewhere among the entries. One entry is the first at or above `x`, and one is just below it. Every other entry is behind one of those two, so it is no nearer. Two gaps settle each value.
+
+The picture below settles four values against two entries. Watch which entry is crossed out, and why it can be skipped.
+
+<figure data-figure="each-side"></figure>
+
+A value below every entry, or above them all, has an entry on one side only. A missing entry can't be too near, so the code skips that side.
+
+### Finding the place
+
+We still need the first entry at or above `x`, without walking past every entry. Compare `x` with the middle entry.
+
+- If that entry is below `x`, the one we want comes later. Drop it and everything before it.
+- If not, it may be the one we want. Drop only what comes after it.
+
+Each look drops about half of what is left. This is binary search. For 500 entries it takes at most 9 looks.
+
+### Why it's correct
+
+The two entries we measure include the nearest one. If both gaps are more than `d`, every gap is, so the value is clear. If either is not, that entry alone rules the value out.
+
+### Two traps
+
+**Looking at one side only.** The nearest entry can be the one below. The picture below runs a version that looks only above, on the same values. It returns 4, but the answer is 2.
+
+<figure data-figure="one-side"></figure>
+
+**Accepting a gap of exactly `d`.** The gap must be more than `d`. On `distance-exactly-d`, the only gap is 3 and `d` is 3, so the answer is 0.
+
+### Cost
+
+Ordering the copy takes O(m log m) time. Each of the `n` values then takes O(log m) to place, plus two gaps at most. The total is O((n + m) log m) time. The copy takes O(m) space.
