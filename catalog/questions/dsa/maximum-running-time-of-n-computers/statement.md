@@ -1,8 +1,10 @@
-You have n computers and a set of batteries. Battery i holds `batteries[i]` minutes of charge, and it can run one computer for that long. Batteries cannot be recharged.
+You have `n` computers and a list of batteries. Battery `i` holds enough charge to run one computer for `batteries[i]` minutes. Batteries can't be recharged.
 
-At the start, load each computer with no more than one battery. From then on, at any whole minute, you may take a battery out of a computer and put in another one, as many times as you like. A battery can be new, or one taken from another computer. Removing and inserting take no time.
+A computer runs on one battery at a time, and a battery runs one computer at a time. You put the batteries in at minute 0. At any whole minute after that, you may take a battery out of a computer and put another one in, as often as you like. It can be an unused battery, or one taken from another computer with charge left. Swapping takes no time.
 
-Return the longest number of whole minutes during which all n computers can run at the same time. The answer can be bigger than a 32-bit integer can hold.
+<figure data-figure="question"></figure>
+
+Return the greatest number of whole minutes that all `n` computers can run together, starting at minute 0. The answer can be bigger than a 32-bit integer can hold.
 
 ## Constraints
 

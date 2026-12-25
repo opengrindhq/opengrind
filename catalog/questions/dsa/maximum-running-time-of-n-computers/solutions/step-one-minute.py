@@ -1,5 +1,10 @@
 def max_run_time(n: int, batteries: list[int]) -> int:
-    t = 0
-    while sum(min(b, t + 1) for b in batteries) >= n * (t + 1):
-        t += 1
-    return t
+    best = 0  # the longest run known to work
+    while True:
+        minutes = best + 1
+        # In a run of this length a battery can serve for at most the whole run.
+        usable = sum(min(charge, minutes) for charge in batteries)
+        needed = n * minutes
+        if usable < needed:
+            return best  # this run is too long, so every longer one is too
+        best = minutes
