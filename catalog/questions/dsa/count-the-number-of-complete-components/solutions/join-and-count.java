@@ -1,31 +1,35 @@
 class Solution {
     public int countCompleteComponents(int n, int[][] edges) {
         int[] parent = new int[n];
-        int[] compSize = new int[n];
+        int[] groupSize = new int[n];
         for (int v = 0; v < n; v++) {
             parent[v] = v;
-            compSize[v] = 1;
+            groupSize[v] = 1;
         }
         for (int[] e : edges) {
             int ra = find(parent, e[0]);
             int rb = find(parent, e[1]);
             if (ra != rb) {
-                if (compSize[ra] < compSize[rb]) {
+                if (groupSize[ra] < groupSize[rb]) {
                     int t = ra;
                     ra = rb;
                     rb = t;
                 }
                 parent[rb] = ra;
-                compSize[ra] += compSize[rb];
+                groupSize[ra] += groupSize[rb];
             }
         }
-        int[] edgeTotal = new int[n];
-        for (int[] e : edges) edgeTotal[find(parent, e[0])]++;
+        int[] linkCount = new int[n];
+        for (int[] e : edges) {
+            int root = find(parent, e[0]);
+            linkCount[root]++;
+        }
         int complete = 0;
         for (int v = 0; v < n; v++) {
             if (find(parent, v) == v) {
-                long k = compSize[v];
-                if (edgeTotal[v] == k * (k - 1) / 2) complete++;
+                long k = groupSize[v];
+                long pairs = k * (k - 1) / 2;
+                if (linkCount[v] == pairs) complete++;
             }
         }
         return complete;
