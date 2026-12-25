@@ -1,4 +1,4 @@
-# Wrong on purpose: has_next only looks for a next value when the current node has a right child.
+# Wrong on purpose: has_next is only true when the current node has a right child.
 class BSTIterator:
     def __init__(self, root):
         self.values = []
@@ -9,16 +9,17 @@ class BSTIterator:
             while node:
                 stack.append(node)
                 node = node.left
-            node = stack.pop()
-            self.values.append(node.val)
-            self.has_right.append(node.right is not None)
-            node = node.right
+            current = stack.pop()
+            self.values.append(current.val)
+            self.has_right.append(current.right is not None)
+            node = current.right
         self.pos = -1
 
     def has_next(self):
         if self.pos == -1:
             return len(self.values) > 0
-        return self.pos + 1 < len(self.values) and self.has_right[self.pos]
+        place = self.pos + 1
+        return place < len(self.values) and self.has_right[self.pos]
 
     def next(self):
         self.pos += 1
