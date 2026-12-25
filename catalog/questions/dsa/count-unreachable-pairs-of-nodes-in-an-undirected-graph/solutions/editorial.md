@@ -35,7 +35,7 @@ Take any unreachable pair. Its nodes are in two different groups, and one of tho
 Two near misses break this:
 
 - Multiplying by every node outside the group, `s × (n - s)`, counts each pair from both sides. On `all-isolated`, three nodes with no links, it gives 6. The answer is 3.
-- Starting walks only from nodes that appear in `edges` skips the nodes with no links. On `trap-isolated-nodes`, four nodes and one link, it gives 0. The answer is 5.
+- Building the graph from `edges` alone leaves out the nodes with no links, from the walks and from the nodes left. On `trap-isolated-nodes`, four nodes and one link, it gives 0. The answer is 5.
 
 ### Cost
 
