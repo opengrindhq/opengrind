@@ -1,6 +1,8 @@
-Given a list `nums` of integers, find the number that lies closest to zero.
+Given a list `nums` of integers, return the number closest to zero. Numbers can repeat.
 
-Numbers that sit equally close to zero, such as `-4` and `4`, tie. In a tie, return the larger number.
+Two numbers equally close to zero, such as `-4` and `4`, are a tie. In a tie, return the larger one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
