@@ -1,23 +1,43 @@
 ## Try every squad
 
-A squad is any non-empty group of players. For each group, check every pair: if a younger player has a strictly higher score than an older one, the group has a clash. Keep the largest total among the groups without one.
+Whether a player can join depends on everyone already in the squad. The highest scorer may shut out several others, so you can't pick one player at a time by score.
 
-This is correct, but there are 2^n groups. It is only practical for a handful of players, so use it to check your ideas on small inputs.
+The simplest way is to try every squad. Check each pair in it for a clash, and keep the highest total among the squads without one. The picture below does this for the first example.
 
-## Build the best squad ending at each player
+<figure data-figure="every-squad"></figure>
 
-Sort the players by age, and by score within the same age. Now look at any clash-free squad in this order. Players of the same age are next to each other, and their scores rise, so they never break the rule. Across ages, the younger player comes first, and their score must not be higher than the older player's. So the whole squad is a chain of scores that never falls.
+This is correct, but each new player doubles the number of squads. For 20 players that is about a million squads, and for 1,000 it would never finish. The time is O(2ⁿ · n²), since a squad has up to n² pairs to check. The space is O(n), for the squad being checked.
 
-For each player in the sorted order, the best squad ending at that player is their score, plus the best squad ending at an earlier player whose score is no higher. If there is no such earlier player, the player stands alone. The answer is the largest value over all players.
+## Sort by age, then build on earlier squads
 
-Take the players `(age 1, score 2)`, `(age 1, score 9)`, `(age 2, score 4)`, in that sorted order:
+Put the players in order first: youngest first, and for the same age, lower score first. Now build a squad from left to right in that order.
 
-| Player (age, score) | Best squad ending here | Earlier players it can follow |
-|---|---|---|
-| (1, 2) | 2 | none |
-| (1, 9) | 9 + 2 = 11 | (1, 2), since 2 is no higher than 9 |
-| (2, 4) | 4 + 2 = 6 | (1, 2) only, because 9 is higher than 4 |
+The insight is that **a new player only has to be checked against the last player in the squad**. In a squad without a clash, the scores never fall along this order, so the last player has the highest score. If the new player scores at least that much, they outscore or equal everyone in it. They are also at least as old as everyone, so nobody clashes.
 
-The answer is 11: the two players aged 1 play together, and the player aged 2 would clash with the 9.
+So the last player is all we need to know about a squad. For each player, keep one number, `best`: the highest total of a squad in which this player is last. To work it out, look at every earlier player whose score is no higher. Take the highest `best` among them, and add this player's score. If there is none, the player stands alone.
 
-The quadratic scan over earlier players takes O(n²) time and O(n) space. With at most 1000 players that is about half a million steps. A Fenwick tree over the scores would make the same chain O(n log n), but it is not needed at this size.
+The picture below runs this on the second example. Watch the shaded box: a dot inside it, or on its edge, can share a squad with the purple player.
+
+<figure data-figure="best-with-last"></figure>
+
+### Why it is right
+
+Every squad has a last player, so the best squad is counted when that player's turn comes. Take that player away, and what is left must be the best squad for its new last player. Otherwise we could swap in a better one. So the highest `best` is the answer.
+
+This is dynamic programming: each `best` is built from earlier ones.
+
+### The traps
+
+A clash needs a strictly younger player and a strictly higher score. Making the check too strict loses squads that are allowed. The rule in the first picture below keeps players of the same age apart.
+
+<figure data-figure="only-younger"></figure>
+
+The next rule keeps equal scores apart.
+
+<figure data-figure="only-lower"></figure>
+
+The sort matters too. Sorted by age alone, players of the same age can stand with a higher score first. On scores `[3, 8, 1]`, all aged 5, that gives 11, but all three can play, for 12.
+
+### The cost
+
+Sorting takes O(n log n) time. Then each player looks at every earlier one, which takes O(n²) in all. For 1,000 players that is about half a million checks. The space is O(n), for the order and `best`.
