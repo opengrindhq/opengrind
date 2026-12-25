@@ -1,8 +1,10 @@
 Given three strings A, B and C, find the length of the longest string that is a subsequence of all three.
 
-A subsequence is made by deleting some characters, possibly none, without changing the order of the characters that remain.
+A subsequence of a string is what is left after you delete any characters, or none, and keep the rest in order. The characters left need not be side by side. For example, `ee` is a subsequence of `geek`.
 
-Return 0 if no non-empty string is a subsequence of all three.
+<figure data-figure="question"></figure>
+
+A letter may appear more than once in a string. If the three strings share no letter, return `0`.
 
 ## Constraints
 
