@@ -8,7 +8,7 @@ The picture below does this on the first example. The grid has a cell for every 
 
 <figure data-figure="every-run"></figure>
 
-There are about n²/2 runs, and one run can need up to about n²/2 comparisons. That is O(n⁴) time at worst, and O(1) space. Real inputs stop earlier, at a clash. But 100,000 values make 5 billion runs, which is already too slow.
+There are about n²/2 runs, and one run can need up to about 30n comparisons: a value holds at most 30 bits, so at most 30 values get through without a clash. That is O(n³) time at worst, and O(1) space. Real inputs stop earlier, at a clash. But 100,000 values make 5 billion runs, which is already too slow.
 
 Two things are wasted. A run with a clash stays broken however far it stretches. And the same pairs are compared again from every new start.
 
