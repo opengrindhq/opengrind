@@ -1,14 +1,16 @@
-Design a container system that holds one number at each index, and answers where a number can be found.
+Design a system that holds one number at each index, and can say where a number is.
 
 Implement the class `NumberContainers`:
 
-- `NumberContainers()` creates an empty system.
-- `change(index, number)` stores `number` at `index`. If that index already holds a number, the old number is replaced.
-- `find(number)` returns the smallest index that currently holds `number`, or `-1` if no index holds it.
+- `NumberContainers()` creates an empty system. No index holds a number yet.
+- `change(index, number)` puts `number` at `index`. If the index already holds a number, the new one replaces it.
+- `find(number)` returns the smallest index that holds `number` now, or `-1` if no index does.
 
-An index that was never filled holds nothing. Each index holds at most one number at a time.
+Several indices can hold the same number. Indices can be filled in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= index, number <= 10^9`
-- At most `10^5` calls in total will be made to `change` and `find`.
+- At most `10^5` calls in total are made to `change` and `find`.
