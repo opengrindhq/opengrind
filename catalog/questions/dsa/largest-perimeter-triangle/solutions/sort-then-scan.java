@@ -1,9 +1,13 @@
 class Solution {
     public int largestPerimeter(int[] nums) {
-        Arrays.sort(nums);
-        // Test each group from the largest side down; the first group that passes has the largest sum.
-        for (int i = nums.length - 1; i >= 2; i--) {
-            if (nums[i - 2] + nums[i - 1] > nums[i]) return nums[i - 2] + nums[i - 1] + nums[i];
+        int[] sides = nums.clone();
+        Arrays.sort(sides);
+        for (int i = sides.length - 1; i >= 2; i--) {
+            int longest = sides[i];
+            // The two sides just below are the longest partners this one can have.
+            int shortest = sides[i - 2], mid = sides[i - 1];
+            int total = shortest + mid;
+            if (total > longest) return total + longest;
         }
         return 0;
     }

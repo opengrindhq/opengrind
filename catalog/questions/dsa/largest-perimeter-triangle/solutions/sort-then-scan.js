@@ -1,8 +1,11 @@
 function largestPerimeter(nums) {
-    nums.sort((a, b) => a - b);
-    // Test each group from the largest side down; the first group that passes has the largest sum.
-    for (let i = nums.length - 1; i >= 2; i--) {
-        if (nums[i - 2] + nums[i - 1] > nums[i]) return nums[i - 2] + nums[i - 1] + nums[i];
+    const sides = [...nums].sort((x, y) => x - y);
+    for (let i = sides.length - 1; i >= 2; i--) {
+        const longest = sides[i];
+        // The two sides just below are the longest partners this one can have.
+        const shortest = sides[i - 2], mid = sides[i - 1];
+        const total = shortest + mid;
+        if (total > longest) return total + longest;
     }
     return 0;
 }

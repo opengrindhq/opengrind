@@ -1,25 +1,31 @@
 ## Pattern
 
-Order the values first, then test neighbouring groups from the largest end down.
+Sort, then a greedy walk from the longest side down, with one test for each side.
 
 ## Key insight
 
-Once the lengths are in order, a triple is a triangle exactly when the two shorter lengths sum to more than the longest. If the largest length cannot be used with the two below it, no other triple that uses it can work either, because the two below it are the best possible partners. So the first passing group, counting down from the top, is the answer.
+In the sorted list, the two sides just below a side are the longest partners it can have. If they don't reach past it, no pair does, so it can be dropped. If they do, those three are the longest sides left, so no other triple has a larger perimeter.
 
 ## Questions that lead there
 
-1. How many triples are there for 10,000 lengths? Is checking them all reasonable?
-2. Take three lengths that do not form a triangle. Which one is the reason?
-3. If the two smaller sides are as large as they can be, what can you say about the largest side?
-4. Once the lengths are in order, which three lengths are the strongest candidates for the largest perimeter?
-5. What does that let you skip?
+1. Show `question`. When do three sticks form a triangle, and what happens when the sum only matches the longest?
+2. How would you find the largest perimeter with no cleverness at all? Show `every-triple`, then step through it.
+3. How many triples does one sum settle? How many triples do 10,000 sticks have?
+4. Take one stick as the longest side. Which two partners give it the best chance of closing?
+5. If even those two don't reach past it, what about every other pair?
+6. What could you do to the list first, so that those two partners are always easy to find?
+7. Which side should you test first, and what do you do when it fails? Show `from-the-top`, then step through it up to the last cross.
+8. Now a sum reaches past. Could any triple left have a larger perimeter? Show the last step of `from-the-top`.
+9. How many sums does the walk take at most?
 
 ## Traps
 
-- **Taking the three largest.** Ask: "Could a short triple beat a long one that fails the test?" Let them run `giant-side-trap`.
-- **Equal sums.** Ask whether two sides of 1 and 2 with a third side of 3 make a shape. Let them run `exactly-three-no-triangle`.
+- **Testing only the three longest sticks.** Ask: "One stick is far too long. Does that spoil the others?" Let them run `giant-side-trap`.
+- **Counting a sum that only matches.** Ask what shape 1, 2 and 3 make. Let them run `exactly-three-no-triangle`.
+- **Pairing the longest with the two shortest.** That is its worst chance of closing, not its best. Let them run `unsorted-mix`.
+- **Stopping one position too early.** The three shortest sides need a test too. Let them run `three-sides-ok`.
 
 ## Prerequisites
 
-- Ordering a list of numbers.
-- The triangle inequality: the two shorter sides sum to more than the longest.
+- Sorting a list of numbers.
+- The triangle rule: the two shorter sides add up to more than the longest.
