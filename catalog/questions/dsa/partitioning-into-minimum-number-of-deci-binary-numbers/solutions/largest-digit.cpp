@@ -5,8 +5,11 @@ using namespace std;
 class Solution {
 public:
     int minPartitions(string n) {
-        char best = '0';
-        for (char c : n) best = max(best, c);
-        return best - '0';
+        int best = 0;
+        for (char c : n) {
+            int digit = c - '0';
+            best = max(best, digit);
+        }
+        return best;
     }
 };
