@@ -7,6 +7,7 @@ def sort_string(s):
     while len(result) < len(s):
         for i in range(26):
             if counts[i] > 0:
-                result.append(chr(ord("a") + i))
+                letter = chr(ord("a") + i)
+                result.append(letter)
                 counts[i] -= 1
     return "".join(result)
