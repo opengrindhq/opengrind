@@ -6,11 +6,13 @@ Implement the class `Expect`:
 - `to_be(other)` checks that `other` is the same integer as the held value. If it is, the check passes and returns `"true"`. If not, the check fails with the message `"Not Equal"`.
 - `not_to_be(other)` checks that `other` is a different integer from the held value. If it is, the check passes and returns `"true"`. If not, the check fails with the message `"Equal"`.
 
-A failed check reports its message, not `"false"`. In a test library a failed check would raise an error carrying that message. Here each method returns the message as text instead, so every method call gives back one of `"true"`, `"Not Equal"` or `"Equal"`. The messages are exact and case-sensitive.
+A failed check returns its message as text, never `"false"`. It does not raise an error. The messages are exact, including capital letters and the space.
 
-Checks never change the held value. One checker may be asked many times, with either method, in any order, and each call is judged on its own.
+Checks never change the held value. One checker may be asked many times, with either method, in any order.
 
-The first call creates the checker. Every call after it is `to_be` or `not_to_be` on that checker. The constructor returns nothing, shown as `null`.
+The first call creates the checker and returns nothing, shown as `null`. Every later call is `to_be` or `not_to_be` on that checker.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
