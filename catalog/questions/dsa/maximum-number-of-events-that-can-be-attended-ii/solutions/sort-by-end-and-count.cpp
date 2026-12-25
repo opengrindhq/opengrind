@@ -18,11 +18,15 @@ public:
         for (int i = 0; i < n; i++) {
             before[i] = lower_bound(ends.begin(), ends.end(), ordered[i][0]) - ends.begin();
         }
+        // prev[b]: best total from the first b events, with one fewer pick.
         vector<long long> prev(n + 1, 0), cur(n + 1, 0);
-        for (int c = 0; c < k; c++) {
-            cur[0] = 0;
+        for (int count = 1; count <= k; count++) {
             for (int i = 0; i < n; i++) {
-                cur[i + 1] = max(cur[i], (long long)ordered[i][2] + prev[before[i]]);
+                int box = before[i];
+                long long earlier = prev[box];  // best total that can come before this event
+                long long take = ordered[i][2] + earlier;
+                long long skip = cur[i];
+                cur[i + 1] = max(take, skip);
             }
             prev = cur;
         }
