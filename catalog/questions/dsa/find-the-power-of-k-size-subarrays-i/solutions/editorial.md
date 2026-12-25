@@ -20,7 +20,7 @@ One number is enough. Call it the run: how many values in a row, up to this one,
 
 **A block is good exactly when the run at its last value is at least `k`.** Then the run covers the whole block, and the score is that last value.
 
-The picture below walks the first example. Watch whether orange, the run, fills the bracket, the block.
+The picture below walks the first example. Orange is the run, and blue is the block that ends here. Watch whether orange covers all of blue.
 
 <figure data-figure="one-walk"></figure>
 
