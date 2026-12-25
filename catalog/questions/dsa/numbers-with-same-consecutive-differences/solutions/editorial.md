@@ -1,19 +1,47 @@
 ## Test every number
 
-Write out each number with n digits, from 10 to the largest n-digit number, and check its neighbouring digits. A number is kept when every neighbouring pair is exactly k apart.
+The rule is easy to check on a finished number. The hard part is that very few numbers pass it.
 
-This is correct, and it is easy to write. It is also slow. For n = 9 there are about 900 million numbers to look at, far too many to check one by one.
+Start with the plain way. Go through every number with `n` digits, compare each digit with the one before it, and keep the number if every gap is `k`.
 
-Time is about 10 to the n, times n to check each number. Space is only the answer list.
+The picture below does this for two digits and a gap of 4. Each step runs to the next number that fits. Watch how much turns grey in between.
+
+<figure data-figure="every-number"></figure>
+
+It is correct, because no number is skipped. But there are 9 × 10^(n-1) numbers with `n` digits. For `n = 9` that is 900 million, and the answer never holds more than 1,556. The time is O(10^n × n), since checking one number takes up to `n` steps. The space is O(n + answers), for one number's digits and the list we return.
 
 ## Grow the numbers one digit at a time
 
-Start with the digits 1 to 9, since a number cannot begin with 0. Each round, look at every number built so far. Its last digit decides what can come next: the last digit plus k, and the last digit minus k. Keep each one that is still between 0 and 9, and add it to the end of the number. After n - 1 rounds every number has n digits.
+Most of those numbers break the rule at their first two digits, and we still tested them all. So don't write a number down and then check it. Build it so that it can't break the rule.
 
-Walk through n = 3, k = 9. The start list is 1 to 9. Round one: only 9 can grow, into 90 (9 minus 9). Round two: 90 has last digit 0, and 0 plus 9 gives 909. Only one number is left, 909.
+Say the last digit so far is `last`. Only two digits can come next: `last + k` and `last - k`. Each one counts only if it is from 0 to 9.
 
-Because each number has at most two ways to grow, the work is about n times the size of the answer. The answer for n = 9 is never large, so this does very little work.
+The picture below fills the same grid this way. Watch each row: we work out which columns fit, and never look at the others.
 
-When k is 0, the plus and minus options are the same digit. Use a set for the two options, or the same number is built twice.
+<figure data-figure="next-digit"></figure>
 
-Time is O(n × answers). Space is O(answers).
+Longer numbers work the same way, because the digits before the last one don't matter. Start with 1 to 9. In each round, add one more digit to every number we have. After `n - 1` rounds the numbers have `n` digits, and they are the answer.
+
+The picture below runs this for three digits. Some numbers split in two, and the others have only one way to go on.
+
+<figure data-figure="rounds"></figure>
+
+Each round finishes a whole level before the next one starts, so this is a breadth-first search. You can also follow one number to its full length, then go back and change its last choice. That is backtracking, and it finds the same numbers.
+
+### Why nothing is missed or repeated
+
+Take any number in the answer. Its first digit is one of our nine starts. Each later digit is `k` away from the one before, so it is one of the two we try. That gives exactly one path to the number, as long as the two candidates are different digits.
+
+When `k` is 0 they are the same digit. Adding both would double the copies in every round, and `trap-repeat-zeros` would return 1111 eight times. A set of the two candidates keeps just one.
+
+The other traps are in the range check. A 0 is banned only as the first digit, so 40 belongs in the answer on `min-size-n2-k4`.
+
+### Cost
+
+Could we build many numbers that die before reaching `n` digits? The picture below joins digits that are 6 apart, so building a number is walking along the lines. Look for the digits with no line.
+
+<figure data-figure="dead-ends"></figure>
+
+Only a first digit can die out. Any later digit was reached by a step of `k`, so a step back is always allowed. After the first round, every number we hold leads to at least one answer of its own.
+
+So from then on, no round holds more numbers than the answer does. With `n - 1` rounds and constant work for each number, the time is O(n × answers). The space is O(answers), for the current round and the next one.
