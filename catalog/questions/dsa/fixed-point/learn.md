@@ -1,27 +1,31 @@
 ## Pattern
 
-A sorted list where a question about one position can rule out a whole block of positions at once.
+Binary search for the first position that passes a test, on a sorted list where the test fails up to some point and passes from there on.
 
 ## Key insight
 
-Since the values are distinct and sorted, value minus position never gets smaller as you move right. So once a position's value is at least its position, every position after it is too. Only the first such position can be the smallest match, and only it needs checking.
+Call value minus position the gap. The values are distinct integers in ascending order, so the gap never falls from left to right. One gap in the middle therefore rules out a whole side. If any position matches, the first one whose gap isn't negative is the smallest match, so only that one needs a last check.
 
 ## Questions that lead there
 
-1. Check the middle position. Is its value below its position, at it, or above it?
-2. Suppose the middle value is above its position. What happens to values further right?
-3. Suppose the middle value is below its position. What happens to values further left?
-4. Do matches have to be spread out, or can they come in a run?
-5. If the middle position matches, can a smaller position match too?
-6. Once you can throw away half the positions each step, what is left to check?
+1. Show `question`. Which positions hold their own number here? Which one do we return?
+2. How would you find it with no cleverness at all? Show `scan`, then step through it.
+3. What did that walk never make use of about the list?
+4. Show `gaps` with its values and positions only. One step right, how much does the position grow? How much does the value grow, at least?
+5. So what can value minus position do from left to right? Reveal the row of gaps. What gap does a match have?
+6. The gap in the middle is negative. What does that say about everything to its left?
+7. The middle position matches. Can you stop there? What can you rule out? Show `halve`, then step through it.
+8. The search ends on the first gap that isn't negative. Must that gap be 0? Show `no-match`.
+9. What if every gap is negative? Where does the search end, and what must you check before you read the list there?
 
 ## Traps
 
-- **Stopping at the first match you see.** Ask whether a match in the middle can have a smaller match to its left. Let them run `fixed-run`.
-- **Trusting the first position that is ahead of its value.** Ask what that position's value actually is. Let them run `all-ahead`.
-- **Searching a list where a match sits on the left half.** Ask what the search should do when the middle is a match. Let them run `fixed-after-negative`.
+- **Stopping at the first match you see.** Ask: "Could a smaller position match too?" Let them run `fixed-run`.
+- **Skipping the last check.** Ask: "What does the position you found actually hold?" Let them run `all-ahead`.
+- **Reading past the end.** When every value is below its position, the search ends at the list's length. Ask: "Which position did you just read?" Let them run `single-negative`.
+- **Setting lo to mid.** With one position left, mid is lo, so the range never shrinks and the loop never ends. Let them run `single-negative`.
 
 ## Prerequisites
 
-- Searching a sorted list by halving the range.
-- Reasoning about what changes between neighbouring values.
+- Binary search on a sorted list.
+- Saying what changes between two neighbouring values.

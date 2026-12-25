@@ -1,17 +1,50 @@
 ## Check every position
 
-Walk the list from left to right. At each position, compare the stored value with the position. The first match is the answer; if the walk ends with no match, the answer is `-1`.
+A match can sit anywhere in the list, and there may be several. We want the smallest.
 
-This is always correct and needs no extra memory: O(n) time, O(1) space. At the size limit of fewer than 10,000 values, it is fast enough.
+The simplest way is to walk from left to right and compare each value with its position. The first match is the smallest one, so we can stop there. The picture below walks `arr = [-5, -3, 2, 3, 4, 7, 9]`.
 
-On the first example, `arr = [-5, 1, 3, 4, 9]`: position 0 holds -5, not 0. Position 1 holds 1, a match. The walk stops after two checks and returns 1.
+<figure data-figure="scan"></figure>
+
+If the walk reaches the end with no match, the answer is `-1`.
+
+This is correct, because no position is skipped. It takes O(n) time, since a list with no match is read to the end. It uses O(1) space. But it never uses the order of the list.
 
 ## Search for the first value that is not below its position
 
-The values are distinct and sorted, so value minus position never gets smaller as you move right. Each step to the right adds at least 0 to that gap. So the positions where the value is at least the position form a block that runs to the end of the list.
+Take each value minus its position, and call that the gap. A match is a gap of 0.
 
-Search for the first position in that block with a halving search. Then check whether that position is an exact match. If any match exists, it must sit in this block, and the first position of the block is the smallest one.
+Move one step right. The position grows by exactly 1. The values are different integers in increasing order, so the value grows by at least 1. So the gap can rise or stay level, but it never falls.
 
-The first example, `arr = [-5, 1, 3, 4, 9]`, with the range from 0 to 5: the middle position 2 holds 3, which is at least 2, so the range becomes 0 to 2. The middle position 1 holds 1, at least 1, so the range becomes 0 to 1. The middle position 0 holds -5, below 0, so the range becomes 1 to 1. Position 1 holds 1, a match.
+<figure data-figure="gaps"></figure>
 
-This is O(log n) time and O(1) space.
+That splits the list into two blocks: negative gaps first, then gaps of 0 or more. No match is in the first block. The second block starts with its smallest gap, so if any gap is 0, the first one is.
+
+So we look for the start of the second block. Look at the gap in the middle:
+
+- If it is negative, every gap to its left is negative too. Drop the middle and everything before it.
+- Otherwise the block has already started. Drop everything after the middle, but keep the middle, which may be the start.
+
+Each look drops about half of the positions left. This is binary search. Watch the first step below: position 3 is a match, and the search still goes on, because a smaller one may match too.
+
+<figure data-figure="halve"></figure>
+
+### The last check
+
+The search finds where the second block starts. It doesn't promise a gap of 0 there, because the gap can start above 0 or jump over it. The picture below runs the same search on `arr = [2, 3, 5, 9, 12]`.
+
+<figure data-figure="no-match"></figure>
+
+So compare the value with the position once more, and return `-1` if they differ.
+
+There may also be no second block at all. On `arr = [-1]`, the only gap is negative. That is why `hi` starts just past the last position. Then `lo` ends at the list's length, 1, and we must check for that before reading `arr[lo]`.
+
+### Two traps
+
+Returning the middle position as soon as it matches can miss a smaller match. On `arr = [0, 1, 2, 3, 4, 5, 9]`, the middle position 3 matches, but the answer is 0.
+
+Leaving out the last check returns a position that doesn't match. On `arr = [5, 6, 7]`, the search ends at position 0, which holds 5. The answer is `-1`.
+
+### Cost
+
+Each step halves the positions left, so the search takes O(log n) time. A list of 9,999 values needs at most 14 looks. Only a few variables are kept, so it uses O(1) space.
