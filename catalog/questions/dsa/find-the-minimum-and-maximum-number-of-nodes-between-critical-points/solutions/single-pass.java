@@ -3,16 +3,21 @@ class Solution {
         int first = -1;
         int last = -1;
         int minGap = Integer.MAX_VALUE;
+        int maxGap = -1;
         ListNode prev = head;
         ListNode cur = head.next;
         int index = 1;
         while (cur.next != null) {
             ListNode nxt = cur.next;
-            if ((cur.val > prev.val && cur.val > nxt.val) || (cur.val < prev.val && cur.val < nxt.val)) {
+            boolean peak = cur.val > prev.val && cur.val > nxt.val;
+            boolean valley = cur.val < prev.val && cur.val < nxt.val;
+            if (peak || valley) {
                 if (first == -1) {
                     first = index;
                 } else {
-                    minGap = Math.min(minGap, index - last);
+                    int gap = index - last;
+                    minGap = Math.min(minGap, gap);
+                    maxGap = index - first;
                 }
                 last = index;
             }
@@ -23,6 +28,6 @@ class Solution {
         if (first == -1 || first == last) {
             return new int[]{-1, -1};
         }
-        return new int[]{minGap, last - first};
+        return new int[]{minGap, maxGap};
     }
 }
