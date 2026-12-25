@@ -9,5 +9,6 @@ function minCostToMoveChips(position) {
             odd++;
         }
     }
-    return Math.min(odd, position.length - odd);
+    const even = position.length - odd;
+    return Math.min(odd, even); // the smaller group changes sides, one paid step per chip
 }
