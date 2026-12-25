@@ -2,27 +2,35 @@ def generate_palindromes(s):
     counts = {}
     for ch in s:
         counts[ch] = counts.get(ch, 0) + 1
-    odd = [ch for ch, c in counts.items() if c % 2]
-    if len(odd) > 1:
-        return []
-    middle = odd[0] if odd else ""
-    half_counts = {ch: c // 2 for ch, c in counts.items()}
-    half_len = len(s) // 2
+    half = {}
+    middle = ""
+    odd = 0
+    for ch, count in counts.items():
+        pairs = count // 2
+        half[ch] = pairs
+        if count % 2 == 1:
+            odd += 1
+            middle = ch
     result = []
-    chosen = []
+    if odd > 1:
+        return result
+    letters = sorted(half)
+    target = len(s) // 2
+    left = []
 
-    def walk():
-        if len(chosen) == half_len:
-            left = "".join(chosen)
-            result.append(left + middle + left[::-1])
+    def build():
+        if len(left) == target:
+            right = left[::-1]
+            palindrome = "".join(left) + middle + "".join(right)
+            result.append(palindrome)
             return
-        for ch in sorted(half_counts):
-            if half_counts[ch]:
-                half_counts[ch] -= 1
-                chosen.append(ch)
-                walk()
-                chosen.pop()
-                half_counts[ch] += 1
+        choices = [ch for ch in letters if half[ch] > 0]
+        for ch in choices:
+            half[ch] -= 1
+            left.append(ch)
+            build()
+            left.pop()
+            half[ch] += 1
 
-    walk()
+    build()
     return result

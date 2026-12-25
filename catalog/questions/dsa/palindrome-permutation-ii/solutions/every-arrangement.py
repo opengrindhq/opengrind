@@ -3,7 +3,8 @@ def generate_palindromes(s):
 
     def walk(rest, chosen):
         if not rest:
-            if chosen == chosen[::-1]:
+            backwards = chosen[::-1]
+            if chosen == backwards:
                 found.add(chosen)
             return
         for i, ch in enumerate(rest):
