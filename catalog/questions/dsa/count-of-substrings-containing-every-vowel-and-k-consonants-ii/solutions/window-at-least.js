@@ -10,8 +10,8 @@ function countOfSubstrings(word, k) {
   const atLeast = (need) => {
     const counts = [0, 0, 0, 0, 0];
     let missing = 5, consonants = 0, left = 0, total = 0;
-    for (const ch of word) {
-      const v = vowels.indexOf(ch);
+    for (let right = 0; right < word.length; right++) {
+      const v = vowels.indexOf(word[right]);
       if (v >= 0) {
         if (counts[v]++ === 0) missing--;
       } else {
@@ -26,11 +26,12 @@ function countOfSubstrings(word, k) {
           consonants--;
         }
       }
-      // Every start before `left` is valid for this right end.
-      total += left;
+      total += left;  // every start before `left` works for this end
     }
     return total;
   };
 
-  return atLeast(k) - atLeast(k + 1);
+  const atLeastK = atLeast(k);
+  const more = atLeast(k + 1);
+  return atLeastK - more;
 }

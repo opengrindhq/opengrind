@@ -4,7 +4,9 @@ using namespace std;
 class Solution {
 public:
     long long countOfSubstrings(string word, int k) {
-        return atLeast(word, k) - atLeast(word, k + 1);
+        long long atLeastK = atLeast(word, k);
+        long long more = atLeast(word, k + 1);
+        return atLeastK - more;
     }
 
 private:
@@ -24,8 +26,8 @@ private:
         int counts[5] = {0, 0, 0, 0, 0};
         int missing = 5, consonants = 0, left = 0;
         long long total = 0;
-        for (char ch : word) {
-            int v = vowelIndex(ch);
+        for (int right = 0; right < (int)word.size(); right++) {
+            int v = vowelIndex(word[right]);
             if (v >= 0) {
                 if (counts[v]++ == 0) missing--;
             } else {
@@ -40,8 +42,7 @@ private:
                     consonants--;
                 }
             }
-            // Every start before `left` is valid for this right end.
-            total += left;
+            total += left;  // every start before `left` works for this end
         }
         return total;
     }
