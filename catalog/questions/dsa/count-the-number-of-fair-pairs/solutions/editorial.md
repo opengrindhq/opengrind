@@ -1,25 +1,44 @@
 ## Check every pair
 
-Any two positions `i < j` form a pair. Check each one: add the two numbers, and count the pair when the sum lies between `lower` and `upper`. A list of 100,000 numbers has about 5 billion pairs, so this is O(n²) time and O(1) space. It is correct, and fine for a short list.
+A fair sum has to pass two tests: not too small, and not too large. The fair pairs can be anywhere in the list.
+
+The simplest way is to add up every pair. Count the pair when its sum is from `lower` to `upper`, with both bounds included.
+
+The picture below does this on the last example. The grid has one cell for each pair. Watch the colours: green sums are fair, orange ones are below `lower`, and blue ones are above `upper`.
+
+<figure data-figure="every-pair"></figure>
+
+It is correct, because no pair is skipped. But 100,000 numbers make about 5 billion pairs. That is O(n²) time and O(1) space, which is too slow. We need one sum to settle many pairs.
 
 ## Sort, then count from both ends
 
-Sorting the numbers does not change how many pairs are fair, so sort first.
+Two bounds at once are awkward, so take them one at a time. Count every pair with a sum up to `upper`. Some of those are below `lower`, so count them too and take them away. What is left is fair.
 
-First count the pairs whose sum is at most a limit. Put one pointer on the smallest number and one on the largest. If those two sum to at most the limit, the smallest number pairs with every number from its right neighbour up to the largest, because each of those sums is at most the two-end sum. Add those pairs and move the left pointer right. If the two sum to more than the limit, the largest number cannot pair with anything left, so move the right pointer left.
+Now we only need a fast way to count the pairs up to one limit. Sort the list first. This is safe: sorting moves the numbers, but every pair of numbers is still there once.
 
-Do this once for `upper`, once for `lower - 1`, and subtract.
+Add the smallest number and the largest. There are two cases:
 
-On `nums = [2, 5, -1, 4, 3, 5]`, `lower = 4`, `upper = 7`, the sorted list is `[-1, 2, 3, 4, 5, 5]`. Counting pairs with sum at most 7:
+- **The sum is within the limit.** The smallest number fits even with its largest partner, so it fits with every partner. Count them all, `hi - lo` pairs, and move `lo` up.
+- **The sum is above the limit.** The largest number is too big even with its smallest partner, so it is too big with every partner. Count none of them, and move `hi` down.
 
-| Left value | Right value | Sum | Action | Pairs added |
-|---|---|---|---|---|
-| -1 | 5 | 4 | count, move left | 5 |
-| 2 | 5 | 7 | count, move left | 4 |
-| 3 | 5 | 8 | move right | 0 |
-| 3 | 5 | 8 | move right | 0 |
-| 3 | 4 | 7 | count, move left | 1 |
+Either way, one number is finished. Repeat until the two ends meet. Moving two ends toward each other like this is called two pointers.
 
-The total is 10. For `lower - 1 = 3` the pairs are -1 + 2, -1 + 3 and -1 + 4, which is 3. So the answer is 10 - 3 = 7.
+The picture below makes both walks on the last example. In the first, watch a whole row turn green or a whole column turn blue after one sum. In the second, the pairs below `lower` are crossed out of the green.
 
-Each step moves one pointer, so a count takes n steps. Overall the cost is O(n log n) time for the sort and O(n) space for the sorted copy.
+<figure data-figure="two-walks"></figure>
+
+The first walk counts 7 pairs and the second takes back 2, so 5 are fair.
+
+### Why nothing is missed
+
+Each step finishes one number, and settles every pair it still had. So each pair is settled exactly once in each walk. A fair pair is counted in the first walk only. A pair below `lower` is counted in both, so it cancels out. A pair above `upper` is counted in neither.
+
+### The traps
+
+The second limit is `lower - 1`, not `lower`. A sum of exactly `lower` is fair, so it must not be taken away. On `nums = [1, 2]` with both bounds 3, using `lower` returns 0, but the answer is 1.
+
+The count also outgrows 32 bits. A list of 100,000 equal numbers can have 4,999,950,000 fair pairs. In C++ and Java, keep the count in a 64-bit integer.
+
+### Cost
+
+Sorting takes O(n log n) time. Each walk takes `n - 1` steps, because every step finishes one number. The sort is the larger part, so the total is O(n log n). The sorted copy takes O(n) space.
