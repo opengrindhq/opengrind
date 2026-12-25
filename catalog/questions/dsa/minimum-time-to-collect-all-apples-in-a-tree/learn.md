@@ -24,7 +24,7 @@ An edge is crossed twice when an apple lies past it, and never otherwise. Whethe
 - **Paying once per apple for a shared edge.** Ask what one trip through that edge can collect. Let them run `shared-path`.
 - **Going by vertex number, not by the order of the walk.** Ask whether a parent always has the smaller number. Let them run `apple-behind-a-hub`.
 - **Paying for vertex 0.** It has no edge above it. Let them run `apple-at-root-only`.
-- **Recursing down a very long line.** Ask how many calls would be open at once. Let them run `path-deep`.
+- **Climbing from every apple.** Right, but too slow on a long line. Let them run `path-deep`.
 
 ## Prerequisites
 

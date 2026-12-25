@@ -40,7 +40,7 @@ When a vertex's turn comes, all its children have had theirs, so its mark is fin
 
 **Going by vertex number.** A parent can have a larger number than its child. In the first example, vertex 1 hangs from vertex 2. Counting down from the largest number checks vertex 2 before vertex 1 has marked it, and returns 2, not 4.
 
-**Recursion.** A recursive walk from vertex 0 gives the same answer (post-order depth-first search). But on a line of 100,000 vertices it nests 100,000 calls, and Python stops at about 1,000 by default. The stored order avoids that.
+**Recursion.** A recursive walk from vertex 0 (post-order depth-first search) gives the same answer. But on a line of 100,000 vertices it nests 100,000 calls. Our runner allows that; Python on its own stops at about 1,000. The stored order needs no nesting.
 
 ### Cost
 
