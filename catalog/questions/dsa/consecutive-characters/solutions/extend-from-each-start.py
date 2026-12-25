@@ -4,5 +4,6 @@ def max_power(s: str) -> int:
         end = start
         while end < len(s) and s[end] == s[start]:
             end += 1
-        best = max(best, end - start)
+        length = end - start
+        best = max(best, length)
     return best

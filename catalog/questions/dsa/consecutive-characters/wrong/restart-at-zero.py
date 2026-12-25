@@ -1,5 +1,5 @@
 def max_power(s: str) -> int:
-    # Wrong on purpose: a new stretch starts at zero, so its first letter is never counted.
+    # Wrong on purpose: a new stretch starts at zero, not one, so its first letter is never counted.
     best = 1
     run = 1
     for i in range(1, len(s)):
