@@ -14,7 +14,7 @@ The picture below runs this on `abacc` with `k = 2`. Each box shows a piece and 
 
 This is correct, because it tries both choices whenever there is a choice. But each removal can double the number of pieces to check. That gives up to 2^k ways to spend the budget.
 
-Along one way there are up to `n` pieces, and copying each takes up to `n` steps. So the time is O(2^k · n²). The waiting calls hold up to `n` pieces of up to `n` letters, so the space is O(n²). A string of 1,000 letters with a budget of 300 never finishes.
+Along one way there are up to `n` pieces, and copying each takes up to `n` steps. So the time is O(2^k · n²). The waiting calls hold up to `n` pieces of up to `n` letters, so the space is O(n²). A random string of 1,000 letters with a budget of 300 never finishes.
 
 ## Keep the longest palindrome
 
