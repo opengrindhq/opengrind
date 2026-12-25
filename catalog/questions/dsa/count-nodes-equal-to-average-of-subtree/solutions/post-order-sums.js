@@ -1,15 +1,17 @@
 function averageOfSubtree(root) {
     let count = 0;
 
-    // Returns [sum, size] of the subtree at node.
+    // Returns the sum and the size of the subtree at node.
     function visit(node) {
         if (node === null) return [0, 0];
-        const [ls, lc] = visit(node.left);
-        const [rs, rc] = visit(node.right);
-        const sum = ls + rs + node.val;
-        const size = lc + rc + 1;
-        if (node.val === Math.floor(sum / size)) count++;
-        return [sum, size];
+        const [leftSum, leftSize] = visit(node.left);
+        const [rightSum, rightSize] = visit(node.right);
+        const total = leftSum + rightSum + node.val;
+        const size = leftSize + rightSize + 1;
+        const average = Math.floor(total / size);
+        const matches = node.val === average;
+        if (matches) count++;
+        return [total, size];
     }
 
     visit(root);
