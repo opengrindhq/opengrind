@@ -1,15 +1,44 @@
-## Walk outward in four directions
+## One walk for each direction
 
-Find the rook. Then, for each of the four directions (up, down, left and right), step one square at a time from the rook. There are three things a square can be:
+It's tempting to count every pawn in the rook's row and column. But a piece in between stops the rook, so some of those pawns are out of reach. The hard part is telling them apart.
 
-- An empty square. Keep going.
-- A pawn. The rook can take it. Count one and stop walking in this direction.
-- A bishop. The rook is blocked. Stop walking in this direction without counting.
+### Brute force
 
-The walk also stops at the edge of the board. Each direction counts at most one pawn, because the first piece met either is the capture or blocks the rest of the line.
+Check each pawn on its own. Is it in the rook's row or column? If so, look at every square between the two. The rook can capture the pawn only if all of them are empty.
 
-Walk through example 1. The rook is in the top-left corner. Going right, the squares are empty until the pawn at the far end, so that is one capture. Going down, the squares are empty until the pawn four rows below, which is another capture. Going up and going left the rook meets the edge at once, so nothing counts. The total is 2.
+This is correct, but it reads the same squares again and again. On a board with R rows and C columns, about R + C pawns can share the rook's row or column. Each check can read a whole row or column.
 
-The board has 64 squares, so the four walks touch at most 14 squares around the rook, and the search for the rook touches 64 squares. The time is O(R · C) for an R by C board, which here is a fixed, small amount. The space is O(1).
+### Start from the rook instead
 
-The mistakes to watch for are counting a bishop as a capture, and walking past a piece to count a pawn behind it. Both come from forgetting that the first piece in a line is the only one that matters.
+**In each direction, only the first piece matters, because the rook can't pass it.** So we don't need to visit the pawns at all. We find the rook and walk one direction at a time, square by square:
+
+- An empty square: keep walking.
+- A pawn: count it and stop.
+- A bishop: stop without counting.
+- The edge of the board: stop.
+
+The picture below walks the second example. Watch the grey squares on the left: they hold a pawn, and the walk never reads it.
+
+<figure data-figure="walks"></figure>
+
+The code keeps each direction as a pair `(dr, dc)`, the change in row and column for one square. Then one loop serves all four directions.
+
+### Why it is correct
+
+The rook's move goes in one of the four directions, and we walk them all. In each one, every square before the first piece is empty, so the rook can reach that piece. If it is a pawn, it counts. Nothing behind it can be reached, so stopping misses no capture. The four directions share no square, so no pawn is counted twice.
+
+### Two slips to avoid
+
+**Forgetting what stands between.** On `pawn-behind-pawn`, two pawns stand side by side to the right of the rook. Counting the row gives 2, but only the first can be captured.
+
+<figure data-figure="every-pawn"></figure>
+
+**Counting a bishop.** A bishop stops the walk just as a pawn does, but it is not a capture. On `adjacent-bishop`, code that adds one for any first piece answers 1, not 0.
+
+<figure data-figure="any-piece"></figure>
+
+### Cost
+
+Finding the rook reads up to R × C squares. The four walks together read less than one row and one column: at most 14 squares on this board. So the time is O(R × C), all of it spent finding the rook.
+
+The brute force has to find the rook too, so on an 8 by 8 board the saving is small. The larger gain is simpler code, with one rule for each kind of square. We keep only a few numbers, so the space is O(1).

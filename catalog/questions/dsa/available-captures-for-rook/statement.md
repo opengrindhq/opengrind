@@ -1,8 +1,10 @@
-You get a board as a grid of characters, eight rows by eight columns. Exactly one cell holds the white rook, written as R. Other cells hold a white bishop, written as B, a black pawn, written as p, or a dot for an empty square.
+You get a chess board as a grid of characters. An `R` is the one white rook, a `B` is a white bishop, a `p` is a black pawn, and a dot is an empty square.
 
-The rook moves in a straight line up, down, left or right, any number of squares. It cannot go past a piece, and it cannot leave the board. A rook can capture a pawn only if the pawn is the first piece the rook meets in one of those four directions.
+<figure data-figure="question"></figure>
 
-Return the number of pawns the rook can capture in one move.
+In one move, the rook goes in a straight line up, down, left or right, over any number of empty squares. It cannot pass another piece, and it cannot leave the board. It can capture a pawn only if that pawn is the first piece it meets in its direction. It cannot capture a bishop, which is on its own side.
+
+Return the number of pawns the rook can capture in one move. It may be 0.
 
 ## Constraints
 
