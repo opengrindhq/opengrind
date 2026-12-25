@@ -8,8 +8,11 @@ class Solution {
             List<Integer> group = topTwo.computeIfAbsent(s, k -> new ArrayList<>());
             group.add(x);
             group.sort(Comparator.reverseOrder());
-            if (group.size() > 2) group.remove(group.size() - 1);
-            if (group.size() == 2) answer = Math.max(answer, group.get(0) + group.get(1));
+            if (group.size() > 2) group.remove(group.size() - 1);  // a better pair never needs the smallest of three
+            if (group.size() == 2) {
+                int total = group.get(0) + group.get(1);
+                answer = Math.max(answer, total);
+            }
         }
         return answer;
     }
