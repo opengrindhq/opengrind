@@ -1,25 +1,27 @@
 class Solution {
     public int[] answerQueries(int[] nums, int[] queries) {
-        int[] pref = nums.clone();
-        Arrays.sort(pref);
-        for (int i = 1; i < pref.length; i++) {
-            pref[i] += pref[i - 1];
+        int[] ordered = nums.clone();
+        Arrays.sort(ordered);
+        int[] totals = new int[ordered.length]; // totals[i] adds up the i + 1 smallest numbers
+        int total = 0; // at most 1000 numbers of 10^6 each, so 32 bits are enough
+        for (int i = 0; i < ordered.length; i++) {
+            total += ordered[i];
+            totals[i] = total;
         }
-        int[] ans = new int[queries.length];
+
+        int[] lengths = new int[queries.length];
         for (int i = 0; i < queries.length; i++) {
-            int q = queries[i];
-            int lo = 0;
-            int hi = pref.length;
+            int limit = queries[i];
+            // lo numbers surely fit, and more than hi surely don't.
+            int lo = 0, hi = totals.length;
             while (lo < hi) {
-                int mid = lo + (hi - lo) / 2;
-                if (pref[mid] <= q) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
+                int mid = (lo + hi) / 2;
+                int count = mid + 1;
+                if (totals[mid] <= limit) lo = count;
+                else hi = mid;
             }
-            ans[i] = lo;
+            lengths[i] = lo;
         }
-        return ans;
+        return lengths;
     }
 }
