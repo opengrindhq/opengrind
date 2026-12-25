@@ -3,13 +3,15 @@
  * @return {number[]}
  */
 function sortByBits(arr) {
-    const ones = x => {
-        let count = 0;
+    const countOnes = x => {
+        let ones = 0;
         while (x > 0) {
-            count += x & 1;
+            ones += x & 1;
             x >>= 1;
         }
-        return count;
+        return ones;
     };
-    return [...arr].sort((a, b) => (ones(a) - ones(b)) || (a - b));
+    // Fewer 1 bits first; on a tie, the smaller value first.
+    const ranked = [...arr].sort((a, b) => (countOnes(a) - countOnes(b)) || (a - b));
+    return ranked;
 }

@@ -5,12 +5,12 @@ using namespace std;
 class Solution {
 public:
     vector<int> sortByBits(vector<int>& arr) {
-        vector<int> result = arr;
-        sort(result.begin(), result.end(), [](int a, int b) {
-            int ca = __builtin_popcount(a), cb = __builtin_popcount(b);
-            if (ca != cb) return ca < cb;
-            return a < b;
+        vector<int> ranked = arr;
+        sort(ranked.begin(), ranked.end(), [](int a, int b) {
+            int onesA = __builtin_popcount(a), onesB = __builtin_popcount(b);
+            if (onesA != onesB) return onesA < onesB;  // fewer 1 bits first
+            return a < b;                              // on a tie, the smaller value first
         });
-        return result;
+        return ranked;
     }
 };
