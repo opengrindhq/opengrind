@@ -33,7 +33,7 @@ The walk above got stuck for only one reason: `arr` had too few of some value. I
 
 What matters is which values each array holds, and how many of each. Sorting a copy of each array takes the order away and keeps exactly that. The arrays can be made equal when the two sorted copies are the same.
 
-The picture below sorts the same example and reads both copies side by side.
+The picture below sorts the fourth example again and reads both copies side by side.
 
 <figure data-figure="in-order"></figure>
 
