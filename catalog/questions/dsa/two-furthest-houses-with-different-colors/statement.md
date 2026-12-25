@@ -1,6 +1,8 @@
-Houses stand in a row, numbered from 0. House `i` is painted the colour `colors[i]`. The distance between houses `i` and `j` is `|i - j|`.
+Houses stand in a row, numbered from 0. House `i` has the colour `colors[i]`, an integer. Colours may repeat. The distance between houses `i` and `j` is `|i - j|`.
 
-Return the greatest distance between two houses that have different colours.
+Return the greatest distance between two houses of different colours.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
