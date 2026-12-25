@@ -1,17 +1,15 @@
 from itertools import product
 
-ALLOWED_NEXT = {
-    "a": "e",
-    "e": "ai",
-    "i": "aeou",
-    "o": "iu",
-    "u": "a",
-}
-
 
 def count_vowel_permutation(n: int) -> int:
+    MOD = 10**9 + 7
+    vowels = "aeiou"
+    allowed_next = {"a": "e", "e": "ai", "i": "aeou", "o": "iu", "u": "a"}
     count = 0
-    for word in product("aeiou", repeat=n):
-        if all(word[k + 1] in ALLOWED_NEXT[word[k]] for k in range(n - 1)):
-            count += 1
-    return count % (10**9 + 7)
+    for first in vowels:
+        for rest in product(vowels, repeat=n - 1):
+            word = (first,) + rest
+            if all(word[k + 1] in allowed_next[word[k]] for k in range(n - 1)):
+                count += 1
+    total = count % MOD
+    return total
