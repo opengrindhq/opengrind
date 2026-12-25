@@ -1,10 +1,16 @@
 class Solution {
 public:
     TreeNode* pruneTree(TreeNode* root) {
-        if (root == nullptr) return nullptr;
-        root->left = pruneTree(root->left);
-        root->right = pruneTree(root->right);
-        if (root->val == 0 && root->left == nullptr && root->right == nullptr) return nullptr;
-        return root;
+        return prune(root);
+    }
+
+private:
+    // Returns the node if it stays, otherwise nullptr. Both children are settled first.
+    TreeNode* prune(TreeNode* node) {
+        if (node == nullptr) return nullptr;
+        node->left = prune(node->left);
+        node->right = prune(node->right);
+        bool keep = node->val == 1 || node->left != nullptr || node->right != nullptr;
+        return keep ? node : nullptr;
     }
 };
