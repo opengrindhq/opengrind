@@ -12,7 +12,7 @@ Brackets are worked out first. After that, these rules decide which operator goe
 
 - `^` binds tightest, then `*` and `/`, then `+` and `-`.
 - `^` groups from the right, so `a^b^c` means `a^(b^c)`.
-- The others group from the left when they bind equally tightly, such as `*` and `/`. So `a-b+c` means `(a-b)+c`.
+- The others group from the left when they bind equally tightly, such as `+` and `-`. So `a-b+c` means `(a-b)+c`.
 
 The picture below shows the first example.
 
