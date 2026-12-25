@@ -9,7 +9,7 @@ function longestWellPerforming(hours) {
     for (let i = 0; i < n; i++) {
         score[i + 1] = score[i] + (hours[i] > 8 ? 1 : -1);
     }
-    // A start is only worth keeping if no earlier start has a lower score.
+    // A start is only worth keeping if its score is lower than every score before it.
     const starts = [0];
     for (let i = 1; i <= n; i++) {
         if (score[i] < score[starts[starts.length - 1]]) {
@@ -17,9 +17,12 @@ function longestWellPerforming(hours) {
         }
     }
     let best = 0;
+    // From the last end back, the first end above a start is its farthest one, so that start is done.
     for (let j = n; j >= 0; j--) {
         while (starts.length > 0 && score[j] > score[starts[starts.length - 1]]) {
-            best = Math.max(best, j - starts.pop());
+            const start = starts.pop();
+            const length = j - start;
+            best = Math.max(best, length);
         }
     }
     return best;

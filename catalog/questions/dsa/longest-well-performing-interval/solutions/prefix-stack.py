@@ -5,13 +5,16 @@ def longest_well_performing(hours: list[int]) -> int:
     score = [0] * (n + 1)
     for i, h in enumerate(hours):
         score[i + 1] = score[i] + (1 if h > 8 else -1)
-    # A start is only worth keeping if no earlier start has a lower score: the stack holds those lows.
+    # A start is only worth keeping if its score is lower than every score before it.
     starts = [0]
     for i in range(1, n + 1):
         if score[i] < score[starts[-1]]:
             starts.append(i)
     best = 0
+    # From the last end back, the first end above a start is its farthest one, so that start is done.
     for j in range(n, -1, -1):
         while starts and score[j] > score[starts[-1]]:
-            best = max(best, j - starts.pop())
+            start = starts.pop()
+            length = j - start
+            best = max(best, length)
     return best
