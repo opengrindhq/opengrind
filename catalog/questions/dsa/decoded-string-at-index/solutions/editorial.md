@@ -1,17 +1,40 @@
 ## Build the whole tape
 
-Read the string from left to right. A letter goes on the end of a list. A digit `d` makes the list `d` copies of itself. When the list is complete, return the letter at position `k`.
+We want one letter, but the string only says how to write the whole tape. The simplest way is to do what it says. Add each letter, copy the tape at each digit, then read position `k`.
 
-This is correct, and it is a good way to check the other answers on small strings. But the tape grows fast. A string of 100 characters can decode to billions of letters, or more. The list will not fit in memory, so it fails at the limits.
+The picture below does this for the fourth example, `s = "ab3c2"` with `k = 12`. Watch the last row too. It keeps only the length after each character.
+
+<figure data-figure="build"></figure>
+
+This is correct, and handy for checking small cases. But every digit at least doubles the tape. A string of 100 characters can stand for more than a billion billion letters, and no memory holds that. Time and space are both O(L), where L is the length of the finished tape.
 
 ## Find the length, then walk back
 
-The tape length is easy to track. A letter adds 1. A digit `d` multiplies the length by `d`. Compute that length first, without building anything.
+The last row of that picture never needed the tape. A letter adds 1 to the length, and a digit `d` multiplies it by `d`. So the final length comes from `s` alone.
 
-Now walk the string from right to left, keeping the length and a zero-based position `t`. When you meet a digit `d`, the tape before it was `length / d` long and repeated `d` times. The position lies inside one of those copies, so take `t` modulo the shorter length. When you meet a letter, the tape ends with that letter. If `t` is the last place, the answer is this letter. Otherwise drop the letter from the tape and move on.
+Now look at the last digit. It wrote copies that all read the same. A position in any copy therefore has the same letter as the same place in the first copy. We can move there and forget the other copies.
 
-Take `s = "a2b"` with `k = 3`. The length is 3, so `t = 2`. Reading from the right, `b` is the last letter of a 3-long tape, and `t` is 2, so the answer is `b`.
+That gives a way to undo the string from its end, one character at a time. Keep the length left, `size`, and the place we follow, `t`. Counting from zero makes the sums simple, so `t` starts at `k - 1`.
 
-Take `s = "xy4"` with `k = 6`. The length is 8, so `t = 5`. The digit 4 makes the tape 2 long, and `t` becomes `5 mod 2 = 1`. Then `y` is the last letter of the 2-long tape, and `t = 1`, so the answer is `y`.
+- **A digit `d`:** divide `size` by `d`, which gives the length of one copy. Then `t mod size` is the place inside the first copy.
+- **A letter:** it was the last one added, so it sits at place `size - 1`. If `t` is there, this letter is the answer. If not, take the letter off, and `size` drops by 1.
 
-Every character is visited once, and only a few numbers are kept. The method is O(n) time and O(1) space.
+The picture below runs this on the same example. Follow the arrow at each digit: `t` moves, but the letter under it stays the same.
+
+<figure data-figure="walk-back"></figure>
+
+### Why it's correct
+
+After each step, the letter at `t` on the shorter tape is still the letter we were asked for. The place `t` is also always inside what is left. The remainder puts it there at a digit, and a letter is only taken off when `t` comes before it. When one letter is left, `t` must be on it, so the walk always finds an answer.
+
+### The trap at a digit
+
+It is tempting to subtract one copy's length instead of taking the remainder. That works for a digit 2, where at most one whole copy comes before the position. With a 3, two whole copies can come before it. The picture below makes that mistake on the same example.
+
+<figure data-figure="one-subtraction"></figure>
+
+The test `trap-three` catches it as well: `"ab3"` with `k = 5`.
+
+### Cost
+
+We read the string once forward and once back, with constant work for each character. That is O(n) time for a string of `n` characters. Only `size` and `t` are kept, so the space is O(1). The length can pass the 32-bit range, so `size` needs 64 bits. JavaScript's ordinary numbers are not exact that far, so its code uses `BigInt`.
