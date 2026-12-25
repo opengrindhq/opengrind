@@ -1,6 +1,12 @@
-You are given `n` non-negative integers in `arr`. Split the elements into two groups so that every element is in exactly one group. The groups may have different sizes, and one group may be empty. Groups need not be contiguous: any element can go in either group.
+You are given a list `arr` of `n` non-negative integers. Values can repeat.
 
-The gap of a split is the absolute difference between the two group sums. Return the smallest gap over all possible splits.
+Split the list into two groups. Every element goes into exactly one group. The groups can have different sizes, and one group may be empty. An element can go into either group, wherever it stands in the list.
+
+The gap of a split is the absolute difference between the two group sums. Return the smallest gap any split can have.
+
+The picture below shows the elements of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
