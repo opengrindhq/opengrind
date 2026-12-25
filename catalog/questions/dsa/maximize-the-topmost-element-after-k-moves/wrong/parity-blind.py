@@ -2,7 +2,7 @@ def maximum_top(nums: list[int], k: int) -> int:
     n = len(nums)
     if k == 0:
         return nums[0]
-    # The one-number case is missing: a single number on an odd move count has to end with an empty pile.
+    # The one-number case is missing: after an odd number of moves, a one-number pile is empty.
     if k > n:
         return max(nums)
     best = max(nums[: k - 1], default=-1)
