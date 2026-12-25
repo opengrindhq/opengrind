@@ -1,6 +1,10 @@
-A strobogrammatic number looks the same when you turn it upside down, rotated by 180 degrees. Each digit turns into a digit: `0`, `1` and `8` turn into themselves, `6` turns into `9`, and `9` turns into `6`. The other digits cannot be turned.
+A strobogrammatic number reads the same after you turn it upside down, as if you rotated the page it is written on by 180 degrees.
 
-Given `n`, return every strobogrammatic number that has exactly `n` digits. A number cannot start with `0`, except that the one-digit number `0` is allowed. Return the numbers in any order.
+After the turn, `0`, `1` and `8` read the same, `6` reads as `9`, and `9` reads as `6`. The other digits, `2`, `3`, `4`, `5` and `7`, can't be read as a digit.
+
+Given an integer `n`, return every strobogrammatic number with exactly `n` digits, each as a string. A number can't start with `0`, unless it is the one-digit number `0`. Return them in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

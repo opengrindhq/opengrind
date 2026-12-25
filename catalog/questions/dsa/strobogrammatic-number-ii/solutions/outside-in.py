@@ -7,6 +7,14 @@ def find_strobogrammatic(n: int) -> list[str]:
     halves = [("", "")]
     for depth in range(n // 2):
         options = outer if depth == 0 else inner
-        halves = [(left + a, right + b) for left, right in halves for a, b in options]
+        grown = []
+        for left, right in halves:
+            for a, b in options:
+                grown.append((left + a, right + b))
+        halves = grown
     middles = ["0", "1", "8"] if n % 2 else [""]
-    return [left + m + right[::-1] for left, right in halves for m in middles]
+    result = []
+    for left, right in halves:
+        # right was filled from the end of the number, so it is read backwards here.
+        result += [left + middle + right[::-1] for middle in middles]
+    return result
