@@ -18,7 +18,9 @@ function longestCycle(edges) {
             node = edges[node];
         }
         if (node !== -1 && walkOf[node] === start) {
-            best = Math.max(best, step - stepOf[node]);
+            const first = stepOf[node]; // when this walk first reached the node
+            const loop = step - first;
+            best = Math.max(best, loop);
         }
     }
     return best;

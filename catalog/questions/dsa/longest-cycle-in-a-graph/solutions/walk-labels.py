@@ -14,5 +14,7 @@ def longest_cycle(edges: list[int]) -> int:
             node = edges[node]
         # Reaching a node this same walk already passed through closes a loop.
         if node != -1 and walk_of[node] == start:
-            best = max(best, step - step_of[node])
+            first = step_of[node]  # when this walk first reached the node
+            loop = step - first
+            best = max(best, loop)
     return best

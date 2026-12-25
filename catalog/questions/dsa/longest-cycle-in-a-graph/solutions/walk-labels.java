@@ -16,7 +16,9 @@ class Solution {
                 node = edges[node];
             }
             if (node != -1 && walkOf[node] == start) {
-                best = Math.max(best, step - stepOf[node]);
+                int first = stepOf[node]; // when this walk first reached the node
+                int loop = step - first;
+                best = Math.max(best, loop);
             }
         }
         return best;

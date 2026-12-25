@@ -1,27 +1,31 @@
 ## Pattern
 
-Each node has one way out, so every walk is forced. Walk through the graph, and a loop shows itself when a walk comes back to a node it already passed.
+Visited marking on a graph where each node has at most one arrow out. Every walk is forced, and a loop shows itself when a walk comes back to a node it already passed.
 
 ## Key insight
 
-Two walks that meet share everything after the meeting point. So a node only needs one walk through it. Label each walk, and remember the step at which each node was reached. A walk that reaches a node with its own label has found a loop, whose length is the current step minus that node's step.
+Two walks that meet take the same route from there on, so the second one can stop. Write on each node which walk reached it and at which step. A walk that meets its own label has closed a loop, and the loop's length is the step now minus the step written there.
 
 ## Questions that lead there
 
-1. From one start, what happens to the walk when it runs for longer than the number of nodes?
-2. When a walk revisits a node, how many steps separate the two visits?
-3. Which nodes lie on the loop, and which only lead into it?
-4. If a walk meets a node from an earlier walk, what does that tell you?
-5. How many times is each node visited across all starts?
+1. Show `question`. You stand on a node. How many choices do you have for the next one?
+2. If you keep following the arrows, what are the only ways the walk can end?
+3. The walk comes back to a node it passed. What must you have written down to know how long the loop is?
+4. Do the first nodes of the walk always belong to the loop? Show `every-start`, then step through the first two starts.
+5. Step on. Which starts taught us something new? How much work is that when 100,000 nodes sit on one loop?
+6. Two walks meet at a node. What can you say about the rest of both routes?
+7. So what should a walk do when it reaches a node an earlier walk passed? How would it know?
+8. Show `label-walks`, then step through it. Before each walk ends, ask which of the three endings it will be.
+9. Which starts can we skip altogether? Show `each-once`, then step through it.
 
 ## Traps
 
-- **Starting from one node only.** Ask whether every loop passes through node 0. Let them run `start-zero-trap`.
-- **Counting the tail.** Ask whether the first node of the walk always belongs to the loop. Let them run `tail-trap`.
-- **Reading a meeting with an earlier walk as a loop.** Ask whether reaching a node that an earlier walk visited closes a loop for this walk. Let them run `joins-earlier-walk`.
-- **Forgetting the answer can be -1.** Ask what a walk that ends with -1 means. Let them run `all-dead-ends`.
+- **Starting from one node only.** Ask whether node 0 has to lead to every loop. Let them run `start-zero-trap`.
+- **Counting the way into the loop.** Ask whether the first node of the walk always belongs to the loop. Let them run `tail-trap`.
+- **Reading a meeting with an earlier walk as a loop.** Ask whose steps are written on the node they reached. Let them run `joins-earlier-walk`.
+- **Returning 0 when there is no loop.** Ask what the answer is when every walk runs out of arrows. Let them run `all-dead-ends`.
 
 ## Prerequisites
 
-- Arrays used as adjacency lists.
-- Following pointers, and spotting a repeat in a sequence.
+- Reading a list as arrows, from each position to the position its value names.
+- Following arrows with a loop, and stopping at a repeat.
