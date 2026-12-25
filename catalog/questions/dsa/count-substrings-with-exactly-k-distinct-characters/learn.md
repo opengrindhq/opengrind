@@ -1,25 +1,33 @@
 ## Pattern
 
-Counting substrings that meet a condition on how many different letters they hold, done with a window whose ends only move forward.
+A sliding window that counts, run twice. "Exactly k" is hard to count directly, so count "at most k" and take away "at most k - 1".
 
 ## Key insight
 
-Counting windows with at most k different letters is easy in one pass. Those windows include all the ones with exactly k, plus the ones with fewer letters. Counting the windows with at most k minus 1 letters and subtracting leaves exactly the ones with k letters.
+Cutting letters off the front of a substring never adds a different letter. So for a fixed end, every start inside the window fits, and the window's width counts them all in one step.
 
 ## Questions that lead there
 
-1. How many substrings does a string of length n have, and how many of them start at a given position?
-2. If you fix the start, what happens to the number of different letters as the end moves right?
-3. Can you count every window with at most some number of letters in one pass? What would the left end have to do?
-4. Which windows does the count with at most k include that you do not want?
-5. If you count the same thing with one fewer letter allowed, what is left over?
+1. Put up `question`. Does `aab` count here? Does `aa`?
+2. How would you check every substring? Put up `every-start` and step through it. What does one row of the grid hold?
+3. At a red cell, why is it safe to stop and skip the longer ones?
+4. When does that stop never come? How many substrings is that for 100,000 equal letters?
+5. Now fix the end. A substring has at most k different letters. Cut its first letter off. Can it have more than k now?
+6. So for one end, if you know the earliest start that fits, how many starts fit?
+7. Put up `two-passes` and step through the first pass. What does each step add to the total, and why?
+8. When `c` joins, left moves past more than one letter. What tells it when to stop?
+9. The blue cells have at most 2 different letters. Which of them do we not want, and how could the same code count those?
+10. Step through the second pass. What do the blue cells with no cross have in common?
+11. left and right only move forward. What does that say about the work in one pass?
 
 ## Traps
 
-- **One substring per right end.** Counting a single substring for each end misses the extra starts. Ask how many substrings end at the last letter of the word. Let them run `triple-run`.
-- **Counting windows with fewer letters.** Ask whether a window with one letter should be in the answer when k is two. Let them run `zzyyxzz-pairs`.
+- **Adding one for each end.** Ask: "How many substrings end at the last letter of aaa when k is 1?" Put up the picture one-per-end and let them run `triple-run`.
+- **Stopping after the first count.** Ask: "Does a substring with one letter count when k is 2?" Let them run `zzyyxzz-pairs`.
+- **Checking every substring.** Ask: "When all the letters are equal and k is 1, does the inner loop ever stop early?" Let them run `one-letter-run`.
+- **Leaving a zero in the counts.** Ask: "After a letter's last copy leaves the window, is it still one of the different letters?" Let them run `mixed-pairs`.
 
 ## Prerequisites
 
-- Sliding windows with a count of letters in each window.
-- Counting substrings: a run of n equal characters has `n * (n + 1) / 2` substrings.
+- Two pointers that only move forward.
+- Counting copies of each letter with a hash map or an array.

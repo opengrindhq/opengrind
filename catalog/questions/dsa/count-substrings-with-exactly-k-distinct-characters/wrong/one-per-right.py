@@ -1,5 +1,5 @@
 def count_k_distinct(s: str, k: int) -> int:
-    # Wrong on purpose: counts one substring per end position, the one starting at the leftmost valid start.
+    # Wrong on purpose: counts one substring for each end, the one from the earliest start that fits.
     counts = {}
     left = 0
     total = 0
