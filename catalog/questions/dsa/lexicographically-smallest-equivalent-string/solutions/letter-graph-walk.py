@@ -1,10 +1,10 @@
-def smallest_equivalent_string(s1, s2, base_str):
+def smallest_equivalent_string(s1: str, s2: str, base_str: str) -> str:
     letters = "abcdefghijklmnopqrstuvwxyz"
     # Link the two letters of every pair, then search outward from each letter.
-    graph = {c: set() for c in letters}
+    graph = {c: [] for c in letters}
     for a, b in zip(s1, s2):
-        graph[a].add(b)
-        graph[b].add(a)
+        graph[a].append(b)
+        graph[b].append(a)
     smallest = {}
     for c in letters:
         seen = {c}
@@ -13,7 +13,8 @@ def smallest_equivalent_string(s1, s2, base_str):
             x = stack.pop()
             for y in graph[x]:
                 if y not in seen:
-                    seen.add(y)
-                    stack.append(y)
+                    found = y  # a letter this search had not reached before
+                    seen.add(found)
+                    stack.append(found)
         smallest[c] = min(seen)
     return "".join(smallest[c] for c in base_str)
