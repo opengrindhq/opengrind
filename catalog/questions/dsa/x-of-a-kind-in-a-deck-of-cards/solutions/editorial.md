@@ -40,4 +40,4 @@ Using the smallest count as the group size fails too. In the last example the sm
 
 ### Cost
 
-Counting takes one pass over the deck. The shared size only ever shrinks, so all the cutting together adds at most about one step for each count, plus a few more. That is O(n) time. The counts take O(k) space.
+Counting takes one pass over the deck. After the first count the shared size only shrinks, so all the cutting together is a couple of steps for each count, plus a few more. That is O(n) time. The counts take O(k) space.
