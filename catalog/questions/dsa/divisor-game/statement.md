@@ -1,8 +1,12 @@
-Alice and Bob play a game on a board that shows one whole number, `n`. Alice moves first, and then they take turns.
+Alice and Bob play a game with one number on a board. It starts at `n`. Alice moves first, and then they take turns.
 
-On a turn, the player picks a number `x` that is greater than 0, smaller than the number on the board, and divides it evenly. The board number then drops by `x`. A player with no legal move on their turn loses.
+On a turn, the player picks a whole number `x` that divides the number on the board evenly. `x` must be at least 1 and smaller than the number on the board. The player then subtracts `x` from the number on the board.
 
-Return `true` if Alice wins when both players play as well as they can, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+A player who has no move on their turn loses.
+
+Both players play as well as they can. Return `true` if Alice wins, and `false` if Bob wins.
 
 ## Constraints
 
