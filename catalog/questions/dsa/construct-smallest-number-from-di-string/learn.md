@@ -1,27 +1,32 @@
 ## Pattern
 
-A greedy choice that holds digits back and releases them in reverse order.
+A greedy choice that holds digits on a stack until it is safe to write them.
 
 ## Key insight
 
-Each run of `D` letters needs its digits in falling order, and the smallest digits should come first. If you hold the digits in a pile as you walk along, the last one in comes out first. That gives exactly the falling run, and an `I` is the signal to let the pile go.
+A digit followed by `D` can't be written until the smaller digits after it are set aside. So hold the digits 1 to n + 1 on a pile, in order. An `I`, or the end of the pattern, ends the run of `D`s. Then the pile is emptied from the top, and the digits come off falling. Each position gets the smallest digit that still leaves enough smaller ones for the `D`s after it.
 
 ## Questions that lead there
 
-1. Start with the all-`I` pattern. What is the smallest answer, and why can it not do better?
-2. Take the pattern `D`, `D`. Which digit must come first? Which must come last?
-3. Now take `I`, `D`, `D`. Where does the falling run start, and where does it end?
-4. Hold digits while the letters say fall. What do you do when a rise comes?
-5. What must happen to the digits still held when the pattern runs out?
-6. Why is it safe to use only the digits 1 to n+1?
+1. Show `question`. What does each letter say about two neighbouring digits?
+2. If every letter were `I`, what would the smallest string be?
+3. For the pattern `DDI`, can the string start with 1? With 2? Show `search`, then step through it.
+4. What do all the dead ends have in common?
+5. How many smaller digits must follow a digit that has two `D`s after it?
+6. While the letters say `D`, what could you do with a digit instead of writing it? Show `pile`, then step through it.
+7. Which held digit has to be written first? When may the pile be emptied?
+8. Why could no position hold a smaller digit? Show `runs`, and stop where the run of `D`s ends.
+9. What happens to the held digits when the pattern runs out? Show `lost-end`, then step through it.
+10. Would one swap of neighbours for each `D` do the same job? Show `one-swap`, then step through it.
+11. Why are the digits 1 to n + 1 enough?
 
 ## Traps
 
-- **Forgetting the last run.** Ask: "What happens to the digits still waiting when the pattern runs out?" Let them run `ends-in-d`.
-- **Swapping neighbours.** Ask: "How far does one swap move a digit? How far does a run of D's need it to move?" Let them run `dd-then-i`.
+- **Forgetting the last run.** Ask: "What happens to the digits still held when the pattern runs out?" Let them run `ends-in-d`.
+- **Swapping neighbours.** Ask: "After the swap for the second D, does the first D still hold?" Let them run `dd-then-i`.
 
 ## Prerequisites
 
-- Loops over a string and its positions.
-- Last-in, first-out order: pushing and popping.
-- Why a greedy choice can be safe, at least informally.
+- Reading a string one position at a time.
+- A list used as a stack: adding and taking off at the end.
+- Comparing two strings of the same length from the left.
