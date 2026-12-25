@@ -1,5 +1,6 @@
 def first_palindrome(words: list[str]) -> str:
     for word in words:
-        if word == word[::-1]:
+        backwards = word[::-1]
+        if word == backwards:
             return word
     return ""
