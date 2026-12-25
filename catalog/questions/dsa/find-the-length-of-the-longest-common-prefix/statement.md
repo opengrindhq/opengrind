@@ -1,8 +1,16 @@
-You are given two lists, `arr1` and `arr2`, of positive whole numbers.
+You are given two lists of positive integers, `arr1` and `arr2`.
 
-A prefix of a number is what you keep when you take its first one or more digits. So 12 is a prefix of 1234, but 23 is not. Take any number from `arr1` and any number from `arr2` to make a pair. The common prefix of a pair is the longest number that is a prefix of both, and its length is how many digits it has. Two numbers from the same list never form a pair.
+A prefix of a number is what its first one or more digits spell. So 1, 12, 123 and 1234 are the prefixes of 1234, but 23 is not one.
 
-Return the largest length of a common prefix over all pairs. If no pair shares a first digit, return 0.
+Pick any number from `arr1` and any number from `arr2`. The common prefix of this pair is the longest number that is a prefix of both. Its length is how many digits it has. Two numbers from the same list never form a pair.
+
+Return the largest length of a common prefix over all pairs. If no pair shares its first digit, return 0.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
+The two lists can have different lengths, and a number can appear more than once.
 
 ## Constraints
 
