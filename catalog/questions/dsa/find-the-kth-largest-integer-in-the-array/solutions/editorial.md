@@ -1,11 +1,42 @@
 ## Count how many are at least each candidate
 
-The k-th largest value is the largest value that at least k entries are greater than or equal to. So for each candidate, count the entries that are at least as large, using the length-then-text order. Keep the largest candidate that reaches k. Each comparison costs up to the length of a string, so this is O(n^2 * L) time with L at most 100, and O(1) extra space. With 10,000 entries it makes about 10^8 comparisons, so it is too slow at the limits.
+Each number may have 100 digits, so in most languages we can't turn it into an integer. We have to tell which of two strings is the larger number by looking at the strings.
 
-## Sort by length, then text
+Two checks are enough. If the lengths differ, the longer string is larger, because there are no leading zeros. If the lengths are equal, the first digit that differs decides, exactly as it does in text order. The next part shows why.
 
-Order the strings so that longer ones come first. Strings of equal length come next, largest text first. Once sorted, the k-th largest is the entry at position k minus one. Sorting costs O(n log n) comparisons, each costing up to the length of a string, so O(n log n * L) time and O(n) extra space for the sorted copy.
+With that comparison, the simplest plan is to try every number as the answer. For each candidate, count the entries that are at least as large, the candidate included. If the count is `k` or more, then place `k` holds this number or something larger. So the answer is the largest candidate whose count reaches `k`.
 
-Comparing by length first is what makes this work without converting to integers. A string with no leading zero and more digits is always the larger number, so the comparison never needs the value of the digits.
+The picture below runs this on the fourth example, with `k = 3`. Watch the counts: 120 and 37 stand too high, and 9 reaches 3 but is not the largest that does.
 
-Walkthrough on the second example, `nums = ["5", "5", "4", "30"]` and `k = 3`. Longer strings come first, so 30 leads. Then the single-digit strings in text order give 5, 5, 4. The third entry is the second copy of 5, so the answer is "5".
+<figure data-figure="count-each"></figure>
+
+Counting "at least as large", not "larger", is what gives each copy its own place.
+
+The cost is in the repeated work. Every candidate is compared with every entry, and one comparison reads up to `L` digits, the longest length. That is O(n² · L) time and O(1) space. For 10,000 numbers it means 100 million comparisons, which is too slow.
+
+## Sort by length, then by text
+
+One order of the whole list answers the question for every `k` at once. The list only has to be sorted by value, and the strings compare as text by default.
+
+Text order goes wrong here. It reads from the left and puts 9 above 120, because 9 beats 1. But those two digits don't mean the same thing: one counts ones, the other counts hundreds. The picture below lines the digits up by place instead.
+
+<figure data-figure="by-place"></figure>
+
+So length decides first, and text decides between equal lengths. Give each string a key with those two parts and sort by it, largest first. A rule handed to a sort like this is called a custom comparator, or a sort key. The picture below builds the key of each string, then sorts once.
+
+<figure data-figure="sort-keys"></figure>
+
+Place `k` counts from 1 and list positions count from 0, so the answer is `ordered[k - 1]`.
+
+### Why it's correct
+
+A longer string starts with a digit that is at least 1, in a place the shorter one doesn't reach. That digit alone is worth more than the whole shorter number. With equal lengths, each position is the same place in both numbers, so the first digit that differs decides. The sort keeps every copy, so equal numbers fill places next to each other.
+
+Both parts of the key are needed:
+
+- With text alone, `["9", "10", "100"]` and `k = 2` gives 100, but the answer is 10.
+- With length alone, `["21", "12", "30", "5"]` and `k = 2` can give 12, because equal lengths are left as they came. The answer is 21.
+
+### Cost
+
+A sort makes about `n log n` comparisons, and each reads up to `L` digits. That is O(n log n · L) time. The sorted copy takes O(n) space when it holds references to the strings. In C++ it copies the strings too, so it takes O(n · L).
