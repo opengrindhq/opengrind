@@ -3,24 +3,26 @@ import heapq
 
 def huffman_codes(freqs: list[int]) -> list[str]:
     n = len(freqs)
-    heap = [(f, i) for i, f in enumerate(freqs)]
+    heap = [(weight, i) for i, weight in enumerate(freqs)]  # one piece per symbol
     heapq.heapify(heap)
-    children = {}
-    next_id = n
+    left = [0] * (2 * n)
+    right = [0] * (2 * n)
+    next_id = n  # ids below n are symbols, the rest are joins
     while len(heap) > 1:
-        f1, a = heapq.heappop(heap)
-        f2, b = heapq.heappop(heap)
-        children[next_id] = (a, b)
-        heapq.heappush(heap, (f1 + f2, next_id))
+        weight_a, a = heapq.heappop(heap)
+        weight_b, b = heapq.heappop(heap)
+        joined = weight_a + weight_b
+        left[next_id] = a
+        right[next_id] = b
+        heapq.heappush(heap, (joined, next_id))
         next_id += 1
     codes = [''] * n
-    stack = [(next_id - 1, '')]
+    stack = [(next_id - 1, '')]  # the last join is the root
     while stack:
-        node, prefix = stack.pop()
+        node, path = stack.pop()
         if node < n:
-            codes[node] = prefix
+            codes[node] = path
         else:
-            a, b = children[node]
-            stack.append((a, prefix + '0'))
-            stack.append((b, prefix + '1'))
+            stack.append((left[node], path + '0'))
+            stack.append((right[node], path + '1'))
     return codes
