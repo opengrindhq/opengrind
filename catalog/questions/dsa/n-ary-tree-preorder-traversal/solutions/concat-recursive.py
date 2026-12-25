@@ -3,5 +3,7 @@ def preorder(root):
         return []
     result = [root.val]
     for child in root.children:
-        result = result + preorder(child)
+        part = preorder(child)
+        # A join builds a new list, so everything in result is copied again.
+        result = result + part
     return result

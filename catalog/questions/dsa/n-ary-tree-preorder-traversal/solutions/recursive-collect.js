@@ -1,0 +1,10 @@
+function preorder(root) {
+    const out = [];
+    function walk(node) {
+        if (!node) return;
+        out.push(node.val);
+        for (const child of node.children) walk(child);
+    }
+    walk(root);
+    return out;
+}
