@@ -10,7 +10,7 @@ The picture below runs this on `[7, 1, 9, 4, 12]`. Changing three of five leaves
 
 <figure data-figure="every-choice"></figure>
 
-It is correct, because no choice is skipped. But there are about n³/6 choices, and each one scans the list, so it takes O(n⁴) time. It keeps a list of the unchanged values, which is O(n) space. For 100,000 values that is hopeless.
+It is correct, because no choice is skipped. But there are about n³/6 choices, and each one scans the list, so it takes O(n⁴) time. The Python version keeps a list of the unchanged values, which is O(n) space. The others keep only the lowest and highest. For 100,000 values that is hopeless.
 
 ## Sort, then compare the four blocks
 
