@@ -1,25 +1,32 @@
 ## Pattern
 
-A fixed-size window that moves one step at a time, where each step changes only its two ends.
+A fixed-size sliding window: `2k + 1` values that move along a list, with a running total updated at the two ends.
 
 ## Key insight
 
-Neighbouring windows share all but two values. Keep one total and change it by the value that enters and the value that leaves, instead of adding the window again.
+Neighbouring windows share all but two values. When the centre moves one place, add the value that enters and take off the one that leaves. The total is right again after constant work, so one pass finds every average.
 
 ## Questions that lead there
 
-1. For one index, which other indices must exist for its window to be full?
-2. Compare the window for index 3 with the window for index 4. What is the same, and what changed?
-3. What do you have to add and what do you have to take away to move from one to the next?
-4. Can the total get bigger than an int can hold? What does that mean for your language?
+1. Show `question`. With `k = 1`, which values does index 1 average? Which would index 0 need?
+2. So which is the first index with a full window, and which is the last? What do the others return?
+3. How would you find the averages with no cleverness at all? Show `every-window`, then step through it.
+4. What do the orange cells mean? After the first row, how many values in each row are really new?
+5. Put the windows of centres 2 and 3 side by side. Which value is only in the first? Which is only in the second?
+6. You already have the total for centre 2. How do you get the total for centre 3 without adding it up again?
+7. Show `slide`, then step through it. At each step, ask for the new total and its average before moving on.
+8. When the centre is at `centre`, which index has just entered, and which has just left?
+9. What if `2k + 1` is larger than the list?
 
 ## Traps
 
-- **Averaging the part of a window that fits.** Ask what an index near the start should return. Let them run `truncation-trap`.
-- **Losing the first full window.** Ask whether the window for index k starts at index 0 and still fits. Let them run `truncation-trap`.
-- **Overflowing the total.** Ask how large a window of 22,001 values at the limit can sum to. Let them run `full-overflow`.
+- **Averaging what fits.** Ask what index 0 should return when it has no value on its left. Let them run `truncation-trap`.
+- **Losing the first or last full window.** Ask whether a window that starts at index 0 still fits. Let them run `truncation-trap`.
+- **Taking off the wrong value.** Ask which value is in the old window and not in the new one. Let them run `decreasing-odd`.
+- **Overflowing the total.** In C++ and Java, ask how large the sum of 22,001 values of 100,000 is. Let them run `full-overflow`.
 
 ## Prerequisites
 
-- Arrays and integer division.
-- Keeping a running total and updating it one step at a time.
+- Lists, and positions counted from zero.
+- Keeping a total in a loop.
+- Integer division, which rounds a positive result down.

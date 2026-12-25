@@ -17,7 +17,9 @@ function getAverages(nums, k) {
     }
     avgs[k] = Math.floor(window / size);
     for (let centre = k + 1; centre < n - k; centre++) {
-        window += nums[centre + k] - nums[centre - k - 1];
+        const entering = nums[centre + k];
+        const leaving = nums[centre - k - 1];
+        window += entering - leaving;
         avgs[centre] = Math.floor(window / size);
     }
     return avgs;
