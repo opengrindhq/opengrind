@@ -40,7 +40,7 @@ Working out `up` and `down` compares every pair of values once for each, so the 
 
 To place a new value, we don't need every earlier value. We need the longest run it can extend.
 
-Of two rising runs of the same length, the one that ends lower lets more values follow. So for each length, keep only the smallest last value, its tail. The tails rise with the length, so a binary search finds the first tail that isn't smaller than the new value `x`. The tail before it is smaller, so `x` extends that run.
+Of two rising runs of the same length, the one that ends lower lets more values follow. So for each length, keep only the smallest last value, its tail. The tails rise with the length, so a binary search finds the first tail that isn't smaller than the new value `x`. Any tail before it is smaller, so `x` extends that run, or starts one if there is none.
 
 The place of `x` among the tails gives its length. Then `x` takes that place, or adds a new tail when it is bigger than them all.
 
