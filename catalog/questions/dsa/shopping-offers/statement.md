@@ -1,8 +1,10 @@
-A shop sells `n` kinds of item, numbered `0` to `n - 1`. Item `i` costs `price[i]` when bought on its own. The shop also sells bundles, called offers. Offer `k` is `special[k]`: its first `n` entries say how many pieces of each item the bundle holds, and its last entry, `special[k][n]`, is the price of the whole bundle. A bundle is always bought whole.
+A shop sells `n` kinds of item, numbered `0` to `n - 1`. One piece of item `i` costs `price[i]`. The shop also sells bundles, called offers. The first `n` numbers of `special[k]` say how many pieces of each item offer `k` holds. The last number, `special[k][n]`, is the price of the whole offer.
 
-A customer needs `needs[i]` pieces of item `i`. Find the least total the customer must pay to end up with exactly those pieces. Any offer can be bought as many times as the customer likes, and offers can be mixed with single purchases. The customer never takes more pieces of an item than needed, even when an extra piece would lower the total. Pieces that no offer covers are bought one at a time at their price.
+A customer needs exactly `needs[i]` pieces of each item `i`. They can buy any offer as many times as they like, but always whole, and buy any other pieces one at a time. They may never take more pieces of an item than they need, even if that would cost less. An offer may cost more than its pieces do one at a time.
 
-Return that least total.
+Return the least total the customer can pay.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
