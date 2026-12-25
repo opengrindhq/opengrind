@@ -22,5 +22,6 @@ def longest_path(vertices: int, edges: list[list[int]], source: int) -> int:
         if dist[v] < 0:
             continue
         for w in adj[v]:
-            dist[w] = max(dist[w], dist[v] + 1)
+            candidate = dist[v] + 1
+            dist[w] = max(dist[w], candidate)
     return max(dist)

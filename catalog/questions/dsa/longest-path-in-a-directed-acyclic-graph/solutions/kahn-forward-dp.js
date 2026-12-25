@@ -26,7 +26,10 @@ function longestPath(vertices, edges, source) {
     dist[source] = 0;
     for (const v of order) {
         if (dist[v] < 0) continue;
-        for (const w of adj[v]) dist[w] = Math.max(dist[w], dist[v] + 1);
+        for (const w of adj[v]) {
+            const candidate = dist[v] + 1;
+            dist[w] = Math.max(dist[w], candidate);
+        }
     }
     return Math.max(...dist);
 }
