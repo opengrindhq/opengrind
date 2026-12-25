@@ -1,19 +1,51 @@
 ## Try every arrangement
 
-With four digits there are only 24 orderings, and for each ordering three places to cut it into two parts. Building both numbers for every case and keeping the smallest sum is correct because it lists every possible pair. That is a fixed amount of work, so it runs in `O(1)` time and `O(1)` space. It is a fine answer at these limits.
+Four digits can make many pairs of numbers, and it isn't clear at first which pair is cheapest. But four digits are few enough to try everything.
+
+They have 24 orders. Each order can be cut after the first, second or third digit. The part before the cut is one number, and the rest is the other. That makes 72 sums, and we keep the smallest.
+
+The picture below runs this on the first example, `num = 5214`. It stops only where a smaller sum turns up. At the end, look at what the green cells have in common.
+
+<figure data-figure="every-order"></figure>
+
+It is correct, because every way to build the two numbers is one order and one cut. The number of digits never changes, so 72 sums is a fixed amount of work: O(1) time and O(1) space.
+
+It is fast enough. But it doesn't tell us why 39 wins.
 
 ## Sort the digits and place them
 
-Write the sum as a weighted total. A digit placed in a tens position adds ten times its value; a digit in a units position adds its value once. Because there are exactly four digits and two numbers, the cheapest weights available are two tens and two units.
+The same four digits are used in every sum. Only their places change what they add. A tens digit counts ten times, and a units digit counts once.
 
-Every digit is at least zero, so a digit in a hundreds position (weight 100) costs more than putting it in a tens position (weight 10). That means the best arrangement never needs a number longer than two digits. The cheapest arrangement gives the two smallest digits the weight 10 and the two largest digits the weight 1.
+Could one number have three digits? Its front digit would count a hundred times. Move that digit in front of the other number, which has only one digit, and it counts ten times instead. Nothing else changes, so the sum never gets worse. Two numbers of two digits are enough.
 
-So sort the four digits, add the two smallest together for the tens total, add the two largest for the units total, and return ten times the first total plus the second. Four digits need only a fixed sort, so this is `O(1)` time and `O(1)` space.
+So exactly two digits must take the tens places. **The tens places cost the most, so give them the two smallest digits.** The other two take the units places.
 
-Walk through the first example, `num = 5214`. Its digits are 5, 2, 1 and 4, which sort to 1, 2, 4 and 5.
+Watch the grid in the picture below. It holds the total for every pair of digits that could take the tens places. One choice rules out all the others.
 
-- The two smallest are 1 and 2, so they become tens digits: 10 and 20.
-- The two largest are 4 and 5, so they become units digits: 4 and 5.
-- The numbers are 14 and 25, and `14 + 25 = 39`.
+<figure data-figure="tens-first"></figure>
 
-The digits are all used once, and no arrangement does better.
+Which number each digit joins doesn't matter: 14 + 25 and 15 + 24 are both 39. So the code adds the two tens digits, multiplies by ten, and adds the two units digits.
+
+Making the cheapest choice for each place, and never going back, is called a greedy method.
+
+### Why nothing beats it
+
+Take any other choice of tens digits. Then some tens digit is larger than some units digit, or equal to it. Trade the two. The tens digit counts ten times and the units digit once, so the sum drops by nine times their difference. If they are equal, it stays the same. Keep trading, and the two smallest digits end up in the tens places.
+
+### Zeros need no special case
+
+A zero is always among the smallest digits, so it lands in a tens place. There it adds nothing, and the number simply has one digit. The picture below runs the second example, `num = 3010`.
+
+<figure data-figure="zeros-in-front"></figure>
+
+### The tempting mistake
+
+After sorting, it is easy to cut the line of digits in half: the first two make one number, the last two the other. The picture below tries that on `num = 6312`.
+
+<figure data-figure="neighbours"></figure>
+
+It gives 12 + 36 = 48. The smallest sum is 13 + 26 = 39.
+
+### Cost
+
+Sorting four digits and adding them is a fixed amount of work. That is O(1) time and O(1) space.
