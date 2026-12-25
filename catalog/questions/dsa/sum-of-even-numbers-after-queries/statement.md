@@ -1,8 +1,12 @@
-An array of integers `nums` is updated through a sequence of operations described by `queries`.
+You are given a list of integers `nums` and a list of `queries`.
 
-Each query is a pair `[val, index]`. For each query in order, increase `nums[index]` by `val`, and then find the sum of all elements in `nums` that are currently even (the sum is 0 when none are even). Each update stays in `nums` for the later queries.
+Each query is a pair `[val, index]`. Take the queries in order. For each one, add `val` to `nums[index]`, then find the sum of all the even numbers in `nums`. If no number is even, the sum is 0.
 
-Return a list of integers containing the sum of even elements after each update.
+Each change stays in `nums` for the queries after it.
+
+Return a list with the sum found after each query, in order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
