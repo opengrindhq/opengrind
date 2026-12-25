@@ -1,27 +1,34 @@
 ## Pattern
 
-One pass with a running count that grows while a rule holds and resets when it breaks.
+A single pass that carries one count: it grows while the rules hold, and goes to one or to zero when they break.
 
 ## Key insight
 
-The best stretch ending at a number depends only on the stretch ending just before it. So one count, updated as you go, covers every stretch.
+The longest stretch ending at a number depends only on that number, the one before it, and the length of the stretch ending there. So one count is enough, and no number needs a second look.
 
 ## Questions that lead there
 
-1. Where can a stretch begin, and what does a stretch need at its first number?
-2. What ends a stretch? List every way.
-3. When a stretch ends, can a new one start right there?
-4. Do you need to remember every stretch, or only the one that is still running?
-5. How would you keep the best count you have seen so far?
+1. Show `question`. Which numbers can a stretch begin on? Which numbers can no stretch hold?
+2. How would you find the longest stretch with no cleverness at all? Show `every-start`, then step through it.
+3. Look at the walk from the 6. Which numbers did it read that an earlier walk had already read?
+4. Can a walk that starts inside a stretch ever be the longest? Why not?
+5. Say the stretch ending at the previous number has length 3. When does this number make it 4?
+6. Say this number can't join. When is the count one, and when is it zero?
+7. So what do you need to remember, and what can you forget? Show `one-pass`, then step through it.
+8. What happens when two even numbers meet? Show `restart`, then step through it.
+9. What if the count always went to zero there? Show `never-restarts`, then step through it.
+10. What if we checked the cap only on the first number? Show `cap-once`, then step through it.
 
 ## Traps
 
-- **Checking the cap only at the start.** Ask: "What if a bigger number sits in the middle?" Let them run `over-cap-inside`.
-- **Forgetting to start over at an even number.** Ask: "After 2 and 4, can a stretch begin at 4?" Let them run `even-restart`.
-- **Ignoring the cap on an even start.** Ask: "What if an even number is over the cap? Can a stretch begin there?" Let them run `cap-at-start`.
+- **Going to zero when two even numbers meet.** Ask: "Which stretch does the second even number belong to?" Let them run `even-restart`.
+- **Checking the cap only on the first number.** Ask: "What if a number in the middle is over the cap?" Let them run `over-cap-inside`.
+- **Beginning on an even number over the cap.** Ask: "The first number is even. Is that enough?" Let them run `cap-at-start`.
+- **Leaving out a number equal to the cap.** Ask what "at most" says about it. Let them run `threshold-equal`.
+- **Beginning on an odd number.** Ask for the answer when every number is odd. Let them run `all-equal-odd`.
 
 ## Prerequisites
 
-- Walking an array with an index.
-- Keeping a running count and a best-so-far value.
-- Checking parity with the remainder after dividing by 2.
+- Looping over a list with an index.
+- Keeping the largest value seen so far.
+- Telling even from odd with the remainder after dividing by 2.
