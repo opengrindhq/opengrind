@@ -11,10 +11,14 @@ function countPalindromicSubsequence(s) {
     }
     let total = 0;
     for (let letter = 0; letter < 26; letter++) {
-        if (first[letter] < 0 || last[letter] - first[letter] < 2) continue;
-        // Each letter that can sit between the two ends counts once.
-        const seen = new Set(s.slice(first[letter] + 1, last[letter]));
-        total += seen.size;
+        const start = first[letter], end = last[letter];
+        const middles = new Set();
+        if (end - start >= 2) {
+            // Each letter that can sit between the two ends counts once.
+            for (let i = start + 1; i < end; i++) middles.add(s[i]);
+        }
+        const count = middles.size;
+        total += count;
     }
     return total;
 }

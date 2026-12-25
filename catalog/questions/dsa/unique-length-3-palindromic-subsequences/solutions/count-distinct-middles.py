@@ -7,6 +7,10 @@ def count_palindromic_subsequence(s: str) -> int:
     total = 0
     for letter, start in first.items():
         end = last[letter]
+        middles: set[str] = set()
         if end - start >= 2:
-            total += len(set(s[start + 1:end]))
+            # Each letter that can sit between the two ends counts once.
+            middles = {s[i] for i in range(start + 1, end)}
+        count = len(middles)
+        total += count
     return total
