@@ -1,6 +1,11 @@
-Given an array of integers `arr`, decide whether you can cut it into three contiguous parts, in order, so that every part is non-empty and all three parts have the same sum. The parts together must cover the whole array.
+You are given an array of integers `arr`. Decide whether two cuts can split it into three parts with equal sums.
 
-Return `true` if such a cut exists, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+- Each part is a run of neighbouring elements, and holds at least one element.
+- The three parts together cover the whole array, in its original order.
+
+Return `true` if such a split exists, and `false` otherwise.
 
 ## Constraints
 
