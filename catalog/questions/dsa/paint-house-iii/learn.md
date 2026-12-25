@@ -25,7 +25,7 @@ Two paintings of the same houses with the same last colour and the same count fa
 - **Charging painted houses.** Ask: "What do you pay for a house that already has a colour?" Let them run `one-house-painted`.
 - **Accepting fewer neighborhoods.** Ask: "Does the target say exactly, or at most?" Let them run `all-free-two`.
 - **Always the cheapest colour.** Ask: "How many neighborhoods does that row have?" Let them run `greedy-trap`.
-- **Starting after the same colour.** Ask: "Two houses side by side in one colour: is that one neighborhood or two?" Let them run `all-free-one` and `all-free-two`, and see which one goes wrong.
+- **Starting after the same colour.** Ask: "Two houses side by side in one colour: is that one neighborhood or two?" Let them run `all-free-two`.
 
 ## Prerequisites
 
