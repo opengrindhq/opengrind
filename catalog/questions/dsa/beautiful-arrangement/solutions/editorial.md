@@ -42,7 +42,7 @@ Keeping a count for each small set and building larger ones from it is dynamic p
 
 ### Why it's correct
 
-Every beautiful arrangement places its last number onto a smaller set. That number is different for each way in, so no arrangement is counted twice.
+An arrangement fills its positions in one order only, so it follows one path of arrows from the empty set to the full one. It is counted exactly once.
 
 The order of the walk is safe too. Adding a number turns a 0 bit into a 1, so the mask gets larger. Going through the masks from 0 up, a count is always complete before it is handed on.
 
