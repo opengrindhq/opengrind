@@ -1,8 +1,12 @@
-Two players, Alice and Bob, share a row of piles. Pile `i` holds `piles[i]` stones. Alice moves first, and then they alternate.
+Alice and Bob play a game with a row of piles of stones. Pile `i` holds `piles[i]` stones. They take turns, and Alice moves first.
 
-On a turn, the player takes every stone from the first `X` piles still left in the row, for some `X` with `1 <= X <= 2M`. The value `M` starts at 1. After each turn it becomes the larger of `M` and `X`. Play ends when no piles remain. Both players play as well as they can, each aiming to collect as many stones as possible.
+On a turn, a player takes all the stones in the first `X` piles still in the row. The player chooses `X`, from 1 up to `2M`, and never more than the piles left. `M` starts at 1. After each turn, `M` becomes the larger of `M` and `X`, so it never shrinks.
 
-Return the most stones Alice can collect.
+The game ends when no piles are left. Both players play as well as they can, each trying to collect as many stones as possible.
+
+<figure data-figure="question"></figure>
+
+Return the number of stones Alice collects.
 
 ## Constraints
 
