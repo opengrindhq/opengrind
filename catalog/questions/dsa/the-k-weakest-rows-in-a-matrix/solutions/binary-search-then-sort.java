@@ -6,8 +6,10 @@ class Solution {
             int[] row = mat[i];
             int lo = 0, hi = row.length;
             while (lo < hi) {
-                int mid = (lo + hi) / 2;
-                if (row[mid] == 1) {
+                int width = hi - lo; // cells not settled yet
+                int mid = lo + width / 2;
+                int cell = row[mid];
+                if (cell == 1) {
                     lo = mid + 1;
                 } else {
                     hi = mid;

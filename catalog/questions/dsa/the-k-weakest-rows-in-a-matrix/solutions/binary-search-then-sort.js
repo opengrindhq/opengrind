@@ -7,8 +7,10 @@ function kWeakestRows(mat, k) {
     const counts = mat.map((row) => {
         let lo = 0, hi = row.length;
         while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (row[mid] === 1) {
+            const width = hi - lo; // cells not settled yet
+            const mid = lo + (width >> 1);
+            const cell = row[mid];
+            if (cell === 1) {
                 lo = mid + 1;
             } else {
                 hi = mid;
