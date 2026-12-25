@@ -1,27 +1,29 @@
 ## Pattern
 
-Scan a sequence once, classify each item into one of a few groups, and count per group. Stop early when a marker says the input has ended.
+Read a text once, sort each character into one of a few groups, and keep a count for each. One special character ends the reading early.
 
 ## Key insight
 
-Each character falls into at most one group, so one check per character and a counter per group is enough. The marker, the dollar sign, decides where the reading ends, and everything after it is outside the task.
+The three groups share no character, so each character raises at most one count, and one reading fills all three. The dollar sign is checked before the groups, so nothing after it is ever read.
 
 ## Questions that lead there
 
-1. Where does the reading stop? Which characters come after that point?
-2. Can one character count toward two groups?
-3. Which characters count as lowercase letters? Is a capital A one of them?
-4. Which characters count as whitespace? Is a carriage return one of them?
-5. What do you return if the text has no dollar sign?
-6. What does an empty text give?
+1. Show `question`. Where does the reading end? Which characters are never read?
+2. You could read the text once for letters, once for digits and once for whitespace. What gets repeated?
+3. Can one character belong to two groups? So how many counts can one character change?
+4. What do you need to remember about the characters already read? Show `walk`, then step through it.
+5. What happens at the dollar sign, and why is it checked first? Show `read-on` for a loop with no such check.
+6. A capital A comes up. Which count changes? Does the reading end? Show `no-group`, then step through it. Show `own-checks` if they use the language's own letter check.
+7. What does the loop do if there is no dollar sign? What does an empty text give?
 
 ## Traps
 
-- **Capital letters.** Ask: "Is a capital letter in the lowercase group?" Let them run `capitals-and-symbols`.
-- **Reading past the marker.** Ask what should happen to the characters after the first dollar sign. Let them run `stop-at-dollar`.
-- **Other whitespace.** Ask which whitespace characters the task names. Let them run `carriage-return`.
+- **Reading past the dollar sign.** Ask: "What happens to the characters after the first dollar sign?" Let them run `stop-at-dollar`.
+- **Counting capital letters.** Ask: "Is a capital H between a and z?" Let them run `capitals-and-symbols`.
+- **Counting accented letters.** Ask: "Does the language's own letter check say yes to é?" Let them run `accented-letters`.
+- **Counting every kind of whitespace.** Ask: "Which three whitespace characters does the task name?" Let them run `carriage-return`.
 
 ## Prerequisites
 
-- Looping over the characters of a string.
-- Comparing characters with a range check.
+- Looping over the characters of a string, and leaving a loop early.
+- Checking whether a character lies in a range, such as `a` to `z`.
