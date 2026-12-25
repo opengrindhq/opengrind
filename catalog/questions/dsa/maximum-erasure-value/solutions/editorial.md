@@ -1,6 +1,6 @@
 ## Extend a run from every start
 
-Every value is positive, so a longer run scores more, until a value repeats. What's hard is that you don't know where the best run starts.
+Every value is positive, so stretching a run adds to its score, until a value repeats. What's hard is that you don't know where the best run starts.
 
 So try every start. Walk right from it, adding values to a sum and to a set, a collection that tells us at once whether a value is in it. Stop at the first value the set already holds. Every run that goes further holds both copies too, so none of them counts.
 
