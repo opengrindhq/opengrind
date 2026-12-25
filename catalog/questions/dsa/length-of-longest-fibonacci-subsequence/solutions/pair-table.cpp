@@ -14,9 +14,12 @@ public:
         int best = 0;
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < j; i++) {
-                auto it = position.find(arr[j] - arr[i]);
-                if (it != position.end() && it->second < i) {
-                    length[i][j] = length[it->second][i] + 1;
+                int need = arr[j] - arr[i];  // the only value that can come before arr[i], arr[j]
+                auto found = position.find(need);
+                if (found != position.end() && found->second < i) {
+                    int k = found->second;
+                    int before = length[k][i];
+                    length[i][j] = before + 1;
                     best = max(best, length[i][j]);
                 }
             }

@@ -7,9 +7,11 @@ function lenLongestFibSubseq(arr) {
     let best = 0;
     for (let j = 0; j < n; j++) {
         for (let i = 0; i < j; i++) {
-            const k = position.get(arr[j] - arr[i]);
+            const need = arr[j] - arr[i];  // the only value that can come before arr[i], arr[j]
+            const k = position.get(need);
             if (k !== undefined && k < i) {
-                length[i][j] = length[k][i] + 1;
+                const before = length[k][i];
+                length[i][j] = before + 1;
                 best = Math.max(best, length[i][j]);
             }
         }
