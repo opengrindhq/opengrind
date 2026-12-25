@@ -33,7 +33,7 @@ Keep two positions in the sorted values, `lo` and `hi`, with the answer always b
 - If the score works, move `lo` onto `mid`, which may be the answer.
 - If it fails, move `hi` to `mid - 1`.
 
-Stop when `lo` and `hi` meet. The picture below needs three searches where the first approach took six.
+Stop when `lo` and `hi` meet. The picture below needs three tries on the first example. Going down the list took six.
 
 <figure data-figure="halve-scores"></figure>
 
