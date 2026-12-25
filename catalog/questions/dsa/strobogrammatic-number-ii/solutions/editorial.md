@@ -16,7 +16,7 @@ Look at the rows of that grid again. No row gave more than one number. Once the 
 
 The same holds for every two places that swap in the turn. So choose digits a pair at a time. Only five pairs survive the turn: `1 1`, `6 9`, `8 8`, `9 6` and `0 0`.
 
-Start with the outer pair, then fill the next pair inside it, until no two places are left. At each pair, extend every number built so far with every pair that fits. The picture below builds all the numbers with 4 digits. Watch the cells: each one filled is an answer.
+Start with the outer pair, then fill the next pair inside it, until no two places are left. At each pair, extend every number built so far with every pair that fits. The picture below builds all the numbers with 4 digits. Watch the cells: each green one is an answer.
 
 <figure data-figure="pairs"></figure>
 
@@ -30,7 +30,7 @@ When `n` is odd, one place is in no pair. The turn leaves it where it is, so its
 
 ### Why it's correct
 
-Every pair we place turns into itself with its two digits swapped, and so does the middle digit. So every number built reads the same after the turn.
+Every pair we place gives the same two digits in the same places after the turn, and the middle digit stays itself. So every number built reads the same after the turn.
 
 None is missing either. A number that reads the same must use one of the five pairs at each swap, and we tried them all. Two different sets of choices differ in some digit, so nothing appears twice.
 
