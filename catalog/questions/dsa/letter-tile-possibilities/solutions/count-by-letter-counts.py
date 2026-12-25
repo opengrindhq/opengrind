@@ -11,8 +11,9 @@ def num_tile_possibilities(tiles):
         length = sum(choice)
         if length == 0:
             continue
-        arrangements = factorial(length)
+        orders = factorial(length)
+        arrangements = orders
         for c in choice:
-            arrangements //= factorial(c)
+            arrangements //= factorial(c)  # c equal tiles swap in c! ways without changing the row
         total += arrangements
     return total

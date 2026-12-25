@@ -6,25 +6,26 @@ function numTilePossibilities(tiles) {
     const fact = [1];
     for (let i = 1; i <= 7; i++) fact[i] = fact[i - 1] * i;
 
-    // Each pick takes some tiles of every letter. Those tiles lay out in length! / (c1! c2! ...) rows.
+    // Each choice takes some tiles of every letter. Those tiles lay out in length! / (c1! c2! ...) rows.
     let total = 0;
-    const pick = new Array(counts.length).fill(0);
+    const choice = new Array(counts.length).fill(0);
     while (true) {
         let length = 0;
-        for (const p of pick) length += p;
+        for (const c of choice) length += c;
         if (length > 0) {
-            let arrangements = fact[length];
-            for (const p of pick) arrangements /= fact[p];
+            const orders = fact[length];
+            let arrangements = orders;
+            for (const c of choice) arrangements /= fact[c];  // c equal tiles swap in c! ways without changing the row
             total += arrangements;
         }
-        // Move to the next pick, like counting in a mixed-radix number.
+        // Move to the next choice, like counting in a mixed-radix number.
         let k = 0;
-        while (k < pick.length && pick[k] === counts[k]) {
-            pick[k] = 0;
+        while (k < choice.length && choice[k] === counts[k]) {
+            choice[k] = 0;
             k++;
         }
-        if (k === pick.length) break;
-        pick[k]++;
+        if (k === choice.length) break;
+        choice[k]++;
     }
     return total;
 }
