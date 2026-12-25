@@ -12,7 +12,9 @@ public:
         for (long long i = 0; i < (long long)s.size(); i++) {
             int c = s[i] - 'A';
             long long p1 = last[c].first, p2 = last[c].second;
-            running += (i - p1) - (p1 - p2);
+            // Starts after p1: the new copy is alone. Starts after p2, up to p1: the copy at p1 was alone and no longer is.
+            long long gained = i - p1, lost = p1 - p2;
+            running += gained - lost;
             total += running;
             last[c] = make_pair(i, p1);
         }

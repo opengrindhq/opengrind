@@ -1,15 +1,55 @@
 ## Count letters in every substring
 
-Take each starting position and extend the substring one letter at a time. Keep a count of each letter in the substring, and track how many letters have a count of exactly one. Add that number after each extension. Every substring is visited once, so the total is exact.
+The same letter can be unique in one substring and repeated in the next, longer one. So no single count of the string tells us the answer. The plain way is to look at every substring.
 
-It is simple, but a string of 100,000 letters has about 5 billion substrings, so this is O(n²) time with O(1) extra space. It is the right starting point, and the next step makes it linear.
+Fix a start, and move the end one letter at a time. Keep a count of each letter, and keep `unique`, the number of letters whose count is exactly one:
+
+- **A letter's first copy** makes `unique` go up by one.
+- **Its second copy** makes `unique` go down by one.
+- **Any later copy** changes nothing. The letter had already stopped being unique.
+
+Add `unique` to the total after every letter. The picture below runs this on the third example, one substring for each cell of the grid.
+
+<figure data-figure="every-substring"></figure>
+
+No substring is skipped, so the total is right. But 100,000 letters make about 5 billion substrings. That is O(n²) time, which is too slow. The space is O(1), for 26 counts.
 
 ## Count each position's share
 
-Look at one occurrence of a letter at position `i`. Let `p1` be the position of the previous copy of the same letter, or -1 if there is none. Let `n1` be the position of the next copy, or the end of the string. The letter at `i` is unique in exactly the substrings that start after `p1` and end before `n1`. That gives `(i - p1) × (n1 - i)` substrings. Add that up for every position, and you have the answer.
+Turn the question round. Each 1 in the total is one letter standing alone in one substring. So don't ask how many letters are unique in a substring. Pick one copy of a letter, and ask in how many substrings it is alone.
 
-Now sweep left to right, keeping the last two positions of each letter. Let `running` be the sum of unique counts over all substrings that end at the current position. Moving to position `i` with letter `c`, two things happen. The letter at `i` becomes unique in the substrings that start after `p1`, which adds `i - p1` to the count. And the copy at `p1` stops being unique in the substrings that start at or before `p1` but after `p2`, the copy before it, which takes away `p1 - p2`. So `running` changes by `(i - p1) - (p1 - p2)`, and the total grows by `running`.
+Only the nearest copies of the same letter matter, one on each side. The picture below shows this for the middle `A` of the fourth example.
 
-Work through `CAC`. At position 0, `running` is 1. At position 1, `A` is new, so `running` becomes 3, and the total is 4. At position 2, the `C` has its previous copy at 0 and none before it, so `running` changes by `2 - 1 = 1` and becomes 4. The total is 8.
+<figure data-figure="one-copy"></figure>
 
-Time is O(n) and space is O(1) for the 26 letters.
+Starts and ends are chosen freely, so we multiply them. Adding up this product for every position gives the answer. This is called contribution counting: each item adds its own share to the total.
+
+### Do it in one pass
+
+Reading left to right, we don't know yet where the next copy is. So we settle one column of the grid at a time: all the substrings that end at position `i`. Let `running` be the sum of their unique counts.
+
+For each letter, keep `p1` and `p2`, the positions of its last two copies. A copy that doesn't exist is at -1. When the letter comes again at `i`, the column changes in two ways:
+
+- **Starts after `p1`:** the new copy is alone. That gains `i - p1`.
+- **Starts after `p2`, up to `p1`:** the copy at `p1` was alone, and now there are two. That loses `p1 - p2`.
+
+A start at `p2` or before already had two copies, so nothing changes there. Every other letter keeps its count too.
+
+In the picture below, watch the green cells. A copy's block opens in green at its own column. It closes in red, on the same rows, when the next copy arrives.
+
+<figure data-figure="one-pass"></figure>
+
+The columns add up to 1, 3, 6, 6, 5 and 5, which makes 26.
+
+### Why it is right
+
+Every substring ends at one position, so it sits in exactly one column. Adding a letter at the end can change only that letter's own count. The two rules cover every start where that happens. So `running` is right at every step, and so is the total.
+
+### Two traps
+
+- **Forgetting the loss.** A block that never closes counts substrings holding two copies. On `QRQ` that gives 9, but the answer is 8.
+- **Using 0 for a missing copy.** Then a start at position 0 is never counted. On `Q` that gives 0, but the answer is 1. Use -1.
+
+### Cost
+
+Each letter costs two subtractions and two additions, so the time is O(n). We keep two positions for each of 26 letters, so the space is O(1).

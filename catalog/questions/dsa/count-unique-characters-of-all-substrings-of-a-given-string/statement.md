@@ -1,8 +1,10 @@
-For a string, a letter is unique in that string when it appears exactly once in it. For any string t, let `unique_count(t)` be the number of unique letters in t. For example, in `SKYLINE` every letter appears once, so its count is 7.
+A letter is unique in a string when it appears exactly once in that string. In `SKYLINE` all 7 letters are unique. In `CAC` only the `A` is.
 
-Given a string `s`, add up `unique_count(t)` over every substring t of `s`. A substring is a run of consecutive characters of `s`. Substrings are counted by where they sit: two equal substrings at different places both count.
+Given a string `s`, count the unique letters in every substring of `s`, and return the sum of those counts.
 
-Return that total. The inputs are chosen so that the answer fits in a 32-bit signed integer.
+A substring is a run of one or more neighbouring letters. Two equal substrings at different places both count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
