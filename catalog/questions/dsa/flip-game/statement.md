@@ -1,8 +1,10 @@
-Two players take turns on a row of `+` and `-` signs. On a turn, a player picks two neighbouring `+` signs and turns both into `-`. A player who cannot move loses.
+You are given a row of `+` and `-` signs as the string `current_state`. A move picks two neighbouring `+` signs and turns both into `-`.
 
-Given the row `current_state`, return every row that one move can produce. You may return them in any order. If no move is possible, return an empty list.
+<figure data-figure="question"></figure>
+
+Return every row that exactly one move can make from `current_state`, in any order. If no move is possible, return an empty list.
 
 ## Constraints
 
-- `1 <= len(current_state) <= 500`
-- `current_state` contains only `+` and `-` characters.
+- `1 <= current_state.length <= 500`
+- `current_state` contains only `+` and `-`.
