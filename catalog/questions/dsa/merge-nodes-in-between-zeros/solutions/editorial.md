@@ -1,18 +1,43 @@
 ## Reuse the zero nodes
 
-Every group of numbers sits between two zeros, and the zero that opens a group is already in the right place for that group's answer node. So walk the list once and keep a pointer to the zero that opens the current group.
+Adding up one group is easy. The question is where to put its sum, and how to be rid of every other node.
 
-Add up values as you pass them. When you reach the next zero, that group is finished. Write the running total into the opening zero, then link it on to this zero, which opens the next group. Restart the total at 0. If this zero is the last node, cut the list here, which drops it.
+The simplest answer is a new list. Walk the nodes with a running total, and at each zero after the first, add a new node holding the total. That takes one pass, but it needs a new node for every group. With 200,000 nodes, that can be about 100,000 groups.
 
-On the first example, `head = [0, 2, 5, 0, 1, 0, 7, 3, 0]`:
+We don't need the new nodes. Look at where the zeros stand in the last example, `head = [0, 4, 2, 0, 3, 0]`:
 
-| Node reached | Action | Total | Opener now |
-|---|---|---|---|
-| 2, 5 | add | 7 | first zero |
-| 0 (index 3) | write 7 into the opener, link on | 0 | index 3 |
-| 1 | add | 1 | index 3 |
-| 0 (index 5) | write 1 into the opener, link on | 0 | index 5 |
-| 7, 3 | add | 10 | index 5 |
-| 0 (index 8) | write 10, it is last so cut here | 0 | done |
+<figure data-figure="opening-zeros"></figure>
 
-The result is `7, 1, 10`. Each node is visited once, so the time is O(n). The only extra memory is the pointer and the total, so the space is O(1) beyond the list itself.
+**The zero just before a group is a spare node, already in the right place for that group's sum.** The zeros that open groups are also in the right order. So we write the sums into them and link them together.
+
+Three variables are enough:
+
+- `opener` is the zero that started the group being summed.
+- `total` is the sum of that group so far.
+- `cur` is the node being read.
+
+When `cur` is on a number, add it to `total`. When `cur` is on a zero, the group has just ended. Write `total` into `opener`, link `opener` to `cur`, and move `opener` there. Then set `total` back to 0.
+
+The picture below walks the same list. Watch the lower list, which is read from the head after each step. It gets shorter each time a group closes.
+
+<figure data-figure="walk"></figure>
+
+The last zero needs one check. It closes a group but opens none. So when `cur` has no next node, link `opener` to nothing instead of to `cur`. The head never changes, because the first zero opens the first group.
+
+### Why it's correct
+
+Every number lies between one opening zero and the next zero. `total` is 0 at the start of a group and changes only at that group's numbers. So what we write is exactly that group's sum.
+
+Changing the list as we walk it is safe. We only write to `opener`, which is always behind `cur`. The nodes still to be read keep their values and links.
+
+### The total that never restarts
+
+The easy slip is leaving out the restart. The first sum is still right, so a list with one group doesn't show it. The picture below runs that mistake on `head = [0, 3, 0, 4, 0]`. Watch where the brace starts.
+
+<figure data-figure="never-restarted"></figure>
+
+It gives 3 and 7, but the answer is 3 and 4.
+
+### Cost
+
+`cur` visits each node once and does constant work there. For `n` nodes that is O(n) time. We keep two links to nodes and one number, and make no new nodes, so it is O(1) extra space.
