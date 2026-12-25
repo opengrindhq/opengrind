@@ -1,6 +1,10 @@
-You are given a string `s` and a list `indices` of the same length. The letter at position `i` of `s` moves to position `indices[i]` of a new string. Every position receives exactly one letter.
+You are given a string `s` and a list of integers `indices` of the same length. Positions are counted from 0.
 
-Return the new string after every letter has moved.
+The letter at position `i` of `s` moves to position `indices[i]` of a new string. All the values in `indices` are different, so every position of the new string receives exactly one letter.
+
+<figure data-figure="question"></figure>
+
+Return the new string.
 
 ## Constraints
 
