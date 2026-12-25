@@ -1,64 +1,59 @@
 #include <map>
+#include <numeric>
 #include <string>
-#include <utility>
 #include <vector>
 using namespace std;
 
 class Excel {
-    // A plain cell holds a number. A formula holds the cells it names, one entry for each time a cell is named.
-    map<pair<int, int>, long long> plain;
-    map<pair<int, int>, vector<pair<int, int>>> formulas;
+    map<string, long long> plain;          // cell name -> number typed in
+    map<string, vector<string>> formulas;  // cell name -> cells it names, one entry per time each is named
 
-    long long valueOf(pair<int, int> cell, map<pair<int, int>, long long>& memo) {
-        auto seen = memo.find(cell);
-        if (seen != memo.end()) return seen->second;
-        long long total = 0;
-        auto f = formulas.find(cell);
-        if (f != formulas.end()) {
-            for (auto c : f->second) total += valueOf(c, memo);
-        } else {
-            auto p = plain.find(cell);
-            if (p != plain.end()) total = p->second;
+    long long valueOf(const string& cell, map<string, long long>& memo) {
+        auto found = memo.find(cell);
+        if (found != memo.end()) {
+            long long seen = found->second;
+            return seen;
         }
-        memo[cell] = total;
-        return total;
-    }
-
-    static pair<int, int> at(const string& name) {
-        return {stoi(name.substr(1)), name[0] - 'A' + 1};
+        if (formulas.count(cell)) {
+            vector<long long> parts;
+            for (const string& name : formulas[cell]) parts.push_back(valueOf(name, memo));
+            memo[cell] = accumulate(parts.begin(), parts.end(), 0LL);
+        } else {
+            memo[cell] = plain.count(cell) ? plain[cell] : 0;
+        }
+        return memo[cell];
     }
 
 public:
     Excel(int height, char width) {}
 
     void set(int row, char column, long long val) {
-        pair<int, int> cell = {row, column - 'A' + 1};
+        string cell = column + to_string(row);
         formulas.erase(cell);
         plain[cell] = val;
     }
 
     long long get(int row, char column) {
-        map<pair<int, int>, long long> memo;
-        return valueOf({row, column - 'A' + 1}, memo);
+        map<string, long long> memo;
+        return valueOf(column + to_string(row), memo);
     }
 
     long long sum(int row, char column, vector<string>& numbers) {
-        vector<pair<int, int>> named;
+        vector<string> named;
         for (const string& item : numbers) {
             size_t colon = item.find(':');
-            if (colon == string::npos) {
-                named.push_back(at(item));
+            if (colon != string::npos) {
+                string first = item.substr(0, colon), last = item.substr(colon + 1);
+                for (int r = stoi(first.substr(1)); r <= stoi(last.substr(1)); r++)
+                    for (char c = first[0]; c <= last[0]; c++) named.push_back(c + to_string(r));
             } else {
-                pair<int, int> a = at(item.substr(0, colon));
-                pair<int, int> b = at(item.substr(colon + 1));
-                for (int r = a.first; r <= b.first; r++)
-                    for (int c = a.second; c <= b.second; c++) named.push_back({r, c});
+                named.push_back(item);
             }
         }
-        pair<int, int> cell = {row, column - 'A' + 1};
+        string cell = column + to_string(row);
         plain.erase(cell);
         formulas[cell] = named;
-        map<pair<int, int>, long long> memo;
+        map<string, long long> memo;
         return valueOf(cell, memo);
     }
 };

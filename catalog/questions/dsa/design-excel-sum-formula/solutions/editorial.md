@@ -1,20 +1,41 @@
 ## Work out every formula from scratch on each read
 
-Keep each cell as a number, or as the list of cells its formula names. get and sum work out a value by adding up the cells they name, and any of those cells that holds a formula is worked out the same way. Nothing is saved between reads. This is correct, and it is the obvious first design. But a formula that names the cell above it three times triples the work at each row. Twenty-five rows of that is 3 to the power 25 steps for one read, far too many.
+A plain number is easy to keep. A formula is harder, because its value can change when nobody touches its cell.
 
-## Keep formulas as named cells, work each cell out once per read (optimal)
+Suppose `sum` adds up the cells and saves the total. In the first example, `C3` would hold 7. Then `A1` becomes 10, and `C3` still says 7. On `trap-formula-follows-cells` that mistake returns 3, but the answer is 8.
 
-Each cell is either a number or a formula. A formula is stored as the list of cells it names, with one entry for each time a cell is named, so that a repeated cell is added repeatedly. A read works out a value by adding up the named cells, and it keeps a memo of the values it has already worked out during that read. A set removes the formula from its cell, so nothing else is left behind.
+So a cell keeps one of two things: a plain number, or the names its formula adds. A range is spread out into its cells first. A cell named twice is kept twice, because it counts twice.
 
-A sum stores its formula, then reads the cell the same way. Because the memo only lasts for one read, no change can be missed: every read sees the cells as they are at that moment.
+Reading a plain cell returns its number. Reading a formula adds up the cells it names. The picture below runs the first example this way. Watch what `C3` keeps when `A1` changes.
 
-Walking the first example, `A1 = 2`, `B1 = 3`:
+<figure data-figure="follow"></figure>
 
-| Call | What C3 holds | Returns |
-|---|---|---|
-| sum C3 over A1, A1:B1 | A1, then A1 and B1 | 7 |
-| get C3 | (same) | 7 |
-| set A1 to 10 | (same) | |
-| get C3 | (same) | 23 |
+A named cell may hold a formula too. Then it is read in the same way, by a call of the same function. This is recursion. It always ends, because every formula names only cells in rows above it.
 
-Each read visits every cell at most once, so it costs O(H * W) with H at most 26 and W at most 26. The space is O(H * W) for the cells.
+The answers are right, but the work can explode. The next picture reads a formula whose cells are formulas. Watch the orange boxes: they were already worked out in the same read.
+
+<figure data-figure="again"></figure>
+
+A formula can name the cell above it three times. Then each row triples the work. With 26 rows, one read makes over a trillion calls. That is O(3^H) time per read, where `H` is the height. The cells take O(H × W) space, where `W` is the number of columns. The recursion is never deeper than `H`.
+
+## Keep formulas as named cells, work each cell out once per read
+
+Nothing on the sheet changes while one read is running. So a cell worked out once in a read has the same value for the rest of it.
+
+Keep each value the first time it is found, in a map from cell to value. Look there before opening a formula. Such a map of answers is called a memo. The picture below makes the same two reads as before.
+
+<figure data-figure="once"></figure>
+
+The second `A2` is found in the memo, so the tree under it is gone. The savings grow with every row.
+
+### Why each read needs a new memo
+
+Between two reads, a `set` may change any cell. In the picture, `A1` goes from 2 to 3. A memo kept from the first read would still say 2, and `A3` would come out as 8, not 12.
+
+We could keep the memo and clear out only what a change affects. That needs a record of which formulas use each cell. With at most 1000 calls on a small sheet, a new memo is simpler and fast enough.
+
+One more trap is in `set`: it must remove the old formula. On `set-replaces-formula`, a cell that keeps both returns 4, but the answer is 9.
+
+### Cost
+
+A read works out each cell at most once, and a formula names at most three cells. The sheet has `H × W` cells, 676 at most, so a read takes O(H × W) time. A `sum` also stores its names and then reads, so it costs the same. A `set` changes one cell. The sheet and the memo take O(H × W) space.
