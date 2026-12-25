@@ -15,7 +15,7 @@ Each side of a node owns half of the columns left, and a child stands in the mid
 5. Show `halves` at the start, then its first step. Which columns belong to the left side of the root? Where in them does the left child go?
 6. Step on to the next row. How does the step change, and why?
 7. What does each call need to know to place its node and its children?
-8. Two nodes are in the same row, one with a short branch below it. Do they take the same step? Compare the two nodes under the root in `halves`.
+8. Two nodes are in the same row, one with fewer children than the other. Do they take the same step? Compare the two nodes under the root in `halves`.
 
 ## Traps
 
