@@ -9,9 +9,13 @@ public:
         int count = 0;
         for (int i = 0; i < n; ++i) {
             for (int j = i + 1; j < n; ++j) {
-                if (abs(arr[i] - arr[j]) > a) continue;
+                int gapIj = abs(arr[i] - arr[j]);
+                if (gapIj > a) continue; // every triple starting with this pair fails
                 for (int k = j + 1; k < n; ++k) {
-                    if (abs(arr[j] - arr[k]) <= b && abs(arr[i] - arr[k]) <= c) ++count;
+                    int gapJk = abs(arr[j] - arr[k]);
+                    int gapIk = abs(arr[i] - arr[k]);
+                    bool good = gapJk <= b && gapIk <= c;
+                    if (good) ++count;
                 }
             }
         }
