@@ -1,15 +1,49 @@
 ## Add up every earlier column
 
-For each column, count how many words hold each letter there. Let `ends[k]` be the number of ways to spell the letters so far with the latest letter taken from column `k`. For the first letter, `ends[k]` is just its count in column `k`.
+Any word can supply any letter, so there are far too many ways to list. With 1,000 words, even one letter can have 1,000 ways.
 
-For each next letter, the new `ends[k]` is that letter's count in column `k` times the sum of the old `ends` over every column before `k`. This is correct. But each letter adds up to `L` earlier columns for each of `L` columns, where `L` is the word length. For a target of length `m` that is O(m · L²) time, and O(L) space.
+But it doesn't matter which words hold a letter. It only matters how many do. If 2 words hold `c` in a column, every way that takes a `c` there comes in 2 versions. So first count, for each column, how many words hold each letter.
+
+Now spell the target letter by letter. For each column, count the ways whose latest letter comes from that column. The letter before it must come from an earlier column. So add up the ways that end in every earlier column, then multiply by the number of words that hold the new letter here.
+
+The picture below spells `bcd` from three words, the fourth example. Each row is one more letter of the target. Watch the blue cells: these are the ones added up for the purple cell.
+
+<figure data-figure="add-again"></figure>
+
+Every way has one last column, so it is counted in exactly one cell of its row. The answer is the sum of the last row.
+
+But the blue cells are added again for every column. For a target of `m` letters and words of `L` letters, that is O(m · L²) time. Counting the letters of `n` words adds O(n · L). At the largest size the sums alone take about 500 million additions. The space is O(L), for one row and the letter counts.
 
 ## Walk the columns once
 
-Keep `ways[i]`, the number of ways to spell the first `i` letters using only the columns seen so far. A new column can extend any prefix: `ways[i]` gains `ways[i - 1]` times the number of words that hold `target[i - 1]` in this column.
+Each sum is the one before it plus one more cell. So keep the running sum instead of adding it again.
 
-Go from the longest prefix down to the shortest. Then `ways[i - 1]` still holds the count from before this column, so each column is used at most once. The answer is `ways[m]`.
+Read the columns from left to right. For each prefix of the target (a beginning of it), keep the number of ways to spell it from the columns read so far. Call it `ways[i]` for the first `i` letters. The empty prefix has 1 way, which is to take nothing.
 
-Walk through the words `["ab", "ab"]` with target `"ab"`. Start with `ways = [1, 0, 0]`. Column 0 holds an `a` in both words, so `ways[1]` becomes `0 + 1 × 2 = 2`, and `ways[2]` stays 0. Column 1 holds a `b` in both words, so `ways[2]` becomes `0 + 2 × 2 = 4`, and `ways[1]` stays `2`. The answer is `ways[2] = 4`.
+A new column leaves every old way in place. It can also supply the last letter of a prefix. That adds `ways[i - 1]`, the count for the prefix one letter shorter, times the number of words that hold the letter here.
 
-Time is O(n · L + m · L) for `n` words of length `L` and a target of length `m`. Space is O(m).
+In the picture below, each step reads one column. The blue counts are the ones read, and the purple counts are the new ones.
+
+<figure data-figure="running-counts"></figure>
+
+The last row is 4, 8 and 9. Those are the sums of the three rows in the first picture, found without adding anything twice.
+
+### Why the longest prefix goes first
+
+The code keeps one row and changes it in place, so the order matters. The count for `bc` must read the count for `b` from before this column. Going from the longest prefix down does that.
+
+The next picture goes from the shortest up. Now `bc` reads a count that has just changed.
+
+<figure data-figure="shortest-first"></figure>
+
+It returns 29, and the answer is 9. The extra ways take two letters from one column. Different words can hold `b` and `c` in the same column, so the target needs no repeated letter for this to go wrong. The smallest test that catches it is `single-column-repeat`: one column can't give both letters of `aa`, so the answer is 0.
+
+### Keeping the numbers small
+
+The true count can have thousands of digits. We only add and multiply, so taking the remainder modulo 10^9 + 7 after every update gives the same final answer. Test `mod-overflow` fails without it.
+
+### Cost
+
+Counting the letters reads each of the `n · L` letters once. Each of the `L` columns then updates `m` counts. That is O(n · L + m · L) time, about 2 million small steps at the largest size. The row has `m + 1` counts, and the 26 letter counts never grow, so the space is O(m).
+
+This is dynamic programming: each count is built from smaller counts that are already known.
