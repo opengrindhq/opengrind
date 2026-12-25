@@ -5,6 +5,7 @@ def array_pair_sum(nums: list[int]) -> int:
     total = 0
     while left < right:
         smaller = min(ordered[left], ordered[right])
+        larger = max(ordered[left], ordered[right])
         total += smaller
         left += 1
         right -= 1
