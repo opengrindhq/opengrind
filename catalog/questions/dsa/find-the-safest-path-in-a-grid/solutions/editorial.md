@@ -16,7 +16,7 @@ The second job is the same in both approaches, so we explain it below. With `k` 
 
 ### Every distance in one search
 
-Measuring wastes work, because neighbouring cells have almost the same nearest thief. Turn it round and let the thieves do the reaching.
+Measuring every cell afresh wastes work. Two neighbouring cells' distances differ by at most 1. So turn it round and let the thieves do the reaching.
 
 Put every thief in one queue, at distance 0. Take cells off the front. Each neighbour not reached yet gets one more than the cell taken, and joins the back.
 
