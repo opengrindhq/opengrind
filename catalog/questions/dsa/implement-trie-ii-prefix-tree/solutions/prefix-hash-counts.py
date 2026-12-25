@@ -1,7 +1,7 @@
 class Trie:
     def __init__(self):
-        self.equal = {}
-        self.prefixes = {}
+        self.equal = {}  # whole word -> stored copies of it
+        self.prefixes = {}  # prefix -> stored copies that start with it
 
     def _change(self, word, step):
         self.equal[word] = self.equal.get(word, 0) + step
@@ -13,10 +13,14 @@ class Trie:
         self._change(word, 1)
 
     def count_words_equal_to(self, word):
-        return self.equal.get(word, 0)
+        if word not in self.equal:
+            return 0
+        return self.equal[word]
 
     def count_words_starting_with(self, prefix):
-        return self.prefixes.get(prefix, 0)
+        if prefix not in self.prefixes:
+            return 0
+        return self.prefixes[prefix]
 
     def erase(self, word):
         self._change(word, -1)

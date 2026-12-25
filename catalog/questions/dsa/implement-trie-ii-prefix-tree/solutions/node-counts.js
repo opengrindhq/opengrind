@@ -13,6 +13,10 @@ class Trie {
         return node;
     }
 
+    /**
+     * @param {string} word
+     * @return {void}
+     */
     insert(word) {
         let node = this.root;
         for (const ch of word) {
@@ -23,16 +27,30 @@ class Trie {
         node.end++;
     }
 
+    /**
+     * @param {string} word
+     * @return {number}
+     */
     countWordsEqualTo(word) {
         const node = this.find(word);
-        return node ? node.end : 0;
+        const ends = node ? node.end : 0;
+        return ends;
     }
 
+    /**
+     * @param {string} prefix
+     * @return {number}
+     */
     countWordsStartingWith(prefix) {
         const node = this.find(prefix);
-        return node ? node.pass : 0;
+        const passes = node ? node.pass : 0;
+        return passes;
     }
 
+    /**
+     * @param {string} word
+     * @return {void}
+     */
     erase(word) {
         let node = this.root;
         for (const ch of word) {

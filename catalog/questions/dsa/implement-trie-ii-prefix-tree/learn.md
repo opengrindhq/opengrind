@@ -1,27 +1,34 @@
 ## Pattern
 
-Store the letters of every word in a shared structure, and keep a running count on each step, so that one walk answers both kinds of question.
+Store the words by their letters, so that words that start the same share one path, and keep running counts on that path.
 
 ## Key insight
 
-A count of the stored copies that pass through a node answers any prefix question in one walk. A count of the copies that end at the node answers the whole-word question. Insert and erase must change the counts on every step of the path, not only the last one. Then the counts stay right after any mix of calls.
+A node stands for one prefix. Count the stored copies that go through it, and a prefix question is one walk and one number. Count the copies that stop there, and a whole-word question is too. Insert and erase change the counts on the whole path, so they are right after any mix of calls.
 
 ## Questions that lead there
 
-1. If you keep a plain list, how many words must you read to answer one prefix question?
-2. When you insert a word, which nodes on its path see one more word pass through?
-3. Two copies of one word are stored, and one is erased. What should happen to the whole-word count, and what should happen to the prefix counts?
-4. After you erase a word, which counts on its path have to go down?
-5. How does a count of copies that end at a node differ from a count of copies that pass through it?
-6. What does one call cost, in terms of the word length?
+1. Show `question`. The two questions about "te" get 3 and 0. Why do they differ?
+2. What is the plainest way to keep the copies? Show `scan`, then step through it.
+3. How many copies does one question read that way? What if 20,000 are stored?
+4. The question only wants a number. Which numbers could you keep ready? Show `prefixes`, then step through it.
+5. Which counts does one insert change? What does that cost for a word of 2,000 letters?
+6. Look at "t", "te" and "tea" among the prefixes. What do they share? Show `letters` and step through the inserts.
+7. The second insert of "tea" makes no node. What does it change?
+8. Step to the two questions that stop on the "e" node. Which count does each one read?
+9. Before you step to the first erase: which counts must go down?
+10. After "ten" is erased, its nodes are still there. Why is the answer still right?
+11. What does one call cost now, in terms of the text's length?
 
 ## Traps
 
-- **Keeping one copy only.** A set stops counting repeats, so after one of two copies is erased, the word looks gone. Let them run `duplicate-then-erase`.
-- **Stale prefix counts.** Erase lowers the count at the end but leaves the counts above it alone, so a prefix still counts the erased word. Let them run `erase-then-prefix-count`.
-- **Counting only exact matches for a prefix.** A prefix question counts every stored copy that begins with it, not only the copies equal to it. Let them run `prefix-and-longer-word`.
+- **Keeping one copy only.** A set stops counting repeats, so erasing one of two copies loses both. Ask how many copies are left. Let them run `duplicate-then-erase`.
+- **Erase lowers only the last node.** The prefixes still count the copy that left. Ask which nodes the insert changed. Let them run `erase-then-prefix-count`.
+- **A prefix question that counts only exact matches.** Ask whether a longer word starts with the prefix. Let them run `prefix-and-longer-word`.
+- **A whole-word question that reads the wrong count.** If it reads how many copies go through the node, a prefix looks like a stored word. Let them run `all-same-word`.
+- **Walking to a node that isn't there.** Ask what a question does when nothing is stored yet. Let them run `nothing-stored`.
 
 ## Prerequisites
 
-- Dictionaries, or arrays indexed by a letter.
-- Walking a path one step at a time.
+- Maps or arrays looked up by a letter.
+- Following a path one step at a time.
