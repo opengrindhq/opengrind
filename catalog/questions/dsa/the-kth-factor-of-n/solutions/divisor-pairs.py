@@ -3,10 +3,14 @@ def kth_factor(n: int, k: int) -> int:
     partners = []
     d = 1
     while d * d <= n:
-        if n % d == 0:
+        other = n // d
+        remainder = n % d
+        if remainder == 0:
             small.append(d)
-            if d != n // d:
-                partners.append(n // d)
+            if other != d:
+                partners.append(other)
         d += 1
-    factors = small + partners[::-1]
+    factors = list(small)
+    for i in range(len(partners) - 1, -1, -1):
+        factors.append(partners[i])
     return factors[k - 1] if k <= len(factors) else -1

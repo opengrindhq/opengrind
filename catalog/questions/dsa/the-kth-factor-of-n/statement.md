@@ -1,6 +1,8 @@
-A whole number `d` is a divisor (also called a factor) of `n` when dividing `n` by `d` leaves no remainder.
+You are given two positive integers, `n` and `k`. A factor of `n` is a positive integer that divides `n` with nothing left over. Both 1 and `n` itself are factors of `n`.
 
-Write down every divisor of `n` in increasing order. Return the number in position `k`, counting from 1. If `n` has fewer than `k` divisors, return `-1`.
+List the factors of `n` in increasing order, each one once. Return the factor in position `k`, counting from 1. If `n` has fewer than `k` factors, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
