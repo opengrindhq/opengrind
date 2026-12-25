@@ -1,29 +1,41 @@
-### Method: Direct Comparison (Optimal)
+## Try every subsequence
 
-An uncommon subsequence between two strings is any subsequence that appears in exactly one of them. Every string is a valid subsequence of itself with length equal to its own full length.
+The name suggests a hard search. Each string can make a huge number of subsequences, and we want the longest one that the other string can't make.
 
-Consider what happens when we compare strings `a` and `b`:
+The simplest way is to try them all. Every letter is either kept or deleted. So take each choice of letters, build the string it makes, and look for it in the other word. To look, walk through the other word once and tick off the letters in order. Do this for both words, and keep the longest string that only one can make.
 
-1. **When `a = b`:**
-   Every possible subsequence of `a` is identical to a subsequence of `b`, and vice versa. There cannot be any subsequence that belongs to one string without belonging to the other. Therefore, no uncommon subsequence exists, and the answer is `-1`.
+The picture below does it for `bat` and `at`. Green means uncommon, and a cross means both words can make it. Watch which box holds the longest green string.
 
-2. **When `a != b`:**
-   Consider the longer of the two strings (or either string if both have equal length). Without loss of generality, suppose `|a| >= |b|`:
-   - String `a` is a subsequence of `a`.
-   - Can string `a` be a subsequence of `b`?
-     - If `|a| > |b|`, a subsequence cannot be strictly longer than the original string, so `a` cannot be a subsequence of `b`.
-     - If `|a| = |b|` and `a != b`, the only subsequence of `b` having length `|b|` is `b` itself. Since `a != b`, string `a` cannot be formed as a subsequence of `b`.
+<figure data-figure="every-string"></figure>
 
-In both cases where `a != b`, the entire string `a` is an uncommon subsequence. Its length is `|a| = max(|a|, |b|)`. Because no subsequence of either string can ever exceed this length, this is the maximum possible answer.
+Nothing is skipped, so the answer is right. But one more letter doubles the number of choices. A word of `n` letters has `2^n - 1` of them, and each takes O(n) work to build and check. That is O(2^n · n) time and O(n) space. For 100 letters it would never finish.
 
-#### Walkthrough
+## Compare the two strings
 
-For input `a = "star"` and `b = "moon"`:
-- The length of `a` is `4` and the length of `b` is `4`.
-- The two strings are not equal (`"star"` `!=` `"moon"`).
-- The maximum length is `max(4, 4) = 4`.
+The longest green string was `bat`, the whole word. That was no accident.
 
-#### Complexity
+**Start from the longest string anyone could make.** Deleting letters never adds any, so nothing beats the longer of the two words. That word can make itself. So only one thing matters: can the other word make it too?
 
-- **Time Complexity:** `O(min(|a|, |b|))` to check whether `a` and `b` are identical, stopping early on the first differing character.
-- **Space Complexity:** `O(1)` auxiliary space.
+**When the lengths differ, it can't.** The picture below asks whether `at` can make `bat`. Count the boxes, not the letters.
+
+<figure data-figure="too-long"></figure>
+
+**When the lengths match but the words differ, it still can't.** A word with no letter to spare can only make itself at that length. Here are `star` and `moon`.
+
+<figure data-figure="same-length"></figure>
+
+**When the words are equal, nothing is uncommon.** Any choice of letters in one works in the other.
+
+<figure data-figure="twins"></figure>
+
+So the whole search becomes one comparison. If the strings are equal, return `-1`. Otherwise return the larger length.
+
+### Near misses
+
+Comparing only the lengths is not enough. On `cat` and `dog` that returns -1, but the answer is 3.
+
+Another slip is to return -1 when one string is a subsequence of the other. `abcde` can make `ace`, so `ace` is shared. But `ace` can't make `abcde`, and the answer is 5.
+
+### Cost
+
+Checking whether two strings are equal reads each letter at most once, so this is O(n) time. It stores nothing that grows with the input, so it is O(1) space.
