@@ -1,37 +1,40 @@
 class Excel:
     def __init__(self, height, width):
-        self.plain = {}     # cell -> number typed in
-        self.formulas = {}  # cell -> cells it names, one entry per time each is named
+        self.plain = {}     # cell name -> number typed in
+        self.formulas = {}  # cell name -> cells it names, one entry per time each is named
 
     def _value(self, cell, memo):
         if cell in memo:
-            return memo[cell]
+            seen = memo[cell]
+            return seen
         if cell in self.formulas:
-            total = sum(self._value(c, memo) for c in self.formulas[cell])
+            parts = []
+            for name in self.formulas[cell]:
+                parts.append(self._value(name, memo))
+            memo[cell] = sum(parts)
         else:
-            total = self.plain.get(cell, 0)
-        memo[cell] = total
-        return total
+            memo[cell] = self.plain.get(cell, 0)
+        return memo[cell]
 
     def set(self, row, column, val):
-        cell = (row, ord(column) - 64)
+        cell = column + str(row)
         self.formulas.pop(cell, None)
         self.plain[cell] = val
 
     def get(self, row, column):
-        return self._value((row, ord(column) - 64), {})
+        return self._value(column + str(row), {})
 
     def sum(self, row, column, numbers):
         named = []
         for item in numbers:
             if ":" in item:
-                a, b = item.split(":")
-                for r in range(int(a[1:]), int(b[1:]) + 1):
-                    for c in range(ord(a[0]) - 64, ord(b[0]) - 63):
-                        named.append((r, c))
+                first, last = item.split(":")
+                for r in range(int(first[1:]), int(last[1:]) + 1):
+                    for c in range(ord(first[0]), ord(last[0]) + 1):
+                        named.append(chr(c) + str(r))
             else:
-                named.append((int(item[1:]), ord(item[0]) - 64))
-        cell = (row, ord(column) - 64)
+                named.append(item)
+        cell = column + str(row)
         self.plain.pop(cell, None)
         self.formulas[cell] = named
         return self._value(cell, {})

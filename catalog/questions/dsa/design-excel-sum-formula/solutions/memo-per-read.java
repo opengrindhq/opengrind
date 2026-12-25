@@ -4,60 +4,49 @@ import java.util.List;
 import java.util.Map;
 
 class Excel {
-    // Cells are keyed as row * 32 + column. A plain cell holds a number; a formula holds the cells it names,
-    // one entry for each time a cell is named.
-    private final Map<Integer, Long> plain = new HashMap<>();
-    private final Map<Integer, List<Integer>> formulas = new HashMap<>();
+    private final Map<String, Long> plain = new HashMap<>();            // cell name -> number typed in
+    private final Map<String, List<String>> formulas = new HashMap<>(); // cell name -> cells it names, one entry per time each is named
 
-    private static int key(int row, int column) {
-        return row * 32 + column;
-    }
-
-    private static int keyOf(String name) {
-        return key(Integer.parseInt(name.substring(1)), name.charAt(0) - 'A' + 1);
-    }
-
-    private long valueOf(int cell, Map<Integer, Long> memo) {
-        Long seen = memo.get(cell);
-        if (seen != null) return seen;
-        long total = 0;
-        if (formulas.containsKey(cell)) {
-            for (int c : formulas.get(cell)) total += valueOf(c, memo);
-        } else if (plain.containsKey(cell)) {
-            total = plain.get(cell);
+    private long valueOf(String cell, Map<String, Long> memo) {
+        if (memo.containsKey(cell)) {
+            long seen = memo.get(cell);
+            return seen;
         }
-        memo.put(cell, total);
-        return total;
+        if (formulas.containsKey(cell)) {
+            List<Long> parts = new ArrayList<>();
+            for (String name : formulas.get(cell)) parts.add(valueOf(name, memo));
+            memo.put(cell, parts.stream().mapToLong(Long::longValue).sum());
+        } else {
+            memo.put(cell, plain.getOrDefault(cell, 0L));
+        }
+        return memo.get(cell);
     }
 
     public Excel(int height, char width) {}
 
     public void set(int row, char column, long val) {
-        int cell = key(row, column - 'A' + 1);
+        String cell = "" + column + row;
         formulas.remove(cell);
         plain.put(cell, val);
     }
 
     public long get(int row, char column) {
-        return valueOf(key(row, column - 'A' + 1), new HashMap<>());
+        return valueOf("" + column + row, new HashMap<>());
     }
 
     public long sum(int row, char column, String[] numbers) {
-        List<Integer> named = new ArrayList<>();
+        List<String> named = new ArrayList<>();
         for (String item : numbers) {
-            int colon = item.indexOf(':');
-            if (colon < 0) {
-                named.add(keyOf(item));
+            if (item.contains(":")) {
+                String[] ends = item.split(":");
+                String first = ends[0], last = ends[1];
+                for (int r = Integer.parseInt(first.substring(1)); r <= Integer.parseInt(last.substring(1)); r++)
+                    for (char c = first.charAt(0); c <= last.charAt(0); c++) named.add("" + c + r);
             } else {
-                String a = item.substring(0, colon);
-                String b = item.substring(colon + 1);
-                int r1 = Integer.parseInt(a.substring(1)), c1 = a.charAt(0) - 'A' + 1;
-                int r2 = Integer.parseInt(b.substring(1)), c2 = b.charAt(0) - 'A' + 1;
-                for (int r = r1; r <= r2; r++)
-                    for (int c = c1; c <= c2; c++) named.add(key(r, c));
+                named.add(item);
             }
         }
-        int cell = key(row, column - 'A' + 1);
+        String cell = "" + column + row;
         plain.remove(cell);
         formulas.put(cell, named);
         return valueOf(cell, new HashMap<>());
