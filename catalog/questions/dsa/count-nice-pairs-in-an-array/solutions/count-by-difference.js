@@ -1,19 +1,24 @@
 function countNicePairs(nums) {
     const MOD = 1000000007;
-    const counts = new Map();
+    // Only positions with equal keys, nums[i] - rev(nums[i]), pair up.
+    const keys = [];
     for (const x of nums) {
-        // Digit reversal of x, leading zeros dropped.
-        let r = 0, t = x;
-        while (t > 0) {
-            r = r * 10 + (t % 10);
-            t = Math.floor(t / 10);
+        // Read the digits from the back, so leading zeros never appear.
+        let reversedX = 0, rest = x;
+        while (rest > 0) {
+            reversedX = reversedX * 10 + (rest % 10);
+            rest = Math.floor(rest / 10);
         }
-        const key = x - r;
-        counts.set(key, (counts.get(key) || 0) + 1);
+        const key = x - reversedX;
+        keys.push(key);
     }
+
+    const counts = new Map();
+    for (const key of keys) counts.set(key, (counts.get(key) || 0) + 1);
     let total = 0;
-    for (const c of counts.values()) {
-        total = (total + c * (c - 1) / 2) % MOD;
+    for (const size of counts.values()) {
+        const pairs = size * (size - 1) / 2;
+        total = (total + pairs) % MOD;
     }
     return total;
 }
