@@ -1,13 +1,49 @@
 ## Peel off one number at a time
 
-Each deci-binary number has a one or a zero in every place. So one number can be taken away by subtracting one from every place that still holds a non-zero digit. Repeat until every digit is zero. Each round removes one number.
+There are many ways to split `n` into deci-binary numbers, and we want the shortest list. It isn't clear which number to take first.
 
-A place holding digit d is non-zero for exactly d rounds, so the number of rounds is the largest digit. The method is correct, but it walks the whole string once per round, which is O(n × d) time with d at most nine, and O(n) space for the digit list.
+So take as much as we can at once. A deci-binary number can hold a 1 in every place. In each round, subtract 1 from every digit that isn't 0 yet. Those 1s form one number of the sum. Stop when nothing is left.
 
-Walk-through on `5361`. Round 1 gives `4250`. Round 2 gives `3140`. Round 3 gives `2030`. Round 4 gives `1020`. Round 5 gives `0010`. Round 6 gives `0000`. That is six rounds, and 6 is the largest digit.
+The picture below does this on `3052`. Watch the grid: each round adds one row, and each row is one number.
+
+<figure data-figure="peel"></figure>
+
+A digit `d` gives a 1 in exactly `d` rounds, then only 0s. So the rows add up to `n`.
+
+Each round reads the whole string, and there are at most nine rounds. With `d` as the largest digit, the time is O(n × d). The digits left take O(n) space.
+
+### The trap
+
+It's tempting to stop when the first digit is used up. The picture below shows what that leaves behind.
+
+<figure data-figure="stop-early"></figure>
+
+A later digit can be bigger than the first. On `1000007000` this version returns 1, but the answer is 7.
 
 ## Take the largest digit
 
-The round-by-round method says the answer is the largest digit, and that can be stated directly. A place holding digit d needs at least d deci-binary numbers, since each one adds at most one there. So the answer is at least the largest digit. The rounds show that many numbers always suffice. So the answer is exactly the largest digit.
+The rounds end when the largest digit runs out. So we can read the answer without doing any rounds.
 
-Scan the string once and keep the biggest digit seen. That is O(n) time and O(1) space.
+A deci-binary number adds at most 1 to a place. So a digit `d` needs at least `d` numbers. But those same numbers also have room for a 1 in every other place. A smaller digit fits into numbers we already have.
+
+The picture below reads `3052` one digit at a time. Each column gets as many 1s as its digit. Green marks a 1 that needs a new number. Blue marks a 1 in a number we already have, and grey marks a 0.
+
+<figure data-figure="scan"></figure>
+
+There is one green cell in each used row, so counting the green cells counts the numbers. A digit adds green cells only when it beats `best`, the largest digit so far.
+
+### Why it's correct
+
+**Fewer can't work.** Suppose we use `k` numbers, and `k` is less than the largest digit. Then `k` is at most 8, so no place adds up to more than 8 and nothing carries over. Each digit of the sum is at most `k`, so the largest digit is never reached.
+
+**That many is enough.** The rounds above build exactly that many numbers.
+
+### The traps
+
+**Adding up the digits.** On `514` that gives 10, but the answer is 5. One number can put a 1 in several places at once.
+
+**Counting how often the largest digit appears.** `12345678901234567890` has two 9s, but it needs nine numbers, not two.
+
+### Cost
+
+We read each digit once, so the time is O(n). We keep only `best`, so the space is O(1). Read `n` as a string: 100,000 digits don't fit in an ordinary integer.

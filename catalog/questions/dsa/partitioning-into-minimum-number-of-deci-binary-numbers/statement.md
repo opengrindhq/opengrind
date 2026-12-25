@@ -1,9 +1,12 @@
-Call a number deci-binary when each of its digits is 0 or 1, and it has no leading zero. For example, 1010 and 11 are deci-binary, while 22 and 1020 are not.
+A number is deci-binary when every digit is 0 or 1 and it has no leading zero. So 1010 and 11 are deci-binary, but 22 and 1020 are not.
 
-You are given a string `n` that holds a positive whole number, with no leading zero. Return the fewest positive deci-binary numbers whose sum is `n`.
+You are given a positive integer as a string `n`. Find positive deci-binary numbers that add up to `n`. You may use the same number more than once.
+
+<figure data-figure="question"></figure>
+
+Return the fewest numbers you need.
 
 ## Constraints
 
 - `1 <= n.length <= 10^5`
-- `n` contains only digits.
-- `n` is a positive integer with no leading zero.
+- `n` holds only digits, with no leading zero.
