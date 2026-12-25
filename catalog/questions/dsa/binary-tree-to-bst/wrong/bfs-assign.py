@@ -1,5 +1,5 @@
 def binary_tree_to_bst(root):
-    # Wrong on purpose: values are assigned in level order, not in walk order.
+    # Wrong on purpose: values are written back level by level, not in reading order.
     nodes = []
     queue = [root]
     i = 0

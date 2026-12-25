@@ -1,5 +1,5 @@
 def binary_tree_to_bst(root):
-    # Wrong on purpose: values are assigned in preorder, root first, not in walk order.
+    # Wrong on purpose: values are written back in preorder, each node before its left side, not in reading order.
     nodes = []
     stack = [root]
     while stack:
