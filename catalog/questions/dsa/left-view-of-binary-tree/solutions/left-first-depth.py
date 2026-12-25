@@ -1,12 +1,15 @@
 def left_side_view(root):
     result = []
-    stack = [(root, 0)] if root is not None else []
-    while stack:
-        node, depth = stack.pop()
+
+    def visit(node, depth):
+        if node is None:
+            return
+        # result holds one value for each depth met so far, so the two are equal only at a new depth.
         if depth == len(result):
             result.append(node.val)
-        if node.right is not None:
-            stack.append((node.right, depth + 1))
-        if node.left is not None:
-            stack.append((node.left, depth + 1))
+        below = depth + 1
+        visit(node.left, below)
+        visit(node.right, below)
+
+    visit(root, 0)
     return result
