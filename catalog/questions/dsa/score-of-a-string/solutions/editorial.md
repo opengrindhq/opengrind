@@ -22,4 +22,4 @@ The alphabet doesn't wrap round either. The letter `z` has code 122 and `a` has 
 
 ### Cost
 
-The walk makes `n - 1` stops with a fixed amount of work at each, so it takes O(n) time. It keeps only the total and the two codes being compared, so it takes O(1) space. No approach can do less work in general, because changing any one letter can change the score.
+The walk makes `n - 1` stops with a fixed amount of work at each, so it takes O(n) time. It keeps only the total and the two codes being compared, so it takes O(1) space. No approach can do less work in the worst case. In a word of all `a`, changing any one letter changes the score, so every letter must be read.
