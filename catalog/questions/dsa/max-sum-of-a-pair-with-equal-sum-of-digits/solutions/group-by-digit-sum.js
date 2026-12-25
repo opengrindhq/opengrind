@@ -8,8 +8,11 @@ function maximumSum(nums) {
         const group = topTwo.get(s);
         group.push(x);
         group.sort((a, b) => b - a);
-        if (group.length > 2) group.pop();
-        if (group.length === 2) answer = Math.max(answer, group[0] + group[1]);
+        if (group.length > 2) group.pop(); // a better pair never needs the smallest of three
+        if (group.length === 2) {
+            const total = group[0] + group[1];
+            answer = Math.max(answer, total);
+        }
     }
     return answer;
 }

@@ -1,8 +1,10 @@
-Every number has a digit sum: the total of its decimal digits.
+The digit sum of a number is the total of its decimal digits. The digit sum of 40 is 4 + 0 = 4.
 
-Choose two different positions `i` and `j` in `nums` whose numbers have the same digit sum. The pair is worth `nums[i] + nums[j]`.
+You are given a list of positive integers `nums`. Values may repeat. Choose two different positions whose numbers have the same digit sum, and add the two numbers.
 
-Return the largest worth of any such pair. If no two numbers share a digit sum, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the largest total you can get this way. If no two positions have numbers with the same digit sum, return `-1`.
 
 ## Constraints
 
