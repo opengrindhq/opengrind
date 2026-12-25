@@ -19,7 +19,8 @@ public:
                 for (long long m = t; m <= top; m += t) sum += count[m];
                 answerFor[t] = sum;
             }
-            total += answerFor[t];
+            long long pairs = answerFor[t];
+            total += pairs;
         }
         return total;
     }

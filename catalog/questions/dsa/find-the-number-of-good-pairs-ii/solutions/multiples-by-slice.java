@@ -12,13 +12,14 @@ class Solution {
             if (t > top) continue;
             int d = (int) t;
             if (!done[d]) {
-                // Add the tallies at d, 2d, 3d and so on: every value of nums1 that d divides.
+                // Add the slots d, 2d, 3d and so on: the only values d divides.
                 long sum = 0;
                 for (int m = d; m <= top; m += d) sum += count[m];
                 answerFor[d] = sum;
                 done[d] = true;
             }
-            total += answerFor[d];
+            long pairs = answerFor[d];
+            total += pairs;
         }
         return total;
     }
