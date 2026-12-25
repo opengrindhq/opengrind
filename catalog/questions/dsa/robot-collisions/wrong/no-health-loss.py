@@ -12,7 +12,6 @@ def survived_robots_healths(positions: list[int], healths: list[int], directions
             if health[top] < health[i]:
                 pending.pop()
                 health[top] = 0
-                health[i] -= 1
             elif health[top] > health[i]:
                 health[i] = 0
             else:
