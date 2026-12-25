@@ -16,7 +16,7 @@ A string of `list2` matches at most one string of `list1`. A table from string t
 6. Show `lookup`, then step through it. What does one lookup rule out?
 7. When milk has a smaller sum than rice, what happens to rice?
 8. When tea has the same sum as milk, what changes, and what stays?
-9. Why can we be sure of the answer only after the walk has seen every common string that could still win?
+9. When the walk ends, how do we know no smaller sum was missed?
 
 ## Traps
 

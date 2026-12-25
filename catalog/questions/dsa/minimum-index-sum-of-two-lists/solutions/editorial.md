@@ -4,7 +4,7 @@ A common string has two positions, one in each list. We don't know which strings
 
 The simplest way is to compare every string of `list1` with every string of `list2`. When two match, add their positions. Keep the smallest sum so far and the strings that have it.
 
-The picture below walks the fourth example. The grid has a row for each string of `list1` and a column for each string of `list2`, with positions beside the names. Each step compares one row. A match shows its index sum, green when it is the smallest so far.
+The picture below walks the fourth example. The grid has a row for each string of `list1` and a column for each string of `list2`, with positions beside the names. Each step compares one row. A match shows its index sum, green when it is the smallest so far and crossed out when it is larger.
 
 <figure data-figure="every-pair"></figure>
 
