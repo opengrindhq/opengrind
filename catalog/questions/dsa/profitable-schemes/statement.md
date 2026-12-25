@@ -1,8 +1,10 @@
-A gang of `n` members can commit a list of crimes. Crime `i` brings in `profit[i]` and needs `group[i]` members to carry it out. A member who joins one crime can't join another.
+A group has `n` members and a list of crimes it could commit. Crime `i` needs `group[i]` members and earns `profit[i]`. A member who joins one crime can't join another.
 
-A scheme is any set of crimes that earns a total profit of at least `min_profit`, and that uses at most `n` members in total. The empty set of crimes is a scheme only when `min_profit` is 0.
+A scheme is a set of crimes that needs at most `n` members in total and earns at least `min_profit` in total. Each crime is used at most once. The empty set needs no members and earns 0, so it is a scheme only when `min_profit` is 0.
 
-Return the number of schemes. Give the count modulo 10^9 + 7.
+<figure data-figure="question"></figure>
+
+Return the number of different schemes, modulo 10^9 + 7. Two crimes with the same numbers are still two different crimes.
 
 ## Constraints
 
