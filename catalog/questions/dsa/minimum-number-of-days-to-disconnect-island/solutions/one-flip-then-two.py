@@ -1,33 +1,27 @@
-from collections import deque
-
-
-def count_islands(grid: list[list[int]]) -> int:
-    rows, cols = len(grid), len(grid[0])
-    seen = [[False] * cols for _ in range(rows)]
-    islands = 0
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == 1 and not seen[r][c]:
-                islands += 1
-                seen[r][c] = True
-                queue = deque([(r, c)])
-                while queue:
-                    y, x = queue.popleft()
-                    for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                        if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and not seen[ny][nx]:
-                            seen[ny][nx] = True
-                            queue.append((ny, nx))
+def find_islands(grid: list[list[int]]) -> list[list[tuple[int, int]]]:
+    unseen = {(r, c) for r, row in enumerate(grid) for c, cell in enumerate(row) if cell == 1}
+    islands = []  # the cells of each island
+    while unseen:
+        cells = [unseen.pop()]
+        for y, x in cells:  # the list grows as the walk finds new cells
+            near = unseen & {(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)}
+            unseen -= near
+            cells += near
+        islands.append(cells)
     return islands
 
 
 def min_days(grid: list[list[int]]) -> int:
-    if count_islands(grid) != 1:
+    islands = find_islands(grid)
+    if len(islands) != 1:
         return 0
     for r in range(len(grid)):
         for c in range(len(grid[0])):
             if grid[r][c] == 1:
                 flipped = [row[:] for row in grid]
                 flipped[r][c] = 0
-                if count_islands(flipped) != 1:
+                islands = find_islands(flipped)
+                if len(islands) != 1:  # two or more, or none at all
                     return 1
+    # The first land cell has at most two land neighbours, so two days always do it.
     return 2

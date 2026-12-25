@@ -1,29 +1,34 @@
 ## Pattern
 
-Count the connected pieces of a grid, then ask how few removals break that count. A grid problem where you test changes one at a time.
+Flood fill to count islands, inside a loop that tries one change at a time. A limit on the answer keeps the loop short.
 
 ## Key insight
 
-Only one fact about the answer matters: it is never more than two days. So after checking the cases of zero and one day, two days always finish the job.
+Two days always do it. The first land cell in reading order has land only to its right and below, so turning those two cells to water cuts it off. That leaves only zero days and one day to test.
 
 ## Questions that lead there
 
-1. How do you count the islands in a grid? What does a count of zero or two mean for the answer?
-2. Suppose the grid has one island. What is the fewest days you could need?
-3. If one turned cell splits the island, which cells would those be? What do they have in common?
-4. Can a grid that is only a closed ring of land be split by one turn? Why not?
-5. Is there any grid that needs more than two days? Try a few shapes by hand.
-6. So how many checks do you really need, and in which order?
+1. Show `question`. How many islands are there now, and which counts mean disconnected? Is zero one of them?
+2. How would you count the islands in a grid?
+3. With no cleverness at all, how would you find the fewest days? Show `try-sets`, then step through it.
+4. Nothing there says when to stop. Could a large island need five days, or ten?
+5. Read a grid row by row and stop at the first land cell. Show `cut-off` up to the first land cell. Which of its four sides can be land, and why not the others?
+6. How many days would it take to cut that cell off from the rest? Now show its neighbours turned to water.
+7. What if the island has only one, two or three cells? Work through each.
+8. So which numbers of days are left to test? Show `one-flip`, then step through it.
+9. What do you return if no single cell works, and why is there no need to try a pair?
 
 ## Traps
 
-- **Forgetting the zero-island case.** Ask: "Is a grid with no land connected?" Let them run `single-water-cell` and `all-water`.
-- **Assuming one cut is always possible.** Let them run `ring-3x3`, where no single cell splits the loop.
-- **Missing a one-day cut on a line.** Let them run `line-of-three`.
-- **Counting leaving no land as no split.** Let them run `lone-cell`.
+- **Forgetting that zero islands is disconnected.** Ask: "Is a grid with no land connected?" Let them run `all-water`.
+- **Waiting for two or more islands after a turn.** Turning the only land cell leaves none. Let them run `lone-cell`.
+- **Assuming one day is always enough.** Ask which cell would split a ring. Let them run `ring-3x3`.
+- **Assuming a connected grid always needs two days.** Let them run `line-of-three`.
+- **Not putting the cell back before the next try.** The turns pile up, so a later count is for several days. Let them run `example-3`.
+- **Joining cells that touch at a corner.** Let them run `diagonal-pair`.
 
 ## Prerequisites
 
 - Flood fill (breadth-first or depth-first search) on a grid.
-- Counting connected components.
+- Counting connected components, the separate groups of joined cells.
 - Copying a grid before changing it.
