@@ -1,24 +1,50 @@
 ## Pick each slot in turn
 
-Build the answer one value at a time. The first value must come from the positions that still leave `k - 1` values after it. Among those, take the smallest. If two are equal, take the left one, since it leaves more room. Then repeat for the next slot, starting just after the position you took.
+We want the smallest value first. But the smallest value may stand near the end, with too few values after it to reach `k`.
 
-Each slot scans up to `n` positions, and there are `k` slots: O(n·k) time, O(k) space for the answer. It is correct, but slow when `k` is large.
+So fill the answer one place at a time. The first pick needs `k - 1` values after it, so hold back the last `k - 1` values. Take the smallest of the rest. If it appears twice, take the left copy, which leaves more values for later. Then do the same for the next place, starting just after that pick.
+
+The picture below fills four places. The green value is the new pick, and the blue ones are the others this place could use. The brace marks what is held back.
+
+<figure data-figure="slots"></figure>
+
+This is correct, because an earlier place always counts more than a later one. But every place reads its whole range again. That is O(n·k) time. With 100,000 rising values and `k` of 50,000, it makes about 2.5 billion comparisons. The space is O(k) for the picks.
 
 ## Keep a stack of picks
 
-Read the values left to right and keep the picks so far in a stack. When a new value is smaller than the top pick, the top can go, as long as enough values remain after this point to refill the stack to length `k`. Then push the new value if the stack has room.
+The slow version reads the same values for place after place. Let's read each value once, and fix earlier picks as we go.
 
-Dropping a larger pick that sits before a smaller value always helps, because the smaller value now comes earlier, and that wins at the first place the lists differ.
+Say the last pick is 6 and we read 3. A list with 3 in that place beats every list with 6 there, whatever follows. **So a bigger pick should go when a smaller value arrives, as long as enough values remain to reach `k`.**
 
-Walk through `nums = [4, 2, 6, 1, 5, 3]` with `k = 3`:
+To know whether enough remain, count what we could still have without that pick: the picks under it, plus the values still to read, this one included. If that is at least `k`, drop it. Then ask the same about the pick now at the end. When we stop dropping, the new value joins if a place is free.
 
-| Value | Stack before | What happens | Stack after |
-|---|---|---|---|
-| 4 | [] | Nothing to drop, push | [4] |
-| 2 | [4] | 4 is larger and enough values remain, so drop it, then push 2 | [2] |
-| 6 | [2] | 2 is smaller, push | [2, 6] |
-| 1 | [2, 6] | Drop 6, then 2. The 1 and the two values after it still fill 3 slots | [1] |
-| 5 | [1] | 1 is smaller, push | [1, 5] |
-| 3 | [1, 5] | Dropping 5 would leave only 2 values, one short of 3, so keep it. Push 3 | [1, 5, 3] |
+The picture below runs this on the same example. Watch the 1 arrive. It drops 8, but 4 must stay, because without it only three values could be had.
 
-Each value is pushed and popped at most once: O(n) time. The stack never holds more than `k` values: O(k) space.
+<figure data-figure="one-pass"></figure>
+
+We add and drop only at the end, so the picks are a stack. This is called a monotonic stack: its values never go down, until too few values remain to drop a bigger one.
+
+Two cases are left. An equal value does not push out the last pick. And a value that finds all `k` places taken is passed over.
+
+<figure data-figure="places-full"></figure>
+
+### Why it is correct
+
+**Dropping a pick.** Everything under it stays the same, and its place gets a smaller value. The count says the list can still reach `k`. So every list that keeps the pick there loses.
+
+**Keeping a bigger pick.** Without it, no list of `k` values can be finished. It has to stay, and so does everything under it.
+
+**Passing a value over.** All `k` places are taken, and the last pick is no bigger than this value. Swapping them would gain nothing.
+
+Leaving out the count is the usual slip. On `[1, 2, 3, 4, 0]` with `k = 2`, the 0 drops everything, and one value comes back instead of two.
+
+<figure data-figure="no-count"></figure>
+
+Two more slips are easy to make:
+
+- **Dropping only one pick.** On `[5, 9, 9, 2, 8, 8, 1]` with `k = 3`, the 2 must drop both 9s and the 5. The answer is `[2, 8, 1]`.
+- **Taking the later of two equal values.** On `[0, 3, 0, 1]` with `k = 2`, that skips the first 0 and returns `[0, 1]`. The answer is `[0, 0]`.
+
+### Cost
+
+One value may drop many picks, but each value joins at most once and is dropped at most once. So the whole read is O(n) time. The stack never holds more than `k` values, so the space is O(k).
