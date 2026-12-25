@@ -12,7 +12,7 @@ A string is a subsequence of itself. If the two strings differ, the other one ca
 2. How would you find the longest one with no cleverness at all? Show `every-string`, then step through it.
 3. Which box held the longest green string? How many choices of letters would a word of 100 letters have?
 4. What is the longest string any word can make by deleting letters?
-5. Can `at` make `bat`? Show `too-long`, one stage at a time. Did it matter which letters `at` has?
+5. Can `up` make `cup`? Show `too-long`, one stage at a time. Did it matter which letters `up` has?
 6. Now take two different words of the same length. What happens if you delete even one letter? Show `same-length`.
 7. When can no uncommon string exist? Show `twins`.
 8. So what do you need to check, and what do you return?

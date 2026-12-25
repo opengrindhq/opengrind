@@ -4,7 +4,7 @@ The name suggests a hard search. Each string can make a huge number of subsequen
 
 The simplest way is to try them all. Every letter is either kept or deleted. So take each choice of letters, build the string it makes, and look for it in the other word. To look, walk through the other word once and tick off the letters in order. Do this for both words, and keep the longest string that only one can make.
 
-The picture below does it for `bat` and `at`. Green means uncommon, and a cross means both words can make it. Watch which box holds the longest green string.
+The picture below does it for `cup` and `up`. Green means uncommon, and a cross means both words can make it. Watch which box holds the longest green string.
 
 <figure data-figure="every-string"></figure>
 
@@ -12,11 +12,11 @@ Nothing is skipped, so the answer is right. But one more letter doubles the numb
 
 ## Compare the two strings
 
-The longest green string was `bat`, the whole word. That was no accident.
+The longest green string was `cup`, the whole word. That was no accident.
 
 **Start from the longest string anyone could make.** Deleting letters never adds any, so nothing beats the longer of the two words. That word can make itself. So only one thing matters: can the other word make it too?
 
-**When the lengths differ, it can't.** The picture below asks whether `at` can make `bat`. Count the boxes, not the letters.
+**When the lengths differ, it can't.** The picture below asks whether `up` can make `cup`. Count the boxes, not the letters.
 
 <figure data-figure="too-long"></figure>
 
