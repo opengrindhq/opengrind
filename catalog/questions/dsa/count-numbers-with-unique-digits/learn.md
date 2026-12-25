@@ -4,24 +4,28 @@ Count by structure: fix the length, count the choices at each place, then multip
 
 ## Key insight
 
-Once the number of digits is fixed, the first place has 9 choices (not zero), the second also has 9 (zero is allowed now), and every place after that has one fewer than the one before, because a digit already used can't come back. The count depends only on how many places there are, not on which digits they hold.
+How many digits are still free at a place depends only on how many came before, not on which ones. So the choices multiply: 9 for the first place (not 0), 9 for the second (0 is allowed now), then one fewer each time.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many numbers is that for n = 8?
-2. Start with one-digit numbers. How many are there? Does zero belong?
-3. Now two-digit numbers. How many digits can the first place hold? Can it be zero?
-4. Once the first digit is picked, how many digits are left for the second place?
-5. What about a third place?
-6. How could you add the counts for every length without listing a single number?
+1. Show `question`. Which of these numbers count, and why?
+2. How would you count them with no cleverness at all? Show `every-number`, then step through it.
+3. How many numbers is that for n = 8?
+4. Look at the crossed-out numbers. How many does each row from 10 on lose, and why always that many?
+5. So how could you count all the two-digit numbers in one go? Show `by-length`, then step through it.
+6. Now build a longer number. How many digits can the first place hold? Can it be 0?
+7. Say the first digit is 4. How many are left for the second place? Would another first digit change that?
+8. What about the third place? Show `places`, then step through it.
+9. How do you get from the count for one length to the count for the next?
+10. What should the total start at, and why?
 
 ## Traps
 
-- **Letting the first digit be zero.** Ask: "Is 05 a two-digit number, or is it just 5?" Let them run `two-digits`.
-- **Stopping one short of the top.** Ask: "Does the loop ever reach zero? Does it reach 9 when n is 1?" Let them run `zero-only`.
+- **Letting the first digit be zero.** Ask: "Is 05 a two-digit number, or is it just 5?" Let them run `two-digits`: the count comes out ten too high.
+- **Losing zero.** Ask: "When n is 0, which numbers are in range?" Let them run `zero-only`.
 - **Checking only neighbours.** Ask: "Does 121 repeat a digit?" Let them run `four-digits`.
 
 ## Prerequisites
 
-- Multiplying counts of choices when each choice is independent of the others.
+- Multiplying counts of choices, when each choice leaves the same number for the next.
 - Loops over ranges, and turning a number into its digits.

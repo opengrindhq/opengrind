@@ -1,6 +1,10 @@
-You are given a whole number `n`. Count the whole numbers from zero up to, but not including, 10 to the power `n` whose decimal digits never repeat. A number written with fewer digits has no leading zeros: 7 has one digit, and 07 is just 7.
+You are given a whole number `n`. Count the whole numbers from 0 up to, but not including, 10 to the power `n` that never use the same digit twice.
+
+Numbers are written without leading zeros: seven is 7, not 07. Zero is written 0, so it counts.
 
 Return that count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
