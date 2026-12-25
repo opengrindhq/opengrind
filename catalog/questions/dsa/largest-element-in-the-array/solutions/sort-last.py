@@ -1,2 +1,4 @@
 def largest_element(arr: list[int]) -> int:
-    return sorted(arr)[-1]
+    ordered = sorted(arr)  # a copy, so the caller's array keeps its order
+    largest = ordered[-1]
+    return largest
