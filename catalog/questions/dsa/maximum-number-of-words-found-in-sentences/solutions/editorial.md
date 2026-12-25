@@ -44,6 +44,6 @@ After each sentence, `most` is the largest count among the sentences read so far
 
 ### Cost
 
-Every character is read once, so the time is O(total length). We can't skip any, because a character we don't read could be a space.
+Every character is read once, so the time is O(total length). To count a sentence we read all of it, since any character we skip could be a space.
 
 Only the count for the current sentence and the most so far are kept, so the extra space is O(1).
