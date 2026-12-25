@@ -1,25 +1,31 @@
 ## Pattern
 
-Remainder tests on each input, where a special case overrides the general rule.
+A rule with exceptions, checked with remainders. The exception that beats the others is asked first.
 
 ## Key insight
 
-A year is leap if it is divisible by 4, except centuries, which are leap only when divisible by 400. Test the rule that overrides the others first, and the rest falls out.
+A multiple of 4 is a leap year, except a century year, which must be a multiple of 400. A later rule beats an earlier one, so ask about 400 first.
 
 ## Questions that lead there
 
-1. What makes a year leap in the simplest version of this rule?
-2. Which years does that simple version get wrong? Name a century.
-3. What extra condition do centuries need?
-4. If a year is divisible by 400, does it also need the check for 4? Why or why not?
-5. In which order should the checks run, so each year gets the right answer with the fewest conditions?
+1. Show `question`. How many days does each answer stand for?
+2. What is the simplest rule you know for leap years? What does it say about 2023 and 2024?
+3. Show `layers`, then step to the first rule. A year is a little shorter than 365 and a quarter days. Which of these four answers is wrong, and why might the calendar need a correction?
+4. Suppose every century year becomes No. Which year is right now, and which one just went wrong? Take the next step.
+5. The years 1600, 2000 and 2400 are leap years, but 1800, 1900 and 2200 are not. What do only the first three share? Take the last step.
+6. How can code tell that a year is a multiple of some number?
+7. If a year is a multiple of 400, can any other rule change its answer? So which check would you ask first?
+8. Show `checks`, then step through it. Why does 2023 never need the check for 100?
+9. Can a year end in a fifth way?
+10. How many remainders does each year need, and how does the total grow with the number of years?
 
 ## Traps
 
-- **Forgetting the 400 exception.** Ask what the rule says about a year divisible by 400. Let them run `leap-400-trap`.
-- **Treating every multiple of 4 as leap.** Ask what happens to the centuries. Let them run `century-trap`.
+- **Calling every multiple of 4 a leap year.** Ask how many days 1900 had. Let them run `century-trap`.
+- **Forgetting the rule for 400.** Ask what their code says about 2000. Let them run `leap-400-trap`.
+- **Putting the check for 100 around everything.** Ask which checks 2000 has to pass with those brackets. Let them run `leap-400-trap`.
 
 ## Prerequisites
 
-- The remainder operator and what divisibility means.
-- Reading a rule that has exceptions, and writing it as conditions.
+- Remainders, and what a remainder of 0 means.
+- Joining conditions with "and", "or" and brackets.
