@@ -1,11 +1,33 @@
 ## Walk everything reachable from city 1
 
-A route can go back over a road it already used, and it can pass through any city again. So once a route reaches a road, it can use that road. That means the score can be as low as the shortest road the walk from city 1 can touch, and no lower.
+We can't try every route and keep the best score. A route may repeat roads, so there is no end to the list of routes. The way out is to stop asking about routes and ask about roads: which roads can a route use at all?
 
-So start at city 1 and visit every city you can reach, the way a breadth-first walk does. Each time you look at a road from a city you have reached, check whether its length beats the shortest seen so far. When the walk ends, the shortest road seen is the answer. City n is always among the reached cities, because the input guarantees a route.
+A road that leads to a dead end looks useless, because it doesn't bring us closer to city `n`. The picture below sends a route down one anyway.
 
-Roads that the walk never touches are cut off from city 1, so they are ignored. That is why you keep looking at roads from every reached city, not only the ones that lead toward city n.
+<figure data-figure="out-and-back"></figure>
 
-Walk through the first example, with `n = 5` and roads `[1,2,4]`, `[2,5,8]`, `[1,3,7]`, `[3,4,3]`, `[4,5,6]`. Start at city 1 and look at its roads: 4 and 7, so the shortest is 4. The walk then reaches cities 2 and 3. City 2 adds road 8, and city 3 adds road 3 to city 4, so the shortest becomes 3. Every city is reached, and the shortest road seen is 3.
+**A route may repeat roads, so it can go out to any road it can get to, cross it, come back, and still finish at city `n`.** So every road we can get to from city 1 can be on a route. The smallest score is the length of the shortest of them.
 
-Complexity: O(n + m) time for n cities and m roads, since each road is looked at a constant number of times. O(n + m) space for the adjacency lists and the seen marks.
+Now we only need to visit each of those roads. Start at city 1 and look at all its roads. Each city at the far end of one joins a waiting line, unless we have met it before. Then take the next city from the line and do the same, until no city is waiting. This is breadth-first search.
+
+The picture below runs it on the same example. Watch what happens at city 7, where the route has to end. The walk goes on, and the shortest road turns up two cities later.
+
+<figure data-figure="walk"></figure>
+
+The order of the visits doesn't matter, because we look at the same roads either way. Depth-first search works just as well.
+
+### Why it's correct
+
+The answer can't be lower. Every road on a route from city 1 is a road we can get to, and we took the shortest of those.
+
+The answer can be that low. Go from city 1 to that shortest road, cross it, and come back the same way. Then follow any route to city `n`. The input promises there is one. No road on the way is shorter, so the score is exactly that length.
+
+### The near misses
+
+Stopping when city `n` comes off the waiting line is the easy mistake. On the fourth example that returns 5, because the road of length 2 hasn't been looked at yet. The answer is 2.
+
+Taking the shortest road of the whole input is wrong too. In the same example, the road of length 1 joins cities 5 and 6, and no route from city 1 gets there.
+
+### Cost
+
+Call the number of roads `m`. Each city is taken from the line at most once, and each road is looked at twice at most, once from each end. That is O(n + m) time. The lists of roads at each city, the marks for cities we have met and the waiting line take O(n + m) space.
