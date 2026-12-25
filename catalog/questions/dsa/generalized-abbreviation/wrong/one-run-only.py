@@ -4,5 +4,8 @@ def generate_abbreviations(word):
     result = [word]
     for start in range(n):
         for end in range(start + 1, n + 1):
-            result.append(word[:start] + str(end - start) + word[end:])
+            replaced = word[start:end]
+            length = end - start
+            form = word[:start] + str(length) + word[end:]
+            result.append(form)
     return result
