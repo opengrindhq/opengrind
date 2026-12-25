@@ -1,25 +1,31 @@
 ## Pattern
 
-Pair each value with its opposite, using a lookup instead of a second loop.
+Put every value in a set, then walk the list and look up each positive value's opposite.
 
 ## Key insight
 
-A positive value has a partner only if its negation is also present. Store all the values once. Then each positive value checks for its partner in one step, and the answer is the largest one that passes.
+Only one value can be the opposite of `x`, and that is `-x`. So nothing has to be searched for: a set says in about one step whether `-x` is in the list. The answer is the largest positive value that gets a yes.
 
 ## Questions that lead there
 
-1. Each value has exactly one possible partner. What is it?
-2. If you look at one value, how much of the list do you need to scan to find its partner?
-3. What structure can you fill once so that each partner check is fast?
-4. Why can you ignore negative values when you pick the answer?
-5. Among the valid values, which one must you keep?
+1. Show `question`. Which values have their opposite in the list?
+2. How would you find the answer with no cleverness at all?
+3. With 1,000 values, about how many comparisons could that take?
+4. Take one value, the 3. Which values could be its opposite?
+5. What could you build once from the list that says at once whether it holds a value?
+6. Show `lookup`, then step through it. When the set doesn't have -3, which cells does that settle?
+7. The -6 asks nothing. How does it still help find the answer?
+8. The set says yes to 6, but not which cell matched. Why is that enough?
+9. Show `keep-largest`, then step through it. The 4 matches first. Why not stop there?
+10. What should `best` start at, so that a list with no match gives the right answer? Show `zero-start`.
 
 ## Traps
 
-- **Returning the first pair found.** Ask whether an earlier value is always the bigger one. Let them run `first-pair-trap`.
-- **Returning 0 when nothing matches.** Ask what the statement says to return when there is no answer. Let them run `no-pair-trap`.
+- **Stopping at the first match.** Ask: "Could a larger value still come?" Let them run `first-pair-trap`.
+- **Starting the best value at 0.** Ask: "What comes back when nothing matches?" Let them run `no-pair-trap`.
+- **Looking only at values already passed.** This happens when the set is filled during the walk and only positive values ask. Ask: "What if the opposite comes later in the list?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Lists and a single pass over them.
-- Storing values for quick membership checks.
+- Lists, and a single pass over one.
+- What a set is, and that checking whether it holds a value is quick.
