@@ -8,7 +8,7 @@ When the beam meets a wall, copy the room on the other side of that wall, flippe
 
 A straight beam is easy to follow. Every trip across one room climbs the same `q`. After `across` trips, the beam is at height `across * q`. It is on a corner when that height is a whole number of rooms, a multiple of `p`.
 
-The picture below walks `p = 4`, `q = 3`. Watch the two dots land at the same moment, on the same corner.
+The picture below walks `p = 4`, `q = 3`. Watch both drawings end on the same corner, marked green.
 
 <figure data-figure="copied-rooms"></figure>
 
