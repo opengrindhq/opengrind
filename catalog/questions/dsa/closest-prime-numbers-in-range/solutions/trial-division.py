@@ -4,7 +4,8 @@ def closest_primes(left: int, right: int) -> list[int]:
             return False
         d = 2
         while d * d <= n:
-            if n % d == 0:
+            remainder = n % d
+            if remainder == 0:
                 return False
             d += 1
         return True

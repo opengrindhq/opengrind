@@ -1,5 +1,5 @@
 def closest_primes(left: int, right: int) -> list[int]:
-    # Wrong on purpose: the sieve stops below right, so right is never treated as a prime.
+    # Wrong on purpose: the flags stop one short of right, so right is never treated as a prime.
     limit = right - 1
     is_prime = [True] * (limit + 1)
     is_prime[0] = False
@@ -7,7 +7,8 @@ def closest_primes(left: int, right: int) -> list[int]:
     p = 2
     while p * p <= limit:
         if is_prime[p]:
-            for multiple in range(p * p, limit + 1, p):
+            square = p * p
+            for multiple in range(square, limit + 1, p):
                 is_prime[multiple] = False
         p += 1
     best = [-1, -1]
