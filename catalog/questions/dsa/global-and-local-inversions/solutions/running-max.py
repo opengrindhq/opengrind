@@ -2,7 +2,9 @@ def is_ideal_permutation(nums):
     largest_so_far = -1
     for i in range(len(nums) - 2):
         largest_so_far = max(largest_so_far, nums[i])
-        # A value two or more places before this one that is bigger means a non-neighbour inversion.
-        if largest_so_far > nums[i + 2]:
+        later = nums[i + 2]
+        # Every value up to i is at least two places before `later`, so a bigger one there is
+        # out of order with it and is not its neighbour.
+        if largest_so_far > later:
             return False
     return True
