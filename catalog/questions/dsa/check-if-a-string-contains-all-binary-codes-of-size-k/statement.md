@@ -1,6 +1,8 @@
-You are given a string `s` made only of the characters `0` and `1`, and an integer `k`. A binary code of length `k` is any string of exactly `k` characters, each `0` or `1`.
+You are given a string `s` made only of the characters `0` and `1`, and an integer `k`. A binary code of length `k` is a string of exactly `k` characters, each `0` or `1`. There are 2^k of them.
 
-Answer `true` only if each of the 2^k codes of length `k` occurs inside `s` as a block of consecutive characters. Otherwise answer `false`.
+<figure data-figure="question"></figure>
+
+Return `true` if every one of these codes appears in `s` as `k` characters in a row, and `false` if any is missing. The places where two codes appear may overlap. `k` may be larger than the length of `s`.
 
 ## Constraints
 

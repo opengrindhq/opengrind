@@ -7,10 +7,13 @@ def has_all_codes(s: str, k: int) -> bool:
     found = 0
     code = 0
     for i, ch in enumerate(s):
-        code = ((code << 1) | (1 if ch == "1" else 0)) & mask
-        if i >= k - 1 and not seen[code]:
-            seen[code] = True
-            found += 1
-            if found == total:
-                return True
+        shifted = (code << 1) | (1 if ch == "1" else 0)
+        code = shifted & mask  # the mask drops the oldest bit
+        if i >= k - 1:
+            start = i - k + 1  # where this window starts
+            if not seen[code]:
+                seen[code] = True
+                found += 1
+                if found == total:
+                    return True
     return False
