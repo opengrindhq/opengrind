@@ -1,11 +1,37 @@
 ## Sort by how often each barcode appears, then interleave
 
-Count how many times each barcode appears. Then list the barcodes from most common to least common, repeating each one as often as it appears. Equal barcodes now sit together in one block, and the most common block comes first.
+A barcode with one copy can go almost anywhere. The hard one is the barcode with the most copies, because every copy needs a different barcode beside it.
 
-Fill the even positions (0, 2, 4, ...) with the first half of that list, and the odd positions (1, 3, 5, ...) with the second half. The first half has the ceiling of n / 2 entries, which is exactly the number of even positions.
+We could try every order until one works. But ten different barcodes already have over 3 million orders, so we want to build a good row directly.
 
-Why does this avoid neighbours that match? The problem guarantees a valid row exists, so no barcode appears more than the ceiling of n / 2 times. The most common barcode fills the even positions from the start, and it cannot run past them into the odd ones. Any other barcode has at most as many copies, so its block is too short to reach from the even positions into the odd positions and back again. Two copies can never be next to each other.
+Here is one way to keep equal barcodes apart. Sort the list, so that equal barcodes sit together in a block. Then put the list into positions 0, 2, 4 and so on. When the even positions are full, carry on at 1, 3, 5. Copies that follow each other in the list now land two positions apart.
 
-Take the first example, barcodes = [5, 5, 7, 7, 7]. The counts are 7 three times and 5 twice. The list is 7, 7, 7, 5, 5. The three 7s fill positions 0, 2 and 4, and the two 5s fill positions 1 and 3. The row is 7, 5, 7, 5, 7.
+That is almost right. The picture below sorts by value first, on `1, 1, 1, 2, 2, 2, 2`. Watch where the 2s end up.
 
-Time is O(n log n), dominated by sorting the distinct barcodes. Space is O(n).
+<figure data-figure="by-value"></figure>
+
+The block of 2s started late, so it was split between the two fills. It was also long enough to come back round to itself.
+
+So the longest block must go first. Count each barcode, and list the blocks from most common to least common. The picture below runs this on the same barcodes. Its brackets show how many copies of one barcode can fit.
+
+<figure data-figure="most-first"></figure>
+
+### Why it's correct
+
+Let `half` be the number of even positions, `n / 2` rounded up. A valid row exists, so no barcode has more than `half` copies.
+
+Here the 2s filled every even position alone. When the first block is shorter, the next one is split between the fills. The picture below shows that case. The bracket covers the list items from a barcode's right neighbour to the barcode itself.
+
+<figure data-figure="carry-over"></figure>
+
+Take any odd position with a barcode on both sides. The nearer of its two neighbours, counted along the list, starts a stretch of exactly `half` items. The other neighbour is one item further back. So two copies can touch only if their block has `half` copies and is split between the fills.
+
+That can't happen. If the first block has `half` copies, it fills the even positions exactly, and every later block is on odd positions only. If it has fewer, so does every other block.
+
+### Cost
+
+Counting and filling each touch every barcode once. Sorting the different barcodes takes the most time: up to `n` of them, so O(n log n). The counts, the list and the new row take O(n) space.
+
+### Building it from left to right
+
+You can also choose one barcode at a time. At each position, take the barcode with the most copies left that isn't the one just placed. A max-heap, which hands over the biggest count first, makes each choice O(log n). It gives a valid row too, in the same O(n log n) time.

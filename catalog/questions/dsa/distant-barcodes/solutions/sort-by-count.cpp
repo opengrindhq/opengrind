@@ -16,10 +16,18 @@ public:
         vector<int> row;
         for (size_t t = 0; t < order.size(); t++)
             for (int i = 0; i < -order[t].first; i++) row.push_back(order[t].second);
-        int n = row.size(), half = (n + 1) / 2;
+        int n = row.size();
+        int half = (n + 1) / 2;  // how many even positions there are
         vector<int> result(n);
-        for (int i = 0; i < half; i++) result[2 * i] = row[i];
-        for (int i = half; i < n; i++) result[2 * (i - half) + 1] = row[i];
+        for (int i = 0; i < half; i++) {
+            int slot = 2 * i;
+            result[slot] = row[i];
+        }
+        for (int i = half; i < n; i++) {
+            int left = i - half;  // row[left] and row[left + 1] are the neighbours
+            int slot = 2 * left + 1;
+            result[slot] = row[i];
+        }
         return result;
     }
 };
