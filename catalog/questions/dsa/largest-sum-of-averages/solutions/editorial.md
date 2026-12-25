@@ -1,18 +1,43 @@
 ## Best score for each prefix, one more group each round
 
-Cutting the list into groups is a choice about where each group ends. Start with the best score for each prefix when it is one group: the average of the first `i` elements.
+A big number does best alone, where no small neighbour pulls its average down. But the groups are runs of neighbours, and there are only `k` of them. Giving one number its own group decides what the others can do.
 
-Now allow one more group. The best cut of the first `i` elements into `g` groups ends with a last group that starts at some position `j`. Everything before that last group is a prefix cut into `g - 1` groups, and its best score is already known. So the score is the best of `best[j] + average(j..i)` over all valid `j`, where `best` is the table from the previous round. Repeat for each number of groups up to `k`.
+We could try every cut. For 100 numbers and 50 groups there are about 5 × 10^28 of them, far too many. Two facts bring that down.
 
-Averages come from prefix sums, so `average(j..i)` is one subtraction and one division. Splitting a group never lowers the sum of averages, so using exactly `k` groups gives the largest score.
+### Use every group you are allowed
 
-On the first example, `nums = [4, 1, 7]` with `k = 2`:
+Splitting a group in two never lowers the score. The picture below levels a group out at its average, then splits it. Watch the total: levelling never changes it.
 
-| Last group starts at | Best for the part before | Last group average | Score |
-|---|---|---|---|
-| 1 (`[1, 7]`) | 4 | 4 | 8 |
-| 2 (`[7]`) | 2.5 (from `[4, 1]`) | 7 | 9.5 |
+<figure data-figure="split"></figure>
 
-The best is 9.5.
+The two sides can't both average less than the whole, or their total would be smaller. So the higher side alone already matches the group it came from. The other side's average is above zero, because every number is at least 1, so it only adds to the score.
 
-There are `k` rounds, and each round tries up to `n` starts for each of up to `n` ends, so the time is O(k × n²). The space is O(n) for two rows of the table.
+So a cut into fewer than `k` groups can always be split again for a better score. We only need to look at cuts into exactly `k` groups.
+
+### Decide the last group only
+
+Every cut ends with a last group. If it starts at position `j`, the numbers before it are the first `j` numbers, cut into one group fewer. The last group's average doesn't depend on how those are cut. So only their best score matters, and we can work that out once and keep it.
+
+That gives the rule for the first `i` numbers in some number of groups. Try every start `j` for the last group. Add the best score of the first `j` numbers, with one group fewer, to the average of the last group. Keep the largest sum.
+
+With one group, the score is the plain average. Each round after that allows one more group and reads only the round before.
+
+The picture below runs `nums = [2, 9, 1, 8]` with `k = 3`. Orange is the part already scored, and blue is the last group. Watch the last two steps. The 8 looks like it should stand alone, but sharing its group with the 1 lets the 9 stand alone instead.
+
+<figure data-figure="last-group"></figure>
+
+Saving best scores for the start of the list, then building longer ones from them, is called dynamic programming.
+
+### Why nothing is missed
+
+Take any cut of the first `i` numbers. Its last group starts somewhere, and we tried that start. The part before it can't score more than the best we saved for it. So no cut beats the number we keep.
+
+Each round must read the round before, not its own row. If a round reads its own row, it can use more groups than it is allowed. On `example-1` that mistake makes three groups, not two, and returns 12; the answer is 9.5.
+
+Divide as decimals, too. Whole-number division drops the fractions, and `example-1` then returns 9.
+
+### Cost
+
+The average of a run needs its sum. Prefix sums, the running totals from the start of the list, give any run's sum with one subtraction.
+
+There are up to `k` rounds. Each has up to `n` ends, and each end tries up to `n` starts. That is O(k · n²) time. Only two rows of scores and the prefix sums are kept, so the space is O(n).
