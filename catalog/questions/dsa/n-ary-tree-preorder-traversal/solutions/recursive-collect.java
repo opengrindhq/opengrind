@@ -11,7 +11,8 @@ class Solution {
 
     private void walk(Node node) {
         if (node == null) return;
-        out.add(node.val);
+        int value = node.val;
+        out.add(value);
         for (Node child : node.children) walk(child);
     }
 }

@@ -9,7 +9,8 @@ public:
 private:
     void walk(Node* node, vector<int>& out) {
         if (!node) return;
-        out.push_back(node->val);
+        int value = node->val;
+        out.push_back(value);
         for (Node* child : node->children) walk(child, out);
     }
 };
