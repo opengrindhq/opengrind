@@ -7,7 +7,7 @@ class Solution {
             children.get(e[0]).add(e[1]);
             indegree[e[1]]++;
         }
-        // Kahn's method: a node joins the order once all its parents are in it.
+        // Kahn's algorithm: a node joins the order once all its parents are in it.
         List<Integer> order = new ArrayList<>();
         for (int v = 0; v < n; v++) if (indegree[v] == 0) order.add(v);
         for (int i = 0; i < order.size(); i++) {

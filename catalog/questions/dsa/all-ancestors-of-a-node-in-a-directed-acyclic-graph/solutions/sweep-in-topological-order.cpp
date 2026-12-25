@@ -10,7 +10,7 @@ public:
             children[e[0]].push_back(e[1]);
             indegree[e[1]]++;
         }
-        // Kahn's method: a node joins the order once all its parents are in it.
+        // Kahn's algorithm: a node joins the order once all its parents are in it.
         vector<int> order;
         for (int v = 0; v < n; v++) if (indegree[v] == 0) order.push_back(v);
         for (size_t i = 0; i < order.size(); i++) {

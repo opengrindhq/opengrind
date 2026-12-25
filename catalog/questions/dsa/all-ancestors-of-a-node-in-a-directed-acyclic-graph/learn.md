@@ -9,7 +9,7 @@ An ancestor is either a parent or an ancestor of a parent. Once every parent has
 ## Questions that lead there
 
 1. Show `question`. No link joins node 4 to node 1. Is 4 still an ancestor of 1?
-2. How would you find every ancestor with no cleverness at all? Show `pair-searches`, then step through it.
+2. How would you find every ancestor with no cleverness at all? Once they say to search every pair, show `pair-searches`, then step through it.
 3. How many searches is that for 1,000 nodes? What does one search tell the next?
 4. Look at the last link of any path into a node. Which nodes can it start from?
 5. So if you had the complete set of each parent, how would you build the node's own set?

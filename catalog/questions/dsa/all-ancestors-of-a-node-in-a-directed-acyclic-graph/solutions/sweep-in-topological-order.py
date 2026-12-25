@@ -4,7 +4,7 @@ def get_ancestors(n: int, edges: list[list[int]]) -> list[list[int]]:
     for u, v in edges:
         children[u].append(v)
         indegree[v] += 1
-    # Kahn's method: a node joins the order once all its parents are in it.
+    # Kahn's algorithm: a node joins the order once all its parents are in it.
     order = [v for v in range(n) if indegree[v] == 0]
     for v in order:
         for c in children[v]:

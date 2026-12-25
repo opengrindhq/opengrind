@@ -10,7 +10,7 @@ function getAncestors(n, edges) {
         children[u].push(v);
         indegree[v]++;
     }
-    // Kahn's method: a node joins the order once all its parents are in it.
+    // Kahn's algorithm: a node joins the order once all its parents are in it.
     const order = [];
     for (let v = 0; v < n; v++) if (indegree[v] === 0) order.push(v);
     for (let i = 0; i < order.length; i++) {
