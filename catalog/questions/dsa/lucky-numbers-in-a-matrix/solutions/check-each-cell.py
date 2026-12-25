@@ -4,6 +4,8 @@ def lucky_numbers(matrix: list[list[int]]) -> list[int]:
     for i in range(m):
         for j in range(n):
             value = matrix[i][j]
-            if value == min(matrix[i]) and value == max(matrix[k][j] for k in range(m)):
+            smallest = min(matrix[i])  # read the whole row
+            largest = max(matrix[k][j] for k in range(m))  # read the whole column
+            if value == smallest and value == largest:
                 result.append(value)
     return result

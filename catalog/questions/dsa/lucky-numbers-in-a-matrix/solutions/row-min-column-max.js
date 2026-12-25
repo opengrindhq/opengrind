@@ -4,17 +4,26 @@
  */
 function luckyNumbers(matrix) {
     const m = matrix.length, n = matrix[0].length;
-    const rowMin = matrix.map((row) => Math.min(...row));
+    // One number for each row: its smallest value.
+    const rowMin = [];
+    for (let i = 0; i < m; i++) {
+        let smallest = matrix[i][0];
+        for (let j = 1; j < n; j++) smallest = Math.min(smallest, matrix[i][j]);
+        rowMin.push(smallest);
+    }
+    // One number for each column: its largest value.
     const colMax = [];
     for (let j = 0; j < n; j++) {
-        let best = -Infinity;
-        for (let i = 0; i < m; i++) best = Math.max(best, matrix[i][j]);
-        colMax.push(best);
+        let largest = matrix[0][j];
+        for (let i = 1; i < m; i++) largest = Math.max(largest, matrix[i][j]);
+        colMax.push(largest);
     }
+    // A cell is lucky when it is both of its two numbers.
     const result = [];
     for (let i = 0; i < m; i++) {
         for (let j = 0; j < n; j++) {
-            if (matrix[i][j] === rowMin[i] && matrix[i][j] === colMax[j]) result.push(matrix[i][j]);
+            const value = matrix[i][j];
+            if (value === rowMin[i] && value === colMax[j]) result.push(value);
         }
     }
     return result;

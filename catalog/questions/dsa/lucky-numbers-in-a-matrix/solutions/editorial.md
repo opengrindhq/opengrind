@@ -1,13 +1,48 @@
 ## Check each cell against its row and column
 
-For each cell, scan its row for the smallest value and its column for the largest. If the cell's value matches both, it is lucky.
+One cell can't tell you whether it is lucky. The answer depends on every other number in its row and in its column.
 
-Each cell costs a row scan and a column scan, so the work is O(m · n · (m + n)) time and O(1) extra space. At 50 by 50 that is at most a few hundred thousand steps, which is fast enough to pass every test. The limits are small on purpose, so this simple approach is a sound answer.
+The simplest way is to go and look. For each cell, read its whole row for the smallest number and its whole column for the largest. If the cell is both, it is lucky.
 
-## Record row minimums and column maximums
+The picture below does this on the first example. Watch the list on the right as it fills.
 
-The same row scan is repeated for every cell in that row, and the same column scan for every cell in that column. So do each scan once. Find the smallest value of every row, and the largest value of every column. Then a cell is lucky when its value equals its row's minimum and its column's maximum.
+<figure data-figure="each-cell"></figure>
 
-Take the matrix `[[1, 2, 3], [12, 14, 10], [5, 6, 7]]`. The row minimums are 1, 10 and 5. The column maximums are 12, 14 and 10. Check the cells that equal their row minimum: 1 at the top left has column maximum 12, so it fails. 10 in the middle row has column maximum 10, so it passes. 5 at the bottom left has column maximum 12, so it fails. The answer is `[10]`.
+It is correct, because it checks the rule word for word. But the list repeats itself. All three cells of a row work out the same smallest number, and all three cells of a column work out the same largest.
 
-This takes O(m · n) time for the scans and the final check, and O(m + n) space for the two summaries.
+There are `mn` cells, and each one reads `m + n` numbers. That is O(mn(m + n)) time and O(1) extra space. At 50 by 50 it is about 250,000 reads, so it passes here. On a much larger grid, the repeated reading would dominate.
+
+## Record row minimums and column maximums, then match
+
+Every cell in a row asks for the same smallest number, so work it out once and keep it. Do the same with the largest number of each column.
+
+First the rows. Each step reads one row and keeps one number beside it.
+
+<figure data-figure="row-numbers"></figure>
+
+Then the columns. Each step keeps the largest number under its column.
+
+<figure data-figure="column-numbers"></figure>
+
+Now go over the cells again. Each cell reads only two numbers, however long its row and column are. Watch for the cell where both turn green.
+
+<figure data-figure="match"></figure>
+
+### Why it is correct
+
+The number beside a row is the smallest in that row, and no number repeats. So a cell equals it only when that cell is the smallest. The number under a column works the same way. Equal to both is exactly the rule for lucky.
+
+### The near misses
+
+- **Checking only the row.** On `row-minimums-trap`, the grid is `[[1, 10], [9, 3]]`. The smallest numbers of the rows are 1 and 3, but 9 and 10 sit in their columns. The answer is an empty list.
+- **Checking only the column.** On `column-maximums-trap`, the grid is `[[4, 9], [2, 7]]`. The number 9 is the largest in its column, but 4 is in its row. Only 4 is lucky.
+
+### There is never more than one
+
+Say `x` is lucky. Every other row has a number in `x`'s column, and that number is smaller than `x`. So the smallest number of every other row is below `x` too.
+
+A second lucky number would be the smallest in its own row, so it would be below `x`. But the same argument, started from that number, puts `x` below it. Both can't hold, so there is at most one. The code doesn't need this fact, and it still returns a list.
+
+### Cost
+
+Reading the rows, reading the columns and checking the cells each visit every cell once. That is O(mn) time. We keep one number for each row and one for each column, so the extra space is O(m + n).
