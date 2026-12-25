@@ -16,10 +16,13 @@ public:
             while (i < n && !isspace((unsigned char)s[i])) {
                 i++;
             }
-            int left = start, right = i - 1;
+            int end = i - 1;
+            int left = start, right = end;
             bool isPal = true;
             while (left < right) {
-                if (tolower((unsigned char)s[left]) != tolower((unsigned char)s[right])) {
+                int first = tolower((unsigned char)s[left]);
+                int last = tolower((unsigned char)s[right]);
+                if (first != last) {
                     isPal = false;
                     break;
                 }
