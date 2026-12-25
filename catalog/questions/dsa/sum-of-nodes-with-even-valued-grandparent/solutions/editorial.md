@@ -1,15 +1,45 @@
 ## Search the tree for each node's parent
 
-For each node, search the whole tree for its parent, then search again for the parent's parent. If that grandparent is even, add the node's value to the total.
+Whether a node counts depends on a value two levels above it. But a node only has links down to its children. It can't look up.
 
-This is correct, because each node has a well-defined grandparent. But each search walks the tree, and there is one pair of searches per node. With ten thousand nodes that is about a hundred million steps: O(n²) time.
+The simplest way is to search. Start at the root and look at nodes until you reach the one whose child is our node: that is the parent. Search again for the parent's parent. If that grandparent has an even value, add our node's value.
+
+The picture below does this on the first example. Each node a search checks is one look. Watch the count of looks grow under each node.
+
+<figure data-figure="search"></figure>
+
+It is correct, because each node has only one parent, and the search finds it. But every search starts again at the root. The tree has 7 nodes, and the searches took 41 looks.
+
+On a single line of 10,000 nodes, that becomes about 100 million looks. So the time is O(n²). The nodes waiting in a search take O(h) space, where `h` is the height of the tree.
 
 ## Walk down once, carrying the parent and grandparent values
 
-Walk the tree from the root. Give each node two numbers: the value of its parent and the value of its grandparent. The root has neither, so give it a stand-in value of 1, which is odd and so never counts.
+The searches keep finding the same thing again. To reach any node, a walk from the root has already passed its parent and its grandparent.
 
-When a node is visited, its grandparent value is already known. Add its value if that is even. Then give its children new numbers: the node's own value becomes their parent value, and the node's old parent value becomes their grandparent value.
+So don't look up. Let each node hand two values to its children: its own value, and its parent's value. For a child, those are exactly its parent's value and its grandparent's value.
 
-Walk through the second example, `[6, 4, 5, 8, null, null, 2]`. The root 6 gets the stand-ins (1, 1), so it does not count. Its children 4 and 5 get the parent value 6 and the grandparent value 1, so neither counts. The node 8 is a child of 4, so its grandparent value is 6, which is even: it counts. The node 2 is a child of 5, and it counts for the same reason. The total is 8 + 2 = 10.
+At every level the two values shift by one. The node becomes the parent, the parent becomes the grandparent, and the old grandparent is dropped. Nothing further up can matter to the child.
 
-Each node is visited once with constant work, so the time is O(n). The space is the depth of the tree, since a stack holds the nodes not yet visited. The walk is iterative, so a line of ten thousand nodes does not overflow the call stack.
+The root has nothing above it. Give it 1 for both values. That is odd, so it never makes a node count.
+
+The walk keeps a stack, a pile where the last entry put on comes off first. Each entry is a node with its two values. The picture below runs this on the fourth example, a tree with an odd grandparent in it. Watch the values each child waits with.
+
+<figure data-figure="carry"></figure>
+
+Going down one branch before coming back to the next is called a depth-first walk.
+
+### Why it's correct
+
+Every node except the root is put on the stack once, by its own parent. The parent knows both values, so the child always gets the right ones. Each node is then checked once, against its own grandparent.
+
+Three slips break it:
+
+- **Checking the parent's value.** On `trap-parent-parity`, a line of 5, 4, 8, the 8 has an even parent but an odd grandparent. This slip returns 8, and the answer is 0.
+- **Walking only the left side.** On `trap-right-side`, `[2, 5, 6, null, null, 9, 1]`, the nodes that count hang under the right child. This slip returns 0, and the answer is 10.
+- **Starting the root's values at 0.** Zero is even, so the root counts. On `lone-node`, `[9]`, this slip returns 9, and the answer is 0.
+
+### Cost
+
+Each node goes on the stack once and comes off once, with constant work. So the time is O(n) for `n` nodes.
+
+At most about one node waits for each level, so the space is O(h). The walk is a loop, so a line of 10,000 nodes can't run out of recursion.
