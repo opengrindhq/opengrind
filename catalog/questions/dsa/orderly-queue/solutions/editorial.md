@@ -1,13 +1,45 @@
-## One choice of letter: rotations
+## Play the moves
 
-When k is 1, the only move takes the first letter to the end. Repeating that rotates the string, and every rotation can be reached. So the answer is the smallest rotation. Build each rotation by slicing the string at a starting point, and keep the smallest. Time is O(n^2) for a string of n letters, and space is O(n). That is fast enough for 1000 letters.
+The hard part is seeing which strings the moves can reach. We could follow every move from every string, but `n` letters can have `n!` orders. For 1,000 letters that never ends. So look at what one move can do, first for `k = 1` and then for more.
 
-## Two or more choices: sort
+With `k = 1` there is no choice: the first letter goes to the end. After `n` moves the string is back where it began. So there are only `n` strings. Make them all and keep the smallest. The next part draws this.
 
-When k is at least 2, any order of the letters can be reached, so the answer is the letters sorted.
+With `k = 2` there is a choice, and that changes everything. Always send the smaller of the front two. The larger one waits in front while the others go past it.
 
-The reason is short. Let the string start with letters x and y. Move y, the second letter, to the end, then move x to the end. Now the string is the rest of the letters followed by y and x. Rotating the string brings the rest back to the end, leaving y and x at the front, so the first two letters have swapped. Rotations are always allowed, so any adjacent pair can be brought to the front and swapped. Adjacent swaps reach every order, so the smallest is the letters in sorted order. Time is O(n log n) and space is O(n).
+If a larger letter turns up, it takes over the waiting. So after `n - 1` moves, the largest letter of all is in front. Send it last, and it stands at the end of the string.
 
-## Walkthrough
+The picture below plays this on `cba`. Watch the blue letter wait, and the orange one go to the end.
 
-Take dcab with k = 2. Moving the c to the end gives dabc. Moving the d to the end gives abcd, which is the sorted letters, and no smaller string can be reached.
+<figure data-figure="larger-waits"></figure>
+
+That is one round. It is one pass of bubble sort, done with moves the question allows. Each round puts one more letter in its place at the end, so `n - 1` rounds put them all in order.
+
+### Why this gives the smallest string
+
+Moves never change which letters there are. The smallest order of any set of letters is the sorted one, and we have just reached it. When `k` is more than 2, we can still use only the front two. A bigger `k` can't beat sorted, so the answer is the same.
+
+### Cost
+
+There are `n - 1` rounds of `n` moves, and each move builds a new string of `n` letters. That is O(n³) time, and O(n) space for the string. With `k = 1` there is only one round, so it is O(n²) time.
+
+## Rotate or sort
+
+We now know where the moves end when `k` is at least 2: at the sorted letters. So skip the moves and sort the string.
+
+With `k = 1` we still need the smallest of the `n` strings. After `i` moves, the first `i` letters stand behind the rest. That is a rotation of the string, and we can build it with one cut.
+
+The picture below builds each rotation of `cadab`. Watch the last row, which holds the smallest so far.
+
+<figure data-figure="every-turn"></figure>
+
+Two rotations start with `a`, the smallest letter: `adabc` and `abcad`. The second letter decides between them. So it isn't enough to stop at the first `a`. Compare whole strings.
+
+### Why both cases are needed
+
+Sorting looks right for every `k`, but `k = 1` can't change which letter follows which around the string. On `dcbe` with `k = 1`, sorting gives `bcde`, which no move reaches. The answer is `bedc`.
+
+Rotating for every `k` fails the other way. On `cba` with `k = 2`, the smallest rotation is `acb`. Holding letters back reaches `abc`, as the first picture showed.
+
+### Cost
+
+For `k` of at least 2, sorting takes O(n log n) time. For `k = 1` there are `n` rotations, and each takes O(n) to build and compare, so it is O(n²) time. With 1,000 letters that is about a million steps. Both cases use O(n) space for the strings they build.
