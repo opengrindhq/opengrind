@@ -1,22 +1,46 @@
 ## Try each value from the smallest up
 
-Start at 1. For each value x, count the grid cells that hold something at most x. Row i holds i, 2i, 3i and so on, so it has min(n, x // i) cells at most x. The first x whose count reaches k is the answer.
+Each row goes up from left to right, but the grid as a whole is in no simple order. The number 4 can sit in rows 1, 2 and 4 at once. Writing out every cell and sorting works for a small grid. The largest grid has 900 million cells.
 
-This is correct, but slow. The answer can be as large as m × n, and each value costs a pass over all m rows. That is O(m × answer) time and O(1) space.
+So don't look for the cell. Guess the value, and count the cells that are at most the guess.
+
+That count needs no list. Row `i` holds `i`, `2i`, `3i` and so on, so `x // i` of those jumps fit under a guess `x`. The row stops after `n` cells. So row `i` counts `min(n, x // i)` cells, with one division. The picture below counts for the guess 10.
+
+<figure data-figure="one-count"></figure>
+
+Now try 1, then 2, then 3. The first value whose count reaches `k` is the answer. The picture below runs this on the first example.
+
+<figure data-figure="each-value"></figure>
+
+It is correct, because every smaller value was tried and counted too few cells. But each value costs a pass over all `m` rows. That is O(m × answer) time and O(1) space, and the answer can be as large as 900 million.
 
 ## Binary search on the value
 
-The count of cells at most x never drops as x grows. So the answer is the smallest x whose count reaches k, and that can be found by halving a range.
+A bigger guess never counts fewer cells: every cell counted before still counts. So one count says something about many guesses at once. The picture below shows the counts. Watch where the columns first reach the top of the orange band.
 
-Search from 1 to m × n. At each mid, sum min(n, mid // i) over the rows. If the count reaches k, the answer is mid or lower; otherwise it is higher. That is O(m log(m × n)) time and O(1) space.
+<figure data-figure="count-grows"></figure>
 
-Walk through the first example, m = 4, n = 5, k = 9, which has the range 1 to 20:
+We want the first guess whose count reaches `k`. Keep two values, `lo` and `hi`, with the answer always between them. Start them at 1 and `m × n`, the smallest and largest cells. Then count at the middle value, `mid`.
 
-| Range | Mid | Count at most mid | Count reaches 9? | New range |
-|---|---|---|---|---|
-| 1 to 20 | 10 | 5 + 5 + 3 + 2 = 15 | yes | 1 to 10 |
-| 1 to 10 | 5 | 5 + 2 + 1 + 1 = 9 | yes | 1 to 5 |
-| 1 to 5 | 3 | 3 + 1 + 1 + 0 = 5 | no | 4 to 5 |
-| 4 to 5 | 4 | 4 + 2 + 1 + 1 = 8 | no | 5 to 5 |
+- If the count reaches `k`, the answer is `mid` or less. Move `hi` onto `mid`, which may be the answer.
+- If the count is too small, the answer is above `mid`. Move `lo` to `mid + 1`.
 
-The range is now 5 to 5, so the answer is 5.
+Stop when `lo` and `hi` meet. The picture below runs this on the same example.
+
+<figure data-figure="halve-values"></figure>
+
+Halving a range of possible answers like this is called binary search on the answer.
+
+### Why the answer is in the grid
+
+A guess need not be in any cell. In the example no cell holds 7. But the value we return is the first one whose count reaches `k`. A count only goes up at a value some cell holds, so some cell holds the answer.
+
+### Where it goes wrong
+
+Each row has `n` cells, so the cap is `n`. Capping at `m` returns 21 on `wide-table-trap`, but the answer is 6.
+
+The count must reach `k`, not pass it. Asking for more than `k` cells returns 2 on `two-by-two-smallest`, but the answer is 1.
+
+### Cost
+
+One count does one division for each row, so it takes O(m) time. Each count halves the range. The widest range, 900 million values, takes about 30 counts. That is O(m log(m × n)) time. Only a few numbers are kept, so space is O(1).

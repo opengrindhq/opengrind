@@ -1,26 +1,33 @@
 ## Pattern
 
-Search over the answer. The value you want is somewhere in a known range, and a check tells you which half to keep.
+Binary search on the answer. Guess a value, count the cells at most that guess, and let the count rule out one side.
 
 ## Key insight
 
-Counting the cells at most a value is cheap, and the count only grows as the value grows. So the k-th smallest is the smallest value whose count reaches k, and halving the range finds it.
+The k-th smallest is the first value with at least k cells at or below it. A bigger value never counts fewer cells, so one count settles a whole side. Row i goes up in jumps of i, so one division counts it.
 
 ## Questions that lead there
 
-1. What's the simplest way to find the answer? How many cells would you have to look at?
-2. Can you count the cells at most some value without listing the grid?
-3. As the value grows, does that count go up, down, or stay put?
-4. If the count at a value is already at least k, what do you know about every bigger value?
-5. How many steps does it take to narrow a range of 9 × 10^8 values down to one?
+1. Show `question`. What is the ninth smallest number, and how did you find it?
+2. The largest grid has 30,000 rows and 30,000 columns. Could you write it out and sort it?
+3. Now guess the answer instead of finding its cell. In row 3, how many cells are 10 or less? Can you tell without reading the row?
+4. Row 1 has only 5 cells. What does 10 divided by 1 get wrong? Show `one-count`, then step through it.
+5. The count for 10 is 15. What does that say about the ninth smallest?
+6. What is the simplest way to use these counts? Show `each-value`, then step through it. How many counts could that take?
+7. Can a bigger guess ever count fewer cells? Show `count-grows`. Which guess is the answer?
+8. Which guess would you try first, and what would it rule out? Show `halve-values`, then step through it.
+9. No cell holds 7. Why can the search never return a number like that?
 
 ## Traps
 
-- **Capping every row at m.** Rows are n cells long. Let them run `wide-table-trap`.
-- **Asking for more than k cells.** The answer needs at least k. Let them run `two-by-two-smallest`.
-- **Moving the low end to mid.** The loop never ends when the range is two values wide. Let them run `one-row`.
+- **Capping each row at m.** Ask how many cells one row has. Let them run `wide-table-trap`.
+- **Leaving out the cap.** Ask how many cells row 1 can give when the guess is large. Let them run `two-by-two-largest`: it returns 3.
+- **Asking for more than k cells.** Ask how many cells must be at most the smallest number. Let them run `two-by-two-smallest`.
+- **Moving lo onto mid.** Ask what mid is when lo is 4 and hi is 5. The loop never ends. Let them run `one-row`.
+- **Starting hi at the larger of m and n.** Ask what the last cell holds. Let them run `two-by-two-largest`: it returns 2.
 
 ## Prerequisites
 
-- Integer division and the floor of a quotient.
-- The idea of a monotone check: a yes at one value means yes for every larger value.
+- Binary search on a sorted list.
+- Division that rounds down, and what it counts.
+- What a place in order means when values repeat.
