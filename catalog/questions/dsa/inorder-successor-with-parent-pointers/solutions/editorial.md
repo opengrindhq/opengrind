@@ -10,7 +10,7 @@ The picture below asks what comes after 48. Watch how many nodes turn blue befor
 
 If the given node is visited last, nothing comes after it, and the answer is `-1`.
 
-This is correct, but it may visit every node to find one: O(n) time. The walk keeps the nodes it still has to come back to on a stack. That is O(h) space, where `h` is the height of the tree. Use a loop, not recursion: a chain of 100,000 nodes is too deep for recursive calls.
+This is correct, but it may visit every node to find one: O(n) time. The walk keeps the nodes it still has to come back to on a stack. That is O(h) space, where `h` is the height of the tree. Use a loop, not recursion: a chain of 100,000 nodes can run out of call stack in many languages.
 
 ## Go down on the right, or climb to the first bigger value
 

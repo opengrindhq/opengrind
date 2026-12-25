@@ -23,7 +23,7 @@ The next larger value is in one of two places. If the node has a right subtree, 
 - **Always returning the parent.** The parent is smaller when the node is its right child. Ask: "Which side of its parent does this node hang on?" Let them run `climb-several-levels`.
 - **Only looking up.** The first bigger node above is too big when the node has a right side. Ask: "Can a value between those two sit under the node?" Let them run `right-subtree-beats-ancestor`.
 - **Stopping at the right child.** It may have smaller values on its left. Ask: "Is the right child the smallest value on that side?" Let them run `right-then-left-twice`.
-- **Walking the whole tree with recursion.** The idea is correct, but a long chain is too deep for recursive calls. Ask: "How deep can this tree get?" Let them run `deep-chain-climb`.
+- **Comparing node numbers.** The climb stops at the first parent with a bigger number, not a bigger value. Ask: "What does a node's number tell you?" Let them run `example-4`.
 
 ## Prerequisites
 

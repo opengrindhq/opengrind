@@ -10,7 +10,7 @@ A `-1` means there is no such node: a missing child, or the root's parent.
 
 You are also given `node`, the number of one node. You are not told which node is the root. Return the number of the node that holds the next larger value: the smallest value in the tree that is bigger than `val[node]`. If `node` holds the largest value, return `-1`.
 
-The picture shows the tree of the first example, with each node's value and number. The arrow marks `node`.
+The picture shows the tree of the first example, with each node's value and number. The shaded one is `node`.
 
 <figure data-figure="question"></figure>
 
