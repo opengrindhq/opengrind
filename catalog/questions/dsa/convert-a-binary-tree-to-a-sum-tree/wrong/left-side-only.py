@@ -6,7 +6,8 @@ def to_sum_tree(root):
         left = convert(node.left)
         right = convert(node.right)
         node.val = left
-        return original + left + right
+        total = original + left + right
+        return total
 
     convert(root)
     return root
