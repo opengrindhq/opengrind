@@ -1,8 +1,12 @@
 You are given an array of integers `nums` and an integer `target`.
 
-A pair is two positions in the array, where the first position comes before the second. The pair counts when the two numbers at those positions add up to less than `target`. Equal numbers at different positions form a pair like any others.
+A pair is two positions in the array, the first before the second. A pair counts when its two numbers add up to less than `target`. A sum equal to `target` does not count.
 
-Return how many pairs count.
+Equal numbers at different positions form a pair like any others. An array with one number has no pairs.
+
+Return how many pairs count. The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
