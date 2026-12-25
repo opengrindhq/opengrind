@@ -1,5 +1,5 @@
 def corner_values(root):
-    # Wrong on purpose: reports the smallest and largest value of each level, not the far left and far right nodes.
+    # Wrong on purpose: reports the smallest and largest value of each level, not the leftmost and rightmost.
     result = []
     if root is None:
         return result

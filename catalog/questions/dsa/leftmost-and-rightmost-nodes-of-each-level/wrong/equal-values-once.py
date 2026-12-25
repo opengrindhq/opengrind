@@ -1,5 +1,5 @@
 def corner_values(root):
-    # Wrong on purpose: writes a level once when its two corner values are equal, comparing values rather than nodes.
+    # Wrong on purpose: writes a level once when its first and last values are equal, comparing values rather than nodes.
     result = []
     if root is None:
         return result
