@@ -12,7 +12,7 @@ Three minus signs went in, and one came out. We can't remove it, but we can put 
 
 <figure data-figure="try-everywhere"></figure>
 
-The best total is 46, with the minus sign on the 2. This is correct, because every cell gets its turn. Each step is one move, so the time is O(n²). The copy of the grid, the path and the totals take O(n²) space. It does far more work than we need, though.
+The best total is 46, with the minus sign on the 2. This is correct, because every cell gets its turn. Each step makes at most one move, so the time is O(n²). The copy of the grid, the path and the totals take O(n²) space. It does far more work than we need, though.
 
 ## Total the sizes, and keep one cell negative only when the count is odd
 
