@@ -8,7 +8,7 @@ public:
     vector<int> leftmostBuildingQueries(vector<int>& heights, vector<vector<int>>& queries) {
         int n = heights.size();
         int q = queries.size();
-        vector<int> answer(q, -1);
+        vector<int> answers(q, -1);
         // waiting[i] holds (query index, bar) for queries whose later building is i and that need a taller building after it.
         vector<vector<pair<int, int>>> waiting(n);
         for (int qi = 0; qi < q; qi++) {
@@ -17,7 +17,7 @@ public:
                 swap(a, b);
             }
             if (a == b || heights[a] < heights[b]) {
-                answer[qi] = b;
+                answers[qi] = b;
             } else {
                 waiting[b].push_back({qi, heights[a]});
             }
@@ -26,9 +26,9 @@ public:
         vector<int> negHeights, recordIndex;
         for (int i = n - 1; i >= 0; i--) {
             for (auto& item : waiting[i]) {
-                int pos = lower_bound(negHeights.begin(), negHeights.end(), -item.second) - negHeights.begin();
-                if (pos > 0) {
-                    answer[item.first] = recordIndex[pos - 1];
+                int p = lower_bound(negHeights.begin(), negHeights.end(), -item.second) - negHeights.begin();
+                if (p > 0) {
+                    answers[item.first] = recordIndex[p - 1];
                 }
             }
             while (!negHeights.empty() && -negHeights.back() <= heights[i]) {
@@ -38,6 +38,6 @@ public:
             negHeights.push_back(-heights[i]);
             recordIndex.push_back(i);
         }
-        return answer;
+        return answers;
     }
 };
