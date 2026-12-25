@@ -32,7 +32,7 @@ The picture below runs this on the same tree. Under each node's name in the row 
 
 ### Why nothing is missed
 
-Every pair turns at exactly one node. There, one leaf is on the left and the other on the right, so the pair is checked once and never again.
+Every pair turns at exactly one node. There, one leaf is on the left and the other on the right, so the pair can be compared there and nowhere else.
 
 Dropping a leaf is safe too. Once its distance to the parent reaches the limit, any leaf on the other side adds at least 1. The sum is over the limit there, and higher up it only grows.
 
