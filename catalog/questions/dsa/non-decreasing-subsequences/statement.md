@@ -1,6 +1,12 @@
-A list of integers is given. Pick at least two entries from it, keeping their original order, so that no entry is smaller than the one before it. Each such pick is a run.
+You are given a list `nums` of integers. The same value may appear more than once.
 
-Two runs are the same if they hold the same numbers in the same order, even when they come from different positions in the list. List each distinct run once. You may return the runs in any order. If there is no run, return an empty list.
+A run is two or more entries picked from the list, kept in their original order, where no entry is smaller than the one before it. The entries don't have to be next to each other in the list, and equal entries are allowed.
+
+Return every different run. Two runs are the same when they hold the same numbers in the same order, even if they come from different positions. List each run once.
+
+The runs may be returned in any order. If there are none, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
