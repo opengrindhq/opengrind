@@ -1,11 +1,15 @@
-Picture a graph whose `n` nodes are numbered 1 through `n`, where every connection works both ways. One hub node is linked to all the others, and there are no links beyond those. A graph shaped this way has exactly `n - 1` connections.
+A star graph has one center node. An edge joins the center to every other node, and there are no other edges.
 
-You receive `edges`, a list in which each `[u, v]` is a connection between nodes `u` and `v`. The connections form a hub shape like that. Return the number of the hub node.
+You are given `edges`, the edges of a star graph with `n` nodes labelled 1 to `n`. Each `[u, v]` is an undirected edge between nodes `u` and `v`. The edges come in any order, and the center may be either `u` or `v`.
+
+Return the label of the center node.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= n <= 10^5`
 - `edges.length == n - 1`
 - `edges[i].length == 2`
-- `1 <= u, v <= n` and `u != v` for each edge
-- The edges form a valid star graph.
+- `1 <= u, v <= n` and `u != v` for every edge
+- The edges always form a valid star graph.
