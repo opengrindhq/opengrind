@@ -5,7 +5,7 @@
  * @return {number[]}
  */
 function minimumCost(n, edges, query) {
-    // Every weight is below 2^17, so all 17 bits set is the identity for AND.
+    // Every weight is below 2^17, so ANDing a weight into 17 set bits gives that weight.
     const allBits = (1 << 17) - 1;
     const parent = Array.from({ length: n }, (_, i) => i);
     // cost[root] is the AND of every link weight inside that root's piece of stations.
@@ -19,12 +19,14 @@ function minimumCost(n, edges, query) {
     };
     for (const [u, v, w] of edges) {
         const ru = root(u), rv = root(v);
+        let merged;
         if (ru !== rv) {
             parent[ru] = rv;
-            cost[rv] &= cost[ru] & w;
+            merged = cost[ru] & cost[rv] & w;
         } else {
-            cost[ru] &= w;
+            merged = cost[rv] & w;
         }
+        cost[rv] = merged;
     }
     return query.map(([s, t]) => {
         const rs = root(s), rt = root(t);

@@ -1,5 +1,5 @@
 def minimum_cost(n: int, edges: list[list[int]], query: list[list[int]]) -> list[int]:
-    # Every weight is below 2^17, so all 17 bits set is the identity for AND.
+    # Every weight is below 2^17, so ANDing a weight into 17 set bits gives that weight.
     all_bits = (1 << 17) - 1
     parent = list(range(n))
     # cost[root] is the AND of every link weight inside that root's piece of stations.
@@ -15,9 +15,10 @@ def minimum_cost(n: int, edges: list[list[int]], query: list[list[int]]) -> list
         ru, rv = root(u), root(v)
         if ru != rv:
             parent[ru] = rv
-            cost[rv] &= cost[ru] & w
+            merged = cost[ru] & cost[rv] & w
         else:
-            cost[ru] &= w
+            merged = cost[rv] & w
+        cost[rv] = merged
     answers = []
     for s, t in query:
         rs, rt = root(s), root(t)
