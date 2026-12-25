@@ -8,6 +8,7 @@ def maximum_subarray_sum(nums: list[int], k: int) -> int:
         total += value
         if i >= k:
             total -= nums[i - k]
+        window = nums[max(0, i - k + 1):i + 1]  # what is really inside; the check below never looks at it
         if len(counts) == k:
             best = max(best, total)
     return best

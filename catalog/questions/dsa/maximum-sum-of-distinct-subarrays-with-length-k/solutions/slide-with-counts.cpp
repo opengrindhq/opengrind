@@ -11,8 +11,9 @@ public:
         long long total = 0;
         long long best = 0;
         for (int i = 0; i < (int)nums.size(); i++) {
-            counts[nums[i]]++;
-            total += nums[i];
+            int value = nums[i];
+            counts[value]++;
+            total += value;
             if (i >= k) {
                 // The window is k long again once the value that falls out is removed.
                 int leaving = nums[i - k];
