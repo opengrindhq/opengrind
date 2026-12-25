@@ -6,7 +6,7 @@ The simplest way is to check them all. Pick a middle point `i`, then two other p
 
 We compare squared distances, `dx × dx + dy × dy`. Two distances match exactly when their squares do. The squares are integers, so no rounding can spoil the match.
 
-The picture below runs every triple of the first example. Watch the two green lines. They hold the same three points, with the outer two swapped.
+The picture below runs every triple of the first example. Watch the two green rows. They hold the same three points, with the outer two swapped.
 
 <figure data-figure="every-triple"></figure>
 

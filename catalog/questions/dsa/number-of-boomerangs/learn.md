@@ -10,7 +10,7 @@ An outer point matters only through its distance from the middle. So points at t
 
 1. Show `question`. Which point could be the middle of a boomerang here, and why?
 2. How would you count them with no cleverness at all? Show `every-triple`, then step through it.
-3. Two green lines hold the same three points. Why do they both count?
+3. Two green rows hold the same three points. Why do they both count?
 4. How many triples is that for 500 points? Which measurements does it repeat?
 5. Fix one middle point. What must be true of the two outer points? Show `one-middle` at its start.
 6. If we measure each point once, what do we need to remember about the points before it? Now step through it.
