@@ -1,11 +1,12 @@
 def largest_sum_after_k_negations(nums, k):
     arr = list(nums)
-    for _ in range(k):
+    total = sum(arr)
+    for flip in range(1, k + 1):
         min_idx = 0
-        min_val = arr[0]
         for i in range(1, len(arr)):
-            if arr[i] < min_val:
-                min_val = arr[i]
+            if arr[i] < arr[min_idx]:
                 min_idx = i
-        arr[min_idx] = -arr[min_idx]
-    return sum(arr)
+        min_val = arr[min_idx]
+        arr[min_idx] = -min_val
+        total -= 2 * min_val  # a negative min_val raises the total
+    return total
