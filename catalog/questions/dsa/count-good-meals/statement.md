@@ -1,8 +1,12 @@
-Each dish has a deliciousness score. `deliciousness[i]` is the score of dish `i`.
+You are given a list `deliciousness`, where `deliciousness[i]` is the score of dish `i`.
 
-A meal is any two different dishes, taken together. A meal is good when the sum of its two scores is a power of two. The powers of two are 1, 2, 4, 8, and so on.
+A meal is any two different dishes. It is good when its two scores add up to a power of two: 1, 2, 4, 8, 16, and so on.
 
-Count the good meals. Two dishes at different positions make different meals, even when their scores are equal. A meal is counted once, whatever order its dishes are listed in. Return the count modulo 10^9 + 7.
+Count the good meals. Dishes at different positions are different dishes, even when their scores are equal. The order of the two dishes doesn't matter, so each pair counts once.
+
+The count can be very large, so return its remainder when divided by 10^9 + 7. If no meal is good, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
