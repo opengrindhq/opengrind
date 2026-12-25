@@ -1,10 +1,14 @@
-A plank lies along a line. Its ends are at positions 0 and `n`. Some ants stand on the plank at whole-number positions. Each ant walks at one unit per second, either towards the left end or towards the right end.
+A plank lies along a line, with its ends at positions 0 and `n`. Some ants stand on it at whole-number positions. Every ant walks at one unit per second, either towards the left end or towards the right end.
 
-Given `n`, `left` and `right`: `left` lists the positions of the ants walking left, and `right` lists the positions of the ants walking right. Every position appears at most once across both lists.
+`left` lists the starting positions of the ants walking left, and `right` those of the ants walking right. No two ants start at the same position.
 
-When two ants meet head-on, both of them turn around and walk back the way they came. An ant falls off the plank the moment it reaches an end while walking outwards. An ant standing on an end and walking outwards falls off at once.
+When two ants meet, both turn around at once and walk back at the same speed. Two ants can meet halfway between two whole-number positions.
 
-Return the last moment, in seconds, at which an ant is still on the plank. That is the time at which the final ant falls off.
+An ant falls off when it reaches an end. An ant that starts on the end it faces falls at second 0.
+
+<figure data-figure="question"></figure>
+
+Return the second at which the last ant falls.
 
 ## Constraints
 

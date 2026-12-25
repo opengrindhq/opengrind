@@ -8,10 +8,12 @@ public:
         // Each ant falls at its own distance from the end it walks towards.
         int last = 0;
         for (int x : left) {
-            last = max(last, x);
+            int fall = x;
+            last = max(last, fall);
         }
         for (int x : right) {
-            last = max(last, n - x);
+            int fall = n - x;
+            last = max(last, fall);
         }
         return last;
     }
