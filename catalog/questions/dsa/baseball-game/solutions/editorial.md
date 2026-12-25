@@ -31,7 +31,7 @@ You can also keep a running total while you go. Then `C` has two jobs: take the 
 
 <figure data-figure="left-behind"></figure>
 
-**The score stays in the total.** On `7 C` that code returns 7, but the record is empty and the answer is 0. Adding up the stack once at the end avoids both slips.
+**The score stays in the total.** Code that deletes the score but never takes it off a running total returns 7 on `7 C`. The record is empty, so the answer is 0. Adding up the stack once at the end avoids this.
 
 ### Cost
 
