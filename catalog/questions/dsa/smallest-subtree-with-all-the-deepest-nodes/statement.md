@@ -1,13 +1,16 @@
-A binary tree is given as a list in level order: the root first, then each level from left to right, with `null` for each missing child. Trailing `null`s are dropped.
+You are given the root of a binary tree. No two nodes have the same value.
 
-The depth of a node is the number of edges on the path from the root down to it, so the root has depth 0. A deepest node is one with the greatest depth in the whole tree. There may be more than one.
+The depth of a node is the number of edges on the path from the root down to it. A node is one of the deepest nodes if no other node has a greater depth. There may be one deepest node or several.
 
-The subtree of a node is that node together with all of its descendants. A subtree is smaller than another if it has fewer nodes.
+The subtree of a node is that node with everything below it. Its size is the number of nodes in it.
 
-Return the root of the smallest subtree that contains every deepest node of the tree, in the same list format. If there is only one deepest node, the answer is the subtree rooted at that node.
+<figure data-figure="question"></figure>
+
+Find the smallest subtree that contains every deepest node, and return its root.
+
+Trees are written in level order: the root, then each level from left to right, with `null` for a missing child. Trailing `null`s are dropped. The node you return is shown as its whole subtree, written the same way.
 
 ## Constraints
 
 - The number of nodes is between 1 and 500.
-- Every node value is between 0 and 500.
-- No two nodes have the same value.
+- Every node value is an integer between 0 and 500.
