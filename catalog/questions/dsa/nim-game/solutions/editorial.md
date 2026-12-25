@@ -9,7 +9,7 @@ Start from the bottom. If you face 0 stones, the other player just took the last
 - A pile is a **win** if some move leaves a losing pile for the other player.
 - It is a **loss** if every move leaves a winning pile.
 
-Step through the picture, which decides the piles up to 12. The arrows point at the piles a move can leave. Watch 4: it is the first pile where every arrow lands on green.
+Step through the picture, which decides the piles up to 8. The arrows point at the piles a move can leave. Watch 4: it is the first pile where every arrow lands on green.
 
 <figure data-figure="smaller-first"></figure>
 
@@ -21,7 +21,7 @@ Each pile tries at most three moves, so this is O(n) time. The boxes take O(n) s
 
 ## Check the remainder after dividing by four
 
-Look at the finished boxes. The losing piles are 4, 8 and 12. A pattern in a few small cases could be luck, so let us see why it holds.
+Look at the finished boxes. The losing piles are 0, 4 and 8. A pattern in a few small cases could be luck, so let us see why it holds.
 
 **Whatever you take, your friend can bring the round to four stones.** Take 1 and they take 3. Take 2 and they take 2. Take 3 and they take 1.
 
