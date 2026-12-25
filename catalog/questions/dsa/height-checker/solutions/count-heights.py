@@ -6,7 +6,8 @@ def height_checker(heights: list[int]) -> int:
     place = 0
     for height in range(1, 101):
         for _ in range(tally[height]):
-            if heights[place] != height:
+            current = heights[place]
+            if current != height:
                 mismatches += 1
             place += 1
     return mismatches

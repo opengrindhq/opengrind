@@ -8,7 +8,8 @@ class Solution {
         int place = 0;
         for (int height = 1; height <= 100; height++) {
             for (int c = 0; c < tally[height]; c++) {
-                if (heights[place] != height) mismatches++;
+                int current = heights[place];
+                if (current != height) mismatches++;
                 place++;
             }
         }

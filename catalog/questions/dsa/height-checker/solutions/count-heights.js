@@ -7,7 +7,8 @@ function heightChecker(heights) {
   let place = 0;
   for (let height = 1; height <= 100; height++) {
     for (let c = 0; c < tally[height]; c++) {
-      if (heights[place] !== height) mismatches++;
+      const current = heights[place];
+      if (current !== height) mismatches++;
       place++;
     }
   }
