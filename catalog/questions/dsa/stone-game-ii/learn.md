@@ -1,25 +1,34 @@
 ## Pattern
 
-A game where each state is a position in the row plus a limit, and the player to move takes the best share of what is left.
+A two-player game solved from its end. Each state is the piles left and the limit `M`, and the player to move takes what the other player can't get.
 
 ## Key insight
 
-Whatever the player to move takes, the other player then plays the same game from what remains. So the player's share is the stones left from here, minus the most the other player can get from there. That share depends only on the position and the current limit, so each state needs solving once.
+After your turn, the other player plays the same game on what is left. So a turn is worth the stones left, minus the most the other player can get after it. That depends only on where the row now starts and on `M`, so each pair needs solving once.
 
 ## Questions that lead there
 
-1. After your move, who faces the remaining piles, and what does that player collect from them?
-2. Which two facts describe the situation at each turn?
-3. How many distinct situations can come up?
-4. Can you work out the situations near the end of the row first, and build back to the start?
-5. How do you express your share using the other player's share?
+1. Show `question`. How many piles may Alice take on her first turn, and how many may Bob take after each choice?
+2. Is it best to take the most stones you can reach? Show `most-now`, then step through it. What did Alice's extra stone cost her?
+3. After your turn, whose turn is it, and what game do they face?
+4. If you know how many stones the other player will get from there, how many will you get?
+5. Show `every-game` and step through it. At each step, which box does the turn leave, and what is subtracted from what?
+6. Which two boxes ask the same question? What has to match for the answers to match?
+7. How many different pairs of position and `M` can there be for 100 piles?
+8. Which rows can you answer straight away? Show `states` and step through it. Which boxes does the first column read, and why are they already final?
+9. In the row for the last three piles, why do the columns differ?
 
 ## Traps
 
-- **Keeping the limit at 1.** Ask: "Does taking more piles early ever change what you may take later?" Let them run `frozen-trap`.
-- **Taking the most stones right now.** Ask: "What can the other player do with the piles you leave?" Let them run `greedy-trap`.
+- **Taking the most stones now.** Ask: "What can the other player reach after that?" Let them run `greedy-trap`.
+- **Leaving M at 1 for the whole game.** Ask: "What does a bigger turn allow later, and for whom?" Let them run `far-ends`.
+- **Storing one answer for each position, without M.** Let them run `frozen-trap`, and ask which M each stored answer was for.
+- **Setting M to X after a turn.** A small turn must not lower the limit. Let them run `rising-piles`.
+- **Adding your next turn's best to what you took.** That skips the other player's turn. Let them run `equal-piles`.
+- **Taking more piles than are left.** With one pile, two is within the limit but past the end. Let them run `lone-pile`.
 
 ## Prerequisites
 
-- Recursion on a sequence of turns.
-- Prefix sums, to know how many stones are left.
+- Recursion, and why remembering answers saves work.
+- Running totals from the end of an array, to know how many stones are left.
+- Filling a grid in an order where every value read is already there.
