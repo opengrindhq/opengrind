@@ -23,7 +23,7 @@ A level holds only a node's cousins and its own siblings, the node included. So 
 - **Counting a sibling as a cousin.** Ask: "Do 4 and 5 have different parents?" Let them run `sibling-trap`.
 - **Adding up a group after one of its nodes has changed.** Ask: "What does the first child hold when the second one adds up the group?" Let them run `in-place-trap`.
 - **Leaving the root as it was.** Ask: "Who else is on the root's level?" Let them run `single-node`.
-- **Walking with recursion.** Ask how deep the calls go when every node has one child. Let them run `deep-chain`.
+- **Subtracting from the wrong level.** Ask: "Is that the total of the parents, or of the children you are writing?" Let them run `two-nodes`.
 
 ## Prerequisites
 
