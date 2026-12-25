@@ -1,8 +1,10 @@
-Given an array of positive integers, find the largest GCD of any two of its elements. The two elements must sit at different positions in the array, so two equal values form a valid pair.
+You are given a list `nums` of positive integers. Pick two elements at different positions so that their GCD is as large as possible, and return that GCD.
 
-GCD(a, b) is the greatest number that divides both a and b.
+The GCD (greatest common divisor) of two numbers is the largest number that divides both evenly.
 
-Return the largest GCD over all such pairs.
+<figure data-figure="question"></figure>
+
+The two elements may be equal, as long as their positions differ. The list doesn't have to be sorted.
 
 ## Constraints
 

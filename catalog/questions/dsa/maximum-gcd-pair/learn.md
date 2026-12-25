@@ -1,27 +1,33 @@
 ## Pattern
 
-Search the answer from the top down, and count how many elements fit each candidate.
+Try each possible answer from the largest down, and stop at the first one that some pair can reach.
 
 ## Key insight
 
-If two elements are both multiples of `d`, their GCD is at least `d`. So the largest `d` that has two multiples in the array is the answer. Counting multiples is fast when values are bounded.
+If two elements are both multiples of `d`, their GCD is at least `d`. So the largest `d` with two multiples in the list is the answer. Values go up to 100,000 only, so we can count how many elements have each value and look up `d`, `2d`, `3d` and so on.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many pairs are there for 10,000 elements?
-2. Do the two largest values have to share a large factor?
-3. If two elements share a factor `d`, what can you say about their GCD?
-4. So which candidate should you test first, and when can you stop?
-5. For one candidate, how could you count its multiples without comparing every pair?
+1. Show `question`. Which pairs can you make, and what is the GCD of 6 and 9?
+2. Show `every-pair`, then step through it. What does one blank cell stand for, and how do you know none is missed?
+3. How many pairs are there for 10,000 elements? What makes that too slow?
+4. Two elements are both multiples of `d`. What does that tell you about their GCD?
+5. Can a GCD be larger than either element? So which candidate should you try first?
+6. Show `walk-down` at its start. What does the lower row say about the list?
+7. Step through `walk-down` to candidate 6. Which cells turn blue, and why is one element not enough?
+8. Step to the end. Why can no larger GCD have been missed?
+9. Which candidate always works, whatever the list?
+10. How many cells does candidate `d` look up? What do they add up to over all candidates?
+11. Show `top-two`, then step through it. Why does the pair of largest values lose?
 
 ## Traps
 
-- **Taking the two largest values.** Ask whether big numbers must share a big factor. Let them run `top-two-trap`.
-- **Dropping duplicate values.** Ask whether two equal elements at different positions are a valid pair. Let them run `distinct-values-trap`.
-- **Only checking neighbours.** Ask whether the best pair has to be next to each other. Let them run `adjacent-trap`.
+- **Taking the two largest values.** Ask: "Must two large values have a large GCD?" Let them run `top-two-trap`.
+- **Dropping equal elements.** Ask: "Are two equal elements at different positions a pair?" Let them run `distinct-values-trap`.
+- **Comparing neighbours only.** Ask: "Must the two elements be next to each other?" Let them run `adjacent-trap`.
 
 ## Prerequisites
 
-- Greatest common divisor, and how to compute it.
-- Counting values with an array or a map.
-- Multiples of a number, and stepping through them.
+- The greatest common divisor (GCD) of two numbers, and how to work it out.
+- Counting how many times each value appears, with an array.
+- The multiples of a number, and stepping through them.
