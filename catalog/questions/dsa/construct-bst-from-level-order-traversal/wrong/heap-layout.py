@@ -1,5 +1,5 @@
 def construct_bst_inorder(level_order: list[int]) -> list[int]:
-    # Wrong on purpose: lays the values out as a complete tree, the way a heap stores them, and reads that tree in order.
+    # Wrong on purpose: places children by index, the way a heap does, as if no child were missing, and reads that tree in order.
     n = len(level_order)
     out = []
 

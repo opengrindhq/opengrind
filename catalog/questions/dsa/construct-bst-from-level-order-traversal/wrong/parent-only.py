@@ -2,7 +2,7 @@ from collections import deque
 
 
 def construct_bst_inorder(level_order: list[int]) -> list[int]:
-    # Wrong on purpose: a value is checked only against its parent, not against the limits from higher up.
+    # Wrong on purpose: a value is checked only against its parent, not against the range set by all the nodes above.
     n = len(level_order)
     left = [-1] * n
     right = [-1] * n

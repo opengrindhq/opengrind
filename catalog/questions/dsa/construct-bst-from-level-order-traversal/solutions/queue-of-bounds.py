@@ -5,7 +5,7 @@ def construct_bst_inorder(level_order: list[int]) -> list[int]:
     n = len(level_order)
     left = [-1] * n
     right = [-1] * n
-    # A slot is an empty child position: its parent, its side (0 left, 1 right), and the open range it must fit.
+    # A slot is a place where a node may go: its parent, its side (0 left, 1 right), and the range (low, high), both ends left out.
     slots = deque([(-1, 0, float('-inf'), float('inf'))])
     root = -1
     for i, v in enumerate(level_order):

@@ -8,7 +8,7 @@ public:
     vector<int> constructBstInorder(vector<int>& levelOrder) {
         int n = levelOrder.size();
         vector<int> left(n, -1), right(n, -1);
-        // A slot is an empty child position: its parent, its side (0 left, 1 right), and the open range it must fit.
+        // A slot is a place where a node may go: its parent, its side (0 left, 1 right), and the range (low, high), both ends left out.
         struct Slot { int parent, side; long long low, high; };
         deque<Slot> slots;
         slots.push_back({-1, 0, LLONG_MIN, LLONG_MAX});

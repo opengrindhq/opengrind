@@ -2,7 +2,7 @@ function constructBstInorder(levelOrder) {
     const n = levelOrder.length;
     const left = new Array(n).fill(-1);
     const right = new Array(n).fill(-1);
-    // A slot is [parent, side (0 left, 1 right), low, high]: an empty child position and the open range it must fit.
+    // A slot is a place where a node may go: [parent, side (0 left, 1 right), low, high]. Its range leaves out both ends.
     const slots = [[-1, 0, -Infinity, Infinity]];
     let head = 0;
     let root = -1;
