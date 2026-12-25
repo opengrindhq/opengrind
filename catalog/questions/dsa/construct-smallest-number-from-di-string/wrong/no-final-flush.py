@@ -1,9 +1,10 @@
 def smallest_number(pattern: str) -> str:
-    # Wrong on purpose: when the pattern ends in D, the digits still held are never released.
+    # Wrong on purpose: when the pattern ends in D, the digits still held are never written.
     out = []
     held = []
     for i in range(len(pattern)):
-        held.append(i + 1)
+        digit = i + 1
+        held.append(digit)
         if pattern[i] == "I":
             while held:
                 out.append(str(held.pop()))
