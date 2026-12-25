@@ -14,8 +14,9 @@ public:
         total = 0;
         for (ListNode* node = dummy; node != nullptr; node = node->next) {
             total += node->val;
-            // Everything between this node and the last node with the same running sum adds up to zero.
-            node->next = last[total]->next;
+            // The values after this node, up to lastNode, add up to zero.
+            ListNode* lastNode = last[total];
+            node->next = lastNode->next;
         }
         return dummy->next;
     }

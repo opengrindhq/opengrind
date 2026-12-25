@@ -11,7 +11,8 @@ def remove_zero_sum_sublists(head: ListNode) -> ListNode:
     node = dummy
     while node is not None:
         total += node.val
-        # Everything between this node and the last node with the same running sum adds up to zero.
-        node.next = last[total].next
+        # The values after this node, up to last_node, add up to zero.
+        last_node = last[total]
+        node.next = last_node.next
         node = node.next
     return dummy.next
