@@ -1,26 +1,31 @@
 ## Pattern
 
-Search every route through a grid, where each route may not reuse a cell.
+Depth-first search with backtracking on a grid: follow one walk to its end, then undo its last step and try the next way.
 
 ## Key insight
 
-Each cell can be used by many routes, so the search must give a cell back when its branch is finished. Mark a cell on the way in and unmark it on the way out.
+A mark means "on this walk now". Mark a cell on the way in and unmark it on the way out, so that every other walk can use it. The most gold from a cell is its own gold plus the best of its ways on.
 
 ## Questions that lead there
 
-1. From a cell, how many neighbours can the next step go to? Does that change after the first step?
-2. If the richest neighbour leads to a dead end, what does that tell you about choosing by gold alone?
-3. Can a cell that one route used be used by another route as well?
-4. What must you undo when a branch is finished, so that the next branch sees the grid as it was?
-5. How many gold cells can there be, and how does that bound the routes?
+1. Show `question`. Can the tinted walk do better? What stops a walk from going back for the gold it left?
+2. In a grid with 5 and 2 on top and 4 under the 5, where would you start? What do you collect from the 5, and what from the 2?
+3. So can you tell a good start, or a good step, from the gold beside you? What is left to do, with at most 25 gold cells?
+4. If you knew the most gold each way on gives, what is the most from this cell? Show `every-walk`, then step through it.
+5. Each walk copies a set of its cells at every step. How many walks are being followed at any one time? Then how many sets do we need?
+6. If all walks share one grid of marks, what must happen when a walk steps back? Show `mark-and-free`, then step through it.
+7. Stop when the second start reaches the 5. Why is it free, when the first search used it?
+8. What would happen if marks stayed on? Ask for a guess, then show `never-freed` and step through it.
+9. How many ways on can a cell have once the walk has come in? What does that say about the time?
 
 ## Traps
 
-- **Taking the richest neighbour.** Ask what the richest cell next to the 10 leads to. Let them run `greedy-trap`.
-- **Never unmarking.** Ask whether a cell used in one branch is free for the next one. Let them run `greedy-trap`.
-- **Walking through empty cells.** Ask whether a cell with no gold may be entered. Let them run `two-clusters`.
+- **Taking the richest neighbour.** Ask: "What does the richest neighbour lead to?" Let them run `greedy-trap`.
+- **Never unmarking.** Ask: "The walk has left this cell. Who else may need it?" Let them run `greedy-trap`.
+- **Starting only at the richest cell.** Ask: "What if the richest cell is in the middle of the best walk?" Let them run `three-cells`.
+- **Walking through empty cells.** Ask: "May the walk cross a cell with no gold?" Let them run `two-clusters`.
 
 ## Prerequisites
 
-- Grids as graphs: four neighbours, and staying inside the edges.
-- Recursion, and undoing a change when a recursive call returns.
+- Recursion, and using what a call returns.
+- Walking a grid up, down, left and right, and checking that a cell is inside it.

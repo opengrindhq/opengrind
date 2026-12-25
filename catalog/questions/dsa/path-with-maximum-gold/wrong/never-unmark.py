@@ -3,18 +3,18 @@ def get_maximum_gold(grid: list[list[int]]) -> int:
     rows, cols = len(grid), len(grid[0])
     visited = [[False] * cols for _ in range(rows)]
 
-    def best_from(r: int, c: int) -> int:
+    def best_from(r: int, c: int, gold: int) -> int:
         visited[r][c] = True
         best = 0
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
             if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] > 0 and not visited[nr][nc]:
-                best = max(best, best_from(nr, nc))
-        return grid[r][c] + best
+                best = max(best, best_from(nr, nc, grid[nr][nc]))
+        return gold + best
 
     answer = 0
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] > 0 and not visited[r][c]:
-                answer = max(answer, best_from(r, c))
+    for row in range(rows):
+        for col in range(cols):
+            if grid[row][col] > 0 and not visited[row][col]:
+                total = best_from(row, col, grid[row][col])
+                answer = max(answer, total)
     return answer

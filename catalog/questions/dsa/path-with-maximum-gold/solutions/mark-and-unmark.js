@@ -9,25 +9,26 @@ function getMaximumGold(grid) {
 
     // The most gold a walk can collect from (r, c) onward. The cell is marked while its branch
     // is explored, then unmarked so other routes can use it.
-    function bestFrom(r, c) {
+    function bestFrom(r, c, gold) {
         visited[r][c] = true;
         let best = 0;
         const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         for (const [dr, dc] of steps) {
             const nr = r + dr, nc = c + dc;
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] > 0 && !visited[nr][nc]) {
-                best = Math.max(best, bestFrom(nr, nc));
+                best = Math.max(best, bestFrom(nr, nc, grid[nr][nc]));
             }
         }
         visited[r][c] = false;
-        return grid[r][c] + best;
+        return gold + best;
     }
 
     let answer = 0;
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            if (grid[r][c] > 0) {
-                answer = Math.max(answer, bestFrom(r, c));
+    for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+            if (grid[row][col] > 0) {
+                const total = bestFrom(row, col, grid[row][col]);
+                answer = Math.max(answer, total);
             }
         }
     }
