@@ -2,14 +2,19 @@ class Solution {
     public long minProductSum(int[] a, int[] b) {
         // Only which values meet matters, so work on sorted copies and leave b as given.
         int[] smallFirst = a.clone();
-        int[] sortedB = b.clone();
         Arrays.sort(smallFirst);
-        Arrays.sort(sortedB);
-        int n = smallFirst.length;
+        int[] largeFirst = b.clone();
+        Arrays.sort(largeFirst);
+        // Arrays.sort puts the smallest first, so turn b's copy round.
+        for (int lo = 0, hi = largeFirst.length - 1; lo < hi; lo++, hi--) {
+            int kept = largeFirst[lo];
+            largeFirst[lo] = largeFirst[hi];
+            largeFirst[hi] = kept;
+        }
         long total = 0;
-        for (int i = 0; i < n; i++) {
-            // Smallest of a meets largest of b.
-            total += (long) smallFirst[i] * sortedB[n - 1 - i];
+        for (int i = 0; i < smallFirst.length; i++) {
+            long product = (long) smallFirst[i] * largeFirst[i];
+            total += product;
         }
         return total;
     }
