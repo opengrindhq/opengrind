@@ -1,10 +1,12 @@
 You are given a string `s` made only of the characters `0` and `1`.
 
-Split `s` into two non-empty parts: a left part that comes first, and a right part that comes after it. Together they make all of `s`, with no characters left out.
+Cut `s` once, so that it splits into a left part and a right part. Neither part may be empty.
 
-The score of a split is the number of `0` characters in the left part plus the number of `1` characters in the right part.
+The score of a cut is the number of `0` characters in the left part plus the number of `1` characters in the right part.
 
-Return the highest score over all the ways to split `s`.
+<figure data-figure="question"></figure>
+
+Return the highest score any cut can get.
 
 ## Constraints
 
