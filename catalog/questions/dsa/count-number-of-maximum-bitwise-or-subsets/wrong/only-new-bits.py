@@ -1,5 +1,5 @@
 def count_max_or_subsets(nums: list[int]) -> int:
-    # Wrong on purpose: a number that adds no new bit to the subset is treated as not allowed.
+    # Wrong on purpose: a subset is refused when one of its numbers adds no new bit.
     target = 0
     for x in nums:
         target |= x
