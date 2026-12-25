@@ -1,25 +1,30 @@
 ## Pattern
 
-Two growing sets, one per list. Each new element can only add to the shared count in a few specific ways, so keep a running count instead of recounting.
+One pass over both lists, with a flag for each number in each list and a running count of the shared ones.
 
 ## Key insight
 
-A value becomes shared at the later of its two positions. So each new pair of values can change the shared count by at most two. Flags for which values each list has shown are enough to decide which of those changes happen.
+A number becomes shared at the later of its two positions, and stays shared. So only the two numbers that arrive at a position can change the count.
 
 ## Questions that lead there
 
-1. Count the shared values for the first two positions of the first example by hand. What changed from one position to the next?
-2. Which new values can become shared at a given position? Only values from that position, or older ones too?
-3. If a value shows up in `b` first, how do you notice when it shows up in `a` later?
-4. What happens when the two new values at a position are the same?
-5. How many flags do you need for each value, and how many updates does each position cause?
+1. Show `question`. What is the answer at the first position, and at the second?
+2. How would you work out each answer with no cleverness at all? Show `each-prefix`, then step through it.
+3. In each row of the grid, how many positions are new, and how many were read before?
+4. Take the number 4. At which position does it start to count? Can it ever stop counting?
+5. So at one position, which numbers can join the count, and how many at most?
+6. A new number arrives from `a`. What must you remember to know whether `b` has shown it?
+7. Show `lights`, then step through it. Before each step, ask which numbers will turn green.
+8. At one step both lists show the same number. How much does the count go up, and why?
+9. How much work is one position now?
 
 ## Traps
 
-- **Checking one side only.** Ask: what if the value arrives in the second list before the first one? Let them run `reversed-pair`.
-- **Counting a matching position twice.** Ask: when the two new values are the same, how many values are newly shared? Let them run `same-first-value`.
+- **Checking only the number from the first list.** Ask: "What if a number comes in the first list early and in the second list later?" Let them run `reversed-pair`.
+- **Counting a matching pair twice.** Ask: "When the two new numbers are the same, how many numbers became shared?" Let them run `same-first-value`.
+- **Comparing the two new numbers only with each other.** Ask: "Must a number sit at the same position in both lists to be shared?" Let them run `disjoint-start`.
 
 ## Prerequisites
 
-- Arrays and a single pass over them.
-- Flags or a set for values seen so far.
+- Lists and a single pass over them.
+- Flags, or a set, for the numbers seen so far.

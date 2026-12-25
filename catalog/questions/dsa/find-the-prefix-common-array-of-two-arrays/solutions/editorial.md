@@ -1,27 +1,43 @@
 ## Count the overlap of each prefix
 
-For each position `i`, take the first `i + 1` values of `a` and of `b`, find the values they share, and count them. Building a set for each prefix and intersecting the two sets does this directly.
+Both lists hold the same numbers, but in different orders. A number can turn up early in one list and late in the other, so the two parts we compare keep changing.
 
-It is correct, and at 50 numbers it is fast enough. Each prefix is rebuilt from scratch at a cost of O(n), so over n positions the work is O(n²) time, with O(n) space. Use it to check your answers, and say so in the interview.
+The simplest way takes each position by itself. Read both lists from the start up to that position. The part read is called a prefix. Put each prefix in a set, and count the numbers that are in both sets.
+
+The picture below runs this on the last example, `a = [2, 4, 1, 3, 5]` and `b = [4, 5, 1, 2, 3]`. Watch the grid. Each answer reads one position more than the answer before it, and all the others over again.
+
+<figure data-figure="each-prefix"></figure>
+
+It is correct, because each answer is counted straight from its definition. But position `i` costs `i + 1` reads of each list. That adds up to O(n²) time, with O(n) space for the sets. At 50 numbers it is fast enough. It is still wasteful: only one position in each row is new.
 
 ## Running count of shared values
 
-Keep a flag for every value in each list: has list `a` shown it yet, has list `b` shown it yet. Keep a running count of shared values.
+Follow one number, say 4. It is in `b` at position 0 and in `a` at position 1. From position 1 on, both lists have shown it, and that never changes.
 
-At each position, a pair of new values `x` (from `a`) and `y` (from `b`) arrives. A value becomes shared at the later of its two positions. So:
+So every number joins the count once, **at the later of its two positions**. At each position only two numbers arrive, one from each list. They are the only ones that can join.
 
-- If `x` equals `y`, that one value is newly shared. Add 1.
-- Otherwise, `x` is newly shared if `b` has shown it before, which is a flag check. Add 1 for that. Likewise `y` is newly shared if `a` has shown it before. Add 1 for that.
+To know whether a number has arrived in the other list, keep a flag for each number and each list. Then, at each position:
 
-Each value is counted exactly once, at the step where it first appears in both lists. The running count after each position is that position's answer.
+1. Set the flag of `x`, the new number from `a`, and of `y`, the new number from `b`.
+2. If `x` and `y` are the same number, add 1.
+3. If they differ, add 1 when `b` has shown `x`, and add 1 when `a` has shown `y`.
+4. Write down the count.
 
-On the first example, `a = [2, 4, 1, 3]` and `b = [4, 1, 3, 2]`:
+The picture below draws each flag as a light, on the same example. Watch for the second light of a number: that is the moment it turns green and joins the count. In the grid, the crossed cells are the reads we no longer make.
 
-| Index | New pair (a, b) | Newly shared | Running count |
-|---|---|---|---|
-| 0 | (2, 4) | none | 0 |
-| 1 | (4, 1) | 4, since b showed 4 | 1 |
-| 2 | (1, 3) | 1, since b showed 1 | 2 |
-| 3 | (3, 2) | 3 and 2, since b showed 3 and a showed 2 | 4 |
+<figure data-figure="lights"></figure>
 
-There are `n` steps with constant work each, so this is O(n) time and O(n) space for the flags.
+A total carried along like this is called a running count.
+
+### Why each number counts once
+
+A number has two flags, and each one is set once, since no list repeats a number. The step that sets the second flag adds 1. No other step looks at that number, so it is never missed and never counted again.
+
+Two mistakes come close:
+
+- **Checking only the number from `a`.** This misses a number that `a` showed first and `b` shows later. On `a = [1, 2]`, `b = [2, 1]` it ends at 1, but the answer ends at 2.
+- **Counting `x` and `y` when they are the same number.** Both checks succeed, so one number adds 2. On `a = [1, 3, 2]`, `b = [1, 2, 3]` it starts at 2, but the answer starts at 1.
+
+### Cost
+
+Each position sets two flags and makes at most three checks. That is constant work, so the whole walk is O(n) time. The two lists of flags hold `n + 1` entries each, so it is O(n) space.
