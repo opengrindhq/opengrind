@@ -38,7 +38,7 @@ Keep two slots: `best` for the largest value so far, and `second` for the next l
 - **Not larger than `best`, but larger than `second`.** It takes the `second` slot.
 - **Neither.** Skip it.
 
-The picture below reads the first example. Watch the grey floor, drawn as high as the second slot. A value must stand taller than the floor to get a slot.
+The picture below reads the first example. Watch the orange line, drawn at the value in the second slot. A value must stand above the line to get a slot.
 
 <figure data-figure="keep-two"></figure>
 

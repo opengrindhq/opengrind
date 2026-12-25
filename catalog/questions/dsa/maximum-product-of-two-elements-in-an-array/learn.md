@@ -17,7 +17,7 @@ Every value is at least 1, so it is zero or more after subtracting one. Swapping
 7. Step to the end of `swap-up`. When is there no swap left to make?
 8. How could you find those two values without putting the whole list in order?
 9. Show `keep-two`, then step through it. When 9 arrives, where does the 6 go?
-10. What does the grey floor mean, and can it ever drop?
+10. What does the orange line mean, and can it ever drop?
 
 ## Traps
 
