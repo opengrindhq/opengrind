@@ -1,2 +1,6 @@
 def build_array(nums: list[int]) -> list[int]:
-    return [nums[value] for value in nums]
+    ans = []
+    for i in range(len(nums)):
+        named = nums[i]
+        ans.append(nums[named])
+    return ans
