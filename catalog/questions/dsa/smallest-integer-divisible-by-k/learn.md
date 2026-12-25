@@ -1,26 +1,30 @@
 ## Pattern
 
-A number built one digit at a time, where only its value against a fixed divisor matters for the next step.
+A number built one digit at a time, where only its remainder is carried to the next step.
 
 ## Key insight
 
-The question only asks about divisibility by k. So the value only matters through what it leaves over after dividing by k, and that small leftover can be carried from one length to the next. The answer, if any, has at most k digits, because the leftovers must repeat after that.
+The next repunit is ten copies of this one, plus 1. Whole multiples of k in those copies never leave anything over, so the remainder alone decides the next remainder. There are only k possible remainders, so k lengths without a 0 mean that there is no answer.
 
 ## Questions that lead there
 
-1. Write the first few repunits out. What does the next one look like compared with the last?
-2. Could a repunit with a thousand digits be stored? Does the question need it stored?
-3. If you only know what a number leaves over after dividing by k, can you tell what the next repunit leaves over?
-4. How many different leftovers can there be? So how many lengths must you check before one repeats?
-5. What does a leftover of zero mean for the answer?
+1. Show `question`. How many repunits are there of each length? So in what order would you try them?
+2. How do you get the next repunit from the last one? Show `grow`, then step through it.
+3. Which digits does each step divide again? What does that cost when k is 100,000?
+4. How is 111 made out of 11s? Show `ten-copies` up to the ten copies.
+5. What does each 11 leave over after dividing by 7? What can the whole 7s add to the final remainder? Now show the sevens crossed out.
+6. So what is the least you need to keep from one length to the next? Show `carry`, then step through it.
+7. How many different remainders can there be? What happens after one comes back?
+8. When is it safe to give up? Show `circle`, then step through it.
+9. Can the answer be as long as k itself? Show `stop-early`, then step through it.
 
 ## Traps
 
 - **Looping one length short.** Ask: "Can the answer be as long as k itself?" Let them run `nine-length-equals-k`.
-- **Testing the full number.** Ask what happens to the value after the number passes nineteen digits. Let them run `long-answer-wraps`.
-- **Forgetting the no-answer case.** Ask what the loop returns when it finishes. Let them run `no-answer-for-four`.
+- **Keeping the whole repunit in a 64-bit integer.** Ask what happens to it after 20 digits. Let them run `long-answer-wraps`.
+- **Looping until the remainder is 0, with no limit.** Ask what stops the loop when no repunit works. Let them run `no-answer-for-four`.
 
 ## Prerequisites
 
-- Modular arithmetic on small integers.
-- Reasoning about a loop that must stop after a known number of steps.
+- Division with a remainder, and the % operator.
+- A loop that stops after a known number of steps.

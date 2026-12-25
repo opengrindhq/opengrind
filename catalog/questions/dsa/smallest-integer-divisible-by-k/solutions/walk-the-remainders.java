@@ -1,9 +1,10 @@
 class Solution {
     public int smallestRepunitDivByK(int k) {
-        // Only the value modulo k matters: the next repunit is this one times 10 plus 1.
+        // Only what is left over after dividing by k is kept, never the repunit itself.
         int rest = 0;
         for (int length = 1; length <= k; length++) {
-            rest = (rest * 10 + 1) % k;
+            int total = rest * 10 + 1;
+            rest = total % k;
             if (rest == 0) return length;
         }
         return -1;
