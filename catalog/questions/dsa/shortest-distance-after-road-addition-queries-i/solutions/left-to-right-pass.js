@@ -4,6 +4,7 @@
  * @return {number[]}
  */
 function shortestDistanceAfterQueries(n, queries) {
+    const unreachable = Infinity;
     const roadsFrom = Array.from({ length: n }, () => []);
     for (let i = 0; i + 1 < n; i++) {
         roadsFrom[i].push(i + 1);
@@ -11,7 +12,7 @@ function shortestDistanceAfterQueries(n, queries) {
     const answer = [];
     for (const [u, v] of queries) {
         roadsFrom[u].push(v);
-        const dist = new Array(n).fill(n); // n is more than any real distance
+        const dist = new Array(n).fill(unreachable);
         dist[0] = 0;
         for (let city = 0; city < n - 1; city++) {
             // Every road into this city starts at a lower number, so dist[city] is final.

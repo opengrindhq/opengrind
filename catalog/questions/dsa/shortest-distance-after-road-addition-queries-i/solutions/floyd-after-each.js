@@ -5,7 +5,7 @@
  */
 function shortestDistanceAfterQueries(n, queries) {
     // After each query, recompute the distance between every pair of cities from scratch.
-    const unreachable = n + 1;
+    const unreachable = Infinity;
     const roads = Array.from({ length: n }, () => new Array(n).fill(false));
     for (let i = 0; i + 1 < n; i++) {
         roads[i][i + 1] = true;

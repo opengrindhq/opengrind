@@ -18,11 +18,11 @@ We only need distances from city 0, so one row of numbers is enough. A tempting 
 
 It returns `[3, 3]`, but the answer is `[3, 2]`. The second road brings city 2 closer, and an earlier road leaves city 2 for city 4. So a gain has to travel on, along every road that leaves a changed city.
 
-In what order should we pass it on? **Every road goes to a higher number. So when we reach a city from the left, every road into it has been tried, and its distance is final.** One pass from left to right is enough.
+The direction of the roads gives a safe order. **Every road goes to a higher number. So when we reach a city from the left, every road into it has been tried, and its distance is final.** One pass from left to right is enough.
 
 After each query, start with 0 for city 0 and a number too big to be real for the rest. Take the cities in order. For each road leaving a city, offer its target the city's distance plus 1, and keep the smaller number. The last city's distance is the answer.
 
-The picture below adds the same two roads. Blue is the city being passed on and green is a distance that just got smaller. In the second pass, watch city 2 hand its gain to cities 3 and 4.
+The picture below adds the same two roads. In the second pass, watch city 2 hand its gain to cities 3 and 4.
 
 <figure data-figure="pass"></figure>
 

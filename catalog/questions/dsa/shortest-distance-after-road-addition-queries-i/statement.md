@@ -1,8 +1,8 @@
-There are `n` cities, numbered `0` to `n - 1`. At the start, each city `i` before the last has a one-way road to city `i + 1`.
+There are `n` cities, numbered `0` to `n - 1`. At the start, each city `i` before the last has a one-way road to city `i + 1`. Taking one road is one step.
 
 You are given `queries`, where `queries[i] = [u, v]` adds a one-way road from city `u` to city `v`. The roads are added in order, and each one stays.
 
-After each new road, find the fewest roads you can take to get from city `0` to city `n - 1`. Return these numbers as a list, one per query, in the same order.
+After each new road, find the fewest steps from city `0` to city `n - 1`. Return these numbers as a list, one per query, in the same order.
 
 The picture shows the first example, with both of its new roads.
 

@@ -1,6 +1,6 @@
 def shortest_distance_after_queries(n: int, queries: list[list[int]]) -> list[int]:
     # After each query, recompute the distance between every pair of cities from scratch.
-    unreachable = n + 1
+    unreachable = float("inf")
     roads = [[False] * n for _ in range(n)]
     for i in range(n - 1):
         roads[i][i + 1] = True
