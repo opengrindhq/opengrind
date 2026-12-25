@@ -1,26 +1,31 @@
 ## Pattern
 
-Work out which orders a move can reach, and split on how many letters are in play.
+Work out which strings the moves can reach, and split on how many letters are in play.
 
 ## Key insight
 
-With one letter in play, the string only rotates, so the answer is the best rotation. With two or more, the letters can be swapped into any order, so the answer is the letters sorted. The choice of k decides which case applies.
+With two letters in play, the larger can wait in front while the smaller goes past it, so the letters can be put in sorted order. With one letter in play, the string only rotates, so the answer is the smallest rotation.
 
 ## Questions that lead there
 
-1. With k = 1, what does each move do to the string?
-2. Which strings can you reach by repeating that move?
-3. With k = 2, what is different about the second letter?
-4. Can a move from the second letter help you swap the first two letters?
-5. If any adjacent pair can be swapped, what orders can you reach?
-6. So what is the smallest string in each case?
+1. Show `question`. Which letters may move here, and where does a moved letter go?
+2. Now say k is 1. What is the string after one move, and after two? When does it come back to where it began?
+3. So how many different strings can k = 1 reach, and which one do we want? Show `every-turn`, then step through it.
+4. Two of those rows start with the smallest letter. What decides between them?
+5. Now say k is 2. The front two letters are b and a. Can the a get ahead of the b?
+6. What if you always send the smaller of the front two? Which letter is in front after all the others have gone past? Show `larger-waits`, then step through its first round.
+7. What does the next round put in place? Step through the rest.
+8. So what is the smallest string when k is 2, and can a bigger k do better?
+9. If you know where the moves end, do you need to play them?
 
 ## Traps
 
-- **Sorting for k = 1.** Ask: "With k = 1, which strings can you reach from a string?" Let them run `rotation-trap`.
-- **Rotating for every k.** Ask: "With k = 2, can a letter that is not first be moved?" Let them run `k-two-sorts`.
+- **Sorting for k = 1.** Ask: "Which moves would get you to that string?" Let them run `rotation-trap`.
+- **Rotating for every k.** Ask: "With k = 2, must the first letter always be the one to go?" Let them run `k-two-sorts`.
+- **Stopping at the first rotation that starts with the smallest letter.** Ask what happens when that letter appears twice. Let them run `example-4`.
 
 ## Prerequisites
 
-- String slicing and comparing strings in order.
-- Reasoning about which moves are allowed at each step.
+- Cutting a string in two and joining the parts.
+- Comparing two strings letter by letter, as a dictionary does.
+- Sorting the letters of a string.

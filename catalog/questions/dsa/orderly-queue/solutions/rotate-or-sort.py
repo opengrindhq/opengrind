@@ -1,6 +1,12 @@
-def orderly_queue(s, k):
+def orderly_queue(s: str, k: int) -> str:
     if k >= 2:
-        # Any order of the letters can be reached, so the smallest string is the letters sorted.
+        # Every order of the letters can be reached, so take the smallest order.
         return "".join(sorted(s))
-    # With k = 1 the only move is a rotation, so try every rotation.
-    return min(s[i:] + s[:i] for i in range(len(s)))
+    best = s
+    for i in range(len(s)):
+        # i moves send the first i letters to the back.
+        front, rest = s[:i], s[i:]
+        rotated = rest + front
+        if rotated < best:
+            best = rotated
+    return best
