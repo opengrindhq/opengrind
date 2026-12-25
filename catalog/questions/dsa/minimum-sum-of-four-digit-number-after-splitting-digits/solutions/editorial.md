@@ -34,7 +34,7 @@ Take any other choice of tens digits. Then some tens digit is larger than some u
 
 ### Zeros need no special case
 
-A zero is always among the smallest digits, so it lands in a tens place. There it adds nothing, and the number simply has one digit. The picture below runs the second example, `num = 3010`.
+Zeros sort to the front, so they fill the tens places first. A zero there adds nothing, and the number simply has one digit. Any zero left over adds nothing either. The picture below runs the second example, `num = 3010`.
 
 <figure data-figure="zeros-in-front"></figure>
 
