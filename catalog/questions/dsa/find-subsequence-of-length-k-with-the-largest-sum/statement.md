@@ -1,6 +1,10 @@
-You are given a list of integers `nums` and an integer `k`. Choose exactly `k` of the numbers so that their total is as large as possible. The chosen numbers must appear in the same relative order as they do in `nums`.
+You are given a list of integers `nums` and an integer `k`. Choose exactly `k` of the numbers so that their total is as large as possible.
 
-Return one such choice as a list of `k` numbers, in the order they appear in `nums`. If several choices reach the largest total, any of them is accepted.
+<figure data-figure="question"></figure>
+
+Return the chosen numbers as a list, in the same order as they appear in `nums`. If several choices reach the largest total, any of them is accepted.
+
+A number may appear more than once in `nums`. Each copy can be chosen on its own.
 
 ## Constraints
 
