@@ -1,27 +1,33 @@
 ## Pattern
 
-Two trees that split a square into quarters. Work on the quarters in pairs, and stop early when one side already decides the answer.
+Divide and conquer on two trees at once: pair the matching quarters, work out each pair, then decide the square from its four results.
 
 ## Key insight
 
-A leaf of 1 settles its whole square, so the other tree doesn't need to be looked at there. A leaf of 0 settles nothing. It only means the other tree's quarters are the answer. Once the quarters are combined, a square of one value must be a single leaf.
+A leaf of 1 settles its whole square, so whatever the other tree holds there is never looked at. A leaf of 0 settles nothing by itself. And once the four results of a square are in, they alone say whether it is one leaf.
 
 ## Questions that lead there
 
-1. Before any code, how big is the grid? How many cells would you need to write out?
-2. If one square is a single leaf of 1, what can you say about the same square in the other tree?
-3. If one square is a leaf of 0, what is the OR of that square with the other tree?
-4. After combining four quarters, when must the result become one leaf instead of four?
-5. Why is each node visited only once?
+1. Show `question`. Which cell of the first grid does each leaf stand for? What does an empty circle stand for?
+2. How would you solve it if both grids were written out as cells? Show `rebuild`, then step through it.
+3. Which cells were scanned more than once? What happens to that on a 512 by 512 grid?
+4. Which parts of the two inputs does the top-left quarter of the answer depend on?
+5. Suppose one side of a pair is a leaf of 1. What do you need to know about the other side? Show `pairs` and step through the first three pairs.
+6. After the last pair, what do the four results say about the whole square? Show the last step.
+7. Now one side is a leaf of 1 and the other is an inner node. How much work is left? Show `whole-squares` up to the grey leaves.
+8. What if one side is a leaf of 0 and the other is an inner node? Can you just hand the other one back? Step through the rest.
+9. When must a square stay an inner node?
+10. Every pair uses up at least one node of the inputs. So what is the cost?
 
 ## Traps
 
-- **Leaf of 1 loses to a split.** Ask what a leaf of 1 does to the same square of the other grid. Let them run `ones-leaf-beats-split`.
-- **Forgetting to merge.** Ask what four leaves of 1 under one node should become. Let them run `collapse-to-one`.
-- **Merging by the wrong test.** Ask when four results may become one leaf, and whether the two inputs have to be equal for that. Let them run `two-by-two-cross`.
-- **Handing over a leaf of 0's partner untouched.** Ask whether the other tree is always in smallest form. Let them run `nested-redundant`.
+- **A leaf of 1 loses to a split.** Ask what a leaf of 1 does to the same square of the other grid. Let them run `ones-leaf-beats-split`.
+- **Always keeping the four results.** Ask what four results of 1 under one node should become. Let them run `collapse-to-one`.
+- **Deciding from the inputs, not the results.** Ask when four results become one leaf, and whether the two inputs have to match for that. Let them run `two-by-two-cross`.
+- **Handing back a leaf of 0's partner untouched.** Ask whether the other tree is always in smallest form. Let them run `nested-redundant`.
 
 ## Prerequisites
 
-- Recursive functions over a tree of four children.
-- Telling when a region is uniform.
+- Recursion, and trusting what a smaller call returns.
+- A tree whose nodes either hold a value or have four children.
+- Logical OR of two bits.
