@@ -1,27 +1,32 @@
 ## Pattern
 
-Turn the problem into running totals, then find the best pair of positions where the later total is higher than the earlier one.
+Turn the days into running totals. Keep only the starts worth using on a stack, then pair them with ends in one walk from the last end back.
 
 ## Key insight
 
-An interval is good when its total is positive, and that total is the difference between two running totals. An earlier start with a lower total than a later one always does at least as well. So only the new lows matter as starts, and a stack keeps them in order while the ends are scanned.
+An interval is good exactly when the running total ends higher than it started. A start is useful only if its total is lower than every total before it.
 
 ## Questions that lead there
 
-1. How would you score one day so that a well-performing interval has a positive total?
-2. How do you get the total of any interval from two numbers?
-3. For one end, which earlier starts could be the best ones?
-4. If a later start has a higher total than an earlier start, can it ever be better?
-5. How would you keep the candidate starts in order, so the ones you need are at hand?
-6. When the end total is above a start's total, can that start still be useful for a later end?
+1. Show `question`. When is an interval good, and what do we want from it?
+2. How would you find the answer with no cleverness? Show `every-interval`, then step through it.
+3. How many intervals is that for 10,000 days?
+4. Score a tiring day +1 and any other day −1. What does the running total look like? Show `totals`, then step through it.
+5. How do you tell from two points on the line if the interval between them is good?
+6. Point 1 is at −1 and point 2 is at 0. Could the longest interval ever start at point 2?
+7. So which points are worth starting from? Show `useful-starts`, then step through it.
+8. You want the farthest end for each start. From which side should you walk the ends?
+9. An end is not above the lowest start left. Does it need to try the others? Show `scan-ends`, then step through it.
+10. Can one end pair with more than one start? Show `several-starts`, then step through it.
 
 ## Traps
 
-- **Requiring equal counts.** Ask whether a list with two tiring days and one resting day counts. Let them run `balanced-trap`.
-- **Shrinking the window from the left.** Ask whether a window that fails now can become good later. Let them run `window-trap`.
-- **Boundary hours.** Ask whether exactly 8 hours is tiring. Let them run `single-rest`.
+- **Dropping days from the left as soon as an interval stops being good.** Ask whether it can become good again later. Let them run `window-trap`.
+- **Pairing only one start with each end.** Ask what the same end could do with the next start. Let them run `window-trap`.
+- **Looking for equal counts.** Ask whether two tiring days and one other day make a good interval. Let them run `balanced-trap`.
+- **Counting exactly 8 hours as tiring.** Ask what the rule says about 8. Let them run `single-rest`.
 
 ## Prerequisites
 
-- Running totals, and how a difference of two totals gives a segment total.
-- Stacks, and how popping works in a single pass.
+- Running totals, and how the difference of two gives the total of the days in between.
+- A stack: add and take off at the same end.
