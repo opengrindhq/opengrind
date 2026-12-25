@@ -1,19 +1,25 @@
-Here is a program in a C-style language, given as a list of lines. Remove its comments and return what is left, in the same line-by-line format.
+You are given a program in a C-style language, as a list of lines. Remove its comments and return the lines that are left, in order.
 
 There are two kinds of comment:
 
-- A line comment starts with `//`. It and the rest of its line are removed.
-- A block comment starts with `/*` and runs up to the next `*/`. The search for that `*/` begins after the opening `/*`, so `/*/` does not close the comment it opens. A block comment can cover several lines. Read the lines in order, left to right.
+- A **line comment** starts with `//`. It runs to the end of its line.
+- A **block comment** starts with `/*` and runs to the next `*/`, which may be on a later line. The search for that `*/` begins after the opening `/*`, so `/*/` does not close the comment it opens.
 
-The comment that starts first takes effect. A `//` inside a block comment does nothing, and so does a `/*` inside a line comment or inside another block comment. A `*/` outside any block comment is plain text.
+<figure data-figure="question"></figure>
 
-Line breaks inside a block comment are removed together with the text. So the text on either side of a block comment that ends partway through a line joins up into one line. A line that is empty after the removal is dropped. A line that holds only spaces is kept.
+Read the text from left to right, line by line. The comment that starts first takes effect:
 
-Return the resulting lines, in order.
+- Inside a block comment, `//` and `/*` mean nothing.
+- Inside a line comment, `/*` and `*/` mean nothing.
+- Outside every comment, `*/` is plain text.
+
+A block comment also removes the line breaks inside it. So the text before it and the text after it join into one line.
+
+After the removal, drop every line that is empty. Keep a line that holds only spaces.
 
 ## Constraints
 
 - `1 <= source.length <= 100`
 - `0 <= source[i].length <= 80`
 - `source[i]` contains only printable ASCII characters, with no quote characters.
-- Every `/*` is eventually closed by a `*/`.
+- Every block comment that opens is closed by a later `*/`.
