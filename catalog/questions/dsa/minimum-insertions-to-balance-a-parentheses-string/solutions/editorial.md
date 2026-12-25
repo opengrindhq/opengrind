@@ -17,7 +17,7 @@ The third `)` needs two fixes: a `)` beside it, then a `(` in front.
 
 ### Cost
 
-Each fix restarts the scan and copies the string. With up to `n` fixes, that is O(n²) time. The copy takes O(n) space. On 100,000 random brackets it is far too slow.
+Each fix restarts the scan and copies the string. There can be about as many fixes as brackets, so that is O(n²) time. The copy takes O(n) space. On 100,000 random brackets it is far too slow.
 
 ## Count the waiting opening brackets in one pass
 

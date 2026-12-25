@@ -25,7 +25,7 @@ Read the string in pieces: an opening bracket, two closing ones side by side, or
 - **Treating one closing bracket as a full match.** Ask what still has to stand beside it. Let them run `single-close-trap`.
 - **Charging one for a closing bracket alone when nothing waits.** Ask what is missing on each side of it. Let them run `lone-close`.
 - **Charging one, not two, for each bracket still waiting at the end.** Let them run `all-open`.
-- **Reading past the end when looking for the second closing bracket.** Let them run `lone-close`.
+- **Reading past the end when looking for the second closing bracket.** In Python and Java this stops with an error. Let them run `lone-close`.
 
 ## Prerequisites
 
