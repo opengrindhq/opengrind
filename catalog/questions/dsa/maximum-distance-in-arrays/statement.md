@@ -1,6 +1,10 @@
-You are given several lists of integers. Each list is sorted from smallest to largest, and no list is empty.
+You are given several lists of integers. Each list is sorted from smallest to largest, and no list is empty. Values may repeat.
 
-Pick one value from one list and one value from a different list. The distance between two values is the gap between them on the number line, so the distance between 3 and 8 is 5. Return the largest distance you can make this way.
+Pick one value from one list and one value from a different list. Their distance is how far apart they are on the number line, so 3 and 8 have a distance of 5, and two equal values have a distance of 0.
+
+<figure data-figure="question"></figure>
+
+Return the largest distance you can make this way.
 
 ## Constraints
 
