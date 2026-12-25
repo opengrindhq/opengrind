@@ -20,13 +20,13 @@ In the picture below, each query climbs from the cut node to the root and keeps 
 
 <figure data-figure="climb"></figure>
 
-The climb from node 4 shows why the parent alone is not enough. Beside node 4 there is only a leaf, at depth 2. The answer, 4, comes from the root's other side. On the test `grand-branch`, looking only at the parent returns 1, and the answer is 4.
+The climb from node 4 shows why the parent alone is not enough. Beside node 4 there is only a leaf, at depth 2. The answer, 3, comes from the root's other side. On the test `grand-branch`, looking only at the parent returns 1, and the answer is 4.
 
 Preparing takes O(n) time, and each query takes one step for each ancestor. A tree can be one long path, so a climb can take almost `n` steps. The worst case is still O(n × m) time. The depths, heights and parents take O(n) space.
 
 ## Pass the best value down from the root
 
-The climbs from 8 and from 9 both passed 7, 3 and 1, and did the same sums there. The climb from a child is one stop at its parent, then the parent's own climb. So if the parent already has its answer, the child needs only one new sum.
+The climbs from 7 and from 8 both passed 3 and 1, and did the same sums there. The climb from a child is one stop at its parent, then the parent's own climb. So if the parent already has its answer, the child needs only one new sum.
 
 Go down from the root, and write one number at each node: the height left if that node is cut. For a child, it is the larger of two depths:
 

@@ -14,7 +14,7 @@ A node that stays when a parent is cut also stays when only its child is cut. So
 4. Pick any node that stays. Going up from it, where do you meet the path from the root to the cut node?
 5. At one ancestor, what do you need to know about its other side to say how deep it goes? What if there is no other side?
 6. Show `climb`, then step through it. For the cut at 4, which ancestor gives the answer?
-7. Compare the climbs from 8 and from 9. Which sums were done twice?
+7. Compare the climbs from 7 and from 8. Which sums were done twice?
 8. If the parent already has its answer, what is left to work out for the child?
 9. Which order lets every parent go before its children? Show `hand-down`, then step through it.
 10. At node 4, why does the number from above win? At node 6, why does it lose?

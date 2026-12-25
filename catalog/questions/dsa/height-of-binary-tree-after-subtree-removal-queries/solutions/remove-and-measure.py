@@ -9,8 +9,6 @@ def tree_queries(root, queries):
             if node.val == q:
                 continue
             deepest = max(deepest, d)
-            for child in (node.left, node.right):
-                if child is not None:
-                    stack.append((child, d + 1))
+            stack.extend((child, d + 1) for child in (node.left, node.right) if child is not None)
         answers.append(deepest)
     return answers
