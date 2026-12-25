@@ -4,7 +4,7 @@ Cutting a leaf is easy. The hard part is that a cut can turn its parent into a l
 
 The simplest way is to keep looking. Sweep over the whole tree and cut every leaf that holds the target. Then sweep again, because the cuts may have left new target leaves. Stop when a sweep cuts nothing.
 
-The picture below runs this on the fourth example. Each step shows the tree as one sweep finds it. Watch the `4` on the left: it becomes a leaf only after the first sweep.
+The picture below runs this on the fourth example. Each step is one sweep. Watch the `4` on the left: it becomes a leaf only after the first sweep.
 
 <figure data-figure="sweeps"></figure>
 
