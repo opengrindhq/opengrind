@@ -13,5 +13,7 @@ def maximum_score(nums: list[int], k: int) -> int:
         else:
             right += 1
             low = min(low, nums[right])
-        best = max(best, low * (right - left + 1))
+        width = right - left + 1
+        score = low * width
+        best = max(best, score)
     return best
