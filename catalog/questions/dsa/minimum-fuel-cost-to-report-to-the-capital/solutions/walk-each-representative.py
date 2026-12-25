@@ -21,4 +21,10 @@ def minimum_fuel_cost(roads: list[list[int]], seats: int) -> int:
         while v != 0:
             carried[v] += 1
             v = parent[v]
-    return sum((c + seats - 1) // seats for c in carried[1:])
+    fuel = 0
+    # Road v joins city v to its parent.
+    for v in range(1, n):
+        people = carried[v]
+        cars = (people + seats - 1) // seats  # rounded up: a car with a free seat still drives
+        fuel += cars
+    return fuel
