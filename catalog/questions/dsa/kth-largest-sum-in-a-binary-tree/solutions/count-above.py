@@ -19,6 +19,7 @@ def kth_largest_level_sum(root: TreeNode, k: int) -> int:
     for t in totals:
         bigger = sum(1 for u in totals if u > t)
         at_least = sum(1 for u in totals if u >= t)
+        # The totals equal to t fill the places after bigger, up to at_least.
         if bigger < k <= at_least:
             return t
     return -1
