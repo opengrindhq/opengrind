@@ -9,6 +9,13 @@ def powerful_integers(x, y, bound):
             p *= base
         return out
 
-    py = set(powers(y))
-    px = powers(x)
-    return [v for v in range(1, bound + 1) if any((v - a) in py for a in px)]
+    px, py = powers(x), powers(y)
+    lookup = set(py)
+    found = []
+    for v in range(1, bound + 1):
+        for a in px:
+            rest = v - a
+            if rest in lookup:
+                found.append(v)
+                break
+    return found
