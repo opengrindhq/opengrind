@@ -1,5 +1,5 @@
 def max_priority_queue_pops(kinds: list[int], values: list[int]) -> list[int]:
-    # Wrong on purpose: sift down compares only the left child.
+    # Wrong on purpose: a sinking value is compared only with its left child.
     heap = []
     out = []
     for kind, x in zip(kinds, values):
