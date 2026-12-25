@@ -1,11 +1,53 @@
-## Walk the pairs and insert a divisor between each
+## Walk the pairs, trying every divisor
 
-Walk the list with a pointer to the current node. For each node that has a next node, find the greatest common divisor of the two values, insert a new node with that value between them, and move the pointer on to the original next node. The inserted nodes are skipped on the walk, so no pair is handled twice.
+There are two small jobs here. One is to put a node into a list without losing the rest of it. The other is to find the number that goes in the node.
 
-The divisor is found with Euclid's method. Take the pair (a, b). While b is not zero, replace the pair with (b, a mod b), where mod is the remainder after division. When b reaches zero, a is the divisor. The idea is that any number that divides both a and b also divides the remainder a mod b, and the other way round, so the pair can be shrunk without losing the answer.
+### Filling the gaps
 
-Walk through example 1, with the list 12, 8, 5. For the pair (12, 8), the remainder of 12 by 8 is 4, so the pair becomes (8, 4). The remainder of 8 by 4 is 0, so the divisor is 4. For the pair (8, 5), the remainder of 8 by 5 is 3, giving (5, 3), then (3, 2), then (2, 1), then (1, 0). The divisor is 1. The result is 12, 4, 8, 1, 5.
+Keep `node` on the first node of a pair and `nxt` on the second. Point the new node at `nxt` first, then point `node` at the new node. Then move `node` to `nxt`.
 
-Trying every number from the smaller value down also works at these limits, since each pair needs at most 1000 tries. Euclid's method is the one that still works when values are huge.
+The picture below walks the last example. Watch where `node` lands after each insertion.
 
-Complexity: the walk visits each original node once, and each divisor takes a number of steps that grows with the number of digits in the values, so O(n log V) time, where V is the largest value. The only extra space is the new nodes themselves, so O(1) extra space beyond them.
+<figure data-figure="fill-gaps"></figure>
+
+`node` steps past the new node, never onto it. If it landed on the 3 just added, the next pair would be 3 and 6. That needs another 3, and the walk would never leave the first gap.
+
+### Finding the number
+
+The largest number that divides both values is their greatest common divisor (gcd). It can't be larger than the smaller value. So start there and count down, and stop at the first number that divides both.
+
+The picture draws each value as a rod. A number divides both values when copies of it fill both rods with nothing left over.
+
+<figure data-figure="every-piece"></figure>
+
+Counting down makes the first hit the largest. The search always ends, because 1 divides everything.
+
+A list of `n` nodes has `n - 1` pairs. With values up to `V`, each pair takes at most `V` tries. That is O(n · V) time, at most about 5 million tries here. Besides the new nodes, it takes O(1) space.
+
+This passes. But most tries tell us only that one number failed. With values near a billion, a single pair could take a billion tries.
+
+## Walk the pairs, finding each divisor with Euclid's algorithm
+
+The walk stays the same. Only the search for the number changes.
+
+Look at the rods for 9 and 6. Cut the 6 off the 9, and 3 is left. A piece that fills both 9 and 6 must also fill that 3. And a piece that fills 6 and 3 fills 9, because 9 is 6 + 3.
+
+So 9 and 6 have exactly the same common divisors as 6 and 3. We can swap the pair for a smaller one and lose nothing.
+
+Keep cutting the longer piece with the shorter one until nothing is left over. The picture below does this for both pairs. Watch what is left over, in green, become the next piece that cuts.
+
+<figure data-figure="cut-down"></figure>
+
+This is Euclid's algorithm. In code, what is left of `a` after cutting off `b` is the remainder `a % b`. Replace `a, b` with `b, a % b` until `b` is 0, and `a` is the gcd.
+
+### Why it's correct
+
+Each cut keeps the common divisors of the pair. The last piece cuts the other with nothing left over, so it divides both. Nothing larger can divide it. So it is the greatest common divisor of the last pair, and of the first.
+
+The order of the two values doesn't matter. For 6 and 10, the first cut takes nothing off and the two swap roles.
+
+One cut is not enough. For 10 and 6, the first cut leaves 4, which divides neither. The next leaves 2, the answer.
+
+### Cost
+
+Once the longer rod is the one being cut, every two cuts leave less than half of it. So a pair takes O(log V) cuts, and the whole list takes O(n log V) time. Besides the new nodes, it takes O(1) space.

@@ -1,27 +1,30 @@
 ## Pattern
 
-A pass over a list where each step needs a small calculation on two neighbouring values.
+One walk over a linked list, putting a node into each gap, with Euclid's algorithm working out each value.
 
 ## Key insight
 
-The greatest common divisor of two numbers does not change if the larger one is replaced by its remainder after division by the smaller one. Repeating that shrinks the pair quickly, and when one number reaches zero the other is the answer. Each new node is then spliced in between the pair it came from.
+Cut the smaller number off the larger one as often as it fits. The smaller number and what is left have the same common divisors as the pair you started with.
 
 ## Questions that lead there
 
-1. For a list of three nodes, how many new nodes are inserted, and where?
-2. If you insert a node after a node, what does the link of the new node need to point to?
-3. Can you find a common divisor of 12 and 8 without trying every number from 12 down? What do you get when you divide 12 by 8?
-4. If two numbers have a common divisor d, does the remainder of one divided by the other still share d?
-5. What happens to the pair when the remainder is zero?
-6. Why is it safe to keep walking the list while changing the links?
+1. Show `question`. How many new nodes does a list of three nodes get? What does each one hold?
+2. You have a new node to put between 9 and 6. Which link do you set first, and what goes wrong in the other order?
+3. After that, which node do you go to next? Show `fill-gaps`, then step through it.
+4. How would you find the number with no cleverness? Where can you start counting, and in which direction? Show `every-piece`, then step through it.
+5. How many tries could one pair take if the values were near a billion?
+6. Take 9 and 6 as rods, and cut the 6 off the 9. Must a piece that fills both rods also fill the 3 that is left?
+7. And the other way: does a piece that fills 6 and 3 always fill 9?
+8. So which smaller pair can you solve instead, and when do you stop? Show `cut-down`, then step through it.
+9. In the last pair, the 6 comes before the 10. What does the first cut do?
 
 ## Traps
 
-- **Taking only one remainder step.** Ask: "Does one division always leave the divisor?" Let them run `euclid-trap`.
-- **Using the smaller value.** Ask: "Is the smaller of two numbers always a divisor of the larger?" Let them run `two-nodes`.
+- **Stopping after one cut.** Ask whether the number left over divides both values. Let them run `euclid-trap`.
+- **Using the smaller value.** Ask whether the smaller value always divides the larger one. Let them run `two-nodes`.
+- **Moving onto the new node.** Ask which pair comes next, and what it needs. Let them run `example-3`: the walk never ends.
 
 ## Prerequisites
 
 - Walking a linked list and changing its links.
-- Division with remainders.
-- Greatest common divisors.
+- The remainder of a division.
