@@ -1,27 +1,32 @@
 ## Pattern
 
-Prefix and suffix decomposition via total sum subtraction.
+Prefix sum in one variable: a single pass that keeps the sum of everything before the current position.
 
 ## Key insight
 
-The total sum of an array is constant. At any index `i`, the sum of all elements to the right equals the total sum minus the running prefix sum minus the current element. This eliminates the need to construct explicit prefix and suffix arrays, reducing auxiliary space to `O(1)`.
+The left sum, the number at the position and the right sum always add up to the total of the whole list. So once you know the total and the left sum, subtracting gives the right sum. Nothing is added up again.
 
 ## Questions that lead there
 
-1. For an index `i`, how are the sum of elements before `i`, the element at `i`, and the sum of elements after `i` related to the total sum?
-2. If you maintain a running left sum, can you determine the right sum in `O(1)` time?
-3. What is the value of the left sum at index 0?
-4. What is the value of the right sum at the last index?
-5. Which elements does the right sum at index `i` cover, and is `nums[i]` one of them?
+1. Show `question`. Pick a position. Which numbers go into each sum, and which number is in neither?
+2. What is the left sum at position 0? What is the right sum at the last position?
+3. How would you answer every position with no cleverness? About how many additions is that for 1,000 numbers?
+4. Move one position along. Which numbers change sides?
+5. So how do you keep the left sum up to date as you move?
+6. You know the total of the whole list and the left sum. What is the right sum? Show `one-pass`, then step through it.
+7. Look at the grid. What do the grey cells save you?
+8. Should the number at the position join the left sum before you work out the right sum, or after?
+9. At position 0 of the example, what is the left sum minus the right sum? Is that what the question asks for? Show `sign-left-on`, then step through it.
 
 ## Traps
 
-- **Omitting absolute value.** Forgetting that the difference is absolute yields negative numbers on `two-elements`.
-- **Including the current element.** Adding the current number to the left sum before computing the right sum produces wrong values on `large-center-element`.
-- **Single element arrays.** Failing to handle single-element inputs where both sums are zero fails on `single-element`.
-- **Counting the current element on the right.** Taking the right sum as the total minus the left sum leaves `nums[i]` in it, which fails on `two-elements`.
+- **Leaving the minus sign on.** Ask: "Can two sums be a negative distance apart?" Let them run `two-elements`.
+- **Adding the number to the left sum too early.** Ask: "Which side does this number belong to?" Let them run `large-center-element`: position 0 gives 99, not 101.
+- **Leaving the number inside the right sum.** Ask what is still in the total once the left sum is taken away. Let them run `two-elements`: position 0 gives 13, not 9.
+- **Treating a list with one number as special.** Ask what is on each side of it. Let them run `single-element`: both sums are 0, so the same code works.
 
 ## Prerequisites
 
-- Array traversal.
-- Prefix sums and running totals.
+- Arrays and a single pass over them.
+- Keeping a sum while you walk through a list.
+- Absolute value.

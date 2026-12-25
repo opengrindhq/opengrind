@@ -1,12 +1,15 @@
-Given an integer array `nums` of length `n`, construct an array of the same length where each position measures the absolute difference between the values to its left and right.
+You are given a list of integers, `nums`. Each position has two sums:
 
-Specifically, for each index `i` (`0 <= i < n`):
-- `leftSum[i]` is the sum of all elements strictly before index `i` (or `0` if `i = 0`).
-- `rightSum[i]` is the sum of all elements strictly after index `i` (or `0` if `i = n - 1`).
+- The **left sum** adds up the numbers before it.
+- The **right sum** adds up the numbers after it.
 
-Return an array `ans` of length `n` where `ans[i] = |leftSum[i] - rightSum[i]|`.
+The number at the position itself is in neither sum. A side with no numbers has a sum of 0.
+
+<figure data-figure="question"></figure>
+
+Return a list `ans` of the same length. `ans[i]` is the absolute difference between the left sum and the right sum at position `i`: how far apart they are, never negative. Positions count from 0.
 
 ## Constraints
 
-- `1 <= len(nums) <= 1000`
+- `1 <= nums.length <= 1000`
 - `1 <= nums[i] <= 100000`
