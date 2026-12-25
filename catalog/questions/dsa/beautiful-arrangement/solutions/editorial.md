@@ -1,28 +1,53 @@
 ## Check every arrangement
 
-Generate every ordering of the numbers 1 to n, and count the ones where each position passes the test: the number divides the position, or the position divides the number. This is correct, because the rule is about each position and the number in it, nothing else.
+Testing one arrangement is easy. The hard part is how many there are: the first position has `n` choices, the next has `n - 1`, and so on.
 
-It is also far too slow. There are n! orderings, and 15! is over a trillion. Even n = 10 has over three million.
+The simplest way is to write down every ordering and test its positions from left to right. One bad position is enough to reject it.
 
-## Place numbers position by position
+The picture below does this for `n = 3`. Watch the crossed numbers. Each one is a number that never belonged at that position.
 
-Fill position 1, then position 2, and so on. At each position, try every unused number that passes the test, and add up the ways to finish from there. Trying only numbers that pass the test cuts the search down a lot. But two different orders can reach the same set of used numbers and then finish in exactly the same ways, so the same work is repeated. The search is still correct. Because so few numbers pass the test at each position, it visits under a million partial arrangements at n = 15, so it fits the limit here. The repeated work is still there, and the next approach removes it.
+<figure data-figure="every-ordering"></figure>
+
+It is correct, because no ordering is skipped. But there are `n!` orderings, and each takes up to `n` tests. That is O(n! × n) time and O(n) space. For `n = 15` it means over a trillion orderings.
+
+## Place numbers position by position, with backtracking
+
+When 3 can't stand at position 2, every ordering that puts it there is hopeless. So don't build them.
+
+Fill position 1, then position 2, and so on. At each position, place only a free number that fits. When the choices run out, take the last number back and try the next one. This is called backtracking.
+
+The picture below shows the search as a tree of calls, again for `n = 3`. A path from the top down to a green box is one beautiful arrangement. Watch the two orange boxes.
+
+<figure data-figure="search"></figure>
+
+It is correct, because a number is left out only when it breaks the rule. The space is O(n), for the used numbers and the depth of the calls.
+
+The time is at most about `n!`, but few numbers fit each position, so the real count is far smaller. For `n = 15` the search makes 747,961 calls, which is fast enough here.
+
+Still, it repeats work. One orange box placed 1 then 2. The other placed 2 then 1. Both have position 3 next and 3 free, and the search finishes both from scratch.
 
 ## Count by set of used numbers
 
-Only the set of used numbers matters for what comes next, so keep one count for each set. Store each set as a bitmask: bit `v - 1` is set when number `v` is used. The next position is the number of used numbers plus one. Walk the sets in order. From a set with a count, add each unused number that passes the test at the next position. The answer is the count for the set of all n numbers.
+**Two orders that used the same numbers can be finished in exactly the same ways.** The next position is the same, and so are the free numbers. So we don't need the orders. We need one count for each set of used numbers.
 
-There are 2ⁿ sets and n choices for each, so the time is O(2ⁿ × n) and the space is O(2ⁿ). At n = 15 that is about half a million steps.
+Store a set as a bitmask, a whole number whose bits say who is in it. Bit `v - 1` is 1 when number `v` is used, so `{1, 3}` is `101`. Then `ways[mask]` is the number of ways to fill the first positions with exactly that set. The next position is the number of used numbers plus one.
 
-On the first example, `n = 3`, the count for each set of used numbers:
+Each set hands its count on. For every free number that fits the next position, add the count to the set that includes it.
 
-| Numbers used | Ways |
-|---|---|
-| none | 1 |
-| {1}, {2}, {3} | 1 each |
-| {1, 2} | 2 |
-| {1, 3} | 1 |
-| {2, 3} | 1 |
-| {1, 2, 3} | 3 |
+The picture below runs this for `n = 3`. Watch the box `{1, 2}`: both orange boxes of the search meet in it, and it is finished once.
 
-The answer is 3.
+<figure data-figure="used-sets"></figure>
+
+Keeping a count for each small set and building larger ones from it is dynamic programming over subsets, or bitmask DP.
+
+### Why it's correct
+
+Every beautiful arrangement places its last number onto a smaller set. That number is different for each way in, so no arrangement is counted twice.
+
+The order of the walk is safe too. Adding a number turns a 0 bit into a 1, so the mask gets larger. Going through the masks from 0 up, a count is always complete before it is handed on.
+
+The last position needs its test like any other. It has only one number left, so it is tempting to accept it. For `n = 4` that returns 10, but the answer is 8.
+
+### Cost
+
+There are 2ⁿ sets, and each looks at `n` numbers. That is O(2ⁿ × n) time, about half a million checks for `n = 15`. The counts take O(2ⁿ) space.
