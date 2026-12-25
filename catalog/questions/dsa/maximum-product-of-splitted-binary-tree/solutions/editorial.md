@@ -38,7 +38,7 @@ A remainder doesn't keep the order of the products. A product just past the modu
 
 <figure data-figure="remainder-too-soon"></figure>
 
-So compare the exact products, and take the remainder of the winner. The sums reach 500 million, so a product can reach about 6 × 10^16. That fits in a 64-bit integer. It doesn't fit in 32 bits, and it is past what a JavaScript number holds exactly, so that version uses `BigInt`.
+So compare the exact products, and take the remainder of the winner. The sums reach 500 million, so a product can reach about 6 × 10^16. That fits in a 64-bit integer. It doesn't fit in 32 bits, and it is past what a JavaScript number holds exactly, so the JavaScript code uses `BigInt`.
 
 ### Cost
 
