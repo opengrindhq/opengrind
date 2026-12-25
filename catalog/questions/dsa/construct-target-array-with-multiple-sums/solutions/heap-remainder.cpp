@@ -18,9 +18,9 @@ public:
             long long rest = total - largest;
             if (largest == 1 || rest == 1) return true;
             if (largest <= rest || largest % rest == 0) return false;
-            largest %= rest;
-            total = rest + largest;
-            heap.push(largest);
+            long long remainder = largest % rest;
+            total = rest + remainder;
+            heap.push(remainder);
         }
     }
 };
