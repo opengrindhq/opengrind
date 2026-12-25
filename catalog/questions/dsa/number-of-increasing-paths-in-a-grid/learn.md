@@ -1,27 +1,33 @@
 ## Pattern
 
-Counting paths on a grid where each step must go to a bigger number. The steps form no loops, so the counts can be built from the bigger cells down to the smaller ones.
+Counting paths over steps that never loop: work out each cell's count once, after the counts it depends on (dynamic programming in sorted order).
 
 ## Key insight
 
-A path only climbs. So the paths starting at a cell are the cell alone, plus the paths starting at each strictly bigger neighbour. If you handle the biggest cells first, every count you need is ready when a smaller cell comes up.
+A path from a cell stops there, or goes on as a path from a strictly bigger neighbour. So a cell's count is 1 plus its bigger neighbours' counts, and taking the biggest numbers first makes those ready.
 
 ## Questions that lead there
 
-1. Can a path ever come back to a cell it has already left? Why not?
-2. If you knew how many paths start at each bigger neighbour, how would you count the paths from one cell?
-3. Which cells can you finish first?
-4. What order makes sure every bigger neighbour is done before its smaller neighbour?
-5. What does the answer look like once every cell has its count?
+1. Show `question`. What makes a step allowed? Is one cell a path?
+2. How would you count the paths with no cleverness at all? Show `every-path`, then step through it.
+3. Why does the 6 get walked onto so often? What was wasted?
+4. Show `arrows` up to the allowed steps. Can following arrows ever bring you back to the same cell?
+5. How many paths start at the 6? Now show the cell with no arrow out.
+6. Suppose you knew the counts for the 5 and the 4. How many paths start at the 3? Show the cell with two arrows out.
+7. Which order makes sure those counts are ready? Does it matter which of two equal cells comes first?
+8. Show `extend`, then step through it. Before the last step, ask what the upper 2 may use.
+9. Once every cell has its count, what is the answer? How often was each cell taken?
 
 ## Traps
 
-- **Flat steps.** Ask whether a path can go from a cell to an equal cell. Let them run `equal-pair`.
-- **Only down and right.** Ask which way a path can go when the next cell is above. Let them run `upward-climb`.
-- **Walking every path.** Ask how many paths the largest grid can have. Let them run `rising-grid` and see the time.
+- **Stepping between equal numbers.** Equal is not bigger. Let them run `equal-pair`.
+- **Only moving right and down.** A path can climb up or left too. Let them run `upward-climb`.
+- **Marking cells as visited within a walk.** Two routes to one cell are two paths. Ask how many paths from the 3 end at the 6. Let them run `example-4`.
+- **Taking the smallest numbers first.** The bigger neighbours' counts are not ready yet. Let them run `example-1`.
+- **Walking every path.** It is right but too slow. Let them run `rising-grid`.
 
 ## Prerequisites
 
-- Graphs as grids, with four neighbours per cell.
-- Sorting, and memoised counts that are reused.
-- Taking a result modulo a number.
+- Walking a grid in four directions, with bounds checks.
+- Sorting items by a value.
+- Taking a remainder while adding up.
