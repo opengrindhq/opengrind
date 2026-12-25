@@ -1,23 +1,47 @@
 ## Follow the class one trip at a time
 
-Walk the students in order, starting from student 0, and take each student's chalk from the stock. When a student needs more than is left, that student is the answer. When the last student has had a turn, start again from student 0.
+The rule is easy to follow. The hard part is that the class may go round thousands of times before anyone runs short.
 
-This is correct, because the rule is simple to follow. But each trip around the class takes `n` steps, and the class can go round many times. If `k` is a billion and one trip uses only a few pieces, there are hundreds of millions of steps. The time is O(n · (1 + k / S)), where S is the chalk one full trip uses, and the space is O(1). It is a good first method to write and say aloud, then ask how to skip the trips.
+Start by doing what the statement says. On each turn, compare the pieces left with what the student needs. If there are too few, return that student. Otherwise take the pieces and move on. After the last student, start again from student 0.
+
+The picture below runs this on the fourth example, where `chalk = [2, 1, 3]` and `k = 16`. One row of pieces is one trip round the class. Watch how alike the first two rows are.
+
+<figure data-figure="every-turn"></figure>
+
+This is correct, because it takes every turn in order. The cost depends on how many trips the chalk lasts. If one trip uses `S` pieces, there are about `k / S` full trips of `n` turns each. That is O(n · (1 + k / S)) time and O(1) space.
+
+Five students who use one piece each, with almost a billion pieces, take almost a billion turns. That is too slow.
 
 ## Remove the full trips, then scan once
 
-One full trip uses `S` pieces, whatever the starting point. So taking `k` modulo `S` removes all the full trips at once. What is left is less than `S`, and the answer depends only on that amount. Walk the students once with it, and the first one who needs more than is left is the answer. Such a student always exists, because the amount left is less than the total.
+Every full trip uses the same number of pieces, and it ends back at student 0. So it changes nothing except how much chalk is left.
 
-Take the example `chalk = [4, 2, 6]` and `k = 9`. One trip uses 12, so `9 mod 12` is 9.
+<figure data-figure="full-trips"></figure>
 
-| Student | Needs | Left before | Enough? | Left after |
-|---|---|---|---|---|
-| 0 | 4 | 9 | yes | 5 |
-| 1 | 2 | 5 | yes | 3 |
-| 2 | 6 | 3 | no | replaces |
+We don't need to walk those trips, or even count them. Add up `chalk` to get `trip`, the pieces one trip uses. Then `k % trip` is what is left after the last full trip. This is called taking `k` modulo the total: the remainder after dividing.
 
-The answer is student 2. The time is O(n) and the space is O(1). The total chalk in one trip can pass the range of a 32-bit integer, so that total should be kept in a wider type.
+Now walk the class once with what is left. The picture below runs this on the same example. The full rows are gone before the first turn, so three turns do the work of nine.
 
-## Not enough
+<figure data-figure="one-scan"></figure>
 
-Taking away only one trip misses every case where the chalk lasts for two or more full trips. Picking a student who has exactly enough chalk is an off-by-one: that student still has what they need, and the next student is the one who runs short.
+### Why it is correct
+
+Nobody runs short during a full trip, because there is enough chalk for everyone in it. So removing full trips never removes the answer. The next turn is still student 0's.
+
+What is left is always less than one trip needs. So someone must run short on this last walk, and one pass is enough. The final `return -1` in the code is never reached.
+
+### Where it goes wrong
+
+A student who needs exactly what is left has enough. They use the last piece, and the next student is the one who runs short. The picture below shows this with `chalk = [2, 3, 4]` and `k = 5`.
+
+<figure data-figure="exact-fit"></figure>
+
+So the test is `left < use`. With `left <= use`, the code stops at student 1 here, and the answer is 2.
+
+Taking away only one trip is another mistake. With `chalk = [1, 1, 1]` and `k = 10`, seven pieces are left after one trip. That is enough for the whole class again, so the walk ends with no answer.
+
+In C++ and Java, keep `trip` in a 64-bit integer. With 100,000 students using up to 100,000 pieces each, it can reach 10 billion, which does not fit in 32 bits.
+
+### Cost
+
+One pass adds up the chalk and at most one more finds the student. That is O(n) time, whatever `k` is. We store only `trip` and `left`, so it is O(1) space.
