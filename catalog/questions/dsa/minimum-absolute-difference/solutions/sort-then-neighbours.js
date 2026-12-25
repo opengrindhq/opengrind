@@ -4,13 +4,20 @@
  */
 function minimumAbsDifference(arr) {
     const values = [...arr].sort((a, b) => a - b);
-    let best = Infinity;
-    for (let i = 0; i + 1 < values.length; i++) {
-        best = Math.min(best, values[i + 1] - values[i]);
+    let best = values[1] - values[0];
+    for (let i = 0; i < values.length - 1; i++) {
+        const low = values[i];
+        const high = values[i + 1];
+        const gap = high - low;
+        best = Math.min(best, gap);
     }
-    const result = [];
-    for (let i = 0; i + 1 < values.length; i++) {
-        if (values[i + 1] - values[i] === best) result.push([values[i], values[i + 1]]);
+    // A second walk, once the smallest gap is known.
+    const pairs = [];
+    for (let i = 0; i < values.length - 1; i++) {
+        const low = values[i];
+        const high = values[i + 1];
+        const gap = high - low;
+        if (gap === best) pairs.push([low, high]);
     }
-    return result;
+    return pairs;
 }

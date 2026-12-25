@@ -1,15 +1,43 @@
 ## Compare every pair
 
-Look at every pair of values. Work out the gap for each pair, and find the smallest. Then collect each pair whose gap equals it, with the smaller value first, and sort the list.
+A gap is easy to work out: the larger value minus the smaller. But the list comes in no useful order, so the closest two values may sit anywhere in it. We don't know which pairs to measure.
 
-This is correct at any size. But a list of 100,000 values has about five billion pairs, and that is too many to check within the time limit. Use it to see the problem, then move on.
+The simplest way is to measure them all. Keep the smallest gap seen. Then go over the pairs again, collect each one with that gap, smaller value first, and sort what you collected.
+
+The picture below runs the first part on the fourth example, `[9, 16, 1, 13, 6]`. Watch the green cells: they hold the smallest gap so far.
+
+<figure data-figure="every-pair"></figure>
+
+It is correct, because no pair is skipped. But 100,000 values make about 5 billion pairs. That is O(n²) time, which is too slow. The answer takes O(n) space, because at most `n - 1` pairs can tie.
 
 ## Sort, then compare neighbours
 
-Sort the values first. Once they are in order, the closest pair is always two values that sit next to each other. If a third value lay between two values, the gap between them would be split in two, and each part would be smaller than the whole gap. So a pair that is not next to each other can never be the closest.
+Most of those gaps were never worth measuring. Take 6 and 13. The picture below shows what happens when another value lies between two values.
 
-Walk the sorted list once and find the smallest gap between neighbours. Then list each neighbouring pair that has that gap. Because the list is sorted, the pairs come out in ascending order without any extra work.
+<figure data-figure="value-between"></figure>
 
-Take `[8, 5, 1, 12]`. In sorted order the values are 1, 5, 8, 12. The gaps between neighbours are 4, 3 and 4. The smallest is 3, which belongs to the pair 5 and 8. The answer is `[[5, 8]]`.
+The value in the middle splits the gap into two smaller ones. So the closest pair never has a value between its two members. In other words, its members are neighbours in order of size.
 
-The sort takes O(n log n) time. The neighbour walk takes O(n). The space is O(n) for the sorted copy and the answer.
+Sorting puts those neighbours side by side. A list of `n` values has only `n - 1` neighbouring pairs, so one walk measures them all.
+
+In the picture below, each step measures one value with the next. Then it crosses out every wider pair in that value's row. Brute force filled all ten cells; here four are enough.
+
+<figure data-figure="smallest-gap"></figure>
+
+Now we know the smallest gap, but several pairs may have it. So walk the neighbours a second time and keep each pair whose gap matches.
+
+<figure data-figure="collect"></figure>
+
+The values are sorted, so each pair already has its smaller value first. The pairs come out in ascending order too, with no second sort.
+
+### Why nothing is missed
+
+Every pair is either neighbours, and measured, or has a value between its members. In the second case some neighbouring gap is strictly smaller, because no two values are equal. So such a pair can't win, and it can't tie either.
+
+The sort is what makes this true. On `[10, 1, 11, 2]`, comparing neighbours in the order given returns `[[1, 10], [2, 11]]`. The closest values, 1 and 2, are never compared.
+
+Ties are the other trap. On `[1, 2, 4, 5]`, stopping at the first closest pair returns only `[[1, 2]]`, but 4 and 5 are just as close.
+
+### Cost
+
+Sorting takes O(n log n) time. The two walks take O(n) each, so the sort decides the total: O(n log n). The sorted copy and the answer take O(n) space.

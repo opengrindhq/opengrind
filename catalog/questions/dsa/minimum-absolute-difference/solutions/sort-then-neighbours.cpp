@@ -7,14 +7,22 @@ public:
     vector<vector<int>> minimumAbsDifference(vector<int>& arr) {
         vector<int> values = arr;
         sort(values.begin(), values.end());
+        int n = values.size();
         int best = values[1] - values[0];
-        for (size_t i = 1; i + 1 < values.size(); i++) {
-            best = min(best, values[i + 1] - values[i]);
+        for (int i = 0; i < n - 1; i++) {
+            int low = values[i];
+            int high = values[i + 1];
+            int gap = high - low;
+            best = min(best, gap);
         }
-        vector<vector<int>> result;
-        for (size_t i = 0; i + 1 < values.size(); i++) {
-            if (values[i + 1] - values[i] == best) result.push_back({values[i], values[i + 1]});
+        // A second walk, once the smallest gap is known.
+        vector<vector<int>> pairs;
+        for (int i = 0; i < n - 1; i++) {
+            int low = values[i];
+            int high = values[i + 1];
+            int gap = high - low;
+            if (gap == best) pairs.push_back({low, high});
         }
-        return result;
+        return pairs;
     }
 };
