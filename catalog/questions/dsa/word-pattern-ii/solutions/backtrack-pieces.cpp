@@ -9,15 +9,21 @@ class Solution {
     set<string> used;
 
     bool go(int p, int pos) {
-        if (p == (int)pattern.size()) return pos == (int)s.size();
+        if (p == (int)pattern.size()) {
+            bool done = pos == (int)s.size();
+            return done;
+        }
         char ch = pattern[p];
         if (toPiece.count(ch)) {
             string piece = toPiece[ch];
-            return s.compare(pos, piece.size(), piece) == 0 && go(p + 1, pos + (int)piece.size());
+            int end = pos + (int)piece.size();
+            bool allowed = s.compare(pos, piece.size(), piece) == 0;
+            return allowed && go(p + 1, end);
         }
         for (int end = pos + 1; end <= (int)s.size(); end++) {
             string piece = s.substr(pos, end - pos);
-            if (used.count(piece)) continue;
+            bool allowed = used.count(piece) == 0;
+            if (!allowed) continue;
             toPiece[ch] = piece;
             used.insert(piece);
             if (go(p + 1, end)) return true;
