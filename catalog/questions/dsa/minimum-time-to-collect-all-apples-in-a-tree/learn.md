@@ -1,25 +1,32 @@
 ## Pattern
 
-Settle the tree from the far end back: each vertex reports whether it has an apple beyond it, and the parent learns it from its children.
+Bottom-up pass over a tree: settle the children first, and let each vertex tell its parent one fact.
 
 ## Key insight
 
-The walk crosses an edge twice exactly when some apple lies on the far side of it. Each edge is then paid once, so the answer is two seconds per such edge. The "needed" flag carries the news upward, and each edge is counted only once.
+An edge is crossed twice when an apple lies past it, and never otherwise. Whether one does is known once the vertex below the edge has heard from all its children.
 
 ## Questions that lead there
 
-1. Which edges does the walk have to cross at all? Does it cross any of them more than twice?
-2. Take one edge. When does a walk from vertex 0 have to cross it?
-3. For each vertex, what single yes or no answer about the part of the tree beyond it would decide the edge above it?
-4. If every vertex knows its children's answers, in what order must the vertices be visited?
-5. Could you do the same thing by walking up from every apple? What happens to the work on a long line?
+1. Show `question`. Does the order in which you collect the apples matter to the total?
+2. To reach the apple at vertex 3, which edges must you cross? Is there any other way?
+3. How would you find all the edges you need, one apple at a time? Show `climb`, then step through it.
+4. On which steps did the climb learn nothing new? How many steps is that on a line of 100,000 vertices with an apple on every one?
+5. Now ask one edge, not one apple. Show `far-side` up to the first edge. How often must the walk cross it, with two apples past it?
+6. Show the rest of `far-side`. What does the last edge cost?
+7. What must a vertex know about its children to answer for the edge above it?
+8. So in what order should the vertices be checked, and how could you get that order? Show `settle`, then step through it.
+9. Vertex 0 may be needed too. What does it add to the total, and why?
 
 ## Traps
 
-- **Paying only for edges next to an apple.** Ask: "Does the walk to an apple two steps away pass through an edge with no apple at either end?" Let them run `shared-path`.
-- **Skipping the edges out of the start.** Ask what happens to an apple far from vertex 0. Let them run `single-far-apple`.
+- **Paying only for edges next to an apple.** Ask: "Does an edge with no apple at either end ever get crossed?" Let them run `shared-path`.
+- **Paying once per apple for a shared edge.** Ask what one trip through that edge can collect. Let them run `shared-path`.
+- **Going by vertex number, not by the order of the walk.** Ask whether a parent always has the smaller number. Let them run `apple-behind-a-hub`.
+- **Paying for vertex 0.** It has no edge above it. Let them run `apple-at-root-only`.
+- **Climbing from every apple.** Right, but too slow on a long line. Let them run `path-deep`.
 
 ## Prerequisites
 
-- Trees as graphs: a vertex, its neighbours, and a parent when the tree is rooted.
-- Breadth-first search to get an order where every parent comes first.
+- A tree as a graph: vertices, neighbours, and a parent once a start is chosen.
+- Breadth-first search, which reaches every parent before its children.

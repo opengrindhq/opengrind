@@ -19,7 +19,8 @@ def min_time(n: int, edges: list[list[int]], has_apple: list[bool]) -> int:
     total = 0
     # Going backwards, every child is settled before its parent is read.
     for v in reversed(order):
+        p = parent[v]
         if v != 0 and needed[v]:
             total += 2
-            needed[parent[v]] = True
+            needed[p] = True
     return total

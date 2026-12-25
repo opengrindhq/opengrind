@@ -18,12 +18,14 @@ def min_time(n: int, edges: list[list[int]], has_apple: list[bool]) -> int:
                 seen[w] = True
                 parent[w] = v
                 queue.append(w)
-    # Every vertex whose edge up to its parent must be walked, once for each apple below it.
+    # paid holds the lower end of every edge that must be walked. The start is never in it.
     paid = set()
     for v in range(n):
         if has_apple[v]:
             u = v
             while u != 0:
-                paid.add(u)
-                u = parent[u]
-    return 2 * len(paid)
+                child = u
+                u = parent[child]
+                paid.add(child)
+    seconds = 2 * len(paid)
+    return seconds
