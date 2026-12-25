@@ -1,13 +1,41 @@
-## Check the rules for each year
+## Check the leap rules
 
-A year is a leap year when it is divisible by 400, or when it is divisible by 4 but not by 100. Divisibility is a remainder check with `%`, so each year needs at most three checks and nothing else. Work through the years in order, and write one answer per year.
+Everyone remembers that a leap year comes every four years. The hard part is the years that end in 00, because most of them are not leap years.
 
-The order of the checks is what keeps this simple. A year divisible by 400 is leap no matter what, so the first check handles all the centuries that count. Every year that fails the first check reaches the second check. The centuries among them are rejected there because they are divisible by 100.
+The simplest idea is to count the days of each year, one by one, and see if you reach 366. That takes about 365 steps a year. It also can't start until you know how long February is, and that is the question itself. So counting only adds work, and it still needs the rule.
 
-On the year 1900: the remainder by 400 is 300, so the first check fails. The remainder by 4 is 0, but the remainder by 100 is also 0, so the second check fails too. The answer is No.
+### Where the rule comes from
 
-On the year 2024: the remainder by 400 is 24, so the first check fails. The remainder by 4 is 0, and the remainder by 100 is 24, not 0. The answer is Yes.
+A year is a little shorter than 365 and a quarter days. An extra day every fourth year is almost right, but it adds slightly too many. So the calendar makes two corrections:
 
-Time is O(n) for n years, since each year costs constant work. Space is O(1) apart from the output list.
+- Every multiple of 4 is a leap year.
+- A century year, one that ends in 00, is not.
+- But a century year that is a multiple of 400 still is.
 
-Two common wrong rules show up here. Dropping the 400 check gets 2000 wrong. Using divisibility by 4 alone gets 1900 wrong. Both are caught by the century tests.
+The picture below adds these rules one at a time. Watch 1900 and 2000: each rule before the last gets one of them wrong.
+
+<figure data-figure="layers"></figure>
+
+### Ask the strongest rule first
+
+The insight is that a later rule always beats an earlier one. So the code asks about 400 first. A yes there settles the year at once. If it says no, the year is a leap year only when it is a multiple of 4 and not of 100.
+
+To test for a multiple, look at the remainder, written `%`. It is 0 exactly when the year is a multiple.
+
+The picture below runs these checks on the first example. Watch how far down each year goes before it is settled.
+
+<figure data-figure="checks"></figure>
+
+This is correct because every year falls into one of four groups, and the picture shows one of each. It is a multiple of 400, another century year, another multiple of 4, or none of these. Each group gets the answer the calendar gives it. Each year is also judged alone, so repeated years and the order of the list change nothing.
+
+### The traps
+
+**Stopping at 4.** With only the first rule, 1900 comes out as `Yes`. The test `century-trap` catches it.
+
+**Forgetting 400.** With only the first two rules, every century year is `No`, so 2000 is wrong. The test `leap-400-trap` catches it.
+
+**Moving the brackets.** The check for 100 belongs with the check for 4. If it covers the check for 400 as well, 2000 is a multiple of 100 and comes out as `No`. The same test, `leap-400-trap`, catches that.
+
+### Cost
+
+Each year needs at most three remainders, so n years take O(n) time. No method can beat that, since every year needs its own answer. Apart from the list we return, the space is O(1).
