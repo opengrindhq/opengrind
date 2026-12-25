@@ -1,25 +1,32 @@
 ## Pattern
 
-Test each candidate number against a count, and let one pass over the data produce all the counts.
+Count how many values there are of each size, then add up the counts from the largest size down. Values too large to matter share the last bucket.
 
 ## Key insight
 
-The number of values at least x falls as x rises. And x can never be larger than the list length, since no more than all the values can be at least x. So the candidates are 0 to n, and a single pass that tallies the values and then sums from the top gives the count for every candidate at once.
+With `n` values, `x` can't be more than `n`, so a value above `n` can count as `n`. When `x` drops by one, the only new values are those in bucket `x`. The total never falls while `x` does, so they can be equal at most once.
 
 ## Questions that lead there
 
-1. What is the largest x that could possibly work? Why?
-2. As x goes up, does the count of values at least x go up or down?
-3. If you try every x one at a time, how much work is that for each one?
-4. Can one pass over the values record how many fall at each size?
-5. If you walk x from the top down, how do you get the count of values at least x without rescanning?
+1. Show `question`. If someone claims that x is 4 here, how would you check it?
+2. What is the largest x that six values could ever give? Why?
+3. Show `try-each`, then step through it. What does each try read again?
+4. The answer is 3. Is 3 in the list? Does it need to be?
+5. When x drops by one, which values still count? Which ones are new?
+6. The list has a 9 and only six values. Would anything change if the 9 were a 6? Show `fill`, then step through it.
+7. How do we get the count for the next x without reading the list again? Show `walk-down`, then step through it.
+8. As x falls, what can the total do? Show `no-match`, then step through it.
+9. So how many values of x can work for one list?
+10. How many buckets are there, and what does that make the total cost?
 
 ## Traps
 
-- **Using greater-than instead of at-least.** Ask what happens to a value equal to x. Let them run `strict-trap`.
-- **Only trying values that appear in the list.** Ask whether the answer has to be an element. Let them run `answer-not-element`.
+- **Counting only values greater than x.** Ask what "at least" says about a value equal to x. Let them run `strict-trap`.
+- **Trying only values that are in the list.** Ask whether x has to be one of them. Let them run `answer-not-element`.
+- **Stopping when the total is x or more.** Ask what "exactly" allows. Let them run `example-1`.
+- **Making the last bucket one too small.** Ask what the largest possible x is for four large values. Let them run `all-four`.
 
 ## Prerequisites
 
-- Lists and one pass over them.
-- Counting values into buckets.
+- Arrays and a single pass over them.
+- Keeping a running total.

@@ -1,8 +1,11 @@
-Call a list of non-negative integers `nums` special when there is a number `x` such that exactly `x` of its values are at least `x`. The number `x` does not have to appear in the list.
+You are given a list `nums` of integers, none of them negative. The list is **special** if there is a number `x` such that exactly `x` of its values are greater than or equal to `x`.
 
-Return `x` if the list is special. Otherwise return `-1`. At most one `x` can work, so the answer is always well defined.
+Return `x` if the list is special, or `-1` if it is not. A list never has more than one such `x`. The number `x` does not have to be in the list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 100`
 - `0 <= nums[i] <= 1000`
+- Values can repeat, and they come in no particular order.

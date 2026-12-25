@@ -1,24 +1,49 @@
-## Tally the sizes, then walk down
+## Try every x
 
-The answer x can only be between 0 and n, because no more than n values can be at least x. And as x rises, the count of values at least x can only fall. So instead of counting for each x separately, make one tally and read every count from it.
+The number `x` plays two parts in its own rule. It is the bar a value must reach, and it is also how many values must reach it. So we can't read the answer off the list.
 
-Put each value into a bucket for its size. A value above n can go in the bucket for n, since x never goes above n, so the buckets have n + 1 slots.
+Checking one `x` is easy: count the values that are at least `x`, and see if the count is `x`. Which ones should we try? With `n` values, `x` can't be more than `n`, because a larger `x` would need more values than there are.
 
-Then walk x from n down to 0. Add the bucket for x to a running total. That total is the count of values at least x. The first x where the total equals x is the answer. If none matches, the answer is -1.
+So try `n` first, then one less each time. The picture below does this for `nums = [4, 0, 9, 1, 4, 2]`. Watch the orange line drop until the number of blue columns equals its height.
 
-The tally is one pass over the list, and the walk is one pass over the buckets. The time is linear in n, and the space is linear too.
+<figure data-figure="try-each"></figure>
 
-## Walk through an example
+This is correct, because no possible `x` is skipped. Note that the answer, 3, is not in the list. A search that tries only the values in the list would miss it.
 
-Take `nums = [7, 1, 5, 4]`, so n = 4. Cap the values at 4: the buckets hold one value at 1, and three values at 4 (7, 5 and 4 all fold in).
+But every try reads the whole list again. There can be `n + 1` tries, so it takes O(n²) time. It keeps only a count, so it takes O(1) space.
 
-| x | Bucket at x | Running total | Equal to x? |
-|---|---|---|---|
-| 4 | 3 | 3 | no |
-| 3 | 0 | 3 | yes |
+## Count into buckets
 
-The answer is 3.
+Most of that counting is repeated. A value that is at least 5 is also at least 4, so when `x` drops by one, everything counted so far still counts. The only new values are those equal to `x`.
 
-## Why not count for every x
+So we need to know how many values there are of each size. Make one bucket for each size from 0 to `n`, and count the values into them.
 
-Counting from scratch for each x means a full pass per candidate, which is slower. The tally pays for one pass and then reads every count in turn.
+A value above `n` has no bucket of its own. It doesn't need one: it is at least `x` for every `x` we try, and so is the value `n`. Count it in bucket `n`. In the picture below, watch where 9 goes.
+
+<figure data-figure="fill"></figure>
+
+Using a value as a position like this is the idea behind counting sort.
+
+Now walk `x` down from `n`, adding bucket `x` to a running total. The total is how many values are at least `x`. Stop when it equals `x`.
+
+<figure data-figure="walk-down"></figure>
+
+The same tries fail and pass as before. This time each one reads a single bucket, not the whole list.
+
+### When nothing matches
+
+The first example, `[1, 6, 2, 9]`, has no answer. In the picture below, the line is `x` and the columns are the total. Watch the total go past `x` without ever being equal.
+
+<figure data-figure="no-match"></figure>
+
+This picture also shows why a list has at most one answer. As we walk, `x` falls by one each time, and the total stays the same or grows. Once they are equal, the next `x` is smaller than the total, and the gap only grows.
+
+### The traps
+
+The total must equal `x`, not just reach it. On `[1, 6, 2, 9]`, stopping at "`x` or more" returns 2, but three values are at least 2.
+
+The last bucket must be `n`, not `n - 1`. On `nums = [4, 4, 4, 4]`, a last bucket of 3 never tries 4, and the program returns -1. The right answer is 4.
+
+### Cost
+
+Filling the buckets reads each value once. The walk reads at most `n + 1` buckets. Together that is O(n) time. The buckets take O(n) space.
