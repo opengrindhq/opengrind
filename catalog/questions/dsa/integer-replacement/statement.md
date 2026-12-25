@@ -1,9 +1,11 @@
-You are given a positive integer `n`. In each move you change the number in one of these ways:
+You are given a positive integer `n`. One move changes the number like this:
 
-- If `n` is even, replace it with `n / 2`.
-- If `n` is odd, replace it with `n + 1` or `n - 1`, whichever you choose.
+- If it is even, replace it with half of itself.
+- If it is odd, replace it with the number one above or one below. You choose which.
 
-Return the fewest moves needed to bring `n` down to `1`. If `n` is already `1`, that is `0` moves.
+Return the fewest moves needed to reach `1`. If `n` is already `1`, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
