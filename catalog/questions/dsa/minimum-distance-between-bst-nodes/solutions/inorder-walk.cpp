@@ -17,12 +17,16 @@ public:
                 pending.push(node);
                 node = node->left;
             }
-            node = pending.top();
+            TreeNode* current = pending.top();
             pending.pop();
-            if (hasPrev) best = min(best, node->val - prev);
-            prev = node->val;
+            int value = current->val;
+            if (hasPrev) {
+                int gap = value - prev;
+                best = min(best, gap);
+            }
+            prev = value;
             hasPrev = true;
-            node = node->right;
+            node = current->right;
         }
         return best;
     }
