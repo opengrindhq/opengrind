@@ -6,9 +6,11 @@ function maxRotateFunction(nums) {
         value += i * nums[i];
     }
     let best = value;
-    // One rotation adds the total to the value, and takes back n times the element that moves to the front.
     for (let k = 1; k < n; k++) {
-        value += total - n * nums[n - k];
+        const last = n - k;  // the element at the end now, which moves to the front
+        const moved = nums[last];
+        // Count every element once more, then take away all n copies of the one that moves to index 0.
+        value += total - n * moved;
         best = Math.max(best, value);
     }
     return best;
