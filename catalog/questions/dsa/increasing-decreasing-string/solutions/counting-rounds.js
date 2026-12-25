@@ -5,13 +5,15 @@ function sortString(s) {
   while (result.length < s.length) {
     for (let i = 0; i < 26; i++) {
       if (counts[i] > 0) {
-        result.push(String.fromCharCode(97 + i));
+        const letter = String.fromCharCode(97 + i);
+        result.push(letter);
         counts[i]--;
       }
     }
     for (let i = 25; i >= 0; i--) {
       if (counts[i] > 0) {
-        result.push(String.fromCharCode(97 + i));
+        const letter = String.fromCharCode(97 + i);
+        result.push(letter);
         counts[i]--;
       }
     }

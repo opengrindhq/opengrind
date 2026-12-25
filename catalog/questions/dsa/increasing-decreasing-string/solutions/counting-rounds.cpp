@@ -10,13 +10,15 @@ public:
         while (result.size() < s.size()) {
             for (int i = 0; i < 26; i++) {
                 if (counts[i] > 0) {
-                    result += (char)('a' + i);
+                    char letter = (char)('a' + i);
+                    result += letter;
                     counts[i]--;
                 }
             }
             for (int i = 25; i >= 0; i--) {
                 if (counts[i] > 0) {
-                    result += (char)('a' + i);
+                    char letter = (char)('a' + i);
+                    result += letter;
                     counts[i]--;
                 }
             }
