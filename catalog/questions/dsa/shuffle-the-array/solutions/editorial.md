@@ -2,7 +2,7 @@
 
 The answer jumps back and forth between two parts of the array. The first value comes from the start, the next from the middle, then back near the start again. We need to know which index to read each time.
 
-One way is to copy the halves into two new lists, then take from each in turn. That works, but the copies aren't needed. The index of every value can be worked out.
+One way is to copy the halves into two new lists, then take from each in turn. That works, but the copies take O(n) more space, and they aren't needed. The index of every value can be worked out.
 
 Look at two values that sit side by side in the answer as a pair. One is at place `i` of the first half, which is index `i`. The other is at place `i` of the second half. That half starts at index `n`, so the value is at index `n + i`. **The two values of a pair are always `n` apart.**
 
