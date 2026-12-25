@@ -5,7 +5,7 @@ def minimum_obstacles(grid: list[list[int]]) -> int:
     cost = [INF] * cells
     cost[0] = 0
     done = [False] * cells
-    for _ in range(cells):
+    for turn in range(1, cells + 1):
         # Find the unfinished cell that is cheapest to reach, by looking at every cell.
         best, at = INF, -1
         for i in range(cells):
