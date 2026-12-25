@@ -1,12 +1,16 @@
-A social site has a list of people, and each person has an age. Person `x` may send a friend request to person `y` when `x` and `y` are different people, unless one of these is true:
+You are given `ages`, the ages of the people on a social site. Person `x` sends a friend request to every other person `y`, unless at least one of these is true:
 
-- `y` is at most seven plus half of `x`'s age.
-- `y` is older than `x`.
-- `y` is over 100 and `x` is under 100.
+- `ages[y]` is at most half of `ages[x]` plus 7.
+- `ages[y]` is greater than `ages[x]`.
+- `ages[y]` is over 100 and `ages[x]` is under 100.
 
-Requests go one way only. If `x` sends one to `y`, `y` does not have to send one back. Two people of the same age can each send a request to the other, as long as that age passes the rules above (it does from age 15 up, but not at 14 or below).
+Do not round the half: for an asker of 25 the limit is 19.5.
 
-Return the total number of friend requests sent.
+A request goes one way. If `x` sends one to `y`, `y` sends one back only if the rules allow that too. Several people can have the same age, and nobody sends a request to themselves.
+
+Return the total number of requests sent.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
