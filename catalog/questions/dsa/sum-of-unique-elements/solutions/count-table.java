@@ -2,12 +2,15 @@ class Solution {
     public int sumOfUnique(int[] nums) {
         Map<Integer, Integer> counts = new HashMap<>();
         for (int value : nums) {
-            counts.merge(value, 1, Integer::sum);
+            int count = counts.getOrDefault(value, 0) + 1;
+            counts.put(value, count);
         }
         int total = 0;
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            if (entry.getValue() == 1) {
-                total += entry.getKey();
+            int value = entry.getKey();
+            int count = entry.getValue();
+            if (count == 1) {
+                total += value;
             }
         }
         return total;
