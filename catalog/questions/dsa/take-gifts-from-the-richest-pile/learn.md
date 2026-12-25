@@ -4,7 +4,7 @@ Take the largest item again and again from a collection that changes after each 
 
 ## Key insight
 
-Each second needs one fact, which pile is the biggest, and changes one pile. A max-heap keeps the biggest pile in front and takes the shrunk pile back in O(log n), so the others are never read.
+Each second needs one fact, which pile is the biggest, and changes one pile. A max-heap keeps the biggest pile in front and takes the shrunk pile back in O(log n), so it never has to read them all.
 
 ## Questions that lead there
 
