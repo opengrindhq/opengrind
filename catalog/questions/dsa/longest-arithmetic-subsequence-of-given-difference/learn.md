@@ -1,28 +1,33 @@
 ## Pattern
 
-Build the answer for each element from the best answer for one earlier value, stored in a table.
+Dynamic programming with a hash map. Each value remembers the longest chain that ends at it.
 
 ## Key insight
 
-The best chain ending at an element is one longer than the best chain ending one difference below it. Scanning left to right, each value's chain length is ready before anything above it needs it.
+Only one value can come just before a number: that number minus the difference. So the longest chain ending at the number is one longer than the longest chain ending at that value so far.
 
 ## Questions that lead there
 
-1. For two elements, when can the second follow the first in a chain?
-2. If a chain ends at 8 with difference 2, what value must be just before 8 in it?
-3. Must that earlier value sit next to 8 in the array, or only come before it?
-4. How would you remember the best chain for each value you have seen?
-5. With difference 0, the value to look up is x itself. Should it be stored before or after you look it up?
-6. What happens to the order if you sort the array first?
+1. Show `question`. If a chain ends at 8 here, which value must come just before the 8?
+2. Must that value sit right next to the 8, or only somewhere before it?
+3. How would you find the longest chain ending at each number with no cleverness at all? Show `every-earlier`, then step through it.
+4. In the last step, two lengths are green. Which one do you extend, and why?
+5. How many comparisons is that for 100,000 numbers? How many of them find something?
+6. You know exactly which value you are looking for. What could you remember so you never have to search?
+7. Show `one-lookup`, then step through it. Which entry does each number read, and which does it write?
+8. At the second 7, the entry goes from 1 to 3. Why is it safe to forget the 1?
+9. With difference 0, which entry does a number read? Show `zero-difference`, then step through it. What goes wrong if you write first?
 
 ## Traps
 
-- **Taking neighbours only.** Ask whether a subsequence has to sit side by side. Let them run `subarray-trap`.
-- **Sorting first.** Ask whether sorting keeps the order the subsequence must follow. Let them run `order-trap`.
-- **Zero difference.** Ask what a chain with difference 0 looks like, and whether a value can extend itself. Let them run `zero-step-run`.
+- **Neighbours only.** Ask whether the numbers of a chain have to sit side by side. Let them run `subarray-trap`.
+- **Sorting first.** Ask whether a sorted list still has the order the chain must follow. Let them run `order-trap`.
+- **Keeping the first length found for a value.** A later copy may end a longer chain. Let them run `example-4`.
+- **Writing before reading.** With difference 0 a number then finds itself. Let them run `zero-step-run`.
+- **Adding the difference instead of taking it away.** Ask what comes before the number, not after it. Let them run `example-1`.
+- **Counting a lone number as 0.** A number with nothing before it is still a chain of 1. Let them run `single-element`.
 
 ## Prerequisites
 
-- Subsequences, and how they differ from subarrays.
-- A hash map or dictionary for lookups by value.
-- Building a result from smaller results already computed.
+- What a subsequence is, and how it differs from a run of neighbours.
+- A hash map with a number as its key.
