@@ -7,7 +7,8 @@ public:
     int sumOfUnique(vector<int>& nums) {
         unordered_map<int, int> counts;
         for (int value : nums) {
-            counts[value]++;
+            int count = counts[value] + 1;
+            counts[value] = count;
         }
         int total = 0;
         for (const auto& entry : counts) {
