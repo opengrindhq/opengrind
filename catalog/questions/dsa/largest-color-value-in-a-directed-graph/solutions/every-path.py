@@ -15,8 +15,10 @@ def largest_path_value(colors: str, edges: list[list[int]]) -> int:
             return
         on_path[v] = True
         c = ord(colors[v]) - 97
-        counts[c] += 1
-        best = max(best, counts[c])
+        # same: how many nodes on this walk share v's color, v included.
+        same = counts[c] + 1
+        counts[c] = same
+        best = max(best, same)
         for w in out[v]:
             walk(w)
             if loop:
