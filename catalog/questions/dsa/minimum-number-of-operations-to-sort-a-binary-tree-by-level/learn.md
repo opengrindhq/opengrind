@@ -1,27 +1,31 @@
 ## Pattern
 
-Work level by level, then turn each level into a question about a permutation's trails.
+Minimum swaps to sort: treat each level as a permutation, and count its cycles.
 
 ## Key insight
 
-Only nodes on one level can trade values, so each level is an independent job. For one level, compare where each value sits with where it belongs once sorted. Following those moves traces trails that loop back on themselves. A trail of c positions needs c minus 1 swaps, and the trails never help each other.
+Draw an arrow from each position to the place where the value it needs sits. The arrows form separate loops. One swap adds at most one loop, and a sorted level has one loop for each position. So a level needs its size minus its number of loops.
 
 ## Questions that lead there
 
-1. Which nodes can ever trade values with each other? What does that split the problem into?
-2. Take one level of three values. What is the fewest number of swaps that sorts it? Try it by hand.
-3. For each position, where does its current value need to go? Draw an arrow from each position to that spot.
-4. What does a single swap do to those arrows? Can it ever fix two positions at once?
-5. How many swaps does a loop of c arrows need? So what do all the loops add up to?
+1. Show `question`. Which nodes can ever trade values? What does that split the problem into?
+2. How would you sort one level by hand, one swap at a time? Show `swap-home`, then step through it.
+3. What is slow in that? Did we need to move the values at all to know the count?
+4. For each position, where does the value it needs sit now? Show `loops` with only the level, then the arrows.
+5. How many arrows go into one position? So can two paths ever join, and where must every path end? Now show the loops.
+6. How many loops does a sorted level of four have? Show `one-swap` before any swap.
+7. What happens to a loop when you swap two of its positions? And two positions from different loops? Show each in turn.
+8. So what is the fewest swaps for a loop of three? For a loop of any length? Show `count-loops`, then step through it.
+9. Why must a position be marked once it has been walked?
 
 ## Traps
 
-- **Counting out-of-order pairs.** Ask: "Take a reversed level of four. How many pairs are out of order, and how many swaps do you really need?" Let them run `inversions-trap`.
-- **Counting misplaced values and halving.** Ask what happens to a three-value trail. Let them run `three-cycle-trap`.
-- **Forgetting the visited marks.** Ask what happens to a loop of two when the walk starts from each of its positions in turn. Let them run `two-small-cycles`.
+- **Counting out-of-order pairs.** Ask: "The bottom level is 3, 2, 1, 7. How many pairs are out of order, and how many swaps do you need?" Let them run `inversions-trap`.
+- **Counting wrong positions and halving.** Ask how many values the first swap puts home when three values are in a loop. Let them run `three-cycle-trap`.
+- **Forgetting the marks.** Ask what the count becomes when a loop of two is walked from both of its positions. Let them run `two-small-cycles`.
 
 ## Prerequisites
 
-- Level-order traversal of a binary tree.
-- Sorting a list and tracking which element went where.
-- Following a chain of indices until it returns to its start.
+- Reading a binary tree level by level.
+- Sorting positions by the values they hold.
+- Following positions from one to the next until you are back at the start.

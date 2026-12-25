@@ -18,7 +18,7 @@ class Solution {
         return total;
     }
 
-    // rank[j] is the position holding the value that belongs at position j.
+    // rank[i] is the position holding the value that position i needs.
     private int swapsForLevel(int[] values) {
         int m = values.length;
         Integer[] rank = new Integer[m];

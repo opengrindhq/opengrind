@@ -1,5 +1,5 @@
 function minimumOperations(root) {
-    // rank[j] is the position holding the value that belongs at position j.
+    // rank[i] is the position holding the value that position i needs.
     const swapsForLevel = (values) => {
         const rank = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
         const seen = new Array(values.length).fill(false);

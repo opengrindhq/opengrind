@@ -22,7 +22,7 @@ public:
     }
 
 private:
-    // rank[j] is the position holding the value that belongs at position j.
+    // rank[i] is the position holding the value that position i needs.
     int swapsForLevel(const vector<int>& values) {
         int m = values.size();
         vector<int> rank(m);

@@ -1,6 +1,6 @@
 def minimum_operations(root: TreeNode) -> int:
     def swaps_for_level(values: list[int]) -> int:
-        # rank[j] is the position holding the value that belongs at position j.
+        # rank[i] is the position holding the value that position i needs.
         rank = sorted(range(len(values)), key=values.__getitem__)
         seen = [False] * len(values)
         swaps = 0
