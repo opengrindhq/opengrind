@@ -1,49 +1,49 @@
 import java.util.Arrays;
 
 class Solution {
+    private static final long INF = Long.MAX_VALUE / 4;
+
     public int minCost(int[] houses, int[][] cost, int m, int n, int target) {
-        final long INF = Long.MAX_VALUE / 4;
-        // dp[c][k]: cheapest painting of the houses so far, the last one in colour c, with exactly k runs.
-        long[][] dp = table(n, target, INF);
-        for (int c = 1; c <= n; c++) {
-            dp[c][1] = price(houses, cost, 0, c, INF);
-        }
+        // before[c][k]: the least total up to the house before, which has colour c, with exactly k neighborhoods.
+        // Row 0 and column 0 are never reached, so they stay at INF.
+        long[][] before = table(n, target);
+        for (int c = 1; c <= n; c++) before[c][1] = price(houses, cost, 0, c);
         for (int i = 1; i < m; i++) {
-            long[][] next = table(n, target, INF);
+            long[][] now = table(n, target);
             for (int k = 1; k <= target; k++) {
+                // With one neighborhood fewer: the cheapest colour, and the cheapest of the other colours.
                 int cheapest = 1;
-                long rival = INF;  // cheapest colour other than `cheapest`, ending k - 1 runs
-                if (k > 1) {
-                    for (int d = 1; d <= n; d++) {
-                        if (dp[d][k - 1] < dp[cheapest][k - 1]) cheapest = d;
-                    }
-                    for (int d = 1; d <= n; d++) {
-                        if (d != cheapest) rival = Math.min(rival, dp[d][k - 1]);
-                    }
+                for (int d = 2; d <= n; d++) {
+                    if (before[d][k - 1] < before[cheapest][k - 1]) cheapest = d;
+                }
+                int second = 0;
+                for (int d = 1; d <= n; d++) {
+                    if (d != cheapest && before[d][k - 1] < before[second][k - 1]) second = d;
                 }
                 for (int c = 1; c <= n; c++) {
-                    long p = price(houses, cost, i, c, INF);
-                    if (p >= INF) continue;
-                    long best = dp[c][k];
-                    if (k > 1) best = Math.min(best, c == cheapest ? rival : dp[cheapest][k - 1]);
-                    if (best < INF) next[c][k] = p + best;
+                    long paid = price(houses, cost, i, c);
+                    long join = before[c][k];  // same colour as the house before: the count stays
+                    int other = c == cheapest ? second : cheapest;
+                    long start = before[other][k - 1];  // another colour: this house adds one to the count
+                    if (paid == INF || Math.min(join, start) == INF) continue;
+                    now[c][k] = paid + Math.min(join, start);
                 }
             }
-            dp = next;
+            before = now;
         }
         long answer = INF;
-        for (int c = 1; c <= n; c++) answer = Math.min(answer, dp[c][target]);
-        return answer >= INF ? -1 : (int) answer;
+        for (int c = 1; c <= n; c++) answer = Math.min(answer, before[c][target]);
+        return answer == INF ? -1 : (int) answer;
     }
 
-    private long price(int[] houses, int[][] cost, int i, int colour, long INF) {
+    private long price(int[] houses, int[][] cost, int i, int colour) {
         if (houses[i] == 0) return cost[i][colour - 1];
         return houses[i] == colour ? 0 : INF;
     }
 
-    private long[][] table(int n, int target, long fill) {
-        long[][] t = new long[n + 1][target + 1];
-        for (long[] row : t) Arrays.fill(row, fill);
-        return t;
+    private long[][] table(int n, int target) {
+        long[][] rows = new long[n + 1][target + 1];
+        for (long[] row : rows) Arrays.fill(row, INF);
+        return rows;
     }
 }
