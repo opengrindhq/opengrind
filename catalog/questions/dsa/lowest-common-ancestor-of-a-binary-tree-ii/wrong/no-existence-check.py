@@ -3,12 +3,13 @@ def lowest_common_ancestor(root, p, q):
     def search(node):
         if node is None:
             return None
-        if node.val == p or node.val == q:
-            return node.val
+        value = node.val
+        if value == p or value == q:
+            return value
         left = search(node.left)
         right = search(node.right)
         if left is not None and right is not None:
-            return node.val
+            return value
         return left if left is not None else right
 
     found = search(root)

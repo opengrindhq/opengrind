@@ -1,5 +1,5 @@
-#include <map>
-#include <set>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
@@ -7,8 +7,8 @@ class Solution {
 public:
     vector<int> lowestCommonAncestor(TreeNode* root, int p, int q) {
         // One pass records each node's parent. Values are distinct, so a value identifies its node.
-        map<int, int> parent;
-        set<int> present = {root->val};
+        unordered_map<int, int> parent;
+        unordered_set<int> present = {root->val};
         vector<TreeNode*> stack = {root};
         while (!stack.empty()) {
             TreeNode* node = stack.back();
@@ -24,14 +24,14 @@ public:
         if (!present.count(p) || !present.count(q)) return {};
 
         // Collect p and each of its ancestors, then climb from q until we reach that set.
-        set<int> ancestors = {p};
-        int x = p;
-        while (parent.count(x)) {
-            x = parent[x];
-            ancestors.insert(x);
+        unordered_set<int> ancestors = {p};
+        int above = p;
+        while (parent.count(above)) {
+            above = parent[above];
+            ancestors.insert(above);
         }
-        x = q;
-        while (!ancestors.count(x)) x = parent[x];
-        return {x};
+        int candidate = q;
+        while (!ancestors.count(candidate)) candidate = parent[candidate];
+        return {candidate};
     }
 };

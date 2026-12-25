@@ -15,11 +15,11 @@ def lowest_common_ancestor(root, p, q):
 
     # Collect p and each of its ancestors, then climb from q until we reach that set.
     ancestors = {p}
-    x = p
-    while x in parent:
-        x = parent[x]
-        ancestors.add(x)
-    x = q
-    while x not in ancestors:
-        x = parent[x]
-    return [x]
+    above = p
+    while above in parent:
+        above = parent[above]
+        ancestors.add(above)
+    candidate = q
+    while candidate not in ancestors:
+        candidate = parent[candidate]
+    return [candidate]
