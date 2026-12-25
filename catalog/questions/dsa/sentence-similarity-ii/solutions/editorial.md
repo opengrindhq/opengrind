@@ -36,7 +36,7 @@ A word that is in no pair is a family of its own. So `lunch` and `snack` have di
 
 It is tempting to point `x` straight at `y`. But `x` may already have a parent, and the new arrow replaces it. Here, pointing `good` at `nice` cuts it off from `tasty`.
 
-The same shortcut can make a loop with no root in it. On the pairs `[a, b]`, `[a, b]`, `[b, a]`, `a` ends up pointing at `b`, and `b` at `a`. Then the walk to a root never ends.
+The same shortcut can make a loop with no root in it. On the pairs `[a, b]`, `[a, b]`, `[b, a]`, `a` ends up pointing at `b`, and `b` at `a`. A plain walk to the root would then never end. Path halving hides the loop, but the lost arrow is still lost.
 
 ### Cost
 

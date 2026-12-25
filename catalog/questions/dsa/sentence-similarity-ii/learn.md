@@ -24,7 +24,7 @@ Similarity carries along chains, so the pairs split the words into families. Two
 
 - **Looking for one pair that names both words.** Ask: "Happy is like glad, and glad is like pleased. What about happy and pleased?" Let them run `chain-of-two-pairs`.
 - **Ignoring position.** Ask whether a partner somewhere else in the sentence is enough. Let them run `swapped-order`.
-- **Pointing words at each other, not their roots.** Ask: "What happens to the arrow this word already had?" The walk to a root can go round for ever. Let them run `repeated-pairs`.
+- **Pointing words at each other, not their roots.** Ask: "What happens to the arrow this word already had?" It is overwritten, so a link found earlier is lost. Let them run `overwritten-parent`.
 - **Comparing parents, not roots.** Ask how far each word is from its root. Let them run `chain-of-four`.
 - **Words that are in no pair.** If looking up either word finds nothing, two nothings look equal. Let them run `single-unrelated-word`.
 - **Following a pair in one direction only.** Ask: "If the pair is written the other way round, are the words still similar?" Let them run `long-chain`.
