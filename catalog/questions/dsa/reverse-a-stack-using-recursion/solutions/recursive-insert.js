@@ -10,7 +10,7 @@ function insertAtBottom(stack, value) {
         stack.push(value);
         return;
     }
-    const top = stack.pop();
+    const above = stack.pop();
     insertAtBottom(stack, value);
-    stack.push(top);
+    stack.push(above);
 }
