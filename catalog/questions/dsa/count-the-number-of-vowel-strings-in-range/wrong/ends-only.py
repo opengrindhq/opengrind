@@ -1,7 +1,10 @@
 def vowel_strings(words, left, right):
-    # Wrong on purpose: only the last letter is checked.
+    # Wrong on purpose: only the letter a word ends with is tested.
+    vowels = "aeiou"
     count = 0
     for i in range(left, right + 1):
-        if words[i][-1] in "aeiou":
+        word = words[i]
+        last = word[-1]
+        if last in vowels:
             count += 1
     return count
