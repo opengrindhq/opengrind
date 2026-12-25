@@ -6,7 +6,8 @@ def largest_good_integer(num: str) -> str:
         j = i
         while j < len(num) and num[j] == num[i]:
             j += 1
-        if j - i == 3 and num[i] * 3 > best:
+        length = j - i
+        if length == 3 and num[i] * 3 > best:
             best = num[i] * 3
         i = j
     return best
