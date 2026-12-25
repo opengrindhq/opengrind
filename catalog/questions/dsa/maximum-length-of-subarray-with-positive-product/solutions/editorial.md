@@ -29,7 +29,7 @@ A positive value adds one to each. A negative value makes them trade places, the
 
 A length of 0 means there is no such run. A new run can still start at the value itself, and its length of 1 is `pos + 1` when `pos` is 0. But when `neg` is 0, there is no negative run to grow or flip, so that length stays 0.
 
-The picture below walks the same example. The arrows show which old length each new one came from. Watch them cross at the -1: the negative run we kept becomes the answer.
+The picture below walks the same example. The two boxes hold the old lengths, coloured by the sign each run takes next. Watch the colours swap at the -1: the negative run we kept becomes the answer.
 
 <figure data-figure="walk"></figure>
 

@@ -17,7 +17,7 @@ A new value makes every run ending just before it one longer. It keeps all their
 7. Show `extend` up to the runs ending at the 4. The next value is -1. What happens to each length, and to each sign?
 8. Now show the next row, then the one for a positive value. Which run of each sign can never win? Show the last stage.
 9. Show `walk`, then step through it. Before each step, ask what the two lengths will be.
-10. At the -1, why do the arrows cross?
+10. At the -1, why do the colours of the two old lengths swap?
 11. At the 4, why does the negative length stay 0?
 
 ## Traps
