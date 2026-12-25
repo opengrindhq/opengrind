@@ -1,7 +1,7 @@
 def get_ancestors(n: int, edges: list[list[int]]) -> list[list[int]]:
-    next_nodes = [[] for _ in range(n)]
+    children = [[] for _ in range(n)]
     for u, v in edges:
-        next_nodes[u].append(v)
+        children[u].append(v)
     answer = []
     for v in range(n):
         row = []
@@ -13,14 +13,14 @@ def get_ancestors(n: int, edges: list[list[int]]) -> list[list[int]]:
             stack = [u]
             found = False
             while stack and not found:
-                x = stack.pop()
-                for y in next_nodes[x]:
-                    if y == v:
+                node = stack.pop()
+                for c in children[node]:
+                    if c == v:
                         found = True
                         break
-                    if y not in seen:
-                        seen.add(y)
-                        stack.append(y)
+                    if c not in seen:
+                        seen.add(c)
+                        stack.append(c)
             if found:
                 row.append(u)
         answer.append(row)

@@ -18,16 +18,16 @@ public:
                 if (--indegree[c] == 0) order.push_back(c);
             }
         }
-        vector<vector<bool>> has(n, vector<bool>(n, false));
+        vector<vector<bool>> ancestors(n, vector<bool>(n, false));
         for (int v : order) {
             for (int c : children[v]) {
-                has[c][v] = true;
-                for (int u = 0; u < n; u++) if (has[v][u]) has[c][u] = true;
+                ancestors[c][v] = true;
+                for (int u = 0; u < n; u++) if (ancestors[v][u]) ancestors[c][u] = true;
             }
         }
         vector<vector<int>> answer(n);
         for (int v = 0; v < n; v++) {
-            for (int u = 0; u < n; u++) if (has[v][u]) answer[v].push_back(u);
+            for (int u = 0; u < n; u++) if (ancestors[v][u]) answer[v].push_back(u);
         }
         return answer;
     }

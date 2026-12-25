@@ -15,17 +15,17 @@ class Solution {
                 if (--indegree[c] == 0) order.add(c);
             }
         }
-        boolean[][] has = new boolean[n][n];
+        boolean[][] ancestors = new boolean[n][n];
         for (int v : order) {
             for (int c : children.get(v)) {
-                has[c][v] = true;
-                for (int u = 0; u < n; u++) if (has[v][u]) has[c][u] = true;
+                ancestors[c][v] = true;
+                for (int u = 0; u < n; u++) if (ancestors[v][u]) ancestors[c][u] = true;
             }
         }
         List<List<Integer>> answer = new ArrayList<>();
         for (int v = 0; v < n; v++) {
             List<Integer> row = new ArrayList<>();
-            for (int u = 0; u < n; u++) if (has[v][u]) row.add(u);
+            for (int u = 0; u < n; u++) if (ancestors[v][u]) row.add(u);
             answer.add(row);
         }
         return answer;

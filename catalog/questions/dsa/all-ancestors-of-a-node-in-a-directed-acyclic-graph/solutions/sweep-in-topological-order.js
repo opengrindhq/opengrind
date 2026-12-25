@@ -18,17 +18,17 @@ function getAncestors(n, edges) {
             if (--indegree[c] === 0) order.push(c);
         }
     }
-    const has = Array.from({length: n}, () => new Array(n).fill(false));
+    const ancestors = Array.from({length: n}, () => new Array(n).fill(false));
     for (const v of order) {
         for (const c of children[v]) {
-            has[c][v] = true;
-            for (let u = 0; u < n; u++) if (has[v][u]) has[c][u] = true;
+            ancestors[c][v] = true;
+            for (let u = 0; u < n; u++) if (ancestors[v][u]) ancestors[c][u] = true;
         }
     }
     const answer = [];
     for (let v = 0; v < n; v++) {
         const row = [];
-        for (let u = 0; u < n; u++) if (has[v][u]) row.push(u);
+        for (let u = 0; u < n; u++) if (ancestors[v][u]) row.push(u);
         answer.push(row);
     }
     return answer;
