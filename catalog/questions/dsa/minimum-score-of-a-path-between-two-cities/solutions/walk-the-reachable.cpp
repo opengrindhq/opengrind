@@ -22,12 +22,12 @@ public:
         while (!pending.empty()) {
             int city = pending.front();
             pending.pop();
-            for (auto& edge : adjacent[city]) {
+            for (auto& [other, length] : adjacent[city]) {
                 // A route may reuse roads, so every road the walk touches counts.
-                shortest = min(shortest, edge.second);
-                if (!seen[edge.first]) {
-                    seen[edge.first] = true;
-                    pending.push(edge.first);
+                shortest = min(shortest, length);
+                if (!seen[other]) {
+                    seen[other] = true;
+                    pending.push(other);
                 }
             }
         }

@@ -15,7 +15,8 @@ function minScore(n, roads) {
     const pending = [1];
     let shortest = Infinity;
     for (let head = 0; head < pending.length; head++) {
-        for (const [other, length] of adjacent[pending[head]]) {
+        const city = pending[head];
+        for (const [other, length] of adjacent[city]) {
             // A route may reuse roads, so every road the walk touches counts.
             shortest = Math.min(shortest, length);
             if (!seen[other]) {

@@ -17,11 +17,12 @@ class Solution {
         while (!pending.isEmpty()) {
             int city = pending.poll();
             for (int[] edge : adjacent.get(city)) {
+                int other = edge[0], length = edge[1];
                 // A route may reuse roads, so every road the walk touches counts.
-                shortest = Math.min(shortest, edge[1]);
-                if (!seen[edge[0]]) {
-                    seen[edge[0]] = true;
-                    pending.add(edge[0]);
+                shortest = Math.min(shortest, length);
+                if (!seen[other]) {
+                    seen[other] = true;
+                    pending.add(other);
                 }
             }
         }

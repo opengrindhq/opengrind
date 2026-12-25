@@ -1,10 +1,12 @@
-There are `n` cities, numbered from 1 to `n`. Some pairs of cities are joined by two-way roads. Each road `[a, b, length]` joins cities `a` and `b` and has a positive length.
+There are `n` cities, numbered from 1 to `n`. Each road `[a, b, length]` joins cities `a` and `b`, and you can drive it both ways.
 
-A route is any sequence of roads that starts at one city and ends at another. A route may repeat roads and may pass through any city as often as it likes.
+A route starts at one city and follows roads to another. It may use the same road more than once, and it may pass through any city more than once, including the first and the last.
 
 The score of a route is the length of its shortest road.
 
-Return the smallest score that any route from city 1 to city `n` can have. The input guarantees that at least one route joins city 1 and city `n`. Some cities may not be joined to any road at all, or to the rest of the map.
+<figure data-figure="question"></figure>
+
+Return the smallest score that a route from city 1 to city `n` can have. There is always at least one such route. Some cities may have no roads, or may be cut off from city 1.
 
 ## Constraints
 
