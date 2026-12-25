@@ -1,8 +1,8 @@
 def is_binary_palindrome(n: int) -> bool:
-    # Wrong on purpose: reverses 64 bits, so the leading zeros end up in the wrong place.
-    reversed_value = 0
+    # Wrong on purpose: always makes 64 passes, so the leading zeros of n are moved too.
+    backwards = 0
     rest = n
     for _ in range(64):
-        reversed_value = reversed_value * 2 + rest % 2
+        backwards = backwards * 2 + rest % 2
         rest //= 2
-    return reversed_value == n
+    return backwards == n
