@@ -14,7 +14,9 @@ private:
         if (node == nullptr) return 0;
         long long left = subtreeSum(node->left, total);
         long long right = subtreeSum(node->right, total);
-        total += llabs(left - right);
-        return left + right + node->val;
+        long long tilt = llabs(left - right);
+        total += tilt;
+        long long subtree = left + right + node->val;
+        return subtree;
     }
 };

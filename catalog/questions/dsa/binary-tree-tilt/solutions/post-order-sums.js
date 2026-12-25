@@ -4,8 +4,10 @@ function findTilt(root) {
         if (!node) return 0;
         const left = subtreeSum(node.left);
         const right = subtreeSum(node.right);
-        total += Math.abs(left - right);
-        return left + right + node.val;
+        const tilt = Math.abs(left - right);
+        total += tilt;
+        const subtree = left + right + node.val;
+        return subtree;
     };
     subtreeSum(root);
     return total;

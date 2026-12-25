@@ -9,7 +9,9 @@ class Solution {
         if (node == null) return 0;
         long left = subtreeSum(node.left, total);
         long right = subtreeSum(node.right, total);
-        total[0] += Math.abs(left - right);
-        return left + right + node.val;
+        long tilt = Math.abs(left - right);
+        total[0] += tilt;
+        long subtree = left + right + node.val;
+        return subtree;
     }
 }

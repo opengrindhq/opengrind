@@ -7,8 +7,10 @@ def find_tilt(root):
             return 0
         left = subtree_sum(node.left)
         right = subtree_sum(node.right)
-        total += abs(left - right)
-        return left + right + node.val
+        tilt = abs(left - right)
+        total += tilt
+        subtree = left + right + node.val
+        return subtree
 
     subtree_sum(root)
     return total
