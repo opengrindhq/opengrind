@@ -5,11 +5,10 @@
 function minimumMountainRemovals(nums) {
     const n = nums.length;
     const up = risingEndingAt(nums);
-    const fromRight = risingEndingAt(nums.slice().reverse());
+    const down = risingEndingAt(nums.slice().reverse()).reverse(); // read backwards, a fall is a climb
     let bestKept = 0;
     for (let top = 1; top < n - 1; top++) {
-        const down = fromRight[n - 1 - top];
-        if (up[top] >= 2 && down >= 2) bestKept = Math.max(bestKept, up[top] + down - 1);
+        if (up[top] >= 2 && down[top] >= 2) bestKept = Math.max(bestKept, up[top] + down[top] - 1);
     }
     return n - bestKept;
 }
@@ -19,13 +18,15 @@ function risingEndingAt(seq) {
     const tails = [];
     const lengths = [];
     for (const x of seq) {
+        // Binary search for the first tail that isn't smaller than x.
         let lo = 0, hi = tails.length;
         while (lo < hi) {
-            const mid = (lo + hi) >> 1;
+            const mid = Math.floor((lo + hi) / 2);
             if (tails[mid] < x) lo = mid + 1;
             else hi = mid;
         }
-        tails[lo] = x;
+        if (lo === tails.length) tails.push(x);
+        else tails[lo] = x;
         lengths.push(lo + 1);
     }
     return lengths;
