@@ -18,7 +18,7 @@ The first point could land anywhere. The two ends can't: a flip turns left into 
 
 <figure data-figure="outer-points"></figure>
 
-So `total` is the smallest x plus the largest x, and there is one line to check instead of `n`. The picture below checks it. Watch the arrows: they all cross the same line, and each one ends on a point.
+So `total` is the smallest x plus the largest x, and there is one line to check instead of `n`. The picture below checks it. Watch the arrows: they all cross the same line, and each one ends on a point of the set.
 
 <figure data-figure="one-line"></figure>
 
