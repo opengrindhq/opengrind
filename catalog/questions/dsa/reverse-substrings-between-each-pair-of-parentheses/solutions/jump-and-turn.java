@@ -18,7 +18,8 @@ class Solution {
         while (i < n) {
             char ch = s.charAt(i);
             if (ch == '(' || ch == ')') {
-                i = partner[i];
+                int mate = partner[i];
+                i = mate;
                 step = -step;
             } else {
                 out.append(ch);
