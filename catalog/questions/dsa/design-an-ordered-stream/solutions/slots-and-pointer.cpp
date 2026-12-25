@@ -14,11 +14,11 @@ public:
     vector<string> insert(int idKey, string value) {
         slots[idKey] = value;
         filled[idKey] = true;
-        vector<string> chunk;
+        vector<string> ready;
         while (nextId <= n && filled[nextId]) {
-            chunk.push_back(slots[nextId]);
+            ready.push_back(slots[nextId]);
             nextId++;
         }
-        return chunk;
+        return ready;
     }
 };

@@ -1,15 +1,43 @@
 ## Sort everything on every insert
 
-Keep every pair that has arrived. On each insert, sort them by id. Start from the id the stream is waiting for, and walk up through the sorted list while the ids are consecutive. Hand out those values, and remember the last id handed out.
+A value can arrive long before its turn. The stream has to keep it, and hand it out on exactly the right call.
 
-This is correct because the values that can go out always form a run of consecutive ids starting at the waited-for id. It does far more work than needed, because each insert sorts everything again. Time is O(n log n) per insert and space is O(n).
+The simplest way is to keep every pair that has arrived. On each insert, sort all of them by id and walk from the front. Step over the ids that already went out. Hand out the next id if it is there, then the one after it, and stop at the first gap.
 
-## One slot per id and a pointer
+The picture below walks the first example, one call per step. Watch the last insert: it sorts three pairs again to hand out one value.
 
-Give each id a slot in an array of n + 1 entries. An insert writes its value into the slot for its id. Keep a pointer to the next id to hand out, starting at 1.
+<figure data-figure="sort-again"></figure>
 
-After each write, move the pointer forward while its slot is filled, and collect the values it passes. Each id is passed once in the whole run, so the work adds up to O(n) for n inserts, and each insert costs O(1) plus the values it releases. Space is O(n).
+Each insert sorts everything stored, so it costs O(n log n) time. By the last of 1,000 inserts, that is 1,000 pairs sorted to place a single new one. The stored pairs take O(n) space.
 
-## Walkthrough
+## An array of slots and a pointer
 
-Take n = 3 and inserts for id 2 ("bbbbb"), id 1 ("aaaaa") and id 3 ("ccccc"). Inserting 2 fills its slot, but the pointer is still at 1, so nothing goes out. Inserting 1 fills slot 1, and the pointer then moves past 1 and 2, returning "aaaaa" and "bbbbb". Inserting 3 fills its slot and returns "ccccc".
+The ids are the whole numbers from 1 to n, so we already know where each value belongs. **Put each value in the slot with its id, and the values are in order without any sorting.**
+
+Only one question is left: which values can go out now? Keep a pointer, `next_id`, on the smallest id that has not gone out. If its slot is empty, nothing can go out, because every later id must wait for it. If its slot is filled, hand out the value and move the pointer one slot on. Repeat until the slot is empty or the ids run out.
+
+The picture below makes the same calls. Watch where `next_id` stops after each insert.
+
+<figure data-figure="wait-in-place"></figure>
+
+One insert can let a whole run of values go out. In the next picture, ids 2 to 6 arrive before id 1. Each step is one pass of the loop inside the last insert.
+
+<figure data-figure="whole-run"></figure>
+
+### Why it's correct
+
+Every id before `next_id` has gone out, and the slot at `next_id` is empty between calls. So a new value can only let something go out when it fills that one slot. The loop then takes every filled slot up to the first gap, which is exactly the run that is ready. The pointer never moves back, so no value goes out twice.
+
+Two near misses break this. The first hands out only the value that just arrived. On `gap-then-flood`, five values came early, and all five are lost.
+
+<figure data-figure="lost-values"></figure>
+
+The second returns everything that has gone out so far, not just this call's run. On `increasing-run`, the second insert returns the first value again.
+
+<figure data-figure="repeated-values"></figure>
+
+One more slip hides in the loop. After the last value goes out, `next_id` is n + 1. The loop must check for that before it reads a slot.
+
+### Cost
+
+An insert writes one slot, and the pointer passes each id once in the stream's whole life. So n inserts cost O(n) time in total, or O(1) each on average. A single insert can still be slow: it takes O(n) when all n values go out at once. The array has n + 1 slots, so that an id is its own position and slot 0 stays unused. That is O(n) space.

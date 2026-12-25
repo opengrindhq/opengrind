@@ -13,11 +13,11 @@ class OrderedStream {
     public List<String> insert(int idKey, String value) {
         slots[idKey] = value;
         filled[idKey] = true;
-        List<String> chunk = new ArrayList<>();
+        List<String> ready = new ArrayList<>();
         while (nextId <= n && filled[nextId]) {
-            chunk.add(slots[nextId]);
+            ready.add(slots[nextId]);
             nextId++;
         }
-        return chunk;
+        return ready;
     }
 }
