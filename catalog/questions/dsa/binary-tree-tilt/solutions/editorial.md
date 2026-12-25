@@ -37,7 +37,7 @@ A leaf's sum is its own value, which is right. Every other node adds its value t
 
 ### The traps
 
-The call returns one number and adds another to the total. Mixing them up is the usual mistake. On `only-root-counts`, the tree `[1, 2, 3, 4]`, the answer is 7. A call that returns the tilt instead of the sum returns 0 for every tree, because every leaf hands up 0.
+The call returns one number and adds another to the total. Mixing them up is the usual mistake. On `only-root-counts`, the tree `[1, 2, 3, 4]`, the answer is 7. If each call returns the tilt instead of the sum, every leaf hands up 0, so the total comes out as 0 for every tree.
 
 - Comparing the two children's values misses what lies below them. On `child-values-trap` that gives 15, not 19.
 - Every node has a tilt. Working out only the root's gives 3 on `only-root-counts`, because node 2 has a tilt of 4.
