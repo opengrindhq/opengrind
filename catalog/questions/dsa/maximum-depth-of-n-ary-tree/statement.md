@@ -1,6 +1,8 @@
-An n-ary tree has a root, and each node holds a value and any number of children. A leaf is a node with no children.
+An n-ary tree has a root, and each node holds a value and any number of children. A leaf is a node with no children. Two nodes may hold the same value.
 
-Return the depth of the tree: the number of nodes on the longest path that starts at the root and runs down to a leaf. A single node has depth 1. An empty tree has depth 0.
+Return the depth of the tree: the number of nodes on the longest path that starts at the root and runs down to a leaf. A single node has depth `1`. An empty tree has depth `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
