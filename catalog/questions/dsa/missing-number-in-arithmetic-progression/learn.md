@@ -1,26 +1,32 @@
 ## Pattern
 
-Search over positions in a sorted array, where one check tells you which side of the answer to keep.
+Binary search over positions, for the first value that is ahead of the value expected there.
 
 ## Key insight
 
-Compare each value with where it would sit in the full progression. Before the gap every value matches. After the gap every value is one step too far. So the first mismatch marks the gap, and the missing value is the expected value there.
+The two ends give the step, so we know what every position should hold: `first + i × step`. Before the gap every value matches. After it, every value is exactly one step ahead. So one comparison at the middle rules out about half of the positions, and the missing value is the one expected at the first position that is ahead.
 
 ## Questions that lead there
 
-1. If the missing value were put back, how many values would the progression have?
-2. How big is one step, then? Which two ends give it safely?
-3. At index 1, what does the value tell you about the gap?
-4. Is there a point where the matches stop and the mismatches start? Can they start again?
-5. If the middle element matches, where is the gap?
-6. How many checks does it take to find the first mismatch?
+1. Show `question`. If the missing value were put back, how many values would there be?
+2. How big is one step, then? Which two values can you trust for that? Show `find-step`, one stage at a time.
+3. So what should position `i` hold?
+4. How would you find the missing value with no cleverness at all? Show `walk`, then step through it.
+5. Where would the gap have to be for that walk to be slow?
+6. Look at a value after the gap. How far is it from its expected value, and why? Show `one-split`.
+7. Can the values go back to matching after that?
+8. You compare the middle value and it matches. What can you rule out?
+9. And if it is ahead? Why must you keep the middle itself? Show `halve`, then step through it.
+10. `lo` and `hi` have met. What do you return, and why is it not the value stored there?
 
 ## Traps
 
-- **Reading the step from the first two values.** Ask what happens if the gap sits right after the first value. Let them run `missing-second`.
-- **Dividing by one less than the count of values.** Ask how many steps the full progression has from its first value to its last. Let them run `divisor-trap`.
+- **Reading the step from the first two values.** Ask: "What if the gap lies between those two?" Let them run `missing-second`.
+- **Dividing by one less than the count of values.** Ask: "How many steps lead from the first place to the last, once the missing value is back?" Let them run `divisor-trap`.
+- **Dropping the middle when it is ahead.** Ask: "Could the middle be the first one ahead?" Let them run `example-4`.
+- **Returning the value stored where the search ends.** That value comes after the gap. Ask: "Is the missing value in the list?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Arithmetic progressions: the common step and the n-th term.
-- Searching a sorted array by checking the middle element.
+- Binary search on a sorted array.
+- Evenly spaced values: each one is the first plus a number of equal steps.
