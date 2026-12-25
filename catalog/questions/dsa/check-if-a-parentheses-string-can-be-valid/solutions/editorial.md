@@ -1,29 +1,48 @@
-## Track every reachable balance
+## Track every reachable count
 
-Read the string left to right. After each position, keep the set of open-bracket counts that some choice of replacements can reach. A locked bracket gives one step, up or down. A free bracket gives two. Drop any count that goes below zero. At the end, the string can be valid exactly when zero is still in the set.
+Checking a finished bracket string is a count. Add one for `(`, take one away for `)`. The string is valid if this open count never drops below zero and ends at zero. Here a free bracket can go either way, so we don't know which count to follow.
 
-The set is exact, so the answer is right. But it can hold as many counts as there are positions, and each position updates all of them: O(n²) time, O(n) space.
+Trying every choice would double the work at each free bracket. But two choices that leave the same open count face the same brackets from there on. So we only need the set of counts that some choice can reach.
 
-## Keep the lowest and highest reachable count
+A locked bracket moves every count one way. A free bracket sends each count both ways. A count below zero means a `)` closed nothing, so we drop it. At the end, the answer is true if zero is in the set.
 
-The reachable counts always form a run with a fixed parity, from a lowest value to a highest value. So two numbers are enough to describe them.
+The picture below does this for `))((`, where only the middle two brackets are locked.
 
-- A locked bracket moves both ends by the same step, up for `(` and down for `)`.
-- A free bracket moves the low end down by one (it closes) and the high end up by one (it opens).
-- Counts below zero are not allowed, so after each step the low end is at least zero. If the high end ever drops below zero, nothing is reachable, and the answer is no.
-- An odd length can never be valid, so check that first.
+<figure data-figure="every-count"></figure>
 
-At the end, the string is valid exactly when zero is reachable, which means the low end is zero.
+No choice is skipped, so the answer is right. But the set can grow to about half as many counts as brackets read, and every bracket updates all of them. That is O(n²) time and O(n) space. For 100,000 free brackets, that is about five billion updates.
 
-Walk through example 2, with `s = "))(("` and `locked = "0110"`. The pairs show (low, high) after each position.
+## One pass with two counts
 
-| Position | Bracket | Locked | Range after it |
-|---|---|---|---|
-| 0 | `)` | no | (0, 1) |
-| 1 | `)` | yes | (0, 0) |
-| 2 | `(` | yes | (1, 1) |
-| 3 | `)` | no | (0, 2) |
+Look at the last row of that picture. Zero and two are reachable, and one is not, because each bracket moves the count by exactly one. After an even number of brackets the count is even, and after an odd number it is odd. Leave out the counts a row can't hold, dotted in the picture, and the set never has a gap. So its two ends say everything:
 
-The low end is 0 at the end, so the answer is true.
+- `low` is the fewest brackets that can be open.
+- `high` is the most.
 
-The loop does constant work per position: O(n) time, O(1) space.
+A locked bracket moves both ends the same way. A free bracket takes one from `low` and adds one to `high`. If `low` drops below zero, put it back to 0.
+
+Watch the first step below. `low` goes back to 0, but 0 is a dotted cell: the count is odd there.
+
+<figure data-figure="two-ends"></figure>
+
+### Why it never misses
+
+After every bracket, the reachable counts are exactly the blue cells without a dot. A locked bracket slides the block. A free one widens it by one on each side. Raising `low` from -1 to 0 removes only a count that has already failed.
+
+So why can we trust `low` at the end? The length is even, so 0 has no dot in the last row. If `low` is 0, then 0 is reachable. An odd length could end with `low` at 0 on a dotted cell, so the code rejects odd lengths first. A single free bracket, `lone-bracket`, catches code that forgets.
+
+### Two ways to fail
+
+The walk can end with `low` above zero. Every choice leaves a bracket open, as in `((` with both locked.
+
+<figure data-figure="still-open"></figure>
+
+Or `high` drops below zero. Then no choice is left, and we stop at once. The picture below shows it on `))((`, all locked, and what counting alone would say.
+
+<figure data-figure="wrong-order"></figure>
+
+That string is the test `order-trap`. Tracking only `high` fails on `free-pair`, two free brackets: `high` ends at 2, yet `()` is valid.
+
+### Cost
+
+Each bracket changes two numbers, so the time is O(n) and the space is O(1). This is a greedy method: one pass, and it never goes back to change a choice.

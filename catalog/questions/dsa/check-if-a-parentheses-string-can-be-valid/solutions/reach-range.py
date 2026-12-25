@@ -13,6 +13,6 @@ def can_be_valid(s: str, locked: str) -> bool:
             high += 1
         if high < 0:
             return False
-        # Counts below zero are not reachable, so the lowest usable count is zero.
+        # A count below zero has failed, so low goes back to zero.
         low = max(low, 0)
     return low == 0
