@@ -1,19 +1,54 @@
 ## Search for the smallest unmarked value each round
 
-Each round, scan the whole array for the smallest unmarked position. On a tie, keep the left-most one. Score its value, then mark it and its neighbours. Repeat until every position is marked.
+The rule is easy to follow by hand. The hard part is finding the next pick quickly, because every pick changes what is still allowed.
 
-The rule is applied exactly as stated, so the answer is right. But every round is a fresh scan, and there can be about n / 2 rounds. That is O(n²) time for n positions, with O(n) space for the marks.
+Start by doing exactly what the rule says. In each round, look at every position and keep the smallest unmarked value. On a tie, keep the one furthest left. Add it to the score, mark it and its neighbours, and start the next round.
 
-## Walk the positions in value order and skip the marked ones
+The picture below does this on example 2. Watch the grid fill, one look at a time: the second round looks at everything again.
 
-The picks happen in a fixed order. Sort the positions by value, breaking ties by position. Then walk that order once.
+<figure data-figure="every-round"></figure>
 
-Marking never brings a position back. So when the walk reaches a position, either it is already marked and must be skipped, or it is the smallest unmarked position left. That is exactly the one the rule would pick next. Score it, mark it and its neighbours, and move on.
+The answer is right, because this is the rule itself. But one pick marks at most three positions, so `n` positions need at least `n / 3` rounds. Each round looks at all `n`. That is O(n²) time. For 100,000 values it is billions of looks. The marks take O(n) space.
 
-Walk through the second example, `[6, 1, 8, 2, 9]`. In value order the positions are 1 (the 1), 3 (the 2), 0 (the 6), 2 (the 8) and 4 (the 9).
+## One walk that skips marked positions
 
-- Position 1 is unmarked: score 1, and it marks positions 0, 1 and 2.
-- Position 3 is unmarked: score 1 + 2 = 3, and it marks positions 2, 3 and 4.
-- Positions 0, 2 and 4 are marked, so they are skipped.
+A round forgets everything the last round learned about which values are small. Yet the values never change, and a mark never comes off. So we can line up the positions once, from smallest value to largest, and walk along that line.
 
-The score is 3. Sorting costs O(n log n), and the walk is linear, so the total is O(n log n) time and O(n) space.
+At each position there are two cases:
+
+- It is marked. The rule can never pick it, so skip it.
+- It is unmarked. Pick it, add its value to the score, and mark it and its neighbours.
+
+The picture below runs this on example 2. Watch what lies behind the arrow in the lower row: it is never white.
+
+<figure data-figure="one-walk"></figure>
+
+### Why it's correct
+
+Every position behind the arrow is marked. It was marked when the arrow reached it, or it was picked there and marked itself.
+
+So when the arrow reaches an unmarked position, everything still unmarked is there or further along. No value further along is smaller. This position holds the smallest unmarked value, exactly the one the rule picks next.
+
+Lining up all the values first and then following that line is a use of **sorting**. Copying the rule step by step, as both approaches do, is called **simulation**.
+
+### The traps
+
+**Ties.** When two values are equal, the rule picks the left one. So the earlier position must stand first in line. The picture below shows it on `[2, 2, 9]`. It also shows a skip that comes before a pick.
+
+<figure data-figure="tie"></figure>
+
+Put the later position first, and the score comes out as 2, not 11.
+
+<figure data-figure="wrong-tie"></figure>
+
+**The left neighbour.** The walk moves through values, not through the array. So the position on the left of a pick may still be waiting further along the line. The next picture forgets to mark it, on `[7, 1]`.
+
+<figure data-figure="no-left"></figure>
+
+**The ends of the array.** The first position has no left neighbour, and the last has no right one. Check before you mark.
+
+**A large score.** Up to 50,000 picks of 1,000,000 each add up to 50 billion. In C++ and Java that needs a 64-bit integer.
+
+### Cost
+
+Sorting the positions takes O(n log n) time. The walk visits each position once and marks at most three positions for each pick, so it is O(n). The total is O(n log n) time. The line of positions and the marks take O(n) space.
