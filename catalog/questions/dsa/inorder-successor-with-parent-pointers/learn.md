@@ -4,26 +4,29 @@ Moving through a binary search tree in sorted order from one node, using only ch
 
 ## Key insight
 
-The next larger value is in one of two places. If the node has a right subtree, it is the smallest value there: go right once, then left to the end. If not, the node is the largest value of some subtree, so climb. While you come up from a right child, every parent is smaller. The first parent you reach from its left child is bigger, and it is the answer. If the climb passes the root, there is no answer.
+The next larger value is in one of two places. If the node has a right subtree, it is the smallest value there: go right once, then left to the end. If not, climb. While you come up from a right child, the node is still the largest value in the part you have covered. The first parent you reach from its left child is the answer. If the climb passes the root, there is none.
 
 ## Questions that lead there
 
-1. Without the root, what can you reach from `node`? Which of those nodes hold bigger values?
-2. In Example 1, the node holding 20 has a right subtree. Which value in it is the smallest, and how do you walk to it?
-3. Is anything outside that right subtree smaller than its smallest value but still bigger than 20?
-4. Now take a node with no right subtree. If it is a right child, is its parent bigger or smaller?
-5. As you keep climbing, what tells you that you have just stepped into a parent that is bigger?
-6. What does it mean if you climb past the root without that happening?
+1. Show `question`. Without the root, which nodes can you reach from the given one?
+2. How would you find the answer with no cleverness at all? Show `whole-walk`, then step through it.
+3. How many of those visits had anything to do with the given node?
+4. Now take a node that has a right side. Are the values there bigger or smaller than it? What about the bigger node above?
+5. So which value on the right side do you want, and how do you walk to it? Show `smallest-on-the-right`, then step through it.
+6. What if the node has no right side? Where can a bigger value be?
+7. Climb from 48 in Example 4 and say each value aloud. Which node above is the first that can be the answer?
+8. Could you tell that a parent is bigger without reading its value? Show `climb-by-side`, then step through it.
+9. What does it mean if every step up comes from the right? Show `past-the-root`.
 
 ## Traps
 
-- **Always returning the parent.** With no right subtree the candidate returns the parent, which is smaller when the node is a right child. Ask: "Which side of its parent does this node hang on?" Let them run `climb-several-levels`.
-- **Only looking up.** The candidate climbs to the first bigger ancestor and never looks below the node. Ask: "Can a value between the node and that ancestor sit under the node?" Let them run `right-subtree-beats-ancestor`.
-- **Stopping at the right child.** The candidate returns the right child itself. Ask: "Is the right child the smallest value on that side?" Let them run `deep-left-in-right-subtree`.
-- **Finding the root and walking everything.** It is correct but reads the whole tree, and a recursive walk runs out of stack on a long chain. Ask: "How many nodes does your answer really depend on?" Let them run `deep-chain-climb`.
+- **Always returning the parent.** The parent is smaller when the node is its right child. Ask: "Which side of its parent does this node hang on?" Let them run `climb-several-levels`.
+- **Only looking up.** The first bigger node above is too big when the node has a right side. Ask: "Can a value between those two sit under the node?" Let them run `right-subtree-beats-ancestor`.
+- **Stopping at the right child.** It may have smaller values on its left. Ask: "Is the right child the smallest value on that side?" Let them run `right-then-left-twice`.
+- **Walking the whole tree with recursion.** The idea is correct, but a long chain is too deep for recursive calls. Ask: "How deep can this tree get?" Let them run `deep-chain-climb`.
 
 ## Prerequisites
 
 - The search tree rule: smaller values on the left, bigger on the right.
-- In-order visiting lists a search tree's values in sorted order.
+- Visiting a search tree in order gives its values from smallest to largest.
 - Walking a tree with a loop instead of recursion.

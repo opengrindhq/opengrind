@@ -1,25 +1,59 @@
 ## Find the root, then walk the whole tree in order
 
-Follow parent links up to the root. An in-order walk of a search tree visits values from smallest to largest, so walk it with a loop and a stack and return the node visited right after `node`, or `-1` if `node` came last. Recursion is risky: a chain of `10^5` nodes is too deep. This is fast enough for these limits, but it reads the whole tree: `O(n)` time and `O(h)` space, where `h` is the tree's height.
+You are standing on one node in the middle of a tree. The next larger value may be below you or above you, and nobody hands you the root.
 
-## Leftmost on the right, or the first bigger ancestor
+We can still reach the root: follow parent links until there are none. From there, visit the tree in order. That means a node's left side first, then the node, then its right side. In a search tree this visits the values from smallest to largest. So the node visited right after the given one is the answer.
 
-If `node` has a right subtree, every value there is bigger than `node`. Any other value bigger than `node` sits above it, and is also bigger than that whole subtree. So the answer is the smallest value in the right subtree: go to the right child, then left until there is no left child.
+The picture below asks what comes after 48. Watch how many nodes turn blue before the answer appears.
 
-If `node` has no right subtree, climb the parent links and stop at the first ancestor holding a bigger value than `node`. Ancestors reached so far were smaller, and `node` was the largest value under the bigger one's left side, so nothing fits between them. If the climb passes the root, `node` holds the largest value and the answer is `-1`. `O(h)` time and `O(1)` space.
+<figure data-figure="whole-walk"></figure>
 
-## Leftmost on the right, or climb until coming up from a left child
+If the given node is visited last, nothing comes after it, and the answer is `-1`.
 
-The same two cases, with the climb judged by links instead of values. Each time you come up from a right child, that parent is smaller than `node`, so keep going. The first time you come up from a left child, `node` lies in that parent's left subtree, so the parent is bigger, and it is the first bigger ancestor. Because values are distinct, both versions stop at the same node. `O(h)` time and `O(1)` space.
+This is correct, but it may visit every node to find one: O(n) time. The walk keeps the nodes it still has to come back to on a stack. That is O(h) space, where `h` is the height of the tree. Use a loop, not recursion: a chain of 100,000 nodes is too deep for recursive calls.
 
-Example 1: `node = 0`, which holds 20.
+## Go down on the right, or climb to the first bigger value
 
-| Step | At | Why |
-|---|---|---|
-| 1 | node 0 (20) | it has a right child |
-| 2 | node 6 (30) | the right child; it has a left child |
-| 3 | node 7 (25) | no left child: stop |
+The walk ignores what we already know: the given node's own place in the tree. The next larger value can only be in one of two places, and the node's right child tells us which.
 
-The answer is node `7`.
+**The node has a right side.** Everything on that side is bigger than the node. Any bigger value outside it is bigger than that whole side too. So the answer is the smallest value on the right side: go right once, then left until there is no left child.
 
-Example 3 shows the climb. Node 1 (9) has no right child and is the right child of node 0 (6). Node 0 is the right child of the root, node 4 (3). The climb passes the root, so the answer is `-1`.
+The picture below starts at 20. Watch each move left rule out the node it came from.
+
+<figure data-figure="smallest-on-the-right"></figure>
+
+**The node has no right side.** Then the answer is above, if there is one. Climb the parent links and stop at the first value bigger than the node's. From 48, the climb meets 45, 40 and 20, all smaller. Then it meets 50, and that is the answer. If the climb passes the root, no value is bigger and the answer is `-1`.
+
+The full walk visited eight nodes to answer this. The climb looked at four.
+
+### Why the first bigger one is right
+
+Say the climb stops at a node called B. The given node is on B's left side, and it is the largest value there. So nothing on that side fits between the two. Everything else that is bigger than B's left side is bigger than B as well.
+
+### Cost
+
+Both cases follow one path, down or up, so the time is O(h). Only the current node is stored, so the space is O(1). In a chain, `h` can be as large as `n`.
+
+## Climb by side, without comparing values
+
+The climb doesn't need the values at all. The side we come up from says the same thing.
+
+If we come up from a right child, the parent is smaller than everything we have climbed through. If we come up from a left child, the parent is bigger. So climb while we come from the right, and stop at the first parent we reach from its left child.
+
+The picture below climbs from 48. The blue part is a subtree, and the given node is always the largest value in it. Watch it grow until a line says "left".
+
+<figure data-figure="climb-by-side"></figure>
+
+If every step up comes from the right, the climb passes the root. The blue part is then the whole tree, so nothing is bigger. The third example does this, starting from 9.
+
+<figure data-figure="past-the-root"></figure>
+
+### The traps
+
+Returning the parent without checking the side fails on 48 above: its parent holds 45, which is smaller. The climb has to go on.
+
+Returning the right child itself fails on 20 above. Its right child holds 40, but 30 and 25 are smaller and still bigger than 20.
+
+### Cost
+
+It is the same path as before: O(h) time and O(1) space. This version also works when values can't be compared, because it reads only the links.
