@@ -14,7 +14,9 @@ public:
     }
 
     int find(int number) {
-        priority_queue<int, vector<int>, greater<int>>& heap = heaps[number];
+        auto found = heaps.find(number);
+        if (found == heaps.end()) return -1;
+        auto& heap = found->second;
         while (!heap.empty()) {
             int top = heap.top();
             int now = numberAt[top];
