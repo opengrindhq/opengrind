@@ -1,10 +1,12 @@
 class Solution {
 public:
     int bitwiseComplement(int n) {
-        // Zero has no bits to flip; its binary form is a single 0, so the complement is 1.
+        // 0 is written as a single 0, but the steps below would find no bit to flip.
         if (n == 0) return 1;
-        int next = 1;
-        while (next <= n) next <<= 1;  // the smallest power of two above n
-        return (next - 1) ^ n;
+        int power = 1;
+        while (power <= n) power <<= 1;  // the smallest power of two above n
+        int mask = power - 1;  // a run of ones, one for each bit of n
+        int answer = n ^ mask;
+        return answer;
     }
 };
