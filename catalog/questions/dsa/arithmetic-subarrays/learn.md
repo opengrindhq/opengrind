@@ -1,27 +1,31 @@
 ## Pattern
 
-A question about the shape of a set of values, asked of many ranges. Put the values in a standard order, then compare neighbours.
+Sort first, then compare neighbours. It fits when the order of the values is free and the rule is about the gaps between them.
 
 ## Key insight
 
-Ignore the original order. Once a range's values are in order, a progression is exactly a run where every neighbouring gap is the same. One pass with the first gap settles it.
+A progression only climbs, only falls or stays level. So the one order worth checking is smallest to largest, and there every gap must equal the first.
 
 ## Questions that lead there
 
-1. Does the order the values appear in change whether they can form a progression?
-2. If the values were lined up, what would every neighbouring gap have to equal?
-3. Is it enough to look at the smallest and largest values and see that the span divides evenly?
-4. What is the cheapest way to get a range's values into a fixed order?
-5. How many values can a range hold here, and how many queries are there?
+1. Show `question`. Take the first query's values, 3, 1 and 2. Can you rearrange them so that every gap is the same?
+2. Show `order-given`, then step through it. Why is its first answer wrong, when each gap it measured was right?
+3. Trying every order would be safe. How many orders do ten values have?
+4. In a progression the same gap repeats. If that gap is above 0, what does the list do from start to end? What if it is below 0?
+5. So how many orders of the values are worth checking?
+6. Show `gaps-in-order`, then step through it. What does the first gap decide for all the others?
+7. In the second query, one gap differs. Why does that rule out every other order too?
+8. Could you do it without sorting? The smallest value, the largest and the count fix where the values must stand. Show `spots-hit`, then step through it. What did that version forget to ask?
+9. What does one query cost, and what do 500 of them cost?
 
 ## Traps
 
-- **Checking in the given order.** Ask whether the answer changes if the values are reshuffled. Let them run `order-trap`.
-- **Checking that values fit a grid, not that they fill it.** Ask whether every grid point has a value, and whether any value repeats. Let them run `grid-repeat-trap`.
-- **Sorting the original array.** Ask what the next query sees after the first sort. Let them run `overlap-after-sort`.
-- **Forgetting two values always pass.** Ask what a range of two values looks like. Let them run `two-values`.
+- **Checking the order given.** Ask: "Does the answer change if I shuffle the values?" Let them run `order-trap`.
+- **Checking only that values land on spots.** Ask: "Can two values land on the same spot? What does that leave empty?" Let them run `grid-repeat-trap`.
+- **Sorting the array itself.** Ask: "What does the next query read after this one has sorted?" Let them run `overlap-after-sort`.
+- **Turning away two values.** Ask: "How many gaps do two values have, and what could disagree with it?" Let them run `two-values`.
 
 ## Prerequisites
 
 - Sorting a list, and what a sort costs.
-- Ranges over an array, with inclusive ends.
+- Copying part of an array, with both ends included.
