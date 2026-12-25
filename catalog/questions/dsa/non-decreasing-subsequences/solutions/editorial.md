@@ -38,7 +38,7 @@ You may want to sort first, so that equal values are neighbours. That would chan
 
 ### The set must be new for each place
 
-A tempting slip is one set for the whole search. The picture below runs that on `[1, 2, 2]`. The red boxes are real runs that it never builds.
+A tempting slip is one set for the whole search. The picture below runs that on `[1, 2, 2]`. The red boxes are never built, and two of them are real runs.
 
 <figure data-figure="one-set"></figure>
 
