@@ -15,9 +15,10 @@ class CustomStack:
         amount = self.extra.pop()
         value = self.items.pop() + amount
         if self.extra:
-            self.extra[-1] += amount
+            self.extra[-1] += amount  # the items below are still owed it
         return value
 
     def increment(self, k, val):
         if self.items:
-            self.extra[min(k, len(self.items)) - 1] += val
+            spot = min(k, len(self.items)) - 1  # the highest item this increment reaches
+            self.extra[spot] += val

@@ -13,5 +13,6 @@ class CustomStack:
         return self.items.pop()
 
     def increment(self, k, val):
-        for i in range(min(k, len(self.items))):
+        count = min(k, len(self.items))  # a short stack has fewer than k items
+        for i in range(count):
             self.items[i] += val
