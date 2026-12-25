@@ -11,5 +11,7 @@ function canConstruct(s, k) {
         odd[letter] = !odd[letter];
         oddCount += odd[letter] ? 1 : -1;
     }
-    return oddCount <= k && k <= s.length;
+    const fewest = oddCount; // each palindrome has room for one letter without a partner
+    const most = s.length; // each palindrome needs at least one letter
+    return fewest <= k && k <= most;
 }

@@ -6,5 +6,6 @@ def can_construct(s: str, k: int) -> bool:
             odd_letters.remove(ch)
         else:
             odd_letters.add(ch)
-    # Each palindrome holds at most one unpaired letter, and each palindrome needs at least one letter.
-    return len(odd_letters) <= k <= len(s)
+    fewest = len(odd_letters)  # each palindrome has room for one letter without a partner
+    most = len(s)  # each palindrome needs at least one letter
+    return fewest <= k <= most
