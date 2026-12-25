@@ -32,7 +32,7 @@ A strip works the same way. Only the four boxes change.
 
 For two pieces or more, add up the cuts that can come next. A horizontal cut leaves a corner straight below. A vertical cut leaves a corner straight to the right. Either way, one piece fewer is left to make. So each box adds up boxes below it and to its right, in the grid for one piece fewer.
 
-Step through the picture. Watch corner (1, 0) in the grid for two pieces: one box is crossed out, because the cut that leads there gives someone an empty piece.
+Step through the picture. Watch corner (1, 0) with two pieces to make: a box in the one-piece grid is crossed out, because the cut that leads there gives someone an empty piece.
 
 <figure data-figure="corners"></figure>
 
