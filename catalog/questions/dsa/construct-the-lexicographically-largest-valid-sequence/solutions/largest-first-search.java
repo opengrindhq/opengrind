@@ -7,7 +7,7 @@ class Solution {
         return seq;
     }
 
-    // Fill from pos onward; true once every spot is filled.
+    // Fill from pos onward; true once every position is filled.
     private boolean place(int pos, int n, int[] seq, boolean[] used) {
         int size = seq.length;
         if (pos == size) return true;
