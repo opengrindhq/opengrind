@@ -1,9 +1,10 @@
 function toDecimal(digits, base) {
-    let value = 0;
+    let total = 0;
     for (const ch of digits) {
-        const d = ch >= 'A' ? ch.charCodeAt(0) - 55 : ch.charCodeAt(0) - 48;
-        if (d >= base) return -1;
-        value = value * base + d;
+        const value = ch >= 'A' ? ch.charCodeAt(0) - 55 : ch.charCodeAt(0) - 48;
+        if (value >= base) return -1;
+        const shifted = total * base;
+        total = shifted + value;
     }
-    return value;
+    return total;
 }
