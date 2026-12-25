@@ -10,10 +10,11 @@ public:
         int best = 0;
         vector<pair<Node*, int>> stack{make_pair(root, 1)};
         while (!stack.empty()) {
-            pair<Node*, int> top = stack.back();
+            Node* node = stack.back().first;
+            int depth = stack.back().second;
             stack.pop_back();
-            best = max(best, top.second);
-            for (Node* child : top.first->children) stack.push_back(make_pair(child, top.second + 1));
+            best = max(best, depth);
+            for (Node* child : node->children) stack.push_back(make_pair(child, depth + 1));
         }
         return best;
     }
