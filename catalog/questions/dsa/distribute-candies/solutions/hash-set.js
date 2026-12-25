@@ -3,6 +3,10 @@
  * @return {number}
  */
 function distributeCandies(candyType) {
-    const types = new Set(candyType);
-    return Math.min(types.size, Math.floor(candyType.length / 2));
+    const half = Math.floor(candyType.length / 2); // how many candies she eats
+    const types = new Set(); // each type once, however many candies have it
+    for (const candy of candyType) {
+        types.add(candy);
+    }
+    return Math.min(types.size, half);
 }
