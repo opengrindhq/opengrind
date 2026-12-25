@@ -5,6 +5,7 @@ def difference_of_sum(nums: list[int]) -> int:
         if x >= 10:
             val = x
             while val > 0:
-                digit_sum += val % 10
+                digit = val % 10
+                digit_sum += digit
                 val //= 10
     return abs(elem_sum - digit_sum)
