@@ -3,7 +3,7 @@ class FindElements {
      * @param {TreeNode} root
      */
     constructor(root) {
-        // Every value the tree can hold, recovered once when the object is built.
+        // Every value in the tree, recovered once when the object is built.
         this.values = new Set();
         this.recover(root, 0);
     }

@@ -3,7 +3,7 @@ class FindElements:
         self.root = root
 
     def find(self, target):
-        # Walk the whole tree for every call, passing each node's value down from its parent.
+        # Walk the tree again for every call, passing each node's value down from its parent.
         stack = [(self.root, 0)]
         while stack:
             node, value = stack.pop()

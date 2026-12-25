@@ -2,7 +2,7 @@
 using namespace std;
 
 class FindElements {
-    // Every value the tree can hold, recovered once when the object is built.
+    // Every value in the tree, recovered once when the object is built.
     unordered_set<int> values;
 
     void recover(TreeNode* node, int value) {
