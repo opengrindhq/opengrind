@@ -3,7 +3,9 @@ class ArrayWrapper:
         self.nums = nums
 
     def add(self, other):
-        return sum(self.nums) + sum(other)
+        own = sum(self.nums)
+        theirs = sum(other)
+        return own + theirs
 
     def to_string(self):
         text = "["

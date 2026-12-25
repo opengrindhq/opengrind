@@ -9,11 +9,11 @@ public:
     ArrayWrapper(vector<int>& nums) : nums(nums) {}
 
     int add(vector<int>& other) {
-        // Both totals fit in an int: at most 1000 values of size at most 10^6 each.
-        int total = 0;
-        for (int x : nums) total += x;
-        for (int x : other) total += x;
-        return total;
+        // The sum fits in an int: at most 2000 values, each between -10^6 and 10^6.
+        int own = 0, theirs = 0;
+        for (int x : nums) own += x;
+        for (int x : other) theirs += x;
+        return own + theirs;
     }
 
     string toString() {

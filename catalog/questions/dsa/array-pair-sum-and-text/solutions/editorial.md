@@ -1,27 +1,47 @@
-## Store the array, total both, join with commas
+## Keep the array, and only read it
 
-Keep the array the constructor gets, and never change it.
+Each method is a few lines, and each has one easy slip. A careless `add` changes the array it should only read. A careless `to_string` writes a comma that should not be there.
 
-`add(other)` totals this array in one pass and the other array in another, then returns the two totals added. An empty array totals zero, so it needs no special case. The answer is a plain integer, not a new instance. Adding an instance to itself counts each element twice, which is what the sum of both arrays means.
+### The sum
 
-`to_string()` writes the values in order with a comma between each neighbouring pair, then wraps them in square brackets. Most languages have a join that does exactly this. A comma only between values means three values get two commas, one value gets none, and an empty array prints as `[]`. Writing a comma after every value and cutting the last one off breaks on the empty array: the cut removes the opening bracket instead.
+Take the most direct way: put the other values into the stored array, then total it. The picture below runs that on six calls. Watch the red values.
 
-Neither method writes to the stored array. So an instance can be added and printed any number of times, in any order, and always gives answers from the array it was built with.
+<figure data-figure="extended"></figure>
 
-With at most `1000` values in each array, the sums stay within about `2 * 10^9`, which fits in a 32-bit int.
+The first sum is right. But the instance now holds values it was not built with, and every later answer counts them. It is slower too: each total reads every value added so far.
 
-Time: `O(n + m)` for `add`, where `n` and `m` are the two arrays' lengths, and `O(n)` for `to_string`. Space: `O(1)` extra for `add`, and `O(n)` for the text.
+So don't write to the array at all. The sum of both arrays is the total of one plus the total of the other. Two totals can be worked out by reading alone. The picture below runs the same six calls. Watch `nums` stay the same.
 
-If many adds were made with the same instance, its total could be worked out once in the constructor. Here the limits are small, so totalling on each call is fine.
+<figure data-figure="fresh"></figure>
 
-### Walkthrough
+### The text
 
-Example 1 builds an instance from `[3, -1, 4]`.
+The first way to try is a loop that writes each value and then a comma. That leaves one comma too many, so the loop is followed by a cut. The picture below does this for arrays of four sizes.
 
-| Call | Work | Returns |
-|---|---|---|
-| `ArrayWrapper([3, -1, 4])` | store the array | null |
-| `add([2, 7])` | this total `3 - 1 + 4 = 6`, other total `2 + 7 = 9`, `6 + 9` | `15` |
-| `to_string()` | values `3`, `-1`, `4` with commas between, in brackets | `"[3,-1,4]"` |
+<figure data-figure="comma-after"></figure>
 
-The stored array is still `[3, -1, 4]` after both calls.
+The cut trusts that the last character is a comma. With no values there is no comma, and the opening bracket goes instead. `empty-plus-empty` catches it.
+
+A comma belongs to a gap, the place between two neighbouring values. Write commas only there, and nothing has to be cut. The picture below shows the same four arrays.
+
+<figure data-figure="between"></figure>
+
+Most languages have a call that does exactly this, named `join`. Python and JavaScript use it here. The C++ and Java loops do the same by hand: they write a comma before every value but the first.
+
+This saves no time over the cut. It removes the special case.
+
+### Why it's correct
+
+Every value of both arrays is in exactly one of the two totals, so the sum misses nothing. An empty array totals zero. When `other` holds the same values as `nums`, each value is counted once in each total, which is twice, as asked.
+
+An array of `n` values has `n - 1` gaps, and an empty one has none. So one comma per gap is right at every size.
+
+Neither method writes to `nums`, so the order and number of calls can't change an answer.
+
+One more slip is a space after each comma, which is how many languages print a list. The text must match exactly, so `negatives-print` fails on it.
+
+### Cost
+
+`add` reads each value once: O(n + m) time for arrays of `n` and `m` values, and O(1) extra space. `to_string` takes O(n) time, and O(n) space for the text it returns.
+
+The largest sum is 2,000 values of a million each, which is two billion. That still fits in a signed 32-bit integer.
