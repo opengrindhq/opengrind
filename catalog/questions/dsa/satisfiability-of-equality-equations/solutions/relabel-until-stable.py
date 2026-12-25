@@ -6,12 +6,15 @@ def equations_possible(equations: list[str]) -> bool:
         for eq in equations:
             if eq[1] != "=":
                 continue
-            a, b = ord(eq[0]) - 97, ord(eq[3]) - 97
-            if label[a] != label[b]:
-                old, new = label[b], label[a]
-                label = [new if x == old else x for x in label]
+            x, y = ord(eq[0]) - 97, ord(eq[3]) - 97
+            if label[x] != label[y]:
+                new, old = label[x], label[y]
+                label = [new if value == old else value for value in label]  # the whole group moves
                 changed = True
     for eq in equations:
-        if eq[1] == "!" and label[ord(eq[0]) - 97] == label[ord(eq[3]) - 97]:
-            return False
+        if eq[1] == "!":
+            x, y = ord(eq[0]) - 97, ord(eq[3]) - 97
+            label_x, label_y = label[x], label[y]
+            if label_x == label_y:
+                return False
     return True
