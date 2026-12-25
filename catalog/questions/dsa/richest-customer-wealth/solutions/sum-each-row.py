@@ -1,5 +1,6 @@
-def maximum_wealth(accounts):
+def maximum_wealth(accounts: list[list[int]]) -> int:
     best = 0
     for row in accounts:
-        best = max(best, sum(row))
+        total = sum(row)
+        best = max(best, total)
     return best
