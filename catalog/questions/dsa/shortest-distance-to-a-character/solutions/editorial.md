@@ -1,23 +1,43 @@
 ## Scan every occurrence
 
-Collect the positions where `c` occurs. For each index, measure the distance to every one of those positions and keep the smallest. This is correct because the nearest copy is simply the minimum over all of them.
+Every position has a nearest copy of `c`, but it may be behind you or ahead of you.
 
-The cost is the number of indices times the number of copies, O(n·k) time. When `c` is rare this is fine. When it is common, as in a string that is half `b`s, it does thousands of checks for each of 10,000 positions. That is a lot of repeated work, though it still fits the limits.
+The plain way is to check them all. First collect the positions where `c` occurs. Then, for each index, measure the distance to every copy and keep the smallest.
+
+The picture below does this on the first example, where `o` sits at positions 1 and 5. Each step fills one row.
+
+<figure data-figure="every-copy"></figure>
+
+It is correct, because no copy is skipped. The cost is one measurement for every pair of an index and a copy. With `k` copies that is O(n·k) time, and O(k) space for their positions.
+
+When `c` is rare, this is fast. When half of 10,000 letters are `c`, it takes about 50 million measurements. Most of them are to copies that are clearly too far away.
 
 ## Two passes
 
-The nearest copy of `c` to an index is either on its left or on its right. Find each side separately.
+Look at the copies on one side only, say the left. Of those, the nearest is always the last one you passed. So a walk from left to right needs to remember just one position.
 
-The left pass walks from the start and remembers the last copy it passed. The distance to that copy is the best left distance. The right pass walks from the end and remembers the last copy it passed, giving the best right distance. Keep the smaller of the two at each index.
+When a new copy comes, it takes the old one's place. Every index still to come is closer to the new copy, so the old one can never be nearest again.
 
-Each pass touches every index once, so this is O(n) time and O(n) space for the answer. A copy is never needed twice.
+Watch the bracket in the picture below: it is the distance back to the remembered copy. Then look at the two red distances at the end.
 
-On `tomatoes` with `c = o`, the copies are at indices 1 and 5.
+<figure data-figure="left-walk"></figure>
 
-| Index | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
-|---|---|---|---|---|---|---|---|---|
-| Left pass | none | 0 | 1 | 2 | 3 | 0 | 1 | 2 |
-| Right pass | 1 | 0 | 3 | 2 | 1 | 0 | none | none |
-| Answer | 1 | 0 | 1 | 2 | 1 | 0 | 1 | 2 |
+The left walk misses copies on the right. So walk again, from right to left, with a fresh memory. This time the remembered copy is the nearest one on the right.
 
-Index 2 is one step from the copy on its left, so the left pass wins. Index 4 is one step from the copy on its right, so the right pass wins. Each index keeps the smaller of the two.
+Each index already holds its distance to the left. Keep the smaller of the two.
+
+<figure data-figure="right-walk"></figure>
+
+### Why it is correct
+
+The nearest copy is at the index itself, on its left or on its right. The first walk measures the nearest one at or before each index. The second measures the nearest one at or after it. No other copy can be closer, so the smaller distance is the answer.
+
+### Before the first copy
+
+Some indices have no copy on their left. They need a starting value that never wins, so each distance starts at `n`, the length of the string. The largest real distance is `n - 1`. Since `c` occurs at least once, one of the two walks always replaces that `n`.
+
+A tempting shortcut is to start the remembered position at 0. That invents a copy at the start of the string. On `s = "abcdef"` with `c = "f"`, index 0 would get 0 instead of 5.
+
+### Cost
+
+Each walk does constant work per index, so this is O(n) time, however common `c` is. The list of distances takes O(n) space, and it is the output. Beyond it we store only the remembered position, which is O(1).

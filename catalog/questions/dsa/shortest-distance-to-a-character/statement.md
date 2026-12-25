@@ -1,8 +1,10 @@
-Suppose you have a word `s` and one letter `c` that appears somewhere in it, at least once.
+You are given a string `s` and a letter `c` that appears in it at least once.
 
-For every position in the word, measure how many steps separate that position from the closest spot where `c` sits. Positions count from 0. Steps are plain differences of positions, so going from position 2 to position 5 is 3 steps.
+The distance between two positions is the difference of their indices, so positions 2 and 5 are 3 apart. For each position in `s`, find the distance to the closest copy of `c`. A position that holds `c` has distance 0.
 
-Output these step counts as a list with one entry per position, in the same order as the word.
+<figure data-figure="question"></figure>
+
+Return the distances as a list, one for each position, in the order of the string.
 
 ## Constraints
 

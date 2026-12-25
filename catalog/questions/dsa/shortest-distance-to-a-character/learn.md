@@ -1,27 +1,34 @@
 ## Pattern
 
-For every position, find the nearest marked position. Sweep the array once from each side, carrying the most recent marker you have seen.
+Two passes in opposite directions, each remembering the last match it met, then the smaller of the two distances.
 
 ## Key insight
 
-The nearest marker to a position is either on its left or on its right. A sweep from the left sees every marker on the left, a sweep from the right sees every marker on the right. Taking the smaller of the two distances gives the answer with two linear passes instead of a check against every marker.
+On one side of an index, the nearest copy is always the last one the walk passed. A walk from the left settles the left side, a walk from the right settles the right side, and the smaller distance wins.
 
 ## Questions that lead there
 
-1. For one index, how do you find the nearest copy of `c` by hand? Which copies do you look at?
-2. If there are many copies, how many checks does that cost for every index together?
-3. Walk the string from the left. At each index, which copy would you need to remember?
-4. Does a copy on the right ever matter for an index on the left? Try `baab` by hand.
-5. How could you get the copies on the right without a second scan of every index?
+1. Show `question`. What is the distance at position 0? At position 3? Which copies did you look at?
+2. How would you fill in every distance with no cleverness at all? Show `every-copy`, then step through it.
+3. If half of 10,000 letters are the wanted one, how many measurements is that?
+4. Look only at copies on the left. If you have passed several, which one is nearest?
+5. So what must a walk from the left remember, and what happens to it when a new copy comes? Show `left-walk`, then step through it.
+6. What should a position hold before any copy has come? Why is the length of the string a safe choice?
+7. At the end of that walk, which two distances are wrong, and why?
+8. What walk would fix those? Show `right-walk`, then step through it.
+9. In the walk back, when may a distance change, and when must it stay?
+10. Could a copy that neither walk measured from this position be closer?
 
 ## Traps
 
-- **Measuring only to the copy on the left.** `b-between` fails if the pass ignores copies on the right.
-- **Measuring only to the first copy.** `repeat-b-trap` shows a later copy can be the nearest.
-- **Leaving the start unset.** `lone-f-at-end` has no copy on the left of its first indices, so they need the right pass.
+- **Measuring only to the left.** Ask: "Is there a copy just ahead of position 2?" Let them run `b-between`.
+- **Measuring only to the first copy.** Ask what a second copy changes. Let them run `repeat-b-trap`.
+- **Starting the remembered position at 0.** That invents a copy at the start of the string. Let them run `lone-f-at-end`.
+- **Keeping the remembered copy for the walk back.** The copy is then behind the walk, and the distances go negative. Let them run `lone-f-at-start`.
+- **Overwriting in the walk back.** Ask: "Can a distance grow in the second walk?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Strings and reading them by index.
-- Absolute difference between two positions.
-- Writing a loop that runs forwards and backwards.
+- Strings, and reading them by index.
+- Loops that run forwards and backwards.
+- The distance between two positions as a difference.
