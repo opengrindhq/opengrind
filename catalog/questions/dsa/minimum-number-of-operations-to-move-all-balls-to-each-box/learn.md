@@ -1,27 +1,31 @@
 ## Pattern
 
-Find the answer for one position, then update it as the position moves one step.
+Find the answer for one position in full, then update it as the position moves one step. The update needs only a count of what is on each side.
 
 ## Key insight
 
-Moving the target one box to the right changes the total by a count of balls: the balls on the left each take one more step, and the balls on the right each take one fewer. Those counts change by one at a time, so the total can be updated in constant work per box.
+When the target moves one box to the right, every ball behind it walks one step more, and every other ball walks one step fewer. So the new cost is the old cost plus the balls behind, minus the balls in the target box or ahead. Both counts change by at most one per step.
 
 ## Questions that lead there
 
-1. For one target box, how far does each ball walk? Does one ball's walk depend on another?
-2. How would you work out the cost for box 0 directly?
-3. When the target moves one box right, which balls get closer and which get farther?
-4. How many balls are on each side of the target, and how does that count change from one box to the next?
-5. Can you update the cost with that change instead of adding up every ball again?
+1. Show `question`. For one target box, how far does each ball walk? Does one ball's walk depend on another?
+2. How would you get every answer with no cleverness? Show `every-walk`, then step through it.
+3. How many walks is that for 2,000 boxes that all hold balls?
+4. Read down one column of the grid. How does each walk compare with the one above it?
+5. Show `one-shift` at the first target. If the target moves one box right, which balls walk further, and which walk less?
+6. The target lands on a box with a ball. Did that ball's walk grow or shrink? Now show the shift, then the change.
+7. Which two numbers do you need to update the cost? When the target moves on, which single box changes sides?
+8. Where does the first cost come from? Show `two-counts`, then step through it.
+9. What if box `i - 1` is counted after `left` is used? Show `late-count`, then step through it.
 
 ## Traps
 
-- **Ball just behind the target.** Ask: "The ball in the box before the target, is it on the left or the right?" Let them run `two-touching`.
-- **Ball at the start.** Ask: "Does your loop look at box 0?" Let them run `ball-at-start`.
-- **Ends holding balls.** Ask what the cost of the first and last box is when both end boxes hold balls. Let them run `ends-hold-balls`.
+- **Counting the ball just behind too late.** Ask: "The ball in the box you just left, is it ahead or behind now?" Let them run `two-touching`.
+- **Counting the target box's own ball as behind.** Ask: "The target has just reached that ball. Did its walk get longer or shorter?" Let them run `ends-hold-balls`.
+- **Missing a ball in the first box.** Ask: "Does your loop over the balls look at the first box?" Let them run `ball-at-start`.
+- **Forgetting that a walk is never negative.** Ask: "What does the target's index minus the ball's index give when the ball is ahead?" Let them run `one-ball-inside`.
 
 ## Prerequisites
 
-- Absolute differences between positions.
-- Running counts while walking a list.
-- Writing the cost for one position and then updating it.
+- The distance between two positions, as an absolute difference.
+- A count kept up to date while walking along a list.
