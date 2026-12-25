@@ -1,25 +1,43 @@
-## Look up each value's negative
+## Look up each value's opposite
 
-Only a positive value can be `k`, and the only partner that matters for it is `-k`. So the job is to find the largest positive value whose negation is also in the list.
+The answer needs two values, `k` and `-k`, and they can sit anywhere in the list.
 
-Put every value into a lookup set first. Then go through the list once. For each positive value, ask the set whether its negative is there. If it is, keep the largest such value. If no value passes, the answer stays at -1.
+The simplest way is to scan. Take each positive value `x` and read the whole list, looking for `-x`. Keep the largest `x` that finds one. This is correct, but every scan settles only one value. With 1,000 values, that can take about a million comparisons. A computer still does that quickly, but a list 10 times longer takes about 100 times the work.
 
-The set answers each check in one step, so the whole job is one pass to fill the set and one pass to check. The time is linear in the list length, and the space is linear too, because the set holds every value.
+The scan is wasteful because we already know what we are looking for. The only opposite of 6 is -6. So the only question is whether -6 is in the list.
 
-## Walk through an example
+A hash set answers that. It stores values, and tells you in about one step whether it holds one. Put all of `nums` in the set. Then walk the list once, with `best` starting at -1:
 
-Take `nums = [-4, -6, 3, 6, 2]`. The set holds -4, -6, 3, 6 and 2.
+1. Skip `x` if it is negative, since `k` must be positive.
+2. Ask the set for the opposite of `x`.
+3. If it is there and `x` is larger than `best`, set `best` to `x`.
 
-| Value | Positive? | Negative in set? | Best so far |
-|---|---|---|---|
-| -4 | no | skipped | -1 |
-| -6 | no | skipped | -1 |
-| 3 | yes | no (-3 is absent) | -1 |
-| 6 | yes | yes (-6 is present) | 6 |
-| 2 | yes | no (-2 is absent) | 6 |
+The picture below walks the second example. The grid has a cell for every comparison the scans could make. Watch how one question settles a whole row.
 
-The answer is 6.
+<figure data-figure="lookup"></figure>
 
-## Why not start the best value at 0
+### Why it goes on after a match
 
-The statement asks for -1 when no pair exists. Starting the best value at 0 would return 0 instead. Starting at -1 gives the right answer in both cases.
+The first match need not be the largest. On `[4, -4, -9, 9]`, the walk meets 4 before 9.
+
+<figure data-figure="keep-largest"></figure>
+
+The larger match can also come first, as in `[9, 6, 3, -3, -6, -9]`. Then 6 and 3 match too, but neither is larger than 9, so `best` stays.
+
+### Why best starts at -1
+
+It is tempting to start `best` at 0. On `[-5, 3, 7]` nothing matches, and the start value is what comes back.
+
+<figure data-figure="zero-start"></figure>
+
+Starting at -1 fixes this. It is the value to return when nothing matches, and every positive value is larger than it.
+
+### Why nothing is missed
+
+The set is full before the first question, so it doesn't matter whether `-k` comes before or after `k`. Every positive value asks for its only possible opposite. So every match is seen, and `best` keeps the largest.
+
+Repeats do no harm. In `[7, 7, -7]`, the second 7 matches again but is not larger than `best`. No value can match itself, because the list has no 0.
+
+### Cost
+
+Filling the set takes one step for each value, and so does the walk. That is O(n) time on average. The set can hold every value, so it takes O(n) space. The scans need no extra space, so the set trades memory for time.
