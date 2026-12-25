@@ -1,7 +1,7 @@
 def tree_queries(root, queries):
     answers = []
     for q in queries:
-        # Rebuild the picture for every query: walk the tree, skipping the removed subtree.
+        # Start over for every query: walk the tree, skipping the removed subtree.
         deepest = 0
         stack = [(root, 0)]
         while stack:

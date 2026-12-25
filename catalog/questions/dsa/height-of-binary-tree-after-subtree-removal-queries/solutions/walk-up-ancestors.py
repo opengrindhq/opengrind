@@ -1,42 +1,33 @@
-from collections import deque
-
-
 def tree_queries(root, queries):
-    parent = {root: None}
-    depth = {root: 0}
-    order = []
-    queue = deque([root])
-    while queue:
-        node = queue.popleft()
-        order.append(node)
+    # Every value is unique, so a node's value is its key in each map below.
+    parent = {root.val: None}
+    depth = {root.val: 0}
+    order = [root]  # level order: the loop reaches the children it adds, parents always first
+    for node in order:
         for child in (node.left, node.right):
             if child is not None:
-                parent[child] = node
-                depth[child] = depth[node] + 1
-                queue.append(child)
+                parent[child.val] = node
+                depth[child.val] = depth[node.val] + 1
+                order.append(child)
 
     height = {}
     for node in reversed(order):
-        h = 0
-        for child in (node.left, node.right):
-            if child is not None:
-                h = max(h, height[child] + 1)
-        height[node] = h
+        height[node.val] = max((height[c.val] + 1 for c in (node.left, node.right) if c is not None), default=0)
 
     by_value = {node.val: node for node in order}
     answers = []
     for q in queries:
         # Walk from the removed node up to the root, taking the best branch at each ancestor.
         child = by_value[q]
-        x = parent[child]
+        x = parent[q]
         best = -1
         while x is not None:
             other = x.right if x.left is child else x.left
-            via = depth[x]
-            if other is not None:
-                via = max(via, depth[x] + 1 + height[other])
+            d = depth[x.val]
+            h = height[other.val] if other is not None else -1  # no other side: only x itself is left
+            via = d + 1 + h
             best = max(best, via)
             child = x
-            x = parent[x]
+            x = parent[x.val]
         answers.append(best)
     return answers
