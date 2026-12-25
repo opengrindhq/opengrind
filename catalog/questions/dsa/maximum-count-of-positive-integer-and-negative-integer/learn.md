@@ -1,26 +1,32 @@
 ## Pattern
 
-A sorted list where the answer depends on where two blocks of values start and end.
+A sorted list where a count can be read off the position where one group of values ends.
 
 ## Key insight
 
-Once the list is sorted, the negative values form one block at the front and the positive values form one block at the back. Each block's edge can be found by halving the range, so no value has to be counted one by one.
+In a sorted list the negatives come first, then any zeros, then the positives. So two boundaries give both counts. The position of the first value that is zero or more is the number of negatives. The length minus the position of the first value above zero is the number of positives. Each boundary is found by halving, without reading every value.
 
 ## Questions that lead there
 
-1. Which values count toward the answer, and which are left out?
-2. Where do the left-out values sit in a sorted list?
-3. If you know where the negatives stop, how many negatives are there?
-4. How would you count the positives the same way?
-5. Do you need to look at every position to find the edge of a block?
+1. Show `question`. Which values count, and which count for neither side?
+2. What is the simplest way to get both counts? Show `scan`, then step through it.
+3. Could we stop reading at the first zero? Show `stop-at-zero`, then step through it.
+4. Would counting in one pass change if the list were in no order? What were we told that it never uses?
+5. Where do the negatives sit in a sorted list? Where do the zeros and the positives sit?
+6. If the first value that is zero or more is at position 2, how many negatives are there?
+7. Which position tells you how many positives there are, and how? Now show `boundaries`, then step through it.
+8. You look at the middle value and it is zero or more. What do you know about everything after it?
+9. What do you know if the middle value is negative? Show `halve`, then step through it.
+10. What does the first search return when every value is negative?
 
 ## Traps
 
-- **Counting zero.** Ask: "Is zero above zero, or below it?" Let them run `zero-padded`.
+- **Counting zeros as positive.** They use one boundary for both counts. Ask whether zero is above zero. Let them run `zero-padded`.
 - **Stopping at the first zero.** Ask what comes after the zeros in a sorted list. Let them run `zero-padded`.
-- **Counting one side only.** Ask: "What if every value is positive?" Let them run `single-positive`.
+- **Missing a boundary past the end.** They end the search range at the last position. Ask where the first value that is zero or more is when there is none. Let them run `all-negative-equal`.
 
 ## Prerequisites
 
-- Sorted lists, and what sorting says about where values sit.
-- Halving a range to find an edge.
+- Lists and positions that start at 0.
+- What sorting says about the values before and after a position.
+- Counting in one pass over a list.

@@ -1,5 +1,5 @@
 def maximum_count(nums: list[int]) -> int:
-    # Wrong on purpose: the walk ends at the first zero, as if it were the end of the list.
+    # Wrong on purpose: it stops reading at the first zero, as if it were the end of the list.
     positives = 0
     negatives = 0
     for value in nums:
