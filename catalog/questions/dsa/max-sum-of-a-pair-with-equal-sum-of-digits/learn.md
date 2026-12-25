@@ -15,7 +15,7 @@ Two numbers can pair only when their digit sums match. Inside one digit sum's gr
 5. Which order would let you meet that partner first? Show `largest-first`, then step through it.
 6. In the original order, a group already holds 30 and 12, and then 3 arrives. Could 3 ever be in the best pair?
 7. Then 21 arrives. Which of the three numbers can you forget, and why is that safe?
-8. So how many numbers must you remember for each digit sum? Show `keep-two`, then step through it.
+8. So which numbers in a group are still worth remembering? Show `keep-two`, then step through it.
 9. The 40 is the largest number in the list. Why is it not in the answer?
 
 ## Traps
