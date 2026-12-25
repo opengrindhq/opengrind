@@ -1,14 +1,15 @@
 def answer_queries(nums: list[int], queries: list[int]) -> list[int]:
-    sorted_nums = sorted(nums)
-    ans = []
-    for q in queries:
+    ordered = sorted(nums)
+    lengths = []
+    for limit in queries:
         total = 0
         count = 0
-        for x in sorted_nums:
-            if total + x <= q:
-                total += x
+        for x in ordered:
+            next_total = total + x
+            if next_total <= limit:
+                total = next_total
                 count += 1
             else:
-                break
-        ans.append(count)
-    return ans
+                break  # every number after x is at least as large, so none of them fits
+        lengths.append(count)
+    return lengths
