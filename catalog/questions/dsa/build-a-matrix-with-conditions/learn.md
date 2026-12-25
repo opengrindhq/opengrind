@@ -1,27 +1,33 @@
 ## Pattern
 
-Two sets of ordering facts, each turned into one order of the numbers, then combined into a grid.
+Topological sort, run twice: one order of the numbers from the row rules, another from the column rules. Each number's two places give its cell.
 
 ## Key insight
 
-The rows and the columns can be handled separately. An order exists for a set of "must come before" facts exactly when no chain of facts loops back on itself. Once you have a row order and a column order, each number has its place in the grid.
+A row rule says nothing about columns, and a column rule says nothing about rows. So the grid splits into two orders. For each order, count how many arrows still reach each number, and take a number when its count is zero. If an order comes out short, the rules loop and no grid exists.
 
 ## Questions that lead there
 
-1. Which numbers must come before which? Draw the rules as arrows.
-2. If the arrows form a loop, can any order satisfy them all?
-3. Which numbers can come first in an order, if nothing must sit above them?
-4. Once a number is placed, what changes for the numbers it must come before?
-5. Do the row order and the column order have to be the same? Why or why not?
+1. Show `question`. Which numbers could sit in the top row, and how can you tell from the arrows?
+2. Does a row rule say anything about a column? What does that let you do?
+3. How would you build the row order with no cleverness at all? Show `rescan`, then step through it. Before each step, ask who still waits.
+4. How many times did `rescan` read each rule? What work is done again?
+5. When you take one number, which other numbers could become free? Which ones can't have changed?
+6. What is the least you must remember about each number to know when it is free?
+7. Show `take`, then step through it. Before each step, ask which counts drop and who joins the queue.
+8. You have a row order and a column order. Where does the number 1 go? Show `place`, then step through it.
+9. What if 2 must sit above 3 and 3 must sit above 2? Show `stuck`, then step through it. What should the code return, and how does it know?
+10. Could one order serve both lists? Show `one-order`, then step through it. Ask which rule breaks, and why.
 
 ## Traps
 
-- **One order for both.** Ask: "Do the row rules say anything about the columns?" Let them run `cols-disagree`.
-- **Ignoring a loop.** Ask what a loop of rules means for any order. Let them run `no-cycle-trap`.
-- **Duplicated rules.** When a rule appears twice, does it still count twice? Let them run `repeated-conditions`.
+- **One order for both.** Ask: "Did anything in the row order read the column rules?" Let them run `cols-disagree`.
+- **Adding the numbers never taken when an order comes out short.** Ask: "Why were those numbers never taken?" Let them run `no-cycle-trap`.
+- **Checking only the row order's length.** Ask: "Which list can hold a loop?" Let them run `column-loop-hidden`.
+- **Leaving out numbers that no rule names.** Ask: "Where do those numbers join the queue?" Let them run `unrelated-numbers`.
+- **Counting a repeated rule every time but crossing it off once.** Ask: "If a rule appears three times, what is the count, and how often does it drop?" Let them run `repeated-conditions`.
 
 ## Prerequisites
 
-- Graphs as arrows between items, and what a loop in them means.
-- A queue and a count of incoming arrows for each item.
-- Placing items on a grid by their two positions.
+- Graphs with arrows, stored as a list of the numbers each one points at.
+- A queue: add at the back, take from the front.
