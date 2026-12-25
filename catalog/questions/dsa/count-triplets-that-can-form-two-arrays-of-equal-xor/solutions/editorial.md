@@ -18,7 +18,7 @@ First, stop working out each part from scratch.
 
 Think of a cut as a gap between two values. Cut 0 is before the first value, and cut `m` is after the first `m` values. At each cut, keep the XOR of everything before it. This running XOR is called a prefix XOR.
 
-A value XORed with itself is 0. So XORing the two cuts around a part cancels the values they share, and leaves the XOR of the part. The first part lies between cuts `i` and `j`. The second lies between cuts `j` and `k + 1`.
+A value XORed with itself is 0. So XORing the two cuts around a part cancels the values they share, and leaves the XOR of the part. The first part lies between cuts `i` and `j`. The second lies between cut `j` and the end cut, `k + 1`.
 
 The picture below runs this on `[3, 3, 6]`.
 

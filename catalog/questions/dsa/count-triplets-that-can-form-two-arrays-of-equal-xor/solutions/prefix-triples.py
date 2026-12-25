@@ -8,8 +8,9 @@ def count_triplets(arr: list[int]) -> int:
     for i in range(n - 1):
         for j in range(i + 1, n):
             for k in range(j, n):
+                end = k + 1  # the cut after the second part
                 a = prefix[j] ^ prefix[i]
-                b = prefix[k + 1] ^ prefix[j]
+                b = prefix[end] ^ prefix[j]
                 if a == b:
                     total += 1
     return total

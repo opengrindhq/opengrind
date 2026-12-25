@@ -12,8 +12,9 @@ public:
         for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 for (int k = j; k < n; k++) {
+                    int end = k + 1;  // the cut after the second part
                     int a = prefix[j] ^ prefix[i];
-                    int b = prefix[k + 1] ^ prefix[j];
+                    int b = prefix[end] ^ prefix[j];
                     if (a == b) total++;
                 }
             }
