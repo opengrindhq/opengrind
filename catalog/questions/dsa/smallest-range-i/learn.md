@@ -13,8 +13,8 @@ The smallest value can rise by `k` at most, and the largest can drop by `k` at m
 3. How do you find those two values without sorting? Show `find-ends`, then step through it.
 4. To make the spread smaller, which way should the smallest value go? And the largest?
 5. With `k` equal to 2, how high can the smallest value get, and how low can the largest get? Show `pull-in`, then step through it.
-6. Can any list we make have a spread below 6? Why not?
-7. What happens to 3 and 6? Can each one land between the two ends?
+6. Can any list we make have a spread below 3? Why not?
+7. What happens to 4 and 6? Can each one land between the two ends?
 8. Take 4, 5 and 6, with `k` equal to 3. What does your sum give? Is that a spread? Show `ends-pass`, then step through it.
 9. How does the code turn that into the right answer?
 
