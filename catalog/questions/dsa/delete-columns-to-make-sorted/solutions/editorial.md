@@ -1,19 +1,51 @@
-# Delete Columns to Make Sorted
-
-Each column is its own question: does it read in order from top to bottom? Columns do not affect one another, so the grid can be checked one column at a time.
-
 ## Compare each column with its sorted copy
 
-Build the column as a string and sort its letters. If the sorted string matches the column, every letter is no earlier than the one above it, so the column stays. Otherwise delete it.
+The words arrive as rows, but the rule is about columns. No word on its own can tell you anything. So take the grid one column at a time. Deleting one column never changes another, so each gets its own answer.
 
-This takes O(n log n) time for each column, so O(m × n log n) in total for m columns of n words, and O(n) extra space for the copy. It is correct, and it does more work than it needs to.
+The plainest test uses the rule as it stands. Collect the column's letters, sort a copy, and compare the two. If they match, the column was in order already, so it stays. If any letter had to move, delete the column.
 
-## Scan each column once (optimal)
+The picture below does this for `bca`, `aab` and `cdd`. Watch for the orange letters.
 
-Walk down each column from the second row. The first letter that falls below the one above it settles the column: count it and stop reading that column. If the walk reaches the bottom without a drop, the column stays.
+<figure data-figure="sorted-copies"></figure>
 
-Each letter is read at most once, so the time is O(n × m). The only extra memory is a counter, so the space is O(1).
+This is correct, but sorting is more work than the question asks for. We only need to know whether a column is in order, not what it would look like if it were.
 
-## Walk through
+Sorting n letters takes about n log n steps. With m columns the time is O(m × n log n). The copy of one column takes O(n) space.
 
-Take the words bca, aab and cdd. Column 0 reads b, a, c. The second letter, a, is below b, so the column is deleted and the count is 1. Column 1 reads c, a, d. Again a is below c, so the count is 2. Column 2 reads a, b, d. Each letter is no earlier than the one above, so it stays. The answer is 2.
+## Scan each column once
+
+Say a letter drops when it comes before the letter above it. One drop settles a column. Those two letters stay the wrong way round, whatever comes below them.
+
+So walk down the column and compare each letter with the one above. At the first drop, count the column and move on to the next. If you reach the bottom without a drop, the column stays.
+
+Watch the crossed letters in the picture below. They are never read.
+
+<figure data-figure="first-drop"></figure>
+
+### Why it is correct
+
+If the walk finds a drop, the column is out of order by definition. If it finds none, each letter is at least as late as the one above. That one is at least as late as the letter above it, and so on to the top. So no letter further up can be later either.
+
+With one word there is nothing above any letter. No column can drop, and the answer is 0.
+
+### Reading only the ends is not enough
+
+It is tempting to compare just the top letter with the bottom one. The picture below runs that on the same words.
+
+<figure data-figure="ends-only"></figure>
+
+A column can drop in the middle and still end on a later letter than it began with. The smallest case is `a`, `c`, `b`. The ends look fine, but `b` drops after `c`.
+
+### Equal letters are in order
+
+The other near miss is one character of code: `<=` in place of `<`. The picture below runs it on `ab`, `ac` and `bc`, where the answer is 0.
+
+<figure data-figure="equal-letters"></figure>
+
+A repeated letter doesn't come before the one above it. So it is not a drop, and the column stays.
+
+### Cost
+
+Each letter below the top is compared with the one above at most once, so the time is O(m × n). At these limits that is at most 100,000 letters. A grid with no drops needs all of them, so stopping early helps only when there are drops. What we always save is the sort.
+
+The walk keeps a count, two positions and two letters, so the extra space is O(1).
