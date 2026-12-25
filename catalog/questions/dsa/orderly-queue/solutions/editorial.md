@@ -2,7 +2,7 @@
 
 The hard part is seeing which strings the moves can reach. We could follow every move from every string, but `n` letters can have `n!` orders. For 1,000 letters that never ends. So look at what one move can do, first for `k = 1` and then for more.
 
-With `k = 1` there is no choice: the first letter goes to the end. After `n` moves the string is back where it began. So there are only `n` strings. Make them all and keep the smallest. The next part draws this.
+With `k = 1` there is no choice: the first letter goes to the end. After `n` moves the string is back where it began. So there are at most `n` different strings. Make them all and keep the smallest. The next part draws this.
 
 With `k = 2` there is a choice, and that changes everything. Always send the smaller of the front two. The larger one waits in front while the others go past it.
 
