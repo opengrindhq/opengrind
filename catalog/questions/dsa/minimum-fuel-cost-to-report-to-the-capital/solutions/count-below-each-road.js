@@ -25,8 +25,11 @@ function minimumFuelCost(roads, seats) {
     // Children are handled before their parents, so each count is complete when it is used.
     for (let i = n - 1; i >= 1; i--) {
         const v = order[i];
-        fuel += Math.floor((below[v] + seats - 1) / seats);
-        below[parent[v]] += below[v];
+        const people = below[v];
+        const cars = Math.floor((people + seats - 1) / seats);  // rounded up: a car with a free seat still drives
+        fuel += cars;
+        const p = parent[v];
+        below[p] += people;
     }
     return fuel;
 }

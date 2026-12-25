@@ -22,6 +22,9 @@ def minimum_fuel_cost(roads: list[list[int]], seats: int) -> int:
     fuel = 0
     # Children are handled before their parents, so each count is complete when it is used.
     for v in reversed(order[1:]):
-        fuel += (below[v] + seats - 1) // seats
-        below[parent[v]] += below[v]
+        people = below[v]
+        cars = (people + seats - 1) // seats  # rounded up: a car with a free seat still drives
+        fuel += cars
+        p = parent[v]
+        below[p] += people
     return fuel

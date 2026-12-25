@@ -30,8 +30,11 @@ public:
         // Children are handled before their parents, so each count is complete when it is used.
         for (int i = n - 1; i >= 1; i--) {
             int v = order[i];
-            fuel += (below[v] + seats - 1) / seats;
-            below[parent[v]] += below[v];
+            long long people = below[v];
+            long long cars = (people + seats - 1) / seats;  // rounded up: a car with a free seat still drives
+            fuel += cars;
+            int p = parent[v];
+            below[p] += people;
         }
         return fuel;
     }

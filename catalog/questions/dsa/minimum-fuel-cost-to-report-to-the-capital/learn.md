@@ -1,25 +1,30 @@
 ## Pattern
 
-Look at every edge of a tree and add up what crosses it, working from the leaves toward the root.
+Bottom-up tree DP: count what is below each edge, from the far ends of the tree toward the root.
 
 ## Key insight
 
-Each road carries everyone from the cities below it. The cars needed for that road is the number of people below, divided by the seats and rounded up. The fuel is the sum of these over all roads.
+Everyone below a road must cross it, whatever the plan. So each road needs that many people divided by the seats, rounded up, and the roads can be added up one by one.
 
 ## Questions that lead there
 
-1. Pick one road. Who has to cross it on the way to the capital?
-2. How many people can share one car, and what does that say about the cars for that road?
-3. How does the count for a road relate to the counts of the roads directly below it?
-4. In what order should the counts be filled in, so each one is complete before it is used?
-5. What count does a city with no cities below it contribute?
+1. Show `question`. How many routes are there from city 3 to the capital? So which roads must its person cross?
+2. How could you find out how many people cross each road, with no cleverness at all? Show `every-trip`, then step through it.
+3. Three people cross a road and a car seats two. How many cars, and how many litres? Show `cars-for-count`, then step through it.
+4. Could a plan ever use fewer cars on that road? And can people always change cars so that this many is enough?
+5. How long do all those trips take on a straight line of 100,000 cities?
+6. If you know how many people come out of cities 2 and 3, what is the count for city 4's road?
+7. So which cities must be finished before city 4? What order gives you that?
+8. Show `count-below`, then step through it. Before each step, ask for the people, the cars and the new fuel.
 
 ## Traps
 
-- **One car per representative.** Ask: "If a car seats two, how many cars cross a road that five people use?" Let them run `one-car-per-rep-trap`.
-- **Rounding down.** Ask: "Four cities sit directly on the capital and each car seats three. How many cars does the road to each city need?" Let them run `floor-trap`.
+- **Rounding down.** Ask: "One person is in a car with three seats. Does the car still have to drive?" Let them run `floor-trap`.
+- **One car for each person.** Ask: "Two people are in the same city, and a car seats two. How many cars leave?" Let them run `one-car-per-rep-trap`.
+- **Using a count too early.** Going from the highest city number down reaches city 4 before cities 2 and 3. Ask what its count is at that moment. Let them run `example-4`.
 
 ## Prerequisites
 
-- Trees and paths from a root.
-- Breadth-first order, and handling each child before its parent.
+- Trees: root, parent and child.
+- Breadth-first search from one node.
+- Division that rounds up.
