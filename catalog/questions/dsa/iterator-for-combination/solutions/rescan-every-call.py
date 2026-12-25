@@ -7,14 +7,9 @@ class CombinationIterator:
     def _following(self):
         # The smallest combination after the last one returned, found by checking every subset.
         n = len(self.characters)
-        best = None
-        for mask in range(1 << n):
-            if bin(mask).count("1") != self.k:
-                continue
-            s = "".join(self.characters[i] for i in range(n) if mask >> i & 1)
-            if s > self.last and (best is None or s < best):
-                best = s
-        return best
+        masks = (mask for mask in range(1 << n) if bin(mask).count("1") == self.k)
+        subsets = ("".join(self.characters[i] for i in range(n) if mask >> i & 1) for mask in masks)
+        return min((s for s in subsets if s > self.last), default=None)
 
     def next(self):
         self.last = self._following()
