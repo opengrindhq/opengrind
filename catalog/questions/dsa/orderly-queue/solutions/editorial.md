@@ -12,7 +12,7 @@ The picture below plays this on `cba`. Watch the blue letter wait, and the orang
 
 <figure data-figure="larger-waits"></figure>
 
-That is one round. It is one pass of bubble sort, done with moves the question allows. Each round puts one more letter in its place at the end, so `n - 1` rounds put them all in order.
+A full turn of moves is one round. It is one pass of bubble sort, done with moves the question allows. Each round puts one more letter in its place at the end, so `n - 1` rounds put them all in order.
 
 ### Why this gives the smallest string
 
