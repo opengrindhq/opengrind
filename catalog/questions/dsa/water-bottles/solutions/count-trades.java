@@ -1,6 +1,8 @@
 class Solution {
     public int numWaterBottles(int numBottles, int numExchange) {
-        // Each trade shrinks the pile of empties by numExchange - 1.
-        return numBottles + (numBottles - 1) / (numExchange - 1);
+        int rest = numBottles - 1;   // one empty is put aside
+        int cost = numExchange - 1;  // a trade uses the one aside and gives one back
+        int trades = rest / cost;
+        return numBottles + trades;
     }
 }

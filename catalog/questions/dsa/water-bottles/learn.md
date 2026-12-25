@@ -1,26 +1,31 @@
 ## Pattern
 
-Replay the trades in your head, then notice that the replay only needs one count.
+Play out the process, then find the amount every step changes by, and divide instead of looping.
 
 ## Key insight
 
-Every trade takes `num_exchange` empties and gives back one full bottle. Drink that bottle and its empty joins the pile, so the pile shrinks by `num_exchange` minus one per trade. Count the trades instead of replaying them.
+Put one empty aside. Each trade uses it with `num_exchange - 1` empties from the rest, and the new bottle's empty takes its place. So the number of trades is `num_bottles - 1` divided by `num_exchange - 1`, rounded down.
 
 ## Questions that lead there
 
-1. After you drink the starting bottles, how many empties are in the pile?
-2. When can you make a trade, and what do you get for it?
-3. Once you drink the new bottle, what does the pile look like?
-4. So how much does one trade shrink the pile?
-5. Starting from the pile you have, how many trades can you make before it is too small?
+1. Show `question`. After you drink these six bottles, what do you hold, and what can it buy?
+2. What happens to a bottle you got from a trade, once you drink it?
+3. Show `play-trades` at its start, with 11 bottles at 3 empties a trade. How many trades can you make right away, and how many empties do you hold after drinking those bottles? Then step through it.
+4. When do you have to stop?
+5. In one trade, how many empties leave the pile, and how many come back?
+6. Show `count-groups` at its start, with 20 bottles at 5 empties a trade. If one empty is put aside, how many are in the rest? Step to check.
+7. The first trade uses the one aside. How many does it take from the rest, and what replaces the one aside?
+8. So how many trades fit in the rest? Step to the end.
+9. What does this give for a single bottle?
 
 ## Traps
 
 - **Forgetting the empties from new bottles.** Ask: "Where do the bottles from a trade go after you drink them?" Let them run `chain-trades`.
-- **Dividing by the wrong number.** Ask: "With four empties and a three-for-one trade, how many trades fit?" Let them run `exact-split-trap`.
-- **Stopping one trade early.** Ask: "What happens when you have exactly `num_exchange` empties?" Let them run `thirteen-thirteen`, where the pile equals `num_exchange` exactly.
+- **Forgetting the one put aside.** Dividing all the starting bottles into groups counts a trade too many. Ask: "With four empties at three a trade, what do you hold after the first trade?" Let them run `exact-split-trap`.
+- **Dividing by the full price.** Ask: "Does the pile really shrink by all the empties you hand over?" Let them run `chain-trades`.
+- **Stopping one trade early.** Ask: "What can you do when you hold exactly enough empties for one trade?" Let them run `thirteen-thirteen`.
 
 ## Prerequisites
 
-- Integer division and remainders.
+- Division with a remainder.
 - Following a loop where two counts change together.

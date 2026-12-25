@@ -3,6 +3,7 @@ def num_water_bottles(num_bottles: int, num_exchange: int) -> int:
     empty = num_bottles
     while empty >= num_exchange:
         fresh = empty // num_exchange
+        left = empty % num_exchange
         drunk += fresh
-        empty = empty % num_exchange + fresh
+        empty = left + fresh  # each new bottle leaves an empty too
     return drunk
