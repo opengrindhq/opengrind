@@ -1,26 +1,31 @@
 ## Pattern
 
-Count the letters in each word, then keep the smallest count per letter across all the words.
+Frequency counting: count the letters of each word, and keep the smallest count seen for each letter.
 
 ## Key insight
 
-A letter can appear in the answer only as many times as the word with the fewest copies of it. So one running minimum per letter, taken across the words, is the whole answer.
+A letter can be in the answer only as many times as it is in the word with the fewest copies of it. Every other word has at least that many, so one row of smallest counts is the whole answer.
 
 ## Questions that lead there
 
-1. How many copies of one letter does each word have?
-2. Which word limits how many copies of a letter can be in the answer?
-3. If a letter appears twice in every word, how many times does it go in the answer?
-4. What do you need to keep for each letter as you read the words one at a time?
-5. Is there a way to store that without a list of every letter in every word?
+1. Show `question`. Which letters do all three words have?
+2. How many `n`'s should the answer have, and which word decides that?
+3. How would you pair up the copies by hand? Show `match`, then step through it.
+4. Why does the second `n` of the first word find no match? What happens to the other word's `n`?
+5. Does it matter where in a word its copies sit? What is the one thing about each letter that matters?
+6. After the first word, how many copies of each letter could still be in the answer?
+7. The next word has fewer copies of a letter. What changes? What if it has more? Show `fewest`, then step through it.
+8. When all the words are read, how do you turn that row into the answer?
+9. How much do you store, and does it grow with the number of words?
 
 ## Traps
 
-- **Keeping each letter once.** Ask: "What happens to a letter that appears twice in every word?" Let them run `repeated-letters-trap`.
-- **Checking only the first and last word.** Ask: "Do the words in the middle count?" Let them run `middle-word-trap`.
+- **Keeping each letter once.** Show the picture named only-once. Ask: "Every word has two of this letter. How many can the answer have?" Let them run `repeated-letters-trap`.
+- **Checking only the first and last word.** Ask: "Can a word in the middle rule a letter out?" Let them run `middle-word-trap`.
+- **Matching a letter without using up its copy.** Ask: "Which copy does the second one pair with?" Let them run `example-1`.
+- **Starting the smallest counts at zero.** Ask: "What is the smaller of zero and any count?" Let them run `one-word`.
 
 ## Prerequisites
 
-- Strings and iterating over their letters.
-- Counting with a table or a map.
-- Sets and what they keep and drop.
+- Reading a string one letter at a time.
+- Turning a letter into its place in the alphabet, from 0 to 25.
