@@ -1,24 +1,44 @@
 ## Walk the whole tree on every find
 
-Keep the root. When `find(target)` is called, walk the tree from the root, passing each node's value down: the left child of a node with value `x` has value `2x + 1`, and the right child has value `2x + 2`. If some node's value equals `target`, answer true. If the walk ends without finding it, answer false.
+Every node now says `-1`, so no node can tell us its own value. But the shape is intact, and the rules turn shape into values.
 
-This is correct, because it applies the rules directly to every node. It is slow when there are many calls: each walk visits every node, so q calls on a tree of n nodes cost O(n * q) time. Fine for one or two calls, far too slow for ten thousand calls on a big tree.
+The root is 0. A left child is `2x + 1` and a right child is `2x + 2`, where `x` is the parent's value. So a walk from the root can carry each value down to the next node.
+
+The simplest class keeps only the root. Each `find` walks the tree, works out values on the way, and stops when it meets the target. Nodes still to visit wait on a stack, a pile where the last one added comes off first. Each waits with its value.
+
+The picture below answers the three finds of the first example. Watch the row of visits: the second find works out the same four values again.
+
+<figure data-figure="walk-again"></figure>
+
+This is correct, because a walk only gives up once it has checked every node. But a target that isn't there costs a visit to all `n` nodes. With 10,000 nodes and 10,000 such finds, that is 100 million visits.
+
+For `q` finds the time is O(n · q). The stack holds at most one more node than the tree has levels, so the space is O(h), where `h` is the height.
 
 ## Recover once into a set
 
-The values depend only on the shape of the tree and the two rules, so there is no need to recompute them for each call. Walk the tree once in the constructor, and add every value to a set. Then `find(target)` is one lookup.
+The values depend only on the shape and the rules. Neither changes between finds, so one walk can work out every value for good.
 
-The walk in the constructor visits each node once and does constant work per node, so building costs O(n) time and O(n) space. Each `find` is a set lookup, which takes constant expected time.
+Do that walk in the constructor, and put each value in a hash set. A hash set answers "is this in here?" in about one step, however much it holds.
 
-On the first example, the tree `[-1, -1, -1, -1]` has four nodes. The walk gives:
+The walk is short to write with recursion, a function that calls itself. `recover(node, value)` adds `value` to the set. Then it calls itself on the left child with `2x + 1` and on the right child with `2x + 2`. When there is no node, it returns and adds nothing.
 
-| Node | Value |
-|---|---|
-| root | 0 |
-| left child of root | 1 |
-| right child of root | 2 |
-| left child of the left child | 3 |
+The picture below runs it on the first example. The sentence gives the sum behind each value. A grey value has a place but no node, so it stays out of the set.
 
-The set is `{0, 1, 2, 3}`. So `find(3)` is true, `find(4)` is false, and `find(0)` is true.
+<figure data-figure="recover-once"></figure>
 
-Walking the tree once is the one-time cost, and the set makes every later question cheap.
+After that, `find(target)` only looks in the set.
+
+<figure data-figure="look-up"></figure>
+
+### Why it's correct
+
+The walk starts from the one value we know. Each call gets the right value from its parent, so every value in the set is right. The walk also reaches every node, so no value is left out.
+
+Two slips break this:
+
+- **Using `2x + 1` for both children.** On `root = [-1, -1, -1]`, the right child gets 1 instead of 2. Then `find(2)` returns false, but the answer is true.
+- **Stopping when the left child is missing.** A node can still have a right child. On `root = [-1, null, -1, null, -1]`, the walk ends at the root, and `find(6)` returns false. The answer is true.
+
+### Cost
+
+The constructor visits each of the `n` nodes once, so it takes O(n) time. Each `find` takes O(1) time on average. The set holds `n` values, so the space is O(n). The recursion adds one waiting call per level, at most 21 here.

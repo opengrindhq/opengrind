@@ -1,5 +1,5 @@
 class FindElements {
-    // Every value the tree can hold, recovered once when the object is built.
+    // Every value in the tree, recovered once when the object is built.
     private final Set<Integer> values = new HashSet<>();
 
     public FindElements(TreeNode root) {
