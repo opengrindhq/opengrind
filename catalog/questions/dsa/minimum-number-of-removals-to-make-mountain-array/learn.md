@@ -1,27 +1,34 @@
 ## Pattern
 
-Solve each side of a split point separately, save the answers, then combine them at every split point.
+Dynamic programming on a list, run from both ends: save the longest climb ending at each value and the longest fall starting there, then join the two at every top. A binary search on the smallest tails makes each side faster.
 
 ## Key insight
 
-A mountain has a top. Everything left of the top is a strictly rising run that ends there, and everything right of it is a strictly falling run that starts there. So the best mountain for a given top is the longest rising run on the left plus the longest falling run on the right, minus one for the top. Those runs can be saved once for every position, and the rising ones can be found fast by keeping the smallest tail for each length.
+Every mountain has one top. What is kept before it is a rising run that ends there, and what is kept after it is a falling run that starts there. The two sides don't affect each other, so each is worked out once and saved. A top needs both runs to be at least 2 long, and it is counted in both, so take one off.
 
 ## Questions that lead there
 
-1. What must the values left of the top look like? What about the values right of it?
-2. Can the left and right sides be solved on their own?
-3. For one top, how many times do you redo work that you did for a neighbouring top?
-4. If two equal values sit next to each other, can both stay on one slope? Why not?
-5. For a new value, which saved tail does it replace, and what does its position tell you?
+1. Show `question`. Which values would you keep, so they climb to one top and then fall? How many did you remove?
+2. Removing the fewest is the same as keeping the most. What must be true of the values kept before the top, and of those kept after it? Does one side affect the other?
+3. Can the first value be the top? Can the last?
+4. How long can a climb be if it ends at a given value? Which values could come just before it?
+5. Show `rebuilt`, then step through it. What does each new row share with the row above it? What could we save?
+6. Show `climbs`, then step through it. Before each step, ask which values are green, and what the new up will be. Why does the second 4 get no help from the first?
+7. Now the way down. Which end should you start from, so the values that come next are ready? Show `falls`, then step through it.
+8. A value has an up and a down. Add them. What have you counted twice?
+9. Show `tops`, then step through it. Before each step, ask how many values that top keeps. Why can't the 1 be a top?
+10. Two climbs have the same length and end at 9 and at 4. Which one would you rather keep, and why?
+11. So keep one smallest tail for each length. Show `smallest-tails`, then step through it. Before each step, ask which tail the value takes, and what length that gives it. Why does the second half read the list backwards?
 
 ## Traps
 
-- **Keeping every smaller value on both sides.** Ask: "Does the left side still climb if it dips?" Let them run `keep-smaller-trap`.
-- **Letting equal values count as a slope.** Ask: "Can both 6s stay in one mountain?" Let them run `plateau-trap`.
-- **Using a top at the very end of the list.** Ask: "Can a mountain top be the last value?" Let them run `top-at-the-start`.
+- **Keeping every smaller value on both sides.** Ask whether the left side still climbs if it dips. Show the picture dips and step through it. Let them run `keep-smaller-trap`.
+- **Letting equal values follow each other.** Ask whether both 6s can stay in one mountain. Let them run `plateau-trap`.
+- **Using the first value as the top.** Ask what comes before it on the way up. Let them run `top-at-the-start`.
+- **Not turning the second list of lengths round.** Ask which value its first number belongs to. Let them run `example-1`.
 
 ## Prerequisites
 
-- Arrays, and reversing them to work from the other end.
-- Binary search over a sorted list.
-- Dynamic programming over positions, saving answers instead of recomputing them.
+- Arrays and nested loops.
+- Binary search for the first item not smaller than a value, in a sorted list.
+- The longest rising run that ends at each value, from Longest Increasing Subsequence. It helps, but the lesson builds it again.
