@@ -5,24 +5,24 @@
 function highestPeak(isWater) {
     const m = isWater.length, n = isWater[0].length;
     const height = Array.from({ length: m }, () => Array(n).fill(-1));
-    const frontier = [];
-    for (let i = 0; i < m; i++) {
-        for (let j = 0; j < n; j++) {
-            if (isWater[i][j] === 1) {
-                height[i][j] = 0;
-                frontier.push([i, j]);
+    const queue = [];
+    for (let r = 0; r < m; r++) {
+        for (let c = 0; c < n; c++) {
+            if (isWater[r][c] === 1) {
+                height[r][c] = 0;
+                queue.push([r, c]);
             }
         }
     }
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    // Reading the queue by index avoids the cost of shifting it on every pop.
-    for (let head = 0; head < frontier.length; head++) {
-        const [i, j] = frontier[head];
-        for (const [di, dj] of dirs) {
-            const x = i + di, y = j + dj;
-            if (x >= 0 && x < m && y >= 0 && y < n && height[x][y] === -1) {
-                height[x][y] = height[i][j] + 1;
-                frontier.push([x, y]);
+    let head = 0; // the front of the queue
+    while (head < queue.length) {
+        const [r, c] = queue[head];
+        head++;
+        const limit = height[r][c] + 1; // the most a neighbour can be
+        for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]]) {
+            if (nr >= 0 && nr < m && nc >= 0 && nc < n && height[nr][nc] === -1) {
+                height[nr][nc] = limit;
+                queue.push([nr, nc]);
             }
         }
     }

@@ -1,20 +1,19 @@
-from collections import deque
-
-
 def highest_peak(is_water: list[list[int]]) -> list[list[int]]:
     m, n = len(is_water), len(is_water[0])
     height = [[-1] * n for _ in range(m)]
-    queue = deque()
-    for i in range(m):
-        for j in range(n):
-            if is_water[i][j] == 1:
-                height[i][j] = 0
-                queue.append((i, j))
-    while queue:
-        i, j = queue.popleft()
-        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            x, y = i + di, j + dj
-            if 0 <= x < m and 0 <= y < n and height[x][y] == -1:
-                height[x][y] = height[i][j] + 1
-                queue.append((x, y))
+    queue = []
+    for r in range(m):
+        for c in range(n):
+            if is_water[r][c] == 1:
+                height[r][c] = 0
+                queue.append((r, c))
+    head = 0  # the front of the queue
+    while head < len(queue):
+        r, c = queue[head]
+        head += 1
+        limit = height[r][c] + 1  # the most a neighbour can be
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= nr < m and 0 <= nc < n and height[nr][nc] == -1:
+                height[nr][nc] = limit
+                queue.append((nr, nc))
     return height
