@@ -1,19 +1,49 @@
 ## Fill a table for every pile up to n
 
-Let `days[p]` be the fewest days for a pile of `p` oranges. Fill the table from the smallest pile up. A pile can turn into a smaller one in three ways: eat one orange, halve it when it is even, or cut it to a third when it divides by 3. Take the best of those and add one day. This is correct, but the table has n entries, which is 2 billion for the largest input. O(n) time and O(n) space.
+The three moves are easy. The hard part is that no move is always the best one.
+
+A tempting rule is to take the biggest bite allowed every day. The picture below tries it on 20 oranges. Watch the second day, when it halves 10.
+
+<figure data-figure="biggest-bite"></figure>
+
+It takes 6 days. At 10, eating one orange looks like a wasted day. But it reaches 9, and 9 goes to 3 and then 1. That way takes 5 days.
+
+So we can't pick a move without knowing what comes after it. Work out the smaller piles first. Every move leaves a smaller pile, so its answer is ready when we need it. The answer for a pile is today, plus the fewest days among the piles today's move can leave.
+
+The picture below fills one box per pile, from 0 to 7. Each arrow comes from a pile that one move can leave.
+
+<figure data-figure="every-pile"></figure>
+
+This is correct, because every allowed move is tried from every pile. Filling answers from the smallest up like this is called tabulation.
+
+It takes O(n) time and O(n) space. For 2 billion oranges that is 2 billion boxes, which is far too slow and too large. We need to find the piles that don't matter.
 
 ## Recursion on halves and thirds, remembering each pile
 
-Only two plans matter from a pile `m`. Plan one: eat `m % 2` oranges one at a time so the pile is even, then halve it. Plan two: eat `m % 3` oranges so the pile divides by 3, then cut it to a third. Each plan costs its leftover days plus one day for the bite. Take whichever plan is faster.
+The table spends most of its boxes on piles reached by eating one orange, again and again. When is a one-orange day really needed?
 
-Each plan lands on `m // 2` or `m // 3`, so the piles that ever come up are n divided by some product of 2s and 3s. Remember the answer for each pile and every pile is worked out once. Below 2 billion there are only a few hundred such piles. O(log² n) time and space.
+The picture below starts from 10. Both rows end at the same pile, and one is a day shorter.
 
-Take n = 16. From 16 the halving plan costs 0 leftover days and then 8 needs 4 days, so 16 needs 5. The third plan eats one orange and then needs days(5) = 4, which is 6 days in all. The table for the piles that come up:
+<figure data-figure="bite-sooner"></figure>
 
-| Pile | Best days | Plan |
-|---|---|---|
-| 1 | 1 | eat the last one |
-| 2 | 2 | halve, then 1 |
-| 4 | 3 | halve, then 2 |
-| 8 | 4 | halve, then 4 |
-| 16 | 5 | halve, then 8 |
+Two oranges eaten before halving do the work of one eaten after it. In the same way, three eaten before a two-thirds bite do the work of one eaten after. So before a bite, eat only the extra oranges: `pile % 2` before halving, `pile % 3` before thirds.
+
+That leaves two plans for each pile of 2 or more. Eat the extra, then halve. Or eat the extra, then keep a third. The cost is the extra days, plus one for the bite, plus the fewest days for what is left. Keep the cheaper plan.
+
+The picture below runs this on 20. In the tree, the purple pile is being worked out and the blue one is what its bite leaves. Watch for the orange piles, which came up before. Their answers are read from the boxes.
+
+<figure data-figure="few-piles"></figure>
+
+Remembering each answer like this is called memoization. It is safe because the fewest days for a pile doesn't depend on how we got there.
+
+### Why nothing is missed
+
+Any plan that eats more than the extra before a bite can bite sooner and finish earlier. Never biting is no better either, for a pile of 2 or more. So the best plan is always one of the two we try.
+
+A pile of 1 needs its own answer, 1 day. Without it, the code would add a day for a bite of nothing and return 2.
+
+### Cost
+
+Each pile we reach is `n` divided by 2s and 3s, rounded down. About log n halvings and log n thirds are possible, so there are O(log² n) different piles. Up to 2 billion, that is a few hundred.
+
+Each is worked out once with constant work. So this takes O(log² n) time and O(log² n) space for the answers. The recursion goes only O(log n) calls deep.
