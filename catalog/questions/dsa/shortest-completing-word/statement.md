@@ -6,7 +6,7 @@ Ignore the digits and spaces on the plate. Upper and lower case count as the sam
 
 <figure data-figure="question"></figure>
 
-At least one word always completes the plate. If several of the shortest ones have the same length, return the one that comes first in `words`.
+At least one word always completes the plate. If several words that complete the plate are equally short, return the one that comes first in `words`.
 
 ## Constraints
 
