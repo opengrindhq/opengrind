@@ -1,9 +1,10 @@
 def min_operations(nums: list[int]) -> int:
     bits = list(nums)
+    last_start = len(bits) - 3
     count = 0
-    for i in range(len(bits) - 2):
+    for i in range(last_start + 1):
         if bits[i] == 0:
-            # This window is the only one that can fix entry i, so it is forced.
+            # Every earlier window is decided, so only the one starting at i can fix entry i.
             for j in range(i, i + 3):
                 bits[j] ^= 1
             count += 1

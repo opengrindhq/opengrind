@@ -1,11 +1,11 @@
 class Solution {
     public int minOperations(int[] nums) {
         int[] bits = nums.clone();
-        int n = bits.length;
+        int lastStart = bits.length - 3;
         int count = 0;
-        for (int i = 0; i + 2 < n; i++) {
+        for (int i = 0; i <= lastStart; i++) {
             if (bits[i] == 0) {
-                // This window is the only one that can fix entry i, so it is forced.
+                // Every earlier window is decided, so only the one starting at i can fix entry i.
                 for (int j = i; j < i + 3; j++) bits[j] ^= 1;
                 count++;
             }
