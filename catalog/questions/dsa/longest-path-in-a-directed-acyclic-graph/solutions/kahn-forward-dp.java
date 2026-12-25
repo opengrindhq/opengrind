@@ -22,7 +22,10 @@ class Solution {
         dist[source] = 0;
         for (int v : order) {
             if (dist[v] < 0) continue;
-            for (int w : adj.get(v)) dist[w] = Math.max(dist[w], dist[v] + 1);
+            for (int w : adj.get(v)) {
+                int candidate = dist[v] + 1;
+                dist[w] = Math.max(dist[w], candidate);
+            }
         }
         int best = 0;
         for (int d : dist) best = Math.max(best, d);
