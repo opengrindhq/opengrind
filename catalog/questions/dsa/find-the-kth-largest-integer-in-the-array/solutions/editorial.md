@@ -6,7 +6,7 @@ Two checks are enough. If the lengths differ, the longer string is larger, becau
 
 With that comparison, the simplest plan is to try every number as the answer. For each candidate, count the entries that are at least as large, the candidate included. If the count is `k` or more, then place `k` holds this number or something larger. So the answer is the largest candidate whose count reaches `k`.
 
-The picture below runs this on the fourth example, with `k = 3`. Watch the counts: 120 and 37 stand too high, and 9 reaches 3 but is not the largest that does.
+The picture below runs this on the fourth example, with `k = 3`. Watch the counts: 120 and 37 stand too high, and 9's count of 5 is enough, but 34 is larger and is enough too.
 
 <figure data-figure="count-each"></figure>
 
