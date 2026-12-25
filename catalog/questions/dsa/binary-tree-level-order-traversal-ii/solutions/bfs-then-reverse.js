@@ -3,20 +3,25 @@
  * @return {number[][]}
  */
 function levelOrderBottom(root) {
-    const levels = [];
-    let frontier = root ? [root] : [];
-    while (frontier.length > 0) {
-        levels.push(frontier.map((node) => node.val));
-        const next = [];
-        for (const node of frontier) {
+    let level = root ? [root] : [];
+    const groups = [];
+    while (level.length > 0) {
+        const values = [];
+        const nextLevel = [];
+        // Parents are read left to right, each adding its left child before its right one,
+        // so the next depth comes out left to right too.
+        for (const node of level) {
+            values.push(node.val);
             if (node.left) {
-                next.push(node.left);
+                nextLevel.push(node.left);
             }
             if (node.right) {
-                next.push(node.right);
+                nextLevel.push(node.right);
             }
         }
-        frontier = next;
+        groups.push(values);
+        level = nextLevel;
     }
-    return levels.reverse();
+    // The groups were saved from the root down. The answer wants the deepest first.
+    return groups.reverse();
 }
