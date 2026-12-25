@@ -1,25 +1,32 @@
 ## Pattern
 
-Work out where things land by running a process on positions instead of on the values themselves, then assign the sorted values in that order.
+Play the process on position numbers to learn the order they come up in, then deal the sorted values into that order. A queue plays the process.
 
 ## Key insight
 
-The reveal routine's moves depend only on how many cards there are. Run it on the positions and you get the order the positions are revealed in. Dealing the sorted values into that order gives the answer.
+A turn never reads the number on a card. So the order the positions come up in is the same for every deck of that size, and we can find it before placing a card.
 
 ## Questions that lead there
 
-1. Take a deck of three cards and follow the routine by hand. Which card comes up first?
-2. Does the routine care what the card values are, or only where they sit?
-3. So what could you run instead, to find the order the places come up in?
-4. How would you store that order, and how would you move the front of it to the back?
-5. Once you know the order, which value goes into the first place it reveals?
+1. Show `question`. Play the routine on the second row. In what order do the cards come up?
+2. Put 1, 2 and 3 in sorted order and play the routine. Which card comes up second?
+3. In one turn, what do you need to know about a card to move it?
+4. So could you play the routine on a deck with no cards placed yet? Show `turn-order` at its start, then step through it.
+5. Read the blue column down at the end. What does it tell you?
+6. Which card must the first of those positions hold? And the second?
+7. In a plain list, what happens to the other items when you remove the first?
+8. We only take from the front and add at the back. What does both cheaply? Show `deal`, then step through it.
+9. Why does the largest card end up second from the top in this deck?
 
 ## Traps
 
-- **Returning the cards sorted.** Ask what the reveal order is for a deck of three after sorting. Let them run `three-cards`.
-- **Rotating the queue the wrong way.** Ask which card goes to the bottom after the first reveal. Let them run `four-cards` and follow each move.
+- **Returning the cards sorted.** Ask which card comes up second. Let them run `three-cards`.
+- **Dealing the cards in the order they were given.** The first position to come up needs the smallest card, so sort first. Let them run `four-cards`.
+- **Dropping the second position instead of moving it to the back.** Ask where its card goes. Let them run `two-cards`.
+- **Reading the turn order the wrong way round.** It gives a position for each turn, not a turn for each position. Small decks hide the mistake. Let them run `falling-cards`.
+- **Moving a position when none is left.** Ask what the last turn does. Let them run `single-card`.
 
 ## Prerequisites
 
-- Queues and removing from the front.
 - Sorting a list of numbers.
+- A queue: adding at the back and taking from the front.
