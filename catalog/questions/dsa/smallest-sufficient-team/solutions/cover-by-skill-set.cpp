@@ -28,11 +28,12 @@ public:
                     continue;
                 }
                 int nxt = mask | have;
-                if (!reached[nxt] || team[nxt].size() > team[mask].size() + 1) {
-                    reached[nxt] = true;
-                    team[nxt] = team[mask];
-                    team[nxt].push_back(p);
-                }
+                vector<int> grown = team[mask];
+                grown.push_back(p);
+                vector<int> old = team[nxt];
+                vector<int> kept = !reached[nxt] || grown.size() < old.size() ? grown : old;
+                reached[nxt] = true;
+                team[nxt] = kept;
             }
         }
         return team[full];

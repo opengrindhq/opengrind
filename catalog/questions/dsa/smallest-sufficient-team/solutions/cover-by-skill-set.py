@@ -15,6 +15,7 @@ def smallest_sufficient_team(req_skills: list[str], people: list[list[str]]) -> 
             if cur is None:
                 continue
             nxt = mask | have
-            if team[nxt] is None or len(team[nxt]) > len(cur) + 1:
-                team[nxt] = cur + [p]
+            grown = cur + [p]
+            old = team[nxt]
+            team[nxt] = kept = grown if old is None or len(grown) < len(old) else old
     return team[full]
