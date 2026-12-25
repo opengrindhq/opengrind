@@ -48,4 +48,4 @@ The score also has to pay for the move. Adding up the largest value of each row 
 
 Each row takes two sweeps and one pass of sums, a constant amount of work per cell. So the time is O(m n). We keep a few lists of `n` scores, which is O(n) space.
 
-In C++ and Java, use 64-bit integers. A grid of 100,000 rows with 100,000 in each reaches 10 billion.
+In C++ and Java, use 64-bit integers. A grid of one column and 100,000 rows, each worth 100,000, reaches 10 billion.
