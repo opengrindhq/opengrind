@@ -1,8 +1,10 @@
-Given a positive integer `n`, return the binary form of every integer from 1 to `n`, in increasing order of the integer.
+You are given a positive integer `n`. Return the binary form of every integer from 1 to `n`, in increasing order of the integer.
 
-Each binary form is a string of `0` and `1` digits with no leading zeros. For example, the integer 2 has the binary form `10`.
+Each binary form is a string of `0` and `1` digits with no leading zeros. For example, 2 is `"10"`, 3 is `"11"` and 4 is `"100"`, so they come in that order.
 
-Return the list of strings.
+The picture shows the answer for `n = 10`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
