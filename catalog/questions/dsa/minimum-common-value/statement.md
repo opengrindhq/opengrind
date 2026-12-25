@@ -1,9 +1,11 @@
-You are given two lists of whole numbers, `nums1` and `nums2`. Both lists are sorted from smallest to largest, and either list may repeat a value.
+You are given two lists of integers, `nums1` and `nums2`. Each list is sorted from smallest to largest, and a value may appear more than once in a list.
 
-A value is common when both lists contain it at least once. Return the smallest common value. If the two lists share no value, return `-1`.
+Return the smallest value that is in both lists. If no value is in both, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums1.length, nums2.length <= 10^5`
 - `1 <= nums1[i], nums2[j] <= 10^9`
-- Both lists are sorted in non-decreasing order.
+- `nums1` and `nums2` are sorted in non-decreasing order.
