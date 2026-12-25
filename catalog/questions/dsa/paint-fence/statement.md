@@ -1,11 +1,14 @@
-A fence has `n` posts in a row. You have `k` paint colours, and every post must be painted exactly one of them.
+A fence has `n` posts in a row, and you have `k` colours of paint. Paint every post one colour. You don't have to use every colour.
 
-The paint must follow one rule: no three neighbouring posts in a row can share the same colour.
+No three posts in a row may share a colour. Two in a row may.
 
-Return the number of ways to paint the fence.
+Return the number of different ways to paint the fence. Two ways are different if any post has a different colour.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
+- `n` and `k` are integers.
 - `1 <= n <= 50`
 - `1 <= k <= 10`
-- The testcases are generated so that the answer fits in a 32-bit signed integer, `0` to `2147483647`.
+- The answer can be 0, and it always fits in a signed 32-bit integer.
