@@ -1,5 +1,5 @@
 function consecutiveNumbersSum(n) {
-    // The factors of two do not change the count, so take them out.
+    // Take every 2 out; the 2s do not change the count.
     while (n % 2 === 0) n /= 2;
     // Count the divisors of what is left, using each prime's exponent.
     let count = 1;
