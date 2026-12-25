@@ -7,11 +7,21 @@ class Solution {
             a = b;
             b = swap;
         }
-        int m = a.length;
-        int front = 0;
-        while (front < m && a[front].equals(b[front])) front++;
-        int back = 0;
-        while (back < m - front && a[m - 1 - back].equals(b[b.length - 1 - back])) back++;
+        // a is the shorter list. Match its words from the start, then the rest of them from the end.
+        int m = a.length, n = b.length;
+        int front = 0, back = 0;
+        while (front < m) {
+            String x = a[front], y = b[front];
+            if (!x.equals(y)) break;
+            front++;
+        }
+        int rest = m - front; // the words the end still has to match, so none is counted twice
+        while (back < rest) {
+            int i = m - 1 - back, j = n - 1 - back;
+            String x = a[i], y = b[j];
+            if (!x.equals(y)) break;
+            back++;
+        }
         return front + back == m;
     }
 }

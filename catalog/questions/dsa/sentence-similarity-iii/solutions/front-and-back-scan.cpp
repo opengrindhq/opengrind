@@ -10,11 +10,21 @@ public:
         vector<string> a = words(sentence1);
         vector<string> b = words(sentence2);
         if (a.size() > b.size()) swap(a, b);
-        int m = a.size();
-        int front = 0;
-        while (front < m && a[front] == b[front]) front++;
-        int back = 0;
-        while (back < m - front && a[m - 1 - back] == b[b.size() - 1 - back]) back++;
+        // a is the shorter list. Match its words from the start, then the rest of them from the end.
+        int m = a.size(), n = b.size();
+        int front = 0, back = 0;
+        while (front < m) {
+            const string &x = a[front], &y = b[front];
+            if (x != y) break;
+            front++;
+        }
+        int rest = m - front;  // the words the end still has to match, so none is counted twice
+        while (back < rest) {
+            int i = m - 1 - back, j = n - 1 - back;
+            const string &x = a[i], &y = b[j];
+            if (x != y) break;
+            back++;
+        }
         return front + back == m;
     }
 
