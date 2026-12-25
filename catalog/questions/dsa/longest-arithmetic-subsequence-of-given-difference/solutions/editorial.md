@@ -1,26 +1,45 @@
-## Best chain length for each value
+## Compare each number with every earlier one
 
-A chain is a subsequence where each element is `difference` more than the one before. Take any element `x` in the array. The best chain that ends at `x` is one longer than the best chain that ends at `x - difference`, if that value appeared earlier in the array. If it didn't, `x` starts a new chain of length 1.
+The numbers we keep can sit far apart, with others in between. So we can't tell where the best subsequence starts, or which numbers it skips.
 
-So scan the array left to right and keep a table from each value to the longest chain that ends at it. For each element `x`:
+Call a subsequence that follows the rule a chain. Every chain ends at some number. So work out the longest chain that ends at each number, and take the largest.
 
-1. Look up `x - difference` in the table. Use 0 if it is missing.
-2. Add 1. That is the length of the best chain ending at `x`.
-3. Store it for `x`, keeping the larger of the old and new values if `x` repeats.
-4. Track the largest length seen.
+The number just before `x` in a chain must be `x - difference`. So look at every earlier number, find the ones with that value, and take the longest chain among them. Then add one for `x`. If there is none, `x` is a chain on its own, of length 1.
 
-Take `arr = [4, 6, 1, 8, 10]` with `difference = 2`:
+The picture below does this on `[1, 7, 4, 10, 7, 10]` with difference 3. Watch the grey numbers: each step compares its number with all of them.
 
-| Element | Look up (x - 2) | Chain length | Largest so far |
-|---|---|---|---|
-| 4 | 2 is missing: 0 | 1 | 1 |
-| 6 | 4 has 1 | 2 | 2 |
-| 1 | -1 is missing: 0 | 1 | 2 |
-| 8 | 6 has 2 | 3 | 3 |
-| 10 | 8 has 3 | 4 | 4 |
+<figure data-figure="every-earlier"></figure>
 
-The answer is 4, from the chain 4, 6, 8, 10.
+It is correct, because the number before `x` has to be one of the earlier ones, and we try them all. But 100,000 numbers need about 5 billion comparisons. That is O(n²) time, which is too slow, and O(n) space for the lengths.
 
-Each element needs one table lookup and one store, so the scan takes O(n) time, with O(n) space for the table.
+## Keep the longest chain for each value
 
-The direct method compares each element with every earlier element. That is O(n) comparisons for each of n elements, so O(n^2) time. It is correct but too slow for 100,000 elements.
+Most of those comparisons find nothing. We know the exact value that must come before `x`, so there is no need to search for it.
+
+Keep one length for each value seen so far: the longest chain that ends at it. A new number reads the entry for `x - difference`, adds one, and writes the result under its own value.
+
+The picture below runs this on the same list. Each step reads at most one entry, in green, and writes one, in purple. Watch the entry for 7. The second 7 comes after the 4, so its length goes from 1 to 3.
+
+<figure data-figure="one-lookup"></figure>
+
+The entries live in a hash map, which finds a key in constant time on average. The key is the value, and what it holds is the length. Building each answer from smaller ones already worked out is called dynamic programming.
+
+### Why one length is enough
+
+The next number cares only about the value before it, not its position. So two chains that end at 7 can be extended by exactly the same later numbers. The longer one always does at least as well, so the shorter one can be forgotten.
+
+Order is safe too. We scan from left to right, so every entry comes from an earlier number.
+
+Code that keeps the first length it finds for a value goes wrong here. The 7 stays at 1, the last 10 gets only 2, and the code returns 3 instead of 4.
+
+### When the difference is 0
+
+Now `x - difference` is `x` itself. The entry a step reads is the one it then writes, so the order of the two matters. The picture below runs `[7, 7, 7, 2]` with difference 0.
+
+<figure data-figure="zero-difference"></figure>
+
+If the code wrote a length of 1 for `x` before reading, the first 7 would find itself. It would return 4 on this list, and the answer is 3.
+
+### Cost
+
+Each number takes two reads and one write, so the scan is O(n) time on average. There is at most one entry for each different value, so the space is O(n).

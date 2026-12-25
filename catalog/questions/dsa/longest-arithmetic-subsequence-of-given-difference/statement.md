@@ -1,8 +1,10 @@
-You are given an array `arr` and an integer `difference`. Find the length of the longest subsequence of `arr` in which each element is exactly `difference` more than the element before it.
+You are given a list of integers `arr` and an integer `difference`. Find the longest subsequence of `arr` in which each number is exactly `difference` more than the one before it. Return its length.
 
-A subsequence keeps the order the elements have in `arr`, but it may skip elements. A single element is a subsequence of length 1.
+<figure data-figure="question"></figure>
 
-Return that length.
+A subsequence keeps the numbers in the order they have in `arr`, but it may skip some. A single number counts as a subsequence of length 1.
+
+Values may repeat, and `difference` may be zero or negative.
 
 ## Constraints
 
