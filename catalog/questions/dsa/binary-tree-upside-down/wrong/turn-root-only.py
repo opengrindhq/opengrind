@@ -1,5 +1,5 @@
 def upside_down_binary_tree(root):
-    # Wrong on purpose: turns only the root and leaves the rest of the left side in place.
+    # Wrong on purpose: turns only the root, and its writes replace the links to everything below the left child.
     if root is None or root.left is None:
         return root
     new_root = root.left
