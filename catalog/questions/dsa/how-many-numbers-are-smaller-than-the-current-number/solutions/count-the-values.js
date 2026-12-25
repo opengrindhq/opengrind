@@ -10,5 +10,9 @@ function smallerNumbersThanCurrent(nums) {
         smaller[v] = total;
         total += count[v];
     }
-    return nums.map((x) => smaller[x]);
+    const answer = [];
+    for (const x of nums) {
+        answer.push(smaller[x]);
+    }
+    return answer;
 }

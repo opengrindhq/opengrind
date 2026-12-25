@@ -1,2 +1,9 @@
 def smaller_numbers_than_current(nums: list[int]) -> list[int]:
-    return [sum(1 for y in nums if y < x) for x in nums]
+    answer = []
+    for x in nums:
+        smaller = 0
+        for y in nums:
+            if y < x:
+                smaller += 1
+        answer.append(smaller)
+    return answer

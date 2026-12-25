@@ -8,4 +8,7 @@ def smaller_numbers_than_current(nums: list[int]) -> list[int]:
     for v in range(101):
         smaller[v] = total
         total += count[v]
-    return [smaller[x] for x in nums]
+    answer = []
+    for x in nums:
+        answer.append(smaller[x])
+    return answer
