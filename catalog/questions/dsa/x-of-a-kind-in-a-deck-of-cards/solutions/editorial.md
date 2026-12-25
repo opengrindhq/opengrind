@@ -24,7 +24,7 @@ That number is the greatest common divisor of the counts. To find it for two cou
 
 Take 9 and 6. Cutting 6 off 9 leaves 3. A size that divides 9 and 6 must also divide that 3. And a size that divides 6 and 3 also divides 9, which is 6 + 3. So 6 and 3 share exactly the sizes that 9 and 6 share, and they are smaller. Repeat until nothing is left over. This is Euclid's algorithm.
 
-The picture below runs it on the same example. Watch the shaded part of `a`: it becomes the next `b`.
+The picture below runs it on the same example. Watch the red part of `a`, the cards left over: they become the next `b`.
 
 <figure data-figure="cut-down"></figure>
 
