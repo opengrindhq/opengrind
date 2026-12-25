@@ -1,6 +1,6 @@
 def repeated_n_times(nums: list[int]) -> int:
-    seen = set()
-    for x in nums:
+    seen = set()  # every value passed so far
+    for i, x in enumerate(nums):
         if x in seen:
             return x
         seen.add(x)
