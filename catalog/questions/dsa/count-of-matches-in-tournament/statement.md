@@ -1,9 +1,11 @@
-A cup has `n` teams. The teams play in rounds until a single champion is left. The rounds follow two rules:
+A cup has `n` teams. They play in rounds until one team, the champion, is left. In each match two teams play: the winner moves on to the next round, and the loser is out of the cup.
 
-- If the number of teams is even, they are paired off and every pair plays one match. Half of the teams move on to the next round.
-- If the number of teams is odd, one team is picked by lot to move on without playing. The other teams are paired off and play one match per pair.
+- If a round starts with an even number of teams, every team is paired with another, and each pair plays one match.
+- If it starts with an odd number, one team picked by lot gets a **bye**: it moves on without playing. The other teams are paired off, and each pair plays one match.
 
-Given `n`, return the total number of matches played until the champion is decided. A cup with one team plays no matches.
+<figure data-figure="question"></figure>
+
+Given `n`, return the total number of matches played in the whole cup. A cup with one team plays no matches.
 
 ## Constraints
 
