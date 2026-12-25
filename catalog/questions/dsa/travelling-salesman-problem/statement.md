@@ -1,8 +1,14 @@
-Picture a set of N sites, labelled 0 through N-1. The grid `dist` gives the cost of going directly from site i to site j. Costs need not match in both directions.
+There are `N` cities, numbered `0` to `N - 1`. `dist[i][j]` is the cost of going straight from city `i` to city `j`. Going back from `j` to `i` may cost a different amount.
 
-A closed circuit must begin at site 0, pass through every site precisely one time, and come back to site 0. Its total is the sum of all hops taken, the final hop home included. Report the least total any such circuit can reach. That total may exceed the range of a 32-bit signed integer.
+A tour starts at city `0`, visits every other city exactly once, and returns to city `0`. Its cost is the sum of its legs, including the leg home.
+
+<figure data-figure="question"></figure>
+
+Return the cost of the cheapest tour. The answer can be too large for a 32-bit integer.
 
 ## Constraints
 
-- `2 <= N <= 16`, where `N` is the number of rows and columns of `dist`
+- `N == dist.length == dist[i].length`
+- `2 <= N <= 16`
 - `0 <= dist[i][j] <= 10^9`
+- `dist[i][i]` is `0`, and no tour uses it.

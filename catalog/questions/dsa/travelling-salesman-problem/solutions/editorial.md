@@ -1,13 +1,56 @@
 ## Try every order
 
-Start the tour at city 0. Every tour is then city 0, an order of the other cities, and the leg back to city 0. Try every order, add up its legs, and keep the cheapest total. This is correct, but there are (N - 1) factorial orders. For 16 cities that is 15 factorial, about 1.3 trillion, so it only works for tiny inputs. Time O(N!*N), space O(N).
+The cheapest next leg can lead to an expensive one later. So we can't pick cities one at a time and be sure.
+
+A tour is a loop, so calling city 0 its start loses nothing. What is left to choose is the order of the other cities. Try every order, add up its legs and the leg home, and keep the least total.
+
+The picture below does this for the first example. From the third order on, watch the pink row.
+
+<figure data-figure="every-order"></figure>
+
+It is correct, because every tour is one of these orders. But there are `(N - 1)!` orders with `N` legs each. That is O(N!) time and O(N) space. Sixteen cities have about 1.3 trillion orders.
 
 ## Track visited sets
 
-Many partial routes behave the same from here on. Two partial routes that start at city 0, have visited the same set of cities and stand in the same city can do exactly the same things next. Only the cheaper one is worth keeping.
+The orders 1, 2, 3 and 2, 1, 3 both end in city 3 with every city visited. They reach it for 16 and 20, and then both pay 6 to get home.
 
-So for every set of visited cities and every city you stand in, store the cheapest route that reaches that state. Start with the set holding only city 0, standing in city 0, at cost 0. To move on, pick an unvisited city and add the leg to it. When every city is visited, add the leg back to city 0 and take the smallest total.
+The same thing happens in the middle of a tour. **When two routes have visited the same cities and stand in the same city, they can finish in exactly the same ways.** So the cheaper one stays ahead, and the other can be dropped.
 
-Walk through example-1. Visiting cities 0 and 2 and standing in 2 costs 9. Move on to 3: the set 0, 2, 3 standing in 3 costs 9 + 8 = 17. Move on to 1: all four cities, standing in 1, costs 17 + 3 = 20. Close the tour: 20 + 1 = 21. That route, 0 to 2 to 3 to 1 and back, is the cheapest tour.
+So keep one number for each pair: the set of visited cities, and the city we stand in. That pair is called a state. Its number is the cost of the cheapest route that reaches it.
 
-There are 2^N sets and N cities to stand in, and each state tries N next cities. Time O(2^N*N^2), space O(2^N*N). For 16 cities that is about 17 million steps and about a million stored costs.
+In the picture below, each row is a set and each column is where we stand. Each step takes one row and extends its routes to every unvisited city. Watch for two routes that land in one box.
+
+<figure data-figure="visited-sets"></figure>
+
+The last row has the cheapest route ending in each city. The tour isn't closed yet, so the picture below adds each leg home.
+
+<figure data-figure="leg-home"></figure>
+
+The answer, 21, comes from the most expensive of the three routes. Only the total with the leg home can be compared.
+
+### A set as a number
+
+The code stores a set as a number called a bitmask: bit `i` is 1 when city `i` has been visited. The set {0, 1, 3} is `1011` in binary, which is 11. The bit for city 0 is on the right.
+
+- `(mask >> nxt) & 1` asks whether a city is visited.
+- `mask | (1 << nxt)` adds a city.
+
+City 0 is always visited, so every set is an odd number.
+
+### Why it's correct
+
+Adding a city makes the number larger. So when the loop reaches a set, every shorter route into it has been tried, and its costs are final.
+
+A dropped route can't hide the best tour. Swap in the cheaper route to the same state, keep the rest of the tour, and the total is no higher.
+
+Solving each small state once and building on it is dynamic programming. This version for tours is known as the Held-Karp algorithm.
+
+### Traps
+
+- **Always taking the cheapest next leg.** On `greedy-trap` it goes 0, 1, 2, 3 and home for 23. The answer is 19.
+- **Leaving out the leg home.** On `two-cities` that returns 6. The answer is 8.
+- **Adding costs in 32 bits.** A tour of 16 cities can cost 16 × 10^9.
+
+### Cost
+
+There are `2^N` sets and `N` cities to stand in. Each state tries up to `N` next cities. That is O(2^N × N²) time and O(2^N × N) space. For 16 cities it is at most 17 million steps and about a million stored costs.
