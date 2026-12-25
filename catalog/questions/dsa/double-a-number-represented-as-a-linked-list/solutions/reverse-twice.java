@@ -4,12 +4,16 @@ class Solution {
         int carry = 0;
         ListNode last = null;
         for (ListNode node = head; node != null; node = node.next) {
-            int total = node.val * 2 + carry;
+            int digit = node.val;
+            int total = 2 * digit + carry;
             node.val = total % 10;
             carry = total / 10;
             last = node;
         }
-        if (carry > 0) last.next = new ListNode(carry);
+        if (carry > 0) {
+            ListNode extra = new ListNode(carry);
+            last.next = extra;
+        }
         return reverse(head);
     }
 
