@@ -1,27 +1,31 @@
 ## Pattern
 
-Score each pair as the sum of two parts that depend on one spot each, then walk once and keep the best value of the first part seen so far.
+A running maximum: split the pair's score into one part for each spot, then walk once and keep the largest earlier part.
 
 ## Key insight
 
-The score of a pair splits into a part from the earlier spot and a part from the later spot. The earlier part can be remembered as a single number, so the later spot can be scored against all earlier spots at once.
+Every earlier spot loses one point at each step walked, all of them together, so their order never changes. The one with the largest rating plus position is the best partner for every later spot.
 
 ## Questions that lead there
 
-1. How many pairs are there on a route of 50,000 spots? What does that cost?
-2. Write the score as a sum of two parts, one for each spot. Which part depends only on the earlier spot, and which only on the later one?
-3. For a fixed later spot, which earlier spot is best? Does the answer change as the later spot moves?
-4. Could you remember the best earlier part as you walk, instead of looking back each time?
-5. In what order must you score and update, so that a spot never pairs with itself?
+1. Show `question`. What makes a pair score well, and what makes it lose points?
+2. How would you find the best pair with no cleverness at all? Show `every-pair`, then step through it.
+3. How many pairs is that for a route of 50,000 spots?
+4. Fix the later spot. What does one earlier spot add to that pair? Show `falling-together`, the first row only.
+5. Now add a second earlier spot. Can it ever catch the first one? Show the second row.
+6. So how many earlier spots do we need to remember?
+7. Which one number tells us which spot is ahead, wherever we are on the route? Show both rows carried back to the start.
+8. At each spot, what do we do first: score it, or compare it with the carried spot? Show `one-walk`, then step through it.
+9. In that walk, when does a new spot take over from the carried one?
 
 ## Traps
 
-- **Two tallest spots.** Ask: "Do the two tallest spots always make the best pair, once the distance counts?" Let them run `tall-spots-far-apart`.
-- **Pairing a spot with itself.** Ask: "When you update the best earlier value, which spot has just been added?" Let them run `self-pair-trap`.
-- **Only close pairs.** Ask: "Can two spots far apart still make the best pair?" Let them run `ends-are-tall`.
+- **Pairing the two tallest spots.** Ask: "Do the two tallest spots always win, once the steps count?" Let them run `tall-spots-far-apart`.
+- **Pairing a spot with itself.** Ask: "If you compare before you score, which spot might this one be paired with?" Let them run `self-pair-trap`.
+- **Trying neighbours only.** Ask: "Can two spots far apart still make the best pair?" Let them run `ends-are-tall`.
+- **Counting steps from the start of the route.** Ask: "Where does the walk between the two spots begin?" Let them run `tall-early-spot`.
 
 ## Prerequisites
 
-- Walking a list while keeping a running maximum.
-- Splitting an expression into a part for each variable.
-- Reasoning about what must be remembered between steps.
+- Walking a list while keeping the largest value seen.
+- Splitting a sum into a part for each variable.
