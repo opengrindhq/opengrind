@@ -16,7 +16,7 @@ The k cheapest bars never cost more than any other k bars. So buy from the lowes
 6. Prices are integers from 1 to 100,000. How could you get the bars in price order without comparing them? Show `count`, then step through it.
 7. Two bars have the same price. Does it matter which one you buy?
 8. At one price, which two numbers limit how many bars you buy? Show `spend`, then step through it.
-9. At price 5, the coins cover only one of the two bars. Why can the loop stop there?
+9. At price 4, the coins cover only one of the two bars. Why can the loop stop there?
 
 ## Traps
 

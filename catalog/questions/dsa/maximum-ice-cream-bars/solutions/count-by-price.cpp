@@ -7,7 +7,7 @@ public:
     int maxIceCream(vector<int>& costs, int coins) {
         int highest = *max_element(costs.begin(), costs.end());
         vector<int> counts(highest + 1, 0);
-        for (int price : costs) counts[price]++;
+        for (int cost : costs) counts[cost]++;
         int bought = 0;
         for (int price = 1; price <= highest; price++) {
             int most = coins / price; // how many bars the coins cover at this price

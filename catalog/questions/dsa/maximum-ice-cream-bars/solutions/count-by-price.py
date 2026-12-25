@@ -1,8 +1,8 @@
 def max_ice_cream(costs: list[int], coins: int) -> int:
     highest = max(costs)
     counts = [0] * (highest + 1)
-    for price in costs:
-        counts[price] += 1
+    for cost in costs:
+        counts[cost] += 1
     bought = 0
     for price in range(1, highest + 1):
         most = coins // price  # how many bars the coins cover at this price

@@ -1,9 +1,9 @@
 class Solution {
     public int maxIceCream(int[] costs, int coins) {
         int highest = 0;
-        for (int price : costs) highest = Math.max(highest, price);
+        for (int cost : costs) highest = Math.max(highest, cost);
         int[] counts = new int[highest + 1];
-        for (int price : costs) counts[price]++;
+        for (int cost : costs) counts[cost]++;
         int bought = 0;
         for (int price = 1; price <= highest; price++) {
             int most = coins / price; // how many bars the coins cover at this price

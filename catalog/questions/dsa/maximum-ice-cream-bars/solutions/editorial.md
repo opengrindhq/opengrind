@@ -6,19 +6,19 @@ The simplest rule is to go through the bars as listed and buy each one the coins
 
 <figure data-figure="listed-order"></figure>
 
-The bars at 7 and 5 take all 12 coins, and four bars are left behind. A dear bar adds one to the count, just as a cheap one does, but it costs more.
+The bars at 5 and 4 take all 9 coins, and four bars are left behind. A dear bar adds one to the count, just as a cheap one does, but it costs more.
 
-So sort the prices from lowest to highest, and buy in that order while the coins last. The picture below runs this on the same bars. The last coin not crossed out shows how many are left.
+So sort the prices from lowest to highest, and buy in that order while the coins last. The picture below runs this on the same bars. The highest white coin says how many are left.
 
 <figure data-figure="price-order"></figure>
 
-This time the same 12 coins buy 4 bars.
+This time the same 9 coins buy 4 bars.
 
 ### Why no other choice wins
 
 Compare groups of the same size. The four cheapest bars cost no more than any other four, and the five cheapest no more than any other five.
 
-In the example, the five cheapest cost 15, which is over 12. So every group of five is over 12 too, and 4 is the most. Taking the best-looking choice each time and never undoing it is called a **greedy** algorithm.
+In the example, the five cheapest cost 12, which is over 9. So every group of five is over 9 too, and 4 is the most. Taking the best-looking choice each time and never undoing it is called a **greedy** algorithm.
 
 ### Cost
 
@@ -28,7 +28,7 @@ For `n` bars, sorting takes O(n log n) time, and the walk after it O(n). The sor
 
 Sorting compares bars with one another to find their order. Here that isn't needed. Prices are integers from 1 to 100,000, so each price can have its own slot in an array, already in order.
 
-Go through the bars once and add one to the slot for each bar's price. Bars at the same price are alike, so a count is all we need. This is the first half of a **counting sort**. In the picture below, watch both bars at price 5 land in one slot.
+Go through the bars once and add one to the slot for each bar's price. Bars at the same price are alike, so a count is all we need. This is the first half of a **counting sort**. In the picture below, watch both bars at price 4 land in one slot.
 
 <figure data-figure="count"></figure>
 
@@ -37,7 +37,7 @@ Now walk the prices from 1 up. At each price, two numbers limit what we buy:
 - how many bars there are: `counts[price]`
 - how many the coins cover: `coins // price`, rounded down
 
-Buy the smaller number, then take away what they cost. The picture below continues the run. Watch price 5, where the coins cover one bar but there are two.
+Buy the smaller number, then take away what they cost. The picture below continues the run. Watch price 4, where the coins cover one bar but there are two.
 
 <figure data-figure="spend"></figure>
 
