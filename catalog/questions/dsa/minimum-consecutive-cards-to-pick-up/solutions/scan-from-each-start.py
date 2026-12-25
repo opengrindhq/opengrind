@@ -6,9 +6,9 @@ def minimum_card_pickup(cards: list[int]) -> int:
         seen = set()
         for j in range(i, n):
             if cards[j] in seen:
-                run = j - i + 1
-                if best == -1 or run < best:
-                    best = run
+                length = j - i + 1
+                if best == -1 or length < best:
+                    best = length
                 break
             seen.add(cards[j])
     return best

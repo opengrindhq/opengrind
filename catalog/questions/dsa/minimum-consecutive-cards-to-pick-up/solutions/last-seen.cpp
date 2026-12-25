@@ -1,20 +1,21 @@
-#include <algorithm>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int minimumCardPickup(vector<int>& cards) {
-        // Values are at most 10^6, so a direct table of last positions is enough.
-        vector<int> lastSeen(1000001, -1);
+        unordered_map<int, int> lastAt;
         int best = -1;
         for (int j = 0; j < (int)cards.size(); j++) {
             int value = cards[j];
-            if (lastSeen[value] != -1) {
-                int run = j - lastSeen[value] + 1;
-                if (best == -1 || run < best) best = run;
+            auto found = lastAt.find(value);
+            if (found != lastAt.end()) {
+                int last = found->second;  // the nearest earlier card with this value
+                int length = j - last + 1;
+                if (best == -1 || length < best) best = length;
             }
-            lastSeen[value] = j;
+            lastAt[value] = j;
         }
         return best;
     }

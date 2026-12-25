@@ -1,8 +1,10 @@
-You are given an array `cards`, where `cards[i]` is the value printed on card `i`.
+You are given a list `cards`, where `cards[i]` is the value printed on card `i`.
 
-You pick up a run of cards that sit next to each other, from some card `i` to some card `j`, both included. The pick counts only if two of the cards in it have the same value.
+<figure data-figure="question"></figure>
 
-Return the number of cards in the shortest run that holds two cards of equal value. If no run can do that, return `-1`.
+You pick up a run of cards that sit next to each other. The run must hold at least two cards with the same value. Other cards may lie between those two.
+
+Return the number of cards in the shortest such run. If no value appears twice, return `-1`.
 
 ## Constraints
 

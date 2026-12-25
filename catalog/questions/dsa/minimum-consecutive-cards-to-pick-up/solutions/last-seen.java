@@ -1,16 +1,15 @@
 class Solution {
     public int minimumCardPickup(int[] cards) {
-        // Values are at most 10^6, so a direct table of last positions is enough.
-        int[] lastSeen = new int[1000001];
-        Arrays.fill(lastSeen, -1);
+        Map<Integer, Integer> lastAt = new HashMap<>();
         int best = -1;
         for (int j = 0; j < cards.length; j++) {
             int value = cards[j];
-            if (lastSeen[value] != -1) {
-                int run = j - lastSeen[value] + 1;
-                if (best == -1 || run < best) best = run;
+            Integer last = lastAt.get(value);  // the nearest earlier card with this value, if any
+            if (last != null) {
+                int length = j - last + 1;
+                if (best == -1 || length < best) best = length;
             }
-            lastSeen[value] = j;
+            lastAt.put(value, j);
         }
         return best;
     }

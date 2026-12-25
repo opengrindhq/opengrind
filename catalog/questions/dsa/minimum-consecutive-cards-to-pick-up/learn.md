@@ -1,27 +1,33 @@
 ## Pattern
 
-For each card, look back at the nearest earlier card with the same value. That pair gives the shortest run that ends at this card.
+One pass over the cards, looking up where each value was last seen.
 
 ## Key insight
 
-For a card, the run that ends there is shortest when it starts at the nearest earlier card with the same value. Only the last position of each value matters, so one pass with a table of last positions finds the answer.
+Among all runs that end at one card, the shortest with a pair using that card starts at the nearest earlier card with the same value. So one stored position for each value, the last one, is enough.
 
 ## Questions that lead there
 
-1. Which two cards give the shortest run? Do they have to be next to each other?
-2. Imagine you are standing on one card. Which earlier card with the same value should you measure to?
-3. If a value has appeared several times, which of its earlier cards matters for a card that comes later?
-4. How much memory do you need to remember the last position of each value?
-5. Does a run that starts at a later card ever beat one that starts earlier?
-6. If there are no repeated values at all, what does the table look like at the end?
+1. Show `question`. Which values repeat, and how many cards does each pair need?
+2. How would you find the shortest run with no cleverness at all?
+3. Show `each-start`, then step through it. Why can a walk stop at the first repeat?
+4. How many cards do the walks read when 100,000 cards are all different?
+5. Now stand on one card and make it the end of the run. Where could the run start?
+6. Show `nearest-copy` up to the older copy. Is there a better place to start? Then show the nearest one.
+7. So what do you need to remember about each value as you walk?
+8. Show `last-copy`, then step through it. At position 4, the run is too long to help. Why do we still write down the new position?
+9. A lookup finds nothing. Why can we forget every run that ends at that card?
+10. The two cards are at positions 1 and 3. How many cards is that run?
 
 ## Traps
 
-- **Remembering the first copy.** Ask which earlier copy is closest to the card at the end. Let them run `first-copy-trap`.
-- **Looking only at neighbours.** Ask whether matching cards must sit side by side. Let them run `adjacent-trap`.
-- **Forgetting the plus one.** Ask how many cards a run from position 0 to position 1 holds. Let them run `two-nines`.
+- **Remembering the first copy.** Ask: "Which earlier copy is closest to the card at the end?" Let them run `first-copy-trap`.
+- **Looking only at neighbours.** Ask: "Must the two matching cards sit side by side?" Let them run `adjacent-trap`.
+- **Forgetting the plus one.** Ask: "How many cards lie from position 0 to position 1, both included?" Let them run `two-nines`.
+- **Walking from every start on a long list.** Ask how far each walk goes when no value repeats. Let them run `distinct-big`.
 
 ## Prerequisites
 
-- Hash maps, or a direct table, for looking up a value.
-- Counting the cards in a run from its first and last positions.
+- Lists and a single pass over them.
+- Reading a dictionary or map by key, and what a lookup costs.
+- Counting the items from one position to another, both included.
