@@ -24,7 +24,7 @@ Uncrossing two walks never makes the total larger. So with everything in order a
 - **Ignoring the room.** Ask: "How many robots can the factory at 1 actually repair?" Let them run `trap-ignore-limits`.
 - **Sorting only the robots.** Ask which factory comes first along the road. Let them run `unsorted-factories`.
 - **Filling the row you are reading.** Ask: "Could one factory take two blocks this way?" Let them run `trap-ignore-limits`.
-- **Starting every box at 0.** Ask: "Can no factory at all repair one robot for free?" Let them run `lone-robot`.
+- **Starting every box at 0.** Ask: "With no factory open yet, can one robot be repaired for free?" Let them run `lone-robot`.
 
 ## Prerequisites
 
