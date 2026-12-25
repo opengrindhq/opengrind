@@ -1,5 +1,5 @@
 def odd_cells(m: int, n: int, indices: list[list[int]]) -> int:
-    # Wrong on purpose: counts only odd rows against even columns.
+    # Wrong on purpose: counts only odd rows with even columns, and leaves out even rows with odd columns.
     row_picks = [0] * m
     col_picks = [0] * n
     for r, c in indices:
