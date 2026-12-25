@@ -4,7 +4,11 @@ class Solution {
         while (length > 1) {
             // Left to right: nums[i + 1] is still the old value when nums[i] is written.
             for (int i = 0; i + 1 < length; i++) {
-                nums[i] = (nums[i] + nums[i + 1]) % 10;
+                int left = nums[i];
+                int right = nums[i + 1];
+                int total = left + right;
+                int digit = total % 10;
+                nums[i] = digit;
             }
             length--;
         }
