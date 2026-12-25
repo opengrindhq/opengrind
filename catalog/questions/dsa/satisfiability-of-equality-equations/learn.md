@@ -14,9 +14,9 @@ Equality passes along a chain: if a equals b and b equals c, then a equals c. So
 4. In `relabel`, why did d get a new label when b==c was read?
 5. How many labels might one == rewrite? What if there were a million names, not 26 letters?
 6. How could a whole group move by changing one thing? What would each letter need to remember?
-7. Show `join`, then step through it. When b==c is read, which arrow is new, and which letters does it move?
+7. Show `join`, then step through it up to c==a. When b==c is read, which arrow is new, and which letters does it move?
 8. What did c==a change about the groups, and why?
-9. Now what does a != ask of the groups? Show `check`, then step through it.
+9. Now what does a != ask of the groups? Step through the last two steps of `join`.
 10. If every != has its letters in two groups, how do you pick the numbers?
 11. Could we check each != as we read it? Show `too-early`, then step through it.
 

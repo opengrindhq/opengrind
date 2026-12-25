@@ -20,13 +20,11 @@ We don't need to rewrite a whole group. **Every letter can follow links to one l
 
 Each letter points at a parent, and at first it is its own parent. Follow parents until a letter is its own parent. That letter is the root, and it names the group. This structure is called union-find.
 
-For each `==`, find both roots and point one at the other. The `!=` equations wait. Watch the arrows when `b==c` arrives: only `b` gets a new one, but `a` now leads to `d` as well.
+For each `==`, find both roots and point one at the other. The `!=` equations wait. When every `==` is read, the groups are final. Then go back to each `!=` and compare its two roots.
+
+Watch the arrows when `b==c` arrives. Only `b` gets a new one, but `a` now leads to `d` as well.
 
 <figure data-figure="join"></figure>
-
-Now the groups are final. Go back to each `!=` and compare the two roots.
-
-<figure data-figure="check"></figure>
 
 ### Why it is right
 
