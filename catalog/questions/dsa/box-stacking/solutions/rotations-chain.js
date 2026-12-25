@@ -17,13 +17,13 @@ function tallestStack(height, width, length) {
     const best = new Array(m).fill(0);
     let ans = 0;
     for (let i = 0; i < m; i++) {
-        let top = 0;
+        let under = 0;
         for (let j = 0; j < i; j++) {
             if (items[j][0] > items[i][0] && items[j][1] > items[i][1]) {
-                top = Math.max(top, best[j]);
+                under = Math.max(under, best[j]);
             }
         }
-        best[i] = top + items[i][2];
+        best[i] = under + items[i][2];
         ans = Math.max(ans, best[i]);
     }
     return ans;
