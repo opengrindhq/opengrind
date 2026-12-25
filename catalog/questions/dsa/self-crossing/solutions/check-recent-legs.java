@@ -1,13 +1,21 @@
 class Solution {
     public boolean isSelfCrossing(int[] distance) {
-        int[] d = distance;
-        for (int i = 3; i < d.length; i++) {
-            // The new leg cuts across the leg two back.
-            if (d[i] >= d[i - 2] && d[i - 1] <= d[i - 3]) return true;
-            // The new leg lands exactly on the leg three back, closing a loop.
-            if (i >= 4 && d[i - 1] == d[i - 3] && d[i] + d[i - 4] >= d[i - 2]) return true;
-            // The new leg wraps around and crosses the leg five back.
-            if (i >= 5 && d[i - 2] >= d[i - 4] && d[i - 1] <= d[i - 3] && d[i - 1] + d[i - 5] >= d[i - 3] && d[i] + d[i - 4] >= d[i - 2]) return true;
+        for (int i = 3; i < distance.length; i++) {
+            int leg = distance[i];
+            int oneBack = distance[i - 1];
+            int twoBack = distance[i - 2];
+            int threeBack = distance[i - 3];
+            int fourBack = i >= 4 ? distance[i - 4] : 0;
+            int fiveBack = i >= 5 ? distance[i - 5] : 0;
+            // How far ahead the near end of the leg four back is, and the whole leg five back.
+            int gap = twoBack - fourBack;
+
+            // The new leg cuts across the leg three back.
+            if (oneBack <= threeBack && leg >= twoBack) return true;
+            // The new leg runs into the end of the leg four back, on the same line.
+            if (i >= 4 && oneBack == threeBack && leg >= gap) return true;
+            // The new leg meets the leg five back from outside.
+            if (i >= 5 && gap >= 0 && oneBack <= threeBack && oneBack + fiveBack >= threeBack && leg >= gap) return true;
         }
         return false;
     }

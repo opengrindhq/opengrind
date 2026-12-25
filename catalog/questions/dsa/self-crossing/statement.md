@@ -1,6 +1,12 @@
-You are given an array of integers `distance`. Start at the origin of a grid and walk a path made of straight legs. The first leg goes north for `distance[0]` units, the next goes west for `distance[1]` units, then south for `distance[2]`, then east for `distance[3]`. After each leg the direction turns counter-clockwise, and the four directions repeat in that order.
+You start at the point `(0, 0)` of a flat map and walk a path of straight legs. The array `distance` gives the length of each leg, in order.
 
-Return `true` if the path ever touches or crosses a point it has already walked through, including its starting point. Otherwise return `false`.
+The first leg goes north for `distance[0]` metres. The next goes west for `distance[1]`, the next south for `distance[2]`, and the next east for `distance[3]`. Then the directions repeat in the same order: north, west, south, east.
+
+Return `true` if the path ever crosses or touches a point it has already been to. The starting point counts. Otherwise return `false`.
+
+The picture below shows the first three legs of the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
