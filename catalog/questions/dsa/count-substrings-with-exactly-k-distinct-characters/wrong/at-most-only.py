@@ -1,5 +1,5 @@
 def count_k_distinct(s: str, k: int) -> int:
-    # Wrong on purpose: counts windows with at most k letters and never subtracts.
+    # Wrong on purpose: counts the substrings with at most k different letters and never subtracts.
     counts = {}
     left = 0
     total = 0
