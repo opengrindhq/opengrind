@@ -1,12 +1,13 @@
 def best_team_score(scores: list[int], ages: list[int]) -> int:
-    # Wrong on purpose: a player may follow only someone with a strictly lower score, so ties are refused.
+    # Wrong on purpose: a player joins only squads whose last player has a strictly lower score, so equal scores never share one.
     order = sorted(range(len(scores)), key=lambda i: (ages[i], scores[i]))
     best = []
     for pos, i in enumerate(order):
+        score = scores[i]
         top = 0
         for prev in range(pos):
             j = order[prev]
-            if scores[j] < scores[i]:
+            if scores[j] < score:
                 top = max(top, best[prev])
-        best.append(scores[i] + top)
+        best.append(score + top)
     return max(best)
