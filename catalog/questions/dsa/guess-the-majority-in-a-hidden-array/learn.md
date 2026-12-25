@@ -1,25 +1,32 @@
 ## Pattern
 
-Compare every value with one reference value, using only a question that reveals how four values split, then count the matches.
+Compare everything with one fixed item. When there are only two possible values, knowing which indices hold the same value as index 0 is enough to count both.
 
 ## Key insight
 
-A four-index query cannot say "these two are equal" directly. But two queries that share three indices and differ only by swapping one index do say it: if the swapped values are equal, the two answers match, and if they differ, the answers cannot match. One pass then counts the matches, and the count decides the majority.
+A query's result depends only on the count of ones among its four values. Swap one index, and that count stays or moves by one. Counts that are one apart never give the same result. So ask with index 0, swap it for index `i`, and ask again: equal results mean equal values.
 
 ## Questions that lead there
 
-1. What does a query on four indices really measure, in terms of how many ones it contains?
-2. If you swap one index for another, how much does that count change?
-3. Can two different counts give the same query answer? What about counts one apart?
-4. Once you know how many values match the first one, how do you decide which value is the majority?
+1. Show `question`. You can see every value here. Which indices could you return? What can your code find out?
+2. Suppose you knew which indices hold the same value as index 0. How would you find the most common value from that?
+3. Why is there no need to compare index 3 with index 4?
+4. A query covers four values. What about those four decides the result?
+5. Show `results`, then step through it. Before each step, ask which column the query moves to and what it returns there.
+6. One and three ones both return 2. Why is that no problem after one swap?
+7. You want to compare index 5 with index 0. Which queries do you ask? What changes when you compare index 2?
+8. Show `walk`, then step through it. Before each step, ask what the two queries will return, and what that says about the index.
+9. The pass is over. Which counts let you return 0, and which mean another index?
+10. Show `decide`, then step through it. Ask what to return for each array before the row fills in.
+11. How many queries does the whole pass make, and is that within the limit?
 
 ## Traps
 
-- **Treating a tie as a win.** Ask what should come back when the two values are equally common. Let them run `even-tie`.
-- **Skipping the first few positions.** Ask what the queries say about index 1 compared with index 0. Let them run `skip-trap`.
-- **Calling a single value a majority.** Ask what the count of matches is when every value is the same, and what the code should return then. Let them run `all-zero`.
+- **Treating a tie as a win for index 0.** Ask what to return when exactly half the values are the same. Let them run `even-tie`, then show the second array of the picture decide.
+- **Skipping indices 1 to 4.** Ask what they know about index 1 before any query. Let them run `skip-trap`, then show the picture skipped and step through it.
+- **Using indices 1, 2 and 3 for every comparison.** Ask which four indices the query gets for index 2. Let them run `odd-five`: the query fails because an index repeats.
 
 ## Prerequisites
 
-- Counting with a loop and a tally.
-- Reasoning about what a query result tells you about the values it covers.
+- Counting in one pass over an array.
+- Counting calls as a cost, not only how long the code runs.

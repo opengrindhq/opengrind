@@ -1,11 +1,43 @@
+We only need to know which value is more common. But no query tells us a value, and none compares just two of them.
+
+Suppose we could compare two indices. The simplest plan compares every pair, so each index learns how many others share its value. A comparison will turn out to cost two queries, so that is about `n * n` queries. For 100,000 values that is 10 billion, and the limit is 200,000.
+
+Most of that work is wasted. There are only two values, so comparing every index with index 0 is enough. An index either holds the same value as index 0, or it holds the other one.
+
 ## Compare each index with index 0
 
-Call the value at index 0 the reference. For every other index `i`, you want to know whether its value equals the reference. A single query does not tell you that directly, but two queries can.
+How can queries compare two indices? Ask about index 0 together with three other indices. Then swap index 0 for index `i`, keep the same three, and ask again. Only one index changed, so any difference in the results comes from it.
 
-Pick three indices that are neither 0 nor `i`. Ask one query on those three plus 0, and one on those three plus `i`. The two sets differ only in one position: 0 in the first, `i` in the second. If the values match, the number of ones in both sets is the same, so the results match. If the values differ, the count of ones changes by one, and the result (which is twice the distance of that count from 2) cannot stay the same. So equal results mean equal values.
+The picture below shows why the results can be trusted. Watch how far one swap can move.
 
-The three shared indices are taken from 1 to 4 when `i` is among them, and from 1, 2 and 3 otherwise. The query indices are sorted before each call.
+<figure data-figure="results"></figure>
 
-After one pass, count the matches with the reference. If more than half the array matches index 0, the answer is 0. If more than half differs, the answer is any index that differs, because all differing values are the other value. Otherwise the counts are tied and the answer is -1. This uses at most `2 * (n - 1)` queries: O(n) time, O(1) space.
+The same value leaves the count of ones alone, so the result stays the same. The other value changes the count by one, and that always changes the result. So equal results mean equal values, and different results mean different values.
 
-On the first example, `reader = [1, 1, 0, 1, 0]`, the reference is 1. Index 1 matches, index 2 does not, index 3 matches, and index 4 does not. That is 3 matches out of 5, more than half, so the answer is index 0.
+Now do this for every index from 1 on. We use indices 1, 2 and 3 as the three that stay. When `i` is one of them, we use index 4 in its place, because a query needs four different indices. The code sorts each four before it asks, to keep them in increasing order.
+
+<figure data-figure="walk"></figure>
+
+### What the counts decide
+
+After the pass we know how many values are the same as the one at index 0, and how many differ. We also kept the first index that differs.
+
+<figure data-figure="decide"></figure>
+
+- More than half are the same: return 0.
+- More than half differ: return the index we kept. With only two values, all the ones that differ are equal.
+- Neither: it is a tie, so return -1.
+
+An odd length can never tie. An even length can, and `even-tie` catches code that returns 0 when exactly half are the same.
+
+### The trap: skipping the first indices
+
+Indices 1 to 4 need their own choice of three, so it is tempting to skip them and count them as the same. On `skip-trap` that returns the wrong index.
+
+<figure data-figure="skipped"></figure>
+
+Four unchecked indices can move the count by up to four. That is enough to turn the answer around.
+
+### Cost
+
+Each of the other `n - 1` indices takes two queries, so we make `2 * (n - 1)`. That is two under the limit, and O(n) queries. We keep one count and one index, so space is O(1).
