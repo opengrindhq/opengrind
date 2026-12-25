@@ -6,7 +6,8 @@ public:
     int minimumOperations(vector<int>& nums) {
         int count = 0;
         for (int x : nums) {
-            if (x % 3 != 0) {
+            int remainder = x % 3;
+            if (remainder != 0) {
                 count++;
             }
         }
