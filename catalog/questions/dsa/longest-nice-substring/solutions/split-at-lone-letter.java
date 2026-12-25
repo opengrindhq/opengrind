@@ -1,11 +1,16 @@
+import java.util.HashSet;
+import java.util.Set;
+
 class Solution {
     public String longestNiceSubstring(String s) {
-        boolean[] present = new boolean[128];
-        for (int i = 0; i < s.length(); i++) present[s.charAt(i)] = true;
+        Set<Character> letters = new HashSet<>();
+        for (char ch : s.toCharArray()) letters.add(ch);
         for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            char other = Character.isLowerCase(c) ? Character.toUpperCase(c) : Character.toLowerCase(c);
-            if (!present[other]) {
+            char ch = s.charAt(i);
+            char other = Character.isLowerCase(ch) ? Character.toUpperCase(ch) : Character.toLowerCase(ch);
+            boolean lone = !letters.contains(other);
+            if (lone) {
+                // No nice substring can contain this letter, so solve each side on its own.
                 String left = longestNiceSubstring(s.substring(0, i));
                 String right = longestNiceSubstring(s.substring(i + 1));
                 return right.length() > left.length() ? right : left;
