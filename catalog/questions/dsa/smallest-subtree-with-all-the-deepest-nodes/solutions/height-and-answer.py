@@ -1,15 +1,19 @@
 def subtree_with_all_deepest(root):
+    # Returns (height, top): the nodes on the longest way down from node, and the root of the
+    # smallest subtree that holds all the deepest nodes at or below node.
     def walk(node):
-        # Returns (height of this subtree, root of the smallest subtree holding all its deepest nodes).
         if node is None:
             return 0, None
-        lh, lnode = walk(node.left)
-        rh, rnode = walk(node.right)
-        if lh > rh:
-            return lh + 1, lnode
-        if rh > lh:
-            return rh + 1, rnode
-        # Both sides reach the same depth, so only this node holds all the deepest nodes.
-        return lh + 1, node
+        left_height, left_top = walk(node.left)
+        right_height, right_top = walk(node.right)
+        if left_height > right_height:
+            top = left_top
+        elif right_height > left_height:
+            top = right_top
+        else:
+            # Both sides reach the same depth, so only this node holds all the deepest nodes.
+            top = node
+        height = 1 + max(left_height, right_height)
+        return height, top
 
     return walk(root)[1]

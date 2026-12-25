@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <utility>
 using namespace std;
 
@@ -8,14 +9,22 @@ public:
     }
 
 private:
-    // Returns (height of this subtree, root of the smallest subtree holding all its deepest nodes).
+    // Returns (height, top): the nodes on the longest way down from node, and the root of the
+    // smallest subtree that holds all the deepest nodes at or below node.
     pair<int, TreeNode*> walk(TreeNode* node) {
         if (node == nullptr) return {0, nullptr};
-        auto left = walk(node->left);
-        auto right = walk(node->right);
-        if (left.first > right.first) return {left.first + 1, left.second};
-        if (right.first > left.first) return {right.first + 1, right.second};
-        // Both sides reach the same depth, so only this node holds all the deepest nodes.
-        return {left.first + 1, node};
+        auto [leftHeight, leftTop] = walk(node->left);
+        auto [rightHeight, rightTop] = walk(node->right);
+        TreeNode* top;
+        if (leftHeight > rightHeight) {
+            top = leftTop;
+        } else if (rightHeight > leftHeight) {
+            top = rightTop;
+        } else {
+            // Both sides reach the same depth, so only this node holds all the deepest nodes.
+            top = node;
+        }
+        int height = 1 + max(leftHeight, rightHeight);
+        return {height, top};
     }
 };

@@ -1,27 +1,54 @@
-## One post-order walk that returns height and answer together
+## Measure both sides and step down
 
-Define a helper that takes a node and returns two things: the height of its subtree (a leaf has height 1, and an empty side has height 0), and the root of the smallest subtree holding all the deepest nodes below it.
+The deepest nodes may sit close together or far apart. One subtree has to hold them all, and we want the smallest.
 
-For a node, look at its two children:
+The whole tree always works, so start at the root and try to shrink it. Look at the root's two sides. The height of a side is the number of nodes on its longest way down, and an empty side has height 0.
 
-- If the left side is taller, every deepest node lies on the left, so pass up the left side's answer, with the height plus one.
-- If the right side is taller, do the same on the right.
-- If both sides are equally tall, the deepest nodes are split between them. Only this node holds them all, so pass up this node.
+If one side is higher, it reaches deeper. The other side stops short of the deepest level, so it holds no deepest node. Step to the child on the higher side: its subtree is smaller and still holds them all.
 
-The root's answer is the result. Each node is visited once, so the time is O(n). The recursion goes as deep as the tree, so the extra space is O(h).
+If both sides are equally high, each one holds a deepest node. Going down either side would lose the other one. So stop: this node is the answer.
 
-With at most 500 nodes, a plainer method that finds the deepest nodes and then their common ancestor would also be fast enough. The single walk is the one to know, because it is the same idea with no second pass.
+The picture below runs it on the first example. Watch what gets crossed out at each step.
 
-Walk through the first example, `root = [1, 2, 3, 4, 5, 6, 7, null, null, 8, 9]`:
+<figure data-figure="walk-down"></figure>
 
-| Node | Left side | Right side | Result (height, answer) |
-|---|---|---|---|
-| 4 | empty | empty | (1, 4) |
-| 8 and 9 | empty | empty | (1, leaf) |
-| 5 | (1, 8) | (1, 9) | tie, so (2, 5) |
-| 2 | (1, 4) | (2, 5) | right is taller, so (3, 5) |
-| 6 and 7 | empty | empty | (1, leaf) |
-| 3 | (1, 6) | (1, 7) | tie, so (2, 3) |
-| 1 | (3, 5) | (2, 3) | left is taller, so (4, 5) |
+This is correct, but it repeats work. Each step down measures the same nodes again. In a chain of 500 nodes that adds up to about 125,000 node visits. The time is O(n × h), where h is the height of the tree. The space is O(h), for the recursion that measures a side.
 
-The answer is the subtree of 5: 5, 8 and 9.
+## Hand up the height and the answer
+
+Measuring node 1 already found the height of every node below it. We threw those heights away, then measured them again.
+
+So let each node hand its height up to its parent when it finishes. It can hand up its answer too: the root of the smallest subtree that holds the deepest nodes below it. We call that node its top.
+
+Each node then compares the two heights its children gave it:
+
+1. One side is higher: pass up that side's top.
+2. Both are equally high: the top is this node itself. A node with no children lands here too, with 0 on both sides.
+
+Either way, its own height is 1 plus the higher side.
+
+The picture below runs it. Node 3 has a top of its own, itself. Watch the root cross it out, because that side is shorter.
+
+<figure data-figure="hand-up"></figure>
+
+Children finish before their parent, an order called post-order. Recursion gives it to us: the two calls come before the comparison. The node we return is the lowest common ancestor of the deepest nodes: the lowest node that has them all in its subtree.
+
+### Why nothing is missed
+
+A deepest node below some node is on its left side or its right side. If one side is higher, all of them are there, and that side has already found its smallest subtree. If the sides tie, each holds at least one. No node below this one has both sides under it, so this node is the lowest that works.
+
+### The traps
+
+The tie is where a near-miss breaks. The picture below has one deepest node in each branch.
+
+<figure data-figure="tie-at-root"></figure>
+
+Keeping only the last deepest node you reach returns node 5 here, on `two-deep-branches`. It loses node 4.
+
+Writing `>=` where the code needs `>` breaks the tie too. A node with no children then takes the top of an empty side, so the code returns nothing at all. Handling those nodes apart doesn't save it. On `balanced-tie`, the tree `[2, 1, 3]`, the root still goes left and returns node 1. The answer is the whole tree.
+
+The other trap is to follow the side with more nodes. In `size-decoy`, the left side has seven nodes but is only three high. The right side has five nodes in a chain, and the deepest node is at its end.
+
+### Cost
+
+Each node is handled once, with constant work, so the time is O(n). The recursion goes as deep as the tree, so the space is O(h). In a chain, h is n.
