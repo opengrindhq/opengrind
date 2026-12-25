@@ -1,25 +1,33 @@
 ## Pattern
 
-A tree walk that uses a rule about the values to stop early.
+Depth-first walk of a tree that uses a rule about its values to skip whole parts, also called pruning.
 
 ## Key insight
 
-Every parent holds the smaller of its two children, so the root holds the smallest value and every node holds the smallest value of its own subtree. A node with a bigger value therefore has only bigger values below it. The walk only needs the first bigger value on each path, and the answer is the smallest of those.
+Every parent holds the smaller of its two children, so nothing below a node is smaller than the node itself. The root holds the smallest value. Once the walk meets a bigger value, nothing below it can be a better answer. So the answer is the smallest of the first bigger values, one on each path.
 
 ## Questions that lead there
 
-1. Where is the smallest value in this tree, and how do you know?
-2. If a node holds the root's value, could the answer be below it? If a node holds a bigger value, could the answer be below it?
-3. Once a node holds a bigger value, what can you say about every value under it?
-4. So which nodes must you still visit, and which can you leave alone?
+1. Show `question`. Where is the smallest value, and how do you know?
+2. The smallest value repeats. So what exactly are we looking for?
+3. How would you find it without using the rule about parents and children? Show `visit-all`, then step through it.
+4. After 5 was found, what did the visits to its children change?
+5. A parent holds the smaller of its two children. What does that say about every value below a 5?
+6. So when the walk meets a value bigger than the root's, is there any reason to look below it?
+7. And when a node holds the same value as the root? Could the answer be below it?
+8. Put the two cases together. Show `stop-at-bigger`, then step through it.
+9. The walk met 5 before 3. Why couldn't it return 5 straight away?
+10. On which tree does this still visit every node?
 
 ## Traps
 
 - **Looking only at the root's children.** Ask what happens when both children hold the root's value. Let them run `equal-children-deeper`.
 - **Searching only one branch.** Ask which branch can hold the answer. Let them run `two-level-typical`.
-- **Counting repeated values as a second value.** Ask whether a value that repeats is a second value. Let them run `all-equal-small`.
+- **Returning the first bigger value.** Ask whether another path could hold a smaller one. Let them run `example-4`.
+- **Counting a repeat as the second value.** Ask whether a second copy of the smallest value counts. Let them run `all-equal-small`.
+- **Using the largest integer for "none found".** Ask whether a node could hold that value. Let them run `value-limits-pair`.
 
 ## Prerequisites
 
-- Walking a binary tree from the root with a stack or recursion.
-- Reading a parent-equals-minimum rule and what it implies for the subtrees.
+- Walking a binary tree from the root, with a stack or with recursion.
+- Keeping the smallest value seen so far in one pass.
