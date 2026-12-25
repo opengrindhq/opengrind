@@ -1,8 +1,12 @@
-A linked list is passed in through its first node. Its values are unique, and they are the integers from `0` to `n - 1` in some order. Alongside it comes an array `nums` of distinct values taken from the list.
+You are given the first node, `head`, of a linked list. Its values are the integers from `0` to `n - 1`, each used once, in any order. You are also given `nums`, a list of different values taken from the linked list, in any order.
 
-Two values in `nums` are neighbours when they sit next to each other in the list. Values that are linked through a chain of neighbours form one component. A value that has no neighbour in `nums` is a component on its own.
+Two values in `nums` are neighbours when their nodes are next to each other in the linked list. Values joined by a chain of neighbours form one component. A value with no neighbour in `nums` is a component on its own.
 
 Return the number of components.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
