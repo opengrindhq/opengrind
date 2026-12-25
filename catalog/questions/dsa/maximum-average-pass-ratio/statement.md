@@ -1,8 +1,10 @@
-A school has several classes. Each entry `classes[i] = [pass_i, total_i]` says that class `i` has `total_i` students enrolled, and `pass_i` of them will pass the final exam.
+A school has several classes, and each will sit a final exam. `classes[i] = [pass_i, total_i]` means that class `i` has `total_i` students, and `pass_i` of them will pass.
 
-The pass ratio of a class is `pass_i / total_i`. You also have `extra_students` strong students, each certain to pass whichever class they join. Each of them must be assigned to exactly one class, and a class may take any number of them. Assigning a student raises that class's pass count and its total count by one.
+The pass ratio of a class is `pass_i / total_i`. There are also `extra_students` more students, and each of them will pass whichever class they join. Each one must join exactly one class, and a class can take any number of them. A student who joins raises both the class's pass count and its total by one.
 
-The average pass ratio is the mean of the pass ratios of all the classes. Make the assignments that give the largest possible average, and return that average. Answers within 10^-5 of the true value are accepted.
+Place the extra students so that the average of all the classes' pass ratios is as large as possible. Return that average. An answer within 10^-5 of the true value is accepted.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
