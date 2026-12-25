@@ -6,17 +6,23 @@ using namespace std;
 class Solution {
 public:
     vector<string> commonChars(vector<string>& words) {
-        vector<int> least(26, 0);
-        for (char ch : words[0]) least[ch - 'a']++;
+        vector<int> least = countLetters(words[0]);  // the fewest copies of each letter in any word so far
         for (size_t w = 1; w < words.size(); w++) {
-            vector<int> here(26, 0);
-            for (char ch : words[w]) here[ch - 'a']++;
+            vector<int> here = countLetters(words[w]);
             for (int i = 0; i < 26; i++) least[i] = min(least[i], here[i]);
         }
         vector<string> answer;
         for (int i = 0; i < 26; i++) {
-            for (int t = 0; t < least[i]; t++) answer.push_back(string(1, (char)('a' + i)));
+            string letter(1, (char)('a' + i));
+            for (int t = 0; t < least[i]; t++) answer.push_back(letter);
         }
         return answer;
+    }
+
+private:
+    vector<int> countLetters(const string& word) {
+        vector<int> table(26, 0);
+        for (char ch : word) table[ch - 'a']++;
+        return table;
     }
 };

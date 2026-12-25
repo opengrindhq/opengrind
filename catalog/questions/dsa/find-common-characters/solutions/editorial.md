@@ -1,22 +1,49 @@
 ## Match each letter against the other words
 
-Walk the letters of the first word. For each letter, check whether every other word still has a copy of it. If every word does, take one copy out of each of those words and keep the letter. Taking the copies out is what makes repeats count correctly.
+Finding the letters that every word has is easy. The hard part is how many times each one goes in the answer.
 
-Each letter is checked against each word, and each check and removal scans a word of up to `L` letters. That is O(m·L²) time for `m` words of length `L`, and O(m·L) space for the copies.
+Take the fourth example: `noon`, `spoon` and `onion`. The first word has two `n`'s, but `spoon` has only one. So the second `n` of `noon` has nothing to pair with.
+
+The simplest way does that pairing by hand. Take the letters of the first word one at a time. If every other word still has an unused copy, take one copy out of each and add the letter to the answer. If any word has none, skip the letter and take nothing out.
+
+The picture below runs this on the example. Watch what happens to the second `n`.
+
+<figure data-figure="match"></figure>
+
+It is correct because each copy in the answer uses up its own copy in every word. A letter stops being added when some word runs out of it.
+
+The slow part is the searching. With `m` words of up to `L` letters, each letter of the first word may read every letter of every other word. That is O(m·L²) time. The unused letters are copies of the words, so the space is O(m·L).
 
 ## Count each word, keep the smallest count per letter
 
-Build a table of 26 counts for each word. Start with the first word's table. For every other word, replace each count with the smaller of the two. What is left is the number of copies each letter has in every word. Write each letter out that many times.
+In the first approach, a letter stopped when one word ran out of it. So where the copies sit never matters. Only the word with the fewest copies does.
 
-Counting reads every letter once, and each word then costs 26 steps for the minimum. The total is O(S + 26·m) time, where `S` is the total length of the words, and O(26) space.
+That means we can count instead of search. Count the letters of the first word and keep those counts in a row, `least`. Then count each other word. For every letter, keep the smaller of the two numbers.
 
-On the first example, `words = ["apple", "pear", "maple"]`:
+The picture below does this on the same three words. Watch the `n` column: `spoon` lowers it, and `onion` can't raise it again. Once all the words are read, each letter is written out as many times as `least` says.
 
-| Letter | apple | pear | maple | Smallest |
-|---|---|---|---|---|
-| a | 1 | 1 | 1 | 1 |
-| e | 1 | 1 | 1 | 1 |
-| l | 1 | 0 | 1 | 0 |
-| p | 2 | 1 | 1 | 1 |
+<figure data-figure="fewest"></figure>
 
-The answer has one a, one e and one p. The letter l is missing from pear, so it drops out.
+This is called frequency counting: replacing the letters by how many there are of each.
+
+### Why it is correct
+
+Suppose `least` holds 2 for a letter. Some word has exactly two copies, so the answer can't have a third. Every other word has two or more, so two copies are always there. The answer therefore has exactly two.
+
+The row must start from the first word's counts. If it starts at zero, the smaller number is always zero and the answer is always empty.
+
+### Why not a set
+
+Common letters sound like a job for a set, which holds each letter once. The picture below keeps the letters that the words share.
+
+<figure data-figure="only-once"></figure>
+
+The set finds the right letters, but it can't count them. It fails the same way on `book`, `look` and `cook`, where the answer needs both `o`'s.
+
+Another shortcut compares only the first and last word. On `abcx`, `xyz` and `abcy` that returns `a`, `b` and `c`. The middle word has none of them, so the answer is empty.
+
+### Cost
+
+Let `S` be the total number of letters in all the words. Counting reads each letter once. Each word also needs 26 comparisons, one for each letter of the alphabet. That is O(S + 26·m) time.
+
+The space is O(26): `least` and the counts of the word being read, however long the words are. The answer itself is not counted.
