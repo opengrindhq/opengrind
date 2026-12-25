@@ -1,5 +1,6 @@
 function maxValue(n, index, maxSum) {
-    function getSum(v) {
+    // The smallest total with v at index.
+    function minSum(v) {
         let total = BigInt(v);
         const vBig = BigInt(v);
         const leftCount = BigInt(index);
@@ -27,7 +28,8 @@ function maxValue(n, index, maxSum) {
 
     while (lo <= hi) {
         const mid = (lo + hi) / 2n;
-        if (getSum(mid) <= maxBig) {
+        const needed = minSum(mid);
+        if (needed <= maxBig) {
             ans = mid;
             lo = mid + 1n;
         } else {

@@ -1,5 +1,5 @@
 def max_value(n: int, index: int, max_sum: int) -> int:
-    def min_sum(v: int) -> int:
+    def min_sum(v: int) -> int:  # the smallest total with v at index
         total = v
 
         left_count = index
@@ -23,7 +23,8 @@ def max_value(n: int, index: int, max_sum: int) -> int:
     ans = 1
     while lo <= hi:
         mid = (lo + hi) // 2
-        if min_sum(mid) <= max_sum:
+        needed = min_sum(mid)
+        if needed <= max_sum:
             ans = mid
             lo = mid + 1
         else:

@@ -3,7 +3,8 @@ using namespace std;
 class Solution {
 public:
     int maxValue(int n, int index, int maxSum) {
-        auto getSum = [&](long long v) -> long long {
+        // The smallest total with v at index.
+        auto minSum = [&](long long v) -> long long {
             long long total = v;
             long long leftCount = index;
             if (v - 1 >= leftCount) {
@@ -27,7 +28,8 @@ public:
         int ans = 1;
         while (lo <= hi) {
             long long mid = lo + (hi - lo) / 2;
-            if (getSum(mid) <= maxSum) {
+            long long needed = minSum(mid);
+            if (needed <= maxSum) {
                 ans = mid;
                 lo = mid + 1;
             } else {
