@@ -1,25 +1,47 @@
 ## Greedily allocate eights
 
-Each child must receive at least 1 dollar. If `money < children`, this is impossible, so return `-1`.
+Handing out eights is easy. The hard part is the last few dollars: all of them must go to someone, and nobody may end up with 4.
 
-Start by giving 1 dollar to each child, leaving `money - children` dollars to distribute. To bring a child to 8 dollars, we must give them 7 more dollars. The number of children who can receive 7 more dollars is `count = (money - children) // 7`, with remainder `rem = (money - children) % 7`.
+The first idea is to try every way to split the money and count the eights in each. That is hopeless here. With 200 dollars and 30 children, there are more than 10^33 splits.
 
-We then handle three distinct boundary cases:
-1. `count == children` and `rem == 0`: Exactly all children receive 8 dollars, with no leftover money. Return `children`.
-2. `count >= children`: We have enough money to give all children 8 dollars and still have extra. Because all money must be distributed, the extra money must be given to at least one child, pushing their total above 8. Thus at most `children - 1` children can have exactly 8 dollars. Return `children - 1`.
-3. `count == children - 1` and `rem == 3`: Exactly one child has not received 8 dollars, and they have 1 base dollar plus the remaining 3 dollars, giving them 4 dollars. Since 4 dollars is forbidden, one of the 8-dollar children must give up some money so the last child holds something else (for example, 7 and 5 instead of 8 and 4). That leaves `count - 1` children with exactly 8 dollars. Return `count - 1`.
+But we need only the number of eights, not the split. Every child must hold at least 1 dollar. If `money < children`, that can't be done, so the answer is `-1`. Otherwise give each child 1 dollar. From there, every 8 costs exactly 7 more.
 
-Otherwise, we can safely distribute the remainder among the other non-8 children without making anyone hold 4 dollars. Return `count`.
+So one division replaces the search. The code takes 1 dollar per child off `money`, and what remains is the money to spare. It holds `count` whole sevens, with `rem` dollars left over. No split can have more than `count` children at 8.
 
-### Walkthrough
+The picture below runs these sums on the first example. Watch where the dollars left over go.
 
-Consider `money = 15` and `children = 2` (Example 1):
-1. Distribute 1 dollar to both children. Remaining money is `15 - 2 = 13`.
-2. We compute `count = 13 // 7 = 1` and `rem = 13 % 7 = 6`.
-3. One child receives 7 additional dollars (total 8), and the remaining child receives 6 additional dollars (total 7).
-4. Neither child has 4 dollars, and exactly 1 child has 8 dollars. We return 1.
+<figure data-figure="fill-rows"></figure>
 
-### Complexity
+### When the last child is stuck at 4
 
-- Time: O(1), using basic arithmetic operations.
-- Space: O(1), using constant extra memory.
+Sometimes only one child is below 8, and exactly 3 dollars are left over. The picture below shows it with 28 dollars and 4 children.
+
+<figure data-figure="stuck-at-four"></figure>
+
+The answer drops to `count - 1`. The second example is the same case with two children: 8 and 4 is not allowed, so the answer is 0. Code that skips this check fails `four-dollar-trap`.
+
+Having 3 left over is not enough to lose an 8. Here are 14 dollars and 4 children. Watch how the last 3 are split.
+
+<figure data-figure="shared-out"></figure>
+
+Code that takes one off here too fails `rem-three-multiple-remaining`.
+
+### When there is more money than places
+
+Now take 50 dollars and 5 children. Watch the strip under the rows.
+
+<figure data-figure="too-many-dollars"></figure>
+
+One child takes all the extra money, so the answer is `children - 1`. Code that returns `children` fails `excess-money`.
+
+If the sevens match the children and nothing is left over, everyone holds 8. That is the fourth example: 24 dollars, 3 children, answer 3.
+
+### Why every other case reaches the count
+
+What if someone is below 8 and `rem` is not 3? Then one such child takes everything left over. That child holds `1 + rem`, which is at most 7 and never 4. The rest keep 1 dollar each.
+
+So every split has at most `count` eights, and here we have a split that reaches it.
+
+### Cost
+
+The code does one subtraction, one division with its remainder, and a few comparisons. That is O(1) time, whatever the amounts are. It keeps a fixed number of variables, so it is O(1) space.
