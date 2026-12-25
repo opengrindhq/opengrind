@@ -1,8 +1,12 @@
-Given an integer array `arr` of size `n` and an integer `k`, count the distinct values in every sub-array of size `k`.
+You are given an integer array `arr` of size `n` and an integer `k`.
 
-A sub-array is a run of neighbouring entries, so the sub-arrays of size `k` start at indices 0 through `n - k`.
+A **window** is `k` neighbouring values of `arr`. The windows start at positions 0 through `n - k`, so there are `n - k + 1` of them.
 
-Return an integer array `count` of `n - k + 1` integers. `count[i]` is the number of distinct values in the sub-array of size `k` that starts at index `i`.
+For every window, count its **distinct** values: a value that appears more than once in the window counts once.
+
+Return the counts as an integer array, in order of where the windows start.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
