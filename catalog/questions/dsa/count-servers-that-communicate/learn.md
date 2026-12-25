@@ -10,7 +10,7 @@ A server only needs to know whether another server shares its row or its column,
 
 1. Show `question`. Which servers count, and why is the one at row 2, column 3 left out?
 2. How would you check one server with no cleverness at all? Show `look-around`, then step through it.
-3. The first server stopped at the end of its row and never read its column. Why was that safe?
+3. The first server found company partway along its row and never read its column. Why was that safe?
 4. Two servers sit in the same row. What does the second search read that the first one read already?
 5. What is the least you would need to know about a row to settle its servers? Would one number do?
 6. How do you fill those numbers for every row and column while reading each cell once? Show `totals` and step through it.
