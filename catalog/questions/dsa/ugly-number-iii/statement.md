@@ -1,9 +1,13 @@
-A positive integer is *ugly* when at least one of three given numbers divides it.
+You are given four positive integers `n`, `a`, `b` and `c`. A positive integer is *ugly* when at least one of `a`, `b` and `c` divides it.
 
-You receive four integers `n`, `a`, `b` and `c`. List the ugly numbers in increasing order, starting from 1, and report the one at position `n`.
+<figure data-figure="question"></figure>
+
+List the ugly numbers in increasing order, each one once. Return the one at position `n`, counting from 1.
+
+Two or all three of `a`, `b` and `c` may be equal.
 
 ## Constraints
 
 - `1 <= n, a, b, c <= 10^9`
 - `1 <= a * b * c <= 10^18`
-- The answer never exceeds `2 * 10^9`.
+- The answer is never above `2 * 10^9`.
