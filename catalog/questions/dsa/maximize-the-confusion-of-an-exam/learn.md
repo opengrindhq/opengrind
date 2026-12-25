@@ -14,7 +14,7 @@ To make a stretch all one letter, change the letter there is less of. So a stret
 4. How much work is that for 50,000 answers that are all the same? In `every-start`, which letters do the walks from 4 to 7 count again?
 5. When the walk from 0 fails at the fifth letter, must we throw the whole stretch away? Which end should give up letters, and until when?
 6. Show `window` and step through it. Before each step, ask whether the new letter still fits, and which letter would be changed.
-7. At the step where `left` moves for the first time, why are two whole rows crossed out, even past `right`?
+7. At the step where `left` moves for the first time, why is the rest of rows 0 and 1 crossed out, even past `right`?
 8. The letter to change went from `F` to `T` partway. What in the code noticed that?
 9. How far can `left` and `right` each travel? What does that make the total work?
 
