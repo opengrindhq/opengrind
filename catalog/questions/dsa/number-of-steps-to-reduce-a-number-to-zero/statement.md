@@ -1,4 +1,11 @@
-Given a whole number `num` that is zero or more, count the steps needed to bring it down to zero. Each step does one of two things. If the current number is even, halve it. If it is odd, subtract one from it. Keep going until the number is zero, and return how many steps you took.
+You are given an integer `num` that is zero or more. Bring it down to zero, one step at a time:
+
+- If the number is even, halve it.
+- If the number is odd, subtract one from it.
+
+Return how many steps it takes. If `num` is already zero, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
