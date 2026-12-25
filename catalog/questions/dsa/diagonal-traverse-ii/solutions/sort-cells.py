@@ -4,4 +4,7 @@ def find_diagonal_order(nums: list[list[int]]) -> list[int]:
         for j, value in enumerate(row):
             cells.append((i + j, -i, value))
     cells.sort()
-    return [value for _, _, value in cells]
+    out = []
+    for d, row_key, value in cells:
+        out.append(value)
+    return out
