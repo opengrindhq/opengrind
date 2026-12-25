@@ -1,15 +1,45 @@
 ## Walk out from each cell
 
-For each cell, test the rings around it one at a time. Ring `k` is the four cells `k` steps up, down, left and right. A plus sign of order `k + 1` needs the centre and rings 1 to `k` to hold ones. So keep growing while the next ring fits in the grid and is all ones, and remember the largest order seen.
+A plus sign needs all four arms at once. One arm may have plenty of room while another meets a `0` after a single step. So a long run of ones on its own tells you little.
 
-This is correct. A cell in a wide clear area checks many rings, so the time is O(n³) in the worst case. With n at most 500 the limits allow it, so it is a fair first answer. The space is O(1). The counting method below does the same job in O(n²), and it is the one to give.
+The simplest way is to try every cell as the centre and grow. Call the four cells `k` steps up, down, left and right of it ring `k`. The centre must hold `1` first. If ring 1 is all ones, the order is at least 2. If ring 2 is too, it is at least 3. Stop at the first ring that has a `0` in it or leaves the grid.
+
+The picture below does this on the first example. It writes out the walk from column 2 in each row. Watch the red ring: one `0` in it is enough to stop the walk.
+
+<figure data-figure="walk-out"></figure>
+
+It is correct, because a bigger plus sign contains every smaller one with the same centre. Once a ring fails, no larger order can fit there.
+
+But neighbouring cells walk over the same ones again and again. On a 500 by 500 grid with one mine in a corner, the walks pass about 21 million rings. That is O(n³) time in the worst case. The grid and the orders take O(n²) space.
 
 ## Count the ones in four directions
 
-For each cell, count the consecutive ones going up, down, left and right, the cell itself included. Each count is the neighbour's count plus one, so four passes over the grid give every cell all four counts. Up and left are filled from the top left, and down and right from the bottom right.
+For one centre, we only need four numbers: how many ones run up, down, left and right from it before a `0` or the edge. We count the centre itself in each of them.
 
-The order at a cell is the smallest of its four counts. The centre counts once in each direction, so a lone 1 has order 1. An arm of length `k - 1` gives a count of `k`.
+We can get those numbers without walking. If the cell above has 2 ones going up, a `1` below it has 3. **Each count is the neighbour's count plus one**, and a `0` sets it back to 0.
 
-Take `n = 4` with mines at `(0, 0)` and `(3, 3)`. For the centre at row 1, column 1: going up there are 2 ones (rows 1 and 0), going down 3 (rows 1 to 3), going left 2 (columns 1 and 0), and going right 3 (columns 1 to 3). The smallest is 2, so this centre has order 2. Taking the largest over all cells gives the answer, 2.
+The neighbour must be counted first. Going row by row from the top left, the cells above and on the left are always ready. The picture below fills those two counts. Watch column 2 in row 1: the `0` beside it cuts its left count down to 1.
 
-The time is O(n²) and the space is O(n²).
+<figure data-figure="up-and-left"></figure>
+
+Down and right need the neighbours on the other sides. So a second pass starts at the bottom right and goes backwards.
+
+<figure data-figure="down-and-right"></figure>
+
+Now each cell has its four counts. A plus sign of order `k` needs `k` ones in every direction, so its order is the smallest count. The picture below reads them. Blue shows how far each run goes, and orange shows the plus sign that fits.
+
+<figure data-figure="smallest-count"></figure>
+
+In row 1, column 2 has 3 ones going down, but only 1 going up and 1 going left. Its order is 1. The answer, 2, appears in the row below.
+
+Saving a count per cell and building the next one from it is called dynamic programming.
+
+### Why nothing is missed
+
+Every cell gets an order, so every possible centre is tried. The smallest count is exact both ways. All four arms reach that far, and the shortest one can't go any further.
+
+Two slips break this. Leaving out one direction hides a short arm: on `n = 5` with a mine at `[2, 4]`, skipping the right count gives 3, but the answer is 2. Counting only the arms and not the centre lets a mine be the middle: on `n = 3` with a mine at `[1, 1]`, that gives 2, but the answer is 1.
+
+### Cost
+
+Filling the counts and reading them visits each cell a fixed number of times, so this is O(n²) time. The grid, the four counts and the orders each hold `n × n` numbers, so it is O(n²) space.

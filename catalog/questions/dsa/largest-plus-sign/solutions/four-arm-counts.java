@@ -1,8 +1,8 @@
 class Solution {
     public int orderOfLargestPlusSign(int n, int[][] mines) {
         int[][] grid = new int[n][n];
-        for (int[] row : grid) {
-            Arrays.fill(row, 1);
+        for (int[] line : grid) {
+            Arrays.fill(line, 1);
         }
         for (int[] mine : mines) {
             grid[mine[0]][mine[1]] = 0;
@@ -18,18 +18,21 @@ class Solution {
                 }
             }
         }
-        for (int r = n - 1; r >= 0; r--) {
-            for (int c = n - 1; c >= 0; c--) {
-                if (grid[r][c] == 1) {
-                    down[r][c] = (r < n - 1 ? down[r + 1][c] : 0) + 1;
-                    right[r][c] = (c < n - 1 ? right[r][c + 1] : 0) + 1;
+        for (int i = n - 1; i >= 0; i--) {
+            for (int j = n - 1; j >= 0; j--) {
+                if (grid[i][j] == 1) {
+                    down[i][j] = (i < n - 1 ? down[i + 1][j] : 0) + 1;
+                    right[i][j] = (j < n - 1 ? right[i][j + 1] : 0) + 1;
                 }
             }
         }
+        // A plus sign is as big as its shortest arm lets it be.
+        int[][] order = new int[n][n];
         int best = 0;
-        for (int r = 0; r < n; r++) {
-            for (int c = 0; c < n; c++) {
-                best = Math.max(best, Math.min(Math.min(up[r][c], down[r][c]), Math.min(left[r][c], right[r][c])));
+        for (int row = 0; row < n; row++) {
+            for (int col = 0; col < n; col++) {
+                order[row][col] = Math.min(Math.min(up[row][col], down[row][col]), Math.min(left[row][col], right[row][col]));
+                best = Math.max(best, order[row][col]);
             }
         }
         return best;
