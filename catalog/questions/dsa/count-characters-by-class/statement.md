@@ -8,6 +8,8 @@ Among the characters read, count three groups:
 
 Return the three counts as a list in that order: `[letters, digits, whitespace]`. Any other character is not counted. That includes capital letters, symbols, and other whitespace such as a carriage return.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `0 <= length of text <= 10^5`
