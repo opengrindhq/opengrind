@@ -11,9 +11,9 @@ public:
         for (char ch : s) {
             int x = ch - 'a';
             int lo = max(0, x - k), hi = min(25, x + k);
-            int extended = 0;
-            for (int c = lo; c <= hi; c++) extended = max(extended, best[c]);
-            best[x] = max(best[x], extended + 1);
+            int longest = 0;  // the longest string this letter can follow
+            for (int c = lo; c <= hi; c++) longest = max(longest, best[c]);
+            best[x] = max(best[x], longest + 1);
         }
         return *max_element(best.begin(), best.end());
     }
