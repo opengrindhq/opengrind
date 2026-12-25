@@ -11,7 +11,9 @@ class Solution {
                 if (domain.charAt(i) == '.') starts.add(i + 1);
             }
             for (int start : starts) {
-                totals.merge(domain.substring(start), count, Integer::sum);
+                String name = domain.substring(start);
+                int before = totals.getOrDefault(name, 0);
+                totals.put(name, before + count);
             }
         }
         List<String> out = new ArrayList<>();

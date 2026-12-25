@@ -6,5 +6,6 @@ def subdomain_visits(cpdomains: list[str]) -> list[str]:
         starts = [0] + [i + 1 for i, ch in enumerate(domain) if ch == "."]
         for start in starts:
             name = domain[start:]
-            totals[name] = totals.get(name, 0) + count
-    return [f"{count} {name}" for name, count in totals.items()]
+            before = totals.get(name, 0)
+            totals[name] = before + count
+    return [f"{total} {name}" for name, total in totals.items()]

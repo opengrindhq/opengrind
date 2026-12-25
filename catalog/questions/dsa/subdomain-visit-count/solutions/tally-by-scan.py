@@ -1,15 +1,18 @@
 def subdomain_visits(cpdomains: list[str]) -> list[str]:
-    totals = []  # pairs of [name, count], in the order names first appear
+    names: list[str] = []  # in the order they first appear
+    totals: list[int] = []  # totals[place] belongs to names[place]
     for record in cpdomains:
         count_text, domain = record.split()
         count = int(count_text)
-        labels = domain.split(".")
-        for start in range(len(labels)):
-            name = ".".join(labels[start:])
-            for pair in totals:
-                if pair[0] == name:
-                    pair[1] += count
-                    break
-            else:
-                totals.append([name, count])
-    return [f"{count} {name}" for name, count in totals]
+        starts = [0] + [i + 1 for i, ch in enumerate(domain) if ch == "."]
+        for start in starts:
+            name = domain[start:]
+            place = 0
+            while place < len(names) and names[place] != name:
+                place += 1
+            if place == len(names):
+                names.append(name)
+                totals.append(0)
+            before = totals[place]
+            totals[place] = before + count
+    return [f"{total} {name}" for name, total in zip(names, totals)]

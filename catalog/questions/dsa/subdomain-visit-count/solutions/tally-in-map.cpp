@@ -1,12 +1,12 @@
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     vector<string> subdomainVisits(vector<string>& cpdomains) {
-        map<string, int> totals;
+        unordered_map<string, int> totals;
         for (const string& record : cpdomains) {
             size_t space = record.find(' ');
             int count = stoi(record.substr(0, space));
@@ -16,7 +16,9 @@ public:
                 if (domain[i] == '.') starts.push_back(i + 1);
             }
             for (size_t start : starts) {
-                totals[domain.substr(start)] += count;
+                string name = domain.substr(start);
+                int before = totals[name];  // 0 for a new name
+                totals[name] = before + count;
             }
         }
         vector<string> out;
