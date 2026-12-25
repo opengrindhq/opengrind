@@ -1,11 +1,13 @@
-You get two lists of the same length. `nums` holds the values, and `cost` holds a price for each position: position `i` has value `nums[i]` and price `cost[i]`.
+You get two lists of the same length. Position `i` holds the value `nums[i]` and has the price `cost[i]`.
 
-In one step you may add 1 to the value at any position, or take 1 away from it. Each step on position `i` costs `cost[i]`. You may take as many steps as you like, on any positions.
+One step adds 1 to one value or takes 1 away from it. A step at position `i` costs `cost[i]`. You may take any number of steps, at any positions.
 
-Return the least total cost that makes every value in `nums` the same.
+<figure data-figure="question"></figure>
+
+Return the least total cost that makes all the values the same. If they already are, return 0.
 
 ## Constraints
 
 - `1 <= nums.length == cost.length <= 10^5`
 - `1 <= nums[i], cost[i] <= 10^6`
-- The answer stays below `2^53`, so it is exact even as a JavaScript number.
+- The answer is an integer below `2^53`. It can be too large for a 32-bit integer.
