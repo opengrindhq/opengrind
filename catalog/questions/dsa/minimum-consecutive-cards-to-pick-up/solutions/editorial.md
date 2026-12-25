@@ -1,24 +1,46 @@
 ## Scan from each start
 
-For each starting card, move right one card at a time, remembering the values you have seen. The first card whose value is already in that set closes a matching pair, and the run from the start to that card is the shortest one that starts there. Keep the shortest run over all starts. This is correct, but each start can scan up to n cards, so the time is O(n²) in the worst case. With 100,000 cards that is too slow when the matching pair is far away or absent.
+Two equal cards can sit anywhere, and one value may be on many cards. The shortest run is the one between the two equal cards that lie closest together.
+
+The simplest way is to try every starting card. Walk right, and remember the values seen on the way. The first value that repeats ends the walk, since going on only makes the run longer.
+
+The picture below does this on the fourth example, `cards = [1, 5, 8, 5, 1, 1]`. The grid beside the cards has a cell for every run, holding its number of cards. Each step walks along one row and stops at the first repeat.
+
+<figure data-figure="each-start"></figure>
+
+It is correct, because each start finds the shortest run that begins there. But the walks read the same cards again and again. When 100,000 cards are all different, every walk goes to the end, which is about 5 billion reads. That is O(n²) time. The set of seen values takes O(n) space.
 
 ## Remember the last position
 
-Walk the cards once, from left to right, and keep a table: for each value, the position where it last appeared. When a card matches a value already in the table, the run from that earlier position to the current card holds a matching pair. Measure it, keep the shortest, and then update the table to the current position.
+Turn the question round. Instead of asking where a run from this card ends, ask where a run ending at this card should start.
 
-Why the last position and not the first? A card at the end of the array is closest to the copy of its value that came most recently. Any earlier copy gives a longer run. So only the most recent copy can produce the shortest run ending at each card.
+It must start at an earlier card with the same value, or this card adds nothing. There may be several. The picture below stands on the last card, a 1, and looks back at the other two.
 
-Walkthrough on example 1: `cards = [7, 2, 9, 2, 7, 4]`, with positions counted from 0.
+<figure data-figure="nearest-copy"></figure>
 
-| Position | Value | Last position of that value | Run length | Best so far |
-|---|---|---|---|---|
-| 0 | 7 | none | | |
-| 1 | 2 | none | | |
-| 2 | 9 | none | | |
-| 3 | 2 | 1 | 3 | 3 |
-| 4 | 7 | 0 | 5 | 3 |
-| 5 | 4 | none | | 3 |
+The nearest copy always gives the shortest run ending here. So each value needs only one thing remembered: the position where it was last seen.
 
-The best run is 3, from position 1 to position 3. The answer is 3.
+Walk the cards once. At each position `j`:
 
-Each card is read once and each table lookup is constant time, so the time is O(n), and the table takes O(n) space.
+1. Look up where this value was last seen.
+2. If it was seen at `last`, the run holds `j - last + 1` cards. Keep it if it is the shortest so far.
+3. Write down `j` as the value's last position, over any older one.
+
+The picture below runs this on the same cards. Each step settles one whole column of the grid, every run that ends at that card. Watch the note for value 1: it moves from 0 to 4, and that is why the last card finds a run of only 2.
+
+<figure data-figure="last-copy"></figure>
+
+Notes that find a position by its value like this are called a hash map.
+
+### Why nothing is missed
+
+Take the shortest run. Its two ends are equal cards, or we could drop an end and make it shorter. No other copy lies between them, for the same reason. So when the walk reaches the right end, the map holds exactly the left end, and that run is measured.
+
+Two near-misses break this:
+
+- **Keeping the first position instead of the last.** On `cards = [4, 8, 4, 8, 8]`, the last two 8s are neighbours. Notes that still hold the first 8 measure 4 cards there, and the result is 3 instead of 2.
+- **Forgetting the plus one.** On `cards = [9, 9]`, the positions are 1 apart, but the run holds 2 cards.
+
+### Cost
+
+Each card takes one lookup and one write. Both take constant time on average, so this is O(n) time. The map can hold every value in the list, so it is O(n) space.
