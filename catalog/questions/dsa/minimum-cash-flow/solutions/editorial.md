@@ -1,22 +1,33 @@
 ## Net each person's position
 
-Each person has one balance: the money they receive minus the money they pay out. Person i pays out money[i][j] to each j, so their total paid out is the sum of row i. They receive money[j][i] from each j, so their total received is the sum of column i. Walk the grid once, subtracting each amount from the payer and adding it to the receiver. That gives every balance in O(n^2) time, with O(n) extra space for the balances.
+Paying every debt as written always works. It also moves too much money, because some people only pass on what they receive. The hard part is seeing which money never had to move.
 
-## Why the positive balances are the answer
+A first try is to cancel debts between two people. If one owes 9 and the other owes 4 back, only 5 is left. That is right for two people, but not for more. The picture below tries it on three people who owe each other in a loop.
 
-A person with a positive balance must receive that much, and everything they receive has to be paid by someone. So the total of all payments is at least the sum of the positive balances. Pairing a debtor with a creditor and paying the smaller of their two remaining balances clears at least one person each step, and reaches exactly that total. So the bound is met.
+<figure data-figure="pair-by-pair"></figure>
 
-## Walkthrough
+No two of them owe each other, so nothing cancels and the total is 6. Yet 2 is enough. Person 1 receives 2 and pays out 3, so all they really lack is 1. Person 2 receives 3 and pays out 1, so they should gain 2. Person 0 pays out 2 and receives 1, so they lack 1 too. If persons 0 and 1 each pay person 2 one, everyone is settled.
 
-On the first example, money is [[0,5,0,0],[0,0,2,0],[0,0,0,0],[4,0,1,0]]. Person numbers start at 0.
+So who owes whom doesn't matter. What matters is one number for each person: what they are owed minus what they owe. This is called a net balance.
 
-| Person | Received | Paid out | Balance |
-|---|---|---|---|
-| 0 | 4 (from 3) | 5 (to 1) | -1 |
-| 1 | 5 (from 0) | 2 (to 2) | +3 |
-| 2 | 3 (from 1 and 3) | 0 | +3 |
-| 3 | 0 | 5 (4 to 0, 1 to 2) | -5 |
+Each debt changes two balances. It leaves the balance of the person who owes it and joins the balance of the person it is owed to. The picture below reads the first example one row at a time. Watch person 1: they are owed 5 and owe 2, so they end at 3.
 
-The positive balances are 3 and 3, so the answer is 6. Persons 0 and 3 pay 6 between them, and persons 1 and 2 collect it.
+<figure data-figure="balances"></figure>
 
-The work is one pass over N squared amounts: O(n^2) time and O(n) space.
+Now add up only the balances above zero. The next picture does this on the finished balances, and the total is 6.
+
+<figure data-figure="must-receive"></figure>
+
+### Why it is the smallest total
+
+**No plan can pay less.** A person at 3 must gain 3, so at least 3 has to be paid to them. The same holds for everyone above zero. One payment arrives at one person, so it can't count for two of them.
+
+**That much is enough.** Every debt is taken from one balance and added to another, so all the balances add up to zero. The people below zero therefore owe exactly what the people above zero are owed. Let someone below zero pay someone above zero, until one of the two reaches zero. Then repeat. No payment is passed on, so the total is exactly the sum we added up.
+
+In the first example, person 0 pays 1 to person 1. Person 3 pays 2 to person 1 and 3 to person 2. That is 6 in total.
+
+Two mistakes are easy to make here. Adding every debt in the grid counts money that cancels: `two-equal-debts` gives 10, not 0. Adding the size of every balance, below zero as well as above, counts each payment twice. On `max-single-debt` that gives 200,000, not 100,000.
+
+### Cost
+
+The grid has `n × n` amounts, and each is read once with constant work. Adding up the balances is one more pass over `n` people. So the time is O(n²). Every amount can change the answer, so none can be skipped. The extra space is one balance for each person, O(n).
