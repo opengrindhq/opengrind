@@ -1,15 +1,17 @@
 class Solution {
     public int countDays(int days, int[][] meetings) {
-        Arrays.sort(meetings, (a, b) -> Integer.compare(a[0], b[0]));
+        int[][] ordered = meetings.clone();
+        Arrays.sort(ordered, (a, b) -> Integer.compare(a[0], b[0]));
         long covered = 0;
-        int blockStart = meetings[0][0], blockEnd = meetings[0][1];
-        for (int i = 1; i < meetings.length; i++) {
-            if (meetings[i][0] > blockEnd) {
+        int blockStart = ordered[0][0], blockEnd = ordered[0][1];
+        for (int i = 1; i < ordered.length; i++) {
+            int start = ordered[i][0], end = ordered[i][1];
+            if (start > blockEnd) {
                 covered += blockEnd - blockStart + 1;
-                blockStart = meetings[i][0];
-                blockEnd = meetings[i][1];
+                blockStart = start;
+                blockEnd = end;
             } else {
-                blockEnd = Math.max(blockEnd, meetings[i][1]);
+                blockEnd = Math.max(blockEnd, end);
             }
         }
         covered += blockEnd - blockStart + 1;
