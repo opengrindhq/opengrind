@@ -4,11 +4,16 @@ def number_of_powerful_int(start, finish, limit, s):
     width = limit + 1
     if finish < suffix:
         return 0
-    digits = str((finish - suffix) // unit)
+    bound = (finish - suffix) // unit
+    digits = str(bound)
     total = 0
     for i, ch in enumerate(digits):
         d = int(ch)
-        total += min(width, d) * width ** (len(digits) - i - 1)
+        smaller = min(width, d)
+        free = width ** (len(digits) - i - 1)
+        added = smaller * free
+        total += added
         if d > limit:
             return total
-    return total + 1
+    total += 1
+    return total
