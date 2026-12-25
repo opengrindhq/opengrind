@@ -1,9 +1,11 @@
-You get an encoded string `s` and a position `k`. Decode `s` onto a tape, reading it one character at a time from the left:
+You get an encoded string `s` and an integer `k`. Decode `s` onto an empty tape, reading one character at a time from the left:
 
-- A letter is added to the end of the tape.
-- A digit `d` repeats the whole tape so far, so that the tape ends up holding `d` copies of what it held before.
+- A letter goes on the end of the tape.
+- A digit `d` repeats the tape: it now holds `d` copies, one after another, of what it held before.
 
-Return the letter at position `k` of the finished tape. Positions start at 1.
+<figure data-figure="question"></figure>
+
+Return the letter at position `k` of the finished tape, as a one-character string. Positions start at 1.
 
 ## Constraints
 

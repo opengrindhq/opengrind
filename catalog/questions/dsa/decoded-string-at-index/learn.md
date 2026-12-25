@@ -1,26 +1,31 @@
 ## Pattern
 
-Work backward through a compressed description, using the length to find which piece holds the answer.
+Work backwards through a short description of something huge. Keep only its length and the one place you care about.
 
 ## Key insight
 
-A position inside a repeated tape has the same place inside one copy. So the digits can be undone from the end: divide the length, fold the position into one copy, and step back over the letters until one of them is the answer.
+Every copy a digit makes reads the same. So the remainder by one copy's length gives a place in the first copy with the same letter. From the end of the string, each digit can be undone that way, and each letter is either the answer or taken off.
 
 ## Questions that lead there
 
-1. Write the tape for a short string with one digit. How long is it?
-2. Can you find the tape length without writing the tape?
-3. Given a position in the final tape, what is its place inside one copy, before the last digit?
-4. Which character of the string can be the answer when the position points at a letter's place?
-5. What happens to the length after you pass a letter from the right?
+1. Show `question`. Which characters of the string made this tape so long?
+2. How would you find the letter with no cleverness at all? Show `build`, then step through it.
+3. Look at its last row. Could you work out those lengths without the tape?
+4. How long could the tape get for a string of 100 characters?
+5. The last digit made copies that read the same. If your place is in the second copy, where else is that letter?
+6. How do you get the length of one copy, and then your place in the first one?
+7. If the last character is a letter instead, where on the tape is it? What if that isn't your place?
+8. Show `walk-back`, then step through it. Before each step, ask for the new length and the new `t`.
+9. Would subtracting one copy's length do the same job as the remainder? Show `one-subtraction`, then step through it.
 
 ## Traps
 
-- **Subtracting one copy's length.** Ask how many copies a digit of 3 or more can make. Let them run `trap-three`.
-- **Ignoring the big digits.** Ask whether one subtraction is enough when the digit is 9. Let them run `trap-nine`.
-- **Writing the tape out.** Ask how long the tape is for the random strings at the limit. Let them run `random-tape` and see why building it fails.
+- **Subtracting one copy's length, once.** Ask: "With a digit 3, how many whole copies can come before your place?" Let them run `trap-three`, then `trap-nine`.
+- **Mixing up counting from zero and from one.** A place counted from zero is compared with the length minus one. Ask which place the last letter has on a tape of two letters. Let them run `k-at-end`.
+- **Writing the tape out.** Ask how long it gets when the digit 9 comes many times in a row. Let them run `tall-tape`.
+- **A length that is too small a type.** In C++ and Java, ask what the largest 32-bit integer is. Let them run `tall-tape`.
 
 ## Prerequisites
 
-- Strings and reading them from either end.
+- Strings, and reading them from either end.
 - Integer division and remainders.
