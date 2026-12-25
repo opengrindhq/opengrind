@@ -1,8 +1,10 @@
-You are given a list `nums` that holds every whole number from 0 to n - 1 exactly once, in some order.
+You are given a list `nums` that holds every whole number from 0 to `n - 1` exactly once, in some order. Here `n` is the length of the list.
 
-Pick a starting position `k`. Write down `nums[k]`. Then use that number as the next position and write down the value there. Keep going this way, and stop just before a value you would write a second time. The values you wrote down form the set for `k`.
+Pick a starting position `k` and write down `nums[k]`. Use that value as the next position, and write down the value there. Keep going, and stop just before you would write a value a second time. The values you wrote down form the set for `k`.
 
-Return the size of the largest set you can get, over all starting positions.
+Return the size of the largest set, over all starting positions.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
