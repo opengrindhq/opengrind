@@ -1,27 +1,35 @@
 ## Pattern
 
-Walk a run-length encoded input without expanding it: keep the current run, and how many of its items are left.
+Walk a run-length encoded string without writing it out. Keep the current run and how many of its copies are left.
 
 ## Key insight
 
-The counts can be far too large to expand, but you never need the expanded string. Keep each letter with its copies left, and the iterator only ever touches the current run.
+The copies of a letter are all the same, so a number can stand for them. Taking a copy makes that number one smaller. A run at 0 left is used up, and both methods pass it before they do anything else.
 
 ## Questions that lead there
 
-1. What does the compressed string look like? Can a count have more than one digit?
-2. If you expand it, how long does the string get? What does a count of a billion do to memory?
-3. What do you need to remember between calls so the next answer is right?
-4. When is the current run used up, and what has to happen before hasNext can answer?
-5. What should next return once every letter is gone?
+1. Show `question`. What is the original string? What should each call return, and what does the last one return?
+2. What is the plainest way to make `next` easy? Show `expand-all`, then step through it.
+3. How many letters did that store? What if one count were a billion?
+4. The copies of a letter are all the same. What could you store in place of them?
+5. In `a10b1`, where does the count of `a` end? How can you tell? Show `read-count`, then step through it.
+6. What if you take only one digit? Show `one-digit-trap`, then step through it. What does the second step read as a letter?
+7. What must the iterator remember between two calls?
+8. Show `count-down`, then step through it. Stop after the third `m`. How many copies are left, and which run is current?
+9. Step once more. What did `next` have to do before it could take a `k`?
+10. Why is it safe to pass a run at 0 left?
+11. What if `has_next` only checks that some run is current? Show `has-next-trap`, then step through it. What should `has_next` say?
+12. What does the space depend on: the counts, or the length of the compressed string?
 
 ## Traps
 
-- **Reading a count one digit at a time.** Let them run `trap-multi-digit`.
-- **Reporting more letters after the last copy.** hasNext has to look at the copies left, not at the position. Let them run `trap-has-next-after-end`.
-- **Returning a letter instead of a space at the end.** Let them run `trap-next-past-end`.
-- **Treating upper-case and lower-case as the same letter.** Let them run `mixed-case-typical`.
+- **Taking one digit as the count.** Ask what comes after the 1 in a10b1. Let them run `trap-multi-digit`.
+- **A has_next that ignores the copies left.** Ask how many copies the current run has after its last one is taken. Let them run `trap-has-next-after-end`.
+- **Returning the last letter again at the end.** Ask what next returns when no run is left. Let them run `trap-next-past-end`.
+- **Storing one count per letter.** Ask what happens to the order when a letter comes back later. Let them run `example-2`.
 
 ## Prerequisites
 
-- Reading digits out of a string and turning them into a number.
-- A list of pairs, and an index into it.
+- Reading the digits of a number out of a string.
+- A list, and an index into it.
+- Writing a class that remembers its state between calls.

@@ -4,7 +4,7 @@ class StringIterator {
     // Each run: its letter and how many copies are left.
     private final ArrayList<Character> letters = new ArrayList<>();
     private final ArrayList<Long> left = new ArrayList<>();
-    private int index = 0;
+    private int index = 0;  // the current run
 
     public StringIterator(String compressedString) {
         int i = 0, n = compressedString.length();
@@ -19,19 +19,19 @@ class StringIterator {
         }
     }
 
-    private void skipEmpty() {
+    private void passUsedUp() {
         while (index < left.size() && left.get(index) == 0) index++;
     }
 
     public char next() {
-        skipEmpty();
+        passUsedUp();
         if (index == letters.size()) return ' ';
         left.set(index, left.get(index) - 1);
         return letters.get(index);
     }
 
     public boolean hasNext() {
-        skipEmpty();
+        passUsedUp();
         return index < letters.size();
     }
 }

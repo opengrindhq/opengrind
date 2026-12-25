@@ -7,9 +7,9 @@ using namespace std;
 class StringIterator {
     // Each run: its letter and how many copies are left.
     vector<pair<char, long long>> runs;
-    size_t index = 0;
+    size_t index = 0;  // the current run
 
-    void skipEmpty() {
+    void passUsedUp() {
         while (index < runs.size() && runs[index].second == 0) index++;
     }
 
@@ -27,14 +27,15 @@ public:
     }
 
     char next() {
-        skipEmpty();
+        passUsedUp();
         if (index == runs.size()) return ' ';
-        runs[index].second--;
-        return runs[index].first;
+        auto& run = runs[index];
+        run.second--;
+        return run.first;
     }
 
     bool hasNext() {
-        skipEmpty();
+        passUsedUp();
         return index < runs.size();
     }
 };
