@@ -8,10 +8,18 @@ function maximumScore(nums, multipliers) {
         const nxt = new Array(t + 2).fill(NEG);
         const mult = multipliers[t];
         for (let i = 0; i <= t; i++) {
-            nxt[i + 1] = Math.max(nxt[i + 1], best[i] + mult * nums[i]);
-            nxt[i] = Math.max(nxt[i], best[i] + mult * nums[n - 1 - (t - i)]);
+            const frontValue = nums[i];
+            const back = n - 1 - (t - i); // t - i values are gone from the back.
+            const backValue = nums[back];
+            const afterFront = best[i] + mult * frontValue;
+            nxt[i + 1] = Math.max(nxt[i + 1], afterFront);
+            const afterBack = best[i] + mult * backValue;
+            // The front way into nxt[i], if there is one, was written by the pass before.
+            const kept = Math.max(nxt[i], afterBack);
+            nxt[i] = kept;
         }
         best = nxt;
     }
-    return Math.max(...best);
+    const top = Math.max(...best);
+    return top;
 }

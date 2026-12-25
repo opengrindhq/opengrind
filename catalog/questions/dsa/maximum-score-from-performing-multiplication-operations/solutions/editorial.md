@@ -1,21 +1,49 @@
 ## Try every order of ends
 
-On each turn there are two choices, the front or the back. Try both, recurse on the rest, and keep the better total. This is correct, because every sequence of choices is tried. It is O(2^m) time: each turn doubles the work. Even m = 25 means tens of millions of calls, so this only suits very small inputs.
+Each turn offers only two values. But taking one changes what the later turns can reach.
+
+A tempting rule is to take the better product each turn. The picture below runs it on the last example. Watch the 5: it goes on the first turn, and the biggest multiplier comes last.
+
+<figure data-figure="better-now"></figure>
+
+That scores 21, but the answer is 28. The rule fails because it never asks what a take leaves behind.
+
+So ask for both ends. The score from taking an end has two parts: its product now, and the most the later turns can add to it. The second part is the same question on a shorter list. Work out both totals and keep the larger.
+
+The picture below draws every list the first two takes can leave. The lowest boxes are answered first. Watch for the two orange boxes.
+
+<figure data-figure="every-order"></figure>
+
+This is correct, because every order of ends is tried. But each turn doubles the boxes. With 300 turns that never finishes. The time is O(2^m), and the space is O(m) for the calls waiting on each other.
 
 ## Keep the best score for each front count
 
-After `t` turns, the values still in `nums` form one unbroken block. Which block it is depends only on how many values were taken from the front, say `i`. The back count is then `t - i`. So two different routes with the same `i` leave the same block, and only the better score needs to be kept.
+The two orange boxes hold the same values, -2 and 1. One route took the front and then the back. The other took the back and then the front.
 
-Let `best[i]` be the top score so far with `i` values taken from the front. For the next turn with multiplier `x`, a route at `i` can take the value at position `i` from the front, moving to `i + 1`, or the value at position `n - 1 - (t - i)` from the back, staying at `i`. Build the next row from the current one, and keep the maximum of the entries that reach each `i`.
+What is left is always one unbroken block. After `t` turns, `i` takes from the front mean `t - i` takes from the back. So `t` and `i` together fix the block. The order of the takes doesn't matter.
 
-Walk through example 1, `nums = [2, 5, -1]`, `multipliers = [3, -2]`:
+Two routes that meet at the same `t` and `i` can add exactly the same from there on. So the one with the smaller score can never catch up. Drop it.
 
-| After turn | Front count 0 | Front count 1 | Front count 2 |
-|---|---|---|---|
-| start | 0 | | |
-| turn 0 (×3) | -3 (took -1 from the back) | 6 (took 2 from the front) | |
-| turn 1 (×-2) | -13 | 8 | -4 |
+That leaves one score to keep for each front count. After `t` turns there are only `t + 1` of those, not `2^t` routes.
 
-The best final score is 8, from taking 2 from the front on turn 0 and -1 from the back on turn 1.
+In the picture below, each line of the grid is one more turn, and each column is a front count. From the purple box, a front take leads to the blue box and a back take to the orange one. The box waits for both ways in before it shows a score.
 
-There are m turns and each has at most m + 1 entries, so the time is O(m^2). Only one row is kept at a time, so the space is O(m). The numbers in `nums` beyond the first m and the last m are never read.
+<figure data-figure="front-counts"></figure>
+
+Look at the line after two turns: 9, 7, 8. The leader is 9, but the best route goes through the 8. A smaller score can still win from a different block, so every column must be kept. Only scores in the same box may be compared.
+
+Keeping the best score for each state, and building the next line from it, is dynamic programming.
+
+### Finding the back value
+
+When `i` values are gone from the front, `t - i` are gone from the back. So the next back value is `nums[n - 1 - (t - i)]`. The front value is `nums[i]`.
+
+### Boxes nothing has reached
+
+A new line starts out filled with a very low number, not 0. Scores can be negative, and a 0 would beat a real score. On `nums = [7]` with `multipliers = [-5]`, that mistake returns 0, but the answer is -35.
+
+### Cost
+
+Turn `t` works through `t + 1` boxes, with two sums for each. Over `m` turns that is about m²/2 boxes, so the time is O(m²). For 300 turns, that is about 45,000.
+
+Each line reads only the line before it, so two lines are enough: O(m) space. The length of `nums` doesn't matter, because only its first `m` and last `m` values can ever be taken.

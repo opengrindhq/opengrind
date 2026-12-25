@@ -14,11 +14,19 @@ public:
             vector<long long> nxt(t + 2, NEG);
             long long mult = multipliers[t];
             for (int i = 0; i <= t; i++) {
-                nxt[i + 1] = max(nxt[i + 1], best[i] + mult * nums[i]);
-                nxt[i] = max(nxt[i], best[i] + mult * nums[n - 1 - (t - i)]);
+                int frontValue = nums[i];
+                int back = n - 1 - (t - i); // t - i values are gone from the back.
+                int backValue = nums[back];
+                long long afterFront = best[i] + mult * frontValue;
+                nxt[i + 1] = max(nxt[i + 1], afterFront);
+                long long afterBack = best[i] + mult * backValue;
+                // The front way into nxt[i], if there is one, was written by the pass before.
+                long long kept = max(nxt[i], afterBack);
+                nxt[i] = kept;
             }
             best = nxt;
         }
-        return (int)*max_element(best.begin(), best.end());
+        long long top = *max_element(best.begin(), best.end());
+        return (int)top;
     }
 };
