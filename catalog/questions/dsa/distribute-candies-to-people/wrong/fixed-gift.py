@@ -1,5 +1,5 @@
 def distribute_candies(candies: int, num_people: int) -> list[int]:
-    # Wrong on purpose: the gift size starts again at 1 each time the row wraps round.
+    # Wrong on purpose: the gift size starts at 1 again in each round.
     result = [0] * num_people
     person = 0
     gift = 1

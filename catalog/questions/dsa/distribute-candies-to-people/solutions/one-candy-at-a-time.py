@@ -5,7 +5,7 @@ def distribute_candies(candies: int, num_people: int) -> list[int]:
         result[person] += 1
         given_in_gift += 1
         if given_in_gift == gift:
-            # The gift is complete: the next person gets a gift one candy bigger.
+            # The gift is complete: move to the next person, with a gift one candy bigger.
             given_in_gift = 0
             gift += 1
             person = (person + 1) % num_people
