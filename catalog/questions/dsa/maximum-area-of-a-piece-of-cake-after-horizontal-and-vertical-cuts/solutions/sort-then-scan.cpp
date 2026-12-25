@@ -5,22 +5,27 @@ using namespace std;
 class Solution {
 public:
     int maxArea(int h, int w, vector<int>& horizontalCuts, vector<int>& verticalCuts) {
-        long long product = widestGap(h, horizontalCuts) * widestGap(w, verticalCuts);
-        return (int)(product % MOD);
+        long long tallest = widestGap(h, horizontalCuts);
+        long long widest = widestGap(w, verticalCuts);
+        long long area = tallest * widest;
+        return (int)(area % MOD);
     }
 
 private:
     static const long long MOD = 1000000007LL;
 
-    static long long widestGap(int length, const vector<int>& cuts) {
+    static int widestGap(int length, const vector<int>& cuts) {
         vector<int> points(cuts);
+        points.insert(points.begin(), 0);
+        points.push_back(length);
         sort(points.begin(), points.end());
-        long long best = 0;
-        long long previous = 0;
-        for (int cut : points) {
-            best = max(best, cut - previous);
-            previous = cut;
+        int best = 0;
+        for (size_t i = 1; i < points.size(); i++) {
+            int start = points[i - 1];
+            int end = points[i];
+            int gap = end - start;
+            best = max(best, gap);
         }
-        return max(best, length - previous);
+        return best;
     }
 };
