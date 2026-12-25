@@ -1,29 +1,34 @@
 ## Pattern
 
-Follow the single chain of roads from each start, then compare the two results city by city.
+Walk the one route out of each start, write down the trip to every city on it, then compare the two rows of trips.
 
 ## Key insight
 
-Every city has at most one road out. Each start therefore follows one path, so one walk can measure the trip to every city on it. Two lists of trip lengths are enough to answer the whole question.
+Each city has at most one road out, so a start has only one route. One walk along it gives the trip to every city that start can reach.
 
 ## Questions that lead there
 
-1. If every city could have two or three roads out, would one walk from each start still be enough? What changes?
-2. With at most one road out per city, how many different paths can leave node1?
-3. Once you know the trip length to each city from both starts, what else do you need in order to choose?
-4. When the two trips differ, which number decides the winner: the total, or the longer of the two?
-5. What should a walk do when it runs into a loop it has already passed?
-6. If two cities tie, which one does the statement want?
+1. Show `question`. Which cities can both starts reach, and what makes one of them better than another?
+2. How would you test a single city? Show `each-city`, then step through it.
+3. Look at the blue roads. What work is done again at every step?
+4. How many different routes leave `node1`? How many walks does it take to measure every trip from it?
+5. When can a walk stop? Show `two-walks`, then step through it.
+6. At a city the walk has already written on, why keep the old number?
+7. What does a `-1` left in a row tell you?
+8. You now have two trips for each city. Which one decides, and how do you pick the winner? Show `scan`, then step through it.
+9. What happens in that scan when two cities tie?
+10. Could we return the first city on `node1`'s walk that `node2` also reaches? Show `first-shared`.
 
 ## Traps
 
-- **Taking the first shared city.** Ask whether a later city on a loop could be closer to both starts. Let them run `loop-first-meet`.
-- **Adding the two trips.** Ask which of the two trips the statement cares about. Let them run `sum-trap`.
-- **Ties on a loop.** Two cities can tie on the longer trip. Ask which one the statement wants. Let them run `two-cycle-tie`.
-- **No shared city.** Ask what the answer is when the two starts reach different cities. Let them run `split-chains`.
+- **Taking the first shared city.** Ask how far the second start had to go to get there. Let them run `loop-first-meet`.
+- **Adding the two trips.** Two cities can have the same total and different longer trips. Let them run `sum-trap`.
+- **Keeping the last city on a tie.** Ask what "less than or equal" does in the scan. Let them run `two-cycle-tie`.
+- **Forgetting that a trip can be missing.** Ask what the larger of a real trip and minus one is. Let them run `split-chains`.
+- **Never stopping on a loop.** Ask when the walk ends if the roads never run out. Let them run `reverse-ring`.
 
 ## Prerequisites
 
-- Following pointers from one item to the next.
 - Arrays indexed by city number.
-- Spotting when a walk has gone round a loop.
+- Following a chain of positions in a loop, and noticing a position met before.
+- Keeping the best value seen in one pass.

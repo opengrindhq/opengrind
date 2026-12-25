@@ -1,18 +1,18 @@
 def closest_meeting_node(edges: list[int], node1: int, node2: int) -> int:
     n = len(edges)
 
-    def trips_from(start: int) -> list[int]:
-        # Roads from start to each city, or -1 when the walk never gets there.
-        trips = [-1] * n
+    def record_trips(start: int, trips: list[int]) -> None:
+        # Writes the roads from start to each city it reaches. The others keep -1.
         city, count = start, 0
         while city != -1 and trips[city] == -1:
             trips[city] = count
             city = edges[city]
             count += 1
-        return trips
 
-    from1 = trips_from(node1)
-    from2 = trips_from(node2)
+    from1 = [-1] * n
+    from2 = [-1] * n
+    record_trips(node1, from1)
+    record_trips(node2, from2)
     best, best_longer = -1, 0
     for city in range(n):
         if from1[city] == -1 or from2[city] == -1:
