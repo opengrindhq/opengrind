@@ -1,8 +1,12 @@
-There are `n` people, labelled `0` to `n - 1`. Each person has asked for a group of a particular size. Person `i` asks for a group of `group_sizes[i]` people.
+There are `n` people, labelled `0` to `n - 1`. Person `i` asks to be in a group of exactly `group_sizes[i]` people.
 
-Split everyone into groups so that each person is in exactly one group, and that group has exactly as many people as the person asked for. Return the groups as a list of lists of labels.
+Split everyone into groups, so that each person is in exactly one group and that group has the size they asked for. Several groups can have the same size.
 
-Any valid split is accepted. The order of the groups, and the order of the people inside each group, do not matter. The input always allows at least one valid split.
+Return the groups as a list of lists of labels. The input always allows at least one valid split, and any valid split is accepted. The order of the groups doesn't matter, nor does the order of the people inside a group.
+
+The picture shows the last example, with one valid answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
