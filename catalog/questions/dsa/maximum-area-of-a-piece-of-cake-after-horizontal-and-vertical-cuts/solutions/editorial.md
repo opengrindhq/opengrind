@@ -32,7 +32,7 @@ The picture below sorts the same positions. Now each step reads two of them, not
 
 Every strip lies between two neighbours in the sorted list, so none is missed. The tallest strip and the widest strip do cross, so their piece is really there. No other piece is taller or wider, so none is larger.
 
-Both edges must be in the list. On a 10 by 3 cake with cuts across at 1 and 2, the tallest strip runs from 2 to the bottom edge. Leave out that edge, and you get 1 instead of 8.
+Both edges must be in the list. On a 10 by 3 cake with cuts across at 1 and 2, the tallest strip runs from 2 to the bottom edge. Leave out that edge, and the tallest strip comes out as 1 instead of 8.
 
 The remainder comes last. Compare the real sizes first, multiply, and only then take the area modulo `10^9 + 7`. The area can be close to `10^18`, so it needs a 64-bit integer. In JavaScript, use `BigInt` for the multiplication.
 
