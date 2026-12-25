@@ -1,24 +1,54 @@
 ## Find, remove and repeat
 
-Find the leftmost digit. Delete it, and delete the nearest letter still standing to its left. Then search again from the start, since the removal changes what is nearest to the next digit. Stop when no digit is left.
+A digit's letter is not always right beside it. In `aa11`, the second `1` has another digit on its left. The letter it takes, the first `a`, stands three places back.
 
-Each round scans the string, and there can be up to 50 digits in 100 characters. That is O(n²) time and O(n) space. It is correct and fast enough at this size, but each round repeats work.
+The leftmost digit is the easy one. Only letters stand before it, so the nearest is right beside it.
 
-## Stack of standing letters
+Cut out both and join the ends. What is left is a shorter string with one digit fewer, and the same rule works again. Repeat until no digit is left.
 
-Read the string from left to right and keep the letters that still stand on a stack. A digit always takes the nearest standing letter to its left, and that letter is the top of the stack, because any letter after it has either been removed already or would be on top of it. So a digit pops the top, and a letter is pushed.
+The picture below runs this on `ab1c2d`. Watch the grey cells: each round reads them again on the way to its digit.
 
-Each character is handled once: O(n) time and O(n) space. The guarantee in the statement means a digit never finds an empty stack.
+<figure data-figure="first-digit-out"></figure>
 
-On `ab1c2d`:
+This is correct, because it does just what the question says. But every round starts at the front again, over letters it has already read. Take 50 letters followed by 50 digits. The rounds read about 1,300 characters to clear a string of 100. That is O(n²) time, with O(n) space for the copy.
 
-| Character | Stack before | Action | Stack after |
-|---|---|---|---|
-| a | (empty) | push | a |
-| b | a | push | a b |
-| 1 | a b | pop b | a |
-| c | a | push | a c |
-| 2 | a c | pop c | a |
-| d | a | push | a d |
+## Keep the standing letters
 
-The stack ends as `ad`, which is the answer.
+We don't need to search. The letters still standing are in order, so the nearest one to a digit is always the newest one.
+
+So read the string once and keep the standing letters in a list:
+
+1. A letter goes on the end.
+2. A digit removes the letter at the end.
+
+We add and remove only at one end, so the list is a stack. Its top is the newest standing letter.
+
+The picture below reads the same string. Watch the top of the stack each time a digit arrives.
+
+<figure data-figure="standing-letters"></figure>
+
+At the end, the stack from the bottom up is the answer.
+
+Now the hard case from the start, `aa11`. Watch the last arrow. It passes over everything already crossed out, and its letter is on top of the stack, waiting.
+
+<figure data-figure="two-in-a-row"></figure>
+
+### Why it is correct
+
+After each character, the stack holds exactly the letters still standing, in their original order. A new letter is the furthest right, so it belongs on top. A digit's nearest standing letter is then the top one. When it goes, the letter below is nearest for the next digit.
+
+The question promises that every digit has a letter to take. So the stack is never empty when a digit arrives. It can be empty afterwards, as in `aa11`, and then the answer is an empty string.
+
+### The traps
+
+Look on the correct side. The version below takes the letter after each digit and returns `ab`, but the answer is `ad`. The shorter string `ab1c` catches it too: it returns `ab`, not `ac`.
+
+<figure data-figure="right-letter"></figure>
+
+Dropping only the digits is wrong as well. On `aa11` that returns `aa`, but each digit should have taken an `a` with it.
+
+### Cost
+
+Each letter goes on the stack once and comes off at most once, and each digit does one removal. So this is O(n) time. With no digits, the stack holds every letter: O(n) space.
+
+At 100 characters both versions are quick. The gain is that nothing is read twice, which matters once strings grow.
