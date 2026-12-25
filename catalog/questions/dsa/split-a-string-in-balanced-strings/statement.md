@@ -1,6 +1,12 @@
-A string made only of the letters `L` and `R` is balanced when it has as many `L` as `R`.
+A string is balanced when it has as many `L` as `R`.
 
-Given a balanced string `s`, cut it into consecutive pieces so that every piece is balanced. Every character must belong to exactly one piece, and the pieces keep their order. Return the largest number of pieces you can make.
+You are given a balanced string `s` of the letters `L` and `R`. Cut it into pieces so that every piece is balanced. Each piece is a run of neighbouring letters, and every letter belongs to exactly one piece.
+
+Return the largest number of pieces you can make. If no cut works, the whole string is the one piece.
+
+The picture shows the string of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

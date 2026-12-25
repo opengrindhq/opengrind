@@ -1,18 +1,22 @@
 ## Pattern
 
-One pass that cuts each time a running count goes back to where it started.
+A greedy walk with one running count: cut each time the count returns to zero.
 
 ## Key insight
 
-Cutting at the first balanced point is safe. Whatever is left is still balanced, so no later piece is lost by cutting early.
+A cut can only go where the letters read so far hold as many L as R. So cutting at every such place gives the most pieces.
 
 ## Questions that lead there
 
-1. What is the smallest a balanced piece can be?
-2. Pick a cut point. How would you check that the piece before it is balanced without counting from scratch?
-3. What single number could track L against R as you walk?
-4. When that number is zero, what does it say about the piece so far?
-5. Why is it never worse to cut at the first zero than at a later one?
+1. Show `question`. What is the shortest piece you could cut off the front?
+2. After that cut, are the letters that are left still balanced? Why?
+3. How would you check the next piece as it grows, without reading it again after every letter?
+4. What one number could go up for an L and down for an R? What does zero mean?
+5. Show `walk`, then step through it. Before each step, ask whether a piece can end there.
+6. In the second piece the number goes below zero. Is anything wrong?
+7. Suppose you skip one zero. What happens to the number of pieces? Show `other-plans` for the skipped zero.
+8. Could any plan cut where the number isn't zero? Show the next part of `other-plans`.
+9. So why can no plan have more pieces than ours? Show the last part.
 
 ## Traps
 
@@ -21,5 +25,5 @@ Cutting at the first balanced point is safe. Whatever is left is still balanced,
 
 ## Prerequisites
 
-- Walking a string with one index or a loop.
-- Keeping a counter that goes up and down.
+- Walking a string one letter at a time.
+- Keeping a count that goes up and down.
