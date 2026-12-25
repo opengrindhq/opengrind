@@ -1,8 +1,10 @@
-A row runs from left to right. Each place in it holds a plate, written `*`, or a candle, written `|`. The row is the string `s`, indexed from 0.
+The string `s` is a row of plates and candles, indexed from 0. A plate is `*` and a candle is `|`.
 
-You get a list of queries, where `queries[i] = [l, r]`. Each query looks only at the part of the row from index `l` to index `r`, both included. Inside that part, a plate counts when there is a candle on its left and another candle on its right, both inside the part.
+You also get a list of queries. Each query `[l, r]` looks only at the part of the row from index `l` to index `r`, both included. A plate in that part counts when the part also has a candle somewhere to its left and a candle somewhere to its right.
 
-For each query, count the plates that count, and return the answers in the same order as the queries.
+<figure data-figure="question"></figure>
+
+Return a list with the number of plates that count for each query, in the order of `queries`. When no plate counts, the number is 0.
 
 ## Constraints
 
