@@ -1,16 +1,17 @@
-A binary tree can be drawn as a grid of text cells. The grid has one row for each level of the tree. Each cell holds a node's value as text in plain decimal form (`-3`, `0`, `42`), or an empty string when no node sits there.
+Draw a binary tree as a grid of text cells, with one row for each level of the tree.
 
-Given the root of a binary tree, build that grid. Let `H` be the number of edges on the longest path from the root down to a leaf, so a single node has `H = 0`. The grid has `H + 1` rows and `2^(H+1) - 1` columns. Rows and columns are numbered from 0.
+Let `H` be the number of edges on the longest path from the root down to a leaf. A single node has `H = 0`. The grid has `H + 1` rows and `2^(H+1) - 1` columns, both numbered from 0.
 
-- Put the root in row 0, in column `2^H - 1`, which is the middle column.
-- A node in row `r` and column `c` has its left child in row `r + 1` and column `c - 2^(H - r - 1)`. Its right child goes in row `r + 1` and column `c + 2^(H - r - 1)`.
-- Keep placing nodes this way until every node in the tree has a cell.
-- Every cell that no node fills holds an empty string.
+- The root goes in row 0, in the middle column, `2^H - 1`.
+- For a node in row `r` and column `c`, the left child goes in row `r + 1`, column `c - 2^(H - r - 1)`. The right child goes in row `r + 1`, column `c + 2^(H - r - 1)`.
+- A node's cell holds its value as text, such as `"-3"`, `"0"` or `"42"`. Every other cell holds an empty string.
 
-Return the grid as a list of rows, where each row is a list of strings.
+<figure data-figure="question"></figure>
+
+Given the root of the tree, return the grid as a list of rows, where each row is a list of strings.
 
 ## Constraints
 
-- The tree has between 1 and 1024 nodes.
-- Every node value is an integer from -99 to 99.
+- The tree has between 1 and 1023 nodes.
 - The longest path from the root to a leaf has at most 10 nodes.
+- Every node value is an integer from -99 to 99. Values may repeat.
