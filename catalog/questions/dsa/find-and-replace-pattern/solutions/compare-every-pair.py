@@ -3,8 +3,10 @@ def find_and_replace_pattern(words: list[str], pattern: str) -> list[str]:
         n = len(pattern)
         for i in range(n):
             for j in range(i + 1, n):
-                if (pattern[i] == pattern[j]) != (word[i] == word[j]):
+                same_in_pattern = pattern[i] == pattern[j]
+                same_in_word = word[i] == word[j]
+                if same_in_pattern != same_in_word:
                     return False
         return True
 
-    return [w for w in words if matches(w)]
+    return [word for word in words if matches(word)]
