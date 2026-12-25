@@ -10,7 +10,7 @@ Each starting number offers a row of scores that never rises. So the largest num
 
 1. Show `question`. Which number would you take first? What goes back in its place?
 2. After a number has been taken, can it still be the best choice later?
-3. How would you do it with no cleverness at all? Show `scan`, then step through it. Stop at move 4: where did that 7 come from?
+3. How would you do it with no cleverness at all? Show `scan`, then step through it. Stop at move 5: where did that 10 come from?
 4. Could taking the largest now ever cost you later? Show `all-scores` up to the rows. What does one row say, and can a row ever rise?
 5. Six moves score six numbers of that grid. What is the most they can add up to? Show the six largest.
 6. Can six moves really collect those six? What order do they come in?

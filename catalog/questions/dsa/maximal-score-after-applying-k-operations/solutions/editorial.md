@@ -4,7 +4,7 @@ Every move should score as much as it can, so we want the largest number. The ca
 
 The direct way does exactly that. For each move, read the whole list and find the largest number. Add it to the score, then put a third of it, rounded up, in its place. In whole-number code, that third is `(x + 2) / 3`, with the division rounding down.
 
-The picture below runs this on the fourth example, `nums = [12, 5, 9, 21, 2]` with `k = 6`. Watch move 4, where the 21 comes back as a 7 and wins again.
+The picture below runs this on the fourth example, `nums = [16, 2, 28, 13, 19]` with `k = 6`. Watch move 5, where the 28 has come back as a 10 and wins again.
 
 <figure data-figure="scan"></figure>
 
