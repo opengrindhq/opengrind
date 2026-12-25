@@ -12,11 +12,12 @@ function getLengthOfOptimalCompression(s, k) {
     const encodedLength = (count) => (count === 1 ? 1 : 1 + String(count).length);
     for (let i = n - 1; i >= 0; i--) {
         for (let left = 0; left <= k; left++) {
+            const drop = left > 0 ? best[i + 1][left - 1] : INF;
+            let keep = INF;
             if (n - i <= left) {
                 best[i][left] = 0;
                 continue;
             }
-            let result = left > 0 ? best[i + 1][left - 1] : INF;
             let same = 0, diff = 0;
             for (let j = i; j < n; j++) {
                 if (s[j] === s[i]) {
@@ -25,9 +26,11 @@ function getLengthOfOptimalCompression(s, k) {
                     diff++;
                     if (diff > left) break;
                 }
-                result = Math.min(result, encodedLength(same) + best[j + 1][left - diff]);
+                const runCost = encodedLength(same);
+                const rest = best[j + 1][left - diff];
+                keep = Math.min(keep, runCost + rest);
             }
-            best[i][left] = result;
+            best[i][left] = Math.min(drop, keep);
         }
     }
     return best[0][k];

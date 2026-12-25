@@ -12,11 +12,12 @@ public:
         vector<vector<int>> best(n + 1, vector<int>(k + 1, 0));
         for (int i = n - 1; i >= 0; i--) {
             for (int left = 0; left <= k; left++) {
+                int drop = left > 0 ? best[i + 1][left - 1] : INF;
+                int keep = INF;
                 if (n - i <= left) {
                     best[i][left] = 0;
                     continue;
                 }
-                int result = left > 0 ? best[i + 1][left - 1] : INF;
                 int same = 0, diff = 0;
                 for (int j = i; j < n; j++) {
                     if (s[j] == s[i]) {
@@ -25,9 +26,11 @@ public:
                         diff++;
                         if (diff > left) break;
                     }
-                    result = min(result, encodedLength(same) + best[j + 1][left - diff]);
+                    int runCost = encodedLength(same);
+                    int rest = best[j + 1][left - diff];
+                    keep = min(keep, runCost + rest);
                 }
-                best[i][left] = result;
+                best[i][left] = min(drop, keep);
             }
         }
         return best[0][k];
