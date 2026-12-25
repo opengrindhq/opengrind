@@ -9,7 +9,9 @@ function uniqueLetterString(s) {
     for (let i = 0; i < s.length; i++) {
         const c = s.charCodeAt(i) - 65;
         const [p1, p2] = last[c];
-        running += (i - p1) - (p1 - p2);
+        // Starts after p1: the new copy is alone. Starts after p2, up to p1: the copy at p1 was alone and no longer is.
+        const gained = i - p1, lost = p1 - p2;
+        running += gained - lost;
         total += running;
         last[c] = [i, p1];
     }

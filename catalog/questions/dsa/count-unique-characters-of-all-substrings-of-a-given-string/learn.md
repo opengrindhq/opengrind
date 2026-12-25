@@ -1,27 +1,32 @@
 ## Pattern
 
-Stop counting substrings one by one. Count, for each letter occurrence, how many substrings it is the only copy in, and add those up.
+Contribution counting: don't count the letters in each substring. Count, for each copy of a letter, the substrings where it is alone, and add those up.
 
 ## Key insight
 
-A letter at some position is unique in a substring exactly when the substring starts after its previous copy and ends before its next copy. That is a product of two gaps. Summing the products over all positions gives the answer in one pass, using the last two positions of each letter.
+A copy is alone in a substring that holds it exactly when the substring starts after the previous copy of that letter and ends before the next one. The starts and ends are free choices, so they multiply. In one pass, a new copy gains the starts after the last copy, and the last copy loses the starts where it was alone.
 
 ## Questions that lead there
 
-1. How many substrings does a string of 100,000 letters have? Can you visit each one?
-2. Take a single letter. In how many substrings is it the only copy of that letter?
-3. What decides the number of starting points for that substring, and what decides the number of ends?
-4. A letter appears again later. How does that change the count for its first copy?
-5. Can the running count from one position be reused for the next one?
+1. Show `question`. Which letters appear once in the marked substring?
+2. How would you get the answer with no cleverness at all? Show `every-substring`, then step through it.
+3. What does the second copy of a letter do to the count? What would a third copy do?
+4. How many substrings do 100,000 letters have?
+5. Show `one-copy`, up to the copy picked. In how many substrings is this A the only A? What stops it on each side?
+6. Add the limits. Where can such a substring start, and where can it end? Then show the starts and ends.
+7. So how many substrings is that? Now show the block.
+8. Reading left to right, you don't know the next copy yet. When the same letter comes again, which substrings gain one, and which lose one? Show `one-pass`, then step through it.
+9. Which positions must you remember for each letter? What if there is no earlier copy?
 
 ## Traps
 
-- **Ignoring the later copy.** Ask what a substring that runs past a second copy of the same letter does. Let them run `letter-returns`.
-- **Only counting letters that are unique in the whole string.** Ask whether a letter can be unique inside a smaller piece. Let them run `no-singletons`.
-- **Off by one at the start.** Ask what the previous position is for a letter that has not appeared yet. Let them run `single-letter`.
+- **Ignoring the next copy.** Ask what happens to a substring that runs on past a second copy of the same letter. Let them run `letter-returns`.
+- **Counting only letters that are unique in the whole string.** Ask whether a repeated letter can be alone in a smaller piece. Let them run `no-singletons`.
+- **Using 0 for a copy that doesn't exist.** Ask how many starts the very first letter has. Let them run `single-letter`.
+- **Taking a letter out again at its third copy.** In the plain scan, ask when the letter stopped being unique. Let them run `triple-same`.
 
 ## Prerequisites
 
-- Counting substrings and why there are about n squared of them.
-- Keeping a running total while sweeping a string once.
-- Multiplying counts of choices for independent ends.
+- What a substring is, and why there are about n²/2 of them.
+- Keeping a running total in one pass.
+- Multiplying two independent choices.
