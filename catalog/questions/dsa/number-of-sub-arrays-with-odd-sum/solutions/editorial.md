@@ -22,7 +22,7 @@ Each run now costs one addition, so this is O(n²) time and O(1) space. Five bil
 
 ## Count earlier totals by parity
 
-Look at the top row of that grid: 2, 3, 7, 10. It is the running total from the front of the list, and it holds every other row. The run `4, 3` ends at 10 and starts just after 3, so its total is 10 − 3 = 7.
+Look at the top row of that grid: 2, 3, 7, 10. It is the running total from the front of the list, and every other row can be worked out from it. The run `4, 3` ends at 10 and starts just after 3, so its total is 10 − 3 = 7.
 
 So every run is one running total minus an earlier one. We only ask whether the result is odd. Odd minus even is odd, and so is even minus odd. Two of the same kind always give an even number.
 
