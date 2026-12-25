@@ -1,5 +1,5 @@
 def expand_pattern(pattern: str) -> list[str]:
-    # Wrong on purpose: the chosen digit is never put back, so later branches see it as fixed.
+    # Wrong on purpose: the question mark is never written back, so a later try takes the old digit for a fixed one.
     chars = list(pattern)
     out = []
 
