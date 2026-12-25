@@ -1,25 +1,50 @@
 ## Check every record
 
-Each of the `n` days is `A`, `L` or `P`, so there are 3 to the power `n` records. Build each one, count its `A`s, and look for `LLL`. For three days there are 27 records, and this approach gets every one right. It is still hopeless for long records: the work is O(3^n · n) time, and it only needs O(n) space for one record at a time.
+One record is easy to judge: count its `A` days and look for `LLL`. The trouble is how many records there are. Each day has three choices, so `n` days make 3^n records.
+
+The simplest way is to judge them all. Fill in every day but the last, then try each of the three letters on the last day. Keep the records that pass both rules.
+
+The picture below does this for the first example, `n = 3`. Each step takes one start of two days. Watch the middle column: it says which letters the last day may be.
+
+<figure data-figure="all-records"></figure>
+
+It is correct, because every record is built and judged once. But 40 days already make over 10^19 records. The time is O(3^n · n), and the space is O(n) for the record being judged.
 
 ## Count by absences and trailing late days
 
-What the next day needs from the past is small. It only cares how many absences there have been, which is 0 or 1 because a second one already spoils the record, and how many late days end the record, which is 0, 1 or 2. That gives six pairs. Keep a count of records for each pair.
+Look down the middle column again. `AP` and `PA` are different starts, yet both allow only `P` and `L`. The next day never needs the whole start. It asks two things:
 
-Each day moves every count forward:
+- **How many `A` days are there?** 0 or 1, because a second one breaks the record.
+- **How many `L` days in a row are at the end?** 0, 1 or 2, because a third one breaks it.
 
-- A present day lands in the pairs with no late run, keeping the absence count.
-- An absent day moves records with no absence so far into the pair with one absence.
-- A late day adds one to the late run, unless the run is already two.
+Two records with the same two answers can grow in exactly the same ways. So we never need the records themselves. Two choices times three gives six groups, and one count for each is enough.
 
-Walk through `n = 3`. The counts after each day, for the pairs (absences, late run) in the order 0,0 / 0,1 / 0,2 / 1,0 / 1,1 / 1,2:
+Every record in a group can take these letters:
 
-| Day | 0,0 | 0,1 | 0,2 | 1,0 | 1,1 | 1,2 | Total |
-|---|---|---|---|---|---|---|---|
-| 1 | 1 | 1 | 0 | 1 | 0 | 0 | 3 |
-| 2 | 2 | 1 | 1 | 3 | 1 | 0 | 8 |
-| 3 | 4 | 2 | 1 | 8 | 3 | 1 | 19 |
+- **`P`** ends the run of `L` days. The `A` count stays the same.
+- **`A`** ends the run too, and is allowed only when there is no `A` yet.
+- **`L`** makes the run one longer, and is allowed only when the run is shorter than two.
 
-The last row adds up to 19, the first example's answer.
+The picture below carries the six counts through three days. The left grid is before today, and the right one is filled from it. On day 3, watch the count for two `L` days: it feeds the blue and orange boxes, but no green one.
 
-Each day does the same fixed amount of work, so the time is O(n) and the space is O(1).
+<figure data-figure="six-counts"></figure>
+
+The six counts end at 4, 2, 1, 8, 3 and 1. They add up to 19, the same as checking all 27 records.
+
+This is dynamic programming: each day's counts are worked out only from the day before. The six groups are often called states.
+
+### Why it is correct
+
+Take the last letter off a good record, and what is left is a good record one day shorter. That shorter record was counted once, in one group. So each longer record is counted exactly once, and the six groups never overlap.
+
+The counts get huge, so take each sum modulo 10^9 + 7. The rules look only at the group, never at the size of a count, so the final remainder is right.
+
+Three slips break it:
+
+- **Letting `A` keep the run of `L` days going.** Then `LLAL` looks like three in a row and is lost. Three days still give 19, but four days give the wrong answer.
+- **Writing over counts still being read.** Fill a new grid each day. Otherwise a letter added today is counted as part of yesterday.
+- **Leaving out the modulo.** Short records still pass. The exact count first passes 10^9 + 7 at 29 days.
+
+### Cost
+
+Each day deals out six counts, to at most three boxes each. That is the same work every day, so the time is O(n). Only two grids of six counts are kept, so the space is O(1).
