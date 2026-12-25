@@ -42,7 +42,7 @@ Take any ideal string that ends with the letter just read. The letter before it 
 
 - **Leaving out the letter itself.** A letter is 0 places from its own copy, so it can follow it. Skip that cell and `mmmmm` with `k = 3` gives 1, not 5.
 - **Refusing a gap of exactly `k`.** On `eg` with `k = 2` that gives 1, but the answer is 2.
-- **Running off the alphabet.** Near `a` or `z`, cut the range at the ends. In Python a negative start silently reads the wrong cells.
+- **Running off the alphabet.** Near `a` or `z`, cut the range at the ends. In Python a negative start counts from the end of the list, so the range misses the cells you want.
 - **Returning the last number stored.** In the example that is 3, for `f`. The answer is the largest of all, 5.
 
 ### Cost
