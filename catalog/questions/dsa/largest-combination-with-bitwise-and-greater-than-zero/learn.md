@@ -12,7 +12,7 @@ An AND keeps a 1 only in a column where every member has a 1. So a group works e
 2. How would you find the largest group with no cleverness at all? Show `every-group`, then step through it.
 3. How many groups does that make for 30 numbers?
 4. Look at the groups that worked. What do their rows have in common?
-5. Take a group that works. Show `one-column` with its first two numbers. Which other numbers could join without losing that 1?
+5. Take a group that works. Show `one-column` with its first group, 10 and 14. Which other numbers could join without losing that 1?
 6. So how large is the largest group for that one column? Now show everyone in the column.
 7. Which column should you choose? Show `count-columns`, then step through it.
 8. Could some group be larger than every column's count? Why not?
