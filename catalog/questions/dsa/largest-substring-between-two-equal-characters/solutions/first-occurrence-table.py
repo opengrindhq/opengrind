@@ -3,7 +3,8 @@ def max_length_between_equal_characters(s: str) -> int:
     best = -1
     for i, ch in enumerate(s):
         if ch in first:
-            best = max(best, i - first[ch] - 1)
+            gap = i - first[ch] - 1
+            best = max(best, gap)
         else:
             first[ch] = i
     return best
