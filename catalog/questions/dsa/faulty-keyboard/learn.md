@@ -1,25 +1,32 @@
 ## Pattern
 
-Simulate a sequence of actions, but don't do the expensive part of each action when a cheaper bookkeeping change gives the same result.
+Simulate a list of actions, but don't carry out the costly one. Record it in a flag, and let the flag change how later actions are done.
 
 ## Key insight
 
-Reversing the text on screen only changes which end of the text new letters land on. So you can store the letters in one order and keep a single flag that says whether the screen is reversed. Each faulty press flips the flag, and the screen is read off the stored order once, at the end.
+A reversed screen holds the same letters, read from the other end. So a press doesn't have to move a letter. It only switches which way the stored letters are read, and so which end takes the next letter.
 
 ## Questions that lead there
 
-1. After one press of the faulty key, where does the next letter appear, at the start or the end of the screen?
-2. What is different about the next letter after a second press?
-3. Does a press have to move any letter that is already on the screen?
-4. Where do the stored letters need to go so you never move them, and how does the flag tell you which end to use?
-5. After the last press, what has to happen to the stored order before you return it?
+1. Show `question`. Type the first three keys by hand. What is on the screen?
+2. What does each kind of key cost if you do exactly what the keyboard does? Show `rewrite`, then step through it.
+3. Look at an orange row and the row above it. Are the letters different, or only their order?
+4. How could you read the row above to get the orange row without moving a letter?
+5. Say the letters stay still. After one press, which end of them is the end of the screen?
+6. So where does the next letter go? And after a second press?
+7. What is the least you have to remember to know that? Show `two-ends`, then step through it.
+8. At each step, read the stored letters in the flag's direction. Do you get the newest screen?
+9. The keys run out while the flag is still true. What do you return? Show `last-reversal`, then step through it.
+10. A press comes after an earlier press. Which letters does it reverse? Show `newest-only`, then step through it.
 
 ## Traps
 
-- **Forgetting the last reversal.** Ask whether the text is in screen order when the faulty key was pressed an odd number of times. Let them run `odd-presses-trap`.
-- **Reversing only the newest text.** Ask what happens to the letters typed before an earlier press. Let them run `two-flips-trap`.
+- **Forgetting the last reversal.** Ask: "The flag is true after the last key. Is the stored order the same as the screen?" Let them run `odd-presses-trap`.
+- **Reversing only the newest letters.** Ask: "On the second press, what happens to the letters typed before the first one?" Let them run `two-flips-trap`.
+- **Adding the faulty key as a letter.** Ask: "Does an i ever show on the screen?" Let them run `letter-then-faulty`.
 
 ## Prerequisites
 
-- Walking a string one character at a time.
-- Adding to both ends of a list or double-ended queue.
+- Reading a string one character at a time.
+- Adding to both ends of a list or a deque.
+- A variable that is true or false and is switched as you go.

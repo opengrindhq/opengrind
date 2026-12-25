@@ -2,7 +2,7 @@ from collections import deque
 
 
 def final_string(s: str) -> str:
-    # Wrong on purpose: tracks the reversed state, then forgets to reverse the text at the end.
+    # Wrong on purpose: uses the flag, then forgets to reverse the stored letters at the end.
     text = deque()
     flipped = False
     for c in s:
