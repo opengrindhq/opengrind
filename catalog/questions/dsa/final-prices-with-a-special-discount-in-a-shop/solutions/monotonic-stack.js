@@ -2,9 +2,11 @@ function finalPrices(prices) {
   const answer = [...prices];
   const waiting = [];
   for (let j = 0; j < prices.length; j++) {
-    while (waiting.length && prices[waiting[waiting.length - 1]] >= prices[j]) {
+    const price = prices[j];
+    while (waiting.length && prices[waiting[waiting.length - 1]] >= price) {
       const i = waiting.pop();
-      answer[i] = prices[i] - prices[j];
+      const pay = prices[i] - price;
+      answer[i] = pay;
     }
     waiting.push(j);
   }

@@ -6,5 +6,6 @@ def final_prices(prices: list[int]) -> list[int]:
             if prices[j] <= p:
                 discount = prices[j]
                 break
-        answer.append(p - discount)
+        pay = p - discount
+        answer.append(pay)
     return answer
