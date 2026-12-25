@@ -10,7 +10,7 @@ class Solution {
                 j++;
                 k++;
             } else {
-                // The smallest front value can't be in all three lists, so step past every list holding it.
+                // A list with a larger front has no copy of the smallest left, so drop the smallest wherever it leads.
                 int smallest = Math.min(a, Math.min(b, c));
                 if (a == smallest) i++;
                 if (b == smallest) j++;

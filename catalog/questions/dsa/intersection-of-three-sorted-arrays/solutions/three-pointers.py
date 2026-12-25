@@ -9,7 +9,7 @@ def intersection_of_three(arr1: list[int], arr2: list[int], arr3: list[int]) -> 
             j += 1
             k += 1
         else:
-            # The smallest front value can't be in all three lists, so step past every list holding it.
+            # A list with a larger front has no copy of the smallest left, so drop the smallest wherever it leads.
             smallest = min(a, b, c)
             if a == smallest:
                 i += 1

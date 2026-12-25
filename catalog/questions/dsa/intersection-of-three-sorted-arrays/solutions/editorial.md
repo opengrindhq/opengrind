@@ -1,19 +1,54 @@
 ## Compare every triple
 
-Take each value from the first list, and check it against every value in the second and third lists. If all three match, the value is shared.
+A value found in two lists is not enough. The third list has to hold it too, and we don't know where.
 
-This is simple and always correct. But it looks at every combination of one value from each list, which is the product of the three lengths: O(n1 * n2 * n3) time, O(1) extra space. With lists of 1000 values each, that is about a billion combinations.
+The simplest way takes one value from each list and asks whether the three are equal. Three values picked like this are a triple.
 
-## Move the three pointers forward
+The picture below runs it on the first example. Each step tries one value of `arr1` with every pair from the other two lists.
 
-Keep one position in each list, starting at the front. Compare the three front values.
+<figure data-figure="every-triple"></figure>
 
-If they are all equal, that value is shared. Record it and move all three positions forward.
+It is correct, because no triple is skipped. No list repeats a value, so each shared value is found once. The answer follows the order of `arr1`, so it comes out sorted.
 
-If they are not all equal, the smallest front value can't be in all three lists. Every list holding that smallest value moves forward by one. Nothing else moves, because the other lists may still reach the next match.
+The cost is the three lengths multiplied: O(n1 × n2 × n3) time. With 1,000 values in each list, that is a billion triples, which is too slow. Beyond the answer it needs O(1) space.
 
-Stop as soon as any list runs out, since no later value can be shared.
+Most of that work is hopeless. While trying 1, the code even compares it with 9, though `arr2` was already past 1 at its first value.
 
-On the first example, `arr1 = [1, 3, 4, 5, 7]`, `arr2 = [2, 3, 5, 7, 9]`, `arr3 = [1, 3, 5, 6, 7, 8]`. The fronts are 1, 2, 1, so the smallest is 1: move the first and third lists. The fronts are 3, 2, 3, so move the second list. The fronts are 3, 3, 3, a match: record 3 and move all three. The fronts are 4, 5, 5, so move the first list. The fronts are 5, 5, 5: record 5. The fronts are 7, 7, 6: move the third list. The fronts are 7, 7, 7: record 7. The first list has no values left, so the walk stops with `[3, 5, 7]`.
+## Walk the three lists together
 
-Each step moves at least one position, so the work is O(n1 + n2 + n3) time, with O(1) extra space beyond the answer.
+Keep one index in each list, and call the three values they point at the fronts. The first example starts with 1, 2 and 1.
+
+Could 1 be shared? `arr2` is already at 2, and it only goes up, so it has no 1 left. **If the fronts are not all equal, the smallest one can't be shared, because a list with a larger front has already gone past it.** So drop it for good.
+
+Each step then does one of two things:
+
+1. **All three fronts are equal.** Keep the value, and move all three indexes.
+2. **They are not.** Drop the smallest front from every list that has it at the front. The other lists wait.
+
+Stop when any list runs out. Watch the crosses in the picture: each one is a value that no later step has to look at again.
+
+<figure data-figure="walk"></figure>
+
+Seven steps replace five full grids. Moving one index through each list like this is called three pointers.
+
+### Why nothing is missed
+
+A shared value is in all three lists. Whichever index reaches it first then waits, because any front not yet on it is smaller, and is dropped first. In time all three indexes stand on the value, and it is kept.
+
+When one list runs out, nothing after that can be in all three. The values left in the other lists don't matter.
+
+### Three traps
+
+**Dropping the largest front.** The largest front may still be shared, since the other lists can climb to it. The picture below makes this mistake on the same lists.
+
+<figure data-figure="wrong-drop"></figure>
+
+The test `max-advance-trap` catches it too: with `[1, 2]`, `[2]` and `[2]`, it drops both 2s and returns an empty list.
+
+**Moving all three indexes every time.** On the first example, this drops the 5 of `arr2` along with the 4 of `arr1`. It returns only `[3]`.
+
+**Stopping at the first shared value.** In the test `two-common`, both 2 and 4 are shared, and returning early loses the 4.
+
+### Cost
+
+Every step moves at least one index, and no index goes back. So there are at most n1 + n2 + n3 steps, each with constant work: O(n1 + n2 + n3) time. Three lists of 1,000 values take at most 3,000 steps, not a billion triples. Beyond the answer, only the three indexes and a few values are kept, so it takes O(1) space.
