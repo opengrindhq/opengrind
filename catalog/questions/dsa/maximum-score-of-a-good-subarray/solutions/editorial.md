@@ -28,7 +28,7 @@ The picture below walks the whole example. Watch the grid: a blue cell is a wind
 
 ### Why nothing is missed
 
-Every good window ends up either measured or crossed out. A crossed-out window always has a longer one that scores more, and the larger of the two is still open. So the best window is never crossed out, and the walk must measure it.
+Every good window ends up either measured or crossed out. A crossed-out window always has a longer one that scores more. So the best window is never one of them, and the walk must measure it.
 
 ### Don't stop at a drop
 
