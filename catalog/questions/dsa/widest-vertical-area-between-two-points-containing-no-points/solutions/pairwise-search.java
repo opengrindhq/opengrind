@@ -9,7 +9,8 @@ class Solution {
                 int gap = x2 - x1;
                 if (gap <= best) continue; // not a strip to the right, or too narrow to win
                 int inside = pointInside(points, x1, x2);
-                if (inside == -1) best = gap;
+                boolean empty = inside == -1;
+                if (empty) best = gap;
             }
         }
         return best;

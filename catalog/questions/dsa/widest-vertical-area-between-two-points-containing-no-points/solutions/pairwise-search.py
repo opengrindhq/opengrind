@@ -8,7 +8,8 @@ def max_width_of_vertical_area(points: list[list[int]]) -> int:
             if gap <= best:
                 continue  # not a strip to the right, or too narrow to win
             inside = point_inside(points, x1, x2)
-            if inside == -1:
+            empty = inside == -1
+            if empty:
                 best = gap
     return best
 
