@@ -1,6 +1,12 @@
-A word matches a pattern when you can rename the letters of the pattern to get the word. Every letter of the pattern must become one letter, and it must become the same letter every time it appears. Two different pattern letters may never become the same letter. A letter is allowed to become itself.
+You have a list of words and a pattern. A word matches the pattern when you can rename the pattern's letters and get the word.
 
-Given a list of words and a pattern, return every word in the list that matches the pattern. The answer may be in any order.
+- Each pattern letter becomes one letter, and it becomes that same letter everywhere it appears.
+- Two different pattern letters can't become the same letter.
+- A letter may become itself.
+
+Return every word that matches, in any order. If no word matches, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
