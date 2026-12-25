@@ -1,6 +1,12 @@
-You are given a list of integers. A run is one or more numbers that sit next to each other in the list. The sum of a run is the total of its numbers. Its absolute value is that total with any minus sign removed, so a sum of -8 has absolute value 8.
+You are given a list of integers, `nums`. They can be negative, zero or positive.
 
-Return the largest absolute value of the sum of any run in `nums`.
+A run is one or more numbers that sit next to each other in the list. Its sum is the total of its numbers.
+
+The absolute value of a sum is its distance from zero, with any minus sign removed. So a sum of -8 has absolute value 8.
+
+<figure data-figure="question"></figure>
+
+Return the largest absolute value that the sum of any run has.
 
 ## Constraints
 
