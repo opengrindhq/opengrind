@@ -1,13 +1,15 @@
 A box has `m` rows and `n` columns. Each cell holds one slanted mirror. A `1` mirror sends a ball one column to the right. A `-1` mirror sends it one column to the left.
 
-A ball is dropped into the top of one column. The mirror in the cell at the top sends it sideways into the neighbouring column. From there it drops straight down into the cell below, and the same thing happens in that row. A ball that drops out of the last row has left the box.
+<figure data-figure="question"></figure>
 
-A ball gets stuck instead when either of these happens:
+A ball lands in a cell, and the mirror there sends it sideways into the next column of the same row. If it gets through, it drops into the row below, in that new column, and the same thing happens again. A ball that gets through the last row leaves the box from the column it is in.
 
-- its mirror would send it past one of the side walls, or
-- the cell it is sent into has a mirror that sends it straight back, so the two mirrors form a V.
+A ball gets stuck when either of these happens:
 
-Drop one ball into the top of each column. Return a list `answer` of length `n`. `answer[j]` is the column the ball dropped in column `j` leaves from at the bottom, or `-1` if that ball gets stuck.
+- its mirror would send it past a side wall of the box, or
+- the mirror in the column it is sent to points the other way and would send it straight back. The two mirrors form a V.
+
+Drop one ball into the top of each column. The balls never affect each other. Return a list `answer` of length `n`, where `answer[j]` is the column the ball dropped in column `j` leaves from, or `-1` if that ball gets stuck. Columns are numbered from 0.
 
 ## Constraints
 
