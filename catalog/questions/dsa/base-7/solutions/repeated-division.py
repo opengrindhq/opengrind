@@ -5,6 +5,7 @@ def convert_to_base7(num: int) -> str:
     n = abs(num)
     digits = []
     while n > 0:
-        digits.append(str(n % 7))
-        n //= 7
+        digit = n % 7  # left over once the full packs of 7 are made
+        digits.append(str(digit))
+        n //= 7  # the full packs, to be packed in their turn
     return sign + "".join(reversed(digits))
