@@ -1,6 +1,6 @@
-Each string in `cpdomains` is one record: a visit count, a space, and a web domain, such as `"5 mail.shop.com"`. A domain has two or three parts with a dot between them.
+Each string in `cpdomains` is one record: a visit count, a space, and a web domain, such as `"5 m.shop.com"`. A domain has two or three parts with a dot between them.
 
-A visit to a domain also counts as a visit to each shorter name that ends it. So a visit to `mail.shop.com` also counts toward `shop.com` and `com`.
+A visit to a domain also counts as a visit to each shorter name that ends it. So a visit to `m.shop.com` also counts toward `shop.com` and `com`.
 
 <figure data-figure="question"></figure>
 

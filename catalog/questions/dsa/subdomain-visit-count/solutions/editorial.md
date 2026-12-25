@@ -2,11 +2,11 @@
 
 One record feeds several names, and one name collects visits from several records. So the totals build up a little at a time, and every new count must reach the right one.
 
-First, which names does a record feed? Cut the domain after each dot and keep everything to the right. `mail.shop.com` gives `mail.shop.com`, `shop.com` and `com`. That is one name for each part, so two or three for each record.
+First, which names does a record feed? Cut the domain after each dot and keep everything to the right. `m.shop.com` gives `m.shop.com`, `shop.com` and `com`. That is one name for each part, so two or three for each record.
 
-Next, find each name's total. The simplest way is to keep a list of the names so far, with their totals. Read it from the left until the name turns up, then add the record's count. If it never turns up, the name is new, so it joins the end.
+Next, find each name's total. The simplest way is to keep a list of the names so far, with their totals. Read it from the top until the name turns up, then add the record's count. If it never turns up, the name is new, so it joins the end.
 
-The picture below runs this on `5 mail.shop.com`, `2 shop.com` and `3 news.com`. Watch how much of the list is orange: those names were read only to reach the green one.
+The picture below runs this on `5 m.shop.com`, `2 shop.com` and `3 news.com`. Watch how much of the list is orange: those names were read only to reach the green one.
 
 <figure data-figure="scan-names"></figure>
 
