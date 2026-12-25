@@ -16,8 +16,8 @@ def k_concatenation_max_sum(arr: list[int], k: int) -> int:
     if k == 1:
         return best_block(arr) % MOD
     total = sum(arr)
-    # A block that reaches over the middle copies: a prefix of the first copy, a suffix of the last,
-    # and every middle copy whole. Each one adds the copy total, so it is only worth it when positive.
+    # A block from the first copy to the last: a suffix of the first, every middle copy whole, a prefix
+    # of the last. Each middle copy adds the total of one copy, so take them only when that is positive.
     best_prefix = max(0, max(accumulate(arr)))
     best_suffix = max(0, max(accumulate(reversed(arr))))
     across = best_prefix + best_suffix + (k - 2) * max(total, 0)

@@ -1,8 +1,10 @@
-You are given a list of integers `arr` and an integer `k`. Make a longer list by writing `arr` out `k` times, one copy right after another.
+You are given a list of integers `arr` and an integer `k`. The integers can be negative, zero or positive, and values can repeat. Make a longer list by writing `arr` out `k` times, one copy right after another.
 
-Find the largest sum of a block of neighboring values in that longer list. A block may be empty, and the empty block has sum 0.
+A block is a run of neighboring values in the longer list. It may go from one copy into the next. It may also be empty, and the empty block has sum 0.
 
-Return that largest sum modulo 10^9 + 7.
+<figure data-figure="question"></figure>
+
+Find the largest sum of any block. Return that sum modulo 10^9 + 7.
 
 ## Constraints
 
