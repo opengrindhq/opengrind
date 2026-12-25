@@ -12,7 +12,8 @@ def replace_value_in_tree(root):
             next_total += children_sum
         # A child's cousins are the next level's total minus its siblings, itself included.
         for children, children_sum in groups:
+            cousins_sum = next_total - children_sum
             for child in children:
-                child.val = next_total - children_sum
+                child.val = cousins_sum
         level = [child for children, _ in groups for child in children]
     return root

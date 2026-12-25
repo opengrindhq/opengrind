@@ -1,15 +1,48 @@
 ## Scan the level for each node
 
-Two nodes are cousins when they are on the same level and have different parents. So a node's cousins' total is the total of its level, minus the total of its parent's children (which includes the node itself).
+A node's new number comes from nodes in other branches, and a tree gives no direct way to reach them. A node links only to its own children.
 
-A simple way to do this: record each node's depth and parent. For each node, scan every node on the same depth, and add the original values of those with a different parent. Store the results, and only then write them into the tree.
+The simplest way is to make a list. Walk the tree once and record every node with its level and its parent. Then take each node in turn and look through the whole list for its cousins. They have the same level and a different parent.
 
-This is correct, but each node scans the whole tree. That is O(n²) time for up to 100,000 nodes, far too slow.
+Each total must use the old numbers. So we note every new number down first, and write them into the tree at the end.
 
-## Walk level by level
+The picture below runs this on the third example. Watch how few blue nodes each step finds, although it looks at the whole list.
 
-Do the same sum once per level instead. The root's new value is 0. For each level, read every node's children and their total, and the total of the whole next level. Read all of these before changing any value, so every number is an original one. Then give each child the next level's total minus its group's total, and move down.
+<figure data-figure="scan-each-node"></figure>
 
-Each node is visited once and each child is read once, so this is O(n) time. The extra space is the list of nodes on one level, which is O(n) in the worst case.
+This is correct, because every pair of nodes is checked. But 100,000 nodes make 10 billion checks. That is O(n²) time, which is too slow. The list takes O(n) space.
 
-Walk through `[4, 1, 6, 2, null, null, 5]`. The level below the root holds 1 and 6, with total 7, and together they are one sibling group with total 7. So 1 and 6 each get 7 - 7 = 0. Now node 1 has one child, 2, and node 6 has one child, 5. The level below holds 2 and 5, with total 7. So 2 gets 7 - 2 = 5, and 5 gets 7 - 5 = 2.
+Much of that work is repeated. Two siblings have exactly the same cousins, and all nodes on a level add up numbers from the same level.
+
+## Walk level by level with each sibling group's total
+
+Finding the cousins is slow, but finding everyone else is easy. **A level holds only a node's cousins and its own group of siblings, the node included.** So we never look for the cousins at all:
+
+> new number = total of the level − total of the node's sibling group
+
+A sibling group is the children of one parent, so its total is quick to read from the parent. Adding up all the groups gives the level's total.
+
+This is a breadth-first search: we hold one level of nodes in a list and use it to handle the level below. For each level there are two passes:
+
+1. **Read.** For every parent, add up its children. Note that group's total, and add it to the level's total.
+2. **Write.** For every group, subtract its total from the level's total. Give the result to each child in the group.
+
+The picture below shows each write on the same example. The left tree keeps the old numbers, so you can check each sum. The row below it holds the totals noted in the read pass.
+
+<figure data-figure="take-out-siblings"></figure>
+
+The root has no parent, so no group ever writes to it. We set it to 0 at the start.
+
+### Why the reading comes first
+
+Suppose we skip the noted totals and add up a group just before each write. The first child is fine. Then its number has changed, and its sibling's group total includes the new one. The picture below runs that version on the tree 1 to 7.
+
+<figure data-figure="read-too-late"></figure>
+
+Both totals must be fixed before the first write on that level. Changing the parents' own numbers is safe, because we no longer need them. We only follow their links.
+
+Another near-miss subtracts only the node's own number. That counts its sibling as a cousin. On the tree `[1, 2, 3, 4, 5]`, node 4 would get 5, but the right answer is 0.
+
+### Cost
+
+Each node is read once as a child, written once, and visited once as a parent. That is O(n) time. The lists hold the nodes of at most two levels, and a level can hold about half the tree, so it is O(n) space.

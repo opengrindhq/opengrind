@@ -14,8 +14,9 @@ function replaceValueInTree(root) {
       nextLevel.push(...children);
     }
     for (const { children, childrenSum } of groups) {
+      const cousinsSum = nextTotal - childrenSum;
       for (const child of children) {
-        child.val = nextTotal - childrenSum;
+        child.val = cousinsSum;
       }
     }
     level = nextLevel;
