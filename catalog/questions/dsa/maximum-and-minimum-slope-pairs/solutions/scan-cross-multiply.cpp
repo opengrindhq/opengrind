@@ -20,12 +20,16 @@ public:
         loDx = hiDx;
         for (int i = 1; i + 1 < (int)points.size(); i++) {
             pairOf(i, dy, dx);
-            if (dy * hiDx > hiDy * dx) {
+            // Stretch both slopes to one shared run: the rise of pair i there, then the rise of the largest so far.
+            long long hiNew = dy * hiDx, hiOld = hiDy * dx;
+            if (hiNew > hiOld) {
                 hi = i;
                 hiDy = dy;
                 hiDx = dx;
             }
-            if (dy * loDx < loDy * dx) {
+            // The same against the smallest so far. A strict test keeps the first pair on a tie.
+            long long loNew = dy * loDx, loOld = loDy * dx;
+            if (loNew < loOld) {
                 lo = i;
                 loDy = dy;
                 loDx = dx;

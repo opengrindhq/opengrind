@@ -14,11 +14,15 @@ function slopeExtremes(points) {
     let [loDy, loDx] = [hiDy, hiDx];
     for (let i = 1; i + 1 < points.length; i++) {
         const [dy, dx] = pairOf(i);
-        if (BigInt(dy) * BigInt(hiDx) > BigInt(hiDy) * BigInt(dx)) {
+        // Stretch both slopes to one shared run: the rise of pair i there, then the rise of the largest so far.
+        const hiNew = BigInt(dy) * BigInt(hiDx), hiOld = BigInt(hiDy) * BigInt(dx);
+        if (hiNew > hiOld) {
             hi = i;
             [hiDy, hiDx] = [dy, dx];
         }
-        if (BigInt(dy) * BigInt(loDx) < BigInt(loDy) * BigInt(dx)) {
+        // The same against the smallest so far. A strict test keeps the first pair on a tie.
+        const loNew = BigInt(dy) * BigInt(loDx), loOld = BigInt(loDy) * BigInt(dx);
+        if (loNew < loOld) {
             lo = i;
             [loDy, loDx] = [dy, dx];
         }
