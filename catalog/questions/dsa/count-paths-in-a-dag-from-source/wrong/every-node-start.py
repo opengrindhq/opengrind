@@ -1,5 +1,5 @@
 def count_paths(n: int, edges: list[list[int]], source: int) -> int:
-    # Wrong on purpose: every node with no incoming edge is treated as a start with one way.
+    # Wrong on purpose: every node with no edge into it starts with one way, not only the source.
     MOD = 1000000007
     adj = [[] for _ in range(n + 1)]
     indeg = [0] * (n + 1)
