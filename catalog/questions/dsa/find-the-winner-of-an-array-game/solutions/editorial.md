@@ -1,26 +1,44 @@
-## Simulate with array rotations
+## Play every round
 
-A direct way to solve the problem is to follow the game rules literally. Keep the numbers in a list. In each step, compare the first two values. The smaller value is removed from position 0 or 1 and appended to the back of the list, while the larger value remains at position 0. Track how many consecutive rounds the value at index 0 has won.
+The rules are easy to follow by hand. What's hard is the size of `k`: it can be a billion, and we can't play a billion rounds.
 
-Each removal and append in an array shifts elements, taking `O(n)` time. Simulating rotations step by step takes `O(n^2)` time overall and `O(n)` space to store the array. A single linear scan is asymptotically faster.
+Start by doing what the rules say. Keep the numbers in a line. Compare the first two, move the smaller one to the end, and count how many rounds in a row the front number has won. Call the number at the front the champion, and the one it meets the challenger.
 
-## Track running champion and streak
+The picture below plays `[6, 2, 8, 1, 11, 4]` with `k = 3`. Watch the bottom row, which keeps the list as it was given.
 
-Physical rotation is unnecessary. When two numbers face each other, the smaller number moves to the back. Since every number in the array is distinct, that loser can never beat the current winner if they meet again.
+<figure data-figure="rounds"></figure>
 
-Therefore, we only need to scan through the array from left to right. Start with `winner = arr[0]` and a winning streak of 0. For each subsequent element:
-- If the current champion is greater than the incoming element, the champion wins another match, so increment its streak by 1.
-- If the incoming element is greater than the current champion, it dethrones the champion. It has won this match, so it becomes the new champion with a streak of 1.
+The line keeps changing, but the challengers come in the order of the original list. That is because every loser joins behind the numbers that haven't played yet.
 
-If the streak reaches `k`, that champion is returned immediately.
+A huge `k` is not a problem either. A number with `n` wins in a row has beaten every other number, so it is the largest and the code can stop. That takes fewer than `2n` rounds.
 
-If the scan reaches the end of the array without any number accumulating `k` consecutive wins, the reigning champion is the maximum element in the entire array. Because it is strictly greater than all other values, it will never lose any future round. We can simply return it.
+Each round removes a number near the front of an array, and everything behind it moves up. That is O(n) work a round, so O(n²) time in all, and O(n) space for the line. A double-ended queue, which removes from the front in constant time, would bring the time down to O(n). It would still store every number.
 
-Walkthrough on `[4, 1, 6, 2, 3]` with `k = 2`:
-- Start with `winner = 4, streak = 0`.
-- Compare with 1: 4 is greater, so `streak = 1`.
-- Compare with 6: 6 is greater, so `winner = 6, streak = 1`.
-- Compare with 2: 6 is greater, so `streak = 2`.
-- Since `streak == k`, return 6.
+## Keep the champion and its streak
 
-This approach inspects each element at most once, running in `O(n)` time and `O(1)` space.
+A number that has lost once can never win again. It lost to a champion, and later champions are only larger. So the end of the line never matters, and there is no need to move anyone there.
+
+Walk through the list once and keep two things: the champion and its streak.
+
+- If the champion wins, add 1 to its streak.
+- If the challenger wins, it becomes the champion with a streak of 1.
+
+The picture below runs this on the same list. Compare its last step with the rounds above.
+
+<figure data-figure="walk"></figure>
+
+Here the list ends before anyone has 3 wins. But by then every other number has lost, so the champion is the largest one. It wins every round that follows, and it reaches `k` however large `k` is.
+
+That doesn't mean the answer is always the largest number. With a small `k`, the game can end before the largest number plays. The picture below shows `[5, 3, 7, 2, 9]` with `k = 2`.
+
+<figure data-figure="early-stop"></figure>
+
+### Why it's correct
+
+Up to the end of the list, the walk plays the same rounds as the real game, in the same order. So a streak that reaches `k` there is the real winner. After that, the largest number is at the front and never loses.
+
+The streak is where near-misses go wrong. A new champion has just won a round, so it starts at 1, not 0. On `[8, 4, 12, 6, 16, 2, 20, 1]` with `k = 2`, starting at 0 returns 20, but the answer is 12. The first number is different: it hasn't played, so it starts at 0.
+
+### Cost
+
+Each number is read at most once, with constant work, so this is O(n) time. The value of `k` makes no difference. Only the champion and its streak are kept, so it is O(1) space.
