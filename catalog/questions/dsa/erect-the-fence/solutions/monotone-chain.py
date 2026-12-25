@@ -7,11 +7,17 @@ def outer_trees(trees):
     def chain(points):
         hull = []
         for p in points:
-            # Only clockwise turns are popped, so trees on a straight side stay on the fence.
-            while len(hull) >= 2 and cross(hull[-2], hull[-1], p) < 0:
-                hull.pop()
+            while len(hull) >= 2:
+                prev, last = hull[-2], hull[-1]
+                turn = cross(prev, last, p)
+                # Only a right (clockwise) turn removes a tree, so trees on a straight side stay.
+                if turn >= 0:
+                    break
+                dropped = hull.pop()  # the line from prev to p passes outside it
             hull.append(p)
         return hull
 
-    fence = set(chain(pts)) | set(chain(reversed(pts)))
+    lower = chain(pts)
+    upper = chain(pts[::-1])
+    fence = set(lower) | set(upper)
     return [list(p) for p in fence]
