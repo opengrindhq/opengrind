@@ -12,11 +12,12 @@ def is_additive_number(num: str) -> bool:
         pos = 2 * size
         matched = False
         while pos < n:
-            s = str(x + y)
-            if not num.startswith(s, pos):
+            total = x + y
+            needed = str(total)
+            if not num.startswith(needed, pos):
                 break
-            x, y = y, x + y
-            pos += len(s)
+            x, y = y, total
+            pos += len(needed)
             matched = True
         if matched and pos == n:
             return True
