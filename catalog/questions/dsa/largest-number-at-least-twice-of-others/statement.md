@@ -1,6 +1,8 @@
 You are given an integer array `nums`. Its largest value appears exactly once.
 
-Find the largest value. If it is at least twice as big as every other number in the array, return its index. Otherwise return `-1`.
+<figure data-figure="question"></figure>
+
+Check whether the largest value is at least twice every other number in the array. If it is, return its index, counting from 0. If not, return `-1`. The other numbers may repeat.
 
 ## Constraints
 
