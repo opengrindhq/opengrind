@@ -1,29 +1,34 @@
 ## Pattern
 
-Two paths that run up to the same root and merge: find where they merge, like two linked lists that join at a shared tail.
+Two climbs that join and share every node above the join. Find the join, as with two linked lists that run into the same nodes.
 
 ## Key insight
 
-The answer is the first node the two upward paths share. If both walks are made the same length before they reach the shared part, two pointers moving in step land on it together. Either lift the deeper node until the depths match, or let each pointer walk its own path and then the other's: both walk depth of p plus depth of q steps.
+The answer is the lowest node on both climbs. Two pointers moving up together reach it on the same move only if both have the same number of moves to make. Either count the depths and move the deeper node first, or let each pointer make both climbs, in opposite orders.
 
 ## Questions that lead there
 
-1. With no root, what can you do from `p` alone? Write out the nodes you pass on the way up from `p` and from `q` in Example 1.
-2. Where do those two lists start to agree, and what is that node?
-3. How would you find it if you were allowed extra memory?
-4. Move both nodes up one step at a time. When do they meet, and when do they miss each other?
-5. What would have to be true about their distances from the shared part for them to meet?
-6. Can you make the two walks equally long without counting anything first?
+1. Show `question`. With no root to start from, what can you do from `p` alone? Which nodes do you pass from `p`, and which from `q`?
+2. Which nodes are on both climbs, and which of them is the answer?
+3. How would you find it with no memory at all? Show `every-node`, then step through it.
+4. Look at the row in that picture. Which moves are made again and again? What would you keep to avoid that?
+5. Show `remember`, then step through it. Why is `p` itself kept?
+6. What does the set cost? To do without it, which node would you move up?
+7. Would the node numbers tell you? Show `larger-number`, then step through it.
+8. What if both move up together? Before showing `in-step`, count the moves from each node to node 1. Then step through it.
+9. What would you need to know before moving, so they don't miss each other? Show `count-first`, then step through it.
+10. Why can't the deeper node go past the answer while it moves alone?
+11. Could both have the same number of moves to make without counting? What could a pointer do after it goes past the root? Show `two-rounds`, then step through it.
+12. Count the moves each pointer makes before the last column. Why must they match on every tree?
 
 ## Traps
 
-- **Trusting the node numbers.** The candidate climbs whichever node has the larger number, as if parents were numbered lower. Ask: "Is the root always node 0 here?" Let them run `parent-numbered-higher`.
-- **Climbing in step from uneven depths.** Both pointers move up together from the start, so the shallower one passes the answer first and they only meet at the root. Ask: "Which of them reaches the shared node first?" Let them run `depth-gap`.
-- **Leaving p out of its own path.** The set starts at p's parent, so when p sits above q it is never found. Ask: "Can p itself be the answer?" Let them run `p-is-parent`.
-- **Climbing with recursion.** A depth helper that calls itself goes as deep as the tree. Ask: "How tall can a tree of a hundred thousand nodes be?" Let them run `long-chain`.
+- **Trusting the node numbers.** Ask: "Is the root always node 0 here?" Let them run `parent-numbered-higher`.
+- **Moving both up together from different depths.** Ask: "Which of them reaches the shared node first?" Let them run `depth-gap`.
+- **Leaving p out of its own climb.** The set starts at p's parent, so when p sits above q it is never found. Ask: "Can p itself be the answer?" Let them run `p-is-parent`.
+- **Climbing with recursion.** A depth helper that calls itself goes as deep as the tree. Ask: "How tall can a tree of a hundred thousand nodes be?" Then ask them to write it as a loop.
 
 ## Prerequisites
 
-- Representing a tree by a parent array, and walking up it with a loop.
-- A set for membership checks.
-- The two-list merge idea from linked lists helps but isn't needed.
+- A tree stored as a list of parents, and climbing it with a loop.
+- Looking up a value in a set.
