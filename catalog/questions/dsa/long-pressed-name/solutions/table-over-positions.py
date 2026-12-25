@@ -6,5 +6,8 @@ def is_long_pressed_name(name: str, typed: str) -> bool:
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             if name[i - 1] == typed[j - 1]:
-                ok[i][j] = ok[i - 1][j - 1] or ok[i][j - 1]
+                first = ok[i - 1][j - 1]  # this letter is the first one from its key press
+                held = ok[i][j - 1]  # the key was already down
+                can = first or held
+                ok[i][j] = can
     return ok[n][m]

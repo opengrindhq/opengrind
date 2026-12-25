@@ -6,9 +6,11 @@ public:
     bool isLongPressedName(string name, string typed) {
         size_t i = 0;
         for (size_t j = 0; j < typed.size(); j++) {
-            if (i < name.size() && name[i] == typed[j]) {
+            char letter = typed[j];
+            bool repeats = j > 0 && typed[j - 1] == letter;
+            if (i < name.size() && name[i] == letter) {
                 i++;
-            } else if (j == 0 || typed[j - 1] != typed[j]) {
+            } else if (!repeats) {
                 return false;
             }
         }

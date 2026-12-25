@@ -1,9 +1,11 @@
 function isLongPressedName(name, typed) {
   let i = 0;
   for (let j = 0; j < typed.length; j++) {
-    if (i < name.length && name[i] === typed[j]) {
+    const letter = typed[j];
+    const repeats = j > 0 && typed[j - 1] === letter;
+    if (i < name.length && name[i] === letter) {
       i++;
-    } else if (j === 0 || typed[j - 1] !== typed[j]) {
+    } else if (!repeats) {
       return false;
     }
   }
