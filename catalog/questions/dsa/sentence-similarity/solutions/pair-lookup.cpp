@@ -1,6 +1,5 @@
-#include <set>
 #include <string>
-#include <utility>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
@@ -8,13 +7,19 @@ class Solution {
 public:
     bool areSentencesSimilar(vector<string>& sentence1, vector<string>& sentence2, vector<vector<string>>& similarPairs) {
         if (sentence1.size() != sentence2.size()) return false;
-        set<pair<string, string>> similar;
-        for (auto& p : similarPairs) {
-            similar.insert({p[0], p[1]});
-            similar.insert({p[1], p[0]});
+        // Words hold only letters, so a space joins two of them safely.
+        unordered_set<string> similar;
+        for (auto& listed : similarPairs) {
+            const string& x = listed[0];
+            const string& y = listed[1];
+            similar.insert(x + " " + y);
+            similar.insert(y + " " + x);
         }
         for (size_t i = 0; i < sentence1.size(); i++) {
-            if (sentence1[i] != sentence2[i] && !similar.count({sentence1[i], sentence2[i]})) return false;
+            const string& a = sentence1[i];
+            const string& b = sentence2[i];
+            string pair = a + " " + b;
+            if (a != b && !similar.count(pair)) return false;
         }
         return true;
     }

@@ -1,25 +1,31 @@
 ## Pattern
 
-Two lists compared position by position, where a difference is allowed when the two words are listed together.
+Two lists compared position by position, with a hash set that says which differences are allowed.
 
 ## Key insight
 
-Similar words are listed pairs, read in either order. Similarity does not pass through a third word.
+A position needs only one question: are these two words listed together, in either order? A set holding each pair both ways round answers it with one lookup, and it never links words through a third.
 
 ## Questions that lead there
 
-- Which positions in the two sentences need checking at all?
-- If a pair is listed one way round, does the reverse also count?
-- If a word matches one word and that word matches a third, does the first match the third?
+1. Show `question`. Which positions match without looking at the list?
+2. Two words at a position differ. What could still make that position match?
+3. With a thousand words and a thousand pairs, what does it cost to read the whole list at every position?
+4. What could hold the pairs so that one lookup is enough?
+5. Suppose the set keeps each pair just as it is listed. Which position goes wrong? Show `one-way`, then step through it.
+6. What should the set hold so that either sentence can have either word? Show `walk`, then step through it.
+7. Fast is paired with rapid, and rapid with quick. Are fast and quick similar? Let them answer, then show `no-chain` and step through it.
+8. What if one sentence is longer than the other? When should the code find out?
 
 ## Traps
 
-- `reverse-pair` breaks a solution that stores each pair in one direction only.
-- `chain-of-two` breaks a solution that follows chains of pairs.
-- `case-sensitive` breaks a solution that ignores letter case, where Cat and cat are different words.
-- `length-mismatch` has sentences of different lengths.
+- **Keeping each pair in one order.** Ask which sentence each word of the pair must be in. Let them run `reverse-pair`.
+- **Following chains of pairs.** Ask which listed pair holds both words. Let them run `chain-of-two`.
+- **Stopping at the shorter sentence.** Ask who checks the words left over. Let them run `length-mismatch`.
+- **Ignoring letter case.** Cat and cat are different words here. Let them run `case-sensitive`.
+- **Looking up identical words in the set.** A word is rarely listed with itself. Let them run `single-same`.
 
 ## Prerequisites
 
-- Sets of strings.
+- Hash sets, and why a lookup takes constant time on average.
 - Comparing two lists position by position.
