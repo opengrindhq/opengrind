@@ -3,6 +3,13 @@ def number_of_alternating_groups(colors, k):
     n = len(colors)
     count = 0
     for start in range(n):
-        if all(colors[(start + t) % n] != colors[(start + t + 1) % n] for t in range(k - 2)):
+        alternates = True
+        for t in range(k - 2):
+            tile = (start + t) % n
+            after = (start + t + 1) % n
+            if colors[tile] == colors[after]:
+                alternates = False
+                break
+        if alternates:
             count += 1
     return count
