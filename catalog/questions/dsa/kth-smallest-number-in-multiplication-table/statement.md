@@ -1,6 +1,12 @@
-Picture a grid with `m` rows and `n` columns. The cell in row `i` and column `j` (both counted from 1) holds the product `i * j`. Read all the cells and sort them from smallest to largest. The result is one long list, and a number can appear in it more than once.
+A multiplication table is a grid with `m` rows and `n` columns. Rows and columns are both numbered from 1. The cell in row `i` and column `j` holds `i * j`.
 
-Given `m`, `n` and `k`, return the value at position `k` in that sorted list, counting from 1.
+Put the numbers from all the cells in one list, smallest first. A number that is in several cells appears once for each of them.
+
+Given `m`, `n` and `k`, return the number in place `k` of that list, counting from 1.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
