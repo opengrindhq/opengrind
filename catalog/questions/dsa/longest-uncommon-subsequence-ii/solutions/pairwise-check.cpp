@@ -9,7 +9,7 @@ public:
         for (size_t i = 0; i < strs.size(); i++) {
             bool uncommon = true;
             for (size_t j = 0; j < strs.size() && uncommon; j++) {
-                // An identical copy at another position also contains strs[i].
+                // An equal entry at another position can make strs[i], so it rules it out.
                 if (i != j && isSubsequence(strs[i], strs[j])) {
                     uncommon = false;
                 }

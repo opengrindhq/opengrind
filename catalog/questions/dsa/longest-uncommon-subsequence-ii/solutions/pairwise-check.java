@@ -4,7 +4,7 @@ class Solution {
         for (int i = 0; i < strs.length; i++) {
             boolean uncommon = true;
             for (int j = 0; j < strs.length && uncommon; j++) {
-                // An identical copy at another position also contains strs[i].
+                // An equal entry at another position can make strs[i], so it rules it out.
                 if (i != j && isSubsequence(strs[i], strs[j])) {
                     uncommon = false;
                 }

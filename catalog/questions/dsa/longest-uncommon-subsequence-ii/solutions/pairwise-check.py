@@ -8,7 +8,7 @@ def find_longest_uncommon(strs: list[str]) -> int:
 
     best = -1
     for i, s in enumerate(strs):
-        # An identical copy at another position also contains s, so duplicates are ruled out here.
+        # An equal entry at another position can make s, so it rules s out.
         if not any(j != i and is_subsequence(s, t) for j, t in enumerate(strs)):
             best = max(best, len(s))
     return best
