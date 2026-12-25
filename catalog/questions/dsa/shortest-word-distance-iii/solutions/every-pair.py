@@ -1,9 +1,10 @@
 def shortest_word_distance(words: list[str], word1: str, word2: str) -> int:
-    first = [i for i, w in enumerate(words) if w == word1]
-    second = [i for i, w in enumerate(words) if w == word2]
+    places1 = [i for i, word in enumerate(words) if word == word1]
+    places2 = [i for i, word in enumerate(words) if word == word2]
     best = len(words)
-    for i in first:
-        for j in second:
-            if i != j:
-                best = min(best, abs(i - j))
+    for place1 in places1:
+        for place2 in places2:
+            if place1 != place2:
+                gap = abs(place1 - place2)
+                best = min(best, gap)
     return best

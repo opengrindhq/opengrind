@@ -1,17 +1,47 @@
 ## Compare every pair of places
 
-Collect the places of word1 and the places of word2. Compare each place of word1 with each place of word2, skipping any pair that is the same place, and keep the smallest gap. This is correct, including when the two words are equal, because the skip stops a place from being paired with itself. But with up to 100,000 words, a word that appears thousands of times makes the pairs add up to hundreds of millions. That is O(a × b) time, where a and b count the places of each word.
+Each word may appear many times, and any two of those places could be the closest pair. When the two words are the same, one more thing can go wrong: a place must not be paired with itself.
+
+The simplest way is to measure every pair. List the places of `word1` and the places of `word2`. Take each place from the first list with each place from the second, skip a place paired with itself, and keep the smallest gap.
+
+The picture below does this on the third example, where both words are `moss`. Each blank cell of the grid is a pair of two different places, and each step fills one row.
+
+<figure data-figure="every-pair"></figure>
+
+No pair is skipped, so the answer is right. But suppose a list of 100,000 words holds only `moss`. That makes about 10 billion measurements.
+
+If the words appear `a` and `b` times, the time is O(n + a × b). The two lists of places take O(a + b) space.
 
 ## Single pass with the latest places
 
-Walk the list once and keep two numbers: the latest place of word1 and the latest place of word2, or -1 if none has appeared yet. At each place:
+### Two different words
 
-- If the word is word1 and word2 is different, the closest partner for this place is the latest word2, so measure to it. Then record this place as the latest word1.
-- If the word is word2 and word1 is different, do the same the other way round.
-- If both words are the same, the closest partner is the previous place of that word. Measure to the latest place, then record this place.
+Read the list from left to right. When you reach a `sun`, which `rain` behind it is nearest? Always the last one you passed. Every older `rain` is farther back.
 
-Why only the latest places? Any earlier place of the other word is at least as far away as the latest one, so it can never win.
+So keep only two places: the latest of each word. When you reach one of the words, record its place. Then measure back to the latest place of the other word, if there is one.
 
-Take `["tide", "wind", "tide", "sand", "wind"]` with word1 `sand` and word2 `wind`. At index 1, `wind` is seen, and there is no `sand` yet. At index 3, `sand` is seen, and the latest `wind` is at index 1: a gap of 2. At index 4, `wind` is seen, and the latest `sand` is at index 3: a gap of 1. The answer is 1.
+The picture below walks the fourth example, with `rain` and `sun`. Watch the crosses. Each newer place crosses out the older one, with the rest of its row of pairs.
 
-The single pass is O(n) time, since each place is visited once, and O(1) space.
+<figure data-figure="two-words"></figure>
+
+### The same word twice
+
+Now ask for `moss` and `moss`. The code above breaks. Every `moss` takes the `word1` branch, which looks for a `word2` place. That place is never recorded, so nothing is ever measured. On `["a", "b", "a"]` it returns 3, the starting value, but the answer is 2.
+
+The nearest partner is now the same word's previous place. So equal words get a branch of their own, with one place to remember. The order inside it matters: measure first, then record. If you record first, the place is measured against itself and the gap is 0.
+
+In the picture below, each new `moss` is measured to the one just before it. Then the older one is crossed out.
+
+<figure data-figure="same-word"></figure>
+
+The first and last `moss` are never measured together. The one between them is closer to both.
+
+### Why nothing is missed
+
+Take any pair. One of its two places comes later in the list. When the pass reaches that later place, it measures the nearest partner behind it. If the pair used an older partner, its gap is bigger, so it can't be the answer.
+
+This needs a measurement at both words. If you measure only on reaching `word2`, a `word1` that comes just after a `word2` is lost. The test `middle-pair` catches it: the answer comes out as 5 instead of 1.
+
+### Cost
+
+Each word is read once and compared with two words of at most 10 letters. So the time is O(n). The pass keeps two places and the best gap, however long the list is, so the space is O(1).
