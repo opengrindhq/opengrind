@@ -13,7 +13,7 @@ A piece steps only into an empty cell, so the pieces keep their order. The first
 3. So which piece of target must the first piece of start become? And the second?
 4. You have one such pair. What must be true for the piece to get from its cell in start to its cell in target?
 5. How would you find the partner of the third piece with no cleverness at all? Show `rescan`, then step through it.
-6. Look at the shaded cells at the last step of `rescan`. Which cells are read again and again? What does that cost for 100,000 cells?
+6. Look at the coloured cells at the last step of `rescan`. Which cells are read again and again? What does that cost for 100,000 cells?
 7. The partner of one piece is found. Where can the next partner be? Show `walk`, then step through it.
 8. The letters match, but the line leans the wrong way. What then? Show `wrong-way`, then step through it.
 9. The two letters differ. Can later moves fix that? Show `wrong-order`, then step through it.

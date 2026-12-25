@@ -9,7 +9,7 @@ Each such pair needs two checks:
 1. The two pieces are the same letter.
 2. The piece can travel that way. An `L` can't end further right than it started, and an `R` can't end further left. Staying put is fine.
 
-The simplest way to find a partner is to count. For the third piece of `start`, read `target` from its first cell until you have passed three pieces. The picture below does this for every piece of the fourth example. Watch the shaded cells: how often is the front of `target` read?
+The simplest way to find a partner is to count. For the third piece of `start`, read `target` from its first cell until you have passed three pieces. The picture below does this for every piece of the fourth example. Watch the coloured cells: how often is the front of `target` read?
 
 <figure data-figure="rescan"></figure>
 
@@ -25,7 +25,7 @@ The next partner always comes after the last one, because the pieces keep their 
 
 Keep one position in `start` and one in `target`. Move both forward past the empty cells, check the two pieces they land on, then step both on. Two positions that walk like this are called two pointers.
 
-The picture below does this on the same example. Watch the lines: they lean left or right, but they never cross.
+The picture below does this on the same example. Watch the lines: they lean left or right, but they never cross. The bracket under `target` shows that each cell is read only once.
 
 <figure data-figure="walk"></figure>
 
