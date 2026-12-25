@@ -1,8 +1,10 @@
-A grid has `m` rows, numbered from 0, and `n` columns, numbered from 0. Some cells hold a guard and some hold a wall. Each guard watches in four directions: up, down, left and right. It can see every cell along each of those lines, and its view stops at the first wall or the first other guard it meets.
+A grid has `m` rows and `n` columns, both numbered from 0. A cell can hold a guard, hold a wall, or be empty. `guards` and `walls` list the `[row, column]` positions of the guards and the walls. No position appears twice, in one list or across both.
 
-A cell is guarded when at least one guard can see it. Return the number of cells that hold neither a guard nor a wall and are not guarded.
+A guard looks up, down, left and right. In each direction it sees every cell up to the first wall or other guard. It can't see past either one.
 
-Guards and walls are given as lists of `[row, column]` pairs. No position appears more than once across both lists.
+Return the number of empty cells that no guard sees.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
