@@ -1,21 +1,23 @@
 class Solution {
     public int countTriplets(int[] arr) {
         int n = arr.length;
-        // prefix[m] is the XOR of the first m values. Two segments have equal XOR
-        // exactly when prefix[i] == prefix[k + 1].
+        // prefix[m] is the XOR of the first m values, the running XOR at cut m.
+        // Two parts have equal XOR exactly when prefix[i] == prefix[k + 1].
         int[] prefix = new int[n + 1];
         for (int m = 0; m < n; m++) prefix[m + 1] = prefix[m] ^ arr[m];
-        HashMap<Integer, Long> count = new HashMap<>();     // how many positions so far have each prefix value
-        HashMap<Integer, Long> indexSum = new HashMap<>();  // the sum of those positions
+        HashMap<Integer, Long> count = new HashMap<>();     // how many cuts so far have each running XOR
+        HashMap<Integer, Long> indexSum = new HashMap<>();  // the sum of those cuts
         long answer = 0;
         for (int m = 0; m <= n; m++) {
             int v = prefix[m];
-            if (count.containsKey(v)) {
-                // Each earlier position i with this value pairs with m; j can be any of the m - i - 1 positions between.
-                answer += count.get(v) * (m - 1) - indexSum.get(v);
-            }
-            count.merge(v, 1L, Long::sum);
-            indexSum.merge(v, (long) m, Long::sum);
+            long starts = count.getOrDefault(v, 0L);
+            long startSum = indexSum.getOrDefault(v, 0L);
+            // A start at cut i leaves the middle cuts i + 1 to m - 1, which is last - i of them.
+            long last = m - 1;
+            long added = starts * last - startSum;
+            answer += added;
+            count.put(v, starts + 1);
+            indexSum.put(v, startSum + m);
         }
         return (int) answer;
     }
