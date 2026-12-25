@@ -4,7 +4,7 @@ def count_words(words1: list[str], words2: list[str]) -> int:
     for w in words1:
         counts[w] = counts.get(w, 0) + 1
     total = 0
-    for w, c in counts.items():
-        if c == 1 and w in seen_in_second:
+    for word, c in counts.items():
+        if c == 1 and word in seen_in_second:
             total += 1
     return total
