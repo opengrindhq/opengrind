@@ -3,9 +3,10 @@ def find_permutation(s: str) -> list[int]:
     result: list[int] = []
     held: list[int] = []
     for i in range(n):
-        held.append(i + 1)
+        number = i + 1
+        held.append(number)
         if i == n - 1 or s[i] == "I":
-            # Wrong on purpose: the held run is written out in its original order, not reversed.
+            # Wrong on purpose: the held numbers are written in the order they came, oldest first.
             result.extend(held)
             held = []
     return result

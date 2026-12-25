@@ -7,7 +7,7 @@ def find_permutation(s: str) -> list[int]:
             j = i
             while j < n - 1 and s[j] == "D":
                 j += 1
-            # Wrong on purpose: the slice stops one position short, so the last number of the run is left out.
+            # Wrong on purpose: the slice stops one position short, so the last number of the run is not turned round.
             perm[i:j] = list(reversed(perm[i:j]))
             i = j
         else:
