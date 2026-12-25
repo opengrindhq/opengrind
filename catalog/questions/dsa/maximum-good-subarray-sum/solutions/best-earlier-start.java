@@ -2,7 +2,7 @@ import java.util.HashMap;
 
 class Solution {
     public long maximumSubarraySum(int[] nums, int k) {
-        HashMap<Long, Long> lowest = new HashMap<>();  // value -> smallest running total before a start with that value
+        HashMap<Long, Long> lowest = new HashMap<>();  // each value a run can start with, and the lowest running total just before such a start
         long prefix = 0, best = 0;
         boolean found = false;
         for (int x : nums) {
@@ -10,7 +10,7 @@ class Solution {
             for (long partner : partners) {
                 Long before = lowest.get(partner);
                 if (before != null) {
-                    long total = prefix + x - before;
+                    long total = prefix + x - before;  // the sum of the run from that start to here
                     if (!found || total > best) {
                         best = total;
                         found = true;
