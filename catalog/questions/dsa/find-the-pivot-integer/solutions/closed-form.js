@@ -3,13 +3,13 @@
  * @return {number}
  */
 function pivotInteger(n) {
-    const total = n * (n + 1) / 2;
-    let root = Math.floor(Math.sqrt(total));
-    while (root * root > total) {
+    const grandTotal = n * (n + 1) / 2;
+    let root = Math.floor(Math.sqrt(grandTotal));
+    while (root * root > grandTotal) {
         root--;
     }
-    while ((root + 1) * (root + 1) <= total) {
+    while ((root + 1) * (root + 1) <= grandTotal) {
         root++;
     }
-    return root * root === total ? root : -1;
+    return root * root === grandTotal ? root : -1;
 }
