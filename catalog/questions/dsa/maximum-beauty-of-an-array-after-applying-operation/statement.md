@@ -1,10 +1,14 @@
-An integer array `nums` and a non-negative integer `k` are given.
+You are given a list of integers `nums` and an integer `k`.
 
-In a single step on index `i`, you may replace `nums[i]` with any integer lying in the closed interval `[nums[i] - k, nums[i] + k]`. This operation may be performed on each index at most once.
+You may change each element at most once. A change replaces `nums[i]` with any integer from `nums[i] - k` to `nums[i] + k`, both ends included.
 
-The beauty of the array represents the maximum number of elements in a subsequence that all share the exact same value.
+The beauty of the list is the length of its longest subsequence of equal elements. A subsequence keeps the order of the elements but may skip any of them, so the equal elements need not be side by side.
 
-Return the maximum possible beauty attainable after modifying the elements.
+Return the largest beauty the list can have after your changes.
+
+<figure data-figure="question"></figure>
+
+Values may repeat, `nums` may be in any order, and a changed value may be negative.
 
 ## Constraints
 

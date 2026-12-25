@@ -1,14 +1,14 @@
 def maximum_beauty(nums: list[int], k: int) -> int:
     nums.sort()
     left = 0
-    max_beauty = 0
-    max_diff = 2 * k
+    best = 0
+    span = 2 * k
 
     for right in range(len(nums)):
-        while nums[right] - nums[left] > max_diff:
+        while nums[right] - nums[left] > span:
             left += 1
-        window_size = right - left + 1
-        if window_size > max_beauty:
-            max_beauty = window_size
+        size = right - left + 1
+        if size > best:
+            best = size
 
-    return max_beauty
+    return best

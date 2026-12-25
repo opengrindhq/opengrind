@@ -1,15 +1,17 @@
 def maximum_beauty(nums: list[int], k: int) -> int:
     nums.sort()
     n = len(nums)
-    max_len = 0
+    best = 0
     span = 2 * k
-    for i in range(n):
-        count = 0
-        for j in range(i, n):
-            if nums[j] - nums[i] <= span:
-                count += 1
+    for left in range(n):
+        # nums[left] is the smallest of its group. Count the values within the span above it.
+        size = 0
+        for right in range(left, n):
+            gap = nums[right] - nums[left]
+            if gap <= span:
+                size += 1
             else:
                 break
-        if count > max_len:
-            max_len = count
-    return max_len
+        if size > best:
+            best = size
+    return best
