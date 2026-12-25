@@ -6,15 +6,15 @@
 function minCost(nums, cost) {
     const n = nums.length;
     const order = nums.map((_, i) => i).sort((a, b) => nums[a] - nums[b]);
-    let total = 0;
+    let above = 0;
     for (const weight of cost) {
-        total += weight;
+        above += weight;
     }
     let running = 0;
     let target = nums[order[0]];
     for (const i of order) {
         running += cost[i]; // the prices at or below this value
-        const above = total - running; // the prices above it
+        above -= cost[i]; // the prices above it
         // One step up would cost `running` more and save `above`.
         if (running >= above) {
             target = nums[i];
