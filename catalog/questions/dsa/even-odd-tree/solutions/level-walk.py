@@ -2,25 +2,25 @@ from collections import deque
 
 
 def is_even_odd_tree(root):
-    row = deque([root])
-    level = 0
-    while row:
-        prev = None
-        below = deque()
-        for _ in range(len(row)):
+    below = deque([root])
+    level = -1
+    while below:
+        row, below = below, deque()
+        level += 1
+        wants_odd = level % 2 == 0  # level 0 holds odd values, level 1 even ones, and so on
+        prev = None  # a new level starts with nothing to compare against
+        for i in range(len(row)):
             node = row.popleft()
-            v = node.val
-            if level % 2 == 0:
-                if v % 2 == 0 or (prev is not None and v <= prev):
+            value = node.val
+            if wants_odd:
+                if value % 2 == 0 or (prev is not None and value <= prev):
                     return False
             else:
-                if v % 2 == 1 or (prev is not None and v >= prev):
+                if value % 2 == 1 or (prev is not None and value >= prev):
                     return False
-            prev = v
+            prev = value
             if node.left is not None:
                 below.append(node.left)
             if node.right is not None:
                 below.append(node.right)
-        row = below
-        level += 1
     return True
