@@ -1,5 +1,5 @@
 def final_string(s: str) -> str:
-    # Wrong on purpose: each press reverses only the text typed since the previous press.
+    # Wrong on purpose: each press reverses only the letters typed since the press before it.
     text = ""
     boundary = 0
     for c in s:
