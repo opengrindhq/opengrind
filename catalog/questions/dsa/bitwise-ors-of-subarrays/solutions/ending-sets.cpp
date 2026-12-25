@@ -9,10 +9,10 @@ public:
         // The distinct ORs of the runs that end at the current position.
         unordered_set<int> endingHere;
         for (int x : arr) {
-            unordered_set<int> next;
-            next.insert(x);
-            for (int y : endingHere) next.insert(y | x);
-            endingHere = next;
+            vector<int> candidates;
+            for (int y : endingHere) candidates.push_back(y | x);  // every earlier run, longer by x
+            candidates.push_back(x);                               // and x as a run of its own
+            endingHere = unordered_set<int>(candidates.begin(), candidates.end());
             everything.insert(endingHere.begin(), endingHere.end());
         }
         return static_cast<int>(everything.size());
