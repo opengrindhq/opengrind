@@ -1,8 +1,10 @@
-An array is special when every two neighbouring elements have different parity: one is even and the other is odd. A single element is always special.
+A list of numbers is **special** when, in every two neighbouring numbers, one is even and the other is odd. A single number on its own is always special.
 
-You are given an array `nums` and a list of `queries`. Each query is a pair `[from, to]`, and asks about the part of `nums` from index `from` to index `to`, with both ends included. For each query, say whether that part is special.
+You are given an array of positive integers, `nums`, and a list of `queries`. Each query is a pair `[from, to]` of indices, counted from 0. It asks about the part of `nums` from index `from` to index `to`, with both ends included.
 
-Return a list of booleans, one per query, in the same order as the queries.
+For each query, decide whether that part is special. Return a list of booleans, one per query, in the order of the queries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
