@@ -6,8 +6,10 @@ def len_longest_fib_subseq(arr):
     best = 0
     for j in range(n):
         for i in range(j):
-            k = position.get(arr[j] - arr[i])
+            need = arr[j] - arr[i]  # the only value that can come before arr[i], arr[j]
+            k = position.get(need)
             if k is not None and k < i:
-                length[i][j] = length[k][i] + 1
+                before = length[k][i]
+                length[i][j] = before + 1
                 best = max(best, length[i][j])
     return best if best >= 3 else 0

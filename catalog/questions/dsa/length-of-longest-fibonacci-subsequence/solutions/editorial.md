@@ -1,23 +1,49 @@
-## Scan the chains from every pair
+## Walk forward from every pair
 
-Pick any two values as the first two of a chain. The next value must be their sum, so look for that sum further along the list. If it is there, the chain grows, and the next value is again fixed. Stop when the sum is missing, and keep the longest chain of three or more.
+We don't know which values to keep. The longest chain may start anywhere, and it may leave out values along the way.
 
-Every pair is tried, and each step scans forward through the list to find the next value. With 1000 values this is O(n³) or worse, which is too slow at the limits, although it is correct.
+But two values settle a lot. Once the first two values of a chain are chosen, the third must be their sum. Then the fourth is fixed too, and so on.
 
-## Record the longest chain that ends in each pair
+So take every pair of values as the start of a chain. Look forward for the sum. If it is there, take it and look for the next sum. Stop when a sum is missing, and keep the longest chain of three or more.
 
-Take a pair of positions `i < j`. If a chain ends with `arr[i]` and `arr[j]`, the value before `arr[i]` must be `arr[j] - arr[i]`. Since the list has no repeats, that value has one position `k`, and it counts only if `k < i`. A chain ending in `(k, i)` then grows by one when it reaches `(i, j)`. If no such `k` exists, the pair is a chain of two.
+The picture below does this on the second example, `[3, 4, 7, 11, 15]`. The blue values are the starting pair, and the green ones are taken by the walk. The grid keeps the length found from each pair.
 
-Keep a table `length[i][j]` for every pair, and fill it with `j` moving forward, so that `length[k][i]` is ready before it is needed. A lookup in a hash table finds `k` at once. The answer is the largest entry that is at least 3, or 0.
+<figure data-figure="every-pair"></figure>
 
-This is O(n²) time and O(n²) space: about a million cells at the limit.
+It is correct, because every chain starts with some pair, and a pair can only grow into one chain.
 
-On the second example, `3, 4, 7, 11, 15`:
+Now look at the pair 4, 7. Its walk finds 11, but the longer chain from 3, 4 had already passed through all three. We keep walking the ends of chains we have seen.
 
-| Pair (value, value) | Previous value needed | Its position | Length |
-|---|---|---|---|
-| (4, 7) | 3 | 0 | 2 + 1 = 3 |
-| (7, 11) | 4 | 1 | 3 + 1 = 4 |
-| (11, 15) | 4 | 1 | 2 + 1 = 3 |
+A list of 1000 values has about 500,000 pairs, and each walk can look through the rest of the list. That is O(n³) time, which is too slow, and O(1) space.
 
-The best entry is 4, from the chain 3, 4, 7, 11.
+## Longest chain ending in each pair
+
+Look at a chain from its end instead. The last two values fix the one before them: it is the last value minus the one before last. The picture below shows this for a chain ending with 7, 11.
+
+<figure data-figure="look-back"></figure>
+
+So a pair can only extend one earlier pair. If we already know how long that chain is, the new one is one longer.
+
+Keep a box for every pair, holding the length of the chain that ends with it. For positions `i < j`, compute `need = arr[j] - arr[i]` and find its position `k`. A hash map from each value to its position finds it at once.
+
+- If `k` is before `i`, the box gets `length[k][i] + 1`.
+- Otherwise no chain is extended. The box says 2, for the pair alone.
+
+In the picture below, purple is the pair, blue is the box it reads, and green is the longest chain. Watch the arrows: 3, 4 leads to 4, 7, which leads to 7, 11. The length grows from 2 to 3 to 4 with no walking.
+
+<figure data-figure="chain-ends"></figure>
+
+Filling small answers and building on them like this is called dynamic programming.
+
+### Why nothing is missed
+
+Take any chain of three or more, and look at its last two values. The code reaches that pair and computes the one value that can come before it. The box for the earlier pair is already final, because its last value is `arr[i]`, and we fill the boxes for `arr[i]` before those for `arr[j]`.
+
+Two checks are easy to forget:
+
+- **The needed value must come earlier.** On `[1, 2, 4]`, the pair 2, 4 needs another 2. The list has only one, and the pair is already using it. Without the check `k < i`, the code returns 3 instead of 0.
+- **A pair alone is not an answer.** On `[2, 5, 11]` every box says 2, and the answer is 0.
+
+### Cost
+
+Each pair takes one subtraction and one lookup, so this is O(n²) time. The grid has a box for every pair of positions, so it is O(n²) space: a million boxes for 1000 values.

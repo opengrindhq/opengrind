@@ -1,6 +1,10 @@
-You are given a strictly increasing list `arr` of positive integers. A list of values is Fibonacci-like when it has at least three values, and each value after the first two is the sum of the two values just before it.
+You are given a strictly increasing list `arr` of positive integers. Keep some of its values, in their original order, and leave out any number of the others, even none.
 
-A subsequence of `arr` keeps the original order, and it may skip any number of values, including none. Return the length of the longest subsequence of `arr` that is Fibonacci-like. If there is none, return 0.
+The kept values form a Fibonacci-like chain when there are at least three of them, and each one after the first two is the sum of the two kept just before it.
+
+Return the length of the longest Fibonacci-like chain you can keep. If there is none, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

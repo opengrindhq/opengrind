@@ -9,9 +9,11 @@ class Solution {
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < j; i++) {
                 length[i][j] = 2;
-                Integer k = position.get(arr[j] - arr[i]);
+                int need = arr[j] - arr[i];  // the only value that can come before arr[i], arr[j]
+                Integer k = position.get(need);
                 if (k != null && k < i) {
-                    length[i][j] = length[k][i] + 1;
+                    int before = length[k][i];
+                    length[i][j] = before + 1;
                     best = Math.max(best, length[i][j]);
                 }
             }
