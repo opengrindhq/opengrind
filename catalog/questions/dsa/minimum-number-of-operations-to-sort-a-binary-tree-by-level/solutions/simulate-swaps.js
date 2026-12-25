@@ -1,7 +1,13 @@
 function minimumOperations(root) {
     let total = 0;
-    let level = [root];
-    while (level.length > 0) {
+    let below = [root];
+    while (below.length > 0) {
+        const level = below;
+        below = [];
+        for (const node of level) {
+            if (node.left !== null) below.push(node.left);
+            if (node.right !== null) below.push(node.right);
+        }
         const values = level.map((node) => node.val);
         const target = [...values].sort((a, b) => a - b);
         for (let i = 0; i < values.length; i++) {
@@ -11,12 +17,6 @@ function minimumOperations(root) {
                 total++;
             }
         }
-        const next = [];
-        for (const node of level) {
-            if (node.left !== null) next.push(node.left);
-            if (node.right !== null) next.push(node.right);
-        }
-        level = next;
     }
     return total;
 }

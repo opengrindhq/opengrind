@@ -30,7 +30,7 @@ Now look at a swap as something that changes loops. The next picture tries two d
 
 **A swap adds at most one loop, and a sorted level has one loop for each position.** So a level needs at least its size minus its number of loops. Cutting one position off a loop with each swap reaches exactly that. A loop of `c` positions therefore costs `c - 1` swaps.
 
-So the code only counts. Sorting the positions by their values gives `rank`: `rank[i]` is the position that holds the value position `i` needs. That is the arrow. Walk each loop once, mark its positions, and add its length minus one.
+So the code only counts. Sort the positions of a level by the values they hold. The first position in that order holds the value position 0 needs, the next one holds what position 1 needs, and so on. Those are the `arrows`. Walk each loop once, mark its positions, and add its length minus one.
 
 <figure data-figure="count-loops"></figure>
 

@@ -6,14 +6,15 @@ class Solution {
 public:
     int minimumOperations(TreeNode* root) {
         int total = 0;
-        vector<TreeNode*> level{root};
-        while (!level.empty()) {
+        vector<TreeNode*> below{root};
+        while (!below.empty()) {
+            vector<TreeNode*> level = below;
+            below.clear();
             vector<int> values;
-            vector<TreeNode*> next;
             for (TreeNode* node : level) {
                 values.push_back(node->val);
-                if (node->left) next.push_back(node->left);
-                if (node->right) next.push_back(node->right);
+                if (node->left) below.push_back(node->left);
+                if (node->right) below.push_back(node->right);
             }
             vector<int> target = values;
             sort(target.begin(), target.end());
@@ -25,7 +26,6 @@ public:
                     total++;
                 }
             }
-            level = next;
         }
         return total;
     }
