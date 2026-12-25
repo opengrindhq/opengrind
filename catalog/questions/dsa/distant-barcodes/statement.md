@@ -1,8 +1,10 @@
-A warehouse keeps barcodes in a single row. `barcodes[i]` is the barcode at position `i`.
+You are given a row of barcodes. `barcodes[i]` is the barcode at position `i`, and the same barcode can appear many times.
 
-Rearrange the barcodes so that no two barcodes next to each other are equal. The new row must use exactly the same barcodes, with each value appearing as many times as it did before.
+<figure data-figure="question"></figure>
 
-Return any row that meets this rule. It is guaranteed that such a row exists for every input.
+Rearrange them so that no two neighbours are equal. Use every barcode exactly as many times as it appears in `barcodes`.
+
+Return any row that works. The input always has at least one.
 
 ## Constraints
 

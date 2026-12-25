@@ -1,8 +1,14 @@
 def rearrange_barcodes(barcodes):
     # Wrong on purpose: the barcodes are used in the order they were given.
     row = list(barcodes)
-    half = (len(row) + 1) // 2
-    result = [0] * len(row)
-    result[0::2] = row[:half]
-    result[1::2] = row[half:]
+    n = len(row)
+    half = (n + 1) // 2
+    result = [0] * n
+    for i in range(half):
+        slot = 2 * i
+        result[slot] = row[i]
+    for i in range(half, n):
+        left = i - half
+        slot = 2 * left + 1
+        result[slot] = row[i]
     return result
