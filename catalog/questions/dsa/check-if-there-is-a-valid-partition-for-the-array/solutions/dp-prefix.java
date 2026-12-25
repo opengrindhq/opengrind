@@ -1,7 +1,7 @@
 class Solution {
     public boolean validPartition(int[] nums) {
         int n = nums.length;
-        // can[i] is true when the first i elements split into good pieces.
+        // can[i] is true when the first i values can be cut into good pieces.
         boolean[] can = new boolean[n + 1];
         can[0] = true;
         for (int end = 2; end <= n; end++) {
