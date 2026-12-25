@@ -20,8 +20,10 @@ def reachable_nodes(n, edges, restricted):
     count = 0
     for v in range(n):
         # v is reachable when neither v nor any node above it is blocked.
-        u, clear = v, True
+        # path holds the nodes checked on this climb.
+        u, clear, path = v, True, []
         while u != -1:
+            path.append(u)
             if u in blocked:
                 clear = False
                 break
