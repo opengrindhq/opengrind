@@ -7,12 +7,16 @@ class Solution {
         for (int r = 0; r < img2.length; r++)
             for (int c = 0; c < img2[r].length; c++)
                 if (img2[r][c] == 1) black2.add(new int[]{r, c});
-        // A slide that lines up one black cell from each picture is the difference between their positions.
         HashMap<Integer, Integer> slides = new HashMap<>();
         int best = 0;
         for (int[] a : black1) {
+            int r1 = a[0], c1 = a[1];
             for (int[] b : black2) {
-                int key = (b[0] - a[0] + 64) * 128 + (b[1] - a[1] + 64);
+                int r2 = b[0], c2 = b[1];
+                // The one slide that puts the first cell on top of the second.
+                int dr = r2 - r1, dc = c2 - c1;
+                // One number for the pair (dr, dc). Both lie between -29 and 29, so no two slides share a key.
+                int key = (dr + 64) * 128 + (dc + 64);
                 int count = slides.merge(key, 1, Integer::sum);
                 best = Math.max(best, count);
             }
