@@ -23,7 +23,7 @@ A word at the front needs its reverse at the back. So the pairs depend only on h
 - **Forgetting the middle word.** Ask: "What happens to a word that mirrors itself and has no partner left?" Let them run `center-trap`.
 - **Filling the middle when nothing is left over.** Ask: "Which copy would stand there, if every copy is in a pair?" Let them run `center-always-trap`.
 - **Adding two letters for every spare.** Ask: "How many words fit in the middle?" Let them run `many-leftovers`.
-- **Pairing only identical words.** Ask: "Can "lm" and "ml" stand at the two ends of one palindrome?" Let them run `mirror-trap`.
+- **Pairing only identical words.** Ask: "Can lm and ml stand at the two ends of one palindrome?" Let them run `mirror-trap`.
 - **Adding a pair at both of its words.** Ask whose turn already counted it. Let them run `long-chain`.
 
 ## Prerequisites
