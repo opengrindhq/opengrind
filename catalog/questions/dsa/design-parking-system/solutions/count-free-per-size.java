@@ -6,9 +6,10 @@ class ParkingSystem {
     }
 
     public boolean addCar(int carType) {
-        // Car types start at 1, so the count for a type is one less than its number.
-        if (free[carType - 1] > 0) {
-            free[carType - 1]--;
+        // Car types start at 1, so the count for a type is one place earlier in the list.
+        int index = carType - 1;
+        if (free[index] > 0) {
+            free[index]--;
             return true;
         }
         return false;
