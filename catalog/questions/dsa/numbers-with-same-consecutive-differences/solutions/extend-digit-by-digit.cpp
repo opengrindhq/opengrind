@@ -10,7 +10,9 @@ public:
             vector<int> grown;
             for (int value : level) {
                 int last = value % 10;
-                int options[2] = {last + k, last - k};
+                int up = last + k;
+                int down = last - k;
+                int options[2] = {up, down};
                 for (int i = 0; i < 2; i++) {
                     if (i == 1 && k == 0) continue;  // same digit as the first option
                     int digit = options[i];
