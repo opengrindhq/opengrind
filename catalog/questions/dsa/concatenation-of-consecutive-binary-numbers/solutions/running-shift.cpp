@@ -8,7 +8,8 @@ public:
         for (int i = 1; i <= n; i++) {
             int width = 0;
             for (int t = i; t > 0; t >>= 1) width++;
-            result = ((result << width) | i) % MOD;
+            long long shifted = result << width;
+            result = (shifted | i) % MOD;
         }
         return (int)result;
     }

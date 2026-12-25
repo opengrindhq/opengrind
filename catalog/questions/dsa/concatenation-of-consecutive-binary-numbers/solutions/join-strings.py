@@ -1,4 +1,9 @@
 def concatenated_binary(n):
     MOD = 10**9 + 7
-    pieces = [bin(i)[2:] for i in range(1, n + 1)]
-    return int("".join(pieces), 2) % MOD
+    pieces = []
+    for i in range(1, n + 1):
+        piece = bin(i)[2:]
+        pieces.append(piece)
+    joined = "".join(pieces)
+    value = int(joined, 2)
+    return value % MOD
