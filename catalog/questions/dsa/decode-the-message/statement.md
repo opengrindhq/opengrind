@@ -1,8 +1,14 @@
-You are given two strings, `key` and `message`. The key is a cipher key and the message is a secret written with it.
+You are given two strings, `key` and `message`. The message is written in a secret code, and the key tells you how to read it.
 
-Build a table from the key. Read `key` from left to right. Each lowercase letter gets a plain letter the first time it appears: the first new letter gets `a`, the next new letter gets `b`, and so on. A letter that shows up again later in the key is ignored. Spaces are skipped and never get a letter.
+Read `key` from left to right. Each letter stands for a plain letter, decided the first time it appears:
 
-Decode `message` with this table. Each letter in the message is replaced by the plain letter it was given. Every space stays a space.
+- The first new letter stands for `a`, the next new letter for `b`, and so on up to `z`.
+- A letter that appears again later in the key changes nothing.
+- Spaces in the key are skipped. They never stand for a letter.
+
+<figure data-figure="question"></figure>
+
+Decode `message`: replace each letter with the plain letter it stands for. Every space stays a space, in the same position.
 
 Return the decoded message.
 
