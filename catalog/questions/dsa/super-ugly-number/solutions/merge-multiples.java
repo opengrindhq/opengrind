@@ -13,7 +13,8 @@ class Solution {
             while (!heap.isEmpty() && heap.peek()[0] == value) {
                 int j = (int) heap.poll()[1];
                 pointer[j]++;
-                heap.add(new long[]{ugly[pointer[j]] * primes[j], j});
+                long product = ugly[pointer[j]] * primes[j];
+                heap.add(new long[]{product, j});
             }
         }
         return (int) ugly[n - 1];
