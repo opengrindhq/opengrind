@@ -17,7 +17,7 @@ public:
                 if (a == b || groups[a].empty() || groups[b].empty()) {
                     continue;
                 }
-                // A tail shared by both groups makes one of the swapped words already exist, so it is not free.
+                // A tail in both groups turns its word into a listed word, so it is not free.
                 long long shared = 0;
                 for (const string& tail : groups[a]) {
                     if (groups[b].count(tail)) {
@@ -26,7 +26,8 @@ public:
                 }
                 long long freeA = (long long)groups[a].size() - shared;
                 long long freeB = (long long)groups[b].size() - shared;
-                total += freeA * freeB;
+                long long count = freeA * freeB;
+                total += count;
             }
         }
         return total;

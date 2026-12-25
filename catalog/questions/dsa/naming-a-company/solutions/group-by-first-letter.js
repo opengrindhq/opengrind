@@ -14,14 +14,17 @@ function distinctNames(ideas) {
             if (a === b || groups[a].size === 0 || groups[b].size === 0) {
                 continue;
             }
-            // A tail shared by both groups makes one of the swapped words already exist, so it is not free.
+            // A tail in both groups turns its word into a listed word, so it is not free.
             let shared = 0;
             for (const tail of groups[a]) {
                 if (groups[b].has(tail)) {
                     shared++;
                 }
             }
-            total += (groups[a].size - shared) * (groups[b].size - shared);
+            const freeA = groups[a].size - shared;
+            const freeB = groups[b].size - shared;
+            const count = freeA * freeB;
+            total += count;
         }
     }
     return total;
