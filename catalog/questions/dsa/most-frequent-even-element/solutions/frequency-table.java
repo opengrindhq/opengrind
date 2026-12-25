@@ -2,8 +2,10 @@ class Solution {
     public int mostFrequentEven(int[] nums) {
         Map<Integer, Integer> counts = new HashMap<>();
         for (int x : nums) {
-            if (x % 2 == 0) {
-                counts.merge(x, 1, Integer::sum);
+            int remainder = x % 2;
+            if (remainder == 0) {
+                int count = counts.getOrDefault(x, 0) + 1;
+                counts.put(x, count);
             }
         }
         if (counts.isEmpty()) {

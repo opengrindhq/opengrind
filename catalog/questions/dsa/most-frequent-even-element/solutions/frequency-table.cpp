@@ -7,8 +7,10 @@ public:
     int mostFrequentEven(vector<int>& nums) {
         unordered_map<int, int> counts;
         for (int x : nums) {
-            if (x % 2 == 0) {
-                counts[x]++;
+            int remainder = x % 2;
+            if (remainder == 0) {
+                int count = counts[x] + 1;
+                counts[x] = count;
             }
         }
         if (counts.empty()) {
