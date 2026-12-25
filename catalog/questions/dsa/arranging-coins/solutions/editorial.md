@@ -57,4 +57,4 @@ A count is crossed out for one of two reasons. Either it needs too many coins, o
 
 Each try removes about half of the counts. That is O(log n) time, and only a few numbers are stored, so O(1) space.
 
-The code starts `high` at 100,000 when `n` is larger, since the answer never passes 65,535. So it needs at most 17 tries. On 7 coins that saves nothing: both ways take 3 steps. For the largest `n`, peeling takes 65,535.
+The code starts `high` at 100,000 when `n` is larger, since the answer never passes 65,535. So it needs at most 17 tries. On 7 coins the search is no faster than peeling: each takes 3 steps. For the largest `n`, peeling takes 65,535 steps and the search at most 17.
