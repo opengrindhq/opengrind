@@ -1,5 +1,5 @@
 def count_homogenous(s: str) -> int:
-    # Wrong on purpose: adds each run's length once, so the substrings that start inside a run are missed.
+    # Wrong on purpose: adds each run's length once, so the substrings that start later in the run are missed.
     total = 0
     i = 0
     while i < len(s):
