@@ -1,6 +1,10 @@
-A binary string is made only of the characters `0` and `1`. A substring is any unbroken stretch of characters in it. Count the substrings that contain nothing but `1`s. Two equal substrings at different places count as two.
+You are given a string `s` made only of the characters `0` and `1`. Return how many of its substrings hold only `1`s.
 
-Return that count modulo 1000000007.
+A substring is one or more neighbouring characters of the string. Two substrings at different positions count separately, even when they read the same.
+
+The count can be very large, so return it modulo 1,000,000,007.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

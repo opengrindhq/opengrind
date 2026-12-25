@@ -3,7 +3,7 @@ using namespace std;
 
 class Solution {
 public:
-    int numSub(string s) {
+    int numSub(const string& s) {
         const long long MOD = 1000000007LL;
         long long run = 0, total = 0;
         for (char ch : s) {
