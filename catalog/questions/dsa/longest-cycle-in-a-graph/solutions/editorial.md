@@ -43,8 +43,8 @@ Every node gets a label in the end, so take any cycle and the first walk to reac
 
 ### Where near-misses break
 
-- **Counting the way in.** On `tail-trap`, `edges = [1, 2, 3, 1]`, the walk from node 0 takes 4 steps. Node 0 is not on the loop, so the answer is 3.
-- **Taking any labelled node for a loop.** On `joins-earlier-walk`, `edges = [1, 0, 3, 4, 5, 0]`, the walk from node 2 ends at node 0, which walk 0 labelled. Subtracting the steps there gives 4, but the only cycle has 2 edges.
+- **Counting the way in.** On `edges = [1, 2, 3, 1]`, the walk from node 0 takes 4 steps. Node 0 is not on the loop, so the answer is 3.
+- **Taking any labelled node for a loop.** On `edges = [1, 0, 3, 4, 5, 0]`, the walk from node 2 ends at node 0, which walk 0 labelled. Subtracting the steps there gives 4, but the only cycle has 2 edges.
 
 ### Cost
 
