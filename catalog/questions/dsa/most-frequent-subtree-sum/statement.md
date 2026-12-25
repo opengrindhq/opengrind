@@ -4,7 +4,7 @@ The subtree of a node is that node together with everything below it. Its subtre
 
 <figure data-figure="question"></figure>
 
-Return the subtree sum that comes up most often. If several sums tie for the highest count, return each of them once, in any order.
+Return a list that holds the subtree sum that comes up most often. If several sums tie for the highest count, the list holds each of them once, in any order.
 
 ## Constraints
 
