@@ -1,20 +1,27 @@
 class Solution {
     public List<Integer> luckyNumbers(int[][] matrix) {
         int m = matrix.length, n = matrix[0].length;
+        // One number for each row: its smallest value.
         int[] rowMin = new int[m];
-        int[] colMax = new int[n];
         for (int i = 0; i < m; i++) {
-            rowMin[i] = Integer.MAX_VALUE;
-            for (int j = 0; j < n; j++) rowMin[i] = Math.min(rowMin[i], matrix[i][j]);
+            int smallest = matrix[i][0];
+            for (int j = 1; j < n; j++) smallest = Math.min(smallest, matrix[i][j]);
+            rowMin[i] = smallest;
         }
+        // One number for each column: its largest value.
+        int[] colMax = new int[n];
         for (int j = 0; j < n; j++) {
-            colMax[j] = Integer.MIN_VALUE;
-            for (int i = 0; i < m; i++) colMax[j] = Math.max(colMax[j], matrix[i][j]);
+            int largest = matrix[0][j];
+            for (int i = 1; i < m; i++) largest = Math.max(largest, matrix[i][j]);
+            colMax[j] = largest;
         }
+        // A cell is lucky when it is both of its two numbers.
         List<Integer> result = new ArrayList<>();
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) {
-                if (matrix[i][j] == rowMin[i] && matrix[i][j] == colMax[j]) result.add(matrix[i][j]);
+                int value = matrix[i][j];
+                int rowLow = rowMin[i], colHigh = colMax[j];
+                if (value == rowLow && value == colHigh) result.add(value);
             }
         }
         return result;
