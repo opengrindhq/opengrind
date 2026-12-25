@@ -1,27 +1,31 @@
 ## Pattern
 
-Ordering the items by one value, then sweeping with a running best value for the other.
+Settle one of two conditions with a sort, then sweep once with a running maximum for the other.
 
 ## Key insight
 
-Once the characters are ordered by attack, a character can only be beaten by characters that come after it. So one walk from the top, remembering the best defense so far, answers for every character. The order of equal attacks matters: a rival with the same attack must never count as a win.
+Walk from the highest attack down. Everyone with more attack has already been passed, so one number, the best defense passed, says whether the current character is beaten. Equal attacks need care: the lower defense must be met first, so that a tie never looks like a win.
 
 ## Questions that lead there
 
-1. Pick one character. Who could beat it, and on which values?
-2. If you compare each character with every other one, how many comparisons is that for 100,000 characters?
-3. Could you check the characters in an order where the ones that can beat a character are already seen?
-4. What single number about the seen characters tells you whether the current one is beaten?
-5. What must be true about characters with the same attack so they don't count as wins?
+1. Show `question`. What does it take for one character to beat another? What about a tie?
+2. How would you find the weak characters with no cleverness at all? Show `every-pair`, then step through it.
+3. Which characters cost a full pass over the list? How many comparisons could that be for 100,000 characters?
+4. In what order could you take the characters, so that everyone with more attack has already been passed?
+5. Then only defense is left to compare. Which one of the characters passed is enough to look at?
+6. Two characters have the same attack. Does it matter which one you meet first? Show `equal-attack`, then step through it.
+7. How should the sort order equal attacks, if you walk from the end?
+8. Now put it together. Show `sweep`, then step through it. Before each step, ask whether the next dot is strictly inside the blue.
+9. If the best defense passed is above the current one, how do we know its owner also has more attack?
 
 ## Traps
 
-- **Treating a tie in attack as a win.** Ask whether a character with the same attack can beat another. Let them run `equal-attack-pair`.
-- **Treating a tie in defense as a win.** The rule says strictly greater on both. Let them run `equal-defense-pair`.
-- **Comparing with every character.** Correct, but slow at 100,000 characters. Ask how many pairs there are, and let them time it on `max-staircase`.
+- **Treating a tie in attack as a win.** Sorting equal attacks with the lower defense first makes the walk from the end meet the higher one first. Ask whether the two can beat each other. Let them run `equal-attack-pair`.
+- **Treating a tie in defense as a win.** Comparing with "at most" in place of "below" counts equal defenses. Let them run `equal-defense-pair`.
+- **Comparing with every character.** The answers are right, but it is too slow when nobody is weak. Ask how many comparisons that takes, then let them time it on `max-staircase`.
 
 ## Prerequisites
 
-- Sorting a list of pairs by one value, with a second value as the tie-breaker.
+- Sorting a list of pairs by one value, with the other value to break ties.
 - Keeping a running maximum while walking a list.
-- Strict and non-strict comparisons, and what a tie means in a rule.
+- The difference between "below" and "at most".
