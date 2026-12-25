@@ -1,8 +1,10 @@
-You get two arrays of integers, `nums1` and `nums2`. The dot product of two lists of the same length is the sum of their pairwise products.
+You get two lists of integers, `nums1` and `nums2`. Choose some values from each, the same number from both and at least one. Values may be skipped, but the chosen ones keep their order. Such a choice is called a subsequence.
 
-Choose a non-empty subsequence of `nums1` and a non-empty subsequence of `nums2`, both with the same length. A subsequence keeps the original order of its values but may skip any of them. Pair the chosen values in order: the first with the first, the second with the second, and so on. The score is the dot product of the two chosen lists.
+Pair the chosen values in order: the first with the first, the second with the second, and so on. Multiply each pair and add up the products. This sum is the dot product of the two choices.
 
-Return the largest score you can reach.
+<figure data-figure="question"></figure>
+
+Return the largest dot product you can reach. It may be negative.
 
 ## Constraints
 

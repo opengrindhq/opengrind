@@ -1,19 +1,43 @@
 ## Try every chain of pairs
 
-Let a pair of positions `(i, j)` be the last pair of a choice. Any earlier pair `(p, q)` with `p < i` and `q < j` can come before it. So the best score ending at `(i, j)` is its product, plus the best score ending at some such earlier pair, or just the product when that is better. Compute this for every cell and take the largest.
+A good score may need several pairs, and taking one pair limits what can come after it. We don't know which pairs to take, or how many.
 
-This is correct, but each cell scans every earlier cell. That is O(n² × m²) time and O(n × m) space, which is far too slow at 500 values each.
+Every choice is a chain of pairs, and every chain has a last pair. So find the best score ending with each pair, then keep the largest.
+
+Say the last pair is `nums1[i]` with `nums2[j]`. The pair before it must come earlier in both lists. Look at every such pair and take the best score that ends there. If none is above zero, add nothing. Then add the product `nums1[i] × nums2[j]`.
+
+The picture below runs this on the fourth example, `[1, 3, -4]` and `[-2, 5, -1]`. Watch the grey cells: they are every earlier pair, looked at again for each new cell.
+
+<figure data-figure="last-pair"></figure>
+
+It is correct, because every pair gets its turn as the last one. But each cell looks through all the cells up and to the left of it. With 500 numbers in each list, that is more than 15 billion looks. The time is O(n² × m²), for lists of length `n` and `m`. The space is O(n × m), for the grid.
 
 ## Fill a table over prefixes
 
-Let `best[i][j]` be the best score using the first `i` values of `nums1` and the first `j` values of `nums2`. A cell has three options. Skip `nums1[i-1]`. Skip `nums2[j-1]`. Or use both as the last pair, which adds `nums1[i-1] × nums2[j-1]` to the best score that fits before them. If that earlier score is negative, starting fresh is better, so use zero instead.
+All those looks ask one thing: what is the best score before this pair? So keep that answer ready. Let each cell hold the best score using only a beginning of each list, called a prefix. It no longer matters where that score's last pair was.
 
-Take `[1, 4, -3]` and `[5, -2, 2]`. The rows are prefixes of `nums1` and the columns are prefixes of `nums2`:
+Take the last number of each beginning, `x` and `y`. There are three choices:
 
-| | 5 | -2 | 2 |
-|---|---|---|---|
-| 1 | 5 | 5 | 5 |
-| 4 | 20 | 20 | 20 |
-| -3 | 20 | 26 | 26 |
+- Pair `x` with `y`. Add `x × y` to the best score before both, which is the cell up and left. If that score is negative, add nothing and start fresh.
+- Leave out `x`. The best score is the cell above.
+- Leave out `y`. The best score is the cell to the left.
 
-The bottom-right cell is 26. It pairs -3 with -2, which adds 6 to the best score of the prefixes before them, 20 (that is 4 × 5). Each cell reads only cells already filled, so the table is O(n × m) time and space.
+Keep the largest of the three. The picture below fills the grid for the same example. Watch where each value comes from: a green cell takes its pair, and any other cell copies a neighbour.
+
+<figure data-figure="beginnings"></figure>
+
+The bottom right cell covers both whole lists, so it is the answer. Answering small versions first and reusing them like this is called dynamic programming.
+
+### Why nothing is missed
+
+Could `x` and `y` both be used, but in different pairs? No. Each is the last number of its beginning, so each would have to be in the last pair. That makes them a pair with each other. So the three choices cover every case, and each reads a cell that is already filled.
+
+### The traps
+
+An empty beginning has no score at all, not a score of zero. If the edge cells hold 0, a cell can copy that 0 and choose nothing. On `[5, 6]` and `[-1, -2]` that returns 0, but one pair must be taken, so the answer is -5. The code marks the edge with a number far below any real score.
+
+Adding the earlier score even when it is negative also fails. On the fourth example it drags 15 down to 13, and the answer comes out as 17, not 19.
+
+### Cost
+
+There are `n × m` cells, and each reads three others. So the time is O(n × m), about 250,000 cells at the largest size. The space is O(n × m) for the grid. A row reads only the row above it, so two rows would be enough.
