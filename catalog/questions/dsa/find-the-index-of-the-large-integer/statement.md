@@ -1,15 +1,17 @@
-A hidden array has at least two values. Every value is the same except one, which is larger than all the others. You cannot see the values. Instead, the `reader` object gives you two methods:
+A hidden array has at least two values. All of them are equal except one, which is larger than the rest. Return the index of the larger value, counting from 0.
 
-- `length()` returns the number of values, `n`.
-- `compareSub(l, r, x, y)` compares the sum of the values from index `l` to index `r`, both included, with the sum of the values from index `x` to index `y`, both included. It returns 1 if the first sum is larger, 0 if the two sums are equal, and -1 if the first sum is smaller. Both ranges are non-empty, with `l <= r` and `x <= y`.
+You can't see the values. You're given `reader`, which offers two methods:
 
-Return the index of the larger value.
+- `length()` returns how many values the array holds.
+- `compareSub(l, r, x, y)` compares two sums: the values from index `l` to `r`, and the values from index `x` to `y`. Both ends are included. It returns `1` if the first sum is larger, `-1` if the second is larger, and `0` if they are equal.
 
-`compareSub` may be called at most 20 times.
+The two ranges must be the same length, with `l <= r` and `x <= y`. Any other call fails.
+
+<figure data-figure="question"></figure>
+
+You may call `compareSub` at most 20 times. More than that fails. Calls to `length` don't count.
 
 ## Constraints
 
-- `2 <= arr.length <= 5 * 10^5`
-- `1 <= arr[i] <= 100`
-- All values are equal except one, which is larger than all the others.
-- `compareSub` is called at most 20 times.
+- `2 <= length <= 5 * 10^5`
+- `1 <= value <= 100` for every value in the array

@@ -1,5 +1,5 @@
 def find_large_index(reader):
-    # Wrong on purpose: when the length is odd, the right half still includes the middle position.
+    # Wrong on purpose: when the length is odd, the right side also holds the middle cell, so the two sides differ in length.
     lo, hi = 0, reader.length() - 1
     while lo < hi:
         length = hi - lo + 1
