@@ -1,8 +1,7 @@
 class Solution {
     // fromLeft[c]: the most that can arrive in column c from itself or any column to its left.
     private long[] sweepFromLeft(long[] best) {
-        long[] fromLeft = new long[best.length];
-        fromLeft[0] = best[0];
+        long[] fromLeft = best.clone();
         for (int c = 1; c < best.length; c++) {
             long arriving = fromLeft[c - 1] - 1; // one more column sideways, one point less
             fromLeft[c] = Math.max(best[c], arriving);
@@ -12,10 +11,8 @@ class Solution {
 
     // fromRight[c]: the same, from itself or any column to its right.
     private long[] sweepFromRight(long[] best) {
-        int n = best.length;
-        long[] fromRight = new long[n];
-        fromRight[n - 1] = best[n - 1];
-        for (int c = n - 2; c >= 0; c--) {
+        long[] fromRight = best.clone();
+        for (int c = best.length - 2; c >= 0; c--) {
             long arriving = fromRight[c + 1] - 1;
             fromRight[c] = Math.max(best[c], arriving);
         }
@@ -28,11 +25,11 @@ class Solution {
         long[] best = new long[n];
         for (int c = 0; c < n; c++) best[c] = points[0][c];
         for (int r = 1; r < points.length; r++) {
-            long[] fromLeft = sweepFromLeft(best);
-            long[] fromRight = sweepFromRight(best);
+            long[] left = sweepFromLeft(best);
+            long[] right = sweepFromRight(best);
             long[] nextBest = new long[n];
             for (int c = 0; c < n; c++) {
-                long carried = Math.max(fromLeft[c], fromRight[c]);
+                long carried = Math.max(left[c], right[c]);
                 nextBest[c] = points[r][c] + carried;
             }
             best = nextBest;
