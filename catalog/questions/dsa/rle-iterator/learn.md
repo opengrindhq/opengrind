@@ -1,28 +1,31 @@
 ## Pattern
 
-A stream of runs read in order, where each call moves a cursor forward by a count and the cursor only ever moves forward.
+Walking a list of runs with a pointer that only moves forward, keeping how much of the current run is left between calls.
 
 ## Key insight
 
-A call does not need to see each element it passes. It only needs to know how many elements the current run still holds. A run that is used up whole is passed over in one step, and the cursor never goes back.
+Compare what the call still wants with what the pair has left. If the pair has fewer, the call can't end there, so the whole pair goes in one step. If it has enough, the call ends there.
 
 ## Questions that lead there
 
-1. How many steps does one call take if it walks the sequence element by element? What if n is a billion?
-2. What does the call really need to know about the current pair?
-3. If the request is bigger than what the pair holds, what can you do with the whole pair?
-4. When the request fits, which value does the call return, and which pair is it in?
-5. What does that mean for the pairs across all calls?
+1. Show `question`. The first call wants 3 elements. Which ones does it use up, and what does it return?
+2. How would you do it with no cleverness at all? Show `element-steps`, then step through it.
+3. How many steps is that when `n` is a billion?
+4. Go back to the first call. It wants 3 and the pair of 7s has 2. Did we need to look at each 7 to know the call goes on?
+5. So what two numbers does the call need to compare? Show `whole-pairs`, then step through it.
+6. When the pair has enough, which value do we return, and what must the object remember for the next call?
+7. What if the pair has exactly as many as the call wants? Show `exact-end-trap`, then step through it.
+8. One call may pass many pairs. How many can all the calls pass together?
 
 ## Traps
 
-- **Moving on when the request exactly fits a pair.** The call still ends on that pair. Let them run `trap-exact-run-end`.
-- **Returning the value where the call starts.** The answer is the value where it ends. Let them run `trap-first-value`.
-- **Giving up at the first pair.** A call that runs past its pair must carry on into the next ones. Let them run `trap-crosses-runs`.
-- **Pairs with a count of zero.** They hold nothing and should be passed over without an answer. Ask what `zeros-between` tests.
+- **Moving on when the request exactly fits a pair.** Ask: "Where is the last element this call used?" Let them run `trap-exact-run-end`.
+- **Returning the value where the call starts.** Ask which element the call finishes on. Let them run `trap-first-value`.
+- **Giving up at the first pair.** A call that wants more must carry on into the next pair. Let them run `trap-crosses-runs`.
+- **Moving on only once.** One check, where a loop is needed, stops in a pair with a count of zero. Let them run `zeros-between`.
 
 ## Prerequisites
 
-- Reading an array in pairs.
-- Keeping state between calls on a class (a cursor and a remainder).
-- Amortised cost: why a pointer that only moves forward gives O(1) per call on average.
+- Reading an array two entries at a time.
+- A class that keeps its state between calls.
+- Amortised cost: adding up the work of all the calls, not only the slowest one.
