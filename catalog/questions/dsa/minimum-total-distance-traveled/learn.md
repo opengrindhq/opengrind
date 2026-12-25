@@ -11,8 +11,8 @@ Uncrossing two walks never makes the total larger. So with everything in order a
 1. Show `question`. Why can't every robot just walk to its nearest factory?
 2. How would you find the best plan with no cleverness at all? Show `every-plan`, then step through it.
 3. Look at the two orange boxes. What did we do twice?
-4. Let each robot in turn grab the nearest factory with room. Show `nearest-first`, then step through it. What do you notice about the two red walks?
-5. If you swap two crossed walks, can the total ever get larger?
+4. Let each robot in turn grab the nearest factory with room. Show `nearest-first`, then step through it. What do you notice about the walks of robots 5 and 6?
+5. Call those walks crossed: the robot further left goes to the factory further right, and the other way round. If they swap factories, can the total ever get larger?
 6. So with no walks crossed, can a factory skip a robot that stands between two of its own?
 7. Then what is left to decide for each factory?
 8. Suppose you know the least walking for the first one, two or three robots. What does one more factory add? Show `blocks`, then step through it.

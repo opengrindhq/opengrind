@@ -14,11 +14,13 @@ With `n` robots and `m` factories there can be m^n plans. That is O(m^n) time, a
 
 ## Blocks of neighbours with dynamic programming
 
-First, see how the nearest-factory idea fails. The picture runs it on `robot = [0, 1]` and `factory = [[2, 1], [-10, 1]]`.
+First, see how the nearest-factory idea fails on the first example.
 
 <figure data-figure="nearest-first"></figure>
 
-The two red walks cross, and swapping their factories made the total smaller. A swap like that never makes the total larger, whatever the positions are. So we can uncross every pair of walks and still have a cheapest plan.
+Robots 5 and 6 walk past each other. The one further left goes to the factory further right, and the other way round. Call those walks crossed.
+
+Swapping the two factories never makes the total larger, wherever they all stand. Here it saves the stretch both robots covered. So we can uncross every pair of walks and still have a cheapest plan.
 
 With no walks crossed, a factory never skips a robot standing between two of its own. Put the robots and the factories in order along the road. **Each factory then repairs a block of neighbouring robots, or nobody.**
 
