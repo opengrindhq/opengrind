@@ -1,29 +1,32 @@
 ## Pattern
 
-Two pointers over the candidate values, one at each end of the range. The total tells you which pointer to move.
+Two pointers from opposite ends of the values that fit. Each total that misses throws one value away for good.
 
 ## Key insight
 
-Pair the smallest candidate square with the largest one. If the total is too small, the small candidate must move up, because the large one is already as big as this pairing allows. If the total is too large, the large candidate must move down. Each step rules out a candidate for good, so the walk takes about the square root of c steps.
+Pair the smallest value left with the largest one left. If the total is too small, the small value was already with its best partner, so it can go. If the total is too big, the large value was already with its smallest partner, so that one can go.
 
 ## Questions that lead there
 
-1. What is the simplest check: try each value of a, and see whether c minus a squared is a perfect square?
-2. How many values would that check try for c near two billion?
-3. Which values of a and b can possibly work? What is the largest b you ever need?
-4. If the total of a squared and b squared is too small, which of the two should change, and why?
-5. If the total is too large, which should change instead?
-6. Why does moving the pointer you chose never skip a valid pair?
+1. Show `question`. What are we asked to do with the ten tiles? Could one of the two squares have no tiles?
+2. For c = 18, which values of a and b are small enough to try? Why does 5 not fit?
+3. How would you search with no cleverness at all? Show `every-pair`, then step through it.
+4. For c near two billion, about 46,000 values fit. How many pairs is that?
+5. Show `walk-in` at its start. Take the smallest value with the largest: 0 and 4. What is the total, and which way does it miss?
+6. Pair that 0 with any smaller b. Can the total get bigger? So what can you say about its whole row?
+7. If a total is too big, which value can go, and why?
+8. Now step through `walk-in`. Before each step, say which of a and b will move.
+9. How do we know when the answer is false? Show `no-pair`, then step through it.
+10. How many totals can the walk need, at most?
 
 ## Traps
 
-- **Checking only the zero case.** Ask: "Does c have to be a square itself?" Let them run `sixty-five`.
-- **Moving the wrong pointer.** Ask: "If the total is too small, would a larger b help or hurt?" Let them run `five`.
-- **Accepting a total that is too large.** Ask: "Does a total that overshoots c prove that c is a sum of two squares?" Let them run `seven`.
-
-- **Stopping before the pointers meet.** Ask: "Can a and b be the same number?" Let them run `two`.
+- **Checking only whether c is a square.** Ask: "Does one of the two have to be zero?" Let them run `sixty-five`.
+- **Moving the wrong pointer.** Ask: "The total is too small. Would a smaller b help or hurt?" Let them run `five`.
+- **Accepting a total that goes past c.** Ask: "Does a total above c prove anything?" Let them run `seven`.
+- **Stopping when the pointers meet.** Ask: "Can a and b be the same number?" Let them run `two`.
 
 ## Prerequisites
 
-- Perfect squares and integer square roots.
-- Why a sum of non-negative terms grows when one term grows.
+- Squares and square roots of integers.
+- A loop that moves two positions.

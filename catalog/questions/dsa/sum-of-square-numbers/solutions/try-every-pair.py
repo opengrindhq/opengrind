@@ -3,7 +3,8 @@ def judge_square_sum(c: int) -> bool:
     while a * a <= c:
         b = 0
         while b * b <= c:
-            if a * a + b * b == c:
+            total = a * a + b * b
+            if total == c:
                 return True
             b += 1
         a += 1
