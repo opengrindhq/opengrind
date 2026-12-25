@@ -8,10 +8,11 @@ function removeOccurrences(s, part) {
     const m = part.length;
     for (const ch of s) {
         out.push(ch);
-        const len = out.length;
-        // A new copy can only end where the last character just landed, so check the top of the stack.
-        if (len >= m && out[len - 1] === part[m - 1] && out.slice(len - m).join("") === part) {
-            out.length = len - m;
+        // A copy is complete only when its last letter lands, so look at the top m letters (or all, if fewer).
+        const start = Math.max(0, out.length - m);
+        const top = out.slice(start).join("");
+        if (top === part) {
+            out.length = start;
         }
     }
     return out.join("");

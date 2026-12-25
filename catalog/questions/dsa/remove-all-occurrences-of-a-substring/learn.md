@@ -1,26 +1,33 @@
 ## Pattern
 
-Build the result as you read, and check the end of what you have built each time you add a character.
+One pass with a stack of the text left so far: add each letter, and cut when the top letters spell the part.
 
 ## Key insight
 
-A cut joins the text before it to the text after it. The only new copy a cut can create ends at the join. So if you check the end of the result after every character you add, you see every copy as soon as it forms, and nothing is missed.
+A copy is complete only when its last letter lands. So after each letter, the top of the stack is the only place a new copy can be. That holds for copies a cut creates too, because the next letter lands right beside what the cut left.
 
 ## Questions that lead there
 
-1. If you cut one copy, what sits on either side of the gap now?
-2. Can that join create a copy that did not exist before? Where does it end?
-3. If you keep the result so far in a list, which characters must you look at after each addition?
-4. What happens to the list after you remove a copy? Does anything need checking again?
-5. Why is one call to a replace function not enough here?
+1. Show `question`. Which copy goes first, and what stands side by side after the cut?
+2. What if you just do what the question says? Show `cut-by-cut`, then step through it.
+3. There was only one copy at the start. Where did the second one come from?
+4. After a cut, which letters does the search read again for nothing?
+5. Now read s only once, and keep the text left so far. When a letter lands, where must a new copy end?
+6. So how many letters do you need to look at after each one? What structure adds and removes at one end? Show `check-the-top`, then step through it.
+7. When a copy is cut, what does the next letter land beside?
+8. After a cut, do you need to check the stack again? Why not?
+9. Two copies share a letter. Which one does the stack cut, and is it the leftmost? Show `shared-letter`, then step through it.
+10. Could the first version just search on from where the copy was? Show `never-looks-back`, then step through it.
 
 ## Traps
 
 - **One replace.** Ask: "After the first cut, does a new copy form? Does one pass see it?" Let them run `cut-creates-match`.
-- **Searching on from the cut.** Ask: "The cut joined text from before the spot you resume at. Can you still see that?" Let them run `cut-creates-match`.
-- **Overlapping copies.** Ask: "In ababa, which copy of aba is cut first, and what is left?" Let them run `overlapping-copies`.
+- **Searching on from the cut.** Ask: "Can the new copy start before the place you search from?" Let them run `cut-creates-match`.
+- **Cutting the last copy instead of the first.** Ask: "Two copies share a letter. Which one does the rule cut?" Let them run `shared-c`.
+- **Checking before the letter is added.** Ask: "What if the very last letter completes a copy?" Let them run `one-letter-match`.
+- **Removing one letter instead of the whole copy.** Ask: "How many letters does a cut take?" Let them run `whole-word-match`.
 
 ## Prerequisites
 
-- Strings as sequences of characters, and substring checks.
-- A stack, and what pushing and popping do to its top.
+- Strings, and comparing a slice of one with another string.
+- A list you can add to and take from at one end.

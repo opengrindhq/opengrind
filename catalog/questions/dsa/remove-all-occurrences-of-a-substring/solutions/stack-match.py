@@ -3,7 +3,8 @@ def remove_occurrences(s: str, part: str) -> str:
     m = len(part)
     for ch in s:
         out.append(ch)
-        # A new copy can only end where the last character just landed, so check the top of the stack.
-        if len(out) >= m and out[-1] == part[-1] and "".join(out[-m:]) == part:
+        # A copy is complete only when its last letter lands, so look at the top m letters (or all, if fewer).
+        top = "".join(out[-m:])
+        if top == part:
             del out[-m:]
     return "".join(out)

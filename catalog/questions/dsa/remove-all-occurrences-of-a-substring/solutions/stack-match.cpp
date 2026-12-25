@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <string>
 using namespace std;
 
@@ -8,10 +9,11 @@ public:
         int m = part.size();
         for (char ch : s) {
             out.push_back(ch);
-            int len = out.size();
-            // A new copy can only end where the last character just landed, so check the top of the stack.
-            if (len >= m && out[len - 1] == part[m - 1] && out.compare(len - m, m, part) == 0) {
-                out.resize(len - m);
+            // A copy is complete only when its last letter lands, so look at the top m letters (or all, if fewer).
+            int start = max(0, (int)out.size() - m);
+            string top = out.substr(start);
+            if (top == part) {
+                out.resize(start);
             }
         }
         return out;

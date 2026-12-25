@@ -1,9 +1,13 @@
-You get two strings, `s` and `part`. Keep cutting `part` out of `s`. Each cut takes out the leftmost copy of `part` that is still in the text, and the characters on either side of it join up. Stop when `part` no longer appears in what is left.
+You get two strings, `s` and `part`. Find the leftmost copy of `part` in `s`, cut it out, and join the two sides.
 
-Return what is left of `s`. If nothing is left, return the empty string.
+Repeat this until what is left holds no copy of `part`. Copies that a join creates count too.
+
+Return the string that is left. It may be empty.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 1000`
-- `1 <= part.length <= 1000`
+- `1 <= part.length <= 1000`, so `part` can be longer than `s`.
 - `s` and `part` contain only lowercase English letters.
