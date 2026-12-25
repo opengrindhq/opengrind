@@ -1,7 +1,14 @@
 def min_difference(nums):
-    if len(nums) <= 4:
-        return 0
+    n = len(nums)
+    if n <= 4:
+        return 0  # at most one value is left unchanged
     values = sorted(nums)
-    n = len(values)
-    # p values come off the bottom and 3 - p off the top, so the kept block runs from p to n - 4 + p.
-    return min(values[n - 4 + p] - values[p] for p in range(4))
+    best = values[-1] - values[0]
+    for bottom in range(4):
+        top = 3 - bottom  # the moves not used at the bottom are used at the top
+        last = n - 1 - top
+        low = values[bottom]
+        high = values[last]
+        gap = high - low
+        best = min(best, gap)
+    return best

@@ -1,24 +1,41 @@
 ## Try every three to change
 
-Choose any three positions to change. A changed value can be set to any number, so it can always land inside the range of the values you keep. That means the gap depends only on the values left alone. Try every choice, measure the gap of what is left, and keep the smallest.
+A move can turn a value into anything, so there seem to be endless ways to use one. There aren't, once we look at the values we leave alone.
 
-This is correct, but there are about n³/6 choices and each one scans the list, so the time is O(n^4). A list of 100,000 values is far too slow for it.
+A changed value can be set equal to one we kept. Then it never widens the gap. So only the kept values matter: the gap is their largest minus their smallest. Unused moves gain nothing, so we may as well use all three.
 
-## Sort, then compare four blocks
+That gives a simple method. Choose every set of three positions to change, measure the gap of the rest, and keep the smallest. With three or fewer values, everything can change and the gap is 0.
 
-Sort the values. Three moves remove some values from the bottom and the rest from the top. So the values you keep form one unbroken block of n − 3 values in sorted order.
+The picture below runs this on `[7, 1, 9, 4, 12]`. Changing three of five leaves a pair, and the grid has one cell for every pair.
 
-There are only four ways to split three removals between the bottom and the top: 0 and 3, 1 and 2, 2 and 1, or 3 and 0. For each split, the gap is the last kept value minus the first. Keep the smallest of the four. Lists of four or fewer values give 0, since every value can change.
+<figure data-figure="every-choice"></figure>
 
-Sorting costs O(n log n) and the four checks cost O(1). The total is O(n log n) time and O(n) space for the sorted copy.
+It is correct, because no choice is skipped. But there are about n³/6 choices, and each one scans the list, so it takes O(n⁴) time. The Python version keeps a list of the unchanged values, which is O(n) space. The others keep only the lowest and highest. For 100,000 values that is hopeless.
 
-Walk through `[7, 1, 9, 4, 12]`. Sorted, it is `[1, 4, 7, 9, 12]`, and n is 5, so each kept block holds 2 values:
+## Sort, then compare the four blocks
 
-| Taken from bottom | Taken from top | Kept | Gap |
-|---|---|---|---|
-| 0 | 3 | 1, 4 | 3 |
-| 1 | 2 | 4, 7 | 3 |
-| 2 | 1 | 7, 9 | 2 |
-| 3 | 0 | 9, 12 | 3 |
+Which choices can we skip? Fix the smallest value we keep. The rest of the kept values are at least that large, so the closest ones are the next ones up. Any other choice reaches at least as high, and its gap is no smaller.
 
-The smallest gap is 2.
+So sort the values. For each smallest kept value, one measurement is enough. In the picture below, watch each step measure one cell and cross out the rest of its row. The brute force measured ten pairs; here four are enough.
+
+<figure data-figure="smallest-kept"></figure>
+
+In general we keep n − 3 values, and they sit side by side in sorted order: one unbroken block. The three changed values lie outside it, some at the bottom and the rest at the top. Three changes split between two ends in only four ways: 0 and 3, 1 and 2, 2 and 1, or 3 and 0.
+
+A longer list has wider blocks, but still four splits. The picture below shows them on eight values.
+
+<figure data-figure="four-splits"></figure>
+
+### Why all four are needed
+
+It is tempting to change the three largest values. That is only the first split. On `[1, 50, 51, 52, 53]` it keeps 1 and 50, a gap of 49, while the answer is 1.
+
+Checking just the two extreme splits fails too. On `[52, 0, 100, 50, 51]` they give 50 and 48. The tight group 50, 51, 52 sits in the middle, so changes are needed at both ends. The answer is 1.
+
+### Short lists
+
+With four or fewer values, at most one is left unchanged, so the answer is 0. Return it before reading any block, because a list that short may not have the places the code reads.
+
+### Cost
+
+Sorting takes O(n log n) time, and the four checks take constant time. The total is O(n log n) time. The sorted copy takes O(n) space.
