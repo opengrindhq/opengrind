@@ -1,9 +1,11 @@
 def capitalize_title(title):
     # Wrong on purpose: only one-letter words are treated as short.
-    words = []
-    for w in title.split(" "):
-        if len(w) < 2:
-            words.append(w.lower())
+    words = title.split(" ")
+    fixed = []
+    for word in words:
+        if len(word) < 2:
+            changed = word.lower()
         else:
-            words.append(w[0].upper() + w[1:].lower())
-    return " ".join(words)
+            changed = word[0].upper() + word[1:].lower()
+        fixed.append(changed)
+    return " ".join(fixed)
