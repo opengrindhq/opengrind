@@ -9,13 +9,14 @@ function fillKnapsack(m, capacity, weights, colors) {
     for (let t = 0; t <= capacity; t++) {
       if (!reachable[t]) continue;
       for (const w of group) {
-        if (t + w <= capacity) following[t + w] = true;
+        const total = t + w;
+        if (total <= capacity) following[total] = true;
       }
     }
     reachable = following;
   }
-  for (let t = capacity; t >= 0; t--) {
-    if (reachable[t]) return capacity - t;
+  for (let best = capacity; best >= 0; best--) {
+    if (reachable[best]) return capacity - best;
   }
   return -1;
 }

@@ -13,13 +13,14 @@ class Solution {
             for (int t = 0; t <= capacity; t++) {
                 if (!reachable[t]) continue;
                 for (int w : group) {
-                    if (t + w <= capacity) following[t + w] = true;
+                    int total = t + w;
+                    if (total <= capacity) following[total] = true;
                 }
             }
             reachable = following;
         }
-        for (int t = capacity; t >= 0; t--) {
-            if (reachable[t]) return capacity - t;
+        for (int best = capacity; best >= 0; best--) {
+            if (reachable[best]) return capacity - best;
         }
         return -1;
     }
