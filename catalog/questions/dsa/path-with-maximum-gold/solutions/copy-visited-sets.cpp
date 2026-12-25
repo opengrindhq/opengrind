@@ -12,8 +12,9 @@ public:
         for (int row = 0; row < rows; row++) {
             for (int col = 0; col < cols; col++) {
                 if (grid[row][col] > 0) {
-                    int total = bestFrom(grid, row, col, {row * cols + col});
-                    answer = max(answer, total);
+                    int total = bestFrom(grid, row, col, grid[row][col], {row * cols + col});
+                    int before = answer;
+                    answer = max(before, total);
                 }
             }
         }
@@ -25,8 +26,7 @@ private:
 
     // The most gold a walk can collect from (r, c) onward, given the cells already used.
     // A cell is kept in the set as one number, r * cols + c.
-    int bestFrom(vector<vector<int>>& grid, int r, int c, const set<int>& seen) {
-        int gold = grid[r][c];
+    int bestFrom(vector<vector<int>>& grid, int r, int c, int gold, const set<int>& seen) {
         int best = 0;
         const int dr[4] = {1, -1, 0, 0};
         const int dc[4] = {0, 0, 1, -1};
@@ -35,7 +35,7 @@ private:
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] > 0 && !seen.count(nr * cols + nc)) {
                 set<int> copy = seen;
                 copy.insert(nr * cols + nc);
-                best = max(best, bestFrom(grid, nr, nc, copy));
+                best = max(best, bestFrom(grid, nr, nc, grid[nr][nc], copy));
             }
         }
         return gold + best;

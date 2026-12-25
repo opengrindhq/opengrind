@@ -15,8 +15,9 @@ class Solution {
                 if (grid[row][col] > 0) {
                     Set<Integer> seen = new HashSet<>();
                     seen.add(row * cols + col);
-                    int total = bestFrom(row, col, seen);
-                    answer = Math.max(answer, total);
+                    int total = bestFrom(row, col, grid[row][col], seen);
+                    int before = answer;
+                    answer = Math.max(before, total);
                 }
             }
         }
@@ -25,8 +26,7 @@ class Solution {
 
     // The most gold a walk can collect from (r, c) onward, given the cells already used.
     // A cell is kept in the set as one number, r * cols + c.
-    private int bestFrom(int r, int c, Set<Integer> seen) {
-        int gold = grid[r][c];
+    private int bestFrom(int r, int c, int gold, Set<Integer> seen) {
         int best = 0;
         int[] dr = {1, -1, 0, 0};
         int[] dc = {0, 0, 1, -1};
@@ -35,7 +35,7 @@ class Solution {
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] > 0 && !seen.contains(nr * cols + nc)) {
                 Set<Integer> copy = new HashSet<>(seen);
                 copy.add(nr * cols + nc);
-                best = Math.max(best, bestFrom(nr, nc, copy));
+                best = Math.max(best, bestFrom(nr, nc, grid[nr][nc], copy));
             }
         }
         return gold + best;
