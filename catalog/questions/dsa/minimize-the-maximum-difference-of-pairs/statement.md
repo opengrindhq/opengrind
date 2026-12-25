@@ -1,6 +1,10 @@
-You are given a list of integers `nums` and an integer `p`. Choose `p` pairs of positions in the list, so that no position belongs to more than one pair. The gap of a pair is the absolute difference between its two values.
+You are given a list of integers `nums` and an integer `p`. Choose `p` pairs of positions in the list. No position may be in more than one pair, but equal values at different positions can be paired.
 
-Make the choice so that the widest gap among the chosen pairs is as small as possible, and return that widest gap. When `p` is 0 there are no pairs, and the widest gap of no pairs is taken to be 0.
+The gap of a pair is the absolute difference between its two values.
+
+<figure data-figure="question"></figure>
+
+Choose the pairs so that the widest gap among them is as small as possible. Return that widest gap. When `p` is 0 there are no pairs, so return 0.
 
 ## Constraints
 
