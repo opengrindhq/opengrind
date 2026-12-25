@@ -5,7 +5,8 @@ def kth_largest_number(nums: list[str], k: int) -> str:
 
     best = None
     for candidate in nums:
-        at_least = sum(1 for other in nums if rank(other) >= rank(candidate))
+        counted = [other for other in nums if rank(other) >= rank(candidate)]
+        at_least = len(counted)
         if at_least >= k and (best is None or rank(candidate) > rank(best)):
             best = candidate
     return best
