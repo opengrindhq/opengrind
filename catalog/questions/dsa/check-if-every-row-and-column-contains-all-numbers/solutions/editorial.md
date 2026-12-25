@@ -1,19 +1,45 @@
-## Check seen values per line
+## Check seen values per row and column
 
-An `n * n` matrix is valid if each of its `n` rows and each of its `n` columns contains a permutation of the integers `1` through `n`. Because the values are guaranteed to be in the range `[1, n]`, a row or column of length `n` contains all integers from `1` to `n` if and only if it contains no duplicate values.
+A grid has n rows and n columns, so there are 2n rows and columns to check. A row or column is complete when it holds every number from 1 to n. If even one is not complete, the answer is `false`.
 
-We can iterate through each line index `i` from `0` to `n - 1`. For each `i`, we simultaneously verify row `i` and column `i` using two tracking sets or boolean arrays of size `n + 1`. If we encounter any repeated value in row `i` or column `i`, we immediately return `false`. If all rows and columns complete without finding duplicates, we return `true`.
+### The slow way
 
-On the first example, with `matrix = [[2, 1], [1, 2]]` and `n = 2`:
+Take the rule word for word. For each row, look for 1, then for 2, and so on up to n. Then do the same for each column.
 
-| Line `i` | Row elements | Row valid? | Column elements | Column valid? |
-|---|---|---|---|---|
-| 0 | `[2, 1]` | Yes | `[2, 1]` | Yes |
-| 1 | `[1, 2]` | Yes | `[1, 2]` | Yes |
+Looking for one number can read all n cells of a row. There are n numbers to look for, in 2n rows and columns. That is at most 2 × n × n × n reads, or O(n³) time. For n = 100 it can reach 2 million reads. The waste is plain: each search reads the same row again.
 
-Both rows and both columns contain no duplicates and cover `{1, 2}`, so the function returns `true`.
+### Look for a repeat instead
 
-### Complexity
+A row has n cells, and every value in it is between 1 and n. If no value repeats, the row holds n different numbers. Only n numbers are allowed, so it holds all of them.
 
-- **Time:** `O(n^2)`, where `n` is the dimension of the matrix. We visit each of the `n^2` cells a constant number of times.
-- **Space:** `O(n)` auxiliary space to track seen values for the current row and column.
+The other way round works too. If one number appears twice, at most n - 1 different numbers fit in the row. At least one must be missing.
+
+So "is every number here?" is the same question as "does any number repeat?". That one takes a single read of the row. Keep a set of the numbers seen so far, and ask it about each new number.
+
+Columns work the same way. Row `i` and column `i` can share a loop, each with a set of its own. In that loop, `matrix[i][j]` walks along the row and `matrix[j][i]` walks down the column.
+
+The picture below runs this on the second example. Watch column 1 in the last step: it reads a 3 that its set already has.
+
+<figure data-figure="seen"></figure>
+
+One repeat is enough to return `false` at once. To return `true`, every row and column has to be read to the end, as in the first example below.
+
+<figure data-figure="complete"></figure>
+
+### Why it never misses
+
+Every row `i` and every column `i` gets its own turn, with two empty sets. Two equal numbers in one row go to the same set, so the later one finds the earlier one there. A number is only found in a set when that same row or column showed it before. So a complete grid is never refused.
+
+### Traps
+
+- **Comparing totals.** A complete row of four adds to 1 + 2 + 3 + 4 = 10. So does 2 + 2 + 3 + 3. The picture below runs this wrong idea on the test `sums-match-values-wrong`.
+
+<figure data-figure="totals"></figure>
+
+- **Checking only the rows.** On `col-duplicates-trap`, every row is 1, 2, 3, 4. Every row is complete, but column 0 is four 1s.
+- **Checking a diagonal too.** On `repeated-diagonal-trap`, the diagonal holds 1 twice. The rows and columns are complete, so the answer is `true`.
+- **Sharing one set.** Say one set serves both, and the row's number is added before the column's is looked up. Row 0 and column 0 start on the same cell, so that number clashes with itself. Even the 1 by 1 grid in `single-element-valid` fails.
+
+### Cost
+
+Each pass of the inner loop reads two cells and asks two sets, in constant time. There are n × n passes, so the time is O(n²). The two sets hold at most n numbers each and start again for each `i`, so the extra space is O(n).
