@@ -1,10 +1,10 @@
-You receive a list of whole numbers, each at least 1, and a cap called `limit`.
+You are given a list of positive integers `nums` and a positive integer `limit`.
 
-Any two positions may trade their values as long as those two values differ by no more than the cap. Trades may be repeated any number of times.
+In one swap, you pick any two positions in the list and exchange their values. The swap is allowed only if the two values differ by at most `limit`. You may swap as many times as you like, or not at all.
 
-Lists are compared from the front. Find the earliest position where two lists disagree. The list holding the smaller value there is the smaller list.
+Return the lexicographically smallest list you can reach. To compare two lists, find the first position where they differ. The list with the smaller value there is the smaller one.
 
-Return the smallest list that can be reached from the input.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
