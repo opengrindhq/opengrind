@@ -1,8 +1,10 @@
-A binary tree is given. Each node holds an integer, and each node may have a left child and a right child. The root is the top node. Two nodes are on the same level when they are the same distance from the root.
+You are given a binary tree. Each node holds an integer, and it may have a left child and a right child. The root is the top node. Two nodes are on the same level when they are the same number of steps below the root.
 
-Return the leftmost and rightmost node values of every level, starting from the top level and going down. For each level, list the leftmost value first, then the rightmost value. When a level has only one node, its value is listed once.
+Return the values of the leftmost and rightmost node of every level, in one list, from the top level down. For each level, list the leftmost value first, then the rightmost value. When a level has only one node, list its value once.
 
-Left and right are decided by where a child hangs in the tree, not by its value. If the tree is empty, return an empty list.
+<figure data-figure="question"></figure>
+
+Left and right are decided by where a node sits in the tree, not by its value. Values may repeat: when the leftmost and rightmost nodes of a level are different nodes with the same value, list both. If the tree is empty, return an empty list.
 
 ## Constraints
 
