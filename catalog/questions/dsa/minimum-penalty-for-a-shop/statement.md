@@ -1,13 +1,18 @@
-A shop's hour-by-hour log is described by the string `customers`, with one character per hour. The character `Y` means a customer comes in that hour, and `N` means none does. Hour `i` is the one at index `i`.
+The string `customers` records who comes to a shop, one character per hour. `Y` at index `i` means a customer comes in hour `i`. `N` means nobody does.
 
-The shop is open from hour 0. It closes at the start of some hour `j`, where `0 <= j <= n` and `n` is the length of the string. So it is open for hours `0` to `j - 1`, and closed from hour `j` onward.
+<figure data-figure="question"></figure>
 
-The penalty for closing at hour `j` has two parts:
+The shop opens at hour 0 and closes at the start of some hour `j`. It is open in every hour before `j` and closed from hour `j` on. Any `j` from `0` to `n` is allowed, where `n` is the length of the string:
 
-- each open hour with no customer adds 1;
-- each closed hour with a customer adds 1.
+- `j = 0` means the shop never opens;
+- `j = n` means it stays open for every hour.
 
-Return the earliest hour `j` at which closing gives the smallest possible penalty.
+The penalty for closing at hour `j` is:
+
+- 1 for each open hour with no customer;
+- 1 for each closed hour with a customer.
+
+Return the `j` with the smallest penalty. If several hours tie, return the earliest.
 
 ## Constraints
 

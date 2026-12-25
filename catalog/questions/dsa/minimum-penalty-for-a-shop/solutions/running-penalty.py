@@ -1,10 +1,11 @@
 def best_closing_time(customers):
-    # Closing at hour 0 costs one for each customer. Closing one hour later changes the penalty by
-    # +1 if that hour is quiet (now open with no customer) and -1 if it has a customer (now open to them).
-    penalty = customers.count("Y")
+    turned_away = customers.count("Y")  # closing at hour 0 turns every customer away
+    penalty = turned_away
     best, best_hour = penalty, 0
     for hour, c in enumerate(customers, 1):
+        # Closing at `hour` instead of one hour earlier opens one more hour, and c says who came in it:
+        # nobody costs 1 more, a customer costs 1 less.
         penalty += 1 if c == "N" else -1
-        if penalty < best:
+        if penalty < best:  # strictly lower, so a tie keeps the earlier hour
             best, best_hour = penalty, hour
     return best_hour
