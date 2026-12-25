@@ -2,21 +2,26 @@ function nearestPalindromic(n) {
     const length = n.length;
     const x = BigInt(n);
     const half = Math.floor((length + 1) / 2);
-    const pow10 = (k) => 10n ** BigInt(k);
-    // The all-nines number one digit shorter, and the one-with-zeros number one digit longer.
-    const candidates = new Set([pow10(length - 1) - 1n, pow10(length) + 1n]);
+    // The largest number with one digit fewer, and the smallest palindrome with one digit more.
+    const shorter = 10n ** BigInt(length - 1) - 1n;
+    const longer = 10n ** BigInt(length) + 1n;
+    const candidates = [shorter.toString(), longer.toString()];
     const prefix = BigInt(n.slice(0, half));
-    for (let p = prefix - 1n; p <= prefix + 1n; p++) {
-        const s = p.toString();
-        if (s.length !== half) continue;
-        const rest = length % 2 === 1 ? s.slice(0, -1) : s;
-        candidates.add(BigInt(s + [...rest].reverse().join("")));
+    for (let left = prefix - 1n; left <= prefix + 1n; left++) {
+        const front = left.toString();
+        if (front.length !== half) continue;
+        // On an odd length the middle digit is not copied.
+        const back = [...front.slice(0, Math.floor(length / 2))].reverse().join("");
+        const mirror = front + back;
+        candidates.push(mirror);
     }
-    candidates.delete(x);
-    const gap = (c) => (c > x ? c - x : x - c);
-    let best = null;
-    for (const c of candidates) {
-        if (best === null || gap(c) < gap(best) || (gap(c) === gap(best) && c < best)) best = c;
+    let nearest = shorter;
+    for (const text of candidates) {
+        const candidate = BigInt(text);
+        const gap = candidate > x ? candidate - x : x - candidate;
+        const bestGap = nearest > x ? nearest - x : x - nearest;
+        if (gap === 0n) continue;
+        if (gap < bestGap || (gap === bestGap && candidate < nearest)) nearest = candidate;
     }
-    return best.toString();
+    return nearest.toString();
 }
