@@ -26,7 +26,7 @@ The picture below walks the fourth example, with `rain` and `sun`. Watch the cro
 
 ### The same word twice
 
-Now ask for `moss` and `moss`. The code above breaks. Every `moss` takes the `word1` branch, which looks for a `word2` place. That place is never recorded, so nothing is ever measured. On `["a", "b", "a"]` it returns 3, the starting value, but the answer is 2.
+Now ask for `moss` and `moss`. Give each word its own branch, as above, and this breaks. Every `moss` takes the `word1` branch, which looks for a `word2` place. That place is never recorded, so nothing is ever measured. On `["a", "b", "a"]` it returns 3, the starting value, but the answer is 2.
 
 The nearest partner is now the same word's previous place. So equal words get a branch of their own, with one place to remember. The order inside it matters: measure first, then record. If you record first, the place is measured against itself and the gap is 0.
 

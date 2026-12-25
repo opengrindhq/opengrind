@@ -15,7 +15,7 @@ When you reach one of the words, its nearest partner behind you is the latest pl
 5. Now take two different words, rain and sun. You are reading left to right and reach a sun. Which rain behind it is nearest?
 6. So what do you need to remember as you read? Show `two-words`, then step through it.
 7. A newer rain arrives. What happens to the older one, and to the pairs it was still in?
-8. Now both words are moss again. What does that code do at each moss?
+8. Now both words are moss again. With one branch for word1 and another for word2, what happens at each moss?
 9. Which place should a new moss be measured to, and when should you record the new one? Show `same-word`, then step through it.
 
 ## Traps
