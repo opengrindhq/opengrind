@@ -1,27 +1,31 @@
 ## Pattern
 
-Group the items by a shared key, then count valid pairs between groups, excluding the pairs that collide.
+Group the items by a shared part, then count valid pairs between two groups with one multiplication.
 
 ## Key insight
 
-Swapping first letters only changes two words. A pair of ideas with different first letters fails only when one of the swapped words is already in the list, which happens exactly when the two groups share a tail. So each pair of letters reduces to two counts that multiply.
+A word keeps its tail in a swap, so it fails with every word of the other group at once when that group already has its tail. Drop those words from both groups. Every word left on one side works with every word left on the other, so the two counts multiply.
 
 ## Questions that lead there
 
-1. What do the swapped words look like, and which parts of them are unchanged?
-2. When does a swap fail? What must already be in the list?
-3. If two ideas share the same tail, what happens when their first letters swap?
-4. How can you group the ideas so that each pair of groups can be counted quickly?
-5. For two groups, how many tails are free to use on each side?
-6. Does the order of the pair matter, and can the total be larger than 2^31?
+1. Show `question`. What changes in each word, and what stays the same?
+2. How would you count the names with no cleverness at all? Show `every-pair`, then step through it.
+3. How many ordered pairs is that for 50,000 ideas?
+4. Take "bat" and any idea that starts with "c". What does "bat" become? Does it matter which "c" word you picked?
+5. So if "cat" is in the list, how many of the "c" words can "bat" pair with?
+6. How could you arrange the ideas so that a whole group is settled together?
+7. Show `blocks` up to the first shared tail. Which cells are crossed out, and why is it a whole row and a whole column?
+8. How many pairs are left in the block? Step through the rest of `blocks`.
+9. What happens to two ideas with the same first letter?
 
 ## Traps
 
-- **Ignoring collisions.** Let them run `shared-tail`, where every swap lands on a listed word.
-- **Checking only one swapped word.** Let them run `one-side-trap`, where one swap is free and the other is taken.
-- **Using a 32-bit total.** The `large-spread-tails` test passes the signed 32-bit limit, so ask what type the answer needs.
+- **Never looking the new words up.** Ask what "bob" and "rob" become. Let them run `shared-tail`.
+- **Checking only one new word.** Ask what the second word becomes. Let them run `one-side-trap`, where one new word is free and the other is taken.
+- **Counting each two ideas once.** Ask whether the other order gives the same name. Let them run `two-way-pair`.
+- **Using a 32-bit total.** Ask how large the answer can get. Let them run `large-spread-tails`, which passes the signed 32-bit limit.
 
 ## Prerequisites
 
-- Hash sets and hash lookups.
-- Counting pairs of groups with a multiplication.
+- Hash sets and lookups.
+- Counting pairs between two groups by multiplying their sizes.

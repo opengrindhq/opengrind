@@ -16,7 +16,7 @@ class Solution {
                 if (a == b || ga.isEmpty() || gb.isEmpty()) {
                     continue;
                 }
-                // A tail shared by both groups makes one of the swapped words already exist, so it is not free.
+                // A tail in both groups turns its word into a listed word, so it is not free.
                 long shared = 0;
                 for (String tail : ga) {
                     if (gb.contains(tail)) {
@@ -25,7 +25,8 @@ class Solution {
                 }
                 long freeA = ga.size() - shared;
                 long freeB = gb.size() - shared;
-                total += freeA * freeB;
+                long count = freeA * freeB;
+                total += count;
             }
         }
         return total;
