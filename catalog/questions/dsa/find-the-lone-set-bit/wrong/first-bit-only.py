@@ -1,5 +1,5 @@
 def find_lone_set_bit(n: int) -> int:
-    # Wrong on purpose: stops at the first set bit and never looks at the rest.
+    # Wrong on purpose: stops at the lowest set bit and never looks at the bits to its left.
     if n == 0:
         return -1
     position = 1

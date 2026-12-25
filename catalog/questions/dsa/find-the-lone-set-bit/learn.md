@@ -1,27 +1,31 @@
 ## Pattern
 
-One test on the bits of a single number, then one read-out of the position.
+Bit manipulation: one subtraction and one AND tell whether a number has a single set bit.
 
 ## Key insight
 
-A number has exactly one set bit when clearing its lowest set bit leaves zero. Zero passes that test too, so it needs its own check. Once the test passes, the answer is the number of bits the value has.
+Subtracting 1 turns the lowest set bit into 0 and the zeros after it into ones, and leaves the bits to its left alone. So `n AND (n - 1)` is `n` without its lowest set bit. For `n` above zero, it is 0 only when that was the only set bit. Then the length of `n` in binary, its bit length, is the position.
 
 ## Questions that lead there
 
-1. Write 1, 2, 4 and 8 in binary. How many ones does each have?
-2. Write 6 in binary. Why does it fail the test?
-3. Subtract one from 8. Which bits change?
-4. What does that tell you about the bit you want to keep?
-5. What is special about zero when you do the same test?
-6. Once the test passes, which position is the one bit in?
+1. Show `question`. Where do we start counting positions, and which position is the set bit in?
+2. How would you do it by looking at every bit? What do you have to remember on the way?
+3. You have found the lowest set bit. What else must be true before you can return its position?
+4. Show `lone` and take the first step. What did subtracting 1 change in 32, and why did it stop there?
+5. Take the second step. Which bits are 1 in both rows, and what does a result of 0 tell you?
+6. Show `second-bit`, then step through it. Why did the subtraction never reach the blue bit?
+7. Go back to the last step of `lone`. Why is the bit length of `n` also the position?
+8. What does the test say for zero? Show `zero-slips`, then step through it.
+9. What if we just stopped at the lowest set bit? Show `stops-early`, then step through it.
 
 ## Traps
 
-- **Calling zero a single bit.** Ask what the binary form of zero contains. Let them run `zero-input`.
-- **Counting positions from zero.** Ask where the statement says the lowest bit sits. Let them run `bit-two`.
-- **Stopping at the first set bit.** Ask what the bits above it are doing. Let them run `low-set-high-set`.
+- **Treating zero as a number with one set bit.** Ask how many set bits zero has, then what the test says. Let them run `zero-input`.
+- **Counting positions from 0.** Ask which position the statement gives the bit on the far right. Let them run `bit-two`.
+- **Stopping at the lowest set bit.** Ask what could be to its left. Let them run `low-set-high-set`.
 
 ## Prerequisites
 
-- Binary numbers and what a set bit is.
-- Bitwise AND and shifts.
+- Binary numbers, and what a set bit is.
+- Bitwise AND, and shifting right.
+- Subtraction with a borrow, in binary.
