@@ -1,12 +1,13 @@
 def count_consistent_strings(allowed, words):
     allowed_bits = 0
-    for ch in allowed:
-        allowed_bits |= 1 << (ord(ch) - ord("a"))
+    for allowed_letter in allowed:
+        allowed_bits |= 1 << (ord(allowed_letter) - ord("a"))
     count = 0
     for word in words:
-        bits = 0
-        for ch in word:
-            bits |= 1 << (ord(ch) - ord("a"))
-        if (bits & ~allowed_bits) == 0:
+        word_bits = 0
+        for letter in word:
+            word_bits |= 1 << (ord(letter) - ord("a"))
+        outside = word_bits & ~allowed_bits
+        if outside == 0:
             count += 1
     return count
