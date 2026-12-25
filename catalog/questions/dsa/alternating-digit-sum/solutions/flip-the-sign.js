@@ -6,7 +6,8 @@ function alternateDigitSum(n) {
     let total = 0;
     let sign = 1;
     for (const digit of String(n)) {
-        total += sign * Number(digit);
+        const term = sign * Number(digit);
+        total += term;
         sign = -sign;
     }
     return total;
