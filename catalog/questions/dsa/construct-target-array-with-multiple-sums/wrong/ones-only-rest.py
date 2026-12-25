@@ -2,7 +2,7 @@ import heapq
 
 
 def is_possible(target):
-    # Wrong on purpose: a zero remainder is rejected even when the other entries sum to 1.
+    # Wrong on purpose: says no to every remainder of 0, even when the others add up to 1.
     if len(target) == 1:
         return target[0] == 1
     heap = [-value for value in target]
@@ -15,6 +15,6 @@ def is_possible(target):
             return True
         if largest <= rest or largest % rest == 0:
             return False
-        largest %= rest
-        total = rest + largest
-        heapq.heappush(heap, -largest)
+        remainder = largest % rest
+        total = rest + remainder
+        heapq.heappush(heap, -remainder)
