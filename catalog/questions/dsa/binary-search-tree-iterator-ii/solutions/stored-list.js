@@ -11,9 +11,9 @@ class BSTIterator {
                 stack.push(node);
                 node = node.left;
             }
-            node = stack.pop();
-            this.values.push(node.val);
-            node = node.right;
+            const current = stack.pop();
+            this.values.push(current.val);
+            node = current.right;
         }
         this.pos = -1;
     }
