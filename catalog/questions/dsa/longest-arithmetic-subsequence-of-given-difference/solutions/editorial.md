@@ -38,7 +38,7 @@ Now `x - difference` is `x` itself. The entry a step reads is the one it then wr
 
 <figure data-figure="zero-difference"></figure>
 
-If the code wrote a length of 1 for `x` before reading, the first 7 would find itself. It would return 4 on this list, and the answer is 3.
+If the code first made sure that `x` had an entry of at least 1, and only then read it, the first 7 would find itself. It would return 4 on this list, and the answer is 3.
 
 ### Cost
 
