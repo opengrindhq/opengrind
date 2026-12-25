@@ -1,12 +1,16 @@
 class Solution {
     public int[] findRightInterval(int[][] intervals) {
         int n = intervals.length;
-        // Indices sorted by start, so the starts are in order and each one keeps its original index.
+        // Sort the starts once, remembering which interval each one came from.
         Integer[] order = new Integer[n];
         for (int i = 0; i < n; i++) {
             order[i] = i;
         }
         Arrays.sort(order, (a, b) -> intervals[a][0] - intervals[b][0]);
+        int[] starts = new int[n];
+        for (int k = 0; k < n; k++) {
+            starts[k] = intervals[order[k]][0];
+        }
         int[] answer = new int[n];
         for (int i = 0; i < n; i++) {
             int end = intervals[i][1];
@@ -14,7 +18,8 @@ class Solution {
             int lo = 0, hi = n;
             while (lo < hi) {
                 int mid = (lo + hi) / 2;
-                if (intervals[order[mid]][0] < end) {
+                int start = starts[mid];
+                if (start < end) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
