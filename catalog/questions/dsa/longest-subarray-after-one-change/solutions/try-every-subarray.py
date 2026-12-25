@@ -7,8 +7,11 @@ def fits(arr, lo, hi, k):
         if prev is not None and arr[p] <= prev:
             return False
         prev = arr[p]
-    if lo < k < hi and arr[k + 1] - arr[k - 1] < 2:
-        return False
+    if lo < k < hi:
+        # An integer must fit strictly between the two neighbours.
+        gap = arr[k + 1] - arr[k - 1]
+        if gap < 2:
+            return False
     return True
 
 

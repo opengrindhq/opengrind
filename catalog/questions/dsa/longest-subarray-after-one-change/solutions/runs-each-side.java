@@ -14,11 +14,15 @@ class Solution {
         int best = 0;
         for (int v : upTo) best = Math.max(best, v);
         for (int i = 0; i < n; i++) {
-            if (i >= 1) best = Math.max(best, upTo[i - 1] + 1);
-            if (i + 1 < n) best = Math.max(best, fromHere[i + 1] + 1);
-            // A whole number must fit strictly between the two neighbours.
-            if (i > 0 && i < n - 1 && arr[i + 1] - arr[i - 1] >= 2) {
-                best = Math.max(best, upTo[i - 1] + 1 + fromHere[i + 1]);
+            // The runs next to position i, once its value is changed.
+            int left = i >= 1 ? upTo[i - 1] : 0;
+            int right = i + 1 < n ? fromHere[i + 1] : 0;
+            if (i >= 1) best = Math.max(best, left + 1);
+            if (i + 1 < n) best = Math.max(best, right + 1);
+            if (i > 0 && i < n - 1) {
+                // An integer must fit strictly between the two neighbours.
+                int gap = arr[i + 1] - arr[i - 1];
+                if (gap >= 2) best = Math.max(best, left + 1 + right);
             }
         }
         return best;
