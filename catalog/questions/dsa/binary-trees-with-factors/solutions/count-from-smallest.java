@@ -10,8 +10,10 @@ class Solution {
             for (int a : values) {
                 if (a >= x) break;
                 int b = x / a;
-                if (x % a == 0 && ways.containsKey(b)) {
-                    total = (total + ways.get(a) * ways.get(b)) % MOD;
+                int rest = x % a;
+                if (rest == 0 && ways.containsKey(b)) {
+                    long leftWays = ways.get(a), rightWays = ways.get(b);
+                    total = (total + leftWays * rightWays) % MOD;
                 }
             }
             ways.put(x, total);
