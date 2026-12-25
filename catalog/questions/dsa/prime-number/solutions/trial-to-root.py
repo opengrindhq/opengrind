@@ -1,9 +1,11 @@
 def is_prime(n: int) -> bool:
     if n < 2:
         return False
-    i = 2
-    while i * i <= n:
-        if n % i == 0:
+    d = 2
+    while d * d <= n:
+        partner = n // d
+        remainder = n - d * partner  # the same as n % d
+        if remainder == 0:
             return False
-        i += 1
+        d += 1
     return True
