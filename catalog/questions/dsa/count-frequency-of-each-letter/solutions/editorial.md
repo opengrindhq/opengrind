@@ -1,15 +1,46 @@
-## Scan the string once for each letter
+Counting one letter is easy: read the string and add one at every match. The question wants all 26 letters, and most of them may not be in the string at all.
 
-Take the letters in order, from `a` to `z`. For each one, count its appearances in the string and write the count into the answer. That is 26 passes over the string, so O(26n) time for a string of length n, and O(1) extra space apart from the answer.
+## One pass for each letter
 
-It is correct and simple. It just reads the string more times than it needs to.
+Start with the count we know how to do. Take `a`, read the whole string and count its matches. Then do the same for `b`, and so on to `z`. Each reading of the string is one pass.
 
-## One pass, a counter for each letter
+The picture below runs this on `banana`. Watch how often we go back to the front of the same word, and how many passes find nothing.
 
-Keep 26 counters, all starting at 0. Walk the string once. For each character, its offset from `a` gives its counter: `a` is 0, `b` is 1, up to `z` at 25. Add one to that counter.
+<figure data-figure="each-letter"></figure>
 
-When the walk ends, every counter holds the count of its letter, including the letters that never appeared, which stay at 0. Return the 26 counters as the list, in order.
+Every count is right, because each pass looks at every letter of the string. A letter that is missing keeps its 0.
 
-Take `mississippi` as the walk-through. The offsets are 8 for i, 12 for m, 15 for p and 18 for s. Each `i` adds one to counter 8, so it ends at 4. Each `s` adds one to counter 18 and ends at 4. The two `p` characters bring counter 15 to 2, and the single `m` brings counter 12 to 1. Every other counter stays at 0, and the answer is `[0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]`.
+**The cost.** There are 26 passes, and each reads all `n` letters, so the time is O(26 · n). For 10,000 letters that is 260,000 reads. The extra space is O(1), apart from the list we return.
 
-The string is read once, so the time is O(n). The counters are a fixed 26 numbers, so the extra space is O(1).
+## One pass for all the letters
+
+During the pass for `a`, we also looked at every `b` and every `n`, and did nothing with them. If each letter we read could go straight to its own count, one pass would be enough.
+
+It can. Keep one list of 26 counts, all starting at 0, in alphabet order. A place in this list is a slot: slot 0 is for `a`, slot 1 for `b`, and slot 25 for `z`. Letters are stored as number codes that run in the same order. So the code of a letter minus the code of `a` is its slot.
+
+The picture below reads `banana` once. Watch the slot: each letter finds it by one subtraction, and only that count changes.
+
+<figure data-figure="one-pass"></figure>
+
+### Why it is correct
+
+Each letter of the string adds one to its own slot and to no other. So when the pass ends, a slot holds exactly as many as its letter appears. A letter that never appears leaves its slot at 0, which is the count we want. The list is already in the order the question asks for.
+
+### The traps
+
+It is tempting to only mark which letters appear. The next picture puts the letters of `banana` in a set, which keeps one copy of each.
+
+<figure data-figure="marked-once"></figure>
+
+It returns 1 for `a`, and the answer is 3. The set knows that `a` appeared, but not how many times.
+
+Two more slips are small and easy to miss:
+
+- **Stopping at `y`.** There are 26 slots, numbered 0 to 25. Code that uses only 0 to 24 loses the `z` of `zebra`.
+- **Counts that are too small.** One byte holds at most 255. For 10,000 letters `z`, a one-byte count wraps around and ends at 16. A normal integer has plenty of room.
+
+### Cost
+
+Each letter is read once, so the time is O(n): 10,000 reads where the first way needed 260,000. Since 26 is fixed, both ways grow in step with the string. This one does 26 times fewer reads. The 26 counts are the list we return, so the extra space is O(1).
+
+People call this a frequency array: a fixed list with one count for each possible value.

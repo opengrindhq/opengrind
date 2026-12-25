@@ -1,5 +1,6 @@
 def letter_frequencies(s: str) -> list[int]:
     counts = [0] * 26
     for ch in s:
-        counts[ord(ch) - ord("a")] += 1
+        slot = ord(ch) - ord("a")
+        counts[slot] += 1
     return counts

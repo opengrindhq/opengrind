@@ -1,8 +1,8 @@
 def letter_frequencies(s: str) -> list[int]:
-    # Wrong on purpose: the loop stops one letter early, so z is never counted.
+    # Wrong on purpose: only slots 0 to 24 are used, so z is never counted.
     counts = [0] * 26
     for ch in s:
-        index = ord(ch) - ord("a")
-        if index < 25:
-            counts[index] += 1
+        slot = ord(ch) - ord("a")
+        if slot < 25:
+            counts[slot] += 1
     return counts
