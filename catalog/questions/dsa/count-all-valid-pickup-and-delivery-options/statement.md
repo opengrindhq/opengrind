@@ -1,8 +1,10 @@
-There are `n` orders. Order `i` has one pickup event and one delivery event.
+There are `n` orders, numbered from 1. Each order has two events: its pickup and its delivery.
 
-A sequence is a listing of all `2n` events, with each event appearing exactly once. A sequence is *valid* when, for every order, its pickup appears before its own delivery. Events from different orders can be interleaved in any way, as long as every pickup comes before its delivery.
+A *sequence* lists all `2n` events in some order, each exactly once. It is *valid* when every pickup comes before the delivery of the same order. Events of other orders may come between the two.
 
-Count the valid sequences. Return the count modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return the number of valid sequences. It can be very large, so return its remainder after dividing by `10^9 + 7`.
 
 ## Constraints
 
