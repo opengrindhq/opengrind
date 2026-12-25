@@ -8,7 +8,7 @@ def reverse(x):
 def count_nice_pairs(nums):
     total = 0
     n = len(nums)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             left = nums[i] + reverse(nums[j])
             right = nums[j] + reverse(nums[i])

@@ -12,7 +12,7 @@ function countNicePairs(nums) {
     const MOD = 1000000007;
     let total = 0;
     const n = nums.length;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const left = nums[i] + reverse(nums[j]);
             const right = nums[j] + reverse(nums[i]);

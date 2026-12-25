@@ -14,7 +14,7 @@ def count_nice_pairs(nums):
 
     counts = Counter(keys)
     total = 0
-    for key, size in counts.items():
+    for shared, size in counts.items():
         pairs = size * (size - 1) // 2
         total += pairs
     return total % MOD
