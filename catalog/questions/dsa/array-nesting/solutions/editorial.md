@@ -1,20 +1,47 @@
 ## Walk from every position
 
-Each starting position `k` gives a set: follow the values from `k` until one would repeat. Write out the set for every `k` and keep the largest. Each walk takes up to `n` steps, and there are `n` starting positions, so this is O(n²) time and O(n) space for the set. At 100,000 values it is far too slow.
+A set is easy to write out once you pick a start. The hard part is that any start might give the largest one.
 
-## Follow each chain once
+So try them all. From each position, follow the values and remember every position passed. Stop when the next one was passed already. Keep the largest set.
 
-Every position has exactly one next position, so the walks never merge. A walk can only come back to where it started. That means each chain needs measuring only once.
+The picture below does this on the fourth example, `nums = [2, 3, 0, 4, 1, 5]`. Each arrow goes from a position to the position its value names. Watch the grid: each start fills one cell for every step it walks.
 
-Keep a mark on each position and go through the positions in order. A marked position was already measured by an earlier walk, so skip it. Otherwise walk from it, marking each position you pass and counting them. When the walk reaches a marked position, it has come back to its own start, and the count is that chain's size. Keep the largest count.
+<figure data-figure="every-start"></figure>
 
-On the first example, `nums = [1, 2, 0, 4, 5, 3, 6]`:
+The answer is right, because every start is tried. But starts 0 and 2 walk the same positions, and so do 1, 3 and 4. The six starts take 14 steps between them.
 
-| Start | Positions walked | Size | Largest so far |
-|---|---|---|---|
-| 0 | 0, 1, 2 (then 0 is marked) | 3 | 3 |
-| 1, 2 | already marked, skip | | 3 |
-| 3 | 3, 4, 5 (then 3 is marked) | 3 | 3 |
-| 6 | 6 (then 6 is marked) | 1 | 3 |
+When all `n` positions sit on one loop, every start walks all of it. That is O(n²) time. For 100,000 values it means 10 billion steps, which is too slow. The set of passed positions takes O(n) space.
 
-Each position is marked and passed exactly once, so this is O(n) time and O(n) space for the marks.
+## Walk each loop once
+
+Why do the walks overlap so exactly? Look at the arrows. Each position has one arrow out, to the position its value names. No value repeats, so each position also has only one arrow in.
+
+<figure data-figure="loops"></figure>
+
+Two paths would need two arrows into the same position to join. That never happens, so the list is a few separate loops. The set for any start is the whole loop that start is on. **Every start on a loop gives the same set, so one walk per loop is enough.**
+
+To walk a loop, mark each position you pass and count it. The picture below steps through every walk. Watch where each one ends: its arrow leads back to the position where it began.
+
+<figure data-figure="close-loop"></figure>
+
+To avoid walking a loop twice, look at the marks before starting. A marked start is on a loop already counted, so skip it. This is called visited marking: the marks say which positions are done.
+
+The next picture goes through the starts in order, with the same grid as before.
+
+<figure data-figure="skip-marked"></figure>
+
+Now only six cells are filled, one for each position. The other three rows are skipped.
+
+### Why it's correct
+
+A walk begins only at an unmarked position, so nothing on its loop is marked yet. The first marked position it reaches must be its own start. So the count is the size of the whole loop. Every position is either walked or skipped because its loop was counted, so no loop is missed.
+
+### Where near-misses break
+
+Walking only from position 0 measures one loop, and the largest may be another. On `nums = [0, 1, 2, 4, 5, 3]` it returns 1, but the answer is 3.
+
+Stopping when the value drops below the position cuts a loop short. On `nums = [2, 0, 1]` it returns 2, but the answer is 3.
+
+### Cost
+
+Each position is marked once and walked once, and looking at each start adds one more check. That is O(n) time. The marks take O(n) space.
