@@ -34,7 +34,7 @@ The best cut can be deep in the tree. Here the edges at the root give 133 and 15
 
 ### The remainder comes last
 
-A remainder doesn't keep the order of the products. A product just past the modulus has a tiny remainder. The third example shows it: a version that compares remainders returns 600,000,000, but the answer is 199,999,993.
+A remainder doesn't keep the order of the products. A product past the modulus can have a much smaller remainder. The third example shows it: a version that compares remainders returns 600,000,000, but the answer is 199,999,993.
 
 <figure data-figure="remainder-too-soon"></figure>
 
