@@ -25,7 +25,7 @@ So start `a` at 0 and `b` at the largest value that fits:
 3. If it is too small, move `a` up. If it is too big, move `b` down.
 4. If `a` passes `b`, return false.
 
-The picture below runs this for `c = 18`. Watch the grid: each miss crosses out the rest of a row or a column. Half the cells are dotted, because 3 with 1 is the same pair as 1 with 3.
+The picture below runs this for `c = 18`. Watch the grid: each miss crosses out the rest of a row or a column. The dotted cells are repeats, because 3 with 1 is the same pair as 1 with 3.
 
 <figure data-figure="walk-in"></figure>
 
