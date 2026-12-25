@@ -1,9 +1,13 @@
-Each domino is a pair of numbers from 1 to 9, written as `[a, b]`. A domino can be turned around, so `[a, b]` and `[b, a]` are the same domino seen from the other end. Two dominoes are equivalent when one of them can be turned to match the other.
+You are given a list of dominoes. Each domino is written `[a, b]`, two numbers from 1 to 9.
 
-Count the pairs of positions `(i, j)` with `i < j` where the dominoes at `i` and `j` are equivalent. Return that count.
+A domino can be turned around, so `[a, b]` matches both `[a, b]` and `[b, a]`. It matches nothing else.
+
+<figure data-figure="question"></figure>
+
+Return how many pairs of positions `(i, j)`, with `i < j`, hold matching dominoes. The two dominoes don't have to be next to each other, and one domino can be in many pairs. If nothing matches, return 0.
 
 ## Constraints
 
-- `1 <= dominoes.length <= 4 * 10^4`
+- `1 <= dominoes.length <= 40,000`
 - `dominoes[i].length == 2`
 - `1 <= dominoes[i][j] <= 9`

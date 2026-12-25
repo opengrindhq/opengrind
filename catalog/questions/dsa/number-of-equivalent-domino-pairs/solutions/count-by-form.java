@@ -3,9 +3,12 @@ class Solution {
         int[] counts = new int[100];
         int total = 0;
         for (int[] d : dominoes) {
-            int key = Math.min(d[0], d[1]) * 10 + Math.max(d[0], d[1]);
-            total += counts[key];
-            counts[key]++;
+            int small = Math.min(d[0], d[1]);
+            int large = Math.max(d[0], d[1]);
+            int key = small * 10 + large;  // 2 and 5 become 25
+            int before = counts[key];
+            total += before;
+            counts[key] = before + 1;
         }
         return total;
     }

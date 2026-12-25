@@ -8,9 +8,12 @@ public:
         vector<int> counts(100, 0);
         int total = 0;
         for (auto& d : dominoes) {
-            int key = min(d[0], d[1]) * 10 + max(d[0], d[1]);
-            total += counts[key];
-            counts[key]++;
+            int small = min(d[0], d[1]);
+            int large = max(d[0], d[1]);
+            int key = small * 10 + large;  // 2 and 5 become 25
+            int before = counts[key];
+            total += before;
+            counts[key] = before + 1;
         }
         return total;
     }
