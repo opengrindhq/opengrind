@@ -8,10 +8,13 @@ def num_subseq(nums: list[int], target: int) -> int:
     count = 0
     for i in range(n):
         for j in range(i, n):
-            if a[i] + a[j] > target:
+            ends = a[i] + a[j]
+            if ends > target:
                 break
             if i == j:
-                count += 1
+                added = 1
             else:
-                count += power[j - i - 1]
+                between = j - i - 1
+                added = power[between]
+            count += added
     return count % MOD
