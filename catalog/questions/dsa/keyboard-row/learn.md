@@ -20,7 +20,7 @@ Give every letter the number of its row. A word stays on one row exactly when al
 
 ## Traps
 
-- **Forgetting capitals.** Ask whether a capital letter and its small letter are on different keys. Let them run `upper-words`.
+- **Forgetting capitals.** Ask whether a capital letter and its small letter are on different keys. Let them run `top-row-words`.
 - **Returning the lower-case copy.** Ask what the caller expects to get back. Let them run `letters-both-cases`.
 - **Checking only the ends.** Ask what a letter in the middle could be doing. Let them run `first-last-trap`.
 

@@ -20,7 +20,7 @@ The code can check this in two ways. Python and JavaScript collect the numbers i
 
 The table holds small letters only, so look letters up in a lower-case copy of the word. Add the original word to the result, not the copy. `BMX` must come back as `BMX`.
 
-Code that skips this step finds no row for the letters of `QWERTY`, so it drops the word or crashes. The test `upper-words` catches it.
+Code that skips this step finds no row for a capital letter. So it can drop a good word, keep it only by accident, or crash. The test `top-row-words` catches it, on `Quiet`.
 
 ### Why every letter counts
 
