@@ -1,25 +1,31 @@
 ## Pattern
 
-Put the values in a useful order, then give each one the largest value the rules allow.
+Sort first, then a greedy walk: each value becomes the highest it can, worked out from the top alone.
 
 ## Key insight
 
-Once the values are in order, the highest a value can be depends only on the value before it: it can be at most one more than that. Because a larger value earlier never blocks a later one, the best choice at each step is always the highest one allowed.
+The top is what the last value became, and the limit is one more than the top. Each value becomes the smaller of itself and the limit. Small values can take only the low heights, so they go first. A higher top never hurts, because it only raises the limit of the next value.
 
 ## Questions that lead there
 
-1. What must the first value of the final list be?
-2. If you could pick the order freely, which value would you put right after the 1?
-3. Does a large value placed early ever make the list worse?
-4. Which value limits the next one: its own size, or the one before it after that was lowered?
-5. In what order would you visit the values to see that limit clearly?
+1. Show `question`. What must the first value become?
+2. Keep the order given. What two things stop the next value from being higher?
+3. Show `as-given`, then step through it. At which place did the top not rise, and why?
+4. With 10 values, how many orders could you try?
+5. Which values can take only the low heights? Where should they go?
+6. Show `climb`, then step through it. What is the only number we carry from one value to the next?
+7. Could it ever help to make a value lower than it has to be?
+8. To reach 3, how many values must be at least 2? How many must be at least 3?
+9. Show `too-few`, then step through it. Why does it stop at 2 when there are four values?
 
 ## Traps
 
-- **Capping the largest value at the length.** Ask: "Could four values that are mostly 1 really climb to 4?" Let them run `ones-and-one-big`.
-- **Comparing with the value before it, as it was before lowering.** Ask: "Once the second value is lowered, what does the third one have to match?" Let them run `trap-neighbor`.
+- **Capping the largest value at the length.** Ask how many of the values can be more than 1. Show the picture too-few, then let them run `ones-and-one-big`.
+- **Measuring from the old value.** Ask what the third value stands next to once the second has been lowered. Show the picture old-value, then let them run `trap-neighbor`.
+- **Walking without sorting.** Ask what a 1 does when it comes second. Let them run `example-1`: this returns 3, not 4.
+- **Starting the top at 1.** Ask what a single 7 has to become. Let them run `example-3`: this returns 2, not 1.
 
 ## Prerequisites
 
-- Sorting a list.
-- Greedy choices: taking the best option that still follows the rules.
+- Sorting a list and reading it in order.
+- Taking the smaller of two numbers as a limit.
