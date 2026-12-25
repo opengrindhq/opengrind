@@ -13,14 +13,16 @@ def find_original_array(changed: list[int]) -> list[int]:
             # A zero doubles to zero, so zeros must come in pairs.
             if need % 2:
                 return []
-            original += [0] * (need // 2)
+            pairs = need // 2
+            original += [0] * pairs
             count[0] = 0
             continue
-        # The smallest unmatched copies must be originals, so each one needs a partner copy of its double.
+        # The smallest unpaired copies must be originals, so each one needs a copy of its double.
         partner = 2 * value
-        if count.get(partner, 0) < need:
+        available = count.get(partner, 0)
+        if available < need:
             return []
-        count[partner] -= need
+        count[partner] = available - need
         original += [value] * need
         count[value] = 0
     return original

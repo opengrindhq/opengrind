@@ -13,13 +13,15 @@ function findOriginalArray(changed) {
         if (need === 0) continue;
         if (value === 0) {
             if (need % 2 === 1) return [];
-            for (let i = 0; i < need / 2; i++) original.push(0);
+            const pairs = need / 2;
+            for (let i = 0; i < pairs; i++) original.push(0);
             count.set(0, 0);
             continue;
         }
-        const partner = count.get(2 * value) || 0;
-        if (partner < need) return [];
-        count.set(2 * value, partner - need);
+        const partner = 2 * value;
+        const available = count.get(partner) || 0;
+        if (available < need) return [];
+        count.set(partner, available - need);
         for (let i = 0; i < need; i++) original.push(value);
         count.set(value, 0);
     }
