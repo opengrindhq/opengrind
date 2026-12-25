@@ -12,7 +12,7 @@ A copy is alone in a substring that holds it exactly when the substring starts a
 2. How would you get the answer with no cleverness at all? Show `every-substring`, then step through it.
 3. What does the second copy of a letter do to the count? What would a third copy do?
 4. How many substrings do 100,000 letters have?
-5. Show `one-copy`, only the first group. In how many substrings is this A the only A? What stops it on each side?
+5. Show `one-copy`, up to the copy picked. In how many substrings is this A the only A? What stops it on each side?
 6. Add the limits. Where can such a substring start, and where can it end? Then show the starts and ends.
 7. So how many substrings is that? Now show the block.
 8. Reading left to right, you don't know the next copy yet. When the same letter comes again, which substrings gain one, and which lose one? Show `one-pass`, then step through it.

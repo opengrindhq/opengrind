@@ -26,7 +26,7 @@ Starts and ends are chosen freely, so we multiply them. Adding up this product f
 
 ### Do it in one pass
 
-Reading left to right, we don't know yet where the next copy is. So we settle one column of the grid at a time: all the substrings that end at position `i`. Let `running` be the sum of their unique counts.
+Reading left to right, we don't know yet where the next copy is. So we settle one column of the grid at a time: all the substrings that end at position `i`. Let `running` be the sum of their unique counts. Each substring in the column is one from the column before with a letter added, or the new letter alone. So we only work out the change.
 
 For each letter, keep `p1` and `p2`, the positions of its last two copies. A copy that doesn't exist is at -1. When the letter comes again at `i`, the column changes in two ways:
 
