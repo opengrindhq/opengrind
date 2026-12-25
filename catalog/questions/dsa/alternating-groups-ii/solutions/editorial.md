@@ -24,11 +24,11 @@ The picture below walks the first example. Watch the run drop to 1 at a match, a
 
 <figure data-figure="one-walk"></figure>
 
-Moving a stretch of fixed length along a list is called a sliding window. Here the run replaces the window: we never store it or read it again.
+Moving a group-sized window along a list is called a sliding window. Here the run replaces the window: we never store it or read it again.
 
 ### Why nothing is missed
 
-Every group has one last tile, and the walk reaches all `n` of them, from tile `k - 1` to the end. A run of at least `k` there means every pair in the group differs. A shorter run means a match sits inside the group.
+Every group has one last tile, and the walk reaches all `n` of them, from step `k - 1` to the last step, counting steps from 0. A run of at least `k` there means every pair in the group differs. A shorter run means a match sits inside the group.
 
 The test is "at least `k`", not "exactly `k`". The picture below shows why, on a ring with no match at all.
 
@@ -42,7 +42,7 @@ A ring of one colour is the opposite case. Every tile matches the one before, so
 
 <figure data-figure="never-wraps"></figure>
 
-**Comparing one pair too few.** A group of `k` tiles has `k - 1` pairs. On `[0, 1, 1, 0]` with groups of 3, checking only the first pair counts 2 groups, but the answer is 0.
+**Stopping one pair short.** A group of `k` tiles has `k - 1` pairs. On `[0, 1, 1, 0]` with groups of 3, checking only the first pair counts 2 groups, but the answer is 0.
 
 <figure data-figure="one-short"></figure>
 

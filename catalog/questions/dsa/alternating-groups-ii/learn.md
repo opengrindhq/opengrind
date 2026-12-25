@@ -1,6 +1,6 @@
 ## Pattern
 
-A sliding window of fixed size on a ring, replaced by one number: the run of alternating tiles that ends here.
+A fixed-size group moving round a ring, replaced by one number: the run of alternating tiles that ends here.
 
 ## Key insight
 
@@ -19,12 +19,12 @@ A group of `k` tiles alternates exactly when the run at its last tile is at leas
 9. Where must the walk stop, so that every group that wraps is finished?
 10. What if no two neighbours match anywhere? Show `no-break`, then step through it. Why "at least `k`" and not "exactly `k`"?
 11. What if the code never let a group wrap? Show `never-wraps`, then step through it.
-12. What if it compared one pair too few in each group? Show `one-short`, then step through it.
+12. What if it stopped one pair short in each group? Show `one-short`, then step through it.
 
 ## Traps
 
 - **Reading the tiles as a line.** Ask: "Can a group start on the last tile?" Let them run `wrap-trap`.
-- **Comparing one pair too few.** Ask how many pairs a group of 3 tiles has. Let them run `defect-pair`.
+- **Stopping one pair short.** Ask how many pairs a group of 3 tiles has. Let them run `defect-pair`.
 - **Starting the run again at 0.** The tile that matched is itself a run of 1. Let them run `example-1`.
 - **Counting only when the run is exactly k.** A longer run ends a new group at every tile. Let them run `example-2`.
 

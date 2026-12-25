@@ -1,5 +1,5 @@
 def number_of_alternating_groups(colors, k):
-    # Wrong on purpose: checks one neighbour pair too few, so a group that breaks on its last pair still counts.
+    # Wrong on purpose: stops one pair short, so a group that breaks on its last pair still counts.
     n = len(colors)
     count = 0
     for start in range(n):
