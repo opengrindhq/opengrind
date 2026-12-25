@@ -23,7 +23,7 @@ public:
         }
 
         // Positions whose values are within the limit can trade, so they go in one group.
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int gap = abs(nums[i] - nums[j]);
                 if (gap <= limit) {
@@ -34,15 +34,15 @@ public:
         }
 
         vector<vector<int>> groups(n);
-        for (int i = 0; i < n; i++) {
-            groups[find(i)].push_back(i);
+        for (int pos = 0; pos < n; pos++) {
+            groups[find(pos)].push_back(pos);
         }
 
         vector<int> answer = nums;
         for (const vector<int>& positions : groups) {
             vector<int> values;
-            for (int i : positions) {
-                values.push_back(nums[i]);
+            for (int pos : positions) {
+                values.push_back(nums[pos]);
             }
             sort(values.begin(), values.end());
             for (size_t t = 0; t < positions.size(); t++) {

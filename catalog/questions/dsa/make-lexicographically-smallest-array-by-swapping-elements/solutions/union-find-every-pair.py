@@ -9,19 +9,19 @@ def lexicographically_smallest_array(nums: list[int], limit: int) -> list[int]:
         return x
 
     # Positions whose values are within the limit can trade, so they go in one group.
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             gap = abs(nums[i] - nums[j])
             if gap <= limit:
                 parent[find(i)] = find(j)
 
     groups: dict[int, list[int]] = {}
-    for i in range(n):
-        groups.setdefault(find(i), []).append(i)
+    for pos in range(n):
+        groups.setdefault(find(pos), []).append(pos)
 
     answer = list(nums)
     for positions in groups.values():
-        values = sorted(nums[i] for i in positions)
+        values = sorted(nums[pos] for pos in positions)
         for pos, value in zip(positions, values):
             answer[pos] = value
     return answer

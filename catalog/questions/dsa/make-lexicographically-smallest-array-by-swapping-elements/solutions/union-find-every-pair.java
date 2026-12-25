@@ -17,7 +17,7 @@ class Solution {
         }
 
         // Positions whose values are within the limit can trade, so they go in one group.
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int gap = Math.abs(nums[i] - nums[j]);
                 if (gap <= limit) {
@@ -27,8 +27,8 @@ class Solution {
         }
 
         Map<Integer, List<Integer>> groups = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            groups.computeIfAbsent(find(i), root -> new ArrayList<>()).add(i);
+        for (int pos = 0; pos < n; pos++) {
+            groups.computeIfAbsent(find(pos), root -> new ArrayList<>()).add(pos);
         }
 
         int[] answer = nums.clone();
