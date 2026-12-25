@@ -6,7 +6,7 @@ Trying every route is hopeless, because a grid can have far too many. So turn th
 
 It is easy to answer. Start at the top-left cell, if it is high enough itself. Reach every neighbour that is high enough, then look round each of those cells in turn. If the corner is reached, the score works.
 
-The picture below asks this about the first example, `[[5, 9, 1], [6, 8, 2], [7, 4, 9]]`, for two scores. Watch the bottom-right corner. Its two neighbours are 2 and 4, so score 5 can't get past them, but score 4 can.
+The picture below asks this about the first example, `[[5, 9, 1], [6, 8, 2], [7, 4, 9]]`, for two scores. Watch the bottom-right corner. Its two neighbours are 2 and 4, so score 5 can use neither, but score 4 can get in through the 4.
 
 <figure data-figure="one-score"></figure>
 
@@ -37,7 +37,7 @@ Stop when `lo` and `hi` meet. The picture below needs three tries on the first e
 
 <figure data-figure="halve-scores"></figure>
 
-Halving a list of possible answers like this is called binary search on the answer. The search from the corner takes the cell that has waited longest first, from a queue. That makes it a breadth-first search. Any order would reach the same cells.
+Halving a list of possible answers like this is called binary search on the answer. The search from the top-left takes the cell that has waited longest first, from a queue. That makes it a breadth-first search. Any order would reach the same cells.
 
 ### Why nothing is missed
 
