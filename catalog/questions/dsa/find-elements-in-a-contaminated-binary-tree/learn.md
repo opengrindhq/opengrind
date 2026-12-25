@@ -24,7 +24,7 @@ A node's value depends only on its parent's value and which side it is on. So on
 - **Giving both children the same rule.** Ask what the right child of the root holds. Let them run `right-child-trap`.
 - **Stopping at a missing left child.** Ask whether such a node can still have a right child. Let them run `right-only-chain`.
 - **Starting the root at 1.** Ask what the rules say the root holds, and what that does to the values below. Let them run `full-three-levels`.
-- **Walking the tree inside find.** It is correct, but it repeats the walk for every call. Let them run `full-tree`.
+- **Walking the tree inside find.** It is correct, but ask how many nodes a find visits when the target is missing, and how many finds there are.
 
 ## Prerequisites
 
