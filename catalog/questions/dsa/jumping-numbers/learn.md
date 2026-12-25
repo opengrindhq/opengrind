@@ -1,28 +1,32 @@
 ## Pattern
 
-Build candidates in order from short to long, reusing the last digit of each one you already have.
+Make only the numbers that count, each from a shorter one, and let a queue hand them back smallest first.
 
 ## Key insight
 
-Every jumping number is a shorter jumping number with one valid digit added on the right. Children of a number are larger than it, and children of a smaller number all come before children of a larger one. So if you process numbers in the order they were made, the output is already sorted.
+Every longer jumping number is a shorter one with one more digit, one lower or one higher than its last digit. The smaller number always has the smaller children. So children that join a queue as their parents are kept come out already in order.
 
 ## Questions that lead there
 
-1. Take the number 5. Which numbers can you make by adding one digit on its right so the rule still holds?
-2. Is every such number bigger than 5? Is it bigger than the children of 4?
-3. If you check every number up to n, how many checks is that for n near a billion?
-4. Can you build only the valid numbers instead? What do you need to remember about each one?
-5. Which numbers do you start from, and what should happen when a number is above n?
+1. Show `question`. Why does 21 count when 11 does not?
+2. How would you find them all with no cleverness? Show `every-number`, then step through it.
+3. In that grid, how many tests were wasted? What happens when `n` is near a billion?
+4. Take 121 and remove its last digit. Is what is left still a jumping number? Is that always so?
+5. Now go the other way. Which digits can follow a 2? Show `children` up to the children of 2, then the rest.
+6. Which kept digit has no children, and which has only one?
+7. Compare the children of 2 with the children of 3. Which ones are smaller, and why? Show the last stage of `children`.
+8. When 1 is kept, 10 and 12 are found. Where should they wait so that 2 still comes first? Show `grow`, then step through it.
+9. What goes wrong if we follow the children at once? Show `two-orders`.
 
 ## Traps
 
-- **Stepping down is missing.** Ask which digits can come after a 1. Let them run `upward-trap`.
-- **Output in search order.** Ask what order the numbers come out in. Let them run `unsorted-trap`.
-- **Wrapping 9 back to 0.** Ask whether 9 and 0 count as differing by 1. Let them run `nine-zero-trap`.
-- **Extending zero.** Zero has no neighbours to check, so it should not grow. Let them run `single-digits`.
+- **Only going up.** Ask which digits can follow a 1. Let them run `upward-trap`.
+- **Following children at once.** Ask which number is kept right after 12. Let them run `unsorted-trap`.
+- **Counting 9 and 0 as 1 apart.** Ask what the difference between 9 and 0 is. Let them run `nine-zero-trap`.
+- **Giving zero children.** Ask what number 0 followed by 1 is. Let them run `single-digits`.
+- **No stop at the front.** The queue starts with ten digits, even when n is small. Let them run `example-2`.
 
 ## Prerequisites
 
-- Splitting a number into its digits.
-- Using a queue to process items in order.
-- Reasoning about why a sequence stays sorted as it grows.
+- Getting the last digit of a number with the remainder by 10.
+- A queue, a line where items join at the back and leave at the front.
