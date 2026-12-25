@@ -1,8 +1,12 @@
-A mountain is a list of whole numbers that rises strictly up to one highest value, the peak, and then falls strictly. The list has at least three values, and the peak is never the first or last value. The input is always a mountain.
+You get a list of whole numbers `arr`, indexed from 0. It is a **mountain**: the values climb to one highest value, the **peak**, and then fall. On the way up each value is strictly higher than the one before it. On the way down each is strictly lower.
 
-Return the 0-based position of the peak.
+Return the index of the peak.
 
-Solve it in O(log n) time.
+<figure data-figure="question"></figure>
+
+The peak is never the first or the last value. The input is always a mountain, so you don't need to check it.
+
+Your solution must run in O(log n) time.
 
 ## Constraints
 
