@@ -1,21 +1,41 @@
-## Count from the bottom
+## Find the middle position
 
-Store the stack as a list with the bottom element first and the top element last. The middlemost element is at position `(n - 1) // 2`, counted from the bottom starting at 0. For 5 elements that is position 2. For 4 elements it is position 1, which is the first of the two middles, as the statement asks.
+Copying a list without one element is easy. What needs care is which element is the middle, because an even count has two.
 
-Keep everything before that position, keep everything after it, and join the two parts. Nothing else changes.
+One slow way is to act it out on a copy of the stack. Take one element off each end, again and again, until one or two are left. The first of those is the middle. But taking the bottom off a list moves every other element down one position. With 100,000 elements, that is about 50,000 rounds and 2.5 billion moves.
 
-## Walk through
+We don't have to play those rounds, only count them. Each round takes exactly one element from below the middle. So the number of rounds is the middle's position, counted from 0. The picture below plays the rounds on six small stacks. Watch how many elements are crossed out to the left of each middle.
 
-Take `[7, 3, 8, 5]`. It has 4 elements, so the position is `(4 - 1) // 2`, which is 1. The element there is 3. The part before it is `[7]` and the part after it is `[8, 5]`. Joined, they give `[7, 8, 5]`.
+<figure data-figure="pairs"></figure>
 
-## Complexity
+So the position is `(n - 1) / 2`, rounded down. In the code this is `mid`.
 
-Finding the position is constant work. Building the new list copies n - 1 values: O(n) time and O(n) space.
+Now read the stack once, from the bottom to the top. Copy each element to a new list, except the one at position `mid`. The picture below does this for the second example.
 
-## With only push and pop
+<figure data-figure="copy"></figure>
 
-If you can only push and pop, move the top elements into a spare stack until you reach the middle, pop and drop the middle, then move the spare stack's elements back. That is also O(n) time, with O(n) extra space for the spare stack.
+### Why it's correct
 
-## Why not recursion
+An odd `n` leaves one element after the rounds, so `n - 1` elements were taken off in pairs. That is `(n - 1) / 2` rounds. An even `n` leaves two elements, so there were `(n - 2) / 2` rounds. For an even `n`, `(n - 1) / 2` ends in a half, and rounding it down gives the same number. So one formula covers both cases.
 
-A recursive version pops the top, recurses, and pushes the element back once the middle is gone. It does the same work, but it needs one call per element. A list of 100,000 values can overflow the call stack in Python, so use the loop.
+The loop meets position `mid` exactly once. So one element is skipped, and the others are copied in their old order.
+
+A stack of one needs no special case. Its `mid` is 0, so its only element is skipped and the result is empty.
+
+### Two near misses
+
+The first is to halve `n` instead of `n - 1`. An odd count hides the mistake, because both give the same position. With an even count, it picks the second middle. The picture below runs it on `[2, 9, 4, 1]`.
+
+<figure data-figure="second-middle"></figure>
+
+The second is to look for the middle's value instead of its position. In `[6, 3, 6, 4, 9, 1]` the middle is the 6 at position 2. Removing the first 6 we find takes the bottom element instead.
+
+### Cost
+
+Finding `mid` is one sum. The loop reads `n` elements and copies `n - 1` of them, so the time is O(n). The new list takes O(n) space.
+
+### With only push and pop
+
+Some interviewers don't let you read the stack by position. Then pop the elements above the middle and push each one onto a spare stack. Pop the middle and drop it, then push the spare elements back. That is still O(n) time and O(n) space.
+
+Recursion can play the part of the spare stack: each call holds one popped element. A stack of 100,000 then needs about 50,000 calls inside each other, which is deeper than Python allows by default. Plain Python stops with an error.
