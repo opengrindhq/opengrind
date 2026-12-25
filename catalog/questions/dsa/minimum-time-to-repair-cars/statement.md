@@ -1,6 +1,10 @@
-A garage has `cars` cars waiting for repair, and a crew of mechanics. Mechanic `i` has a skill rank `ranks[i]`. A mechanic with rank `r` who repairs `n` cars needs `r × n × n` minutes to do all of them. The mechanics work at the same time, and each car goes to exactly one mechanic. A mechanic may repair no cars at all.
+A garage has `cars` cars to repair and a crew of mechanics. Mechanic `i` has rank `ranks[i]`. A mechanic of rank `r` needs `r × n × n` minutes in total to repair `n` cars.
 
-Return the least number of minutes needed until every car is repaired.
+The mechanics all start at the same time and work side by side. Each car goes to one mechanic, and a mechanic may get no cars.
+
+Share out the cars so that the last one is finished as early as possible. Return that time in minutes.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
