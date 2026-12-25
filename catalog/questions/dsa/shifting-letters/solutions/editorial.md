@@ -30,7 +30,7 @@ This sum of everything from a position to the end is called a suffix sum. We onl
 
 It does this at every step, not just at the end. With 100,000 shifts of up to a billion each, the full sum can reach 100 trillion. That overflows a 32-bit integer in C++ and Java. The test `huge-same` has only seven shifts, and they are already enough.
 
-The letter itself can also run past `z`. Count letters from 0 for `a`, add the total, and take the remainder again. On `s = "zz"`, that is what turns the second `z` into `a`.
+The letter itself can also run past `z`. Count letters from 0 for `a`, add the total, and take the remainder again. On `s = "zz"` with `shifts = [1, 1]`, that is what turns the second `z` into `a`.
 
 ### Why nothing is missed
 
