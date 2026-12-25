@@ -6,7 +6,7 @@ Adding digits is easy. The hard part is the sign: a digit doesn't show it, becau
 
 The simplest way follows that thought. For each digit, count how many digits stand before it. An even count means plus, and an odd count means minus. Then add all the digits with their signs.
 
-This is correct, but it counts the same digits again and again. For ten digits, that is 0 + 1 + 2 and so on up to 9, or 45 digits counted. The count grows with the square of the number of digits, so this is O(d²) time for `d` digits.
+This is correct. But if you count the digits before each digit again from the start, the work adds up. For ten digits, that is 0 + 1 + 2 and so on up to 9, or 45 digits counted. The count grows with the square of the number of digits, so this is O(d²) time for `d` digits.
 
 ### Let one sign give the next
 
@@ -28,7 +28,7 @@ A 0 adds nothing to the total, so you may want to skip it. The third example sho
 
 <figure data-figure="zeros-count-too"></figure>
 
-In `3050`, the 5 comes after a 0. Its signs are plus, minus, plus, minus, so the answer is 3 + 5 = 8. If the 0 were skipped, the 5 would get a minus, and the total would be wrong.
+In `3050`, the 5 comes after a 0. With the 0 counted, the 5 gets a plus, and the answer is 3 + 5 = 8. If the 0 were skipped, the 5 would get a minus, and the total would be 3 - 5 = -2.
 
 ### Why it's correct
 
@@ -38,7 +38,7 @@ A number with one digit needs no special case. The loop runs once, and the answe
 
 ### Start on the left
 
-The last digit is the easy one to take off a number, so it is tempting to start there. The picture below does that on `4682`. Compare the sign used with the correct sign in each column.
+The last digit is the easy one to take off a number, so it is tempting to start there. The picture below does that on `4682`. Compare each sign with the correct sign below it.
 
 <figure data-figure="signs-from-the-right"></figure>
 
