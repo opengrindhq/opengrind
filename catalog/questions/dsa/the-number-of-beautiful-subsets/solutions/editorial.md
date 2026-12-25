@@ -1,20 +1,54 @@
 ## Check every subset
 
-There are at most 2^18 = 262,144 subsets of 18 numbers. For each non-empty one, check every pair and reject it if any pair differs by exactly k. Count the rest.
+A group can hold any mix of numbers, and one bad pair spoils it. The hard part is counting the good groups without looking at each one.
 
-Each subset costs up to 153 pair checks, so this is O(2^n · n²) time and O(n) space. At 18 numbers that is fast enough, so the brute force is a fair answer here, but the work doubles with every extra number.
+First, look at each one. For every non-empty group, compare every two of its values. Count the group if no pair differs by exactly `k`.
+
+The picture below does this for `nums = [3, 5, 8]` with `k = 2`. Each column is one group.
+
+<figure data-figure="every-group"></figure>
+
+Nothing is missed, because every group gets a column. But each extra number doubles the columns. With 18 numbers there are 262,143 groups, and one group can hold 153 pairs. That is O(2^n · n²) time and O(n) space. It passes at this size, but 40 numbers would be hopeless.
 
 ## Group by remainder and count along each chain
 
-Two numbers can only clash when they differ by exactly k. So a number can only clash with the numbers `x - k` and `x + k`. Put the numbers into groups by remainder when divided by k. Numbers in different groups never clash. Inside one group, sort the distinct values. Two neighbours in that order clash only when they are exactly k apart, so each group is a line of possible clashes.
+A number `x` can clash only with `x - k` and `x + k`. Most numbers have nothing to do with each other, so checking them together is wasted work.
 
-Walk one line from the smallest value up. Keep two totals:
+Adding `k` never changes the remainder when you divide by `k`. So give each remainder its own line, with its values in order. Numbers in different lines never clash. In one line, a value can clash only with the value right before or after it.
 
-- `left_out`: ways to pick from the values so far, with the last value not picked (this includes the empty pick).
-- `picked`: ways where the last value is picked.
+The picture below places `nums = [4, 2, 5, 8, 2]` with `k = 2`. Watch the space between 4 and 8.
 
-For a new value with `c` copies, it can be picked in `2^c - 1` ways (any non-empty set of its positions). If it clashes with the previous value, it can only be picked when that one was not: `picked = left_out × (2^c - 1)`. Otherwise it can be added to any earlier pick: `picked = (left_out + picked) × (2^c - 1)`. Then `left_out` becomes `left_out + picked` for the old values.
+<figure data-figure="lines"></figure>
 
-A line gives `left_out + picked` ways, empty pick included. Multiply the lines, then subtract 1 for the empty group. The time is O(n log n) for the sort, and the space is O(n).
+### Count one line
 
-Walk through example 1, `nums = [3, 5, 8]` with k = 2. The remainders are 1 for 3 and 5, and 0 for 8. The line for remainder 1 is 3, 5. For 3: `left_out = 1`, `picked = 1`. Then 5 clashes with 3, so `picked = 1`, and `left_out = 2`. That line gives 2 + 1 = 3 ways. The line for remainder 0 is just 8, which gives 2 ways. The product is 6, minus 1 for the empty group, is 5.
+Go along a line from its smallest value. At each value, split the allowed groups so far into two counts:
+
+- `left_out`: groups without the last value. The empty group is one of them.
+- `picked`: groups with the last value.
+
+Now take the next value. Leaving it out keeps every group, so the new `left_out` is the old `left_out + picked`.
+
+Picking it depends on the value before. If the two clash, only the `left_out` groups can take it. If not, all of them can. A value with `c` copies can be picked in `2^c - 1` ways, one for each non-empty choice of its positions. So multiply by that.
+
+In the picture below, each step fills one row from the row above.
+
+<figure data-figure="walk"></figure>
+
+Carrying a few totals from one item to the next like this is called dynamic programming.
+
+### Put the lines together
+
+Lines never clash with each other. So any pick from one line goes with any pick from another, and the totals multiply. At the end, subtract 1 for the group that picks nothing.
+
+<figure data-figure="multiply"></figure>
+
+### Why it's correct
+
+Every allowed group either has the last value or doesn't, so it lands in exactly one of the two counts. The next value only needs to know which one, because nothing earlier in the line can clash with it.
+
+Two near-misses break this. Sharing a remainder is not enough to clash: with `nums = [1, 5]` and `k = 2`, all 3 groups are allowed, but blocking 5 after 1 gives 2. Copies matter too: `nums = [2, 2, 5]` with `k = 1` has 7 groups, but counting the value 2 once gives 3.
+
+### Cost
+
+Sorting the distinct values takes O(n log n) time. The walk visits each of them once, with constant work. The counts and the lines hold at most `n` values, so the space is O(n).
