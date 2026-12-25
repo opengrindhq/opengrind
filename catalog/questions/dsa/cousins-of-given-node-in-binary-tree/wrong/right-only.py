@@ -1,5 +1,5 @@
 def find_cousins(root: TreeNode, target: int) -> list[int]:
-    # Wrong on purpose: only the nodes after the target on its level are kept.
+    # Wrong on purpose: only the nodes to the right of the target on its level are looked at.
     level = [(root, None)]
     while level:
         for i, (node, parent) in enumerate(level):
