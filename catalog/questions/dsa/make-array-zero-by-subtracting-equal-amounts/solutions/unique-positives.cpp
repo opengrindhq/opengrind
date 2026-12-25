@@ -6,12 +6,12 @@ using namespace std;
 class Solution {
 public:
     int minimumOperations(vector<int>& nums) {
-        unordered_set<int> uniquePositives;
-        for (int x : nums) {
-            if (x > 0) {
-                uniquePositives.insert(x);
+        unordered_set<int> distinctPositives;
+        for (int num : nums) {
+            if (num > 0) {
+                distinctPositives.insert(num);
             }
         }
-        return uniquePositives.size();
+        return distinctPositives.size();
     }
 };
