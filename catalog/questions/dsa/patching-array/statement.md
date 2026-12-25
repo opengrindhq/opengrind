@@ -1,8 +1,10 @@
 You are given a list `nums` of positive integers, sorted in non-decreasing order, and a positive integer `n`.
 
-You may add new positive integers to the list, in any position. Each number in the list may be used at most once in a sum. Your goal is for every whole number from 1 to `n`, inclusive, to be the sum of one or more numbers in the list.
+You may add positive integers of your choice to the list. The goal is that every integer from 1 to `n` is the sum of one or more numbers in the list. Each number in the list may be used at most once in a sum. If a value appears twice, both copies may be used.
 
-Return the fewest numbers you must add to reach that goal.
+Return the fewest numbers you must add. If the list already reaches the goal, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
