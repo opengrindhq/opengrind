@@ -1,26 +1,34 @@
 ## Pattern
 
-Count two sorted lists instead of checking every pair, then subtract.
+Turn "how many ranges hold this day" into two counts on sorted lists, each found with binary search.
 
 ## Key insight
 
-A flower is in bloom on day `t` exactly when it has started by day `t` and has not ended before day `t`. Every flower that ended before `t` has also started before `t`, so the flowers in bloom are the flowers started by `t`, minus the flowers that ended before `t`. Each of those counts is a position in a sorted list, so every person costs a search, not a scan of all the flowers.
+The flowers in bloom on a day are the ones that have started, minus the ones already over. A flower that is over must have started first, so the subtraction is exact. Each count needs only a sorted list of days, not the flowers themselves.
 
 ## Questions that lead there
 
-1. How many flowers would one scan check, with 50,000 flowers and 50,000 people?
-2. Take one flower `[s, e]` and a day `t`. When is the flower in bloom on day `t`?
-3. Can a flower end before day `t` and yet not have started before `t`?
-4. So how many flowers have started by day `t`, and how many have ended before it? Can you get both from a sorted list?
-5. Where does day `t` fall in each sorted list, and what does that position count?
+1. Show `question`. When is a flower in bloom on a person's day? Do its first and last days count?
+2. How would you answer every person with no cleverness at all? Show `every-check`, then step through it.
+3. How many checks is that for 50,000 flowers and 50,000 people?
+4. Do we need to know which flowers are in bloom, or only how many?
+5. How many flowers have started by day 7? How many of those are over? Show `two-counts`, then step through it.
+6. Could a flower we take away be one we never counted?
+7. To count the starts, do we need to know which flower each one belongs to? What about the ends?
+8. If the start days are in order, where are the ones that count?
+9. How do you find where they stop without looking at each one? Show `starts-search`, then step through it.
+10. A flower ends on the day itself. Is it over? Show `ends-search`, and stop at the look that lands on day 7.
+11. What changes for the next person, and what can we keep? Show `walk`, then step through it.
 
 ## Traps
 
-- **Treating the last day as outside the bloom.** Ask: "On the day a flower ends, is it still in bloom?" Let them run `end-day-trap`.
-- **Treating the first day as outside the bloom.** Ask: "On the day a flower starts, is it in bloom?" Let them run `start-day-trap`.
+- **Leaving out the first day.** Ask: "A flower opens the day you arrive. Do you see it?" Let them run `start-day-trap`.
+- **Leaving out the last day.** Ask: "On its last day, is the flower over yet?" Let them run `end-day-trap`.
+- **Sorting only the starts.** The ends don't come in order just because the starts do. Ask what the search relies on. Let them run `example-1`.
+- **Worrying that the sorted lists lose the pairs.** Ask what each list is used for. It is only counted, so whose end it is makes no difference.
 
 ## Prerequisites
 
 - Sorting a list of numbers.
-- Searching a sorted list for the first or last position of a value.
-- Counting with subtraction, when one set is contained in another.
+- Binary search for a position in a sorted list, not only for a value.
+- Time cost with a logarithm: what halving a list again and again adds up to.
