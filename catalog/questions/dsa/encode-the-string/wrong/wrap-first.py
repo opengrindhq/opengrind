@@ -1,14 +1,15 @@
 def encode_string(s: str) -> str:
-    # Wrong on purpose: the wrap rule runs before the vowel rule, so a becomes z and z becomes a.
+    # Wrong on purpose: a and z are wrapped before the vowel rule is asked, so a becomes z and z becomes a.
     out = []
     for ch in s:
-        pos = ord(ch) - ord('a')
+        place = ord(ch) - ord('a')
         if ch == 'a':
-            out.append('z')
+            moved = 25
         elif ch == 'z':
-            out.append('a')
+            moved = 0
         elif ch in 'aeiou':
-            out.append(chr((pos + 1) % 26 + ord('a')))
+            moved = (place + 1) % 26
         else:
-            out.append(chr((pos - 1) % 26 + ord('a')))
+            moved = (place - 1) % 26
+        out.append(chr(moved + ord('a')))
     return ''.join(out)
