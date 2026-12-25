@@ -12,7 +12,7 @@ This is O(k) time and O(1) space. A move may drop several digits, but each was a
 
 ## Count whole blocks and skip them
 
-The walk above passed ten numbers that start with 1 before it reached 2. It never needed to look at them. It only needed to know how many there were.
+The walk above passed eleven numbers that start with 1 before it reached 2. It never needed to look at them. It only needed to know how many there were.
 
 Call a number and every longer number that starts with it a **block**. Dictionary order keeps each block together, with its shortest number first. So if you can count a block without listing it, you can jump past it at once.
 
