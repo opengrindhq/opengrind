@@ -32,7 +32,8 @@ function countWithinK(n, edges, k, marked) {
     const db = distances(b);
     let count = 0;
     for (let v = 0; v < n; v++) {
-        if (Math.max(da[v], db[v]) < k) count++;
+        const worst = Math.max(da[v], db[v]); // how far v's farthest marked node is
+        if (worst < k) count++;
     }
     return count;
 }

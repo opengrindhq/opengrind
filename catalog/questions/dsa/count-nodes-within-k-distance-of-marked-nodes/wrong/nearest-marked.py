@@ -2,7 +2,7 @@ from collections import deque
 
 
 def count_within_k(n, edges, k, marked):
-    # Wrong on purpose: one search from all marked nodes, so only the nearest marked node is measured.
+    # Wrong on purpose: one search from all marked nodes, so each node gets only its distance to the nearest one.
     adj = [[] for _ in range(n)]
     for u, v in edges:
         adj[u].append(v)
@@ -18,4 +18,9 @@ def count_within_k(n, edges, k, marked):
             if dist[nxt] < 0:
                 dist[nxt] = dist[node] + 1
                 queue.append(nxt)
-    return sum(1 for v in range(n) if dist[v] < k)
+    count = 0
+    for v in range(n):
+        nearest = dist[v]
+        if nearest < k:
+            count += 1
+    return count
