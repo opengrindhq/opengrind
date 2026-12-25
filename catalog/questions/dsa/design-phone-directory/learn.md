@@ -8,7 +8,7 @@ Numbers are first handed out in order, so the untouched ones are one unbroken ru
 
 ## Questions that lead there
 
-1. Show `question`. What does each call return? Why does one of the gets return -1, and a later one return 1?
+1. Show `question`. What does each call return? Why does `get` return 0 twice, and what does the last one return?
 2. What is the least you need to store to answer `check`?
 3. With only those flags, how does `get` find the smallest free number? Show `scan`, then step through it.
 4. The directory has 10,000 numbers and all of them are taken. What does one `get` cost?
@@ -25,7 +25,7 @@ Numbers are first handed out in order, so the untouched ones are one unbroken ru
 - **Storing a number that is already free.** Ask: "0 is released, and then released again. How many times can it be handed out?" Let them run `trap-double-release`.
 - **Reusing the number released first.** Ask: "2 comes back, then 0. Which one is next?" A plain queue gives the wrong one. Let them run `release-mixed-order`.
 - **Never reusing a released number.** Ask: "The counter has reached the end. Is every number taken?" Let them run `trap-reuse-released`.
-- **Reporting a released number as taken.** Ask what `check` is about: now, or the past. Let them run `trap-check-after-release`.
+- **Reporting a released number as taken.** Ask what the check call is about: now, or the past. Let them run `trap-check-after-release`.
 
 ## Prerequisites
 

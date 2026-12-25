@@ -9,6 +9,8 @@ Implement the class `PhoneDirectory`:
 
 `release` can be called with a number that was never taken.
 
+The picture shows the second example.
+
 <figure data-figure="question"></figure>
 
 ## Constraints
