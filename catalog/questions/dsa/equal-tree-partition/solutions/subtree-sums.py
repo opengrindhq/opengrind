@@ -1,20 +1,25 @@
 def can_split_evenly(root):
-    # Collect the nodes parents first, so reversing the list visits children before their parents.
+    # Parents come before their children in this order, so reversing it handles children first.
     order = []
     stack = [root]
     while stack:
         node = stack.pop()
         order.append(node)
-        for child in (node.left, node.right):
-            if child is not None:
-                stack.append(child)
+        if node.left:
+            stack.append(node.left)
+        if node.right:
+            stack.append(node.right)
     total_of = {}
     for node in reversed(order):
-        s = node.val
-        if node.left is not None:
-            s += total_of[id(node.left)]
-        if node.right is not None:
-            s += total_of[id(node.right)]
-        total_of[id(node)] = s
+        left = total_of[id(node.left)] if node.left else 0
+        right = total_of[id(node.right)] if node.right else 0
+        total = node.val + left + right
+        total_of[id(node)] = total
     whole = total_of[id(root)]
-    return any(2 * total_of[id(node)] == whole for node in order[1:])
+    # The root comes first in the list. It has no edge above it, so it is skipped.
+    for node in order[1:]:
+        below = total_of[id(node)]
+        rest = whole - below
+        if below == rest:
+            return True
+    return False

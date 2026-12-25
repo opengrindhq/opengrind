@@ -3,7 +3,7 @@
  * @return {boolean}
  */
 function canSplitEvenly(root) {
-    // Collect the nodes parents first, so walking the list backwards visits children before their parents.
+    // Parents come before their children in this order, so reading it backwards handles children first.
     const order = [];
     const stack = [root];
     while (stack.length > 0) {
@@ -12,17 +12,20 @@ function canSplitEvenly(root) {
         if (node.left) stack.push(node.left);
         if (node.right) stack.push(node.right);
     }
-    const total = new Map();
+    const totalOf = new Map();
     for (let i = order.length - 1; i >= 0; i--) {
         const node = order[i];
-        let s = node.val;
-        if (node.left) s += total.get(node.left);
-        if (node.right) s += total.get(node.right);
-        total.set(node, s);
+        const left = node.left ? totalOf.get(node.left) : 0;
+        const right = node.right ? totalOf.get(node.right) : 0;
+        const total = node.val + left + right;
+        totalOf.set(node, total);
     }
-    const whole = total.get(root);
+    const whole = totalOf.get(root);
+    // The root comes first in the list. It has no edge above it, so it is skipped.
     for (let i = 1; i < order.length; i++) {
-        if (2 * total.get(order[i]) === whole) return true;
+        const below = totalOf.get(order[i]);
+        const rest = whole - below;
+        if (below === rest) return true;
     }
     return false;
 }
