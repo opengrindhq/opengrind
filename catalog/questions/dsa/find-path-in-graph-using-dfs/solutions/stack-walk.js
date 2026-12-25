@@ -14,8 +14,9 @@ function findPath(n, edges, start, target) {
         if (v === target) {
             return route.map(f => f[0]).reverse();
         }
-        if (top[1] < adj[v].length) {
-            const w = adj[v][top[1]];
+        const tried = top[1];
+        if (tried < adj[v].length) {
+            const w = adj[v][tried];
             top[1]++;
             if (!visited[w]) {
                 visited[w] = true;

@@ -1,20 +1,49 @@
-## Walk and keep the route
+## Walk with an explicit route
 
-First, build a neighbour list for each vertex. Read the edges in order, and for each edge `[a, b]` add `b` to the list of `a` and `a` to the list of `b`. The lists are in the order the statement asks for, so the walk tries neighbours in that order.
+The statement tells you how to walk. The hard part is knowing, when you arrive, which of the vertices you visited belong to the route. Some of them were dead ends.
 
-Now walk. Keep the route as a list of the vertices you are standing on, along with how many neighbours of the last vertex you have tried. Look at the last vertex. If it is `target`, stop. If it still has an untried neighbour, try it: when that neighbour is new, enter it and add it to the route. If the last vertex has no untried neighbours left, remove it from the route, which steps back to the vertex before it.
+### The plain way
 
-Each vertex is entered once, and each neighbour list is read once. So the time is O(n + m), where `m` is the number of edges, and the space is O(n + m) for the neighbour lists, the visited flags and the route.
+Follow the rules with nothing but the edge list. Each time you stand on a vertex, read the whole list to find its first unvisited neighbour.
 
-Stopping at the first arrival matters. The answer is the route the walk is on at that moment, not the shortest route to `target`.
+You stand on each vertex once when you enter it, and once more each time you step back to it. That is at most `2n` readings of `m` edges, or O(n × m) time. Take 1000 vertices, with every possible edge except those of a `target` that nothing joins. The walk enters 999 vertices and steps back from them all, which is about a billion reads. Most of them look at edges that touch some other vertex, or at neighbours already tried.
 
-Walkthrough on example-1: `n = 5`, edges `[0, 1]`, `[0, 2]`, `[1, 3]`, `[2, 4]`, `[3, 4]`, with start 0 and target 4.
+### Read each neighbour once
 
-| Step | Route (first to last) | What happens |
-|---|---|---|
-| 1 | 0 | Neighbour 1 is new: enter it. |
-| 2 | 0, 1 | Neighbour 0 is visited; neighbour 3 is new: enter it. |
-| 3 | 0, 1, 3 | Neighbour 1 is visited; neighbour 4 is new: enter it. |
-| 4 | 0, 1, 3, 4 | 4 is the target: stop. |
+First give every vertex a list of its own neighbours. Read the edges in order. For `[a, b]`, add `b` to the list of `a`, and `a` to the list of `b`. The lists now have the order the statement asks for.
 
-The route read from the target back to the start is [4, 3, 1, 0].
+Then keep the route: the vertices from `start` to where you stand. Beside each one, keep how many of its neighbours have been tried. When you step back to a vertex, its list carries on from there. Nothing is tried twice.
+
+Each turn of the loop looks at the last vertex of the route and does one of these:
+
+- It is `target`: stop, and return the route backwards.
+- It has an untried neighbour: try the next one. If it is not visited, mark it and add it to the route. If it is, skip it.
+- Every neighbour has been tried: drop the vertex, which steps back to the one before it.
+
+The picture below walks from 0 to 5. Watch the route when the walk leaves the dead end at 2: it shrinks, then grows the other way.
+
+<figure data-figure="walk"></figure>
+
+This is depth-first search, with the route kept as a stack: vertices are added and dropped at the same end.
+
+### Why it is correct
+
+A visited vertex stays visited. So a neighbour that was tried once never needs trying again, and carrying on from the count finds the first unvisited neighbour.
+
+Each vertex on the route was entered from the one before it, and a vertex is dropped as soon as we step back from it. So the route always holds the way from `start` to where we stand. If `start` is `target`, the first turn stops with `[start]`.
+
+If the route runs empty, there is no way to `target`. The picture below shows that on the second example.
+
+<figure data-figure="no-route"></figure>
+
+### The shortest route is a trap
+
+A search that spreads out by distance, breadth-first search, finds a route with the fewest edges. The question asks for the one this walk takes. On `shortest-trap` they differ.
+
+<figure data-figure="shortest"></figure>
+
+The other slip is returning the route from `start` to `target`. On `dead-end-first` that gives `[0, 3, 4, 5]`, where `[5, 4, 3, 0]` is expected.
+
+### Cost
+
+Each vertex joins the route at most once. Each edge sits in two lists, and each place in a list is tried at most once. So the time is O(n + m). The lists, the visited marks and the route take O(n + m) space.
