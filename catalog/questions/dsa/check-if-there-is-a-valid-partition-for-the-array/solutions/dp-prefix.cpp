@@ -5,7 +5,7 @@ class Solution {
 public:
     bool validPartition(vector<int>& nums) {
         int n = nums.size();
-        // can[i] is true when the first i elements split into good pieces.
+        // can[i] is true when the first i values can be cut into good pieces.
         vector<bool> can(n + 1, false);
         can[0] = true;
         for (int end = 2; end <= n; end++) {
