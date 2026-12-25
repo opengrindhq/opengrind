@@ -1,3 +1,6 @@
+import java.util.HashMap;
+import java.util.Map;
+
 class Solution {
     public boolean canBeEqual(int[] target, int[] arr) {
         Map<Integer, Integer> balance = new HashMap<>();

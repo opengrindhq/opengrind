@@ -1,6 +1,12 @@
-You are given two integer arrays of the same length, `target` and `arr`. One move picks any non-empty run of consecutive items in `arr` and reverses that run. You may make as many moves as you like.
+You are given two integer arrays of the same length, `target` and `arr`. Values may repeat.
 
-Return `true` if some sequence of moves turns `arr` into `target`, and `false` otherwise.
+In one move, you pick any run of one or more neighbouring items in `arr` and reverse it. You may make any number of moves, including none.
+
+Return `true` if some moves turn `arr` into `target`, and `false` if none can.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
