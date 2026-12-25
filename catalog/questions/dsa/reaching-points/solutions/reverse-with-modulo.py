@@ -9,7 +9,11 @@ def reaching_points(sx: int, sy: int, tx: int, ty: int) -> bool:
         return True
     # One coordinate is at its start: the other must be a whole number of steps above its start.
     if tx == sx:
-        return ty > sy and (ty - sy) % tx == 0
+        gap = ty - sy
+        leftover = gap % tx
+        return gap > 0 and leftover == 0
     if ty == sy:
-        return tx > sx and (tx - sx) % ty == 0
+        gap = tx - sx
+        leftover = gap % ty
+        return gap > 0 and leftover == 0
     return False

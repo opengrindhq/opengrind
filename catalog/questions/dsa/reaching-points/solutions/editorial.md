@@ -1,15 +1,47 @@
 ## Undo one move at a time
 
-Each move has only one possible undo. If `tx > ty`, the last move must have added `ty` to `tx`, so the point before it was `(tx - ty, ty)`. If `ty > tx`, it is symmetric. If `tx == ty` there is nothing to undo, because the point would have to come from a zero coordinate.
+From the start, every point leads to two new ones. After 30 moves that is about a billion move orders, and the target may be much further away. Which order is the right one?
 
-Keep undoing until the point equals the start, or a coordinate falls below its start. This is correct, but each undo takes away only the smaller coordinate once. With values near 10⁹, a gap like `(1, 2)` to `(10⁹, 2)` takes about 5 × 10⁸ steps. Time is O(tx + ty) in the worst case, and space is O(1).
+Ask the opposite question: which move came last? Both coordinates are at least 1, so adding `y` to `x` always leaves `x` the larger. Adding `x` to `y` always leaves `y` the larger. So the larger coordinate is the one that just changed, and the smaller one is what was added to it.
 
-## Undo many moves with a remainder
+That means every point has only one possible undo: take the smaller coordinate away from the larger. If the two are equal, no move made this point, and there is nothing to undo.
 
-Repeated subtraction of the same smaller number is one remainder. So when `tx > ty`, replace `tx` with `tx % ty` in one step, and do the same with `ty` otherwise. Stop when a coordinate reaches its start, or when they become equal.
+The picture below undoes the moves from `(10, 7)`, looking for the start `(1, 1)`. Each coordinate is a row of boxes. Watch the longer row: each undo cuts the shorter row's length off its end.
 
-Then check the leftover case. If `tx` equals its start, the other coordinate can only grow by steps of `tx`, so `(ty - sy)` must be a whole multiple of `tx`.
+<figure data-figure="one-at-a-time"></figure>
 
-Example `(2, 3)` to `(5, 8)`: from `(5, 8)`, `8 % 5 = 3` gives `(5, 3)`. Now `y` equals its start `3`, so check `(5 - 2) % 3 = 0`. The answer is `true`.
+Stop with `true` when the point equals the start. Stop with `false` when a coordinate falls below its start, because undoing never makes it larger again.
 
-Every two steps at least halve the larger value, so time is O(log max(tx, ty)) and space is O(1).
+This is correct, but slow. To go from `(1, 1)` to `(10⁹, 1)` takes almost a billion undos, each cutting off 1. That is O(tx + ty) time in the worst case, and O(1) space.
+
+## Undo many moves at once with a remainder
+
+In the picture above, 3 was cut off `y` twice in a row: 7, 4, 1. Cutting the same number off for as long as it fits leaves the remainder, so `7 % 3 = 1` does both undos at once.
+
+But could the jump skip the start? Not while both coordinates are above their starts. The smaller one must still shrink later. That can only happen once the other coordinate drops below it. So the larger one must lose every copy that fits, and stopping earlier can't help.
+
+The picture below runs this on the same example. The first two steps are jumps, and the last one checks a gap.
+
+<figure data-figure="in-one-jump"></figure>
+
+### The last run
+
+Once one coordinate is at its start, the jumps must stop. That coordinate may not shrink again, so only the other one can change, by the same amount each time. Its gap to the start must be a whole number of those steps.
+
+The picture below shows a gap that fails, with the start `(2, 1)` and the target `(2, 4)`.
+
+<figure data-figure="gap-too-uneven"></figure>
+
+If the loop ends and neither coordinate is at its start, the answer is `false`. One has dropped below its start, or the two are equal with no undo left.
+
+This way of shrinking two numbers by remainders is Euclid's algorithm, the one that finds a greatest common divisor.
+
+### The traps
+
+A matching coordinate is not enough. From `(2, 1)` to `(2, 4)`, `x` matches, but the gap of 3 is not a whole number of 2s.
+
+One jump too many also fails. From `(8, 5)` to `(13, 5)`, `y` is already at its start. Jumping gives `13 % 5 = 3`, past the 8 we wanted. The gap is `13 - 8 = 5`, exactly one step, so the answer is `true`.
+
+### Cost
+
+A remainder is always less than half of the number it replaces. So each jump more than halves one coordinate, and a billion can be halved only about 30 times. That is O(log max(tx, ty)) time. Only a few numbers are kept, so space is O(1).
