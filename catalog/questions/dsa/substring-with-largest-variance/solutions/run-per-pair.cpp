@@ -14,12 +14,13 @@ public:
                 bool seenB = false;
                 for (char c : s) {
                     if (c != a && c != b) continue;
+                    int before = max(run, 0);  // a run below zero is dropped, so it brings 0
                     if (c == b) {
-                        run = max(run, 0) - 1;
+                        run = before - 1;
                         withB = run;
                         seenB = true;
                     } else {
-                        run = max(run, 0) + 1;
+                        run = before + 1;
                         if (seenB) withB++;
                     }
                     if (seenB && withB > best) best = withB;
