@@ -1,13 +1,49 @@
 ## Simulate the swaps
 
-Walk down the levels. For each level, read its values, sort a copy, then go left to right. Wherever a position holds the wrong value, find the position of the value it needs and swap the two. Each swap fixes one position, and the count of swaps is the answer for that level. Every search for the needed value scans the level again, so a level of m nodes costs O(m²). A level can hold a large share of the tree (the bottom level of a full-looking tree with 100,000 nodes holds about 34,000 nodes), so this is O(n²) time overall in the worst case, O(n) space.
+Sorting a level is easy. The hard part is knowing that you used the fewest swaps.
 
-## Count the trails
+Values can only move within their level, so each level is a separate job. Add up the swaps of all the levels.
 
-Within one level, the values need to move around. Think of each position as pointing to the position its value belongs to. Those pointers split into trails that loop back on themselves. A loop of c positions can be sorted with c minus 1 swaps, because each swap puts one value in place and shortens the loop by one. Loops don't help each other, so the answer for a level is its size minus its number of loops.
+For one level, sort a copy of its values. The copy says which value each position needs. Go from left to right. When a position holds the wrong value, search the rest of the level for the right one and swap it in.
 
-To count loops, sort the indices by value. Then walk from each unvisited position, marking it, until the walk returns to its start. Add (loop length minus 1) for each loop.
+The picture below does this on the fourth example. Its levels read `5`, then `8, 2`, then `7, 3, 9, 1`.
 
-Take the bottom level of the third example, `[3, 1, 2]`. Position 0 holds 3, which belongs at position 2. Position 2 holds 2, which belongs at position 1. Position 1 holds 1, which belongs at position 0. That is one loop of three positions, so 2 swaps: 3 and 1 give `[1, 3, 2]`, then 3 and 2 give `[1, 2, 3]`.
+<figure data-figure="swap-home"></figure>
 
-Every node is visited once in the walk, and the sort of each level dominates, so the whole method is O(n log n) time and O(n) space.
+Every swap puts one value home for good. The next section shows why no plan can use fewer.
+
+The slow part is the search. Each wrong position scans the rest of its level again. In a full tree of 100,000 nodes, the bottom level alone has 34,465. With shuffled values, that is about 300 million looks. The time is O(n²) in the worst case, and the space is O(n).
+
+## Count the loops
+
+We were asked for the number of swaps, not for the sorted tree. Can we get the number without moving anything?
+
+Ask each position one thing: where does the value I need sit now? Draw an arrow to that place.
+
+<figure data-figure="loops"></figure>
+
+The arrows always form separate loops. A position that already holds its value is a loop of one. The standard name for such a loop is a cycle.
+
+Now look at a swap as something that changes loops. The next picture tries two different swaps on the same level.
+
+<figure data-figure="one-swap"></figure>
+
+**A swap adds at most one loop, and a sorted level has one loop for each position.** So a level needs at least its size minus its number of loops. Cutting one position off a loop with each swap reaches exactly that. A loop of `c` positions therefore costs `c - 1` swaps.
+
+So the code only counts. Sort the positions of a level by the values they hold. The first position in that order holds the value position 0 needs, the next one holds what position 1 needs, and so on. Those are the `arrows`. Walk each loop once, mark its positions, and add its length minus one.
+
+<figure data-figure="count-loops"></figure>
+
+The three levels need 0, 1 and 2 swaps, so the answer is 3.
+
+### Where near-misses break
+
+Counting pairs that are out of order gives the number of swaps between neighbours. Here any two nodes on a level may swap. On a bottom level of `3, 2, 1, 7`, three pairs are out of order, but swapping 3 and 1 fixes them all.
+
+Counting the wrong positions and halving works only when every loop has two positions. On `2, 3, 1`, three positions are wrong and half of that rounds down to 1. The level is one loop of three, so it needs 2.
+
+Without the marks, a loop is counted again from each of its positions. On `7, 6, 2, 1`, two loops of two would count as four swaps instead of two.
+
+### Cost
+
+Sorting the positions of every level takes O(n log n) time in total. The walks visit each position once, which adds O(n). The level, the arrows and the marks take O(n) space.

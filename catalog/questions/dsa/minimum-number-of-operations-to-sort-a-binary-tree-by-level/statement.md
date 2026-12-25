@@ -1,10 +1,12 @@
-A binary tree is handed to you through its root node. Every node holds a different whole number.
+You are given the root of a binary tree. Every node holds a different whole number.
 
-The root is at depth 0, and each step down adds 1 to the depth. Nodes at the same depth form a level. Read a level from left to right.
+Nodes at the same distance from the root form a level. A level is read from left to right.
 
-Pick any two nodes on the same level and exchange their values. The nodes themselves stay where they are.
+In one operation, pick any two nodes on the same level and swap their values. The nodes themselves stay where they are.
 
-Return the fewest exchanges needed so that every level, read from left to right, has its values in strictly increasing order.
+<figure data-figure="question"></figure>
+
+Return the smallest number of operations after which every level reads in strictly increasing order.
 
 ## Constraints
 
