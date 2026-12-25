@@ -1,13 +1,14 @@
 def asteroids_destroyed(mass: int, asteroids: list[int]) -> bool:
-    remaining = list(asteroids)
+    current = mass
+    remaining = list(range(len(asteroids)))  # positions of the asteroids left
     while remaining:
-        # Scan every asteroid left and take the largest one the planet can beat right now.
+        # Look at every asteroid left. Take the largest one the planet can beat right now.
         best = -1
-        for a in remaining:
-            if a <= mass and a > best:
-                best = a
-        if best < 0:
+        for i in remaining:
+            if asteroids[i] <= current and (best == -1 or asteroids[i] > asteroids[best]):
+                best = i
+        if best == -1:
             return False
         remaining.remove(best)
-        mass += best
+        current += asteroids[best]
     return True

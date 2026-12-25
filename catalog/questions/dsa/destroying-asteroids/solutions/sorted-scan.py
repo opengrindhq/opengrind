@@ -1,6 +1,8 @@
 def asteroids_destroyed(mass: int, asteroids: list[int]) -> bool:
-    for a in sorted(asteroids):
-        if a > mass:
+    order = sorted(asteroids)
+    current = mass
+    for a in order:
+        if a > current:
             return False
-        mass += a
+        current += a
     return True
