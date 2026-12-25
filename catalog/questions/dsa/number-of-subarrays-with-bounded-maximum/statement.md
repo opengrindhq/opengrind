@@ -1,8 +1,10 @@
-Given a list of non-negative whole numbers `nums` and two bounds, `left` and `right`, count the pieces of `nums` that are contiguous, non-empty, and whose largest value is at least `left` and at most `right`.
+You are given a list of non-negative integers `nums` and two bounds, `left` and `right`. A piece is one or more neighbouring entries of `nums`.
 
-A piece is a run of neighbouring entries, so a piece can hold entries that are outside the bounds, as long as its largest value is inside them.
+A piece counts when its largest value is at least `left` and at most `right`. Its other values may be below `left`.
 
-Return the number of such pieces. The tests are built so that the count fits in a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return how many pieces count, or 0 when none do. Pieces at different positions are counted separately, even when they hold the same values. The answer always fits in a 32-bit integer.
 
 ## Constraints
 

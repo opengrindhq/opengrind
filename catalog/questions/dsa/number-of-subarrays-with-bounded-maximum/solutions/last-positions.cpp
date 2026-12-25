@@ -9,7 +9,8 @@ public:
         for (int i = 0; i < (int)nums.size(); i++) {
             if (nums[i] > right) lastBlocker = i;
             else if (nums[i] >= left) lastInside = i;
-            total += max(0, lastInside - lastBlocker);
+            int starts = max(0, lastInside - lastBlocker);
+            total += starts;
         }
         return total;
     }
