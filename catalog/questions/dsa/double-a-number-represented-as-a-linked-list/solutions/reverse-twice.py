@@ -6,15 +6,16 @@ def double_it(head: ListNode) -> ListNode:
         return prev
 
     head = reverse(head)
-    carry = 0
     last = None
     node = head
+    carry = 0
     while node is not None:
-        total = 2 * node.val + carry
+        digit = node.val
+        total = 2 * digit + carry
         node.val = total % 10
         carry = total // 10
         last = node
         node = node.next
     if carry:
-        last.next = ListNode(carry, None)
+        last.next = extra = ListNode(carry, None)
     return reverse(head)
