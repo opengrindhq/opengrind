@@ -1,25 +1,30 @@
 ## Pattern
 
-Mathematical reasoning and edge-case elimination.
+Reasoning from the definition: test the largest possible answer first, and find that it settles the question.
 
 ## Key insight
 
-A string is always a subsequence of itself. If string a differs from string b, the longer string can never appear as a subsequence inside the other string, making the longer string itself the longest possible uncommon subsequence. If the two strings are identical, every subsequence is common to both.
+A string is a subsequence of itself. If the two strings differ, the other one can't make the longer one: it has too few letters, or, on a tie, none to spare. So the whole longer string, or either one on a tie, is uncommon.
 
 ## Questions that lead there
 
-1. What is the longest subsequence of any string?
-2. If string a is longer than string b, can string a ever be a subsequence of string b?
-3. If string a and string b have the same length but are distinct, can string a be a subsequence of string b?
-4. What is the only case where no uncommon subsequence can be found?
+1. Show `question`. Name a string that `star` can make and `moon` can't.
+2. How would you find the longest one with no cleverness at all? Show `every-string`, then step through it.
+3. Which box held the longest green string? How many choices of letters would a word of 100 letters have?
+4. What is the longest string any word can make by deleting letters?
+5. Can `up` make `cup`? Show `too-long`, one stage at a time. Did it matter which letters `up` has?
+6. Now take two different words of the same length. What happens if you delete even one letter? Show `same-length`.
+7. When can no uncommon string exist? Show `twins`.
+8. So what do you need to check, and what do you return?
 
 ## Traps
 
-- **Assuming equal lengths mean equal strings.** Two distinct strings of the same length are not subsequences of each other, as tested in `same-length-distinct`.
-- **Returning -1 when one string is a subsequence of the other.** If string a is a subsequence of b but b is longer, b cannot be a subsequence of a, so b is an uncommon subsequence. Fails `one-subsequence-of-other`.
-- **Overcomplicating identical strings.** When two strings are completely equal, all subsequences match, which requires returning -1. Tested by `same-length-equal`.
+- **Comparing only the lengths.** Equal lengths don't mean equal strings. `same-length-distinct` returns -1 instead of 3.
+- **Returning -1 when one string is inside the other.** Ask which of the two is really shared. `one-subsequence-of-other` returns -1 instead of 5.
+- **Forgetting the equal case.** Returning the larger length every time gives 5 instead of -1 on `same-length-equal`.
+- **Trying only the first string.** The second may be longer. `single-vs-longer` returns -1 instead of 6.
 
 ## Prerequisites
 
-- Subsequence definition.
-- String equality and length operations.
+- What a subsequence is: letters kept in order, not necessarily side by side.
+- Comparing two strings, and finding their lengths.
