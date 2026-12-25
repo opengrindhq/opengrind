@@ -3,11 +3,11 @@ class Solution {
         int target = tickets[k];
         int total = 0;
         for (int i = 0; i < tickets.length; i++) {
-            if (i <= k) {
-                total += Math.min(tickets[i], target);
-            } else {
-                total += Math.min(tickets[i], target - 1);
-            }
+            int t = tickets[i];
+            // Anyone behind k misses the last round: k buys before them in it and is done.
+            int cap = i <= k ? target : target - 1;
+            int share = Math.min(t, cap);
+            total += share;
         }
         return total;
     }
