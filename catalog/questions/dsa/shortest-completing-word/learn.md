@@ -9,9 +9,9 @@ Which copy of a letter a word uses doesn't matter, only how many copies it has. 
 ## Questions that lead there
 
 1. Show `question`. Which characters of the plate matter, and which can you skip?
-2. Check the first word by hand. It has an s and an o, so why does it not complete the plate?
+2. Check the first word by hand. It has a t and an e, so why does it not complete the plate?
 3. So what must you know about each letter of the plate? Does its place on the plate matter?
-4. Show `tally`, then step through it. What do the capital S and the small s have in common? How often do you need to do this for a thousand words?
+4. Show `tally`, then step through it. What do the capital T and the small t have in common? How often do you need to do this for a thousand words?
 5. Now count one word's letters too. What do you compare, and what makes the word fail?
 6. Do extra letters in the word do any harm?
 7. What do you have to remember as you go through the words?

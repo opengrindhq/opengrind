@@ -10,7 +10,7 @@ Which copy we strike never matters. Only how many copies there are does. So coun
 
 The plate is the same for every word, so count it once, before reading any word. Turn each letter into lower case, and skip anything that isn't a letter.
 
-The picture below does this for the fourth example. Watch the capital `S` and the small `s` add to the same count.
+The picture below does this for the fourth example. Watch the capital `T` and the small `t` add to the same count.
 
 <figure data-figure="tally"></figure>
 
@@ -28,7 +28,7 @@ The picture below goes through the six words. Watch for a count below the one in
 
 If a word has too few copies of some letter, it doesn't complete the plate. If no count is too low, every letter on the plate gets a copy of its own. Extra letters do no harm. So comparing counts gives the right verdict for each word.
 
-A skipped word is at least as long as the best one, so it is never a better answer. On a tie, the best word came earlier in the list, and the earlier word must win. That is why a word replaces the best only when it is strictly shorter. With "no longer than" instead, the fourth example would return `loss`, not `boss`.
+A skipped word is at least as long as the best one, so it is never a better answer. On a tie, the best word came earlier in the list, and the earlier word must win. That is why a word replaces the best only when it is strictly shorter. With "no longer than" instead, the fourth example would return `test`, not `tent`.
 
 A plate with no letters needs nothing. Every word completes it, so the first of the shortest words wins.
 
@@ -38,7 +38,7 @@ It is tempting to keep the plate's letters in a set and ask only whether each on
 
 <figure data-figure="only-appears"></figure>
 
-It keeps `soap`, which has one `s` where the plate needs two. Then `boss`, the right answer, is no shorter than `soap`, so it is turned away.
+It keeps `tape`, which has one `t` where the plate needs two. Then `tent`, the right answer, is no shorter than `tape`, so it is turned away.
 
 ### Cost
 
