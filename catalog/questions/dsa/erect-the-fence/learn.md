@@ -1,27 +1,34 @@
 ## Pattern
 
-Find the outside of a set of points. Sort the points, then walk them once from each end and keep only the points that still bend the right way.
+Walk the outside of a set of points. Sort them, then make one pass each way, and drop a point whenever the path turns the wrong way.
 
 ## Key insight
 
-A point is on the fence when a straight line can pass through it with every other point on one side. Sorting by x makes the outside easy to walk: each new point either bends the outline one way, which removes the last point, or it does not.
+On a walk along the bottom from left to right, a right turn puts the middle tree above the straight line between its neighbours. So that tree is not on the lower side, whatever comes later. A straight turn keeps it, because the fence touches it.
 
 ## Questions that lead there
 
-1. How would you decide, for one tree, whether it is on the fence? What does the line through it need to do?
-2. How many lines does a test of every tree take? What happens when there are 3,000 trees?
-3. Sort the trees by x. Which tree is certainly on the fence?
-4. Walking from left to right, when is the last tree in your chain no longer needed?
-5. What does a clockwise turn look like, and what does a straight turn look like?
-6. Why do you need to walk the trees twice, and what do the two walks together cover?
+1. Show `question`. Which trees does the tightest fence touch, and how did you see it?
+2. For one tree, how could a straight line prove that it is on the fence? What must be true of the other trees?
+3. How can a sum say which side of the line a tree is on? Show `every-line`, then step through it.
+4. How many checks could that take for 3,000 trees?
+5. Now walk along the bottom of the garden from left to right. Which way does a fence with no dents turn?
+6. Show `cut-corner` up to the path. It turned right. What does the straight line between the outer two trees say about the middle one? Now show the straight line.
+7. After you drop a tree, why must you test again before the new tree joins?
+8. What do you do when the three trees are in a straight line?
+9. Which part of the fence is still missing after the first walk? Show `two-walks`, then step through it.
+10. Each tree joins once in a walk. How often can it be dropped, and what does that make the cost?
 
 ## Traps
 
-- **Dropping trees on a straight side.** Ask: "Is a tree on a straight stretch of the fence still on the fence?" Let them run `edge-midpoints`.
-- **Treating the top and bottom sides differently.** Ask: "Does your rule for a straight stretch work the same on the top side as on the bottom?" Let them run `top-edge-only`.
-- **A single tree.** Ask what the loop over partners does when there are no partners. Let them run `single-tree`.
+- **Dropping a tree on a straight stretch.** Ask: "The turn is 0. Does the fence touch the middle tree?" Let them run `edge-midpoints`.
+- **Treating the two sides differently.** Ask: "Does a straight stretch on the top count the same as one on the bottom?" Let them run `top-edge-only`.
+- **Walking only one way.** Ask: "Which trees did the first walk drop that the fence still touches?" Let them run `diamond-center`.
+- **A single tree, in the version that tests lines.** Ask what the loop over partners does when there are none. Let them run `single-tree`.
+- **Listing the end trees twice.** Ask: "Which trees are on both sides?" Let them run `triangle-inside`.
 
 ## Prerequisites
 
-- Coordinates, and the cross product of two vectors as a turn direction.
-- Sorting points, and a stack used to keep the last few items of a walk.
+- Coordinates, and which side of a line a point is on.
+- Sorting by one value, then by another.
+- A stack: add and remove at one end.

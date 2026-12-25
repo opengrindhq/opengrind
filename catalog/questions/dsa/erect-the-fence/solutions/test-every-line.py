@@ -3,17 +3,17 @@ def outer_trees(trees):
     if len(pts) == 1:
         return [list(pts[0])]
 
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
     fence = []
     for p in pts:
         for q in pts:
             if q == p:
                 continue
-            sides = [cross(p, q, r) for r in pts]
-            # p is on the fence if the line through p and q leaves every tree on one closed side.
-            if min(sides) >= 0 or max(sides) <= 0:
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            # Above 0: r is left of the line from p to q. Below 0: right of it. 0: on it.
+            sides = [dx * (r[1] - p[1]) - dy * (r[0] - p[0]) for r in pts]
+            lowest, highest = min(sides), max(sides)
+            # p is on the fence if no two trees are on opposite sides of the line.
+            if lowest >= 0 or highest <= 0:
                 fence.append(list(p))
                 break
     return fence
