@@ -1,5 +1,5 @@
 def find_special_integer(arr):
-    # Counts each distinct value by walking the whole array. Correct, but slow on long arrays.
+    # Counts each distinct value by reading the whole array. Correct, but slow on long arrays.
     needed = len(arr) / 4
     for value in set(arr):
         count = 0
