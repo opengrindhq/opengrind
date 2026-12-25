@@ -10,25 +10,38 @@ public:
         int m = mat.size();
         int n = mat[0].size();
         unordered_map<int, vector<int>> diagonals;
+        collect(mat, diagonals);
+        order(diagonals);
 
+        vector<vector<int>> result(m, vector<int>(n));
         for (int r = 0; r < m; ++r) {
             for (int c = 0; c < n; ++c) {
-                diagonals[r - c].push_back(mat[r][c]);
-            }
-        }
-
-        for (auto& entry : diagonals) {
-            sort(entry.second.rbegin(), entry.second.rend());
-        }
-
-        vector<vector<int>> result = mat;
-        for (int r = 0; r < m; ++r) {
-            for (int c = 0; c < n; ++c) {
-                result[r][c] = diagonals[r - c].back();
-                diagonals[r - c].pop_back();
+                int key = r - c;
+                int value = diagonals[key].back();
+                diagonals[key].pop_back();
+                result[r][c] = value;
             }
         }
 
         return result;
+    }
+
+private:
+    void collect(const vector<vector<int>>& mat, unordered_map<int, vector<int>>& groups) {
+        int m = mat.size();
+        int n = mat[0].size();
+        for (int r = 0; r < m; ++r) {
+            for (int c = 0; c < n; ++c) {
+                int key = r - c;  // the same for every cell on one diagonal
+                groups[key].push_back(mat[r][c]);
+            }
+        }
+    }
+
+    void order(unordered_map<int, vector<int>>& diagonals) {
+        for (auto& entry : diagonals) {
+            vector<int>& d = entry.second;
+            sort(d.rbegin(), d.rend());  // largest first: the smallest is last, where pop_back() takes it
+        }
     }
 };
