@@ -2,6 +2,10 @@ A word is built from two letters only, `a` and `b`. Decide whether the word is i
 
 Return `true` if the word is in order, and `false` otherwise.
 
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= s.length <= 100`
