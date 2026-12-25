@@ -20,9 +20,12 @@ private:
             int right = m - 1 - left;
             vector<TreeNode*> leftTrees = build(left, memo);
             vector<TreeNode*> rightTrees = build(right, memo);
-            for (TreeNode* l : leftTrees)
-                for (TreeNode* r : rightTrees)
-                    trees.push_back(new TreeNode(0, l, r));
+            for (TreeNode* leftTree : leftTrees) {
+                for (TreeNode* rightTree : rightTrees) {
+                    TreeNode* tree = new TreeNode(0, leftTree, rightTree);
+                    trees.push_back(tree);
+                }
+            }
         }
         memo[m] = trees;
         return trees;

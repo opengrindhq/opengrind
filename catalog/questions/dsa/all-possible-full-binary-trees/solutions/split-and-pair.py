@@ -10,9 +10,12 @@ def all_possible_f_b_t(n: int) -> list[TreeNode]:
             trees = []
             for left in range(1, m - 1, 2):
                 right = m - 1 - left
-                for left_tree in build(left):
-                    for right_tree in build(right):
-                        trees.append(TreeNode(0, left_tree, right_tree))
+                left_trees = build(left)
+                right_trees = build(right)
+                for left_tree in left_trees:
+                    for right_tree in right_trees:
+                        tree = TreeNode(0, left_tree, right_tree)
+                        trees.append(tree)
             memo[m] = trees
         return memo[m]
 

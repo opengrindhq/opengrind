@@ -14,9 +14,14 @@ class Solution {
         List<TreeNode> trees = new ArrayList<>();
         for (int left = 1; left <= m - 2; left += 2) {
             int right = m - 1 - left;
-            for (TreeNode l : build(left, memo))
-                for (TreeNode r : build(right, memo))
-                    trees.add(new TreeNode(0, l, r));
+            List<TreeNode> leftTrees = build(left, memo);
+            List<TreeNode> rightTrees = build(right, memo);
+            for (TreeNode leftTree : leftTrees) {
+                for (TreeNode rightTree : rightTrees) {
+                    TreeNode tree = new TreeNode(0, leftTree, rightTree);
+                    trees.add(tree);
+                }
+            }
         }
         memo.put(m, trees);
         return trees;
