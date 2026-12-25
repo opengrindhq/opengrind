@@ -2,7 +2,7 @@
 
 One sentence alone can't tell you that a word is uncommon. A second copy may be in the same sentence, or in the other one.
 
-The direct way takes each word and reads both sentences from start to end, looking for another copy. It is correct. But 200 letters can hold 100 words, so two full sentences make 200 reads of 200 words. That is 40,000 comparisons, and a word that repeats is searched for again each time.
+The direct way takes each word and reads both sentences from start to end, looking for another copy. It is correct. But 200 characters can hold 100 words, so two full sentences make 200 reads of 200 words. That is 40,000 comparisons, and a word that repeats is searched for again each time.
 
 ### Each sentence alone is not enough
 
