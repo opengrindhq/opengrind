@@ -8,11 +8,12 @@ public:
     int maximumDifference(vector<int>& nums) {
         int min_val = nums[0];
         int best = -1;
-        for (size_t i = 1; i < nums.size(); i++) {
-            if (nums[i] > min_val) {
-                best = max(best, nums[i] - min_val);
+        for (size_t j = 1; j < nums.size(); j++) {
+            if (nums[j] > min_val) {
+                int difference = nums[j] - min_val;  // the best pair that ends at j
+                best = max(best, difference);
             } else {
-                min_val = nums[i];
+                min_val = nums[j];
             }
         }
         return best;

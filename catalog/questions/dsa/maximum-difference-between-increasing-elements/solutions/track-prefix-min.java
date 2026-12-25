@@ -2,11 +2,12 @@ class Solution {
     public int maximumDifference(int[] nums) {
         int minVal = nums[0];
         int best = -1;
-        for (int i = 1; i < nums.length; i++) {
-            if (nums[i] > minVal) {
-                best = Math.max(best, nums[i] - minVal);
+        for (int j = 1; j < nums.length; j++) {
+            if (nums[j] > minVal) {
+                int difference = nums[j] - minVal;  // the best pair that ends at j
+                best = Math.max(best, difference);
             } else {
-                minVal = nums[i];
+                minVal = nums[j];
             }
         }
         return best;
