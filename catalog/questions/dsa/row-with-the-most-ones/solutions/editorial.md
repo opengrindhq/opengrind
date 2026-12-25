@@ -26,7 +26,7 @@ The picture below runs this on the same grid. Watch the crossed-out cells. Each 
 
 <figure data-figure="walk"></figure>
 
-Counting every row read all 30 cells. This walk reads 9.
+Counting every row read all 30 cells. This walk reads 9. Its path goes only left and down, like a flight of stairs, so it is called a staircase walk.
 
 ### Why nothing is missed
 
