@@ -3,11 +3,11 @@ def climb_leaderboard(leaderboard: list[int], scores: list[int]) -> list[int]:
     for s in leaderboard:
         if not distinct or distinct[-1] != s:
             distinct.append(s)
-    # distinct is highest first and scores are lowest first, so the cut point only moves toward the front.
-    top = len(distinct)
+    # The game scores never fall, so a board score passed once stays passed.
+    above = len(distinct)  # how many different board scores are not passed yet
     ranks = []
     for s in scores:
-        while top > 0 and distinct[top - 1] <= s:
-            top -= 1
-        ranks.append(top + 1)
+        while above > 0 and distinct[above - 1] <= s:
+            above -= 1
+        ranks.append(above + 1)
     return ranks

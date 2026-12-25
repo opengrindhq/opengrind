@@ -1,18 +1,49 @@
-## Count the higher scores for each round
+## Count the scores above, round by round
 
-For each game score, look at the whole board and collect the different scores above it. The rank is that number plus one. Repeats on the board count once, because tied players share a rank. This is correct, but it walks the board again for every round: `O(N * M)` time, with up to 10,000 board entries and 1,000 rounds, and `O(N)` space for the set. At these limits that is about ten million steps, so it is a fair first answer.
+A rank is one more than the number of board scores above. Counting is easy. The care goes into what counts, and into not counting it again for every round.
 
-## Walk both sorted lists
+The simple way takes each game score and looks at the whole board. It collects the **different** scores above, then adds one. The picture below runs it on example 1.
 
-Two facts make one pass enough. The game scores only rise, so the number of higher scores can only fall. And the board is sorted, so the scores above any value always sit at the front.
+<figure data-figure="scan"></figure>
 
-First remove repeats from the board, keeping one copy of each score, highest first. Then keep a cut point, starting just past the last entry. For each game score, move the cut point toward the front while the entry just before it is at or below the score. The rank is the cut point plus one.
+Two near-misses are worth seeing. The first counts every copy of a repeated score. Example 2 has three 7s at the top:
 
-Walk through example 1. The board 90, 90, 70, 65, 65, 30, 12 becomes 90, 70, 65, 30, 12, and the cut point starts at 5.
+<figure data-figure="every-copy"></figure>
 
-- Score 8: the entry before the cut is 12, which is above 8. The cut stays at 5. Rank 6.
-- Score 30: 12 is at or below 30, so the cut moves to 4. Then 30 is also at or below 30, so it moves to 3. The entry before it, 65, is above 30. Rank 4.
-- Score 65: 65 is at or below 65, so the cut moves to 2. The entry before it, 70, is above. Rank 3.
-- Score 95: 70 and then 90 are at or below 95, so the cut moves to 0. Rank 1.
+Tied players share a rank, so three 7s take one place. The second near-miss counts a board score that equals the game score:
 
-Each move passes an entry for good, so there are at most N moves in total. That gives `O(N + M)` time and `O(N)` space for the distinct list.
+<figure data-figure="tie-above"></figure>
+
+A tie is not above. The test must be `x > s`, not `x >= s`.
+
+The count is right, but it reads the whole board again for every round. That is O(n·m) for `n` board scores and `m` game scores. At the limits, 10,000 board scores and 1,000 rounds make 10 million looks. That is fine here, and slow if both lists grow. The set of different scores takes O(n) space.
+
+## Pass each board score once
+
+Both lists are sorted, and the first approach never uses that. The game scores never fall. So once a game score has reached a board score, no later game score can be below it. That board score is **passed**, and nobody needs to look at it again.
+
+First drop the repeats. Equal scores stand side by side on a sorted board, so comparing with the last score kept finds them all.
+
+<figure data-figure="repeats"></figure>
+
+Now keep `above`, the number of different scores not passed yet. It starts as all of them. Each game score passes board scores from the lowest up, until it meets one that is higher. Its rank is `above + 1`.
+
+In the picture below, watch the crossed boxes grow. Each one is a look that the first approach made and this one skips.
+
+<figure data-figure="pass"></figure>
+
+Keeping one position in each sorted list, and only ever moving it forward, is called **two pointers**.
+
+### Why the count is right
+
+Every passed score is at or below the current game score, because an earlier or current game score reached it. The first score not passed is above it. Every score to its left is higher still, so those are above too. So `above` counts exactly the right scores.
+
+### The traps
+
+- **Stopping at a tie.** The loop passes a board score with `<=`. With `<`, the test `equal-score-trap` gives 4, 3, 2 in place of 3, 2, 1.
+- **Keeping the repeats.** Without the first step, a board of two equal top scores takes two places. The test `value-limits-top` then gives 3 in place of 2.
+- **Running off the board.** A game score can pass everything, as 95 does. The loop checks `above > 0` before it reads the board, and the rank is 1.
+
+### Cost
+
+Dropping the repeats reads each board score once. After that, each look either passes a board score for good or ends a round. So there are at most `n + m` looks, and the time is O(n + m). The list of different scores takes O(n) space.
