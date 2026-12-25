@@ -54,6 +54,6 @@ The first search takes each cell once, so it is O(n²) time. In the second, a ce
 
 ### Another way to find the route
 
-The JavaScript code does the first job the same way and the second one differently. It picks a score and asks whether some route stays at least that far from every thief. A plain search over the cells that are far enough answers that.
+The second job can also be done without a heap. Pick a score and ask whether some route stays at least that far from every thief. A plain search over the cells that are far enough answers that.
 
-If one score works, every lower score works too. So it halves the range of scores each time, which is binary search on the answer. There are about 2n scores to choose from, so this is also O(n² log n) time and O(n²) space.
+If one score works, every lower score works too. So you can halve the range of scores each time, which is binary search on the answer. There are about 2n scores to choose from, so this is also O(n² log n) time and O(n²) space.

@@ -38,51 +38,69 @@ function maximumSafenessFactor(grid) {
     }
   }
 
-  function canReach(target) {
-    if (dist[0][0] < target || dist[n - 1][n - 1] < target) {
-      return false;
-    }
-    const visited = new Uint8Array(n * n);
-    visited[0] = 1;
-    const bqR = [0];
-    const bqC = [0];
-    let bHead = 0;
+  // A max-heap of [score, row, column], highest score on top.
+  const heap = [];
 
-    while (bHead < bqR.length) {
-      const r = bqR[bHead];
-      const c = bqC[bHead++];
-      if (r === n - 1 && c === n - 1) {
-        return true;
+  function push(entry) {
+    let i = heap.length;
+    heap.push(entry);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent][0] >= entry[0]) {
+        break;
       }
-      for (let i = 0; i < 4; i++) {
-        const nr = r + dr[i];
-        const nc = c + dc[i];
-        if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
-          const idx = nr * n + nc;
-          if (!visited[idx] && dist[nr][nc] >= target) {
-            visited[idx] = 1;
-            bqR.push(nr);
-            bqC.push(nc);
-          }
+      heap[i] = heap[parent];
+      i = parent;
+    }
+    heap[i] = entry;
+  }
+
+  function pop() {
+    const top = heap[0];
+    const last = heap.pop();
+    const size = heap.length;
+    if (size > 0) {
+      let i = 0;
+      while (2 * i + 1 < size) {
+        let child = 2 * i + 1;
+        if (child + 1 < size && heap[child + 1][0] > heap[child][0]) {
+          child++;
+        }
+        if (heap[child][0] <= last[0]) {
+          break;
+        }
+        heap[i] = heap[child];
+        i = child;
+      }
+      heap[i] = last;
+    }
+    return top;
+  }
+
+  const maxSafe = Array.from({ length: n }, () => new Int32Array(n).fill(-1));
+  maxSafe[0][0] = dist[0][0];
+  push([dist[0][0], 0, 0]);
+
+  while (heap.length > 0) {
+    const [d, r, c] = pop();
+    if (d < maxSafe[r][c]) {
+      continue;
+    }
+    if (r === n - 1 && c === n - 1) {
+      return d;
+    }
+    for (let i = 0; i < 4; i++) {
+      const nr = r + dr[i];
+      const nc = c + dc[i];
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+        const next = Math.min(d, dist[nr][nc]);
+        if (next > maxSafe[nr][nc]) {
+          maxSafe[nr][nc] = next;
+          push([next, nr, nc]);
         }
       }
     }
-    return false;
   }
 
-  let low = 0;
-  let high = 2 * n;
-  let best = 0;
-
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2);
-    if (canReach(mid)) {
-      best = mid;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
-  }
-
-  return best;
+  return 0;
 }
