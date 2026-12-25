@@ -1,18 +1,37 @@
-## Read the groups in level order
+## Read the groups in level order and link them
 
-The list is the tree written out level by level. The first number is the root. After it come the groups, one per node, in the same level order. Each group lists a node's children in their given order, followed by -1.
+A node may have many children, but a binary node holds only two links. So a parent can't point at all of its children. Something else has to.
 
-Create one binary node for each label as you meet it. Then walk the groups in order. For a parent with children c1, c2, ..., ck, set the parent's left pointer to c1, and set each ci's right pointer to c(i+1). A node with no children has an empty group, so it gets no left pointer. The last child gets no right pointer.
+### Two links are enough
 
-Take example-1, the list 2 5 1 -1 3 4 -1 6 -1 -1 -1 -1. The parents come in the order 2, 5, 1, 3, 4, 6.
+Let each parent point at its first child only. The other children are now cut off, but every child still has a link to spare. The first child can point at the second, the second at the third, and so on.
 
-| Parent | Group | Links made |
-|---|---|---|
-| 2 | 5 1 | left of 2 is 5; right of 5 is 1 |
-| 5 | 3 4 | left of 5 is 3; right of 3 is 4 |
-| 1 | 6 | left of 1 is 6 |
-| 3, 4, 6 | empty | none |
+The picture below does this to a tree whose root has three children. The nodes stay in place while the links change. Watch which nodes get cut off, and how the orange links reach them again.
 
-The root is 2, so the binary tree in level order is [2, 5, null, 3, 1, null, 4, 6].
+<figure data-figure="two-links"></figure>
 
-Each number in the list is read once, and each label gets one node. So the time is O(N), and the map from label to node takes O(N) space. The list itself holds 2N numbers.
+This is known as the left-child right-sibling form. Left means "my first child" and right means "my next sibling". Nothing is lost: to list a node's children, go left once, then keep going right.
+
+### Reading the list
+
+We don't need to build the given tree first. Each link we need sits inside one group. The first label in a group is the parent's left child. Each later label is the right child of the label before it.
+
+We do need to know whose group we are reading. The groups come in level order, so keep a row of parents in that order. It starts with the root. When a group is read, its children join the end of the row. The next group always belongs to the next parent in the row. A row that is served from the front and filled at the back is a queue.
+
+A map from label to binary node finds a parent's node when its turn comes.
+
+The picture below runs this on the same tree. Watch the row of parents: its next label always owns the next group.
+
+<figure data-figure="group-by-group"></figure>
+
+### Why it's correct
+
+Every node except the root is listed in exactly one group. So exactly one link leads to it, from its parent or from the sibling before it. The order inside the group decides which.
+
+Two mistakes break this on `[1, 2, 3, 4, -1, -1, -1, -1]`, where node 1 has the children 2, 3 and 4. Without the right links, 3 and 4 disappear. With the left link on the last child, 4, nothing leads to 2, so 2 and 3 can't be reached.
+
+A node with no children still has a group, a lone -1. Step past it too. Otherwise the next parent stops at that same -1 and seems to have no children either.
+
+### Cost
+
+The list has 2N numbers, and each is read once. Each label gets one node and at most one link leading to it. So the time is O(N). The map and the row of parents each hold N labels, so the space is O(N).
