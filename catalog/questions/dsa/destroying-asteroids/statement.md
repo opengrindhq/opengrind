@@ -1,6 +1,8 @@
-A planet has a starting mass, `mass`. A list `asteroids` gives the mass of each asteroid, where `asteroids[i]` is the mass of asteroid `i`.
+A planet has a starting mass, `mass`. A list `asteroids` gives the mass of each asteroid. Masses can repeat.
 
-The planet meets the asteroids one at a time, in any order you choose. When it meets an asteroid whose mass is at most its own, it destroys that asteroid and gains the asteroid's mass. If an asteroid is heavier than the planet, the planet is destroyed.
+The planet meets the asteroids one at a time, in any order you choose. If the asteroid's mass is at most the planet's mass, the asteroid is destroyed and its mass is added to the planet. If the asteroid is heavier, the planet is destroyed.
+
+<figure data-figure="question"></figure>
 
 Return `true` if the planet can destroy every asteroid, and `false` otherwise.
 
