@@ -25,7 +25,7 @@ Equality passes along a chain: if a equals b and b equals c, then a equals c. So
 - **Checking != as you read.** Ask: "What if the == that ties these letters comes later?" Let them run `order-trap`.
 - **Looking only at pairs written in one equation.** Ask: "Does any single equation say a equals c?" Let them run `transitive-trap`.
 - **Comparing parents, not roots.** Two letters can have different parents and still lead to one root. Let them run `cycle-break`.
-- **Relabelling only the letters named in the equation.** Ask what happens to the letters tied to them earlier. Let them run `example-4`.
+- **Relabelling only the letters named in the equation.** Ask what happens to the letters tied to them earlier. On a==b, then c==b, letter b swaps between two labels and the passes never settle.
 - **Skipping an equation that names one letter twice.** Ask: "Can a letter differ from itself?" Let them run `single-self-unequal`.
 
 ## Prerequisites

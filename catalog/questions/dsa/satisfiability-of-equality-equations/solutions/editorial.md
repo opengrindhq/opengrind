@@ -38,7 +38,7 @@ It is tempting to check each `!=` as you read it. But a later `==` can still tie
 
 <figure data-figure="too-early"></figure>
 
-The smallest case is `order-trap`: `a!=b`, then `a==b`. The same letter twice needs no special code. In `a!=a` both roots are the same, so the answer is `false`.
+The smallest case is `a!=b`, then `a==b`. The same letter twice needs no special code. In `a!=a` both roots are the same, so the answer is `false`.
 
 ### Cost
 
