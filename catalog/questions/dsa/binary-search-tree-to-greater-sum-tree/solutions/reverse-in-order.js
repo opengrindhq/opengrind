@@ -3,7 +3,8 @@ function bstToGst(root) {
     function visit(node) {
         if (node === null) return;
         visit(node.right);
-        total += node.val;
+        const original = node.val;
+        total += original;
         node.val = total;
         visit(node.left);
     }

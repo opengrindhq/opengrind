@@ -10,7 +10,8 @@ class Solution {
     private void visit(TreeNode node) {
         if (node == null) return;
         visit(node.right);
-        total += node.val;
+        int original = node.val;
+        total += original;
         node.val = total;
         visit(node.left);
     }
