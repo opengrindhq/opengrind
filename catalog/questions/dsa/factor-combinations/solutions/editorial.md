@@ -28,7 +28,7 @@ This is backtracking: take a factor, go deeper, then take it back and try the ne
 
 ### Why nothing is missed or repeated
 
-Write any combination with its factors sorted. Take them from the left, one at a time. Each is no smaller than the one before, and no bigger than the square root of what is left. So the search reaches that list. It builds sorted lists only, so it reaches each combination once.
+Write any combination with its factors sorted. Take them from the left, one at a time. Each but the last is no smaller than the one before, and no bigger than the square root of what is left. The last is what remains. So the search reaches that list. It builds sorted lists only, so it reaches each combination once.
 
 Two near-misses break this. Stopping just before the square root loses `7 × 7` for 49. Making the next factor strictly bigger loses `3 × 3 × 9` for 81.
 
