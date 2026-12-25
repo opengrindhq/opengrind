@@ -1,23 +1,45 @@
 ## Multiply position by position
 
-Each position of the string is chosen on its own. An even position has five choices (0, 2, 4, 6, 8). An odd position has four (2, 3, 5, 7). Because the positions do not affect each other, the total is the product of the choices.
+There are far too many good strings to list. But we only need to count them, and the rules look at one position at a time.
 
-Walk through the loop for `n = 3`. Start at 1 and multiply by the choices for each position in turn.
+An even position can hold 5 digits: 0, 2, 4, 6 or 8. An odd position can hold 4: 2, 3, 5 or 7. The digit you pick at one position never limits another. So each new position multiplies the count by its number of choices.
 
-| Position | Kind | Multiply by | Running product |
-|---|---|---|---|
-| 0 | even | 5 | 5 |
-| 1 | odd | 4 | 20 |
-| 2 | even | 5 | 100 |
+The picture below does this for `n = 3`. Watch the grid: each string of one digit grows into four strings of two digits.
 
-The answer is 100. This loop does one step per position, so the time is O(n) and the space is O(1). It is correct, but `n` can be as large as 10¹⁵, so it is far too slow at the top of the range.
+<figure data-figure="every-string"></figure>
+
+The product soon gets huge, so the code keeps only its remainder modulo 1000000007 after each step. That is safe: taking the remainder early never changes the final remainder of a product.
+
+This is one multiplication for each position, so O(n) time and O(1) space. With `n` at 10¹⁵ and a billion steps a second, it would run for more than eleven days.
 
 ## Fast powers of each part
 
-The string of length `n` has `(n + 1) / 2` even positions and `n / 2` odd positions (both rounded down). The answer is 5 raised to the first count, times 4 raised to the second, modulo 1000000007.
+The loop multiplies by the same two numbers over and over. The order of a product doesn't matter, so gather the equal factors first. The picture below does this for `n = 13`.
 
-Raising a number to a large power takes only about 50 squarings if you square as you go and multiply in the bits of the exponent. Each partial product is reduced modulo 1000000007 at every step, so it stays small.
+<figure data-figure="two-groups"></figure>
 
-For `n = 3` there are two even positions and one odd position: 5² × 4 = 100.
+So the answer is 5 to the power `even_positions`, times 4 to the power `odd_positions`. Only the two counts matter, and each comes from one division.
 
-The time is O(log n) and the space is O(1).
+Each power is still a long row of equal copies. But equal copies make equal pairs. Work out `base × base` once, and it stands for every pair, so half as many copies are left. If one copy has no partner, multiply it into `result` first.
+
+The picture below works out both powers for `n = 13`, then multiplies them.
+
+<figure data-figure="pair-off"></figure>
+
+Seven copies took three rounds. The largest `n` has 5 × 10¹⁴ copies in each group, and those take only 49. This is called fast exponentiation, or repeated squaring.
+
+In the code, `left` is the number of copies left and `base` is the value of each. Halving `left` rounds down, which drops the copy that already went into `result`.
+
+### Why it is right
+
+A round swaps pairs for their squares and may move one copy into `result`. Neither changes the full product. When no copies are left, `result` holds all of it.
+
+### The traps
+
+**Swapping the groups.** Index 0 is even, so the 5s get the extra position when `n` is odd. Giving it to the 4s returns 32000 on the test `seven-positions`, and the answer is 40000.
+
+**Losing digits.** Each remainder is below 1000000007, but two of them multiplied can pass 10¹⁸. That needs a 64-bit integer in C++ and Java. A JavaScript number is exact only up to about 9 × 10¹⁵, so that code uses BigInt. The test `sixty-positions` catches both mistakes, and also powers worked out as floating-point numbers.
+
+### Cost
+
+Each round halves the copies left and does at most two multiplications. That is O(log n) time. Only a few numbers are kept, so it is O(1) space.
