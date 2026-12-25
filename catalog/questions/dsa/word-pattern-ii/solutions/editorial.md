@@ -32,8 +32,8 @@ Every mapping gives the first letter some piece that starts at 0, and all of tho
 Three slips break it:
 
 - **Checking one direction only.** A map from letter to piece can't tell that two letters share one. On `xxx`, that version gives `x` to both `a` and `b` and returns `true`. Keep a set of the pieces held as well.
-- **Not undoing.** On `abba` and `dogcatcatdog`, a first try gives `b` the piece `o`. If `b` keeps it, the later tries fail too, and the answer comes out `false`.
-- **Stopping when the pattern ends.** The string must be used up too. On `aba` and `catcatcat`, `c`, `at`, `c` matches the first four letters and leaves the rest.
+- **Not undoing.** On `abba` and `dogcatcatdog`, a first try gives `b` the piece `o`. If `b` stays stuck on the last piece it tried, the later tries fail too, and the answer comes out `false`.
+- **Stopping when the pattern ends.** The string must be used up too. On `aba` and `catcatcat`, `c`, `at`, `c` matches the first four characters and leaves the rest.
 
 ### Cost
 
