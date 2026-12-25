@@ -2,6 +2,8 @@ A string is fancy when no letter appears three times in a row. Two equal letters
 
 You are given a string s. Delete the fewest characters needed to make it fancy. The letters you keep stay in their original order.
 
+<figure data-figure="question"></figure>
+
 Return the resulting string. The answer is always unique.
 
 ## Constraints
