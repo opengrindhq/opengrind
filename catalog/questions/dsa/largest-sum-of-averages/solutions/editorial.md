@@ -32,7 +32,7 @@ Saving best scores for the start of the list, then building longer ones from the
 
 Take any cut of the first `i` numbers. Its last group starts somewhere, and we tried that start. The part before it can't score more than the best we saved for it. So no cut beats the number we keep.
 
-Each round must read the round before, not its own row. If a round reads its own row, it can use more groups than it is allowed. On `example-1` that mistake returns 12 with only two groups; the answer is 9.5.
+Each round must read the round before, not its own row. If a round reads its own row, it can use more groups than it is allowed. On `example-1` that mistake makes three groups, not two, and returns 12; the answer is 9.5.
 
 Divide as decimals, too. Whole-number division drops the fractions, and `example-1` then returns 9.
 
