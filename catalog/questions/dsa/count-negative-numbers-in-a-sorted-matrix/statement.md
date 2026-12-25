@@ -1,6 +1,8 @@
-A grid of integers has `m` rows and `n` columns. Each row never increases from left to right, and each column never increases from top to bottom. Neighbouring cells may be equal.
+You are given a grid of integers with `m` rows and `n` columns. Values never increase as you go right along a row, and never increase as you go down a column. Neighbouring cells may be equal.
 
-Count the cells that hold a negative number. Zero is not negative.
+Return how many cells hold a negative number. Zero is not negative.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -6,7 +6,8 @@ function countNegatives(grid) {
     while (col >= 0 && row[col] < 0) {
       col--;
     }
-    total += cols - 1 - col;
+    const count = cols - 1 - col; // every cell right of col is negative
+    total += count;
   }
   return total;
 }
