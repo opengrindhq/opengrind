@@ -1,8 +1,10 @@
-You are given a grid of whole numbers with `m` rows and `n` columns. From any cell, a step can go to one of its four neighbours: up, down, left or right.
+You are given a grid of whole numbers, `grid`, with `m` rows and `n` columns. A path starts at any cell and can end at any cell. Each step moves one cell up, down, left or right, to a strictly bigger number.
 
-A path is increasing when every cell on it holds a bigger number than the cell before it. A path can start and end on any cells. A single cell on its own also counts as a path.
+<figure data-figure="question"></figure>
 
-Return how many increasing paths the grid has, modulo 10^9 + 7. Two paths are different when they visit a different sequence of cells.
+A single cell on its own also counts as a path. A step to an equal number isn't allowed. Two paths are different when they visit a different sequence of cells.
+
+Return how many such paths the grid has. The count can be huge, so return it modulo 10^9 + 7.
 
 ## Constraints
 
