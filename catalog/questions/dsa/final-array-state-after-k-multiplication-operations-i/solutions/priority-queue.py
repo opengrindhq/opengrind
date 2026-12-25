@@ -2,11 +2,12 @@ import heapq
 
 
 def get_final_state(nums: list[int], k: int, multiplier: int) -> list[int]:
-    heap = [(val, idx) for idx, val in enumerate(nums)]
+    heap = [(val, idx) for idx, val in enumerate(nums)]  # pairs compare by number, then by index
     heapq.heapify(heap)
-    for _ in range(k):
+    for op in range(k):
         val, idx = heapq.heappop(heap)
-        heapq.heappush(heap, (val * multiplier, idx))
+        grown = val * multiplier
+        heapq.heappush(heap, (grown, idx))
     res = list(nums)
     for val, idx in heap:
         res[idx] = val
