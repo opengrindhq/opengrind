@@ -3,12 +3,13 @@ def find_substring_in_wraparound_string(s: str) -> int:
     best = [0] * 26
     run = 0
     previous = None
-    for ch in s:
+    for i, ch in enumerate(s):
         letter = ord(ch) - ord("a")
         if previous is not None and (letter - previous) % 26 == 1:
             run += 1
         else:
             run = 1
-        best[letter] = max(best[letter], run)
+        known = best[letter]
+        best[letter] = max(known, run)
         previous = letter
     return sum(best)

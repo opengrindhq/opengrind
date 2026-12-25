@@ -3,14 +3,15 @@ function findSubstringInWraparoundString(s) {
     const best = new Array(26).fill(0);
     let run = 0;
     let previous = -1;
-    for (const ch of s) {
-        const letter = ch.charCodeAt(0) - 97;
+    for (let i = 0; i < s.length; i++) {
+        const letter = s.charCodeAt(i) - 97;
         if (previous >= 0 && (letter - previous + 26) % 26 === 1) {
             run++;
         } else {
             run = 1;
         }
-        best[letter] = Math.max(best[letter], run);
+        const known = best[letter];
+        best[letter] = Math.max(known, run);
         previous = letter;
     }
     return best.reduce((x, y) => x + y, 0);
