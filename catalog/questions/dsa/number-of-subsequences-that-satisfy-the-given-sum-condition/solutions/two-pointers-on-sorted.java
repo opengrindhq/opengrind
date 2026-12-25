@@ -12,8 +12,13 @@ class Solution {
         long count = 0;
         int left = 0, right = n - 1;
         while (left <= right) {
-            if (a[left] + a[right] <= target) {
-                count = (count + power[right - left]) % MOD;
+            int smallest = a[left];
+            int largest = a[right];
+            int ends = smallest + largest;
+            if (ends <= target) {
+                int span = right - left;
+                long added = power[span];
+                count = (count + added) % MOD;
                 left++;
             } else {
                 right--;

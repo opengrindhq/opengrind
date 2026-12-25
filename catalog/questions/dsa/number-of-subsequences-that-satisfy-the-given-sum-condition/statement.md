@@ -1,8 +1,12 @@
-Given an integer array `nums` and a number `target`, pick any group of positions from `nums`, where the group is not empty. The chosen values keep their original order. Equal values at different positions make different groups.
+You are given a list of integers, `nums`, and an integer `target`.
 
-A group is good when the smallest value in it plus the largest value in it is no more than `target`. A group holding one value is good when twice that value is no more than `target`.
+A subsequence is any non-empty choice of positions in `nums`, kept in their original order. It is good when its smallest number plus its largest number is at most `target`. If it holds one number, that number is both the smallest and the largest, so it counts twice.
 
-Report how many good groups there are, modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return how many good subsequences there are, modulo `10^9 + 7`. If there are none, return `0`.
+
+Values can repeat. Equal values at different positions make different subsequences.
 
 ## Constraints
 
