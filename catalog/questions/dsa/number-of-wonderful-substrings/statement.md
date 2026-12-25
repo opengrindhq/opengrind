@@ -1,10 +1,12 @@
-A string is *wonderful* when at most one of its letters appears an odd number of times. For example, `aab` is wonderful, but `abc` is not.
+A string is *wonderful* when at most one of its letters appears an odd number of times. `bbc` is wonderful, because only `c` does. `ab` is not, because both letters do.
 
-Given a string `word` made only of the letters `a` through `j`, return how many of its non-empty substrings are wonderful. A substring is a block of consecutive letters. If the same block appears in two places, count each place separately.
+Given a string `word`, return how many of its substrings are wonderful. A substring is one or more consecutive letters of the word. If the same letters appear at two places, count each place.
 
-The count can be larger than a 32-bit integer.
+<figure data-figure="question"></figure>
+
+The answer can be too large for a 32-bit integer.
 
 ## Constraints
 
 - `1 <= word.length <= 10^5`
-- `word` consists of the letters `a` through `j` only.
+- `word` holds only the lowercase letters `a` to `j`.
