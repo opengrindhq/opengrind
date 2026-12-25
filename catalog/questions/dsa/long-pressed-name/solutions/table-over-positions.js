@@ -5,7 +5,8 @@ function isLongPressedName(name, typed) {
   ok[0][0] = true;
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
-      if (name[i - 1] === typed[j - 1]) {
+      const letter = typed[j - 1];
+      if (name[i - 1] === letter) {
         const first = ok[i - 1][j - 1]; // this letter is the first one from its key press
         const held = ok[i][j - 1]; // the key was already down
         const can = first || held;

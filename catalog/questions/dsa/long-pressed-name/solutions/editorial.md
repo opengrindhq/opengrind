@@ -26,7 +26,7 @@ Read the typed text from the left, and remember how much of the name is typed so
 
 If neither fits, the answer is `false`. No later letter can repair it.
 
-The picture below walks the same strings as before. Each arrow goes from a typed letter to the name letter that explains it. Watch the second `e`, where both reasons fit.
+The picture below walks the same strings as before. A green letter has an arrow to the name letter it types, and a blue one is a held key. Watch the second `e`, where both reasons fit.
 
 <figure data-figure="walk"></figure>
 
