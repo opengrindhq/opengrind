@@ -1,7 +1,8 @@
 def find_city(ranges: list[list[str]], ip: str) -> str:
     def to_number(address: str) -> int:
+        parts = address.split(".")
         value = 0
-        for part in address.split("."):
+        for part in parts:
             value = value * 256 + int(part)
         return value
 
@@ -16,5 +17,5 @@ def find_city(ranges: list[list[str]], ip: str) -> str:
             low = mid + 1
         else:
             high = mid - 1
-    # Wrong on purpose: trusts the range with the last start not above the query, never checking its end.
+    # Wrong on purpose: returns the city of the last range starting at or before the address, never checking its end.
     return rows[found][2] if found >= 0 else ""

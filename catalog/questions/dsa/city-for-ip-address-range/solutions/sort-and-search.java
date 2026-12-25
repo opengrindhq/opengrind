@@ -9,7 +9,7 @@ class Solution {
         }
         Arrays.sort(rows, (a, b) -> Long.compare(a[0], b[0]));
         long target = toNumber(ip);
-        // Find the last range whose start is not above the target.
+        // Find the last range that starts at or before the target.
         int low = 0, high = n - 1, found = -1;
         while (low <= high) {
             int mid = low + (high - low) / 2;
@@ -27,8 +27,9 @@ class Solution {
     }
 
     private long toNumber(String address) {
+        String[] parts = address.split("\\.");
         long value = 0;
-        for (String part : address.split("\\.")) {
+        for (String part : parts) {
             value = value * 256 + Long.parseLong(part);
         }
         return value;

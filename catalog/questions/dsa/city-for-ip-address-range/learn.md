@@ -1,29 +1,36 @@
 ## Pattern
 
-Interval lookup: turn keys into numbers that order correctly, then find the one interval that can hold a point.
+Turn each key into a number that keeps the order. Then use binary search over sorted ranges to find the one range that can hold it.
 
 ## Key insight
 
-An address is a base-256 number with four digits, so it fits in one integer that keeps the order. Since ranges never overlap, after sorting by start only the last range starting at or before the query can hold it, and you still have to check that range's end.
+One more in a part of an address outweighs everything to its right, so one number can stand for the whole address. Ranges never overlap, so only the last range that starts at or before `ip` can hold it. Its end still has to be checked.
 
 ## Questions that lead there
 
-1. How would you check one range by hand? What two comparisons decide it?
-2. Is `9.5.0.0` before or after `10.0.0.0`? What does a plain text comparison say?
-3. How could the four parts become one number that orders the same way? How big can it get?
-4. If the table answered a million queries, what would scanning every row cost?
-5. With the rows sorted by start, which ranges could still hold the query, and why can the earlier ones not?
-6. You found the right candidate range. What must still be true for it to be the answer?
+1. Show `question`. Which range holds the address? What two comparisons did you make?
+2. How would you compare two addresses in code? Show `as-text`, then step through it. Why is Ninetown refused?
+3. What should we compare instead of characters? What makes the first part matter most?
+4. How could four parts become one number with the same order? Show `to-number`, then step through it.
+5. Why can the parts to the right never outweigh one more in this part?
+6. With numbers, how do we check one range? Show `scan`, then step through it.
+7. If the same table answered a million lookups, how many checks is that for 100,000 ranges?
+8. Put the ranges in order of start. Which ranges could still hold the address? Why can't the earlier ones?
+9. Which range would you check first, and what does each result rule out? Show `search`, then step through it.
+10. The range we found starts before the address. Is that enough? Show `gap`, then step through it.
+11. Is sorting worth it for a single lookup?
 
 ## Traps
 
-- **Comparing as text.** They compare the dotted strings directly. Ask: "As text, which is smaller, 9.5.0.0 or 9.255.255.255?" Run `text-order-trap`.
-- **No end check.** They return the city of the last range starting at or before the query. Ask: "Does that range still reach the query?" Run `gap-between-ranges`.
-- **End left out.** They write start at most query and query strictly below end. Ask: "Is the last address of a range inside it?" Run `query-equals-end`.
-- **32-bit overflow.** They build the number in a signed 32-bit int, so high addresses turn negative. Ask: "What number does 128.0.0.1 become?" Run `whole-space`.
+- **Comparing as text.** Ask which comes first as text, `9.5.0.0` or `9.255.255.255`. Let them run `text-order-trap`.
+- **Checking each part on its own.** They check whether every part lies between the same parts of the start and the end. Ask whether `1.2.4.0` lies between `1.2.3.250` and `1.2.4.5`. Let them run `octet-carry`.
+- **Leaving out the last address.** Ask whether the end of a range belongs to it. Let them run `query-equals-end`.
+- **Not checking the end.** Ask whether the range they found reaches the address. Let them run `gap-between-ranges`.
+- **Nothing found.** Ask what the search has found when the address comes before every start. Let them run `one-below-start`.
+- **A 32-bit number.** Ask what `128.0.0.1` becomes in a signed 32-bit integer. Let them run `whole-space`.
 
 ## Prerequisites
 
-- Splitting a string and parsing whole numbers.
-- Sorting rows by one field.
-- Binary search for the last element not above a target.
+- Splitting a string and turning its pieces into numbers.
+- Sorting a list by one field.
+- Binary search on a sorted list.
