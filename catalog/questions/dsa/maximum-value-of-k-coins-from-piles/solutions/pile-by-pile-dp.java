@@ -1,6 +1,6 @@
 class Solution {
     public int maxValueOfCoins(int[][] piles, int k) {
-        // best[j]: the most value from the stacks seen so far, taking at most j coins
+        // best[j]: the most value from the piles seen so far, taking at most j coins
         int[] best = new int[k + 1];
         for (int[] pile : piles) {
             // prefix[t] is the value of the top t coins. Only k coins can ever be taken.
@@ -8,13 +8,15 @@ class Solution {
             for (int i = 0; i < prefix.length - 1; i++) {
                 prefix[i + 1] = prefix[i] + pile[i];
             }
-            int[] next = best.clone();
+            int[] prev = best;
+            best = prev.clone(); // taking none of this pile
             for (int j = 1; j <= k; j++) {
                 for (int t = 1; t < prefix.length && t <= j; t++) {
-                    next[j] = Math.max(next[j], best[j - t] + prefix[t]);
+                    int rest = j - t; // coins left for the piles before
+                    int total = prev[rest] + prefix[t];
+                    best[j] = Math.max(best[j], total);
                 }
             }
-            best = next;
         }
         return best[k];
     }

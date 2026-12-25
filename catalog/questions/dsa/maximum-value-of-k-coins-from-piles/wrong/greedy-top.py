@@ -1,5 +1,5 @@
 def max_value_of_coins(piles: list[list[int]], k: int) -> int:
-    # Wrong on purpose: k times, take the largest coin showing on top of any stack.
+    # Wrong on purpose: k times, take the largest coin showing on top of any pile.
     taken = [0] * len(piles)
     total = 0
     for _ in range(k):
