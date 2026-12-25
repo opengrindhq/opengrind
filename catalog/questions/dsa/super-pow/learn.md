@@ -21,7 +21,7 @@ One more digit makes the exponent ten times as big, plus that digit. So the new 
 ## Traps
 
 - **Skipping a digit 0.** It adds no new copies, but it still makes the exponent ten times as big. Ask what is different between 26 and 260. Let them run `trap-last-digit-zero`.
-- **Shrinking the exponent by whole 1140s.** Ask what the idea answers when nothing is left of the exponent, and whether a power of 7 can leave that. Let them run `trap-totient-seven`, then show the picture titled "Shrinking the exponent, on a base of seven". The base in `trap-totient-191` fails the same way.
+- **Shrinking the exponent by whole 1140s.** Ask what the idea answers when nothing is left of the exponent, and whether a power of 7 can leave that. Let them run `trap-totient-seven`, then show the picture that shrinks the exponent on a base of 7. The base in `trap-totient-191` fails the same way.
 - **Squaring the base before reducing it.** In C++ or Java the largest base squared overflows a 32-bit integer. Let them run `value-limits-top-base-long`.
 
 ## Prerequisites
