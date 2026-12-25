@@ -17,19 +17,19 @@ class Solution {
                 }
             }
         }
-        // Every node on the way up from a, with its number of steps from a.
+        // Climb from a to the root. Mark every node with its number of steps from a.
         Map<TreeNode, Integer> stepsFromA = new HashMap<>();
-        int steps = 0;
-        for (TreeNode node = nodeA; node != null; node = parent.get(node)) {
-            stepsFromA.put(node, steps++);
+        int stepsA = 0;
+        for (TreeNode climbA = nodeA; climbA != null; climbA = parent.get(climbA)) {
+            stepsFromA.put(climbA, stepsA++);
         }
-        // Climb from b until the walk meets a node already on a's way up.
-        TreeNode node = nodeB;
-        steps = 0;
-        while (!stepsFromA.containsKey(node)) {
-            node = parent.get(node);
-            steps++;
+        // Climb from b to the first marked node: the meeting point.
+        TreeNode climbB = nodeB;
+        int stepsB = 0;
+        while (!stepsFromA.containsKey(climbB)) {
+            stepsB++;
+            climbB = parent.get(climbB);
         }
-        return steps + stepsFromA.get(node);
+        return stepsFromA.get(climbB) + stepsB;
     }
 }
