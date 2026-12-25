@@ -17,12 +17,12 @@ function lowestCommonAncestor(root, p, q) {
 
   // Collect p and each of its ancestors, then climb from q until we reach that set.
   const ancestors = new Set([p]);
-  let x = p;
-  while (parent.has(x)) {
-    x = parent.get(x);
-    ancestors.add(x);
+  let above = p;
+  while (parent.has(above)) {
+    above = parent.get(above);
+    ancestors.add(above);
   }
-  x = q;
-  while (!ancestors.has(x)) x = parent.get(x);
-  return [x];
+  let candidate = q;
+  while (!ancestors.has(candidate)) candidate = parent.get(candidate);
+  return [candidate];
 }

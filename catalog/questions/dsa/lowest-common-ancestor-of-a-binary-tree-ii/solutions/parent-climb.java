@@ -23,15 +23,15 @@ class Solution {
         // Collect p and each of its ancestors, then climb from q until we reach that set.
         Set<Integer> ancestors = new HashSet<>();
         ancestors.add(p);
-        int x = p;
-        while (parent.containsKey(x)) {
-            x = parent.get(x);
-            ancestors.add(x);
+        int above = p;
+        while (parent.containsKey(above)) {
+            above = parent.get(above);
+            ancestors.add(above);
         }
-        x = q;
-        while (!ancestors.contains(x)) x = parent.get(x);
+        int candidate = q;
+        while (!ancestors.contains(candidate)) candidate = parent.get(candidate);
         List<Integer> result = new ArrayList<>();
-        result.add(x);
+        result.add(candidate);
         return result;
     }
 }
