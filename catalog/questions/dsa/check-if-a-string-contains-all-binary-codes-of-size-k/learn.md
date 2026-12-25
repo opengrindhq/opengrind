@@ -23,9 +23,9 @@ A code can only appear as one of the string's windows of length k. So read the w
 
 - **Counting windows instead of different codes.** Ask: "If the string is long enough, does every code have to appear?" Let them run `pigeonhole-trap`.
 - **Dropping the last window.** Ask: "Which window does your loop reach last?" Let them run `last-window-needed`.
-- **Never clearing the old bit.** Ask: "After three characters, how many bits does your number hold?" Let them run `example-4`.
+- **Never clearing the old bit.** Ask: "After three characters, how many bits does your number hold?" Let them run `pigeonhole-trap`.
 - **Building the codes without zeros in front.** Ask: "What does your code for the number 0 look like when k is 2?" Let them run `missing-pair`.
-- **Counting before the first full window.** Ask: "You have read one character and k is 2. Which code is that?" Work through the string 01110 with k equal to 2 by hand: 00 is missing.
+- **Counting before the first full window.** Ask: "You have read one character and k is 2. Which code is that?" Let them run `short-first-window`, where 00 is missing.
 
 ## Prerequisites
 

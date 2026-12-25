@@ -33,7 +33,7 @@ So don't copy the window. Read it as a number in binary, and get the next number
 1. Shift left, which doubles the number, and add the new bit on the right.
 2. Clear the bit that left the window. A mask of `k` ones, `2^k - 1`, keeps the lowest `k` bits and drops the rest.
 
-The picture below does this on `s = "01101001"` with `k = 2`. Watch the top row of bits: when a 1 leaves the window, it is the third bit from the right, and the mask clears it.
+The picture below does this on `s = "01101001"` with `k = 2`. Watch the top row of bits: when a 1 leaves the window, it is the third bit from the right, and the mask clears it. The last character is never read, because every code has been found by then.
 
 <figure data-figure="slide"></figure>
 
