@@ -6,7 +6,10 @@ function countTriplets(head, x) {
     let left = first.next;
     let right = tail;
     while (left && left !== right && right.next !== left) {
-      const total = first.val + left.val + right.val;
+      const fixed = first.val;
+      const low = left.val;
+      const high = right.val;
+      const total = fixed + low + high;
       if (total === x) {
         count++;
         left = left.next;
