@@ -38,7 +38,7 @@ This is a breadth-first search with many starting cells, often called multi-sour
 
 On an open grid, the fewest steps between two cells is exactly their distance: walk the rows, then the columns. The queue hands out cells in order of distance, so nearer cells always spread first. When a cell gets its number, no shorter way is left to find. The number never changes again.
 
-All the land must start together. Starting from one land cell on `two-corner-lands` returns 8, but the answer is 4.
+All the land must start together. Spreading from one land cell alone on `two-corner-lands` counts 8 steps to the opposite corner, though that corner is land too. The answer is 4.
 
 A grid that is all land or all water has no answer. Check for both before the spread, and return `-1`. Without that check, `lone-water-cell` returns 0.
 
