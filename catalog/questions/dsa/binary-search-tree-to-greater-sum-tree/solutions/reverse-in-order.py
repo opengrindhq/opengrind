@@ -6,7 +6,8 @@ def bst_to_gst(root):
         if node is None:
             return
         visit(node.right)
-        total += node.val
+        original = node.val
+        total += original
         node.val = total
         visit(node.left)
 

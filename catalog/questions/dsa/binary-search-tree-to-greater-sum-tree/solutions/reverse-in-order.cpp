@@ -10,7 +10,8 @@ private:
     void visit(TreeNode* node, int& total) {
         if (node == nullptr) return;
         visit(node->right, total);
-        total += node->val;
+        int original = node->val;
+        total += original;
         node->val = total;
         visit(node->left, total);
     }
