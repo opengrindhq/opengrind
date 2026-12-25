@@ -1,19 +1,60 @@
 ## Try every move and every reply
 
-Play the game recursively. From a position, try each pair of neighbouring pluses. The position is winning for the player to move if some move leaves the opponent in a losing position. A position with no moves is losing. Correct, but the search tree grows exponentially with the length, so it is too slow for 60 pluses.
+A flip can look good and still lose, because the other player answers it. So one flip can't be judged alone. We have to play on to the end.
 
-## Search with a table of seen positions
+The end is easy to judge: a player with no pair to flip has lost. Every other position follows from the positions one flip later. If some flip leaves the other player in a losing position, the player to move wins. If no flip does, they lose.
 
-Do the same search, but store the answer for each position string. Different move orders often reach the same string, and each one is worked out once. This is faster on many inputs, but the number of distinct positions can still be large for long runs of pluses.
+The picture below plays out the first example, `++++`. Watch the boxes turn green or red from the bottom up.
+
+<figure data-figure="every-game"></figure>
+
+Every reply is covered, so the answer is right. But `n` pluses offer up to `n - 1` first flips, then more flips under each of those. The time is at most O(n!). Up to `n / 2` positions are open at once, each a string of `n` characters, so the space is O(n²).
+
+## Remember each position
+
+The same two flips in either order leave the same string. The first search plays that string out twice.
+
+So keep each answer under its position, and read it when the position returns. This is memoization. The picture below runs it on the last example, `++-++`. The blue box is the one that isn't worked out again.
+
+<figure data-figure="remember"></figure>
+
+On 15 pluses this answers 646 positions, where the first search makes 5,969 calls. But the number of positions still grows by up to 1.62 times with each extra character. At 60 pluses that is hopeless. The time is O(n² × 1.62ⁿ) and the space is O(n × 1.62ⁿ).
 
 ## Score each block and combine
 
-Blocks of pluses separated by minuses never affect each other. A move only ever touches one block, and it splits that block into two smaller blocks, one on each side of the two new minuses. So a block's worth depends only on its length.
+Both searches treat the string as one big game. It is really several small ones. Call a run of neighbouring pluses a block. No flip can cross a minus, so a flip in one block never changes another.
 
-Give each length a score. A block of length 0 or 1 has score 0, since no move fits. For a block of length `n`, the moves split it into parts of length `i` and `n - 2 - i`, for `i` from 0 to `n - 2`. Collect the XOR of the two parts' scores for each split. The score of the block is the smallest number not in that set.
+That means a block can be judged by its length alone, if we find the right number for it.
 
-For the whole string, XOR the scores of all blocks. A result of zero means the second player can always answer, so the first player loses. Any other result means the first player can win.
+### The score of one block
 
-Walk through `+-++-`. The blocks are `+` (length 1) and `++` (length 2). Scores: length 0 and 1 are 0, and length 2 can split only into 0 and 0, so its set is {0} and its score is 1. The total is 0 XOR 1 = 1, which is not zero, so the first player wins. The winning move is the pair in the second block.
+A flip inside a block leaves two shorter blocks, one on each side. Combine their scores with XOR, which compares two numbers in binary and keeps the bits that differ. Two equal numbers give 0.
 
-Scoring costs O(n^2) time over all lengths up to `n`, and combining the blocks is O(n). The extra space is O(n).
+Do that for every pair the block has. The block's score is the smallest number, from 0 up, that no flip reaches.
+
+The picture below scores every length up to 5. Blue and orange are the two parts left by each flip. Watch length 5: each of its flips reaches 1 and none reaches 0, so it scores 0.
+
+<figure data-figure="every-split"></figure>
+
+### The whole string
+
+XOR the scores of all the blocks. The first player wins exactly when the total is not 0. This is known as the Sprague-Grundy theorem. The picture below reads `++-++`.
+
+<figure data-figure="combine"></figure>
+
+### Why it's correct
+
+Think of a total of 0 as the losing side.
+
+- **From 0, every flip leaves a total that isn't 0.** The flipped block's score always changes, because its score is a number none of its flips reaches.
+- **From any other total, some flip makes it 0.** A block can always be flipped to any score smaller than its own. In one of the blocks, the score that would bring the total to 0 is a smaller one.
+
+So a player who faces 0 faces it on every later turn. The player who is stuck has only blocks of length 0 and 1, and that total is 0 too.
+
+Take `++++-++`. The scores are 2 and 1, and 2 XOR 1 = 3, so the first player wins. Flipping the first pair leaves `--++-++`, with scores 1 and 1. The other player now faces 0.
+
+Adding the scores instead of using XOR breaks this. For `++-++` it gives 1 + 1 = 2, a win, but the first player loses.
+
+### Cost
+
+A block of length `n` has `n - 1` pairs, so scoring every length takes O(n²) time. Reading the string adds O(n). The scores take O(n) space.

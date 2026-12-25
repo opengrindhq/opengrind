@@ -1,14 +1,18 @@
 function canWin(currentState) {
-  const len = currentState.length;
-  const score = new Array(len + 1).fill(0);
-  for (let n = 2; n <= len; n++) {
+  const size = currentState.length;
+  const score = [0, 0];
+  for (let n = 2; n <= size; n++) {
     const reachable = new Set();
     for (let i = 0; i + 2 <= n; i++) {
-      reachable.add(score[i] ^ score[n - 2 - i]);
+      const rest = n - 2 - i;
+      const left = score[i];
+      const right = score[rest];
+      const together = left ^ right;
+      reachable.add(together);
     }
     let value = 0;
     while (reachable.has(value)) value++;
-    score[n] = value;
+    score.push(value);
   }
 
   let total = 0;
@@ -17,10 +21,12 @@ function canWin(currentState) {
     if (c === "+") {
       block++;
     } else {
-      total ^= score[block];
+      const worth = score[block];
+      total ^= worth;
       block = 0;
     }
   }
-  total ^= score[block];
+  const worth = score[block];
+  total ^= worth;
   return total !== 0;
 }
