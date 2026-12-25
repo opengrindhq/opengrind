@@ -1,8 +1,12 @@
-Every voter ranks all the teams, from best to worst. Each voter's ranking is given as one string, where the first letter is that voter's first choice, the second letter is the second choice, and so on.
+Every voter ranks the same teams, from best to worst. A vote is a string with one letter for each team: the first letter is that voter's first place, the second letter is second place, and so on. `votes` holds one string for each voter.
 
-Each team is a single uppercase letter. Every voter ranks the same set of teams, so each string uses every team exactly once.
+Put the teams in their final order by this rule:
 
-Rank the teams by this rule. A team with more first-place votes comes first. If two teams have the same number of first-place votes, compare their second-place votes, then their third-place votes, and so on. If the teams are still tied after every position, put them in alphabetical order.
+- The team with more first places goes ahead.
+- If two teams tie on first places, the one with more second places goes ahead. If they still tie, compare third places, and so on.
+- If they tie at every place, the letter that comes first in the alphabet goes ahead.
+
+<figure data-figure="question"></figure>
 
 Return all the teams in their final order, as one string.
 
@@ -10,6 +14,5 @@ Return all the teams in their final order, as one string.
 
 - `1 <= votes.length <= 1000`
 - `1 <= votes[i].length <= 26`
-- Every vote has the same length.
-- Each vote uses uppercase letters, and no letter appears twice in one vote.
-- Every team in `votes[0]` appears in every vote.
+- Each team is one uppercase letter.
+- Every vote holds the same teams, each exactly once.

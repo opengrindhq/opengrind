@@ -2,28 +2,31 @@ class Solution {
     public String rankTeams(String[] votes) {
         String teams = votes[0];
         int size = teams.length();
-        int[][] counts = new int[26][size];
+        int[][] counts = new int[26][];
+        for (char team : teams.toCharArray()) {
+            counts[team - 'A'] = new int[size];
+        }
         for (String vote : votes) {
-            for (int position = 0; position < vote.length(); position++) {
-                counts[vote.charAt(position) - 'A'][position]++;
+            for (int place = 0; place < size; place++) {
+                counts[vote.charAt(place) - 'A'][place]++;
             }
         }
-        Character[] order = new Character[size];
+        Character[] ranked = new Character[size];
         for (int i = 0; i < size; i++) {
-            order[i] = teams.charAt(i);
+            ranked[i] = teams.charAt(i);
         }
-        Arrays.sort(order, (a, b) -> {
-            int[] ca = counts[a - 'A'];
-            int[] cb = counts[b - 'A'];
-            for (int p = 0; p < size; p++) {
-                if (ca[p] != cb[p]) {
-                    return Integer.compare(cb[p], ca[p]);
+        Arrays.sort(ranked, (a, b) -> {
+            int[] countsA = counts[a - 'A'];
+            int[] countsB = counts[b - 'A'];
+            for (int place = 0; place < size; place++) {
+                if (countsA[place] != countsB[place]) {
+                    return Integer.compare(countsB[place], countsA[place]);
                 }
             }
-            return Character.compare(a, b);
+            return Character.compare(a, b);  // the letter breaks a full tie
         });
         StringBuilder result = new StringBuilder();
-        for (char team : order) {
+        for (char team : ranked) {
             result.append(team);
         }
         return result.toString();

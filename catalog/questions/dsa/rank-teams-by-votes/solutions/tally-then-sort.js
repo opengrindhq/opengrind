@@ -10,16 +10,16 @@ function rankTeams(votes) {
         counts.set(team, new Array(size).fill(0));
     }
     for (const vote of votes) {
-        for (let position = 0; position < vote.length; position++) {
-            counts.get(vote[position])[position]++;
+        for (let place = 0; place < size; place++) {
+            counts.get(vote[place])[place]++;
         }
     }
-    const order = teams.split("").sort((a, b) => {
-        const ca = counts.get(a), cb = counts.get(b);
-        for (let p = 0; p < size; p++) {
-            if (ca[p] !== cb[p]) return cb[p] - ca[p];
+    const ranked = teams.split("").sort((a, b) => {
+        const countsA = counts.get(a), countsB = counts.get(b);
+        for (let place = 0; place < size; place++) {
+            if (countsA[place] !== countsB[place]) return countsB[place] - countsA[place];
         }
-        return a < b ? -1 : a > b ? 1 : 0;
+        return a < b ? -1 : 1; // the letter breaks a full tie
     });
-    return order.join("");
+    return ranked.join("");
 }
