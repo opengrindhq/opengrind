@@ -1,8 +1,10 @@
 Each node of a binary tree holds a number from 0 to 25. The number stands for a lowercase letter: 0 is `a`, 1 is `b`, and so on up to 25 for `z`.
 
-A leaf is a node with no children. Every leaf spells a word: read the letters from that leaf up to the root, ending at the root's letter.
+A leaf is a node with no children. Every leaf spells a word: read the letters from that leaf up to the root.
 
-The input is a tree, passed in as its root node. Return the smallest word that any leaf spells, in dictionary order. A word that is a prefix of another word counts as the smaller one.
+<figure data-figure="question"></figure>
+
+You are given the tree's root node. Return the smallest word that any leaf spells, in dictionary order. When one word is the start of another, the shorter one is smaller.
 
 ## Constraints
 

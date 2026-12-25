@@ -5,15 +5,16 @@ function smallestFromLeaf(root) {
   const stack = [[root, 0]];
   while (stack.length > 0) {
     const [node, depth] = stack.pop();
+    const letter = String.fromCharCode(97 + node.val);
     if (depth === letters.length) {
-      letters.push(node.val);
+      letters.push(letter);
     } else {
-      letters[depth] = node.val;
+      letters[depth] = letter;
     }
     if (!node.left && !node.right) {
       let word = "";
       for (let d = depth; d >= 0; d--) {
-        word += String.fromCharCode(97 + letters[d]);
+        word += letters[d];
       }
       if (best === null || word < best) {
         best = word;
