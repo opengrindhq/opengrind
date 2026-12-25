@@ -1,8 +1,12 @@
-The cities are numbered `0` through `n - 1`. Each city `i` has a one-way road to city `i + 1`, for every `i` below `n - 1`. A trip from city `0` to city `n - 1` takes one step per road it uses.
+There are `n` cities, numbered `0` to `n - 1`. At the start, each city `i` before the last has a one-way road to city `i + 1`.
 
-You are given `queries`, where `queries[i] = [u, v]` adds a new one-way road from city `u` to city `v`. The queries are applied in order. After each one, report the fewest steps needed to travel from city `0` to city `n - 1`.
+You are given `queries`, where `queries[i] = [u, v]` adds a one-way road from city `u` to city `v`. The roads are added in order, and each one stays.
 
-Return the answers as a list, one per query, in the same order.
+After each new road, find the fewest roads you can take to get from city `0` to city `n - 1`. Return these numbers as a list, one per query, in the same order.
+
+The picture shows the first example, with both of its new roads.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

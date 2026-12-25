@@ -10,12 +10,17 @@ public:
         }
         vector<int> answer;
         for (auto& query : queries) {
-            roadsFrom[query[0]].push_back(query[1]);
-            vector<int> dist(n, n);
+            int u = query[0], v = query[1];
+            roadsFrom[u].push_back(v);
+            vector<int> dist(n, n);  // n is more than any real distance
             dist[0] = 0;
             for (int city = 0; city < n - 1; city++) {
-                for (int next : roadsFrom[city]) {
-                    dist[next] = min(dist[next], dist[city] + 1);
+                // Every road into this city starts at a lower number, so dist[city] is final.
+                for (int target : roadsFrom[city]) {
+                    int steps = dist[city] + 1;
+                    if (steps < dist[target]) {
+                        dist[target] = steps;
+                    }
                 }
             }
             answer.push_back(dist[n - 1]);

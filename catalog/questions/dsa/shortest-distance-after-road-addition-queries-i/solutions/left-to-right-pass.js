@@ -11,11 +11,15 @@ function shortestDistanceAfterQueries(n, queries) {
     const answer = [];
     for (const [u, v] of queries) {
         roadsFrom[u].push(v);
-        const dist = new Array(n).fill(n);
+        const dist = new Array(n).fill(n); // n is more than any real distance
         dist[0] = 0;
         for (let city = 0; city < n - 1; city++) {
-            for (const next of roadsFrom[city]) {
-                dist[next] = Math.min(dist[next], dist[city] + 1);
+            // Every road into this city starts at a lower number, so dist[city] is final.
+            for (const target of roadsFrom[city]) {
+                const steps = dist[city] + 1;
+                if (steps < dist[target]) {
+                    dist[target] = steps;
+                }
             }
         }
         answer.push(dist[n - 1]);
