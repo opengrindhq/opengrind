@@ -8,16 +8,17 @@ def binary_tree_to_bst(root):
             node = node.left
         node = stack.pop()
         nodes.append(node)
+        count = len(nodes)
         node = node.right
     values = []
     for n in nodes:
-        v = n.val
-        values.append(v)
+        taken = n.val
+        values.append(taken)
         i = len(values) - 1
-        while i > 0 and values[i - 1] > v:
+        while i > 0 and values[i - 1] > taken:
             values[i] = values[i - 1]
             i -= 1
-        values[i] = v
-    for n, v in zip(nodes, values):
-        n.val = v
+        values[i] = taken
+    for k in range(count):
+        nodes[k].val = values[k]
     return root
