@@ -2,19 +2,20 @@ MOD = 10**9 + 7
 
 
 def num_ways(steps, arr_len):
-    # A cell more than steps // 2 away from zero can never be walked back from, so it is never tracked.
-    cells = min(arr_len, steps // 2 + 1)
+    reach = steps // 2  # a walk that goes past this cell has no time to come back
+    cells = min(arr_len, reach + 1)
     ways = [0] * cells
     ways[0] = 1
-    for _ in range(steps):
-        nxt = [0] * cells
-        for pos, count in enumerate(ways):
+    for left in range(steps - 1, -1, -1):  # the steps still to make after this one
+        before = ways
+        ways = [0] * cells
+        for pos, count in enumerate(before):
             if count == 0:
                 continue
-            nxt[pos] = (nxt[pos] + count) % MOD
+            ways[pos] = (ways[pos] + count) % MOD
             if pos > 0:
-                nxt[pos - 1] = (nxt[pos - 1] + count) % MOD
+                ways[pos - 1] = (ways[pos - 1] + count) % MOD
             if pos + 1 < cells:
-                nxt[pos + 1] = (nxt[pos + 1] + count) % MOD
-        ways = nxt
-    return ways[0]
+                ways[pos + 1] = (ways[pos + 1] + count) % MOD
+    answer = ways[0]
+    return answer

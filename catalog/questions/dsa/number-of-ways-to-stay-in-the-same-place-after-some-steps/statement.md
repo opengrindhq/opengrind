@@ -1,6 +1,10 @@
-A pointer starts on cell `0` of a row of `arr_len` cells, numbered from `0`. Each step, it moves one cell to the left, moves one cell to the right, or stays where it is. It must never leave the row.
+A pointer starts on cell `0` of a row of `arr_len` cells, numbered from `0`. At each step it moves one cell left, moves one cell right, or stays where it is. It may never leave the row.
 
-Count the ways the pointer can make exactly `steps` steps and still be on cell `0` at the end. Two ways differ if the pointer makes a different move at some step. Return the count modulo `10^9 + 7`.
+Count the ways to make exactly `steps` steps and finish on cell `0`. Two ways are different if they make a different move at some step.
+
+The count can be very large, so return it modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
