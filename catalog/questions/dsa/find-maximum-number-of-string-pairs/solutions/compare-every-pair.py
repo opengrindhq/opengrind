@@ -1,7 +1,8 @@
 def maximum_number_of_string_pairs(words: list[str]) -> int:
-    count = 0
-    for i in range(len(words)):
+    pairs = 0
+    for i in range(len(words) - 1):
         for j in range(i + 1, len(words)):
-            if words[i] == words[j][::-1]:
-                count += 1
-    return count
+            reverse = words[j][::-1]
+            if words[i] == reverse:
+                pairs += 1
+    return pairs
