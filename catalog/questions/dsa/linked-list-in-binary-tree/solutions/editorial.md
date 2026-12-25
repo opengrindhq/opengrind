@@ -1,13 +1,43 @@
-## Match from every node
+## Match the list from every node
 
-The list can start on any node of the tree, so try each node in turn as the start. From a start, compare the first list value with the start node. If it matches, move to the next list value and check the left child and the right child, one value per level. A branch dies as soon as a node's value differs from the list value it must match. If the whole list is used up, the walk is a match.
+The list can start on any node of the tree, and nothing tells us which one. Even from the right start, each step down may go left or right.
 
-Walk through the first example, `head = [3, 5, 2]` on the tree with root 7:
+So split the question in two. First: does the list match going down from this one node? Then ask that for each node of the tree.
 
-- Start at 7. Its value is not 3, so this start fails at once.
-- Start at 3, the left child of 7. The value matches. Its right child 5 matches the next value.
-- The left child of 5 is 2, which matches the last value. The list is used up, so the answer is true.
+### One start
 
-A node reached at list position k sits exactly k levels below its start, and a node has only one ancestor k levels up. So each pair of node and list position is reached from one start only, and is checked at most once. With n tree nodes and m list values that gives O(n·m) time. The stack of nodes still to try takes O(n) space, and the recursive match takes O(m) more.
+Hold one list node and one tree node, and compare their values. If they differ, this way fails. If they are equal, the next list value must sit on a child. So ask the same question for the next list node and the left child, then for the right child. This is a depth-first search: go down one side as far as it matches, then come back and try the other.
 
-With at most 2,500 nodes and 100 list values, that is at most 250,000 pair checks, which is plenty for the limits.
+The picture below runs this on the first example. Watch the start change while the list waits at its first value. Three starts fail at once, then 3 matches and the list begins to move.
+
+<figure data-figure="starts"></figure>
+
+### When a match leads nowhere
+
+A child can hold the right value and still be the wrong way. In the picture below, both children of 5 are 6. The left 6 matches, but nothing is under it.
+
+Watch the list when the search comes back up. It goes back too, so the right 6 is compared with the same list value. The code does this without any undoing, because each call keeps its own list node and tree node.
+
+<figure data-figure="dead-end"></figure>
+
+Taking the left child whenever it matches, and never trying the right one, returns `false` here. The answer is `true`.
+
+### Why nothing is missed
+
+A matching path begins at some node, and we try each node as the start. From there we follow both children whenever the value matches. We give up only when a value differs or a place is empty, and no path can go on from there.
+
+Two checks must come in the right order. Ask whether the list is used up before asking whether the place is empty. A match can end on a node with no children, as `[7, 3, 1]` does in the first example's tree. With the checks swapped, that match is lost.
+
+### Why it is not slow
+
+Trying both sides from each node sounds like a lot of repeated work. The picture below counts it, on the second example, where the answer is `false` and every start is tried.
+
+<figure data-figure="pairs"></figure>
+
+A node one level below its start meets the second list value. Two levels below, it meets the third. A node has only one ancestor at each distance above it. So the node and the list value together fix the start, and no comparison happens twice.
+
+### Cost
+
+With `n` tree nodes and `m` list values there are `n × m` pairs, each compared at most once. That is O(n·m) time, at most 250,000 comparisons here.
+
+The starts still waiting sit on a stack, which can hold O(n) of them. The matching calls go at most `m` deep, plus one for the end of the list. So the space is O(n + m).

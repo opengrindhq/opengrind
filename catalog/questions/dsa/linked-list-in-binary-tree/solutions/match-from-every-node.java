@@ -3,11 +3,11 @@ class Solution {
         Deque<TreeNode> stack = new ArrayDeque<>();
         stack.push(root);
         while (!stack.isEmpty()) {
-            TreeNode node = stack.pop();
-            if (matches(head, node)) return true;
+            TreeNode start = stack.pop();
+            if (matches(head, start)) return true;
             // ArrayDeque rejects null, so only real children are queued.
-            if (node.left != null) stack.push(node.left);
-            if (node.right != null) stack.push(node.right);
+            if (start.left != null) stack.push(start.left);
+            if (start.right != null) stack.push(start.right);
         }
         return false;
     }
