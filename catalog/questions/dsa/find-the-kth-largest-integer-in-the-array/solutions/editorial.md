@@ -12,7 +12,7 @@ The picture below runs this on the fourth example, with `k = 3`. Watch the count
 
 Counting "at least as large", not "larger", is what gives each copy its own place.
 
-The cost is in the repeated work. Every candidate is compared with every entry, and one comparison reads up to `L` digits, the longest length. That is O(n² · L) time and O(1) space. For 10,000 numbers it means 100 million comparisons, which is too slow.
+The cost is in the repeated work. Every candidate is compared with every entry, and one comparison reads up to `L` digits, the longest length. That is O(n² · L) time. For 10,000 numbers it means 100 million comparisons, which is too slow. A running count needs only O(1) space; the Python version lists the entries it counts, which takes O(n).
 
 ## Sort by length, then by text
 
