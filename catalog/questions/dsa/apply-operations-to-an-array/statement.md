@@ -1,11 +1,13 @@
-You are given a list of non-negative integers, `nums`, of length `n`. Go through it from left to right in `n - 1` steps. At step `i`, look at the pair `nums[i]` and `nums[i + 1]`:
+You are given a list of non-negative integers, `nums`, of length `n`. Go through it from left to right in `n - 1` steps, numbered from 0. Step `i` looks at two neighbours, `nums[i]` and `nums[i + 1]`:
 
 - If the two values are equal, double `nums[i]` and set `nums[i + 1]` to 0.
-- Otherwise, do nothing for this step.
+- If they differ, change nothing.
 
-Each step sees the values that the steps before it left behind. After all the steps are done, move every zero to the end of the list. The other values keep their order.
+Each step sees the values that the steps before it left behind.
 
-Return the resulting list.
+After the last step, move every zero to the end of the list. The other values keep their order. Return the resulting list, which still has `n` values.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
