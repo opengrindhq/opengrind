@@ -4,14 +4,18 @@ def word_pattern_match(pattern: str, s: str) -> bool:
 
     def go(p, pos):
         if p == len(pattern):
-            return pos == len(s)
+            done = pos == len(s)
+            return done
         ch = pattern[p]
         if ch in to_piece:
             piece = to_piece[ch]
-            return s.startswith(piece, pos) and go(p + 1, pos + len(piece))
+            end = pos + len(piece)
+            allowed = s.startswith(piece, pos)
+            return allowed and go(p + 1, end)
         for end in range(pos + 1, len(s) + 1):
             piece = s[pos:end]
-            if piece in used:
+            allowed = piece not in used
+            if not allowed:
                 continue
             to_piece[ch] = piece
             used.add(piece)

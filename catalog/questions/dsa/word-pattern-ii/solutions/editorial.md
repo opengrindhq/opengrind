@@ -1,11 +1,44 @@
-The pattern is short and so is the string, so a search over the choices is small enough. The work is to make sure every choice respects both directions of the mapping.
+## Assign pieces to letters by backtracking
 
-## Backtrack over the pieces
+The pattern doesn't say where one piece ends and the next begins. The first letter could stand for one character, or for half the string.
 
-Go through the pattern one letter at a time, keeping the current position in `s`. If the letter already has a piece, check that `s` continues with that piece here, and move on. If it does not, try every piece that starts at the current position and is not already taken by another letter. Give the letter that piece, record it as taken, and recurse on the rest of the pattern. If the recursion fails, take the piece back and try the next one. When the whole pattern is placed, the answer is yes only if the position has reached the end of `s`.
+The simplest way is to cut `s` into one piece per pattern letter, in every possible way. Then check each cut: a repeated letter needs equal pieces, and different letters need different ones. For a pattern of 10 letters and a string of 20, that is 92,378 cuts. Many of them share the same bad start, and each is built in full before it is checked.
 
-The worst case tries many splits, roughly exponential in the lengths, but both lengths are at most 20 and most branches fail within a few steps. Space is the recursion depth plus the map and set, O(n + m) for string length n and pattern length m.
+So check while cutting. If the first few pieces already break a rule, no cut that starts with them can work.
 
-Walk-through with `abba` and `dogcatcatdog`. Letter a tries the shorter pieces `d` and `do` first, and each fails later on, so it takes `dog`. Letter b starts at position 3. It tries `c` and `ca`, which fail because the pattern cannot line up after them, then takes `cat`. The next letter is b again, and `cat` matches the next three characters. The last letter is a, and `dog` matches, since a already stands for it. The string is used up, so the answer is true.
+Go through the pattern from the left. At each letter there are two cases:
 
-Two bugs to avoid: letting two letters share a piece, and forgetting to undo a choice that led to a dead end.
+- **The letter has a piece.** There is nothing to choose. The string must continue with that same piece here.
+- **The letter is new.** It could stand for any piece that starts here and that no other letter holds. Try them all, shortest first. Give the letter one, and go on to the rest of the pattern.
+
+When the rest can't be matched, take the piece back and try the next one. Making a choice, following it, and undoing it at a dead end is called backtracking.
+
+The picture below runs this on the pattern `aba` and the string `xxyyxx`. Watch the piece under `b`: it is taken back twice before one works. The search stops at the first mapping it finds, which need not be the neatest.
+
+<figure data-figure="search"></figure>
+
+### When the answer is no
+
+One dead end proves nothing, because an earlier letter may hold the wrong piece. The answer is `false` only when the first letter has run out of pieces.
+
+The picture below shows that on `xxx`. Watch `a` get a longer piece each time `b` runs out.
+
+<figure data-figure="ruled-out"></figure>
+
+### Why it's correct
+
+Every mapping gives the first letter some piece that starts at 0, and all of those are tried. The same holds for each new letter after it. A piece is skipped only when another letter holds it, which the rules forbid. So no mapping is missed.
+
+Three slips break it:
+
+- **Checking one direction only.** A map from letter to piece can't tell that two letters share one. On `xxx`, that version gives `x` to both `a` and `b` and returns `true`. Keep a set of the pieces held as well.
+- **Not undoing.** On `abba` and `dogcatcatdog`, a first try gives `b` the piece `o`. If `b` keeps it, the later tries fail too, and the answer comes out `false`.
+- **Stopping when the pattern ends.** The string must be used up too. On `aba` and `catcatcat`, `c`, `at`, `c` matches the first four letters and leaves the rest.
+
+### Cost
+
+Each call is reached by its own set of cuts in `s`. There are at most 2ⁿ sets of places to cut, where `n` is the length of `s`. Cutting and comparing a piece reads up to `n` characters. So the time is O(n · 2ⁿ).
+
+The worst case is a pattern of all different letters, since no repeated letter cuts a branch short. With 20 of them on `abcdefghijklmnopqrss`, the search makes 917,504 calls before it says no.
+
+The pieces held at one time don't overlap, so together they have at most `n` characters. The calls go at most `m` deep, where `m` is the length of the pattern. The space is O(n + m).

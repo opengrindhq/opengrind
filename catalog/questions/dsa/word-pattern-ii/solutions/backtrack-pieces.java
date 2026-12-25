@@ -4,15 +4,21 @@ class Solution {
     private Set<String> used = new HashSet<>();
 
     private boolean go(int p, int pos) {
-        if (p == pattern.length()) return pos == s.length();
+        if (p == pattern.length()) {
+            boolean done = pos == s.length();
+            return done;
+        }
         char ch = pattern.charAt(p);
         if (toPiece.containsKey(ch)) {
             String piece = toPiece.get(ch);
-            return s.startsWith(piece, pos) && go(p + 1, pos + piece.length());
+            int end = pos + piece.length();
+            boolean allowed = s.startsWith(piece, pos);
+            return allowed && go(p + 1, end);
         }
         for (int end = pos + 1; end <= s.length(); end++) {
             String piece = s.substring(pos, end);
-            if (used.contains(piece)) continue;
+            boolean allowed = !used.contains(piece);
+            if (!allowed) continue;
             toPiece.put(ch, piece);
             used.add(piece);
             if (go(p + 1, end)) return true;
