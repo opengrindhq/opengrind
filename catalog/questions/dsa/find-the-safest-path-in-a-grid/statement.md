@@ -1,14 +1,18 @@
-You receive a square grid of size `n x n` whose entries are either `0` (empty) or `1` (thief). At least one cell holds a thief.
+You are given a square `grid`, `n` rows by `n` columns. A `1` is a thief and a `0` is an empty cell. There is always at least one thief.
 
-Begin at the top-left corner `(0, 0)` and navigate to the bottom-right corner `(n - 1, n - 1)`. At each step, move to a vertically or horizontally neighboring square. You may cross squares that contain thieves.
+<figure data-figure="question"></figure>
 
-A square's distance to a thief is the Manhattan distance `|r - rt| + |c - ct|`. Each square on a route (the start and end squares included) has a distance to its nearest thief. The route's safeness score is the smallest of those values.
+Walk from the top-left cell `(0, 0)` to the bottom-right cell `(n - 1, n - 1)`. Each move goes one cell up, down, left or right. You may step on a thief.
 
-Find the largest safeness score achievable by any path between the opposite corners.
+The distance between two cells is the rows between them plus the columns between them: `|r1 - r2| + |c1 - c2|`. Thieves don't block it.
+
+A route's safeness is the smallest distance from any cell on it to any thief. The first and last cells count too.
+
+Return the largest safeness any route can have.
 
 ## Constraints
 
 - `1 <= grid.length == n <= 400`
 - `grid[i].length == n`
-- `grid[i][j]` is either `0` or `1`
-- There is at least one thief in the grid.
+- `grid[i][j]` is `0` or `1`
+- At least one cell is `1`
