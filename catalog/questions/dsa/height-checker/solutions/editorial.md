@@ -1,6 +1,6 @@
 ## Sort a copy and compare
 
-A player can't be judged alone. Whether 20 belongs at place 1 depends on how many players are shorter than 20, anywhere in the row.
+A player can't be judged alone. Whether 20 belongs at place 1 depends on how many players are shorter than 20 and how many are exactly 20, anywhere in the row.
 
 So build the correct row first. It is the same heights sorted from smallest to largest. Sort a **copy**, because we still need the row as it stands. Then go through both rows together and count the places where they differ.
 
