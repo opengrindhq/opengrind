@@ -55,7 +55,7 @@ A speed is crossed out for one of two reasons. It is late, or a smaller speed is
 
 ### A trap
 
-The longest ride alone is too low for `high`. In `waits-after-last-trap`, the rides are 1 and 2 km with 1.5 hours. Half an hour is left for the last 2 km, so the answer is 4.
+The longest ride alone can be too low for `high`. In `waits-after-last-trap`, the rides are 1 and 2 km with 1.5 hours. Half an hour is left for the last 2 km, so the answer is 4.
 
 ### Cost
 
