@@ -7,8 +7,11 @@ class Solution {
             if (x <= limit) {
                 limit = x;
             } else {
+                // The fewest pieces that each fit under the limit: x / limit, rounded up.
                 long parts = (x + limit - 1) / limit;
-                ops += parts - 1;
+                long cuts = parts - 1;
+                ops += cuts;
+                // Cut evenly, so the smallest piece is as large as it can be.
                 limit = x / parts;
             }
         }
