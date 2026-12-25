@@ -27,15 +27,16 @@ private:
                 available[k]--;
                 used.push_back(k);
                 gained += score[k];
-                if (available[k] < 0) {
+                if (available[k] < 0) { // this letter has run out
                     fits = false;
                     break;
                 }
             }
+            int reached = total + gained;
             if (fits) {
-                walk(words, score, available, j + 1, total + gained, best);
+                walk(words, score, available, j + 1, reached, best);
             }
-            for (int k : used) {
+            for (int k : used) { // give the letters back
                 available[k]++;
             }
         }

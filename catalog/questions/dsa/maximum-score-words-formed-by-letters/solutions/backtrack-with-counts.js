@@ -21,15 +21,16 @@ function maxScoreWords(words, letters, score) {
                 available[k]--;
                 used.push(k);
                 gained += score[k];
-                if (available[k] < 0) {
+                if (available[k] < 0) { // this letter has run out
                     fits = false;
                     break;
                 }
             }
+            const reached = total + gained;
             if (fits) {
-                walk(j + 1, total + gained);
+                walk(j + 1, reached);
             }
-            for (const k of used) {
+            for (const k of used) { // give the letters back
                 available[k]++;
             }
         }
