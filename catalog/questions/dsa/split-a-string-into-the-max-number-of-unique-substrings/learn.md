@@ -1,25 +1,31 @@
 ## Pattern
 
-Make a choice, carry on with what is left, and undo the choice to try the next one.
+Backtracking: make a choice, carry on with what is left, then undo the choice and try the next one.
 
 ## Key insight
 
-Each cut decides which pieces are still allowed for the rest of the string, so the choices affect each other. Taking the shortest piece now can use up a piece that is needed later. The safe method is to try every cut, keep track of which pieces are used, and remove a piece again once its branch is done. The string is short, so trying every cut is affordable.
+A piece taken now is not allowed later, so a choice near the front decides what the end may use. No rule can pick the right one in advance. So try every first piece, keep a set of the pieces in use, and take each piece out again once its branch is done.
 
 ## Questions that lead there
 
-1. How many different lengths can the first piece have?
-2. Does a choice for the first piece change what the rest of the string may use?
-3. In aaba, what happens if the first piece is the shortest possible one?
-4. When you finish one branch, what must you undo before you try the next?
-5. The string has at most 16 letters. How many cuts is that, roughly?
+1. Show `question`. Can every piece be a single letter here? What stops it?
+2. More pieces means shorter pieces. What simple rule would you try first?
+3. Show `shortest-first`, then step through it. Why can't the last letter be placed?
+4. Which earlier piece would you change, and could you have known that when you took it?
+5. If no single rule is safe, how many different first pieces are there to try?
+6. Once the first piece is taken, what question is left? What must it know besides its own letters?
+7. Show `every-cut`, then step through it. When one branch ends, what has to change before the next piece is tried?
+8. In that picture, how can you tell that no way was missed?
+9. How many ways are there to cut 16 letters? Is trying them all affordable?
 
 ## Traps
 
-- **Taking the shortest unused piece each time.** Ask: "What is left for the last a of aaba?" Let them run `greedy-trap`.
-- **Only keeping neighbouring pieces different.** Ask: "Is a, b, a, b allowed?" Let them run `abab`.
+- **Taking the shortest unused piece each time.** Ask what is left for the last letter. Let them run `greedy-trap`.
+- **Leaving a piece in the set after its branch.** Later branches then skip a piece nobody holds. Let them run `greedy-trap`: it returns 2, and the answer is 3.
+- **Only keeping neighbouring pieces different.** Ask whether the same piece may come back two places later. Let them run `abab`.
+- **Counting the different letters.** A longer piece can be new even when all its letters are used. Let them run `distinct-letters-trap`.
 
 ## Prerequisites
 
-- Recursion over a string, with a set of pieces already used.
-- Choosing an option, exploring it, and undoing the choice.
+- Recursion over a string, where each call works on a shorter rest.
+- A set, to check quickly whether a piece is in use.

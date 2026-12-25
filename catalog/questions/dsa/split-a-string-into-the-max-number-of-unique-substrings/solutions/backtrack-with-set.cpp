@@ -17,7 +17,8 @@ private:
     set<string> seen;
 
     void extend(const string& s, int start, int pieces) {
-        if (start == (int)s.size()) {
+        int left = (int)s.size() - start;  // letters still to cut
+        if (left == 0) {
             best = max(best, pieces);
             return;
         }

@@ -4,7 +4,8 @@ def max_unique_split(s: str) -> int:
 
     def extend(start, pieces):
         nonlocal best
-        if start == len(s):
+        left = len(s) - start  # letters still to cut
+        if left == 0:
             best = max(best, pieces)
             return
         for end in range(start + 1, len(s) + 1):
