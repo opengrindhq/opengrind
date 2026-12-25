@@ -30,12 +30,12 @@ public:
                 }
             }
         }
-        // The lights depend only on how many roads have been crossed, so simulate that many departures.
+        // The lights depend only on how many roads have been crossed, so walk that many roads.
         long long t = 0;
-        for (int i = 0; i < second[n]; i++) {
-            long long k = t / change;
-            if (k % 2 == 1) t = (k + 1) * change;
-            t += time;
+        for (int road = 1; road <= second[n]; road++) {
+            long long phase = t / change;
+            long long leave = phase % 2 == 0 ? t : (phase + 1) * change;  // an odd phase is red: wait for green
+            t = leave + time;
         }
         return (int)t;
     }
