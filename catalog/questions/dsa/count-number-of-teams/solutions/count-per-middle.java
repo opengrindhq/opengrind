@@ -3,17 +3,21 @@ class Solution {
         int n = rating.length;
         int total = 0;
         for (int j = 1; j < n - 1; j++) {
+            int mid = rating[j];
             int leftLower = 0;
             int rightHigher = 0;
             for (int i = 0; i < j; i++) {
-                if (rating[i] < rating[j]) leftLower++;
+                if (rating[i] < mid) leftLower++;
             }
             for (int k = j + 1; k < n; k++) {
-                if (rating[k] > rating[j]) rightHigher++;
+                if (rating[k] > mid) rightHigher++;
             }
             int leftHigher = j - leftLower;
             int rightLower = (n - 1 - j) - rightHigher;
-            total += leftLower * rightHigher + leftHigher * rightLower;
+            int rising = leftLower * rightHigher;
+            int falling = leftHigher * rightLower;
+            int teams = rising + falling;
+            total += teams;
         }
         return total;
     }
