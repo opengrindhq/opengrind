@@ -3,8 +3,8 @@ def longest_well_performing(hours: list[int]) -> int:
     # score[i] is tiring minus restful days among the first i days. Days i+1 to j are well-performing
     # exactly when score[j] > score[i].
     score = [0] * (n + 1)
-    for i, h in enumerate(hours):
-        score[i + 1] = score[i] + (1 if h > 8 else -1)
+    for d, h in enumerate(hours):
+        score[d + 1] = score[d] + (1 if h > 8 else -1)
     # A start is only worth keeping if its score is lower than every score before it.
     starts = [0]
     for i in range(1, n + 1):

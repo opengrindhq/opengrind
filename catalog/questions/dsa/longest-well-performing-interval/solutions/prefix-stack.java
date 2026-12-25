@@ -3,8 +3,8 @@ class Solution {
         int n = hours.length;
         // score[i] is tiring minus restful days among the first i days.
         int[] score = new int[n + 1];
-        for (int i = 0; i < n; i++) {
-            score[i + 1] = score[i] + (hours[i] > 8 ? 1 : -1);
+        for (int d = 0; d < n; d++) {
+            score[d + 1] = score[d] + (hours[d] > 8 ? 1 : -1);
         }
         // A start is only worth keeping if its score is lower than every score before it.
         int[] starts = new int[n + 1];
