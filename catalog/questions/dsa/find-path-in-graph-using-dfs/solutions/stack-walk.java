@@ -15,13 +15,14 @@ class Solution {
             int[] top = route.peek();
             int v = top[0];
             if (v == target) {
-                int[] path = new int[route.size()];
+                int[] answer = new int[route.size()];
                 int k = 0;
-                for (int[] f : route) path[k++] = f[0];
-                return path;
+                for (int[] f : route) answer[k++] = f[0];
+                return answer;
             }
-            if (top[1] < adj.get(v).size()) {
-                int w = adj.get(v).get(top[1]);
+            int tried = top[1];
+            if (tried < adj.get(v).size()) {
+                int w = adj.get(v).get(tried);
                 top[1]++;
                 if (!visited[w]) {
                     visited[w] = true;
