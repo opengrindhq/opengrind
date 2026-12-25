@@ -4,7 +4,8 @@ def tictactoe(moves: list[list[int]]) -> str:
     diagonal = 0
     anti_diagonal = 0
     for i, (row, col) in enumerate(moves):
-        step = 1 if i % 2 == 0 else -1
+        mark = "X" if i % 2 == 0 else "O"
+        step = 1 if mark == "X" else -1
         rows[row] += step
         cols[col] += step
         if row == col:
