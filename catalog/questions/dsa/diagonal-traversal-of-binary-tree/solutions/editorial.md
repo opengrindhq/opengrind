@@ -1,19 +1,47 @@
-## Give every node a diagonal number
+## Breadth-first search with a bucket for each diagonal
 
-The root is on diagonal 0. A right child gets the same number as its parent, and a left child gets one more. Nodes that share a number sit on the same diagonal. The answer lists the diagonals from the lowest number to the highest.
+Nodes on one diagonal can sit in different halves of the tree. In the first example, 13 hangs on the far right, yet it shares a diagonal with 3 on the left. No single path from the root collects a whole diagonal.
 
-## Breadth-first search with buckets
+### Start with a number on every node
 
-Walk the tree level by level with a queue of (node, diagonal) pairs. When a node comes off the queue, append its value to the bucket for its diagonal. The walk goes level by level and left to right, so each bucket fills from top to bottom, and nodes at the same depth come out from left to right. No sorting inside a bucket is needed.
+The rule works from the top down. The root has 0, a right child keeps its parent's number, and a left child gets one more. So a node's number is how many left steps lead to it.
 
-At the end, read the buckets in order of diagonal number and join them.
+The simplest plan lists every node with its number, level by level, left to right. Then it reads that whole list once for each diagonal and keeps the matches.
 
-Complexity: each node is visited once, so the walk costs O(n). Sorting the distinct diagonal numbers costs O(n log n) in the worst case, and that dominates. The space is O(n) for the queue and the buckets.
+The answer is right, but each read passes over every node. With `n` nodes and `d` diagonals that is `n × d` checks. A straight chain of 100,000 nodes, each a left child of the last, has 100,000 diagonals, so it takes 10 billion checks.
 
-Walkthrough on the first example, `[8, 3, 10, 1, 6, null, 14, null, null, 4, 7, 13]`. The queue visits the nodes in this order, with their diagonals: 8 (0), 3 (1), 10 (0), 1 (2), 6 (1), 14 (0), 4 (2), 7 (1), 13 (1). The buckets are:
+### Sort nodes into buckets as you meet them
 
-- diagonal 0: 8, 10, 14
-- diagonal 1: 3, 6, 7, 13
-- diagonal 2: 1, 4
+A node's number is known the moment the walk reaches it. So put its value straight into a bucket, a list kept for that one diagonal. One walk fills them all, and nothing is read twice.
 
-Joined in order, the answer is 8 10 14 3 6 7 13 1 4.
+The walk uses a queue, where the first node in is the first out. Each entry holds a node and its number. Taking a node adds its children at the back. This level-by-level walk is called breadth-first search, or BFS.
+
+The picture below runs it on the first example. Watch 13 arrive in the bucket that 3 opened.
+
+<figure data-figure="fill-buckets"></figure>
+
+### Why it is correct
+
+Each number comes from the parent by the rule in the question, so every node lands in the right bucket. The queue gives higher nodes first, and left before right at the same depth. So when a node joins a bucket, every node already there should come before it. The buckets need no sorting inside.
+
+### Why the order of the walk matters
+
+A depth-first walk goes all the way down one side before the other. It gives every node the right number, but it can meet a deep node before a higher one. The picture below shows this on the test `preorder-trap`.
+
+<figure data-figure="depth-first"></figure>
+
+Another version takes a node, follows its right children to the end, and queues each left child it passes. It fails the same test in the same way: it reaches 5 and 6 before 7.
+
+### Which child moves
+
+It is easy to swap the two sides. Then a line of right children is spread over many diagonals. The picture below runs that slip on the test `mirror-trap`.
+
+<figure data-figure="swapped"></figure>
+
+### Cost
+
+Each node enters and leaves the queue once, so the walk is O(n). Putting the `d` diagonal numbers in order adds O(d log d). Since `d` can be as large as `n`, the bound is O(n log n) time. The C++ and Java versions use a sorted map, which stays within the same bound.
+
+The sort can go. A left step adds exactly one, so the diagonals run from 0 with no gaps. Buckets in a plain list, read from 0 up, make it O(n).
+
+The queue and the buckets hold each node at most once, so the space is O(n).
