@@ -5,18 +5,20 @@ def count_pairs(n: int, edges: list[list[int]]) -> int:
         adj[v].append(u)
 
     unreachable = 0
-    for i in range(n):
+    for start in range(n):
         visited = [False] * n
-        visited[i] = True
-        stack = [i]
+        visited[start] = True
+        stack = [start]
         reachable = 0
         while stack:
-            u = stack.pop()
+            node = stack.pop()
             reachable += 1
-            for v in adj[u]:
-                if not visited[v]:
-                    visited[v] = True
-                    stack.append(v)
-        unreachable += n - reachable
+            for neighbor in adj[node]:
+                if not visited[neighbor]:
+                    visited[neighbor] = True
+                    stack.append(neighbor)
+        missed = n - reachable
+        unreachable += missed
 
+    # Each pair was missed twice, once from each of its nodes.
     return unreachable // 2
