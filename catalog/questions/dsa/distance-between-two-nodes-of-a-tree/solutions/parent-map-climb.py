@@ -11,16 +11,16 @@ def distance_between_nodes(root, a: int, b: int) -> int:
             if child is not None:
                 parent[id(child)] = node
                 pending.append(child)
-    # Every node on the way up from a, with its number of steps from a.
+    # Climb from a to the root. Mark every node with its number of steps from a.
     steps_from_a = {}
-    node, steps = node_a, 0
-    while node is not None:
-        steps_from_a[id(node)] = steps
-        node = parent[id(node)]
-        steps += 1
-    # Climb from b until the walk meets a node already on a's way up.
-    node, steps = node_b, 0
-    while id(node) not in steps_from_a:
-        node = parent[id(node)]
-        steps += 1
-    return steps + steps_from_a[id(node)]
+    climb_a, steps_a = node_a, 0
+    while climb_a is not None:
+        steps_from_a[id(climb_a)] = steps_a
+        steps_a += 1
+        climb_a = parent[id(climb_a)]
+    # Climb from b to the first marked node: the meeting point.
+    climb_b, steps_b = node_b, 0
+    while id(climb_b) not in steps_from_a:
+        steps_b += 1
+        climb_b = parent[id(climb_b)]
+    return steps_from_a[id(climb_b)] + steps_b

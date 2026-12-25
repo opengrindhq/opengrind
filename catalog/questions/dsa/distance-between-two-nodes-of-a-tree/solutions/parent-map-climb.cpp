@@ -24,19 +24,19 @@ public:
                 }
             }
         }
-        // Every node on the way up from a, with its number of steps from a.
+        // Climb from a to the root. Mark every node with its number of steps from a.
         unordered_map<TreeNode*, int> stepsFromA;
-        int steps = 0;
-        for (TreeNode* node = nodeA; node != nullptr; node = parent[node]) {
-            stepsFromA[node] = steps++;
+        int stepsA = 0;
+        for (TreeNode* climbA = nodeA; climbA != nullptr; climbA = parent[climbA]) {
+            stepsFromA[climbA] = stepsA++;
         }
-        // Climb from b until the walk meets a node already on a's way up.
-        TreeNode* node = nodeB;
-        steps = 0;
-        while (stepsFromA.count(node) == 0) {
-            node = parent[node];
-            steps++;
+        // Climb from b to the first marked node: the meeting point.
+        TreeNode* climbB = nodeB;
+        int stepsB = 0;
+        while (stepsFromA.count(climbB) == 0) {
+            stepsB++;
+            climbB = parent[climbB];
         }
-        return steps + stepsFromA[node];
+        return stepsFromA[climbB] + stepsB;
     }
 };
