@@ -1,9 +1,45 @@
 ## Recurse on the remaining length
 
-A good string is a sequence of blocks: each block is a run of zeros or a run of ones. To count the ways to build a length, look at the last block. It is either a zero block or a one block, and removing it leaves a shorter length that must be built the same way. So the count for a length is the sum of the counts for the two shorter lengths. A plain recursion does this with no stored results, so it solves the same shorter lengths again and again. Its time grows exponentially with high, and it is only practical for small limits.
+The strings are easy to picture and far too many to list. With blocks of one character, length 100 alone has 2^100 of them. So we have to count without writing them out.
+
+Look at the last block of a string. Take it off, and a shorter string is left, built by the same rules. The picture below does this to every string of length 7, with zero blocks of 2 and one blocks of 3.
+
+<figure data-figure="last-block"></figure>
+
+Every string that isn't empty lands in exactly one group, because its last character says which block came last. So the count for a length is the sum of two shorter counts. A block longer than the length can't be its last block, so it adds nothing.
+
+Length 0 is where it stops. It has one string, the empty one.
+
+That is already a recursion. Run it for every length from `low` to `high` and add the results. Step through the picture, which counts lengths 6 and 7. Every step but the last finishes one path down to a green circle, and that path is one good string. A red circle is a length no block fits.
+
+<figure data-figure="take-off"></figure>
+
+Watch for the orange circles in the last step. Length 7 asks for length 4, which length 6 had already worked out.
+
+Nothing is missed, but the repeats pile up. When both blocks are 1 long, each extra character doubles the calls. That is O(2^high) time. The calls go at most `high` deep, so space is O(high).
 
 ## Count ways for each length, forward
 
-Keep an array ways, where ways[i] is the number of block sequences with total length i. Set ways[0] to 1, because the empty string is one way to have length 0. For each length i from 1 up to high, add ways[i - zero] when i is at least zero, and add ways[i - one] when i is at least one. Reduce the total modulo 10^9 + 7. Finally, add the counts for every length from low to high, reduced modulo 10^9 + 7. This takes O(high) time and O(high) space.
+A length always has the same count, whoever asks. So work each one out once and keep it.
 
-Walkthrough on example 2, with low 2, high 4, zero 1 and one 2. The counts for lengths 0 to 4 are 1, 1, 2, 3 and 5. Length 1 has one way, from the zero block. Length 2 takes ways[1] from the zero block and ways[0] from the one block, so 2. Length 3 takes ways[2] + ways[1] = 2 + 1 = 3. Length 4 takes ways[3] + ways[2] = 3 + 2 = 5. Adding lengths 2 to 4 gives 2 + 3 + 5 = 10.
+Each length needs only shorter ones. So keep one box per length and fill them from left to right. Box 0 starts at 1. Every other box adds the box `zero` places back and the box `one` places back, if they exist.
+
+Step through the picture. The purple box is being filled, and the blue boxes are the ones it adds. Every arrow starts further left than it ends, so the boxes it reads are already final. The last step adds the boxes from `low` to `high`.
+
+<figure data-figure="boxes"></figure>
+
+Filling a row of answers from the smallest up is called dynamic programming.
+
+### Why nothing is missed
+
+Each string is counted once, in the box for its length, under its own last block. That stays true when `zero` and `one` are equal: the blocks are the same length, but `00` and `11` are different strings.
+
+The order of the loops matters. Lengths go outside and the two blocks inside. The other way round, all the zero blocks are placed before any one block. On the picture's example that gives 3 instead of 5, because `0011100` and `1110000` are never counted.
+
+Box 0 must start at 1. Start it at 0 and every box stays 0.
+
+The counts pass 32 bits within a few dozen lengths. Take the remainder at each box and at each addition of the final sum. This is safe, because the remainder of a sum depends only on the remainders of its parts.
+
+### Cost
+
+Each of the `high` boxes takes at most one addition, and the final sum reads each box at most once. That is O(high) time. The row of boxes takes O(high) space.
