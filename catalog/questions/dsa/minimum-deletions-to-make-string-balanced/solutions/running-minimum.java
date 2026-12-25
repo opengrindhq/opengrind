@@ -1,12 +1,15 @@
 class Solution {
     public int minimumDeletions(String s) {
-        int deletions = 0;
-        int bSeen = 0;
+        int deletions = 0;  // fewest deletions that balance the part read so far
+        int bSeen = 0;  // the b's read so far
         for (int i = 0; i < s.length(); i++) {
-            if (s.charAt(i) == 'b') {
-                bSeen++;
+            char ch = s.charAt(i);
+            if (ch == 'b') {
+                bSeen++;  // a b at the end always fits, so it costs nothing yet
             } else {
-                deletions = Math.min(deletions + 1, bSeen);
+                int deleteThis = deletions + 1;  // this a goes, on top of the best so far
+                int keepThis = bSeen;  // this a stays, so every b before it goes
+                deletions = Math.min(deleteThis, keepThis);
             }
         }
         return deletions;

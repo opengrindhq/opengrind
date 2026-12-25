@@ -1,10 +1,12 @@
-You are given a string `s` made only of the characters `a` and `b`.
+You are given a string `s` made only of the letters `a` and `b`. You may delete any letters, and the rest keep their order.
 
-You may delete any number of characters, and the rest keep their order. The string is balanced when there is no pair of positions `i < j` where `s[i]` is `b` and `s[j]` is `a`. In other words, every remaining `a` comes before every remaining `b`.
+The string is balanced when no `b` is left anywhere in front of an `a`. A string with only one kind of letter is balanced, and so is an empty one.
 
-Return the fewest characters you must delete to make `s` balanced.
+Return the fewest letters you must delete to make `s` balanced. If it is balanced already, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 10^5`
-- `s[i]` is `a` or `b`.
+- Each letter of `s` is `a` or `b`.
