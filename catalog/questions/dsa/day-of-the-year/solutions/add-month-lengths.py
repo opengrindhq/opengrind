@@ -4,4 +4,7 @@ def day_of_year(date):
     day = int(date[8:10])
     leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
     lengths = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    return sum(lengths[:month - 1]) + day
+    total = day
+    for m in range(month - 1):
+        total += lengths[m]
+    return total

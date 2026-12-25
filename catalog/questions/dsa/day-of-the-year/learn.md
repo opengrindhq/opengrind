@@ -1,26 +1,31 @@
 ## Pattern
 
-Adding up a fixed table. The answer is a sum over the parts that come before the target, plus a small correction for the target itself.
+Simulation on a fixed list: add up the whole parts that come before the target, then the piece of the target's own part.
 
 ## Key insight
 
-The day number is the total length of every earlier month, plus the day of the month. Only February changes length from year to year, and a year is a leap year by a rule with one exception: century years count only when they divide by 400.
+Every month before the date's month is over, so all its days count. The date's own month gives only its day. Only February changes length. A year that divides by 4 is a leap year, except a century year (one that ends in 00), which must divide by 400.
 
 ## Questions that lead there
 
-1. Which parts of the date change the answer? Does the year matter, or only the month and day?
-2. If the date is in March, which months come before it, and how many days do they hold?
-3. Does February always have the same number of days?
-4. What makes a year a leap year? Is there any year that breaks the simple rule?
-5. Once you know February's length, what is left to add?
+1. Show `question`. How would you find the number with no trick at all? How many steps could that take?
+2. While you count day by day through March, what do you already know about how the count will end?
+3. So what can you add in one go? Which months can you add like that, and which one can't you?
+4. Which month's length depends on the year?
+5. When is a year a leap year? Is one question about the year enough? Show `february`, then step through it.
+6. What does the date's own month add? Show `walk`, then step through it.
+7. Could any day be missed, or counted twice? Where is every day up to the date?
+8. What happens for a date in January?
+9. What if the leap rule stops at its first question? Show `too-many-days`, then step through it.
 
 ## Traps
 
 - **Every fourth year.** Ask: "Was 1900 a leap year?" Let them run `century-not-leap`.
-- **February fixed at 28.** Ask: "How many days does February have in 2000?" Let them run `leap-century`.
+- **February always 28 days.** Ask: "How many days did February have in 2000?" Let them run `leap-century`.
+- **One month too many.** Ask: "Which months are over on January 1?" Let them run `first-day`.
 
 ## Prerequisites
 
-- Reading parts of a string as numbers.
-- Lists of values and summing a prefix of them.
-- The Gregorian leap-year rule.
+- Reading part of a string as a number.
+- A list, and a loop over its first few items.
+- The remainder of a division, to test whether one number divides by another.

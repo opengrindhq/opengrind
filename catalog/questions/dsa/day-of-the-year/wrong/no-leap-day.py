@@ -3,4 +3,7 @@ def day_of_year(date):
     month = int(date[5:7])
     day = int(date[8:10])
     lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    return sum(lengths[:month - 1]) + day
+    total = day
+    for m in range(month - 1):
+        total += lengths[m]
+    return total
