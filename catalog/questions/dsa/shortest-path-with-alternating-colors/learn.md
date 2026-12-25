@@ -15,7 +15,7 @@ Two walks at the same node can swap endings only if they need the same color nex
 5. Two walks stand on node 2. What can one of them do that the other can't?
 6. So what must we remember besides the node? How many of these pairs does a graph of `n` nodes have?
 7. Which pairs does the search start from? Show `two-per-node`, then step through it.
-8. Node 2 gets two numbers. Why do we keep the larger one?
+8. Node 2 gets two numbers. The larger one is not its answer, so why keep it?
 9. In the last step, an edge leads to a pair that already has a number. Why is it safe to skip?
 10. How do you get each node's answer from its two numbers?
 
