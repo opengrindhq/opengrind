@@ -1,6 +1,8 @@
-You get a list `nums` of `n` integers. You can cut the list in two by picking a position `i`. The left part is `nums[0]` through `nums[i]`, and the right part is every number after that. Both parts must hold at least one number, so `0 <= i < n - 1`.
+You get a list `nums` of `n` integers. You can cut it in two after any position `i` except the last. The left part is `nums[0]` through `nums[i]`, and the right part is every number after that. So both parts hold at least one number, and `0 <= i < n - 1`.
 
 A cut is good when the sum of the left part is at least the sum of the right part.
+
+<figure data-figure="question"></figure>
 
 Return how many good cuts there are.
 
