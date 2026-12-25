@@ -34,6 +34,6 @@ The easy mistake is to write a group only for a child that exists. On `[9, null,
 
 ### Cost
 
-Each node goes on the list once and comes off once. Each node adds at most three pieces of text, and those are also taken once. So this is O(n) time.
+Each node goes on the list once and comes off once. Each node adds at most four pieces of text, and those are also taken once. So this is O(n) time.
 
 The list and the string both grow with the tree. On a chain, every node leaves a `)` waiting until the end. So it is O(n) space.
