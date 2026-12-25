@@ -6,32 +6,34 @@ class Solution {
         Deque<TreeNode> stack = new ArrayDeque<>();
         stack.push(root);
         while (!stack.isEmpty()) {
-            TreeNode node = stack.pop();
-            if (node.val == k) target = node;
-            for (TreeNode child : new TreeNode[]{node.left, node.right}) {
+            TreeNode current = stack.pop();
+            if (current.val == k) target = current;
+            for (TreeNode child : new TreeNode[]{current.left, current.right}) {
                 if (child != null) {
-                    parent.put(child, node);
+                    parent.put(child, current);
                     stack.push(child);
                 }
             }
         }
         Set<TreeNode> seen = new HashSet<>();
         seen.add(target);
-        List<TreeNode> level = new ArrayList<>();
-        level.add(target);
+        List<TreeNode> ring = new ArrayList<>();
+        ring.add(target);
+        int edges = 0; // from the target to every node on this ring
         while (true) {
             int best = -1;
-            for (TreeNode node : level) {
+            for (TreeNode node : ring) {
                 if (node.left == null && node.right == null && (best == -1 || node.val < best)) best = node.val;
             }
             if (best != -1) return best;
-            List<TreeNode> next = new ArrayList<>();
-            for (TreeNode node : level) {
+            List<TreeNode> outer = new ArrayList<>();
+            for (TreeNode node : ring) {
                 for (TreeNode near : new TreeNode[]{node.left, node.right, parent.get(node)}) {
-                    if (near != null && seen.add(near)) next.add(near);
+                    if (near != null && seen.add(near)) outer.add(near);
                 }
             }
-            level = next;
+            ring = outer;
+            edges++;
         }
     }
 }

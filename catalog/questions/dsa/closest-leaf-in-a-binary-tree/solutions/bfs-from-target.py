@@ -4,23 +4,25 @@ def find_closest_leaf(root, k):
     target = None
     stack = [root]
     while stack:
-        node = stack.pop()
-        if node.val == k:
-            target = node
-        for child in (node.left, node.right):
+        current = stack.pop()
+        if current.val == k:
+            target = current
+        for child in (current.left, current.right):
             if child is not None:
-                parent[id(child)] = node
+                parent[id(child)] = current
                 stack.append(child)
     seen = {id(target)}
-    level = [target]
+    ring = [target]
+    edges = 0  # from the target to every node on this ring
     while True:
-        leaves = [n.val for n in level if n.left is None and n.right is None]
+        leaves = [n.val for n in ring if n.left is None and n.right is None]
         if leaves:
             return min(leaves)
-        nxt = []
-        for node in level:
+        outer = []
+        for node in ring:
             for near in (node.left, node.right, parent.get(id(node))):
                 if near is not None and id(near) not in seen:
                     seen.add(id(near))
-                    nxt.append(near)
-        level = nxt
+                    outer.append(near)
+        ring = outer
+        edges += 1
