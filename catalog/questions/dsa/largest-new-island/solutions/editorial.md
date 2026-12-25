@@ -1,27 +1,55 @@
-## Walk from every usable cell
+## Walk from every free cell
 
-A water cell may join the new island only if none of its eight surrounding cells is land. That depends on the existing land alone, not on which other cells the island takes. So the new island can be any side-joined group of usable cells, and the answer is the size of the largest such group.
+A new island can take any shape, so there seem to be far too many shapes to try. But most of the choice is made for you.
 
-The simple way to find it: from every usable cell, start a fresh walk over usable cells joined up, down, left or right, and count what it reaches. It is correct, but a group of `k` cells is walked `k` times. On an open `300` by `300` sea that is about `90,000` walks of `90,000` cells each, so it is too slow for the largest inputs: `O((rows times cols)^2)` time, `O(rows times cols)` space.
+Call a water cell *free* when none of the eight cells around it is land. Only free cells can be part of the new island. The land never changes, so which cells are free is settled before you choose anything.
 
-## Mark unusable cells, then walk each group once
+Free cells joined by sides form a group. Every cell of a group can be used together, so the largest island is the largest group. The picture below shows this on the second example. Watch the two sides of the land.
 
-Do the work in two passes.
+<figure data-figure="groups"></figure>
 
-1. Start with every water cell usable. For each land cell, mark it and its eight neighbours that are inside the grid as not usable. Use a separate grid of marks: writing them back into the input as land would make each mark block its own neighbours.
-2. Scan the cells. At each usable cell not yet taken, walk its whole group with a stack, taking each cell as you push it, and count the cells. Keep the largest count.
+Each group is a connected component of the free cells. The simplest way to measure one is to start a walk from every free cell. Step up, down, left or right onto free cells and count what you reach. Before each step, look at all eight cells around the next one to see if it is free.
 
-Each land cell marks at most nine cells, and each usable cell is pushed and popped once, in exactly one walk. That is `O(rows times cols)` time and `O(rows times cols)` space. The explicit stack matters: a group can be tens of thousands of cells long, and recursion that deep runs out of stack.
+### Why it's correct
 
-## Walkthrough
+A walk reaches every free cell joined to its start, and no other. So its count is the size of that group. Every group has a cell to start from, so the largest is found.
 
-Example 1 has 4 rows and 5 columns, all water except the land at row 3, column 4.
+### Cost
 
-| Step | What happens |
-|---|---|
-| Mark | The land marks itself and its neighbours inside the grid: row 2 columns 3 and 4, and row 3 column 3. Row 2 column 3 touches it only at a corner. |
-| Count | 20 cells minus those 4 leaves 16 usable cells. |
-| Walk | The scan starts at row 0, column 0. Every usable cell is reachable from it by side steps, so this one walk counts 16. |
-| Rest of scan | Every other usable cell is already taken. |
+For `m` rows and `n` columns, time is O((m·n)²). A group of `k` cells is walked `k` times. On 300 by 300 open water, that is 90,000 walks of 90,000 cells, which is far too slow.
 
-The answer is `16`.
+Space is O(m·n), for the cells one walk has seen.
+
+## Rule out cells near land, then walk each group once
+
+Every walk in a group finds the same cells. So one walk is enough, if the scan never starts in that group again.
+
+Keep a table called `free`, and fill it from the land. Every water cell starts as true. For each land cell, set it and the eight cells around it to false. This replaces looking around every cell again and again.
+
+Then scan the table. A true cell starts a walk. Each cell the walk takes turns false, so no later walk can start there. The walk keeps its waiting cells on a stack, a list where the last cell added is the first taken off. This is a flood fill.
+
+The picture below scans a small grid. The land has already ruled out its cells. Watch the group turn false in one step.
+
+<figure data-figure="scan"></figure>
+
+The next picture looks inside that one step. It follows the stack through the group, one cell at a time.
+
+<figure data-figure="one-walk"></figure>
+
+### Why it's correct
+
+The scan meets each group at one cell first, and that cell is still true. The walk from it takes the whole group. So every group is counted exactly once, and `best` keeps the largest.
+
+The common slip is to rule out only the four cells beside land. The picture below shows what that lets in. The test `corner-touch` catches it: 6 instead of 5.
+
+<figure data-figure="corner-missed"></figure>
+
+Joining is different: it works by sides only. In the test `diagonal-gap`, two groups of 4 cells meet at a corner. Walking across it would give 8, but the answer is 4.
+
+Keep `free` apart from the input. If you write ruled-out cells into the grid as land, the loop over land cells takes them for land and rules out their neighbours too. If no cell is free, no walk starts and `best` stays 0.
+
+### Cost
+
+Time is O(m·n). Each land cell writes at most nine cells. Each free cell goes on the stack once and looks at four sides.
+
+Space is O(m·n), for the table and the stack. A recursive walk could go tens of thousands of calls deep on a long winding group and run out of call stack. The explicit stack avoids that.

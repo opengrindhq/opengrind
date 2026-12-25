@@ -1,6 +1,6 @@
 def largest_new_island(grid: list[list[int]]) -> int:
     rows, cols = len(grid), len(grid[0])
-    # free[r][c] is True when the cell is water and none of its eight neighbours is land.
+    # free[r][c] is True when the cell is water, none of its eight neighbours is land, and no walk has taken it.
     free = [[grid[r][c] == 0 for c in range(cols)] for r in range(rows)]
     for r in range(rows):
         for c in range(cols):
