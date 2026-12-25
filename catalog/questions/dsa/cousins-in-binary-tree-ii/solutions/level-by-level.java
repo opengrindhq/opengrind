@@ -27,8 +27,9 @@ class Solution {
                 nextLevel.addAll(children);
             }
             for (int g = 0; g < groups.size(); g++) {
+                long cousinsSum = nextTotal - groupSums.get(g);
                 for (TreeNode child : groups.get(g)) {
-                    child.val = (int) (nextTotal - groupSums.get(g));
+                    child.val = (int) cousinsSum;
                 }
             }
             level = nextLevel;

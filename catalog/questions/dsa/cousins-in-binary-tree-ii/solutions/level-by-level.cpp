@@ -30,8 +30,9 @@ public:
                 nextLevel.insert(nextLevel.end(), children.begin(), children.end());
             }
             for (size_t g = 0; g < groups.size(); g++) {
+                long long cousinsSum = nextTotal - groupSums[g];
                 for (TreeNode* child : groups[g]) {
-                    child->val = (int)(nextTotal - groupSums[g]);
+                    child->val = (int)cousinsSum;
                 }
             }
             level.swap(nextLevel);
