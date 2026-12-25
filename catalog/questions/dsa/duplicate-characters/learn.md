@@ -1,25 +1,31 @@
 ## Pattern
 
-One pass that counts every character, then a filter that keeps the characters counted more than once.
+Frequency counting: count every item in one pass, then go along the counts to answer.
 
 ## Key insight
 
-A count for each character can be built in one pass, so no character needs its own scan. Keep the characters in the order they first appear, because the answer must come out in that order.
+Every copy of a character gives the same count, so each character needs counting only once. One pass does that for all of them. The counts are started in the order the characters first appear, which is the order the answer needs.
 
 ## Questions that lead there
 
-1. In the brute force, how many times does the scan run for each new character?
-2. Could you record each count as you read, instead of looking ahead?
-3. After one pass, what is left to pick out?
-4. In what order should those characters be listed?
+1. Show `question`. How would you find out how many times the character at position 1 appears?
+2. Do that for every position. Show `count-again`, then step through it.
+3. The last three positions are grey. What did their passes find out? How many reads is that for 100,000 characters?
+4. So how often does each character need counting? What could you remember while reading, so that one pass is enough?
+5. Show `count-once` and step through the first pass. Why can't we report a character while we are still reading?
+6. All of `s` is read. Which counts do we report, and in what order? Step through the rest.
+7. Where does a new count go, and why does that give the right order?
+8. What comes back when nothing repeats?
+9. Could we count only copies that touch, and skip the counts we keep? Show `side-by-side`, then step through it.
 
 ## Traps
 
-- **Keeping the singles.** Ask: "Should a letter that appears once be in the answer?" Let them run `alphabet-run`.
+- **Counting only copies side by side.** Ask: "Must the copies of a character touch?" Let them run `mississippi-typical`.
 - **Sorting the answer.** Ask: "What order does the task ask for?" Let them run `first-seen-order`.
-- **Only neighbours.** Ask: "Must the two copies of a letter sit side by side?" Let them run `mississippi-typical`.
+- **Reporting every count.** Ask: "Should a character that appears once be in the answer?" Let them run `alphabet-run`.
+- **A plain object in JavaScript.** Ask: "In what order do its keys come out when some are digits?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Iterating over a string one character at a time.
-- Dictionaries or maps from keys to counts.
+- Reading a string one character at a time.
+- A map from keys to values, such as a Python dictionary.

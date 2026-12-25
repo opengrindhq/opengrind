@@ -1,13 +1,15 @@
 class Solution {
     public List<String> duplicateCharacters(String s) {
-        int[] count = new int[256];
+        int[] counts = new int[256];
+        // The characters in the order they first appear.
         List<Character> order = new ArrayList<>();
-        for (char c : s.toCharArray()) {
-            if (count[c]++ == 0) order.add(c);
+        for (char ch : s.toCharArray()) {
+            if (counts[ch]++ == 0) order.add(ch);
         }
         List<String> result = new ArrayList<>();
-        for (char c : order) {
-            if (count[c] > 1) result.add(c + " " + count[c]);
+        for (char ch : order) {
+            int n = counts[ch];
+            if (n > 1) result.add(ch + " " + n);
         }
         return result;
     }
