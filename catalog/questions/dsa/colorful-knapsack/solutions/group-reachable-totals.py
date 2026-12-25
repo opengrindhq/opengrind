@@ -12,10 +12,11 @@ def fill_knapsack(m, capacity, weights, colors):
         for t in range(capacity + 1):
             if reachable[t]:
                 for w in group:
-                    if t + w <= capacity:
-                        following[t + w] = True
+                    total = t + w
+                    if total <= capacity:
+                        following[total] = True
         reachable = following
-    for t in range(capacity, -1, -1):
-        if reachable[t]:
-            return capacity - t
+    for best in range(capacity, -1, -1):
+        if reachable[best]:
+            return capacity - best
     return -1
