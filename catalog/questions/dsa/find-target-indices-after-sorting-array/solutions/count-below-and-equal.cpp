@@ -12,10 +12,10 @@ public:
                 equal++;
             }
         }
-        vector<int> out;
+        vector<int> positions;
         for (int i = 0; i < equal; i++) {
-            out.push_back(below + i);
+            positions.push_back(below + i);
         }
-        return out;
+        return positions;
     }
 };
