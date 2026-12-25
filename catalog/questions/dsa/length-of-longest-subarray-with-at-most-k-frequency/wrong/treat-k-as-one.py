@@ -7,5 +7,6 @@ def max_subarray_length(nums: list[int], k: int) -> int:
         if value in last_seen and last_seen[value] >= left:
             left = last_seen[value] + 1
         last_seen[value] = right
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best
