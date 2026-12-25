@@ -1,8 +1,10 @@
-The bitwise AND of a list of numbers is the bit-by-bit AND of all of them. A bit is 1 in the result only when it is 1 in every number. The AND of a single number is the number itself.
+You are given a list of positive whole numbers, `candidates`. Return the size of the largest group of them whose bitwise AND is greater than 0.
 
-You are given a list of positive whole numbers, `candidates`. A combination is any non-empty set of these entries. Repeated values count as separate entries.
+The AND of a group is worked out in binary, one place at a time. A place holds a 1 in the result only when every number in the group has a 1 there. The AND of a single number is the number itself.
 
-Return the size of the largest combination whose bitwise AND is greater than 0.
+A group has at least one number, and its members can come from anywhere in the list. A value that appears twice counts as two numbers, and a group may hold both.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
