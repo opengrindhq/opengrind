@@ -1,5 +1,5 @@
 def get_ancestors(n: int, edges: list[list[int]]) -> list[list[int]]:
-    # Wrong on purpose: every route from a start node adds that start again, so a node reached twice repeats it.
+    # Wrong on purpose: every path from a start node adds that start again, so a node reached twice repeats it.
     children = [[] for _ in range(n)]
     for u, v in edges:
         children[u].append(v)
