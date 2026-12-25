@@ -1,6 +1,10 @@
-A child has a bag of candies. Candy i is of type candy_type[i], and a type is just a number. The child's parent allows her to eat exactly half of the candies in the bag, and she wants to taste as many different types as she can.
+A child has a bag with an even number of candies. The type of candy i is `candy_type[i]`, an integer. Two candies have the same type when their numbers are equal.
 
-Return the largest number of different types she can eat while eating only half of the candies.
+She eats exactly half of the candies, and she may pick any of them.
+
+Return the largest number of different types she can eat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,7 +1,12 @@
+import java.util.HashSet;
+
 class Solution {
     public int distributeCandies(int[] candyType) {
-        Set<Integer> types = new HashSet<>();
-        for (int c : candyType) types.add(c);
-        return Math.min(types.size(), candyType.length / 2);
+        int half = candyType.length / 2; // how many candies she eats
+        HashSet<Integer> types = new HashSet<>(); // each type once, however many candies have it
+        for (int candy : candyType) {
+            types.add(candy);
+        }
+        return Math.min(types.size(), half);
     }
 }

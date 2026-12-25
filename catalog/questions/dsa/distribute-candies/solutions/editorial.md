@@ -1,15 +1,46 @@
-## Hash set of types
-
-Only two things matter: how many different types the bag holds, and how many candies the child may eat. Put every type into a hash set. Duplicates are dropped, so the set's size is the number of types. The child may eat half the candies, so the answer is the smaller of those two numbers.
-
-On the first example, `[5, 5, 8, 1, 8, 3]`, the set holds 5, 8, 1 and 3, which is four types. Half of six candies is three. The smaller number is 3, so the answer is 3.
-
-Time is O(n), since each type is added to the set once. Space is O(n) in the worst case, when every candy has its own type.
-
 ## Sort, then count the changes
 
-If you do not want a hash set, sort the types first. Equal types then sit next to each other, so the number of types is one more than the number of places where a value differs from the one before it. Take the smaller of that count and half the candies, as before.
+There are many ways to pick half of the candies, and trying them all is hopeless. We don't have to. We only need how many types she can taste, and two things limit that.
 
-On the same example, sorted types are 1, 3, 5, 5, 8, 8. There are three changes, so four types, and the answer is again 3.
+- **The bag.** She can't taste more types than it holds.
+- **Her half.** Each candy she eats gives her one type, so `half` candies give at most `half` types.
 
-Sorting costs O(n log n) time and O(n) space. With at most 10,000 candies that is fast enough, so it is a sound answer in an interview.
+She can always reach the smaller of the two. She takes one candy of each type until she runs out of types or out of candies. If types run out first, repeats fill the rest of her half.
+
+Half of the candies is a division. The work left is counting the types.
+
+Equal types can be scattered across the bag. Sort a copy, and they sit side by side. The first candy starts one type. After that, a new type starts exactly where a value differs from the one before it.
+
+The picture below walks the fourth example, `candy_type = [4, 6, 4, 4, 9, 6, 4, 9]`. The dots are the four candies she eats. A dot turns green when a type gets it.
+
+<figure data-figure="count-changes"></figure>
+
+There are four 4s but only two 9s, and it makes no difference. The size of a pile never matters, only that the pile is there.
+
+Start the count at 1, not 0. A bag of one type has no changes at all, and the test `all-equal` catches a count that starts at 0.
+
+Sorting takes O(n log n) time, and the walk after it O(n). The sorted copy takes O(n) space. That is fast enough here, but the order itself is never used. We only want to know which types we have met.
+
+## Hash set of types
+
+To count types without sorting, keep a collection that holds each value once. Adding a value that is already there changes nothing. When the pass ends, its size is the number of types.
+
+A collection like this, which finds a value by a number worked out from it, is called a hash set.
+
+The picture below runs it on the first example, `candy_type = [5, 5, 8, 1, 8, 3]`. Each type in the set stands over one of the three candies she eats. Watch the last step: a fourth type arrives, and there is no candy under it.
+
+<figure data-figure="collect-types"></figure>
+
+So the answer is `min(number of types, half)`. In this bag her half is the limit. In the picture before it, the types were.
+
+### Why it's correct
+
+She can't do better than either limit, so the answer is at most the smaller one. Taking one candy of each type reaches it. So the smaller number is exactly the answer.
+
+Both numbers are needed. Return only the number of types, and a bag of six different candies gives 6, though she eats three. The test `cap-at-half` catches it.
+
+She may use her whole half. With two different candies she eats one and tastes one type. Taking one off the limit returns 0, and the test `two-candies-different` catches it.
+
+### Cost
+
+Each candy is added to the set once. An add takes constant time on average, so this is O(n) time. The set can hold every type in the bag, so it is O(n) space.
