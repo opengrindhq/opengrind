@@ -1,25 +1,34 @@
 ## Pattern
 
-A shortest-path search whose states also carry the route taken, with ties broken by the route's letters.
+A shortest-path search where each place keeps two things, the distance and the route's letters, and the letters settle a tie.
 
 ## Key insight
 
-Routes are compared by distance first and then by their letters. A queue ordered that way reaches the hole with the best route, so the first time the hole comes out is the answer. A roll that passes over the hole drops the ball, so the roll ends there.
+Compare routes by distance, then by letters. Every roll adds at least one cell, so a route still waiting only leads to longer ones. When the hole is taken, its route is the shortest, and the first in the alphabet among the shortest.
 
 ## Questions that lead there
 
-1. When the ball rolls over the hole, what happens to the roll?
-2. What decides which of two routes to the same place you keep?
-3. Two routes have the same distance. What breaks the tie, and why must you compare the whole route?
-4. If the queue is ordered by distance and then letters, why is the first arrival at the hole final?
-5. What does a roll that ends at the hole look like in the search?
+1. Show `question`. Roll right from the ball, then down. Where does that second roll end, and why there?
+2. On which cells does the ball ever get to choose a direction?
+3. How many cells does that route cover? Can you find another route that covers just as many?
+4. Which of the two should we return? Which letter decides it?
+5. What if a cell gives up its route only for a shorter one? Show `first-kept`, then step through it.
+6. At the fourth step, what does the search do with the second route to the hole?
+7. So what must each cell remember, and in what order do you compare it? Show `best-route-first`, then step through it.
+8. At the third step the hole has a route. Why not return it now?
+9. At the last step one route is still waiting. Why can't it lead to a better answer?
+10. Two routes tie on a cell, and you add the same rolls to both. Can the worse one end up first?
+11. How many cells can the four rolls from one place cross? What does it cost to compare two routes?
 
 ## Traps
 
-- **Ignoring the hole in mid-roll.** Ask what happens when the ball passes over the hole. Let them run `passes-hole`.
-- **Keeping the first route found.** Ask what happens when two routes tie on distance. Let them run `route-order`.
+- **Rolling on over the hole.** Ask whether the ball needs a wall to stop it there. Let them run `passes-hole`.
+- **Keeping the first route when two tie.** Ask which one comes first in the alphabet. Let them run `route-order`.
+- **Comparing only the last letters.** Ask at which letter the two routes first differ. Let them run `example-1`.
+- **Returning when the hole first gets a route.** Ask which routes are still waiting, and how long they are. Let them run `tied-routes`.
+- **Counting rolls.** Ask what a long roll costs compared with a short one. Let them run `tied-routes`.
 
 ## Prerequisites
 
-- Shortest paths with a priority queue, and a state that holds more than the cell.
-- Comparing strings lexicographically.
+- Shortest paths with a heap that hands back its smallest item.
+- Alphabetical order of strings: the first letter that differs decides.

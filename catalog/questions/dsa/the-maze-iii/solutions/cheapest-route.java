@@ -1,23 +1,37 @@
 class Solution {
+    // A route: its distance, its letters and the cell where it ends.
+    static class State {
+        final int dist, r, c;
+        final String letters;
+
+        State(int dist, String letters, int r, int c) {
+            this.dist = dist;
+            this.letters = letters;
+            this.r = r;
+            this.c = c;
+        }
+    }
+
+    // The shorter route comes first, then the one with the smaller letters.
+    static int compare(State a, State b) {
+        return a.dist != b.dist ? Integer.compare(a.dist, b.dist) : a.letters.compareTo(b.letters);
+    }
+
     public String shortestInstructions(int[][] maze, int[] ball, int[] hole) {
         int rows = maze.length, cols = maze[0].length;
+        String rolls = "dlru";
         int[] dr = {1, 0, 0, -1};
         int[] dc = {0, -1, 1, 0};
-        String letter = "dlru";
-        // Each entry is {distance, cell row, cell column, letters}; the queue takes the shortest, then the smallest letters.
-        PriorityQueue<Object[]> heap = new PriorityQueue<>((a, b) -> {
-            int byDist = Integer.compare((int) a[0], (int) b[0]);
-            return byDist != 0 ? byDist : ((String) a[3]).compareTo((String) b[3]);
-        });
-        Map<Integer, Object[]> best = new HashMap<>();
-        best.put(ball[0] * cols + ball[1], new Object[] {0, ball[0], ball[1], ""});
-        heap.add(new Object[] {0, ball[0], ball[1], ""});
+        State[][] best = new State[rows][cols]; // the best route found so far to each cell, null for none
+        PriorityQueue<State> heap = new PriorityQueue<>((a, b) -> compare(a, b));
+        best[ball[0]][ball[1]] = new State(0, "", ball[0], ball[1]);
+        heap.add(best[ball[0]][ball[1]]);
         while (!heap.isEmpty()) {
-            Object[] top = heap.poll();
-            int dist = (int) top[0], r = (int) top[1], c = (int) top[2];
-            String letters = (String) top[3];
-            Object[] current = best.get(r * cols + c);
-            if (dist != (int) current[0] || !letters.equals(current[3])) continue;
+            State top = heap.poll();
+            int dist = top.dist, r = top.r, c = top.c;
+            String letters = top.letters;
+            List<State> found = new ArrayList<>(); // the better routes the rolls from here find
+            if (best[r][c] != top) continue; // a better route here replaced this one
             if (r == hole[0] && c == hole[1]) return letters;
             for (int k = 0; k < 4; k++) {
                 int nr = r, nc = c, cells = 0;
@@ -26,18 +40,15 @@ class Solution {
                     nr += dr[k];
                     nc += dc[k];
                     cells++;
-                    // Rolling over the hole drops the ball in it, so the roll ends there.
-                    if (nr == hole[0] && nc == hole[1]) break;
+                    if (nr == hole[0] && nc == hole[1]) break; // the ball drops into the hole, so the roll ends here
                 }
-                if (cells == 0) continue;
-                int nd = dist + cells;
-                String nl = letters + letter.charAt(k);
-                int key = nr * cols + nc;
-                Object[] old = best.get(key);
-                if (old == null || nd < (int) old[0] || (nd == (int) old[0] && nl.compareTo((String) old[3]) < 0)) {
-                    Object[] state = {nd, nr, nc, nl};
-                    best.put(key, state);
-                    heap.add(state);
+                int total = dist + cells;
+                String route = letters + rolls.charAt(k);
+                State next = new State(total, route, nr, nc);
+                if (cells > 0 && (best[nr][nc] == null || compare(next, best[nr][nc]) < 0)) {
+                    found.add(next);
+                    best[nr][nc] = next;
+                    heap.add(next);
                 }
             }
         }
