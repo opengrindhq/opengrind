@@ -36,7 +36,7 @@ Day 11 and day 25 are two whole loops apart, so they share a row. Finding a repe
 
 ### Where the shortcut goes wrong
 
-**The first row may stand outside the loop.** In the picture, day 0 has occupied ends, so it never comes back. That is why we count the days left from the repeated day, not from the start. The hidden test `fourteen-days` catches code that walks `n % 14` days from the start: it walks none and returns the input.
+**The first row may stand outside the loop.** In the record of rows, day 0 has occupied ends, so it never comes back. That is why we count the days left from the repeated day, not from the start. The hidden test `fourteen-days` catches code that walks `n % 14` days from the start: it walks none and returns the input.
 
 **The loop isn't always 7 days.** Many rows need 14. The hidden test `eight-days-edge` fails when the code assumes 7. Measuring the loop from the record avoids guessing.
 
