@@ -8,9 +8,12 @@ function allPossibleFBT(n) {
     const trees = [];
     for (let left = 1; left <= m - 2; left += 2) {
       const right = m - 1 - left;
-      for (const leftTree of build(left)) {
-        for (const rightTree of build(right)) {
-          trees.push(new TreeNode(0, leftTree, rightTree));
+      const leftTrees = build(left);
+      const rightTrees = build(right);
+      for (const leftTree of leftTrees) {
+        for (const rightTree of rightTrees) {
+          const tree = new TreeNode(0, leftTree, rightTree);
+          trees.push(tree);
         }
       }
     }
