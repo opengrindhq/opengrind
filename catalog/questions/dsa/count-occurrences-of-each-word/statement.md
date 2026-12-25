@@ -2,6 +2,8 @@ You are given a string `s` made of words. A word is one or more characters that 
 
 Return one entry for each distinct word in `s`. An entry is the word, a single space, and the number of times that word appears in `s`. The entries can come in any order. If `s` has no words, return an empty list.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `0 <= len(s) <= 10^5`
