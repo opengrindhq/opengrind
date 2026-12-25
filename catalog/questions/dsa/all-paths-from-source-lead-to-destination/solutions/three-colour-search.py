@@ -6,7 +6,7 @@ def all_paths_lead_to_destination(n, edges, source, destination):
         return False
     if not graph[source]:
         return source == destination
-    # 0: not reached, 1: on the walk being explored, 2: every walk from here ends at the destination.
+    # 0: unseen, 1: on the walk, 2: finished, so every walk from here ends at the destination.
     state = [0] * n
     state[source] = 1
     stack = [(source, 0)]

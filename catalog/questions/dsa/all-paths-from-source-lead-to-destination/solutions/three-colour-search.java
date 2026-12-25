@@ -2,10 +2,13 @@ class Solution {
     public boolean allPathsLeadToDestination(int n, int[][] edges, int source, int destination) {
         List<List<Integer>> graph = new ArrayList<>();
         for (int i = 0; i < n; i++) graph.add(new ArrayList<>());
-        for (int[] e : edges) graph.get(e[0]).add(e[1]);
+        for (int[] road : edges) {
+            int a = road[0], b = road[1];
+            graph.get(a).add(b);
+        }
         if (!graph.get(destination).isEmpty()) return false;
         if (graph.get(source).isEmpty()) return source == destination;
-        // 0: not reached, 1: on the walk being explored, 2: every walk from here ends at the destination.
+        // 0: unseen, 1: on the walk, 2: finished, so every walk from here ends at the destination.
         int[] state = new int[n];
         state[source] = 1;
         Deque<int[]> stack = new ArrayDeque<>();
