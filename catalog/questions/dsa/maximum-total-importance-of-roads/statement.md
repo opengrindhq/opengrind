@@ -1,8 +1,10 @@
-A country has `n` cities, numbered from 0 to `n - 1`, joined by two-way roads. `roads[i] = [a, b]` means there is a road between cities `a` and `b`.
+A country has `n` cities, numbered from 0 to `n - 1`, and some two-way roads. Road `roads[i] = [a, b]` joins cities `a` and `b`.
 
-Give each city a value from 1 to `n`, using every value exactly once. A road's importance is the total of the values at its two ends. The total importance is the sum of the importance of all roads.
+Give each city a value from 1 to `n`, using every value exactly once. The importance of a road is the sum of the values of its two cities. The total importance is the sum over all roads.
 
-Return the largest total importance that any assignment of values can reach.
+Return the largest total importance you can reach. A city may have no roads, but it still takes one of the values.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
