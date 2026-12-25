@@ -1,25 +1,31 @@
 ## Pattern
 
-Build an answer one choice at a time. Make a choice, go on from there, then undo it before trying the next choice.
+Backtracking: build a word one letter at a time, and take each letter back to try the next one.
 
 ## Key insight
 
-Each position takes one letter that is not used yet. The set of all words is the tree of those choices, so walking every branch lists every ordering once. Undoing a choice is what lets the next branch start from the same place.
+A word can only go wrong by using a letter twice, so only ever add an unused letter. Taking it back afterwards leaves the shared word as it was, ready for the next letter. Every ordering of the pieces is then one path through the choices.
 
 ## Questions that lead there
 
-1. How many choices are there for the first position of a three-letter word? For the second?
-2. After the first letter is fixed, what is left to choose from? Is that a smaller version of the same problem?
-3. What must be true about a letter when you go back up the tree, so the next branch sees the right letters?
-4. If two letters are the same, do the two branches give the same word? Does the task want one word or both?
+1. Show `question`. The string has three letters. How many words come back, and why are some of them the same?
+2. How would you find every word with no cleverness at all? How many ways are there to put any of 8 letters in 8 positions?
+3. Show `two-positions`. Which starts can never become a word? Step to the crosses.
+4. So which letters may the next position add? How many words does each start that is left grow into? Step to the green cells.
+5. The word is full and saved. What must change before the next word? Show `take-back`, then step through it.
+6. Why does a letter stop being grey once it is taken back? What would go wrong if it stayed grey?
+7. How many choices does the first position have? The second? The last? So how many words do `n` letters have?
+8. Now two letters are the same. Will any word come twice, and does the task want that? Show `choices`, then step through it.
+9. Someone skips a letter equal to the one before it. What happens on two q's? Show `skip-equal`, then step through it.
 
 ## Traps
 
-- **Removing repeats with a set at the end.** Ask how many words a set keeps from aabb. Let them run `two-pairs`.
-- **Skipping a letter equal to the one before it, without checking whether that one is still free.** Ask what happens to the two q's in qq. Let them run `two-same-letters`.
+- **Keeping the words in a set.** Ask how many orderings aabb has, and how many different words. Let them run `two-pairs`.
+- **Skipping a letter equal to the one before it.** Ask how many q's the word qq needs. Let them run `two-same-letters`.
+- **Not marking a letter unused again.** Ask which letters are left for the next word. Let them run `example-3`.
 
 ## Prerequisites
 
-- Recursion on a smaller problem.
-- Using a list of flags to track which items are in use.
-- Undoing a change before the next loop step.
+- Recursion, and how a call returns to its caller.
+- A list of flags that says which items are used.
+- Adding to the end of a list and taking the last item off.

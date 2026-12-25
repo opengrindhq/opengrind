@@ -1,5 +1,5 @@
 def all_permutations(s: str) -> list[str]:
-    # Wrong on purpose: at each position, skip a letter equal to the one before it, without checking whether that one is still unused.
+    # Wrong on purpose: at each position, skip a letter equal to the one before it, though it is a separate piece.
     chars = sorted(s)
     n = len(chars)
     used = [False] * n

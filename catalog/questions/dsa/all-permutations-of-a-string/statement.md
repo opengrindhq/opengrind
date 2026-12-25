@@ -1,6 +1,12 @@
-You get a string of lowercase letters, and a letter may appear more than once. Treat every letter as its own piece. Return every ordering of the pieces, one for each of the `n!` orderings, where `n` is the length of the string.
+You get a string `s` of lowercase letters. A letter may appear more than once, and each one counts as its own piece.
 
-When letters repeat, the same word can come back more than once in the list. The order of the words in the list does not matter.
+Return a list with one word for each ordering of the pieces. An ordering uses every piece exactly once. A string of `n` letters has `n!` orderings: `n` times `n - 1`, and so on down to 1.
+
+When letters repeat, two orderings can spell the same word. Keep both, so the word is in the list more than once. The words may come back in any order.
+
+The picture below shows the second example. Its two a's are different pieces, so each word comes back twice.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
