@@ -5,7 +5,7 @@ class CombinationIterator:
         self.pos = 0
         picks = list(range(k))
         while True:
-            self.combos.append("".join(characters[i] for i in picks))
+            self.combos.append("".join(characters[p] for p in picks))
             # Find the rightmost pick that can still move one place right.
             i = k - 1
             while i >= 0 and picks[i] == n - k + i:

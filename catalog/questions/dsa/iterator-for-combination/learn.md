@@ -1,28 +1,33 @@
 ## Pattern
 
-A class that hands out a sequence one step at a time. Here the sequence is short enough to prepare once, when the object is created.
+An iterator over a sequence that is short enough to prepare in full. The constructor walks through the combinations in dictionary order, and each call reads one.
 
 ## Key insight
 
-The string has at most 15 letters, so there are at most a few thousand combinations. The whole sequence can be produced in order up front, and then next and has_next are just reads from a list.
+With at most 15 letters there are at most 6,435 combinations, so they can all be saved once. To get the following one, move the last pick that still has room one place right. Then put every pick after it straight behind it.
 
 ## Questions that lead there
 
-1. Write out every combination of two letters from abcd by hand. What order did you write them in?
-2. How many combinations can there be with 15 letters? Would it be a problem to store all of them?
-3. Given one combination, how do you find the next one in dictionary order? Which position moves first?
-4. When no position can move any further, what does that tell you?
-5. If you did all of that once, when the object is created, what would next and has_next have to do?
+1. Show `question`. In what order do the four combinations come, and why is mop after mnp?
+2. If you remember only the last combination returned, how could you find the next one? Show `scan-again`, then step through it.
+3. What does the second has_next in a row have to do? What did the call before it already know?
+4. How many combinations can 15 letters give? Could you keep them all?
+5. Show `walk` at its start. Why does the row of pick 0 end before the last letter?
+6. After ace, which combination comes next? Which pick moved? Step once to check.
+7. After aci, the last pick is at the end of its row. Which pick moves now, and where does the last pick go? Step on to check.
+8. After agi, what happens to the two later picks? How do you know when to stop?
+9. With the list ready, what is left for next and has_next to do? Show `read-calls`, then step through it.
+10. Would counting through bit masks give the same list? Show `mask-order`.
 
 ## Traps
 
-- **Stopping one short.** Ask: "Does the loop ever save the combination it cannot step past?" Let them run `singles-in-order`.
-- **Whole string as the only answer.** Ask: "What happens when the length equals the number of letters?" Let them run `whole-string`.
+- **Stopping one short.** A loop that saves only after it finds a pick to move never saves the last combination. Ask: "Which combination has nothing after it, and who saves it?" Let them run `singles-in-order`.
+- **Leaving the later picks where they are.** After ad, moving only the first pick gives bd and skips bc. Ask: "What is the smallest pair that starts with b?" Let them run `pairs-of-four`.
 - **A has_next that moves on.** Ask: "If I ask has_next twice in a row, should the answer change?" Let them run `peek-twice`.
-- **Counting in binary.** Ask: "Does the order of the bit masks match the order of the letters?" Let them run `acegi-three`.
+- **Counting through bit masks.** The masks find every combination, but in another order. Let them run `acegi-three`.
 
 ## Prerequisites
 
-- Lists and index arithmetic.
-- Dictionary (lexicographic) order for strings.
+- Lists and positions in a string.
+- Dictionary order for strings.
 - Writing a small class with a constructor and two methods.
