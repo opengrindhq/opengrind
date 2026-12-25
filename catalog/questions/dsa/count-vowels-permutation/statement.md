@@ -1,12 +1,16 @@
-The vowels are a, e, i, o and u. Build a string of exactly `n` vowels in which every letter is allowed to come directly after the letter before it. The allowed next letters are:
+Build a string of exactly `n` letters, using only the vowels a, e, i, o and u. A letter may be used more than once, but each one limits what may come right after it:
 
-- a may only be followed by e.
-- e may only be followed by a or i.
-- i may be followed by any vowel except i.
-- o may only be followed by i or u.
-- u may only be followed by a.
+- After a, only e.
+- After e, only a or i.
+- After i, any vowel except i.
+- After o, only i or u.
+- After u, only a.
 
-Count the strings that can be built this way. The count may be very large, so report it modulo 1000000007.
+The picture shows the same rules as arrows.
+
+<figure data-figure="question"></figure>
+
+The first letter can be any vowel. Return how many different strings can be built, modulo 1000000007.
 
 ## Constraints
 

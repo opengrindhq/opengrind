@@ -1,25 +1,32 @@
 ## Pattern
 
-A state machine counted one step at a time: keep how many ways there are to be in each state, and move the counts forward.
+Dynamic programming over a few states. Keep one count for each possible last letter, and update all five once per extra letter.
 
 ## Key insight
 
-The allowed next letters depend only on the current letter. So the number of valid strings ending in each vowel is all you need to extend them by one letter, and the five counts can be updated together.
+What may come next depends only on the last letter. So the strings of one length can be replaced by five counts. A vowel's new count is the sum of the old counts of the letters that may come just before it.
 
 ## Questions that lead there
 
-1. How many valid strings of length two are there? Can you list them?
-2. Which letters may follow a given letter? Does the rule look at anything besides the last letter?
-3. If you know how many valid strings of length `k` end in each vowel, how do you count those of length `k + 1` that end in `a`?
-4. What about the other vowels?
-5. How many numbers do you need to keep between steps?
+1. Show `question`. What may come after i? What may come after u?
+2. How would you count the strings of two letters with no cleverness at all? Show `every-pair`, then step through it.
+3. How many strings would that try for three letters? And for ten?
+4. You have an allowed string and want to add one letter. Which part of the string do you need to look at?
+5. Which letters may come just before an a? Follow the arrows backwards in `question`.
+6. Show `add-a` up to its first group. Which rows can take an a? Now show the blue rows.
+7. How many strings of three letters end in a? Did you need to read the strings to know that? Show the last group.
+8. So what is the least you need to keep about the strings of one length?
+9. Show `five-counts`, then step through it. Which old counts add up to the new count for i? Why does every column use only old counts?
+10. Why do the five counts at the end add up to the answer, with nothing counted twice?
 
 ## Traps
 
-- **Forgetting the modulus.** Ask: "At what length does the exact count pass the limit, and what should the answer be then?" Let them run `length-thirty-one`.
-- **Overflowing a sum.** Ask: "How big can a sum of three reduced counts get in a 32-bit integer?" Let them run `length-sixty`.
+- **Writing over counts still being read.** Ask: "When you work out e, is the count for a still the old one?" Let them run `example-4`.
+- **Adding n letters, not n - 1.** Ask: "How many letters do the strings have before the first step?" Let them run `length-one`.
+- **Forgetting the last remainder.** Ask: "Each count is below the modulus. Is their sum?" Let them run `length-thirty-one`.
+- **Adding in 32 bits.** Ask: "How big can a sum of three counts get before you take the remainder?" Let them run `length-sixty`.
 
 ## Prerequisites
 
-- Recurrences that depend on the previous step only.
-- Reducing sums modulo a prime at each step.
+- A loop that updates a few variables at once.
+- What a remainder is, and that you can take it after each addition.
