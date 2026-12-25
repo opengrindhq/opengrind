@@ -1,23 +1,46 @@
 ## Try every value as the target
 
-Pick a target value. The cost of moving every position to it is the sum of each price times its distance from the target. The cheapest target is always one of the values already in `nums`, so trying each distinct value and keeping the smallest total is correct.
+All the values must end at one number, the target, but nobody tells us which. A cheap value can travel far. An expensive one should hardly move.
 
-It is slow. With 100,000 distinct values, each check reads 100,000 positions, which is O(n²) time and O(1) space. The totals can also pass the range of a 32-bit integer, so they need 64-bit arithmetic.
+Once we pick a target, the cost is plain arithmetic. Each position pays its price times its distance from the target.
+
+Only numbers already in `nums` need trying. Between two neighbouring values, every step of the target changes the total by the same amount. So the total can't dip in the middle of a gap, and one end of the gap is always at least as cheap.
+
+The picture below runs this on the fourth example. Watch the totals at the bottom.
+
+<figure data-figure="every-value"></figure>
+
+This is correct, but 100,000 different values make 10 billion payments to add up. That is O(n²) time. The set of targets and the list of payments take O(n) space.
+
+The totals show a way out. They fall to one low point and then rise. If we could tell which way they are heading, we could stop without adding up a single total.
 
 ## Find the price-weighted middle
 
-Think of each price as a weight sitting on its value. Moving the target one step past a value changes the total: the positions on the side it moves away from each cost one step more, and the positions on the side it moves toward each cost one step less. The total stops falling at the point where half of all the price lies on each side. From there it only rises, so that point is the best target.
+Stand at one target and move it up by one. Every value at or below it is now one step further away. Together they add the sum of their prices. Every value above it is one step nearer, and together they save the sum of theirs.
 
-To find it, sort the positions by value and add up prices from the smallest value. The first value where the running total reaches at least half of all prices is the target. One more pass adds up each position's price times its distance from that target. Sorting costs O(n log n), and the rest is linear. The space is O(n).
+So compare the two sums. While the prices above are larger, moving up makes the total smaller.
 
-Walkthrough on the first example, `nums = [4, 1, 7]` with `cost = [2, 5, 1]`. The total price is 8, so half is 4.
+The picture below climbs the values in rising order. Blue is what one step up adds, and orange is what it removes.
 
-Trying every value gives these totals:
+<figure data-figure="weigh"></figure>
 
-| Target | Cost |
-|---|---|
-| 4 | 5 × 3 + 1 × 3 = 18 |
-| 1 | 2 × 3 + 1 × 6 = 12 |
-| 7 | 2 × 3 + 5 × 6 = 36 |
+We stop at the first value where blue is at least as large as orange. This is where the running sum of prices reaches half of all the prices. Its usual name is the **weighted median**: the middle of the list, if each value counted as many times as its price.
 
-With the sorted method, the positions in order of value are 1 (price 5), 4 (price 2), 7 (price 1). The running total is 5 at value 1, which is already at least 4, so the target is 1. The total cost is 12, the same as the cheapest row above.
+Now one more pass adds up the payments for that target.
+
+<figure data-figure="pay"></figure>
+
+### Why it's correct
+
+Each value we passed had more price above it than at or below it, so a higher target was cheaper. After the stop, going higher only moves prices from the orange side to the blue side. So no later step up can lower the total again.
+
+Two shortcuts fail:
+
+- **The middle by count** ignores the prices. On values 1, 2, 10 with prices 1, 1, 100, it moves everything to 2 and pays 801. Leaving the 10 alone costs 17.
+- **The most expensive position** ignores the others. On values 1, 2, 3, 100 with prices 5, 1, 1, 4, moving to 1 costs 399. Moving to 2 costs 398, because the three other positions together outweigh the price of 5.
+
+Rounding is a quieter trap. With prices 2, 1, 2 the total is 5, and half of it is 2.5, not 2. Comparing the two sums avoids the division.
+
+### Cost
+
+Sorting takes O(n log n) time, and the two passes after it are linear. The sorted copy takes O(n) space. The total can reach 2,500,000,000,000,000 in the tests, so C++ and Java need 64-bit integers.
