@@ -1,20 +1,23 @@
 function findCousins(root, target) {
+    // Each entry is a node with its parent. The root has no parent.
     let level = [[root, null]];
     while (level.length > 0) {
         const found = level.find(([node]) => node.val === target);
         if (found) {
             const targetParent = found[1];
-            return level
-                .filter(([, parent]) => parent !== targetParent)
-                .map(([node]) => node.val)
-                .sort((a, b) => a - b);
+            const cousins = [];
+            // The target and its sibling share targetParent. Every other node here is a cousin.
+            for (const [other, otherParent] of level) {
+                if (otherParent !== targetParent) cousins.push(other.val);
+            }
+            return cousins.sort((a, b) => a - b);
         }
-        const next = [];
+        const nextLevel = [];
         for (const [node] of level) {
-            if (node.left) next.push([node.left, node]);
-            if (node.right) next.push([node.right, node]);
+            if (node.left) nextLevel.push([node.left, node]);
+            if (node.right) nextLevel.push([node.right, node]);
         }
-        level = next;
+        level = nextLevel;
     }
     return [];
 }
