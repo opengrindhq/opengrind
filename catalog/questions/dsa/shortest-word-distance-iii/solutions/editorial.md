@@ -4,7 +4,7 @@ Each word may appear many times, and any two of those places could be the closes
 
 The simplest way is to measure every pair. List the places of `word1` and the places of `word2`. Take each place from the first list with each place from the second, skip a place paired with itself, and keep the smallest gap.
 
-The picture below does this on the third example, where both words are `moss`. Each blank cell of the grid is a pair of two different places, and each step fills one row.
+The picture below does this on the third example, where both words are `moss`. Each step takes one blank cell of the grid. It measures that pair, or crosses it out when both places are the same.
 
 <figure data-figure="every-pair"></figure>
 
