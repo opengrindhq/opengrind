@@ -4,7 +4,8 @@ class Solution {
         Arrays.sort(ordered);
         int total = 0;
         for (int i = 0; i < ordered.length; i += 2) {
-            total += ordered[i];
+            int smaller = ordered[i];
+            total += smaller;
         }
         return total;
     }
