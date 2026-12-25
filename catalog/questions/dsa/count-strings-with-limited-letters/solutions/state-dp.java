@@ -1,24 +1,25 @@
 class Solution {
     public int countStrings(int n) {
         final long MOD = 1000000007L;
-        long[][] dp = new long[2][3];
-        dp[0][0] = 1;
-        for (int step = 0; step < n; step++) {
-            long[][] nxt = new long[2][3];
+        // now[b][c] counts the valid strings so far with b b's and c c's.
+        long[][] now = new long[2][3];
+        now[0][0] = 1;  // before the first letter: only the empty string
+        for (int letter = 1; letter <= n; letter++) {
+            long[][] before = now;
+            now = new long[2][3];
             for (int b = 0; b < 2; b++) {
                 for (int c = 0; c < 3; c++) {
-                    long v = dp[b][c];
+                    long v = before[b][c];
                     if (v == 0) continue;
-                    nxt[b][c] = (nxt[b][c] + v) % MOD;
-                    if (b < 1) nxt[b + 1][c] = (nxt[b + 1][c] + v) % MOD;
-                    if (c < 2) nxt[b][c + 1] = (nxt[b][c + 1] + v) % MOD;
+                    now[b][c] = (now[b][c] + v) % MOD;                     // add an a
+                    if (b < 1) now[b + 1][c] = (now[b + 1][c] + v) % MOD;  // add a b
+                    if (c < 2) now[b][c + 1] = (now[b][c + 1] + v) % MOD;  // add a c
                 }
             }
-            dp = nxt;
         }
         long total = 0;
         for (int b = 0; b < 2; b++)
-            for (int c = 0; c < 3; c++) total = (total + dp[b][c]) % MOD;
+            for (int c = 0; c < 3; c++) total = (total + now[b][c]) % MOD;
         return (int) total;
     }
 }

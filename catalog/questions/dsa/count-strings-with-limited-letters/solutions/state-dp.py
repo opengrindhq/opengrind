@@ -1,17 +1,18 @@
 def count_strings(n: int) -> int:
     MOD = 1_000_000_007
-    # dp[b][c] counts the strings so far with b b's and c c's.
-    dp = [[0, 0, 0], [0, 0, 0]]
-    dp[0][0] = 1
-    for _ in range(n):
-        nxt = [[0, 0, 0], [0, 0, 0]]
+    # now[b][c] counts the valid strings so far with b b's and c c's.
+    now = [[0, 0, 0], [0, 0, 0]]
+    now[0][0] = 1  # before the first letter: only the empty string
+    for letter in range(1, n + 1):
+        before = now
+        now = [[0, 0, 0], [0, 0, 0]]
         for b in range(2):
             for c in range(3):
-                v = dp[b][c]
-                nxt[b][c] = (nxt[b][c] + v) % MOD
+                v = before[b][c]
+                now[b][c] = (now[b][c] + v) % MOD              # add an a
                 if b < 1:
-                    nxt[b + 1][c] = (nxt[b + 1][c] + v) % MOD
+                    now[b + 1][c] = (now[b + 1][c] + v) % MOD  # add a b
                 if c < 2:
-                    nxt[b][c + 1] = (nxt[b][c + 1] + v) % MOD
-        dp = nxt
-    return sum(sum(row) for row in dp) % MOD
+                    now[b][c + 1] = (now[b][c + 1] + v) % MOD  # add a c
+    total = sum(sum(row) for row in now) % MOD
+    return total
