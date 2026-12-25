@@ -4,7 +4,7 @@ Walk the tree one level at a time to get one total per level. Then keep only the
 
 ## Key insight
 
-Once k totals at least as big are kept, a smaller total can never reach place k. So keep k totals, and let the smallest of them decide who gets in.
+Once k bigger totals have been seen, a total can never reach place k. So keep k totals, and let the smallest of them decide who gets in.
 
 ## Questions that lead there
 

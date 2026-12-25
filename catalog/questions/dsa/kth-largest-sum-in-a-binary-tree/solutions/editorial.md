@@ -6,7 +6,9 @@ The tree gives us nodes, but `k` asks about levels. So there are two jobs: get o
 
 Nothing in the tree links two nodes on the same level. But every node on a level is a child of a node on the level above. So while we add up one level, we can collect the next.
 
-Keep the waiting nodes in a queue, a line where we take from the front and add at the back. When a level starts, the queue holds that level and nothing else. Take out that many nodes, add their values, and put their children at the back. This walk is called breadth-first search, or BFS.
+Keep the waiting nodes in a queue, a line where we take from the front and add at the back. When a level starts, the queue holds that level and nothing else. Take out that many nodes, add their values, and put their children at the back. The C++, Java and JavaScript code puts the children in a second list, which does the same job.
+
+This walk is called breadth-first search, or BFS.
 
 The picture below takes one whole level per step. Watch the orange nodes: they are always exactly the next level.
 
@@ -42,7 +44,7 @@ Sorting `L` totals takes O(L log L), so the whole time is O(n + L log L), with O
 
 ## Keep the k largest totals in a min-heap
 
-Once `k` totals at least as big are kept, a smaller one can never reach place `k`. Later totals can only push it further down. So we can forget it at once.
+Once we have seen `k` bigger totals, a total can never reach place `k`. Later totals can only push it further down. So we can forget it at once.
 
 That leaves `k` totals to keep, and only the smallest of them matters. It is the bar a new total must beat. A min-heap is a container that always has its smallest item in front, so it hands us that bar.
 
@@ -59,7 +61,7 @@ The picture below runs this with `k = 2`. Watch the blue band rise, and never fa
 
 A total leaves, or is never let in, only when `k` totals at least as big are kept. So at the end the heap holds the `k` largest totals, and the smallest of those is in place `k`.
 
-A tie with the front can be skipped. Swapping a 9 for another 9 changes nothing. But both 9s can sit in the heap together, so repeats still take their own places.
+A tie with the front can be skipped. Swapping a 9 for another 9 changes nothing. With `k = 3` there would be room, and the heap would hold both 9s. So repeats still take their own places.
 
 The bar must be the smallest kept total. A max-heap has the largest in front, so on the first example it returns 13. The answer is 9.
 
