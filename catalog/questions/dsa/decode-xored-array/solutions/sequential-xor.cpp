@@ -5,12 +5,15 @@ using namespace std;
 class Solution {
 public:
     vector<int> decode(vector<int>& encoded, int first) {
-        vector<int> res;
-        res.reserve(encoded.size() + 1);
-        res.push_back(first);
+        vector<int> arr;
+        arr.reserve(encoded.size() + 1);
+        arr.push_back(first);
         for (int x : encoded) {
-            res.push_back(res.back() ^ x);
+            // x is previous ^ element, so XORing it with previous leaves element.
+            int previous = arr.back();
+            int element = previous ^ x;
+            arr.push_back(element);
         }
-        return res;
+        return arr;
     }
 };
