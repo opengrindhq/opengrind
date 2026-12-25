@@ -10,7 +10,7 @@ The picture below runs this on the third example. Watch the last step: the walke
 
 This never misses a meeting. Every length is a whole number, so two legs can only meet at a whole-number point, and the walk stops on all of them.
 
-But the work grows with the lengths, not with the number of legs. Call the total length `S`. The walk takes O(S) time and O(S) space. With 100,000 legs of 100,000 metres, `S` is 10 billion.
+But the work grows with the lengths, not with the number of legs. Call the total length `S`. The walk takes O(S) time and O(S) space. With legs growing from 1 to 100,000, the path never meets itself and `S` is about 5 billion.
 
 ## Check each leg against the few legs before it
 

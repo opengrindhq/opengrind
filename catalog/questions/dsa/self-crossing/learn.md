@@ -10,7 +10,7 @@ The path always turns left, so the last few legs stand like walls around everyth
 
 1. Show `question`. The walker turns east now. Can the path meet itself on this leg?
 2. How would you check any path with no cleverness at all? Show `every-metre`, then step through it.
-3. How many points is that for 100,000 legs of 100,000 metres?
+3. How many points is that for legs growing from 1 to 100,000?
 4. Can the first three legs ever meet? Which leg is the first that could?
 5. Show `walls-ahead` with only the legs behind the walker. The walker comes up the dashed line and turns west. What decides which leg is in the way?
 6. Low down, which leg is ahead, and how far away is it? Show that part.
