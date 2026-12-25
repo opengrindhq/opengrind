@@ -1,8 +1,10 @@
-You have a set of tiles. Each tile is printed with one uppercase letter, and `tiles[i]` gives the letter on tile `i`.
+You have some tiles, each printed with one uppercase letter. The string `tiles` holds their letters: `tiles[i]` is the letter on tile `i`. Several tiles may carry the same letter.
 
-You may lay out any non-empty row of letters by picking some of the tiles, using each tile at most once, and placing them side by side. Two rows that read the same from left to right are the same row.
+Make a row by placing one or more tiles side by side, using each tile at most once. Two rows that read the same from left to right are the same row, even when they use different tiles.
 
-Return how many different non-empty rows you can make.
+Return how many different rows you can make.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
