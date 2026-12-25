@@ -19,7 +19,7 @@ For each turning point, the nearest one behind it is the last one met, and the f
 
 ## Traps
 
-- **Letting a tie count.** Ask: "Is a node strictly higher than a neighbour with the same value?" Show `tie-trap`, step through it, then let them run `plateau-trap`.
+- **Letting a tie count.** Ask: "Is a node strictly higher than a neighbour with the same value?" Show the picture tie-trap, step through it, then let them run `plateau-trap`.
 - **Taking the widest gap between neighbouring turning points as the largest distance.** Ask: "Could two turning points with another between them be further apart?" Let them run `spread-trap`.
 - **Forgetting the case of one turning point.** The smallest distance was never set. Ask what the code returns then. Let them run `one-peak`.
 
