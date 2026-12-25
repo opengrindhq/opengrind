@@ -27,7 +27,7 @@ The picture below runs this on the fourth example. Blue is the total to join, an
 
 <figure data-figure="extend"></figure>
 
-The answer is the least total under `target` once every house is done. If they are all still `∞`, no painting works and the answer is -1.
+The answer is the least total with exactly `target` neighborhoods once every house is done. If they are all still `∞`, no painting works and the answer is -1.
 
 This is dynamic programming: each total is built from smaller answers that are already final.
 
