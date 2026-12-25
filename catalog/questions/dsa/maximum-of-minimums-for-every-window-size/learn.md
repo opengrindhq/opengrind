@@ -1,28 +1,34 @@
 ## Pattern
 
-For each value, find the widest stretch where it is the smallest, then record the best value for each stretch length.
+Monotonic stack: find how far each value stretches as the smallest one. Then record one answer per value, and carry the answers from longer sizes to shorter ones.
 
 ## Key insight
 
-If a value is the smallest in a window of length k, it is also the smallest in a shorter window of every length down to 1, as long as that window still contains it. So each value only needs its widest stretch, and the answers for shorter lengths can be carried down from the longer ones.
+Don't ask each window for its smallest value. Ask each value for the widest window where it is still the smallest, so there are only N windows to measure. Drop an end value from any window, and its smallest value never goes down. So each size does at least as well as the next longer one, and that fills the gaps.
 
 ## Questions that lead there
 
-1. Pick one value. Over how many window sizes can it be the smallest?
-2. Where does the window containing it have to stop on each side?
-3. If a value fits a window of length 5, which shorter windows does it also fit?
-4. So what must the answer for size 4 be, compared with size 5?
-5. How do you find each value's boundaries in one pass?
+1. Show `question`. What are the windows of size 2, and what is the smallest value in each?
+2. How would you find every answer with no cleverness at all? Show `every-window`, then step through it.
+3. About how many windows do 10,000 values have?
+4. Look down the finished grid. How many different values fill it? What does that suggest?
+5. Pick one value. How far can a window stretch while that value is still its smallest?
+6. If we measure only that window for each value, which sizes get an answer? Show `widest-window`, then step through it.
+7. Two equal values share a window. Which of them should take the widest one?
+8. Take a window and drop an end value. What can happen to its smallest value?
+9. So how do you fill a size that got nothing, or too little? Show `carry-down`, then step through it.
+10. Now find where each value stops. A small value arrives. What does it tell the larger ones before it? Show `find-edges`, then step through it.
+11. Why can a value that was ended be forgotten?
 
 ## Traps
 
-- **Starting the answers at zero.** Negative values make the true answer smaller than zero. Let them run `negative-run`.
-- **Keeping only the exact widest length.** Sizes that no value reaches exactly stay empty. Let them run `dip-trap`.
-- **Looking only to the left.** The window of a small value also reaches to the right. Let them run `dip-trap`.
-- **Equal values.** Stopping a window at an equal neighbour on both sides cuts the windows of repeated values short, and the longest sizes stay empty. Let them run `repeat-dips`.
+- **Starting the best values at zero.** Ask: "What if every value is negative?" Let them run `negative-run`.
+- **Skipping the carry.** Ask: "Does every size get a value of its own?" Let them run `dip-trap`.
+- **Looking only to the left.** Ask: "Can the window also stretch past the value to its right?" Let them run `dip-trap`.
+- **Stopping at an equal value on both sides.** Ask: "Which of the equal values reaches across the others?" Let them run `repeat-dips`.
 
 ## Prerequisites
 
 - Arrays and a single left-to-right pass.
-- Sliding windows and what a window's minimum means.
-- Stacks, at least for keeping the last unpopped element.
+- Windows, and what the smallest value of a window means.
+- Stacks, with push and pop.
