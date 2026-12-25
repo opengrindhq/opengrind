@@ -24,7 +24,7 @@ The picture below runs it on the same roads. Watch intersection 4: two arrivals 
 
 <figure data-figure="two-counts"></figure>
 
-Now turn the count into minutes. The minute divided by `change`, rounded down, numbers the light's phases from 0. An even phase is green, so you leave at once. An odd phase is red, so you wait for the next phase to start.
+Now turn the count into minutes. The minute divided by `change`, rounded down, numbers the light's phases from 0. An even phase is green, so you leave at once. An odd phase is red, so you wait for the next phase to start. The picture below walks the 3 roads from the search.
 
 <figure data-figure="lights"></figure>
 
