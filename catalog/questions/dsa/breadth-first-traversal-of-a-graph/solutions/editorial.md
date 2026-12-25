@@ -1,13 +1,55 @@
-## Search the list for each neighbour
+## Check whether a vertex was seen by searching the list
 
-Keep one list of the vertices reached so far, starting with 0, and read it in order. For each neighbour, check whether it is already in that list by searching the whole list. If not, append it.
+An edge can lead to a vertex we already have. So the hard part is knowing, for every entry, whether that vertex is new.
 
-This is correct and needs no separate seen marks, but every check scans the list. With 100,000 vertices, a star from vertex 0 makes almost 100,000 checks against a list that grows to the same size, so the total work is `O(n * m)` in the worst case. That is too slow for the largest tests.
+The simplest way is to keep one list, `order`, of the vertices reached so far. It starts with 0. Handle its vertices from left to right: to handle a vertex, read its neighbours in the order listed. For each neighbour, search the whole of `order`. If it is not there, add it to the end.
+
+The picture below runs this on the first example. Watch how many boxes each search reads.
+
+<figure data-figure="search"></figure>
+
+The answer is right, but each search can read the whole list. Suppose vertex 0 points at all 99,999 others, as in the test `long-star`. The list grows to 100,000, so the searches read about 5 billion items. The time is O(n × m), where `m` is the number of entries in all the lists. The space is O(n).
 
 ## The output list doubles as the line
 
-The order in which vertices join the line is the order they are visited. So keep one list of vertices in that order, starting with 0, and read it with an index. Each neighbour not yet seen is marked and appended to the end. When the index reaches the end of the list, the walk is done, and the list is the answer.
+The search answers a yes-or-no question: was this vertex reached before? One mark for each vertex answers it in a single look. That takes the cost of an entry from a whole search down to one step.
 
-Walk through `[[2, 1], [3], [3], []]`. The list starts as `[0]`. Reading 0 appends 2 and then 1, giving `[0, 2, 1]`. Reading 2 appends 3, giving `[0, 2, 1, 3]`. Reading 1 finds 3 already seen. Reading 3 finds nothing new. The answer is `[0, 2, 1, 3]`.
+The rest stays the same. The part of `order` we have not handled yet is a waiting line. The index `i` says where that part begins. Nothing is removed from the front, so nothing has to move.
 
-Each vertex is appended once and each entry of a list is looked at once, so this takes `O(n + m)` time and `O(n)` space.
+The picture below runs it on the same graph. Watch where 3 joins, and which vertex is handled before it.
+
+<figure data-figure="walk"></figure>
+
+A waiting line that serves the earliest arrival first is called a queue. This walk is breadth-first search, or BFS.
+
+### Why the order is right
+
+The task asks for two things: handle vertices in the order they are first reached, and list them in that order. One list does both. A vertex joins the end when it is first reached, and the index handles the list from the left.
+
+It also gives one distance at a time. Handling a vertex only adds vertices one edge farther away, and they go behind everyone already waiting. So all vertices at one distance are handled before any at the next.
+
+A vertex that no path from 0 leads to never joins, so it never appears. If the list of 0 is empty, the answer is `[0]`.
+
+### Repeated entries
+
+A list may name a vertex twice, or name its own vertex. The picture below runs the third example, which does both. Watch the mark that each entry looks at.
+
+<figure data-figure="marks"></figure>
+
+### Two near misses
+
+The first is a stack, which takes the vertex added last. The picture below runs it on the test `two-children-order`. The neighbours of 0 come out in the reverse of their listed order.
+
+<figure data-figure="stack"></figure>
+
+Adding each list backwards would not save it. The stack would still follow one path onward before it finished the nearer vertices.
+
+The second is marking a vertex when it is handled, instead of when it joins. The picture below runs that on the test `shared-neighbour`.
+
+<figure data-figure="late"></figure>
+
+Between joining and being handled, a vertex can be reached again. Marking it as it joins closes that gap.
+
+### Cost
+
+Each vertex joins the list once, and each entry is read once. The time is O(n + m). The marks and the list take O(n) space.

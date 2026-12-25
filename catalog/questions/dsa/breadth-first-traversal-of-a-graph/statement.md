@@ -1,11 +1,17 @@
-You are given a directed graph with `n` vertices, numbered `0` to `n - 1`. It is given as an adjacency list `adj`: `adj[u]` lists the vertices that `u` has an edge to, in the order they appear in the list. A list may repeat a vertex, and a vertex may have an edge to itself.
+You are given a directed graph with `n` vertices, numbered `0` to `n - 1`, as an adjacency list `adj`. The list `adj[u]` names the vertices that `u` has an edge to. It may be empty, may name a vertex more than once, and may name `u` itself.
 
-Do a breadth-first traversal from vertex `0`: visit `0` first, then every vertex it points to, then every vertex those point to, and so on, one distance at a time. The order is fixed like this: vertices are visited in the order they are first reached, where the vertices are examined in visiting order and each list is read from left to right. A vertex is visited only once, the first time it is reached.
+Do a breadth-first traversal from vertex `0`. Visit `0` first, then every vertex one edge away, then every vertex two edges away, and so on.
 
-Return the visited vertices in that order. Only vertices reachable from `0` appear.
+The order within one distance is fixed too. Go through the visited vertices in the order they were visited, and read each one's list from left to right. A vertex is visited the first time it is reached, and never again.
+
+Return the visited vertices in that order. A vertex that cannot be reached from `0` does not appear.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 10^5`
-- every entry of `adj` is a whole number from `0` to `n - 1`
+- every entry of `adj` is an integer from `0` to `n - 1`
 - the lists hold at most `2 * 10^5` entries in total
