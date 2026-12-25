@@ -5,12 +5,13 @@ def smallest_from_leaf(root) -> str:
     stack = [(root, 0)]
     while stack:
         node, depth = stack.pop()
+        letter = chr(ord("a") + node.val)
         if depth == len(letters):
-            letters.append(node.val)
+            letters.append(letter)
         else:
-            letters[depth] = node.val
+            letters[depth] = letter
         if node.left is None and node.right is None:
-            word = "".join(chr(ord("a") + letters[d]) for d in range(depth, -1, -1))
+            word = "".join(letters[d] for d in range(depth, -1, -1))
             if best is None or word < best:
                 best = word
         for child in (node.left, node.right):
