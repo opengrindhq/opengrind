@@ -12,7 +12,8 @@ public:
         for (int x : values) {
             // Take the lowest spot that is at least x and above the spot the previous value took.
             long long slot = max((long long)x, last + 1);
-            moves += slot - x;
+            long long distance = slot - x;
+            moves += distance;
             last = slot;
         }
         return (int)moves;

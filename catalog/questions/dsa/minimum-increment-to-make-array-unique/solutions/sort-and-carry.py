@@ -5,6 +5,7 @@ def min_increment_for_unique(nums: list[int]) -> int:
     for x in values:
         # Take the lowest spot that is at least x and above the spot the previous value took.
         slot = max(x, last + 1)
-        moves += slot - x
+        distance = slot - x
+        moves += distance
         last = slot
     return moves
