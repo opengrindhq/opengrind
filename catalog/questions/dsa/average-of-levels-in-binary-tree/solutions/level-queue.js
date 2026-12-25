@@ -1,5 +1,6 @@
 function averageOfLevels(root) {
   const averages = [];
+  // One whole level at a time: children go into a second list, never into this one.
   let level = [root];
   while (level.length > 0) {
     let total = 0;
@@ -9,7 +10,8 @@ function averageOfLevels(root) {
       if (node.left !== null) next.push(node.left);
       if (node.right !== null) next.push(node.right);
     }
-    averages.push(total / level.length);
+    const average = total / level.length;
+    averages.push(average);
     level = next;
   }
   return averages;
