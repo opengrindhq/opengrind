@@ -1,28 +1,30 @@
 class Solution {
     public int minSwap(int[] nums1, int[] nums2) {
         int n = nums1.length;
-        int noSwap = 0;
-        int swap = 1;
+        int kept = 0;
+        int swapped = 1;
         int inf = 1_000_000_000;
 
         for (int i = 1; i < n; i++) {
-            int newNoSwap = inf;
-            int newSwap = inf;
+            boolean straight = nums1[i - 1] < nums1[i] && nums2[i - 1] < nums2[i];
+            boolean crossed = nums1[i - 1] < nums2[i] && nums2[i - 1] < nums1[i];
+            int newKept = inf;
+            int newSwapped = inf;
 
-            if (nums1[i - 1] < nums1[i] && nums2[i - 1] < nums2[i]) {
-                newNoSwap = Math.min(newNoSwap, noSwap);
-                newSwap = Math.min(newSwap, swap + 1);
+            if (straight) {
+                newKept = Math.min(newKept, kept);
+                newSwapped = Math.min(newSwapped, swapped + 1);
             }
 
-            if (nums1[i - 1] < nums2[i] && nums2[i - 1] < nums1[i]) {
-                newNoSwap = Math.min(newNoSwap, swap);
-                newSwap = Math.min(newSwap, noSwap + 1);
+            if (crossed) {
+                newKept = Math.min(newKept, swapped);
+                newSwapped = Math.min(newSwapped, kept + 1);
             }
 
-            noSwap = newNoSwap;
-            swap = newSwap;
+            kept = newKept;
+            swapped = newSwapped;
         }
 
-        return Math.min(noSwap, swap);
+        return Math.min(kept, swapped);
     }
 }

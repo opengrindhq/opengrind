@@ -1,35 +1,44 @@
-## Two states per index
+## Two counts per index
 
-At every index `i`, we have two options: either leave `nums1[i]` and `nums2[i]` as they are, or swap them. Whether a choice keeps both prefixes strictly increasing depends only on the choice made at index `i - 1`.
+The hard part is that a swap can look needless now and save swaps later.
 
-We maintain two values as we scan through the lists:
-- `no_swap`: the minimum swaps needed for the prefix up to index `i` if elements at `i` are not swapped.
-- `swap`: the minimum swaps needed for the prefix up to index `i` if elements at `i` are swapped.
+The picture below shows a shortcut going wrong. It swaps an index only when a number there is out of order. Watch index 1, where nothing looks wrong yet.
 
-At index 0, base cases are `no_swap = 0` and `swap = 1`.
+<figure data-figure="only-when-forced"></figure>
 
-For each index `i` from 1 to `n - 1`, we evaluate two compatibility conditions:
+So the first bad number doesn't tell us which index to swap. The simple fix is to try everything: keep or swap each index, and check both lists. That is correct, but `n` indices have 2ⁿ combinations. It is far too slow for 100,000 indices.
 
-1. **Direct order (`nums1[i - 1] < nums1[i]` and `nums2[i - 1] < nums2[i]`):**
-   Maintaining the same swap status between `i - 1` and `i` keeps both sequences increasing. We can transition from `prev_no_swap` to `no_swap`, and from `prev_swap` to `swap + 1`.
+### What the next index needs to know
 
-2. **Cross order (`nums1[i - 1] < nums2[i]` and `nums2[i - 1] < nums1[i]`):**
-   Inverting the swap status between `i - 1` and `i` keeps both sequences increasing. We can transition from `prev_swap` to `no_swap`, and from `prev_no_swap` to `swap + 1`.
+Look at two neighbouring indices. There are only two ways their numbers can line up:
 
-Both conditions can be satisfied simultaneously, in which case we take the minimum of the possible transitions.
+- **Straight across.** `nums1[i-1] < nums1[i]` and `nums2[i-1] < nums2[i]`. The two indices may make the same choice: both kept or both swapped.
+- **Crossing over.** `nums1[i-1] < nums2[i]` and `nums2[i-1] < nums1[i]`. The two indices may make opposite choices: one kept, one swapped.
 
-### Walkthrough
+Neither test looks further back than one index. So everything before collapses into two counts:
 
-Consider `nums1 = [1, 5, 3, 7]` and `nums2 = [2, 2, 6, 8]`:
+- `kept`: the fewest swaps up to this index, if this index is kept.
+- `swapped`: the fewest swaps up to this index, if this index is swapped.
 
-- **Index 0:** `no_swap = 0`, `swap = 1`.
-- **Index 1 (pair `5` and `2`, previous pair `1` and `2`):** Direct order fails (`2 < 2` is false). Cross order holds (`1 < 2` and `2 < 5`). So `no_swap = prev_swap = 1` and `swap = prev_no_swap + 1 = 1`.
-- **Index 2 (pair `3` and `6`, previous pair `5` and `2`):** Direct order fails (`5 < 3` is false). Cross order holds (`5 < 6` and `2 < 3`). So `no_swap = prev_swap = 1` and `swap = prev_no_swap + 1 = 2`.
-- **Index 3 (pair `7` and `8`, previous pair `3` and `6`):** Both orders hold (`3 < 7`, `6 < 8`, `3 < 8`, `6 < 7`). So `no_swap = min(1, 2) = 1` and `swap = min(2 + 1, 1 + 1) = 2`.
+Index 0 starts them at 0 and 1. Each later index builds its two counts from the two before it. Swapping the index itself adds 1.
 
-The answer is `min(1, 2) = 1`: swap only at index 1.
+Step through the picture on the last example. On top, numbers tinted alike rise from one index to the next. Below, a new count is built from the older box with the same tint.
 
-### Complexity
+<figure data-figure="two-counts"></figure>
 
-- **Time:** `O(n)`, performing a single linear pass of constant-time transitions.
-- **Space:** `O(1)`, storing only the states for the previous and current index.
+When both orders rise, each new count may build on either older one. It takes the smaller, tinted purple.
+
+### Why nothing is missed
+
+Take the best set of swaps in which index `i` is kept. Index `i-1` was either kept or swapped, and the two tests cover both cases. The swaps before it must be the fewest for that choice. If fewer would do, we could use those instead, and index `i` would still fit.
+
+Building each answer from smaller, final answers like this is called dynamic programming.
+
+Two mistakes break it:
+
+- **Trying the crossing order only when straight fails.** Both can rise at once, and the crossing one may be cheaper. On `nums1 = [0, 1, 3, 4]` and `nums2 = [0, 2, 2, 3]` that mistake gives 2, but the answer is 1.
+- **Replacing a count too early.** Both new counts read the old ones, so work out both before you store either.
+
+### Cost
+
+Each index takes two tests and a few comparisons, so the time is O(n). Only the last two counts are stored, so the space is O(1).

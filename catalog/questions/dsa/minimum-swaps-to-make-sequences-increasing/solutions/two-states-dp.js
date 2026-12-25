@@ -1,25 +1,27 @@
 function minSwap(nums1, nums2) {
   const n = nums1.length;
-  let noSwap = 0;
-  let swap = 1;
+  let kept = 0;
+  let swapped = 1;
 
   for (let i = 1; i < n; i++) {
-    let newNoSwap = Infinity;
-    let newSwap = Infinity;
+    const straight = nums1[i - 1] < nums1[i] && nums2[i - 1] < nums2[i];
+    const crossed = nums1[i - 1] < nums2[i] && nums2[i - 1] < nums1[i];
+    let newKept = Infinity;
+    let newSwapped = Infinity;
 
-    if (nums1[i - 1] < nums1[i] && nums2[i - 1] < nums2[i]) {
-      newNoSwap = Math.min(newNoSwap, noSwap);
-      newSwap = Math.min(newSwap, swap + 1);
+    if (straight) {
+      newKept = Math.min(newKept, kept);
+      newSwapped = Math.min(newSwapped, swapped + 1);
     }
 
-    if (nums1[i - 1] < nums2[i] && nums2[i - 1] < nums1[i]) {
-      newNoSwap = Math.min(newNoSwap, swap);
-      newSwap = Math.min(newSwap, noSwap + 1);
+    if (crossed) {
+      newKept = Math.min(newKept, swapped);
+      newSwapped = Math.min(newSwapped, kept + 1);
     }
 
-    noSwap = newNoSwap;
-    swap = newSwap;
+    kept = newKept;
+    swapped = newSwapped;
   }
 
-  return Math.min(noSwap, swap);
+  return Math.min(kept, swapped);
 }
