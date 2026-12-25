@@ -43,7 +43,7 @@ After each wall, `best[c]` is the cheapest set of the walls so far that covers `
 Three mistakes are common:
 
 - **Forgetting the wall itself.** Counting only `time[i]` makes each paid wall look worse than it is. On the second example that returns 14, not 9.
-- **Keeping only exact counts.** Five walls that each take 1 unit cover 2, 4 or 6 walls, never 5. Without the shared last box there is no answer at all.
+- **Keeping only exact counts.** Walls that each take 1 unit always cover an even number of walls, never exactly 5. Without the shared last box there is no answer at all.
 - **Buying the lowest cost per wall covered.** On `cost = [3, 6, 4, 100, 100]` and `time = [2, 4, 1, 1, 1]`, it buys wall 0 for 3. That leaves two walls, so it buys wall 1 too and pays 9. Wall 1 alone covers all five for 6.
 
 ### Cost
