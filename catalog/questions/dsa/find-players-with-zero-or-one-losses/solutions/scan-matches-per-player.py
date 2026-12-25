@@ -1,13 +1,13 @@
 def find_winners(matches: list[list[int]]) -> list[list[int]]:
-    players = sorted({p for match in matches for p in match})
+    players = sorted({player for match in matches for player in match})
     zero, one = [], []
-    for p in players:
+    for player in players:
         lost = 0
         for _, loser in matches:
-            if loser == p:
+            if loser == player:
                 lost += 1
         if lost == 0:
-            zero.append(p)
+            zero.append(player)
         elif lost == 1:
-            one.append(p)
+            one.append(player)
     return [zero, one]

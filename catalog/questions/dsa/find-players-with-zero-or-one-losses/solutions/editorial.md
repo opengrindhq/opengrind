@@ -1,23 +1,43 @@
 ## Scan every match for each player
 
-Collect every player who appears in a match. For each player, go through all the matches and count how many times that player is the loser. A count of 0 puts the player in the first list, and a count of 1 puts the player in the second. Sort both lists at the end, or collect the players in sorted order.
+One match never settles a player's place. A player who wins today may lose twice in later matches. So we need each player's total number of losses.
 
-This is correct. But with up to 100,000 players and 100,000 matches, each player costs a full pass over the matches. That is O(P × m) time, where P is the number of players and m the number of matches, and O(P) space for the lists.
+The simplest way is to work that out one player at a time. Collect everyone who appears in a match, in increasing order. For each player, read every match and count the times that player is the loser. A count of 0 goes in the first list, and a count of 1 goes in the second.
+
+The picture below does this on the first example. Watch the grid: it has one cell for every match read, and each player fills a whole row.
+
+<figure data-figure="scan-each"></figure>
+
+It is correct, because every loss of every player is counted. But we read the same matches again for each player. With `P` players and `m` matches, that is O(P × m) time. At 100,000 of each, it is 10 billion reads, which is too slow. The players and the two lists take O(P) space.
 
 ## Count losses in one pass
 
-Read the matches once. For each match, make sure the winner has an entry, even at 0 losses, and add one to the loser's count. After the pass, every player who took part has a loss count. Sort the players and collect those whose count is 0 for the first list, or 1 for the second.
+Look at one match on its own. It adds one loss to one player, the loser, and changes nobody else's losses. So we can keep a running count for every player, and each match needs to be read only once.
 
-Walk through example 1, `[[4, 2], [4, 6], [7, 2], [1, 6], [9, 1], [1, 3]]`:
+A hash map holds the counts. It stores a value under a key and finds it again in about one step. Here the key is the player and the value is their losses so far.
 
-| Player | Matches won | Losses | List |
-|---|---|---|---|
-| 1 | 2 | 1 | second |
-| 2 | 0 | 2 | neither |
-| 3 | 0 | 1 | second |
-| 4 | 2 | 0 | first |
-| 6 | 0 | 2 | neither |
-| 7 | 1 | 0 | first |
-| 9 | 1 | 0 | first |
+For each match, add one to the loser's count. The winner's count doesn't change, but the winner must be in the map. If they are new, add them with 0.
 
-The first list is `[4, 7, 9]` and the second is `[1, 3]`. The pass over the matches is O(m), and sorting the players gives O(m log m) time in total. Space is O(m) for the counts.
+The picture below runs this on the first example. Watch player 1. It joins with 0 when it beats 6, then goes up to 1 when 9 beats it.
+
+<figure data-figure="count-pass"></figure>
+
+Now every count is final. Sort the players, then look at each count once. Players with 0 join the first list, and players with 1 join the second.
+
+<figure data-figure="read-counts"></figure>
+
+We visit the players in increasing order, so both lists come out in order too.
+
+### Why nobody is missed or misplaced
+
+Every player is in some match, as its winner or its loser. Either way they get an entry. Each of their losses is one match, and it adds one to their count. So after the last match, each count is exactly that player's losses.
+
+The entry for a new winner is easy to forget. If only losers get one, the first list always comes out empty. The first example catches this, because 4, 7 and 9 never lose.
+
+The opposite mistake is to put every winner in the first list. In `winners-only-trap`, player 3 beats 1 and then loses to 2. That player belongs in the second list.
+
+### Cost
+
+The pass over `m` matches takes O(m) time on average. There are at most `2m` players, and sorting them takes O(m log m), so that is the total time. The counts and the lists take O(m) space.
+
+The C++ and Java code use a map that keeps its keys in order, so they need no separate sort. Each update then takes O(log m), and the total is the same.

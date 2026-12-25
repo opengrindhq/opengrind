@@ -1,16 +1,19 @@
-Each match is a pair `[winner, loser]`: the first player beat the second. No pair appears twice, though one player can win and lose several matches.
+You are given a list `matches`. Each match is a pair `[winner, loser]`: the first player beat the second. Players are identified by number.
 
-Return two lists:
+<figure data-figure="question"></figure>
 
-- the players who have never lost a match, in increasing order;
-- the players who have lost exactly one match, in increasing order.
+Return a list of two lists:
 
-Only players who took part in at least one match count. Either list may be empty.
+- first, the players who have never lost a match;
+- second, the players who have lost exactly one match.
+
+Put each list in increasing order. Include only players who appear in at least one match. If no player fits a list, leave that list empty.
+
+No pair `[winner, loser]` appears twice. The same two players can meet again only with the result reversed.
 
 ## Constraints
 
 - `1 <= matches.length <= 10^5`
 - `matches[i].length == 2`
 - `1 <= winner, loser <= 10^5`
-- In every match, the winner and the loser are different players.
-- Each `[winner, loser]` pair appears at most once.
+- `winner != loser` in every match.

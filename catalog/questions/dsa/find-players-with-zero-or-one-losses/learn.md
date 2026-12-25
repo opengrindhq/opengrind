@@ -1,27 +1,32 @@
 ## Pattern
 
-Count one thing per key in a single pass, then read off the keys whose count matches what you want.
+Counting with a hash map: one pass adds to a count for each key, then a second look picks the keys whose count fits.
 
 ## Key insight
 
-A player's losses come from the matches where that player is the loser. One pass over the matches gives every player's loss count at once, so nothing needs to be rescanned.
+One match adds one loss to one player and changes nobody else's losses. So a single pass over the matches gives every player's total, as long as winners get an entry too.
 
 ## Questions that lead there
 
-1. To decide one player's answer, which matches do you need to look at?
-2. Doing that for every player means scanning the matches again and again. How many scans is that for 100,000 players?
-3. In one match, whose count changes, and whose count stays the same?
-4. Once every match is read, how do you find the players with 0 losses and with 1 loss?
-5. Which players must still appear in the answer even though they never lost?
+1. Show `question`. Player 1 beats 6 in the fourth match. Can you put player 1 in a list yet?
+2. What one number about a player decides which list they belong in?
+3. How would you find that number for one player, with no cleverness? Show `scan-each`, then step through it.
+4. How many matches would be read that way for 100,000 players and 100,000 matches?
+5. Look at one match alone. Whose losses change, and whose stay the same?
+6. So what could you keep while reading each match only once? Show `count-pass`, then step through it.
+7. Player 4 never loses. How do we still know at the end that player 4 took part?
+8. All the counts are final. How do you get both lists in increasing order? Show `read-counts`, then step through it.
+9. Which part of this costs the most time, the pass or the sort?
 
 ## Traps
 
-- **Listing winners as unbeaten.** Ask: "Can a player win one match and lose another?" Let them run `winners-only-trap`.
-- **Treating two losses like one.** Ask: "Should a player who lost twice be in the second list?" Let them run `all-lose-to-one`.
-- **Leaving the lists in arrival order.** Ask what order the statement asks for. Let them run `unsorted-output`.
+- **Giving only losers an entry.** Ask: "Where does a player who never loses show up?" Let them run `example-1`.
+- **Listing every winner as never beaten.** Ask: "Can a player win one match and lose another?" Let them run `winners-only-trap`.
+- **Putting anyone with a loss in the second list.** Ask: "Where does a player who lost three times go?" Let them run `all-lose-to-one`.
+- **Leaving the lists in the order players were met.** Ask what order the statement wants. Let them run `unsorted-output`.
 
 ## Prerequisites
 
 - Looping over a list of pairs.
-- Counting with a dictionary, or any keyed table.
+- Storing and updating a value under a key in a hash map.
 - Sorting a list of numbers.
