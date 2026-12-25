@@ -1,10 +1,14 @@
-You are given the root of a binary tree. The subtree of a node is that node together with all of its descendants.
+You are given the root of a binary tree. A node's subtree is the node itself and everything below it.
 
-The average of a subtree is the sum of the values in it, divided by the number of nodes in it, and rounded down to a whole number.
+The average of a subtree is the sum of its values divided by the number of its nodes, rounded down to a whole number.
 
-Count the nodes whose value equals the average of their own subtree, and return that count.
+Return how many nodes hold a value equal to the average of their own subtree.
+
+The tree is given as a level-order list, with `null` for a missing child. The picture below shows the first example, where four nodes match.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The tree has between 1 and 1000 nodes.
-- Each node value is a whole number from 0 to 1000.
+- The tree has between `1` and `1000` nodes.
+- `0 <= Node.val <= 1000`. Values can repeat.

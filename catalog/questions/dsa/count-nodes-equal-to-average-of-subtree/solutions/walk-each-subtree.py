@@ -1,15 +1,25 @@
 def average_of_subtree(root):
+    count = 0
+
     def totals(node):
+        # Adds up the whole subtree, from nothing.
         if node is None:
             return 0, 0
-        ls, lc = totals(node.left)
-        rs, rc = totals(node.right)
-        return ls + rs + node.val, lc + rc + 1
+        left_sum, left_size = totals(node.left)
+        right_sum, right_size = totals(node.right)
+        return left_sum + right_sum + node.val, left_size + right_size + 1
 
-    def count_from(node):
+    def visit(node):
+        nonlocal count
         if node is None:
-            return 0
+            return
         total, size = totals(node)
-        return (1 if node.val == total // size else 0) + count_from(node.left) + count_from(node.right)
+        average = total // size
+        matches = node.val == average
+        if matches:
+            count += 1
+        visit(node.left)
+        visit(node.right)
 
-    return count_from(root)
+    visit(root)
+    return count

@@ -12,14 +12,16 @@ public:
 private:
     int count = 0;
 
-    // Returns {sum, size} of the subtree at node.
+    // Returns the sum and the size of the subtree at node.
     pair<long long, long long> visit(TreeNode* node) {
         if (!node) return {0, 0};
-        auto [ls, lc] = visit(node->left);
-        auto [rs, rc] = visit(node->right);
-        long long sum = ls + rs + node->val;
-        long long size = lc + rc + 1;
-        if (node->val == sum / size) count++;
-        return {sum, size};
+        auto [leftSum, leftSize] = visit(node->left);
+        auto [rightSum, rightSize] = visit(node->right);
+        long long total = leftSum + rightSum + node->val;
+        long long size = leftSize + rightSize + 1;
+        long long average = total / size;
+        bool matches = node->val == average;
+        if (matches) count++;
+        return {total, size};
     }
 };

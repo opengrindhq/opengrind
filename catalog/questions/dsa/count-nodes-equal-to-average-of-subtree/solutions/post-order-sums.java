@@ -7,14 +7,18 @@ class Solution {
         return count;
     }
 
-    // Returns {sum, size} of the subtree at node.
+    // Returns the sum and the size of the subtree at node.
     private long[] visit(TreeNode node) {
         if (node == null) return new long[] {0, 0};
         long[] left = visit(node.left);
         long[] right = visit(node.right);
-        long sum = left[0] + right[0] + node.val;
-        long size = left[1] + right[1] + 1;
-        if (node.val == sum / size) count++;
-        return new long[] {sum, size};
+        long leftSum = left[0], leftSize = left[1];
+        long rightSum = right[0], rightSize = right[1];
+        long total = leftSum + rightSum + node.val;
+        long size = leftSize + rightSize + 1;
+        long average = total / size;
+        boolean matches = node.val == average;
+        if (matches) count++;
+        return new long[] {total, size};
     }
 }
