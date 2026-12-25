@@ -5,7 +5,10 @@ function matrixReshape(mat, r, c) {
     }
     const result = Array.from({ length: r }, () => new Array(c).fill(0));
     for (let index = 0; index < m * n; index++) {
-        result[Math.floor(index / c)][index % c] = mat[Math.floor(index / n)][index % n];
+        const i = Math.floor(index / n), j = index % n;
+        const row = Math.floor(index / c), col = index % c;
+        const value = mat[i][j];
+        result[row][col] = value;
     }
     return result;
 }
