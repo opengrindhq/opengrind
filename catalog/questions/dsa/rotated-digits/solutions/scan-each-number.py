@@ -3,6 +3,8 @@ def rotated_digits(n: int) -> int:
     count = 0
     for x in range(1, n + 1):
         digits = str(x)
-        if all(d in turns for d in digits) and any(turns[d] != d for d in digits):
+        valid = all(d in turns for d in digits)  # no 3, 4 or 7
+        changed = valid and any(turns[d] != d for d in digits)  # a 2, 5, 6 or 9
+        if valid and changed:
             count += 1
     return count
