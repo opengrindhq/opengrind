@@ -1,6 +1,8 @@
-You get a list of positive whole numbers. Count how often each distinct value appears. Find the highest of those counts, then add up the occurrences of every value that reaches it.
+You get a list `nums` of positive integers. A value's count, also called its frequency, is how many times it appears in the list.
 
-Return that total.
+Find the highest count that any value has. Several values may share it. Return how many elements of the list hold a value with that count. Every copy of such a value counts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

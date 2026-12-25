@@ -1,5 +1,5 @@
 def max_frequency_elements(nums: list[int]) -> int:
-    # Wrong on purpose: counts the tied values instead of adding up their occurrences.
+    # Wrong on purpose: adds 1 for each value with the top count, not all of its copies.
     tally = {}
     for x in nums:
         tally[x] = tally.get(x, 0) + 1

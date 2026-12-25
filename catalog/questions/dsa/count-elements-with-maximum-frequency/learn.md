@@ -4,23 +4,26 @@ Count first, then read the answer off the counts.
 
 ## Key insight
 
-The answer only needs the counts that match the largest one. Every value with that count adds its whole count, so you never need to pick a single winner.
+One reading gives every value's count. Every count equal to the top one goes into the total in full, because a value's count is also how many elements hold it.
 
 ## Questions that lead there
 
-1. How many times does each value appear? How would you get that for every value at once?
-2. Among those counts, which one is the largest?
-3. How many values share that largest count? Does each of them add to the answer?
-4. Does a value that appears four times count for one or for four?
-5. What must you keep from the counts, and what can you throw away?
+1. Show `question`. Which value appears most often here, and how did you find out?
+2. How would you get the count for one position with nothing but a scan? Show `scan-each-position`, then step through it.
+3. Which of those scans told you nothing new?
+4. What could you remember so that each box is read only once? Show `count-once`, then step through it.
+5. Halfway through the list, can you already say which count is the highest? Why not?
+6. Three values share the top count here. Which of them go into the answer?
+7. Does a value that appears twice add one or two? Show `add-top`, then step through it.
+8. Could any element be counted twice?
 
 ## Traps
 
-- **Choosing one winner.** Ask: "Two values tie at the top. Which one do you keep?" Let them run `three-way-tie`.
-- **Counting winners instead of occurrences.** Ask: "How much does one value that appears four times add?" Let them run `trap-distinct-count`.
-- **Taking the largest value.** Ask: "Does the size of the value decide anything here?" Let them run `trap-largest-value`.
+- **Choosing one value.** Ask what happens when several values share the top count. Let them run `three-way-tie`, where returning the top count gives 2 and the answer is 6.
+- **Counting values instead of copies.** Ask how much one value that appears four times adds. Let them run `trap-distinct-count`, where counting values gives 1 and the answer is 4.
+- **Keeping only the largest number among the ties.** Ask whether the size of a number decides anything here. Let them run `trap-largest-value`, where that gives 2 and the answer is 4.
 
 ## Prerequisites
 
-- Lists and a single loop over them.
-- A map from a key to a count.
+- A loop over a list.
+- A hash map from a value to its count.
