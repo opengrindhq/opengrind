@@ -1,14 +1,12 @@
-Turn a number upside down and read what it says. Some digits still read as digits when turned, and some do not.
+You are given an integer `n`. Turn the whole number upside down, a half turn, as if you rotated the page it is written on.
 
-Turned digits:
+After the turn, `0`, `1` and `8` read the same, `6` reads as `9`, and `9` reads as `6`. The other digits, `2`, `3`, `4`, `5` and `7`, can't be read as a digit.
 
-- `0`, `1` and `8` read as themselves.
-- `6` reads as `9`, and `9` reads as `6`.
-- `2`, `3`, `4`, `5` and `7` don't read as digits at all.
+Zeros at the front of the turned number are dropped.
 
-Turning a whole number reverses the order of its digits, and each digit is turned as described above. Any leading zeros in the result are dropped.
+Return `true` if `n` is confusing: every digit can be turned, and the turned number is different from `n`. Otherwise return `false`.
 
-A number is confusing when it can be turned into a different number and every one of its digits can be turned. Given `n`, return `true` if it is confusing, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
