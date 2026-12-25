@@ -4,7 +4,7 @@ The cheapest next leg can lead to an expensive one later. So we can't pick citie
 
 A tour is a loop, so calling city 0 its start loses nothing. What is left to choose is the order of the other cities. Try every order, add up its legs and the leg home, and keep the least total.
 
-The picture below does this for the first example. From the third order on, watch the pink row.
+The picture below does this for the first example. Watch the pink row.
 
 <figure data-figure="every-order"></figure>
 
