@@ -10,7 +10,8 @@ def spiral_matrix(m: int, n: int, head: ListNode) -> list[list[int]]:
     rest = [[(r, c) for c in range(n)] for r in range(m)]
     order = []
     while rest:
-        order.extend(rest[0])
+        top_row = rest[0]
+        order.extend(top_row)
         rest = [list(row) for row in zip(*rest[1:])][::-1]
     for (r, c), value in zip(order, values):
         grid[r][c] = value
