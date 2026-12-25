@@ -20,7 +20,7 @@ The code subtracts to get the two steps, multiplies twice, and returns true when
 
 We have seen that points on one line give equal products. It works the other way too. If neither step is zero and the products match, then across and up are in the same proportion in both steps. So both steps run along one line through the first point.
 
-Two equal points need no check of their own. If the second point equals the first, its step is zero both ways, so both products are 0. If the second equals the third, the two steps are the same, and so are the products. Either way they match, and the answer is false.
+Two equal points need no check of their own. If the second or third point equals the first, its step is zero both ways, so both products are 0. If the second equals the third, the two steps are the same, and so are the products. Either way they match, and the answer is false.
 
 A vertical line needs no special case either. The picture below runs the second example, where a slope would divide by zero.
 
