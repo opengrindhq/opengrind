@@ -34,7 +34,7 @@ Take any number in the answer. Its first digit is one of our nine starts. Each l
 
 When `k` is 0 they are the same digit. Adding both would double the copies in every round, and `trap-repeat-zeros` would return 1111 eight times. A set of the two candidates keeps just one.
 
-The other traps are in the range check. A 0 is banned only as the first digit, so 40 belongs in the answer on `min-size-n2-k4`.
+The range check needs care too. A 0 is banned only as the first digit, so 40 belongs in the answer on `min-size-n2-k4`.
 
 ### Cost
 
