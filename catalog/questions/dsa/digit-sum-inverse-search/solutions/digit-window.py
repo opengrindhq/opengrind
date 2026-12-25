@@ -1,9 +1,13 @@
 def digit_sum_inverse(n: int) -> list[int]:
-    # An answer x has at most as many digits as n, and its digit sum is at most 9 per digit,
-    # so n - x is at most 9 * digits(n).
-    low = max(1, n - 9 * len(str(n)))
+    # An answer x sits below n by exactly its digit sum. It has no more digits than n,
+    # and a digit is at most 9, so the gap is at most 9 for each digit of n.
+    digits = len(str(n))
+    max_gap = 9 * digits
+    low = max(1, n - max_gap)
     answers = []
     for x in range(low, n):
-        if x + sum(int(d) for d in str(x)) == n:
+        digit_sum = sum(int(d) for d in str(x))
+        total = x + digit_sum
+        if total == n:
             answers.append(x)
     return answers or [-1]
