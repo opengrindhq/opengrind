@@ -16,8 +16,8 @@ class Solution {
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
                 List<int[]> stops = new ArrayList<>(); // where each look from this cell ended
-                if (guardSet.contains(r * n + c) || wallSet.contains(r * n + c)) continue;
                 boolean guarded = false;
+                if (guardSet.contains(r * n + c) || wallSet.contains(r * n + c)) continue;
                 for (int d = 0; d < 4 && !guarded; d++) {
                     int rr = r + dr[d], cc = c + dc[d];
                     while (rr >= 0 && rr < m && cc >= 0 && cc < n

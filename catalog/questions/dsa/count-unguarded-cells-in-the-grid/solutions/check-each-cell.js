@@ -8,8 +8,8 @@ function countUnguarded(m, n, guards, walls) {
     for (let r = 0; r < m; r++) {
         for (let c = 0; c < n; c++) {
             const stops = []; // where each look from this cell ended
-            if (guardSet.has(r * n + c) || wallSet.has(r * n + c)) continue;
             let guarded = false;
+            if (guardSet.has(r * n + c) || wallSet.has(r * n + c)) continue;
             for (let d = 0; d < 4 && !guarded; d++) {
                 let rr = r + dr[d];
                 let cc = c + dc[d];

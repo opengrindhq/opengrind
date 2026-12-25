@@ -16,8 +16,8 @@ public:
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
                 vector<pair<int, int>> stops;  // where each look from this cell ended
-                if (guardSet.count(r * n + c) || wallSet.count(r * n + c)) continue;
                 bool guarded = false;
+                if (guardSet.count(r * n + c) || wallSet.count(r * n + c)) continue;
                 for (int d = 0; d < 4 && !guarded; d++) {
                     int rr = r + dr[d], cc = c + dc[d];
                     while (rr >= 0 && rr < m && cc >= 0 && cc < n &&
