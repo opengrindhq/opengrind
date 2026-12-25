@@ -60,8 +60,12 @@ class NumberContainers {
     find(number) {
         const heap = this.heaps.get(number);
         if (!heap) return -1;
-        // An index filled with something else is stale; drop it when it reaches the top.
-        while (heap.size() > 0 && this.numberAt.get(heap.top()) !== number) heap.pop();
-        return heap.size() > 0 ? heap.top() : -1;
+        while (heap.size() > 0) {
+            const top = heap.top();
+            const now = this.numberAt.get(top);
+            if (now === number) return top;
+            heap.pop();  // stale: this index holds something else now
+        }
+        return -1;
     }
 }

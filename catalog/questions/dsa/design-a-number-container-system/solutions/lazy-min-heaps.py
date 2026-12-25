@@ -12,7 +12,10 @@ class NumberContainers:
 
     def find(self, number):
         heap = self.heaps.get(number, [])
-        # An index that has been filled with something else is stale; drop it when it reaches the top.
-        while heap and self.number_at[heap[0]] != number:
-            heapq.heappop(heap)
-        return heap[0] if heap else -1
+        while heap:
+            top = heap[0]
+            now = self.number_at[top]
+            if now == number:
+                return top
+            heapq.heappop(heap)  # stale: this index holds something else now
+        return -1
