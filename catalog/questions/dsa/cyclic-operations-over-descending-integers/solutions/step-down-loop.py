@@ -1,12 +1,12 @@
 def encrypt_number(n: int) -> int:
     value = 1
     for i in range(n, 0, -1):
-        step = (n - i) % 4
-        if step == 0:
+        place = (n - i) % 4
+        if place == 0:
             value *= i
-        elif step == 1:
+        elif place == 1:
             value //= i
-        elif step == 2:
+        elif place == 2:
             value += i
         else:
             value -= i
