@@ -5,7 +5,7 @@ using namespace std;
 class Solution {
 public:
     long long maximumSubarraySum(vector<int>& nums, int k) {
-        unordered_map<long long, long long> lowest;  // value -> smallest running total before a start with that value
+        unordered_map<long long, long long> lowest;  // each value a run can start with, and the lowest running total just before such a start
         long long prefix = 0, best = 0;
         bool found = false;
         for (int x : nums) {
@@ -13,7 +13,8 @@ public:
             for (long long partner : partners) {
                 auto it = lowest.find(partner);
                 if (it != lowest.end()) {
-                    long long total = prefix + x - it->second;
+                    long long before = it->second;
+                    long long total = prefix + x - before;  // the sum of the run from that start to here
                     if (!found || total > best) {
                         best = total;
                         found = true;
