@@ -1,8 +1,10 @@
-A row of `n` monsters is heading for your city. Monster `i` starts `dist[i]` kilometres away and walks at a steady `speed[i]` kilometres per minute. It reaches the city the instant its distance hits zero, which can happen partway through a minute.
+A row of `n` monsters is walking towards your city. Monster `i` starts `dist[i]` kilometres away and walks at a steady `speed[i]` kilometres per minute. It gets in the moment its distance reaches zero, which can be partway through a minute.
 
-Your cannon fires at the start of each minute: at minute 0, then minute 1, minute 2, and so on. Each shot destroys one monster of your choice. The game ends the moment any monster gets in. If an arrival and a shot share the same instant, the shot is lost.
+<figure data-figure="question"></figure>
 
-Return the largest number of monsters you can destroy before the game ends. If you can destroy all of them, return `n`.
+Your cannon fires once at the start of each minute: at minute 0, minute 1, minute 2 and so on. Each shot destroys one monster of your choice, however far away it is. The game ends the moment any monster gets in. If a monster gets in at the same instant as a shot, that shot is lost.
+
+Return the largest number of monsters you can destroy before the game ends. If you can destroy them all, return `n`.
 
 ## Constraints
 

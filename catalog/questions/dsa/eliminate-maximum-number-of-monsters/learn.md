@@ -1,27 +1,30 @@
 ## Pattern
 
-Deadline scheduling: each item has a deadline, you can do one item per time slot, and the best order is the one that handles the earliest deadlines first.
+Greedy by deadline: each item has a deadline, each time slot handles one item, and the earliest deadline goes first.
 
 ## Key insight
 
-Each monster has a deadline, the minute it reaches the city. Shots happen one per minute, starting at minute 0, so the shot number k must land before the k-th monster in deadline order arrives. Shoot the soonest arrival first, and stop at the first shot that is too late.
+A monster that arrives later can wait for any shot that one arriving sooner could. So shoot the soonest arrival first. Shot number k, counting from 0, is fired at minute k, and the first one that comes too late ends the game.
 
 ## Questions that lead there
 
-1. How many minutes until each monster reaches the city?
-2. If you can only shoot once a minute, which monster should you shoot first?
-3. A monster that arrives partway through a minute: at which whole minute does it stop you?
-4. If the monster at index 2 of your chosen order arrives at minute t, which shot must it beat, and at what minute does that shot land?
-5. Which shot is the first one that cannot land in time?
-6. Does the order in which the monsters are listed change the answer?
+1. Show `question`. What do the distance and the speed tell you together?
+2. A monster is 9 km away and walks 4 km a minute. Which shots could still hit it? And one that arrives at exactly minute 4? Show `arrivals`, then step through it.
+3. It is minute 0 and you have one shot. Which monster can't wait? Show `nearest`, then step through it.
+4. How many monsters does each shot look through? How much work is that for 100,000 monsters?
+5. A plan shoots the later arrival first. What happens if the two monsters trade shots? Show `swap`, both parts.
+6. So do you need to search again every minute, or could you settle the order once?
+7. With the arrivals in order, which minute does each monster's shot come at? Show `walk`, then step through it.
+8. At the red cell, how many monsters are in by that minute, and how many shots came before it? Could another order do better?
 
 ## Traps
 
-- **Rounding the arrival down.** Ask: "If a monster reaches the city at minute 0.5, can you still shoot it at minute 0?" Let them run `half-minute`.
-- **Shooting in list order.** Ask what happens when a later monster is closer. Let them run `listed-late`.
+- **Rounding the arrival down.** Ask: "If a monster gets in after half a minute, can the shot at minute 0 hit it?" Let them run `half-minute`.
+- **Shooting in list order.** Ask what happens when a monster later in the list arrives sooner. Let them run `listed-late`.
+- **Counting a tie as a hit.** Ask who wins when a monster gets in at the same instant as the shot. Let them run `example-2`.
 
 ## Prerequisites
 
 - Sorting a list of numbers.
-- Integer division, and rounding a quotient up.
-- Greedy choices: taking the most urgent item first, and why that is safe.
+- Whole-number division and its remainder.
+- Saying why a greedy choice is safe, at least informally.

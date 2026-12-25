@@ -1,6 +1,11 @@
 def eliminate_maximum(dist: list[int], speed: list[int]) -> int:
-    # The first whole minute at or after which each monster has reached the city.
-    arrivals = [-(-d // s) for d, s in zip(dist, speed)]
+    arrivals = []
+    for d, s in zip(dist, speed):
+        whole = d // s  # full minutes it walks
+        left = d % s  # what is still to go after them
+        # The first whole minute at which this monster is in the city.
+        arrival = whole + 1 if left > 0 else whole
+        arrivals.append(arrival)
     alive = list(range(len(dist)))
     shots = 0
     while alive:
