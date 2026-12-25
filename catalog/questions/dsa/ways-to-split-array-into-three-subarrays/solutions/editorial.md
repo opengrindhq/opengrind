@@ -6,7 +6,7 @@ The simplest way is to try them all. Call a cut 3 when three numbers stand befor
 
 Adding up three pieces for every pair would be slow. So first store running totals: `prefix[k]` is the sum of the first `k` numbers. Then the left piece is `prefix[a]`, the middle is `prefix[b] - prefix[a]`, and the right is `total - prefix[b]`.
 
-The picture below weighs every pair for `nums = [2, 1, 1, 2, 6, 4]`. Watch each row of the grid from left to right: too light, then good, then too heavy.
+The picture below weighs every pair for `nums = [2, 1, 1, 2, 6, 4]`. Watch each row of the grid from left to right: too light, then good, then too heavy, though a row can skip a stage.
 
 <figure data-figure="every-split"></figure>
 
