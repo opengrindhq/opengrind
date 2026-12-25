@@ -1,26 +1,32 @@
 ## Pattern
 
-Count how often each item appears, then give the most common items the cheapest slots.
+Count how often each item appears, then give the biggest counts the cheapest places. This is a greedy choice after sorting by frequency.
 
 ## Key insight
 
-Each letter costs the same every time it is typed, so cost times how often it is typed is what matters. Busy letters belong in cheap slots, and the slots are filled in order of cost.
+A letter adds its count times the presses of its place. The places have fixed costs, eight at each number of presses. So the eight biggest counts take one press, the next eight take two, and so on.
 
 ## Questions that lead there
 
-1. Does a letter's cost change when you type it more often, or only where it sits on its key?
-2. Which letters should share the cheapest presses if you can only pick eight?
-3. How many cheap slots are there in total across all the keys?
-4. Once the letters are ordered by how busy they are, how do you find each letter's cost?
-5. What happens to the total if a busy letter is moved into a dearer slot?
+1. Show `question`. How many letters can cost one press, across the whole keypad?
+2. This word has ten different letters. What must happen to two of them?
+3. What if we hand out places as the letters come? Show `first-come`, then step through it.
+4. At the last step, which two letters pay two presses each time? What would you trade?
+5. If you trade a count of 3 with a count of 1, how much does the total change?
+6. Does it matter which key a letter is on, or only its place on that key?
+7. So which counts should get the eight one-press places? Now show `biggest-first`, then step through it.
+8. Look at the blue and orange counts. Can any trade still lower the total?
+9. With the counts in order, numbered from 0, how do you get the presses from that number?
 
 ## Traps
 
-- **First-come order.** Ask: "Does the letter that appears first deserve the cheapest key?" Let them run `freq-trap`.
-- **Seven keys instead of eight.** Ask how many keys the phone has that can carry letters. Let them run `eight-distinct`.
-- **Giving the cheapest presses to the rarest letters.** Ask: "Should a letter typed six times or one typed once take a one-press place?" Let them run `heavy-late-letter`.
+- **Handing out places as letters come.** Ask: "Does the letter that comes first deserve the cheapest place?" Let them run `freq-trap`.
+- **Seven keys instead of eight.** Ask how many keys can carry letters. Let them run `eight-distinct`.
+- **Moving to two presses one letter late.** Ask what the ninth letter costs. Let them run `nine-distinct`.
+- **Sorting smallest first.** Ask: "Which should take a one-press place, a letter typed six times or one typed once?" Let them run `heavy-late-letter`.
 
 ## Prerequisites
 
 - Counting items with an array or a map.
 - Sorting a list of numbers.
+- Whole-number division.
