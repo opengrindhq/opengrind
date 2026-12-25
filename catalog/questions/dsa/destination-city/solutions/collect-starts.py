@@ -1,8 +1,8 @@
 def dest_city(paths: list[list[str]]) -> str:
     starts = set()
-    for a, _ in paths:
-        starts.add(a)
-    for _, b in paths:
-        if b not in starts:
-            return b
+    for start, _ in paths:
+        starts.add(start)
+    for _, end in paths:
+        if end not in starts:
+            return end  # no path leaves this city
     return ""
