@@ -2,7 +2,9 @@ def array_strings_are_equal(word1: list[str], word2: list[str]) -> bool:
     i = j = 0  # which piece each list is on
     a = b = 0  # which letter inside that piece
     while i < len(word1) and j < len(word2):
-        if word1[i][a] != word2[j][b]:
+        letter1 = word1[i][a]
+        letter2 = word2[j][b]
+        if letter1 != letter2:
             return False
         a += 1
         b += 1
