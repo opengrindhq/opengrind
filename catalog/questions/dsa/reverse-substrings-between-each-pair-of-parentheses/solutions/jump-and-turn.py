@@ -11,7 +11,8 @@ def reverse_parentheses(s: str) -> str:
     i, step = 0, 1
     while i < len(s):
         if s[i] in "()":
-            i = partner[i]
+            mate = partner[i]
+            i = mate
             step = -step
         else:
             out.append(s[i])

@@ -19,7 +19,8 @@ function reverseParentheses(s) {
     let i = 0, step = 1;
     while (i < n) {
         if (s[i] === "(" || s[i] === ")") {
-            i = partner[i];
+            const mate = partner[i];
+            i = mate;
             step = -step;
         } else {
             out.push(s[i]);
