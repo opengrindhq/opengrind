@@ -1,8 +1,12 @@
-You are given a string `s` and an integer `k`. Decide whether every letter of `s` can be used, exactly once, to build `k` palindromes.
+You are given a string `s` and an integer `k`. Decide whether all the letters of `s` can be split into exactly `k` palindromes. A palindrome reads the same forwards and backwards.
 
-Each palindrome must have at least one letter. Letters may be arranged in any order inside each palindrome. Use all of the letters, with none left over.
+- Every letter of `s` is used exactly once, with none left over.
+- Each palindrome has at least one letter. A single letter is a palindrome.
+- You may put the letters in any order. They don't have to stay in the order of `s`.
 
-Return `true` if this is possible, otherwise `false`.
+<figure data-figure="question"></figure>
+
+Return `true` if it can be done, otherwise `false`. Note that `k` can be larger than the number of letters.
 
 ## Constraints
 
