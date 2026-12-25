@@ -1,22 +1,39 @@
 ## Walk with a list of pieces
 
-The string is built in preorder: write a node's value, then write each child in parentheses, left child first. Recursion does this neatly, but a chain 10,000 nodes deep can run out of call stack in some languages. So this walk uses an explicit list instead.
+A node's string holds the whole string of each child. So a closing parenthesis can come long after the opening one, and something has to remember it.
 
-The list holds pieces still to write. A piece is either plain text, such as `(`, or a node whose text has not been written yet. Take the last piece off the list. Plain text goes straight to the output. A node writes its value, then pushes its own pieces in reverse order, so they come off in the right sequence.
+Recursion does this. Ask each child for its string, wrap it in parentheses, and put the node's value in front. But each level copies the text from below it again. On a chain of 10,000 nodes that is hundreds of millions of copied characters. It is also 10,000 nested calls, which can overflow the call stack in some languages.
 
-For a node, the pieces are:
+First, settle which empty pairs matter. The picture below runs a rule that leaves out all of them. Compare the two trees at the last step.
 
-- If it has a left child: `(`, the left child, `)`.
-- If it has only a right child: `()`. This is the only time an empty pair is needed.
-- If it has a right child: `(`, the right child, `)`.
+<figure data-figure="missing-pair"></figure>
 
-On the first example, `[5, 3, 8, 1]` is the tree with root 5, left child 3 (which has left child 1), and right child 8:
+The first group after a value always reads as the left child. So a node with only a right child needs `()` in front, to hold the left place. A node with only a left child needs nothing extra, because no group follows. A leaf needs no parentheses at all.
 
-1. Write `5`. Push the pieces for the root: `(`, node 3, `)`, `(`, node 8, `)`.
-2. Take `(` and write it. Take node 3, write `3`, and push `(`, node 1, `)`.
-3. Take `(`, node 1 (write `1`), and `)`. Then take the root's `)`.
-4. Take `(`, node 8 (write `8`, no pieces), and `)`.
+### Write from left to right
 
-The output is `5(3(1))(8)`.
+A node's value is known the moment we reach it. Only what comes after it has to wait. So write the value now, and keep the rest in a list of pieces.
 
-Each node is visited once and each piece is pushed and taken once, so the time is O(n). The list can hold up to O(n) pieces, so the space is O(n).
+A piece is either text, such as `(`, or a node whose string is still to come. Take the last piece from the list. If it is text, write it. If it is a node, write its value and put its own pieces on the list:
+
+- With a left child: `(`, the left child, `)`.
+- With only a right child: `()`.
+- With a right child: `(`, the right child, `)`.
+
+We always take the last piece, so the list is a stack. The pieces go on in reverse, which leaves the first one on top.
+
+The picture below runs this on the fourth example. Watch the right child, 9. It waits at the bottom until the whole left side is written.
+
+<figure data-figure="walk"></figure>
+
+### Why it's correct
+
+Read the list from its top down, putting each node's whole string in its place. That is always exactly the text still missing. At the start it is the root, so it is the whole answer. Writing a piece of text removes it from the front. Taking a node replaces it with its value, now written, and the pieces that follow. When the list is empty, nothing is missing.
+
+The easy mistake is to write a group only for a child that exists. On `[9, null, 4]` that returns `9(4)`, but the answer is `9()(4)`.
+
+### Cost
+
+Each node goes on the list once and comes off once. Each node adds at most four pieces of text, and those are also taken once. So this is O(n) time.
+
+The list and the string both grow with the tree. On a chain, every node leaves a `)` waiting until the end. So it is O(n) space.
