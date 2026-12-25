@@ -12,7 +12,7 @@ It is correct, because no order is skipped. But `n` values have `n!` orders: 24 
 
 Read a product as repeated adding: `8 * 9` adds the 8 nine times. So each value of `b` says how many times its partner from `a` is added.
 
-A large `b` value repeats its partner many times, so that partner should be small. The picture below tests this on two pairs from Example 4. The 8 and the 3 trade partners, and each column is a value added once.
+A large `b` value repeats its partner many times, so that partner should be small. The picture below tests this on values from Example 4. The 8 and the 3 trade the partners 5 and 2, and each column is a value added once.
 
 <figure data-figure="trade"></figure>
 
