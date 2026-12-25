@@ -1,6 +1,10 @@
-A shop sells chocolates, and each one has a price. You have a fixed amount of money. You must buy exactly two different chocolates, and you want to spend as little as possible.
+A shop sells chocolates. `prices[i]` is the price of chocolate `i`, and `money` is what you have to spend. You want to buy exactly two different chocolates for the lowest total cost.
 
-If the cheapest pair costs no more than your money, return what you have left after paying. If no pair fits in your money, return your full amount.
+<figure data-figure="question"></figure>
+
+If the cheapest pair costs no more than `money`, return what is left after paying. If no pair fits, buy nothing and return all of `money`.
+
+Two different chocolates can have the same price.
 
 ## Constraints
 
