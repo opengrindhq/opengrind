@@ -1,20 +1,16 @@
 def get_happy_string(n: int, k: int) -> str:
-    # Each first letter starts a group of 2^(n-1) valid strings.
+    # Three choices for the first letter, then two at each later place.
     total = 3 * 2 ** (n - 1)
     if k > total:
         return ""
-    idx = k - 1
-    block = 2 ** (n - 1)
-    first = "abc"[idx // block]
-    idx %= block
-    result = [first]
-    prev = first
-    for remaining in range(n - 2, -1, -1):
-        # After the first letter, each position has two allowed letters, and 2^remaining strings under each.
-        size = 2 ** remaining
-        choices = [c for c in "abc" if c != prev]
-        nxt = choices[idx // size]
-        idx %= size
-        result.append(nxt)
-        prev = nxt
+    skip = k - 1  # strings that come before the answer
+    result = []
+    prev = ""
+    for remaining in range(n - 1, -1, -1):
+        size = 2 ** remaining  # strings under each letter allowed here
+        choices = [c for c in "abc" if c != prev]  # all three at the first place, two after it
+        group = skip // size  # whole blocks to pass
+        skip %= size  # what is left to skip inside the next block
+        prev = choices[group]
+        result.append(prev)
     return "".join(result)
