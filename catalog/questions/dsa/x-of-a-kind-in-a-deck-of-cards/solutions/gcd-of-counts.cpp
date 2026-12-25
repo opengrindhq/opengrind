@@ -11,12 +11,12 @@ public:
         }
         // Fold the counts into their greatest common divisor, the biggest size that divides them all.
         int g = 0;
-        for (const auto& kv : counts) {
-            int a = g, b = kv.second;
-            while (b != 0) {
-                int t = a % b;
+        for (const auto& entry : counts) {
+            int a = g, b = entry.second;
+            while (b > 0) {
+                int left = a % b;
                 a = b;
-                b = t;
+                b = left;
             }
             g = a;
         }
