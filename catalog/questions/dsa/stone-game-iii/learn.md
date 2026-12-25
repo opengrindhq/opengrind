@@ -1,26 +1,32 @@
 ## Pattern
 
-A two-player game where each move takes a few items from the front. Work out the answer for the end of the row first, then build it backwards, one starting position at a time.
+A two-player game where each turn takes a few items from the front. Work out the lead at the end of the row first, then build it backwards, one starting pile at a time.
 
 ## Key insight
 
-Only the rest of the row matters after a move. So the best lead from any position is the best choice of how many piles to take, minus the lead the other player gets from what remains. Each position needs only three earlier answers, so the whole row can be filled in one backward pass.
+After a turn, the other player moves first on the rest. So a choice is worth its gain minus the other player's lead on what is left. That lead depends only on where the rest starts, so each pile needs working out only once.
 
 ## Questions that lead there
 
-1. After the first player takes some piles, what is left, and who moves next?
-2. Is it better to measure each player's total, or the difference between them? Why?
-3. If you knew the best lead from every position after the current one, could you find the best lead from this one?
-4. How many positions does the row have, and how many moves does each one have?
-5. Where should you start the table, and in which direction should you fill it?
+1. Show `question`. After Alice takes some piles, what is left, and who moves next?
+2. Is it safe to take the biggest block? Show `biggest-block`, then step through it. What did Alice's three piles open up for Bob?
+3. So what else must a turn be judged by? Is it easier to track two scores, or how far ahead the player to move finishes?
+4. If the other player finishes ahead on the rest, does that help you or hurt you? How does it go into the sum?
+5. Show `every-game` and step through it. At each step, what is the gain, and what is subtracted? What happens when the lead subtracted is below zero? What do the two orange places have in common?
+6. Does it matter who took the earlier piles? Show `memo` and step through it. Why does nothing grow under an orange place, and why is that safe?
+7. Which boxes does a lead read? So in which order could you fill them with no recursion? Show `from-the-end` and step through it.
+8. At pile 1 of that picture every choice ends behind. Why is that good news for Alice? What does the first box say about who wins?
 
 ## Traps
 
-- **Biggest block now.** Ask: "What does the other player get from the piles you leave?" Let them run `trap-greedy-gain`.
-- **Sign of the other lead.** Ask whether the other player's lead helps or hurts the player to move. Let them run `trap-sign-slip`.
-- **Level scores.** Ask what the answer should be when neither player finishes ahead. Let them run `trap-tie-as-alice`.
+- **Biggest block now.** Ask: "What can the other player reach after this?" Let them run `trap-greedy-gain`.
+- **Adding the other player's lead.** Ask whether it helps or hurts the player to move. Let them run `example-3`.
+- **No answer for level scores.** Ask what a lead of zero means. Let them run `trap-tie-as-alice`.
+- **Starting the best at zero.** Every choice can end behind, and a pile must still be taken. Let them run `lone-debt`.
+- **Taking piles past the end.** Near the end fewer than three are left. Let them run `lone-pile`.
 
 ## Prerequisites
 
-- Prefix sums, to get the total of any block of piles quickly.
-- Recursion, and how it becomes a table filled in the other direction.
+- Recursion, and remembering answers in a memo.
+- Filling a list from later entries back to earlier ones.
+- Prefix sums, here taken from the end, for the total of a block.

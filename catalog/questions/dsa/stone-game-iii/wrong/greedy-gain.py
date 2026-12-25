@@ -2,18 +2,23 @@ def stone_game_iii(values: list[int]) -> str:
     # Wrong on purpose: each turn takes the 1 to 3 piles with the largest total, ignoring what is left for the other player.
     n = len(values)
     i = 0
-    diff = 0
-    turn = 1
+    alice = 0
+    bob = 0
+    turn = 0
     while i < n:
         take = max(
             (t for t in range(1, 4) if i + t <= n),
             key=lambda t: (sum(values[i:i + t]), -t),
         )
-        diff += turn * sum(values[i:i + take])
+        gain = sum(values[i:i + take])
+        if turn == 0:
+            alice += gain
+        else:
+            bob += gain
         i += take
-        turn = -turn
-    if diff > 0:
+        turn = 1 - turn
+    if alice > bob:
         return "Alice"
-    if diff < 0:
+    if alice < bob:
         return "Bob"
     return "Tie"

@@ -7,11 +7,12 @@ class Solution {
         // lead[i] is how far ahead the player to move can finish from pile i onward.
         long[] lead = new long[n + 1];
         for (int i = n - 1; i >= 0; i--) {
-            long best = Long.MIN_VALUE;
-            for (int take = 1; take <= 3 && i + take <= n; take++) {
-                best = Math.max(best, rest[i] - rest[i + take] - lead[i + take]);
+            long[] options = new long[Math.min(3, n - i)];  // how each choice, taking 1, 2 or 3 piles, would end
+            for (int take = 1; take <= options.length; take++) {
+                long gain = rest[i] - rest[i + take];
+                options[take - 1] = gain - lead[i + take];
             }
-            lead[i] = best;
+            lead[i] = java.util.Arrays.stream(options).max().getAsLong();
         }
         if (lead[0] > 0) return "Alice";
         if (lead[0] < 0) return "Bob";
