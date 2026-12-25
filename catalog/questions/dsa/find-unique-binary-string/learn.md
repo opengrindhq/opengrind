@@ -1,26 +1,30 @@
 ## Pattern
 
-Build the answer one position at a time, so that each given string is ruled out by a single bit of the answer.
+Build the answer one position at a time, so that each given string is ruled out by one bit of its own.
 
 ## Key insight
 
-A string can only be the answer if it matches every bit of the answer. If the answer differs from the i-th string at position i, the i-th string is ruled out. Doing that for every i at once gives an answer that matches none of them.
+Two strings are different as soon as they differ in one position. If bit i of the answer is the opposite of bit i of string i, the answer can't be string i. There is one position for each string, so all of them are ruled out.
 
 ## Questions that lead there
 
-1. How many strings of length n exist, and how many are taken? What does that say about how many are free?
-2. Could you find a free string by trying values in order? How many tries could it take in the worst case?
-3. Take the string at index 0. Which single bit of the answer would make the answer differ from it?
-4. Now do the same for the string at index 1. Does changing that bit undo the first change?
-5. Which bit of the answer does each string decide? Does that bit depend on the others?
+1. Show `question`. How many strings of 4 bits exist, and how many are taken?
+2. How would you find a free one with no cleverness at all? Show `count-up`, then step through it.
+3. How many candidates can be taken before a free one must come? Why can't two candidates use up the same given string?
+4. What does this way have to store, and how much work is it?
+5. Now build the answer instead of searching. In how many positions must two strings differ to be different?
+6. Take string 0, and say only position 0 of the answer may be used for it. Which bit do you write? Show `flip` and take one step.
+7. Which position is still empty for string 1? Does writing it undo what we did for string 0? Step through the rest.
+8. At the end, someone claims the answer equals string 2. Which position proves them wrong?
 
 ## Traps
 
-- **Copying the diagonal.** Ask: "If the answer copies bit i of string i, does it still match that string?" Let them run `two-diagonal-hit`.
-- **Fixing the all-zero string.** Ask what happens when the list already holds it. Let them run `three-zero-present`.
+- **Copying the bits without flipping them.** Ask: "Your answer agrees with string i at position i. What stops it from being that string?" Let them run `two-diagonal-hit`.
+- **Always returning zeros.** Ask what happens when the list already holds that string. Let them run `three-zero-present`.
+- **Flipping the first bit of every string.** Ask which position tells the answer apart from string 1. Let them run `three-mixed`.
 
 ## Prerequisites
 
-- Binary strings and indexing into them.
+- Reading one character of a string by its position.
+- Writing a small number in binary.
 - Sets, for checking whether a string is taken.
-- The pigeonhole idea: more places than things to place means one place is free.
