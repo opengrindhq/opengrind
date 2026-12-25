@@ -1,13 +1,15 @@
 class Solution {
     public boolean isEvenOddTree(TreeNode root) {
-        Deque<TreeNode> row = new ArrayDeque<>();
-        row.add(root);
-        int level = 0;
-        while (!row.isEmpty()) {
+        Deque<TreeNode> below = new ArrayDeque<>();
+        below.add(root);
+        int level = -1;
+        while (!below.isEmpty()) {
+            Deque<TreeNode> row = below;
+            below = new ArrayDeque<>();
+            level++;
             boolean wantsOdd = level % 2 == 0;  // level 0 holds odd values, level 1 even ones, and so on
             boolean hasPrev = false;  // a new level starts with nothing to compare against
             int prev = 0;
-            Deque<TreeNode> below = new ArrayDeque<>();
             int width = row.size();
             for (int i = 0; i < width; i++) {
                 TreeNode node = row.poll();
@@ -22,8 +24,6 @@ class Solution {
                 if (node.left != null) below.add(node.left);
                 if (node.right != null) below.add(node.right);
             }
-            row = below;
-            level++;
         }
         return true;
     }

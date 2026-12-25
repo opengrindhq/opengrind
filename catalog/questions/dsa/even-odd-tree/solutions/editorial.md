@@ -4,7 +4,7 @@ Every level of the tree has its own rule, but the nodes of a level don't link to
 
 A slow plan handles one level at a time by starting again from the root. For each level, walk the whole tree and keep only the values at that depth. It is correct. But a tree can be one long chain of 100,000 nodes, and so 100,000 levels. That makes about 10 billion visits.
 
-We can find each level from the one before it instead. Every node below the root is a child of a node one level up. So keep the nodes of the current level in `row`, from left to right. Take them in that order, and add each node's left child, then its right one, to `below`. When `row` is empty, `below` is the next level, already in order.
+We can find each level from the one before it instead. Every node below the root is a child of a node one level up. So keep the nodes of the current level in `row`, from left to right. Take them in that order, and add each node's left child, then its right one, to `below`. When `row` is empty, `below` is the next level, already in order, so it becomes the new `row`.
 
 This is breadth-first search, or BFS: finish one level before starting the next. The nodes wait in a queue, a line where the first one added is the first one taken.
 
@@ -31,7 +31,7 @@ So the test that fails a node is `value <= prev` on a level that rises, and `val
 
 The first node of a level has nothing before it, so it gets only the odd-or-even check. That is why `prev` is cleared at the start of every level.
 
-The picture below shows the walk without that step. The red arrows compare two levels, which no rule asks for. Two of them pass by luck. The third turns down a tree that is fine.
+The picture below shows the walk without that step. A red node is on the level above, yet the first node of the next level is compared with it. No rule asks for that. It passes by luck twice. The third time, it turns down a tree that is fine.
 
 <figure data-figure="carried"></figure>
 
