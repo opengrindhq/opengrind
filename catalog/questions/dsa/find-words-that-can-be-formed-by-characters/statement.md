@@ -1,8 +1,12 @@
 You are given a list of words, `words`, and a string of letters, `chars`.
 
-A word is good if you can spell it using letters from `chars`. Each letter in `chars` can be used at most once for that word. Each word is judged on its own, so letters used by one word are available again for the next.
+A word is good if it can be spelled with letters taken from `chars`. Each letter in `chars` can be used at most once in that word, and some may be left over.
 
-Return the total length of all the good words.
+<figure data-figure="question"></figure>
+
+Each word is judged on its own, so every word starts with all the letters of `chars` again.
+
+Return the total length of all the good words. If the same good word is in the list twice, its length counts twice. If no word is good, return `0`.
 
 ## Constraints
 

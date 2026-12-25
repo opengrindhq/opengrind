@@ -1,26 +1,31 @@
 ## Pattern
 
-Count what you have, count what each item needs, and compare the two.
+Frequency counting: count what you have, count what each item needs, and compare the two.
 
 ## Key insight
 
-A word can be spelled from `chars` exactly when, for every letter, the word needs no more copies than `chars` holds. Checking that letter by letter, with counts, handles repeats and spare letters together.
+Which copy of a letter a word takes doesn't matter, only how many copies there are. So a word can be spelled exactly when it needs no letter more often than chars has it. The counts of chars are made once and serve every word.
 
 ## Questions that lead there
 
-1. Take one word. What has to be true of `chars` for that word to be spelled from it?
-2. Does a word with two l's need two l's in `chars`, or one?
-3. Does a spare letter in `chars` stop a word from being spelled?
-4. How often do you have to count the letters in `chars`?
-5. For one word, what do you compare against the counts from `chars`?
+1. Show `question`. How would you check just the first word by hand?
+2. When a word has used a letter, what has to happen to that letter? And when the next word starts?
+3. Show `pool`, then step through it. Why does the last n of the second word fail, when chars has an n?
+4. In that picture, how much of the pool can one letter make you search? Does it matter which copy you find?
+5. So what is all you need to know about the letters of chars? Show `tally`, then step through it.
+6. How often do you have to make those counts, for a thousand words?
+7. Now count one word's letters too. What do you compare, and what makes the word fail?
+8. Show `compare`, then step through it. Why do leftover letters do no harm? Why does no word change the top row?
+9. Would it be enough to ask whether each letter appears in chars? Show `only-appears`, then step through it. What did the check forget?
+10. How many different letters can there be? What does that mean for the space you need?
 
 ## Traps
 
-- **Repeats.** Ask: "How many l's does hello need, and how many does chars have?" Let them run `repeat-letter-trap`.
-- **Spare letters.** Ask: "Does the word have to use every letter in chars?" Let them run `extra-letters-trap`.
-- **Shared letters.** Ask: "If the first word uses the letters, what is left for the second?" Let them run `letters-reset-per-word`.
+- **Checking only that a letter appears.** Ask: "How many l's does hello need, and how many does chars have?" Let them run `repeat-letter-trap`.
+- **Needing every letter to be used.** Ask: "Does the word have to use every letter in chars?" Let them run `extra-letters-trap`.
+- **Using up letters for good.** Taking a word's letters off the counts of chars leaves too few for the next word. Ask: "What does the second word start with?" Let them run `letters-reset-per-word`.
 
 ## Prerequisites
 
-- Lists and strings.
-- Counting items with a dictionary or an array indexed by letter.
+- Lists and strings, read one letter at a time.
+- A map or a list used as a count for each letter.
