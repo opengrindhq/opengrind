@@ -4,8 +4,8 @@ def num_ways(words: list[str], target: str) -> int:
     # letter_count[k][code]: how many words hold that letter in column k.
     letter_count = [[0] * 26 for _ in range(width)]
     for word in words:
-        for k, ch in enumerate(word):
-            letter_count[k][ord(ch) - 97] += 1
+        for k, letter in enumerate(word):
+            letter_count[k][ord(letter) - 97] += 1
     # ends[k]: how many ways there are to spell the letters so far, with the latest one taken from column k.
     first = ord(target[0]) - 97
     ends = [letter_count[k][first] for k in range(width)]
