@@ -7,10 +7,15 @@ public:
         while (m > 1) {
             if (m % 2 == 0) {
                 m /= 2;
-            } else if (m == 3 || m % 4 == 1) {
-                m -= 1;
             } else {
-                m += 1;
+                // A halving always follows. Going down lands on low, going up on high.
+                long long low = m / 2;
+                long long high = low + 1;
+                if (m == 3 || high % 2 == 1) {
+                    m -= 1;
+                } else {
+                    m += 1;
+                }
             }
             steps++;
         }
