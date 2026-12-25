@@ -1,19 +1,49 @@
 ## Test each number
 
-For every number in the range, count its divisors. Check candidates up to the square root, and pair each small divisor `d` with its partner `x / d`. A number with exactly two proper divisors has exactly three divisors in all, counting 1 and itself, so it is special exactly when that count is three.
+A range can hold a billion numbers, and special ones are rare. The hard part is finding them without looking at every number.
 
-This is correct. Each number takes about the square root of its size to check, so the time is O((r − l + 1) · √r), with O(1) space. For a range of a billion numbers, it is far too slow.
+Start with the plain way. Count all the divisors of each number `x`, including `x` itself. A special number has two proper divisors, so it has exactly three divisors in all.
 
-## Only squares of primes are special
+Divisors come in pairs that multiply to `x`. In each pair, the smaller one is at most the square root of `x`. So trying `d` up to that root finds every pair.
 
-A number with exactly three divisors must be the square of a prime. Its divisors are 1, `p` and `p × p`, which covers the three. Any other shape gives more divisors. A prime cubed has four, and two different primes multiplied together have four.
+The picture below runs this on the third example. Watch the last step, where a divisor pairs with itself.
 
-So the special numbers in a range are the squares `p × p` with `p` prime and `l ≤ p × p ≤ r`.
+<figure data-figure="one-by-one"></figure>
 
-## Sieve up to the square root
+This is correct, but slow. A number near a billion needs about 31,600 tries, and the range can hold a billion numbers. That is O((r - l + 1) × √r) time and O(1) space.
 
-Since `r` is at most 10⁹, every special number is at most 10⁹, so each `p` is at most √r, about 31,600. Sieve the primes up to the square root of `r`. Then count the primes `p` whose square is at least `l`. Each such square is also at most `r`, so it is in range. The answer is the size of the range minus that count.
+## Find the primes up to the root
 
-Take `l = 10` and `r = 25`. The square root of 25 is 5, and the primes up to 5 are 2, 3 and 5. Their squares are 4, 9 and 25. Only 25 is at least 10, so one number is special. The range holds 16 numbers, so the answer is 15.
+Which numbers have exactly three divisors? The picture below shows the pairs of three numbers, one at a time.
 
-The sieve costs O(√r · log log r) time and O(√r) space. There are under 3,500 primes below the root, so the count is small.
+<figure data-figure="pairs"></figure>
+
+A count of three is odd, so one divisor must pair with itself. That makes `x` a square, `p × p`. If any number between 1 and `p` divides `p`, it divides `x` too, and the count goes past three. So `p` must be prime. And every prime works: the only divisors of `p × p` are then 1, `p` and `p × p`. Special numbers are exactly the squares of primes.
+
+Now turn the question round. Don't test the range. List the primes `p` with `p × p` at most `r`, which means `p` is at most √r. Even for a billion, that root is only 31,622.
+
+To find these primes, keep one flag for each number up to the root. Walk up from 2. A number still standing is prime, so strike out its multiples. This is called the Sieve of Eratosthenes.
+
+Then check each prime's square against `l`. The picture below does this for 14 to 40. Watch 4 and 5. Both squares are in the range, but only one counts.
+
+<figure data-figure="roots"></figure>
+
+The answer is the size of the range minus the special numbers in it.
+
+### Why it's correct
+
+Only multiples of a smaller prime are struck out, so no prime is lost. A number that isn't prime has a prime divisor no larger than its own square root, and that prime strikes it out. A multiple of `p` between `p` and `p × p` has a smaller prime divisor, so it is already gone.
+
+Each prime gives one square, and different primes give different squares. So each special number is counted once. The walk ends at the root of `r`, so no square is past `r`.
+
+### Where it goes wrong
+
+**Counting every square.** From 14 to 40 the squares are 16, 25 and 36. Subtracting all three from 27 gives 24, but the answer is 26. The number 1 is a square too, and it has no proper divisors at all.
+
+**Leaving out the top.** From 2 to 49, the number 49 = 7 × 7 is special and equals `r`. Code that stops while `p × p` is below `r` misses it and returns 45. The answer is 44.
+
+### Cost
+
+Striking out takes O(√r × log log r) time. The log of a log grows so slowly that this is close to a single pass over the flags. The last walk adds √r steps. The flags take O(√r) space.
+
+The size of the range no longer matters: a billion numbers cost about as much as one number near a billion.
