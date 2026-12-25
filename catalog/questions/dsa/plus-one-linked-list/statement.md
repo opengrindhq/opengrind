@@ -1,9 +1,12 @@
-A whole number is stored as a linked list of digits. Each node holds one digit, and the head holds the most significant digit. The number has no leading zeros, except that zero itself is the single digit 0.
+A non-negative integer is stored in a linked list, one digit per node, in the order you read the number. So the last node holds the ones digit. In the picture below, the list is 439.
 
-Add one to the number and return the result as a linked list in the same form.
+<figure data-figure="question"></figure>
+
+You are given `head`, the first node. Return the head of a list that holds the number plus one, in the same layout.
+
+Neither list may start with `0`, except the number 0, which is a single node holding `0`.
 
 ## Constraints
 
-- `1 <= number of nodes <= 100`
+- The number of nodes is between `1` and `100`.
 - `0 <= Node.val <= 9`
-- The number has no leading zeros, except for the number zero itself.
