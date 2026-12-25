@@ -1,23 +1,45 @@
 ## Recount for every comparison
 
-Sort the teams with a comparison function. To compare two teams, go through every vote and count how many times each team appears at each position. Compare those counts from the first position onwards: the team with more votes at the first difference comes first. If every position ties, put the letters in alphabetical order.
+No single vote tells you where a team finishes. The rule compares two teams by how often each came first, then second, then third, and those numbers are spread over all the votes.
 
-This is correct. But each comparison rebuilds the counts from all the votes, and a sort makes many comparisons, so the same tallies are repeated again and again.
+So take the rule at its word. Sort the teams with a comparison of your own. To compare two teams, go through every vote and count each team's first places, second places and so on. Read the two rows of counts from the left. The first difference decides. If there is none, the alphabet does.
+
+The picture below runs this on the fourth example. Watch the comparisons listed at the bottom: how often is the same pair counted again?
+
+<figure data-figure="recount"></figure>
+
+It is correct, because each comparison follows the rule exactly. But seven comparisons counted fourteen rows for only four teams.
+
+With `v` votes and `m` teams, one comparison takes O(v × m) time. A sort makes about m log m of them, so the total is O(m log m × v × m). Only the order and two rows are kept, which is O(m) space.
 
 ## Tally each position once, then sort
 
-Make one pass over the votes. For each team, keep a count for every position: `counts[team][p]` is the number of votes that put the team at position `p`. This takes O(v · m) time for `v` votes and `m` teams.
+A team's row of counts never changes. So count every row once, before any comparing.
 
-Then sort the teams by a key. The key is the tuple of negated counts, in position order, followed by the team letter. Tuples compare entry by entry, so the first position where two teams differ decides their order. Negating makes more votes sort first, and the letter breaks any remaining tie alphabetically.
+One pass over the votes is enough. A letter at some place in a vote adds one to that team's count for that place. In the picture below, watch the four counts that grow with each vote, one in each row.
 
-Sorting costs O(m² · log m), because each comparison reads up to `m` counts. The space for the counts is O(m²).
+<figure data-figure="tally"></figure>
 
-Walkthrough on the first example, `votes = ["XYZ", "XZY", "YXZ"]`. The counts by position are:
+`N` and `L` end with the same row, and those two tie with `G` on first places. The sort has to settle both kinds of tie.
 
-| Team | Position 0 | Position 1 | Position 2 | Sort key |
-|---|---|---|---|---|
-| X | 2 | 1 | 0 | (−2, −1, 0, "X") |
-| Y | 1 | 1 | 1 | (−1, −1, −1, "Y") |
-| Z | 0 | 1 | 2 | (0, −1, −2, "Z") |
+A sort key can do it. A key is the value a sort compares in place of the item itself. Make it from the team's row, read from first place onwards, and then the letter. More votes should come first, but a sort puts small numbers first, so give every count a minus sign. The letter needs no change, since `L` already sorts before `N`.
 
-X has the most first-place votes, so it sorts first. Y and Z differ at position 0, where Y has the vote, so Y comes next. The result is `"XYZ"`.
+Two such keys are compared part by part, and the first difference decides. That is the question's own rule. In the picture below, the green cells are the ones that decide.
+
+<figure data-figure="key"></figure>
+
+The answer is `RLNG`. Python can build this key directly. The C++, Java and JavaScript versions compare the two rows in a loop, which gives the same order.
+
+### Why it is correct
+
+After the pass, each row holds exactly how many votes put that team at each place. The key puts one team before another exactly when the rule does. No two teams share a letter, so no two keys are equal, and there is only one final order.
+
+Three near misses each get one tie or direction wrong:
+
+- **First places only.** On `["PQR", "QRP"]` this returns `PQR`. `P` and `Q` tie on first places, but `Q` has a second place and `P` has none, so the answer is `QPR`.
+- **No letter in the key.** On `["BA", "AB"]` every count ties. Python then keeps the order of the first vote and returns `BA`, but the answer is `AB`.
+- **Plain counts, then reversing the sort.** That fixes the counts but turns the alphabet round too. The same test returns `BA` again.
+
+### Cost
+
+The pass reads each letter of each vote once, which is O(v × m) time. The sort makes about m log m comparisons, and each reads up to `m` counts, so it adds O(m² log m). There are `m` rows of `m` counts, so the space is O(m²). With at most 26 teams, that is never more than 676 counts.
