@@ -5,8 +5,12 @@ class Solution {
         int best = -1;
         for (int i = 0; i < s.length(); i++) {
             int c = s.charAt(i) - 'a';
-            if (first[c] == -1) first[c] = i;
-            else best = Math.max(best, i - first[c] - 1);
+            if (first[c] == -1) {
+                first[c] = i;
+            } else {
+                int gap = i - first[c] - 1;
+                best = Math.max(best, gap);
+            }
         }
         return best;
     }
