@@ -12,15 +12,16 @@ public:
         int best = INT_MAX;
         vector<string> result;
         for (int j = 0; j < (int)list2.size(); j++) {
-            auto found = position.find(list2[j]);
-            if (found == position.end()) continue;
-            int total = found->second + j;
+            const string& name = list2[j];
+            auto found = position.find(name);
+            int i = found == position.end() ? -1 : found->second;
+            if (i < 0) continue;
+            int total = i + j;
             if (total < best) {
                 best = total;
-                result.clear();
-                result.push_back(list2[j]);
+                result = {name};
             } else if (total == best) {
-                result.push_back(list2[j]);
+                result.push_back(name);
             }
         }
         return result;

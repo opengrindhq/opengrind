@@ -3,9 +3,10 @@ def find_restaurant(list1: list[str], list2: list[str]) -> list[str]:
     best = None
     result = []
     for j, name in enumerate(list2):
-        if name not in position:
+        i = position.get(name, -1)
+        if i < 0:
             continue
-        total = position[name] + j
+        total = i + j
         if best is None or total < best:
             best = total
             result = [name]

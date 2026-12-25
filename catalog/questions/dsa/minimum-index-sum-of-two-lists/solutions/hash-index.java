@@ -5,15 +5,16 @@ class Solution {
         int best = Integer.MAX_VALUE;
         List<String> result = new ArrayList<>();
         for (int j = 0; j < list2.length; j++) {
-            Integer i = position.get(list2[j]);
-            if (i == null) continue;
+            String name = list2[j];
+            int i = position.getOrDefault(name, -1);
+            if (i < 0) continue;
             int total = i + j;
             if (total < best) {
                 best = total;
                 result.clear();
-                result.add(list2[j]);
+                result.add(name);
             } else if (total == best) {
-                result.add(list2[j]);
+                result.add(name);
             }
         }
         return result.toArray(new String[0]);
