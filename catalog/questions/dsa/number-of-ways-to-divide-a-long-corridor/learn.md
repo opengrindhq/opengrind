@@ -17,10 +17,11 @@ Seats fill sections two at a time from the left, so which seats share a section 
 7. While you read the corridor from the left, how do you know that a seat opens a new section?
 8. What do you need to remember from one position to the next? Show `walk`, then step through it.
 9. What if the number of seats is odd? Show `odd-seat`. And what if there are no seats?
+10. What goes wrong if you multiply by the plants in a gap, not its places? Show `touching`.
 
 ## Traps
 
-- **Multiplying by the plants.** Ask: "How many places does a divider have when the gap holds no plants?" Let them run `touching-sections`, then show `touching`.
+- **Multiplying by the plants.** Ask: "How many places does a divider have when the gap holds no plants?" Let them run `touching-sections`.
 - **Counting gaps inside a section.** Ask: "Can a divider stand between the two seats of one section?" Let them run `gap-in-middle-trap`.
 - **Forgetting the odd seat.** Ask what the last section holds when a seat is left over. Let them run `example-3`.
 - **Forgetting a corridor with no seats.** Ask what the product is when no gap was ever counted. Let them run `no-seats`.
