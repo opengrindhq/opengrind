@@ -12,7 +12,9 @@ def min_total_distance(workers, bikes):
         for j in range(m):
             if not used[j]:
                 used[j] = True
-                place(k + 1, total + abs(wx - bikes[j][0]) + abs(wy - bikes[j][1]))
+                distance = abs(wx - bikes[j][0]) + abs(wy - bikes[j][1])
+                reached = total + distance
+                place(k + 1, reached)
                 used[j] = False
 
     place(0, 0)

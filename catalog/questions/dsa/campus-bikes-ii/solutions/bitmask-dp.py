@@ -17,8 +17,8 @@ def min_total_distance(workers, bikes):
         for j in range(m):
             if mask >> j & 1:
                 continue
-            cost = best[mask] + abs(wx - bikes[j][0]) + abs(wy - bikes[j][1])
+            distance = abs(wx - bikes[j][0]) + abs(wy - bikes[j][1])
+            cost = best[mask] + distance
             nxt = mask | (1 << j)
-            if best[nxt] < 0 or cost < best[nxt]:
-                best[nxt] = cost
+            best[nxt] = kept = cost if best[nxt] < 0 else min(best[nxt], cost)
     return answer

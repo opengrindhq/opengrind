@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <vector>
 using namespace std;
@@ -24,9 +25,11 @@ public:
             int wx = workers[k][0], wy = workers[k][1];
             for (int j = 0; j < m; j++) {
                 if (mask >> j & 1) continue;
-                int cost = best[mask] + abs(wx - bikes[j][0]) + abs(wy - bikes[j][1]);
+                int distance = abs(wx - bikes[j][0]) + abs(wy - bikes[j][1]);
+                int cost = best[mask] + distance;
                 int nxt = mask | (1 << j);
-                if (best[nxt] < 0 || cost < best[nxt]) best[nxt] = cost;
+                int kept = best[nxt] < 0 ? cost : min(best[nxt], cost);
+                best[nxt] = kept;
             }
         }
         return answer;

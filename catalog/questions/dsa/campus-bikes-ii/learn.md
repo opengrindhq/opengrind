@@ -1,28 +1,34 @@
 ## Pattern
 
-Assign items to people one at a time, where the state of the search is the set of items already used. Store the best cost for each set once.
+Bitmask dynamic programming: one least total for each set of bikes taken.
 
 ## Key insight
 
-Which worker comes next depends only on how many bikes are taken. So the set of taken bikes, written as a bit mask, is all the state you need. Two routes to the same set need only the cheaper one.
+Assignments that took the same bikes leave the same bikes free, for the same next worker. So only the least total for each set of bikes matters.
 
 ## Questions that lead there
 
-1. How many ways are there to hand out the bikes? Which of them do the same work twice?
-2. Does the order of the bikes given so far change what is left to do?
-3. What single number describes the state after some workers are served?
-4. How do you know which worker is next from that state?
-5. If you choose the nearest free bike for each worker in turn, what does a bike taken early cost a worker later? Let them run `greedy-trap`.
-6. Two workers may share a nearest bike. Can they both ride it? Let them run `shared-bike`.
+1. Show `question`. Which bike would you give W0, and what is the total then?
+2. Would taking the nearest free bike always work? Show `nearest-first`, then step through it. What did W0's choice cost W1?
+3. How could you be sure of the least total, with no cleverness at all? Show `every-assignment`, then step through it.
+4. How many assignments are there for ten workers and ten bikes?
+5. Find two totals in the tree that used the same two bikes. If a third worker were waiting, what would be different for it?
+6. So which of those two totals is worth keeping?
+7. What would you store, then, and for which sets? Show `every-set`, then step through it.
+8. How do you know which worker is next, from the bikes taken alone?
+9. How can one integer say which bikes are taken?
+10. In what order can you go through those integers, so that a total is final before you go on from it?
+11. When some bikes are left over, which sets can hold the answer?
 
 ## Traps
 
-- **Taking the nearest free bike each time.** Ask what a worker's choice costs the workers after it. Let them run `greedy-trap`.
-- **Letting two workers take one bike.** Ask whether a bike can be given to two people. Let them run `shared-bike`.
-- **Reading the answer from the full set of bikes.** Ask: "When there are fewer workers than bikes, which mask is the answer?" Let them run `spare-bikes`.
+- **Taking the nearest free bike each time.** Ask: "What does this choice cost the worker after it?" Let them run `greedy-trap`.
+- **Letting two workers share a bike.** Ask: "Both workers are nearest to the same bike. Who gets it?" Let them run `shared-bike`.
+- **Reading the answer from the full mask.** Ask: "With four bikes and two workers, is every bike ever taken?" Let them run `spare-bikes`.
+- **Going on from a set that was never reached.** Ask: "What does -1 mean, and which worker would be next once three bikes are taken?" Let them run `spare-bikes`.
 
 ## Prerequisites
 
-- Bit operations: testing, setting and counting bits.
-- Dynamic programming over a table with one entry per state.
-- The idea of trying every assignment and why that grows too fast.
+- Manhattan distance: the difference in x plus the difference in y.
+- Setting, testing and counting the bits of an integer.
+- Filling a table from smaller cases to larger ones.
