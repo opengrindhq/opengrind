@@ -1,11 +1,13 @@
-You are given a string `s` made only of the letters `I` and `D`. Let its length be `n`.
+You are given a string `s` of `n` letters. Each letter is `I` (increase) or `D` (decrease).
 
-Arrange the whole numbers from `0` to `n` into a list `perm` of `n + 1` entries, using each number exactly once. The list must follow the letters:
+Arrange the numbers from `0` to `n` into a list `perm`, using each number exactly once. The list has `n + 1` entries, so there is one letter for each pair of neighbours:
 
 - If `s[i]` is `I`, then `perm[i]` is less than `perm[i + 1]`.
 - If `s[i]` is `D`, then `perm[i]` is greater than `perm[i + 1]`.
 
-Return any list that follows the letters.
+<figure data-figure="question"></figure>
+
+Return any list that follows the letters. There is always at least one.
 
 ## Constraints
 

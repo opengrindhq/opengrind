@@ -14,3 +14,5 @@ Keep two pointers, `lo = 0` and `hi = n`, which are the smallest and largest num
 After the last letter, exactly one number is free, and `lo` equals `hi`. Place it at the end. This is O(n) time and O(n) space.
 
 Take the letters `IDDI`. Start with `lo = 0` and `hi = 4`. The first letter is I, so place 0 and set `lo = 1`. The next two letters are D, so place 4, then 3, and set `hi = 2`. The last letter is I, so place 1 and set `lo = 2`. The list ends with the one free number, 2. The result is `0, 4, 3, 1, 2`.
+<figure data-figure="every-order"></figure>
+<figure data-figure="low-or-high"></figure>
