@@ -1,11 +1,13 @@
 function toHex(num) {
   if (num === 0) return "0";
-  // The unsigned conversion gives the 32-bit pattern of a negative number.
-  let bits = num >>> 0;
+  // >>> 0 reads the same 32 bits as a positive number.
+  let pattern = num >>> 0;
   let digits = "";
-  while (bits > 0) {
-    digits = "0123456789abcdef"[bits % 16] + digits;
-    bits = Math.floor(bits / 16);
+  while (pattern > 0) {
+    const value = pattern % 16; // left over once the full sixteens are taken out
+    const digit = "0123456789abcdef"[value];
+    digits = digit + digits; // in front, so nothing needs turning around
+    pattern = Math.floor(pattern / 16); // the full sixteens hold all the other digits
   }
   return digits;
 }

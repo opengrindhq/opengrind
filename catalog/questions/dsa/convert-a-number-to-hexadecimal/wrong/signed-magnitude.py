@@ -3,9 +3,11 @@ def to_hex(num: int) -> str:
     if num == 0:
         return "0"
     sign = "-" if num < 0 else ""
-    n = abs(num)
+    size = abs(num)
     digits = []
-    while n > 0:
-        digits.append("0123456789abcdef"[n % 16])
-        n //= 16
+    while size > 0:
+        value = size % 16
+        digit = "0123456789abcdef"[value]
+        digits.append(digit)
+        size //= 16
     return sign + "".join(reversed(digits))
