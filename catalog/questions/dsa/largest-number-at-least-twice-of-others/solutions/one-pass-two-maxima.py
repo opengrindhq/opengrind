@@ -8,4 +8,5 @@ def dominant_index(nums: list[int]) -> int:
             largest_index = i
         elif value > second:
             second = value
-    return largest_index if largest >= 2 * second else -1
+    needed = 2 * second
+    return largest_index if largest >= needed else -1
