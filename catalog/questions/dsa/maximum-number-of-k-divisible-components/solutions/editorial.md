@@ -1,19 +1,49 @@
 ## Try every set of cuts
 
-Each set of edges to remove gives a split. Try them all. For each split, add up the values in every piece and check that each total is divisible by k. Keep the largest piece count that passes. A tree with c removed edges has c + 1 pieces, so the count is easy to read off.
+There are many ways to break up a tree, and one bad piece spoils the whole split. Cutting one edge also changes the pieces on both sides, so it is hard to see where to start.
 
-This is correct, but the number of sets doubles with each edge. It only works for a few dozen nodes. Time is O(2^n * n) and space is O(n).
+The simplest way is to try everything. Each edge is either cut or kept. For each choice, add up every piece and check that its total is divisible by k. Keep the most pieces seen.
 
-## Pass remainders up
+The picture below does this for three nodes in a line, worth 3, 1 and 2, with k = 3. Watch which splits fail.
 
-Root the tree at node 0. Look at every subtree from the bottom up. Keep the total of each subtree modulo k.
+<figure data-figure="every-set"></figure>
 
-When a subtree's remainder is zero, its whole piece is divisible by k. Cut the edge above it and count one piece. Pass zero up to the parent, because that piece no longer adds to the parent's total. When the remainder is not zero, add it to the parent's remainder, modulo k.
+This is correct, because no set of cuts is skipped. But every extra edge doubles the number of sets. With 20 edges there are already about a million. Finding and adding up the pieces of one split can take O(n²) here, so the time is O(2ⁿ × n²). The space is O(n).
 
-The root is handled the same way. Its remainder is zero, because the total is divisible by k, so the root's piece is counted too.
+## Pass remainders up, count the complete pieces
 
-Walk the tree with an explicit stack, not recursion. A path 30,000 nodes long would overflow a recursive walk. Time is O(n) and space is O(n).
+In that picture, every split that cut the edge 1–2 failed. The other edge made no difference. That is the way in: each edge can be decided alone.
 
-## Walkthrough
+Hang the tree from node 0, so every edge has a part below it. That part is a **subtree**: a node with everything under it. However it is cut further, its pieces add up to the same total. If they are all divisible by k, so is that total. So an edge may be cut only when the total below it is divisible by k.
 
-Take three nodes, with edges 0-1 and 0-2, values 2, 1 and 3, and k = 2. Node 1 holds 1, so its remainder is 1 and it passes 1 up. Node 2 holds 3, so its remainder is 1 and it passes 1 up too. The root holds 2, and 2 + 1 + 1 = 4 is divisible by 2. That makes one piece, so the answer is 1.
+The picture below asks this of two edges in the fourth example, then of all of them.
+
+<figure data-figure="one-edge"></figure>
+
+Adding up each subtree from scratch repeats work. A node's total is its own value plus the totals of the parts just below it. So take the nodes from the bottom up, and let each one hand its total to its parent.
+
+Only the remainder after dividing by k matters. If a node ends with remainder 0, its piece is finished: count it and cut the edge above. It adds nothing to the parent. Otherwise the edge stays, and the remainder goes up.
+
+In the picture below, watch node 1. It starts with remainder 3, which is no good alone, and node 4's remainder of 2 completes it.
+
+<figure data-figure="count-up"></figure>
+
+To get the order, walk outward from node 0 and write each node down when you reach it. Every node is then listed after its parent. Read the list backwards, and every node comes after all the nodes below it. Working up a tree like this is a **bottom-up depth-first search**.
+
+### Why it's correct
+
+No split can cut an edge whose lower part isn't divisible by k. So the most we can hope for is to cut every edge whose lower part is divisible by k, if that split is good.
+
+It is. Each piece is a part divisible by k, minus smaller parts that are divisible by k too. What is left is still divisible. The piece at the top works the same way, because the total of all the values is divisible by k.
+
+### Three near misses
+
+- **Checking each node's own value** misses pieces made of several nodes. On `trap-path-sum` it gives 1, but nodes 1 and 2 add up to 3, so the answer is 2.
+- **Counting cuts, not pieces,** leaves out the piece at the top. On `no-answer-path` nothing can be cut. That gives 0, but the whole tree is one piece.
+- **Adding up whole values in 32 bits** overflows. On `triple-limit` the total is 3 × 10⁹, and the answer comes out as 2, not 3. Remainders stay below k, so they stay small.
+
+### Cost
+
+The walk looks at each edge twice, and the pass back takes each node once. The time is O(n). The neighbour lists, parents, order and remainders take O(n) space.
+
+The walk keeps its own list of nodes to visit. A recursive one would go 30,000 calls deep on `large-deep-path` and could run out of stack.
