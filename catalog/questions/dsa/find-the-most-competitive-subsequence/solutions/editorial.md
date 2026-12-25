@@ -4,7 +4,7 @@ We want the smallest value first. But the smallest value may stand near the end,
 
 So fill the answer one place at a time. The first pick needs `k - 1` values after it, so hold back the last `k - 1` values. Take the smallest of the rest. If it appears twice, take the left copy, which leaves more values for later. Then do the same for the next place, starting just after that pick.
 
-The picture below fills four places. The blue range and the green pick are what this place could use. The brace marks what is held back.
+The picture below fills four places. The green value is the new pick, and the blue ones are the others this place could use. The brace marks what is held back.
 
 <figure data-figure="slots"></figure>
 
@@ -34,7 +34,7 @@ Two cases are left. An equal value does not push out the last pick. And a value 
 
 **Keeping a bigger pick.** Without it, no list of `k` values can be finished. It has to stay, and so does everything under it.
 
-**Passing a value over.** All `k` places are taken, and no pick could be dropped for this value. So it has no place in the answer.
+**Passing a value over.** All `k` places are taken, and the last pick is no bigger than this value. Swapping them would gain nothing.
 
 Leaving out the count is the usual slip. On `[1, 2, 3, 4, 0]` with `k = 2`, the 0 drops everything, and one value comes back instead of two.
 
