@@ -1,8 +1,10 @@
-There is a tree of `n` nodes numbered `0` to `n - 1`. It has `n - 1` edges, and each edge `[u, v]` joins nodes `u` and `v` and can be used in either direction. Node `i` holds the value `nums[i]`.
+You are given a tree of `n` nodes, numbered `0` to `n - 1`. Node `i` holds the value `nums[i]`. Each entry `[u, v]` of `edges` joins nodes `u` and `v`.
 
-You are also given a positive integer `k`. One move picks any edge `[u, v]` and XORs the values of both of its endpoints with `k`: `nums[u]` becomes `nums[u] ^ k`, and `nums[v]` becomes `nums[v] ^ k`. You may make any number of moves, including none.
+You are also given a positive integer `k`. One move picks any edge `[u, v]` and XORs the values at both its ends with `k`: `nums[u]` becomes `nums[u] ^ k`, and `nums[v]` becomes `nums[v] ^ k`. You may make any number of moves, including none, and you may pick the same edge again.
 
-Return the largest sum of node values you can reach.
+Return the largest sum of all node values you can reach.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

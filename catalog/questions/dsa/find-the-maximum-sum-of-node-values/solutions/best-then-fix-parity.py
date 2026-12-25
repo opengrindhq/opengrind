@@ -12,5 +12,6 @@ def maximum_value_sum(nums: list[int], k: int, edges: list[list[int]]) -> int:
             cheapest_change = change
     if gains % 2 == 0:
         return total
-    # One node has to take its smaller value; the cheapest such node costs the least.
-    return total - cheapest_change
+    # One node has to take its smaller value; the smallest gap costs the least.
+    answer = total - cheapest_change
+    return answer
