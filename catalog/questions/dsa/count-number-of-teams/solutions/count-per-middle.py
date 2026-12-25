@@ -1,11 +1,21 @@
 def num_teams(rating):
     n = len(rating)
     total = 0
-    # Every team has a middle soldier. Count the teams that have this one in the middle, for each soldier.
+    # Every team has one middle soldier, so count the teams around each of them.
     for j in range(1, n - 1):
-        left_lower = sum(1 for i in range(j) if rating[i] < rating[j])
+        mid = rating[j]
+        left_lower = 0
+        right_higher = 0
+        for i in range(j):
+            if rating[i] < mid:
+                left_lower += 1
+        for k in range(j + 1, n):
+            if rating[k] > mid:
+                right_higher += 1
         left_higher = j - left_lower
-        right_higher = sum(1 for k in range(j + 1, n) if rating[k] > rating[j])
         right_lower = (n - 1 - j) - right_higher
-        total += left_lower * right_higher + left_higher * right_lower
+        rising = left_lower * right_higher
+        falling = left_higher * right_lower
+        teams = rising + falling
+        total += teams
     return total

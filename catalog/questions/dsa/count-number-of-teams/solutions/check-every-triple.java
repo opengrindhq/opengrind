@@ -1,0 +1,17 @@
+class Solution {
+    public int numTeams(int[] rating) {
+        int n = rating.length;
+        int total = 0;
+        for (int i = 0; i < n - 2; i++) {
+            for (int j = i + 1; j < n - 1; j++) {
+                for (int k = j + 1; k < n; k++) {
+                    int a = rating[i], b = rating[j], c = rating[k];
+                    boolean rises = a < b && b < c;
+                    boolean falls = a > b && b > c;
+                    if (rises || falls) total++;
+                }
+            }
+        }
+        return total;
+    }
+}
