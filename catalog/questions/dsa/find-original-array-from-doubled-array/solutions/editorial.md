@@ -40,4 +40,4 @@ It is tempting to sort the list and pair the first half with the second half. On
 
 ### Cost
 
-Say the list has `n` numbers. Counting them with a hash map takes O(n). Sorting the different values takes O(n log n) at most. The walk visits each value once and adds each original once, so it is O(n). Together that is O(n log n) time. The counts and the answer take O(n) space.
+Say the list has `n` numbers. Counting them takes O(n) with a hash map, or O(n log n) with a sorted map. Sorting the different values takes O(n log n) at most. The walk visits each value once and adds each original once, so it is O(n). Together that is O(n log n) time. The counts and the answer take O(n) space.
