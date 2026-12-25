@@ -5,5 +5,6 @@ function distanceBetweenBusStops(distance, start, destination) {
         total += road;
         if (i >= low && i < high) oneWay += road;
     });
-    return Math.min(oneWay, total - oneWay);
+    const otherWay = total - oneWay;
+    return Math.min(oneWay, otherWay);
 }
