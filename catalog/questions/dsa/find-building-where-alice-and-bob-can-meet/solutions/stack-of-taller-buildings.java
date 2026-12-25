@@ -2,8 +2,8 @@ class Solution {
     public int[] leftmostBuildingQueries(int[] heights, int[][] queries) {
         int n = heights.length;
         int q = queries.length;
-        int[] answer = new int[q];
-        Arrays.fill(answer, -1);
+        int[] answers = new int[q];
+        Arrays.fill(answers, -1);
         // waiting[i] holds {query index, bar} for queries whose later building is i and that need a taller building after it.
         List<List<int[]>> waiting = new ArrayList<>();
         for (int i = 0; i < n; i++) {
@@ -17,7 +17,7 @@ class Solution {
                 b = t;
             }
             if (a == b || heights[a] < heights[b]) {
-                answer[qi] = b;
+                answers[qi] = b;
             } else {
                 waiting.get(b).add(new int[] {qi, heights[a]});
             }
@@ -38,9 +38,9 @@ class Solution {
                         hi = mid;
                     }
                 }
-                if (lo > 0) {
-                    answer[item[0]] = recordIndex[lo - 1];
-                }
+                int p = lo;
+                int nearest = p > 0 ? recordIndex[p - 1] : -1;
+                answers[item[0]] = nearest;
             }
             while (size > 0 && -negHeights[size - 1] <= heights[i]) {
                 size--;
@@ -49,6 +49,6 @@ class Solution {
             recordIndex[size] = i;
             size++;
         }
-        return answer;
+        return answers;
     }
 }
