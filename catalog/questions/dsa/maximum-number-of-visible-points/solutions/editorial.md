@@ -26,7 +26,7 @@ When the start moves forward, the far edge moves forward by the same amount. So 
 
 One thing is left: a wedge can pass east, where 359° is followed by 0°. So write the list twice, the second time with 360 added. The point at 45° is there again as 405°, and a wedge from 315° to 405° is one unbroken run.
 
-In the picture below, watch `j`. It only ever moves right, and the last wedge takes it into the second copy.
+In the picture below, watch `j`. It only ever moves right, and the last wedge reaches into the second copy.
 
 <figure data-figure="slide"></figure>
 
