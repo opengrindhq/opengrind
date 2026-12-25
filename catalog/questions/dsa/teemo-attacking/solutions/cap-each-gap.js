@@ -4,10 +4,14 @@
  * @return {number}
  */
 function findPoisonedDuration(timeSeries, duration) {
-    // The last strike always lasts its full duration. Each earlier one lasts until the next strike or its duration.
+    // No later strike resets the last one, so it always counts in full.
     let total = duration;
     for (let i = 0; i + 1 < timeSeries.length; i++) {
-        total += Math.min(duration, timeSeries[i + 1] - timeSeries[i]);
+        const strike = timeSeries[i], nextStrike = timeSeries[i + 1];
+        const gap = nextStrike - strike;
+        // The poison ends when it runs out or when the next strike resets it, whichever comes first.
+        const added = Math.min(duration, gap);
+        total += added;
     }
     return total;
 }

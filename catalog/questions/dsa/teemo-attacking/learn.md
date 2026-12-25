@@ -1,26 +1,31 @@
 ## Pattern
 
-Intervals that come in order and may overlap. Look at each pair of neighbours, and count only the part that is not already counted.
+Overlapping intervals of equal length, in start order. One pass over neighbouring pairs adds up what each interval covers before the next one begins.
 
 ## Key insight
 
-A strike's poison is cut short exactly when the next strike lands. So each strike adds the smaller of its duration and the gap to the next strike, and only the last strike adds its full duration.
+Let each strike count only the seconds before the next strike lands. It adds the smaller of its duration and the gap to the next strike. The last strike has no next one, so it adds its full duration.
 
 ## Questions that lead there
 
-1. Work the first example by hand. How many seconds does the strike at 3 contribute, and what ends it?
-2. What happens to the poison from a strike when another strike lands before it runs out?
-3. If two strikes overlap, how many seconds should the overlap add to the total?
-4. Which strike is never cut short by a later one?
-5. Can you find the answer by looking at only neighbouring pairs of strikes?
+1. Show `question`. The first strike would last four seconds on its own. What happens when the second one lands?
+2. How would you count the poisoned seconds with no cleverness at all? Show `mark-seconds`, then step through it.
+3. In that run, how many marks were made, and how many seconds were counted?
+4. What happens to the work when the duration is ten million?
+5. Two strikes share some seconds. If only one of them may count those, why is the later one a good choice?
+6. Then how many seconds does a strike count when the next one lands before its poison runs out? And when the next one lands long after?
+7. Which strike has no next one, and what does it add? Show `cut-at-next` at its start.
+8. Step through `cut-at-next`. Before each step, what is the gap, and what will this strike add?
+9. What does a strike add when the next one lands in the same second?
 
 ## Traps
 
-- **Adding every duration.** Ask: "If two strikes are one second apart, how many seconds are poisoned between them?" Let them run `overlap-trap`.
-- **Ignoring the gap.** Ask what a long gap does to a short duration. Let them run `far-apart`.
-- **Gaps shorter than the duration.** Ask what the strike at second 2 is cut to by the strike at second 3. Let them run `gap-trap`.
+- **Adding every duration in full.** Ask: "Which seconds do both strikes cover, and how often did you count them?" Let them run `overlap-trap`.
+- **Adding the whole gap.** Ask: "The next strike is far away. Is the target poisoned all that time?" Let them run `far-apart`.
+- **Leaving out the last strike.** A loop over pairs never adds it. Ask what the loop does with one strike. Let them run `single-strike`.
+- **Marking one second too many.** A strike at t covers seconds t to t + duration - 1. Ask which seconds a strike of duration 1 covers. Let them run `single-strike`.
 
 ## Prerequisites
 
-- Walking a sorted list and comparing neighbours.
-- The idea of counting a range of integers from a start and an end.
+- Walking a list in order and comparing neighbours.
+- Counting the integers from a start to an end.
