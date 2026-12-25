@@ -1,25 +1,32 @@
 ## Pattern
 
-Sum over all subsets, but change the question. Ask what happens to one bit position across every subset, instead of building each subset's total.
+Count each bit's contribution. To add up many XOR totals, count how many of them have a 1 in each binary place, without building any.
 
 ## Key insight
 
-A bit is set in a subset's XOR total when an odd number of the chosen elements carry it. For any bit that some element carries, exactly half of the subsets have an odd count. So each such bit adds its value times half the subsets, and the bits can be read straight from the OR of the list.
+Pick a number that has a 1 in some place. Adding it to a subset flips that place in the XOR total. So the subsets pair up, one with a 1 there and one without, and exactly half of all the subsets have it. A place that no number has adds nothing. The OR of the list holds exactly the places that count.
 
 ## Questions that lead there
 
-1. How many subsets does a list of n elements have?
-2. For one bit, which subsets set it in their XOR total?
-3. If you add or remove one particular element from a subset, what happens to that bit?
-4. So how many subsets set that bit, out of all of them?
-5. Which bits matter for the whole sum, and how can you collect them in one value?
+1. Show `question`. How many subsets are there, and what is the XOR total of each?
+2. How would you go through every subset in code? Show `every-subset`, then step through it.
+3. What does one more number do to the number of rows?
+4. We added the table row by row. What would you need to know to add it column by column?
+5. Look at the fours place. Which numbers have a 1 there? What happens to that digit when 5 joins a subset?
+6. Show `pair-up`, first the pairs, then the orange ones. How many 1s does each pair have? So how many does the column have?
+7. Did that count depend on the other numbers?
+8. What about a place that no number has?
+9. How do you collect every place that appears, in one pass? Show `columns`, then step through it.
+10. How do you get the answer from the last value of combined?
 
 ## Traps
 
 - **Only the full list.** Ask how many subsets there are, and whether the full list is the only one counted. Let them run `whole-set-trap`.
-- **OR instead of XOR.** Ask what the XOR of 3 and 1 is, and whether OR gives the same value. Let them run `or-not-xor-trap`.
+- **OR inside a subset.** Ask what 3 XOR 1 is, and whether OR gives the same. Let them run `or-not-xor-trap`.
+- **Adding the numbers instead of using OR.** Two numbers that share a place still give one column. Let them run `two-equal`.
+- **Counting every subset instead of half.** Ask how many of the two subsets of a one-number list have a 1 in a given place. Let them run `single-thirteen`.
 
 ## Prerequisites
 
-- Bitwise XOR and OR.
-- Counting subsets with a bit mask.
+- Binary digits, XOR and OR.
+- Going through every subset with a bit mask.
