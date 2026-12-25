@@ -1,25 +1,29 @@
 ## Pattern
 
-Build the ordered part one node at a time, splicing each arriving node into its place.
+Insertion sort on a linked list: grow an ordered part one node at a time, linking each new node into its place.
 
 ## Key insight
 
-The nodes already in order form a run. The next node goes in front of the first node in that run that is bigger than it. Only the links around that spot change, and a dummy node in front of the head makes the front case the same as every other case.
+The values in the ordered part only go up. So a new node belongs right before the first value that is not smaller than it, or at the end if there is none. Two links put it there, and a dummy node ahead of the ordered part makes the front the same as every other place.
 
 ## Questions that lead there
 
-1. What does the ordered part look like after one node? After two?
-2. Where does the next node belong in the ordered part? How would you find that spot?
-3. Which links change when a node moves into the middle of the run?
-4. What happens when the node belongs in front of the first node? How can the code avoid a special case?
-5. Once you have moved a node, what do you still need to remember to reach the rest of the list?
+1. Show `question`. If the first few nodes were already in order, how would you add one more?
+2. Show `grow`, then step through it. Where does each node land, and what is true of the values on each side of it?
+3. How do you find that place when you can only follow links forward? When is it safe to stop looking?
+4. To link a node in, which other node do you need to be standing on? What goes wrong at the front?
+5. Show `walk`, then step through it. What does box 0 give you? Why does `prev` look at the node after it?
+6. Which links change for one node? Show `links`, then step through it.
+7. Which node must you save before changing any link? Which of the two links must you write first, and why?
+8. Which list makes the walks longest: one already in order, or one in reverse?
 
 ## Traps
 
-- **Comparing only with the first node of the run.** Ask: "Where does a value go if it is bigger than the first node but smaller than the third?" Let them run `mixed-four-deep`.
-- **Stopping one node short of the end.** Ask: "What does your walk do when the new value is bigger than every node in the run?" Let them run `tail-grows-off-by-one`.
+- **Comparing only with the first node of the ordered part.** Ask: "Where does a value go if it is bigger than the first node but smaller than the third?" Let them run `mixed-four-deep`.
+- **Stopping one node short of the end.** Ask: "What does your walk do when the new value is bigger than every node placed so far?" Let them run `tail-grows-off-by-one`.
+- **Losing the nodes still waiting.** The link out of the node being placed is rewritten before the next node is saved. Ask: "After this write, how do you reach the rest of the list?" Let them run `two-ascending`.
 
 ## Prerequisites
 
-- Linked lists: following next links and changing them.
-- Why a placeholder node in front of the head removes a special case.
+- Linked lists: following links and changing them.
+- Reading a loop with a second loop inside it, and counting its steps.

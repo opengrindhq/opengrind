@@ -9,7 +9,7 @@ def random_max(rng):
 
 
 def descending_max(rng):
-    # Every node has to move to the front, so the walks are as long as they can be.
+    # Every node has to move to the front, so each walk stops at its first comparison.
     return {"head": [5000 - i for i in range(N)]}
 
 
