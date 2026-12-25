@@ -1,10 +1,13 @@
-An array of positive integers `nums`, a step count `k`, and a factor `multiplier` are provided.
+You are given a list of positive integers `nums`, and two integers `k` and `multiplier`.
 
-Repeat the following process `k` times:
-1. Find the smallest element in `nums`. If there is a tie, pick the earliest occurrence (the lowest index).
-2. Replace that element in place with its value multiplied by `multiplier`.
+Do this operation `k` times:
 
-Produce the updated array once all `k` steps are finished.
+1. Find the smallest number in `nums`. If several numbers tie, take the one that comes first (the lowest index).
+2. Replace it, in the same place, with its value times `multiplier`.
+
+Return the list after all `k` operations.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

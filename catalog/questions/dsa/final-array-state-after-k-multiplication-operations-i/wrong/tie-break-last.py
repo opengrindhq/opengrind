@@ -1,7 +1,7 @@
 def get_final_state(nums: list[int], k: int, multiplier: int) -> list[int]:
-    # Wrong: breaks ties by selecting the last occurrence of the minimum value
+    # Wrong: an equal number takes over, so a tie picks the last index
     res = list(nums)
-    for _ in range(k):
+    for op in range(k):
         min_idx = 0
         for i in range(1, len(res)):
             if res[i] <= res[min_idx]:
