@@ -39,7 +39,7 @@ City 0 is always visited, so every set is an odd number.
 
 ### Why it's correct
 
-Adding a city makes the number larger. So when the loop reaches a set, every shorter route into it has been tried, and its costs are final.
+Adding a city makes the number larger. So when the loop reaches a set, every route into it has already been tried, and its costs are final.
 
 A dropped route can't hide the best tour. Swap in the cheaper route to the same state, keep the rest of the tour, and the total is no higher.
 
