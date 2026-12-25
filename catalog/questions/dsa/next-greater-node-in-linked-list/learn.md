@@ -22,7 +22,7 @@ A node still waiting has met no larger value yet. So the waiting values never ri
 ## Traps
 
 - **Counting an equal value as larger.** Ask: "Does an equal value end the wait?" Let them run `equal-not-greater`.
-- **Answering only one waiting node.** An `if` in place of the inner loop leaves the others at 0. Let them run `pops-many`.
+- **Answering only one waiting node.** A single check in place of the inner loop leaves the others at 0. Let them run `pops-many`.
 - **Taking the largest later value.** The answer is the first larger one, not the largest. Let them run `zig-zag`.
 - **Writing down the position.** The stack holds positions, but the answer is a value. Let them run `two-increasing`.
 
