@@ -12,15 +12,17 @@ public:
         for (int start = 0; start < n; start++) {
             vector<int> counts(26, 0);
             for (int end = start; end < n; end++) {
-                counts[s[end] - 'a']++;
-                int hi = 0, lo = INT_MAX;
+                char letter = s[end];
+                counts[letter - 'a']++;
+                int most = 0, least = INT_MAX;
                 for (int c : counts) {
                     if (c > 0) {
-                        hi = max(hi, c);
-                        lo = min(lo, c);
+                        most = max(most, c);
+                        least = min(least, c);
                     }
                 }
-                total += hi - lo;
+                int beauty = most - least;
+                total += beauty;
             }
         }
         return total;
