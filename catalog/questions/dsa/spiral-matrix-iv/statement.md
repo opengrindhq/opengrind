@@ -1,8 +1,12 @@
-You are given two whole numbers, `m` and `n`, which give the size of a grid: `m` rows and `n` columns. Alongside them comes a singly linked list, passed by its first node, holding integers.
+You are given two integers, `m` and `n`, and `head`, the first node of a singly linked list of integers.
 
-Fill the grid with the list's values. The first value goes in the top-left cell. Each following value goes in the next cell along a clockwise spiral: right along the top row, down the right side, left along the bottom row, up the left side, then inward again.
+Build a grid with `m` rows and `n` columns, and fill it with the list's values in list order. The first value goes in the top-left cell. The rest follow a clockwise spiral: right along the top row, down the right side, left along the bottom row, up the left side, then inward the same way.
 
-Any cells the list does not reach hold `-1`. Return the grid as a list of rows.
+If the list ends before the grid is full, every cell without a value holds `-1`. Return the grid as a list of rows, from top to bottom.
+
+The picture shows the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
