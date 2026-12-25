@@ -1,23 +1,51 @@
 ## Sort, then pick the ends
 
-The first product should use the two largest values, and the second should use the two smallest. Sort the list, read the two largest values from the end and the two smallest from the front, and return the difference of their products. Sorting costs O(n log n) time, and the sorted copy uses O(n) space.
+One choice of four positions settles two products at once. We want the first product large and the second one small.
+
+We could try every choice of four positions. But there are about n⁴ of them, far too many for 10,000 values. So look at what makes one choice better than another.
+
+Start from any two pairs and look for a trade that helps. There are two kinds:
+
+- **Between the pairs.** The second pair holds a larger value than one in the first pair. Trade them. The first product grows and the second falls.
+- **With an unused value.** An unused value is larger than one in the first pair, or smaller than one in the second. Trade them. One product improves and the other stays.
+
+Every value is positive, so these trades always widen the gap. The picture below makes one trade of each kind on the first example. Watch the gap at the end of each row.
+
+<figure data-figure="trade-up"></figure>
+
+When no trade helps, the first pair holds the two largest values. The second holds the two smallest. Any choice can be traded to this one without losing anything, so nothing beats it.
+
+Sort a copy of the list. The first pair is its last two values, and the second pair is its first two. With at least four values, the two ends never share a position.
+
+### Cost
+
+Sorting takes O(n log n) time. The sorted copy takes O(n) space.
 
 ## Track the extremes in one pass
 
-The same four values can be found without sorting. Walk the list once and keep the two largest values seen so far, and the two smallest. Each new value is compared against those four, and it either takes a slot or is ignored. At the end, the answer is the product of the largest two minus the product of the smallest two.
+Sorting puts every value in order, but we read only four of them. One pass can find those four.
 
-On the first example, `nums = [3, 9, 1, 4, 6]`:
+Keep two slots for the big pair, `big1` and `big2`, and two for the small pair, `small1` and `small2`. Here `big2` is the lower of the big pair, and `small2` is the higher of the small pair. Those two decide who gets in:
 
-| Value | Largest two (big1, big2) | Smallest two (small1, small2) |
-|---|---|---|
-| 3 | 3, (none) | 3, (none) |
-| 9 | 9, 3 | 3, 9 |
-| 1 | 9, 3 | 1, 3 |
-| 4 | 9, 4 | 1, 3 |
-| 6 | 9, 6 | 1, 3 |
+- **Above `big2`.** The value joins the big pair, and the old `big2` leaves.
+- **Below `small2`.** The value joins the small pair, and the old `small2` leaves.
 
-The answer is `9 * 6 - 1 * 3 = 51`.
+Make both checks for every value, because the first few values can belong to both pairs. By the end there are at least four values, so four different positions can fill the slots.
 
-This takes one pass, so the time is O(n), and it needs only four stored values, so the space is O(1).
+The picture below reads the fourth example. The blue line is drawn at `big2` and the orange line at `small2`. Watch what happens to the 4, which lands between them.
 
-Two shortcuts are wrong. Taking the first two entries as the small pair ignores where the smallest values sit. Removing repeated values throws away a second copy that is allowed to fill a slot.
+<figure data-figure="four-slots"></figure>
+
+### Why nothing is lost
+
+When the 4 is skipped, two larger values and two smaller ones are already held. The blue line never goes down and the orange line never goes up. So a value left out of a pair can never be needed there again.
+
+### The near-misses
+
+- **Taking the small pair from the front.** On `[9, 2, 8, 1, 7]`, the first two entries are 9 and 2. Using them gives 72 - 18 = 54, but the answer is 70. The small values can sit anywhere.
+- **Removing repeated values.** On `[4, 4, 1, 2]`, the big pair needs both 4s. Without the repeat it is 4 and 2, which gives 6 instead of 14.
+- **Starting the small slots at 0.** No value is below 0, so nothing ever enters them. On `[2, 3, 4, 5]` that returns 20 instead of 14.
+
+### Cost
+
+Each value takes at most four comparisons, so this is O(n) time. Four slots are kept however long the list is, so it is O(1) space.
