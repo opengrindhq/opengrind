@@ -6,7 +6,7 @@ So find out by walking. Apply the rule until the number becomes 1, and count the
 
 Then sort the pairs. A pair is compared by its first part, and by its second part on a tie. That is exactly the order the question asks for. The answer is the pair at index `k - 1`, because positions start at 1.
 
-The picture below runs this on the first example, the numbers 1 to 6. Watch the right columns of the grid.
+The picture below runs this on the first example, the numbers 1 to 6. Watch the left columns of the grid.
 
 <figure data-figure="every-walk"></figure>
 

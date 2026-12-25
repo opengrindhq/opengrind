@@ -8,10 +8,10 @@ A number's power is one more than the power of the number after it. So a walk ca
 
 ## Questions that lead there
 
-1. Show `question`. What is the power of 6, and how do you see it in the picture?
+1. Show `question`. What is the power of 5, and how do you see it in the picture?
 2. How would you find the power of any number with no cleverness at all?
 3. Once every number has its power, how do you order them? What do you do when two powers are equal?
-4. Show `every-walk`, then step through it. What do the rows have in common at the right end?
+4. Show `every-walk`, then step through it. What do the rows have in common at the left end?
 5. When two walks reach the same number, can they part again? Why not?
 6. If you know the power of the next number, what is the power of this one?
 7. Show `walk-back`, then step through it. Why are the powers filled in going back, and not on the way there?
