@@ -1,27 +1,31 @@
 ## Pattern
 
-Choose whole groups by size. Each value is a group, and taking a value removes the whole group at once.
+Count the copies of each value, then greedily remove the values with the most copies.
 
 ## Key insight
 
-Removing a value clears all of its copies, so the value with the most copies clears the most room. Taking the biggest groups first reaches half the array with the fewest values, and no other order can do better.
+Choosing a value removes all its copies, and every value costs the same: one. So the biggest piles are the best buy. If the biggest few can't reach half, no other choice of that many values can.
 
 ## Questions that lead there
 
-1. If you remove one value, how many entries leave the array?
-2. Which value would you remove first if you could remove only one? Why that one?
-3. After that choice, does the next choice change?
-4. If the removed copies are already at least half, what is left to do?
-5. How would you find the biggest groups quickly?
-6. Is exactly half allowed to remain, or must the remainder be smaller?
+1. Show `question`. If you choose 4, how many entries leave the list?
+2. How many entries have to go before you can stop? Is exactly half enough?
+3. What if you take the values in the order they appear? Show `first-seen`, then step through it.
+4. What did the first choice cost, and how many entries did it remove?
+5. Which pile would you remove if you could choose only one? Show `biggest-first`, then step through it.
+6. After the first pile, how do you know that one value can't be enough?
+7. What does the sort cost for 100,000 entries, all different?
+8. How big can a pile be? Could the size itself tell you where to put it? Show `fill-buckets`, then step through it.
+9. In which direction would you read the buckets, and when do you stop? Show `read-buckets`, then step through it.
 
 ## Traps
 
-- **Taking values in order of first appearance.** Ask which value clears more entries. Let them run `first-seen-trap`.
-- **Stopping only below half.** Ask whether exactly half is allowed to remain. Let them run `pair-tie`.
+- **Taking values in order of first appearance.** Ask: "Does the value you meet first remove the most entries?" Let them run `first-seen-trap`.
+- **Insisting on more than half.** Ask: "If exactly half is left, are you done?" Let them run `pair-tie`.
+- **Emptying a whole bucket at once.** Ask: "If eight values share a bucket, do you need all of them?" Let them run `all-distinct`.
 
 ## Prerequisites
 
-- Counting occurrences with a table.
-- Sorting, or bucketing values by count.
-- An exchange argument, at least informally: why swapping a smaller group for a bigger one never hurts.
+- Counting how often each value appears, with a hash map.
+- Sorting a list of numbers.
+- Using a number as an index into a list.
