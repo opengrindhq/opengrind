@@ -7,7 +7,9 @@ def max_average(nums: list[int], k: int) -> float:
     best = None
     for start in range(n):
         for end in range(start + k, n + 1):
-            average = (prefix[end] - prefix[start]) / (end - start)
+            total = prefix[end] - prefix[start]
+            length = end - start
+            average = total / length
             if best is None or average > best:
                 best = average
     return best

@@ -15,7 +15,8 @@ public:
             double lowest = numeric_limits<double>::infinity();
             for (int i = k; i <= n; i++) {
                 lowest = min(lowest, prefix[i - k]);
-                if (prefix[i] - lowest >= 0) return true;
+                double total = prefix[i] - lowest;
+                if (total >= 0) return true;
             }
             return false;
         };

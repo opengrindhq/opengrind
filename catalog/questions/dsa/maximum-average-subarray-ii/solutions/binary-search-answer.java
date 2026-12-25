@@ -8,11 +8,11 @@ class Solution {
         }
         double lo = lo0, hi = hi0;
         for (int iter = 0; iter < 60; iter++) {
-            double guess = (lo + hi) / 2;
-            if (reaches(nums, k, guess)) {
-                lo = guess;
+            double mid = (lo + hi) / 2;
+            if (reaches(nums, k, mid)) {
+                lo = mid;
             } else {
-                hi = guess;
+                hi = mid;
             }
         }
         return lo;
@@ -27,7 +27,8 @@ class Solution {
         double lowest = Double.POSITIVE_INFINITY;
         for (int i = k; i <= n; i++) {
             lowest = Math.min(lowest, prefix[i - k]);
-            if (prefix[i] - lowest >= 0) return true;
+            double total = prefix[i] - lowest;
+            if (total >= 0) return true;
         }
         return false;
     }

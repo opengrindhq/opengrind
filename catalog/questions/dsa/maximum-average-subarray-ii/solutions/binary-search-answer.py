@@ -10,7 +10,8 @@ def max_average(nums: list[int], k: int) -> float:
         lowest = float("inf")
         for i in range(k, n + 1):
             lowest = min(lowest, prefix[i - k])
-            if prefix[i] - lowest >= 0:
+            total = prefix[i] - lowest
+            if total >= 0:
                 return True
         return False
 
