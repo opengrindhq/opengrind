@@ -1,8 +1,16 @@
-A command is written as a row of pieces. There are three kinds of piece: the letter `G`, an empty pair of brackets `()`, and a pair of brackets around the letters `al`, written `(al)`. A decoder maps `G` to `G`, `()` to `o`, and `(al)` to `al`.
+A command is a string made of pieces, one after another with no gaps. There are three kinds of piece, and each one stands for some letters:
 
-Given a command, decode its pieces in their original order, join the results, and return the decoded string.
+- `G` becomes `G`
+- `()` becomes `o`
+- `(al)` becomes `al`
+
+You are given the string `command`.
+
+<figure data-figure="question"></figure>
+
+Decode every piece, join the results in the same order, and return the string you get.
 
 ## Constraints
 
 - `1 <= command.length <= 100`
-- `command` is made only of the pieces `G`, `()` and `(al)`, in any order.
+- `command` is made only of the pieces `G`, `()` and `(al)`. They can come in any order, and any piece can repeat.
