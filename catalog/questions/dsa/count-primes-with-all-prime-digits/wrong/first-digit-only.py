@@ -1,5 +1,5 @@
 def count_megaprimes(queries):
-    # Wrong on purpose: checks only the leading digit.
+    # Wrong on purpose: checks only the first digit.
     limit = 8000
     is_prime = [True] * (limit + 1)
     is_prime[0] = False

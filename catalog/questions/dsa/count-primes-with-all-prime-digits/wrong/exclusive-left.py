@@ -1,5 +1,5 @@
 def count_megaprimes(queries):
-    # Wrong on purpose: the left end of each range is never counted.
+    # Wrong on purpose: subtracts the total at the left end, which counts the left end itself.
     limit = 8000
     is_prime = [True] * (limit + 1)
     is_prime[0] = False
