@@ -1,4 +1,5 @@
 def num_water_bottles(num_bottles: int, num_exchange: int) -> int:
-    # Each trade shrinks the pile of empties by num_exchange - 1.
-    trades = (num_bottles - 1) // (num_exchange - 1)
+    rest = num_bottles - 1  # one empty is put aside
+    cost = num_exchange - 1  # a trade uses the one aside and gives one back
+    trades = rest // cost
     return num_bottles + trades

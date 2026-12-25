@@ -1,6 +1,10 @@
-You begin with `num_bottles` full water bottles. Drinking a full bottle leaves you holding an empty one. At the counter, any `num_exchange` empty bottles can be traded for one fresh full bottle, and that fresh bottle can be drunk and its empty traded again later.
+You have `num_bottles` full water bottles. When you drink a full bottle, it becomes an empty one.
 
-Return the most bottles you can drink in total.
+You can trade `num_exchange` empty bottles for one full bottle. You can trade as often as you like, as long as you hold enough empties. The bottles you get this way also become empties when you drink them.
+
+Return the largest number of bottles you can drink.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,4 +1,6 @@
 function numWaterBottles(numBottles, numExchange) {
-    // Each trade shrinks the pile of empties by numExchange - 1.
-    return numBottles + Math.floor((numBottles - 1) / (numExchange - 1));
+    const rest = numBottles - 1;   // one empty is put aside
+    const cost = numExchange - 1;  // a trade uses the one aside and gives one back
+    const trades = Math.floor(rest / cost);
+    return numBottles + trades;
 }
