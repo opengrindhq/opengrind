@@ -1,8 +1,12 @@
-You are given an array of distinct integers `arr` and an integer `k`.
+You are given a list of distinct integers `arr` and an integer `k`. The numbers play a game in rounds.
 
-A contest is played using the elements of `arr`. In each round, the two values at the front—index 0 and index 1—face each other. The greater value wins and stays at index 0, while the lesser value is sent to the very end of the array. The contest finishes as soon as any single number wins `k` rounds in a row.
+In each round, the two numbers at the front, `arr[0]` and `arr[1]`, meet. The larger one wins and stays at index 0. The smaller one moves to the end of the list, and the numbers after it move up.
 
-Find and return the number that wins the contest. Note that `k` may be much larger than the length of `arr`; the contest still ends, because the number that wins it keeps its place at the front.
+<figure data-figure="question"></figure>
+
+The game ends as soon as one number has won `k` rounds in a row. Return that number.
+
+`k` can be much larger than the length of `arr`. The game always has a winner.
 
 ## Constraints
 
