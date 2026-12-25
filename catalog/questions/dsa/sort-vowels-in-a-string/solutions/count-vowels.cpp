@@ -9,12 +9,16 @@ public:
         for (char ch : s) {
             if (order.find(ch) != string::npos) counts[(unsigned char)ch]++;
         }
-        string sorted;
-        for (char v : order) sorted.append(counts[(unsigned char)v], v);
-        size_t next = 0;
-        for (char& ch : s) {
-            if (order.find(ch) != string::npos) ch = sorted[next++];
+        // Each vowel, in code order, repeated as many times as it appeared.
+        string pool;
+        for (char v : order) pool.append(counts[(unsigned char)v], v);
+        size_t taken = 0;
+        string out;
+        for (char ch : s) {
+            char put = ch;  // a consonant stays where it is
+            if (order.find(ch) != string::npos) put = pool[taken++];
+            out.push_back(put);
         }
-        return s;
+        return out;
     }
 };

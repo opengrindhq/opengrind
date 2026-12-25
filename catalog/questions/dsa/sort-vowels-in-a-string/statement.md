@@ -1,11 +1,15 @@
-You are given a string `s` made of English letters. Build a new string `t` in which:
+You are given a string `s` of English letters. The vowels are `a`, `e`, `i`, `o` and `u`, in lowercase and in uppercase. Every other letter is a consonant.
 
-- every consonant is in the same position as in `s`, and
-- the vowels, read from left to right, appear in non-decreasing order of their character codes.
+Move the vowels, and only the vowels, to build a new string:
 
-Treat `a`, `e`, `i`, `o` and `u` as vowels, in either case. Every other letter is a consonant. Character codes put uppercase letters before lowercase ones, so `E` comes before `a`.
+- Every consonant stays at the same position as in `s`.
+- The vowels, read from left to right, go from the smallest character code to the largest.
 
-Return `t`.
+Every uppercase letter has a smaller code than every lowercase one, so `O` comes before `a`.
+
+<figure data-figure="question"></figure>
+
+Return the new string. A string with no vowels comes back unchanged.
 
 ## Constraints
 
