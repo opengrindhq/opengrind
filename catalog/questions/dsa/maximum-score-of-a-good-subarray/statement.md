@@ -1,8 +1,12 @@
-You get a list of positive whole numbers `nums`, indexed from 0, and an index `k`.
+You get a list of positive integers `nums`, indexed from 0, and an index `k`. Values may repeat.
 
-A window is a run of neighbouring positions from index `i` to index `j`, where `i <= j`. Its score is its smallest value times its length: `min(nums[i..j]) * (j - i + 1)`.
+A window is a run of neighbouring positions, from index `i` to index `j`, with `i <= j`. Its score is its smallest value times its length: `min(nums[i..j]) * (j - i + 1)`.
 
-A window is good when it covers position `k`, meaning `i <= k <= j`. Return the largest score that a good window can have.
+A window is good when it includes position `k`: `i <= k <= j`.
+
+<figure data-figure="question"></figure>
+
+Return the largest score of any good window.
 
 ## Constraints
 

@@ -1,24 +1,43 @@
 ## Try every window
 
-For each start `i` up to `k`, and each end `j` from `k` on, the window `i..j` is good. Track the smallest value as `j` moves right, multiply by the length, and keep the largest score.
+A longer window counts more values, but each new value may lower the smallest one. So neither the shortest window nor the longest is sure to win.
 
-This is correct, but there can be about 100,000 choices for each side. That's up to 2.5 billion windows: O(n²) time, O(1) space.
+The simplest way is to measure them all. A good window starts at `k` or before it, and ends at `k` or after it. Fix a start, move the end to the right, and keep the smallest value as you go. The score is that value times the length.
+
+The picture below runs this on the fourth example. The grid beside the values has a cell for every good window: its row is the start, its column the end. Each step fills one row.
+
+<figure data-figure="every-window"></figure>
+
+It is correct, because no good window is skipped. But 100,000 values with `k` in the middle make about 2.5 billion windows. That is O(n²) time and O(1) space, which is too slow.
 
 ## Widen toward the taller neighbour
 
-Start with the window that holds only position `k`. Each step, add the neighbour that is larger, left or right. Keep the smallest value seen so far, since every value added lowers it or leaves it alone. After each step, record the score.
+Start with position `k` alone. To grow, the window must take in the value just left of it or the one just right of it. Which should come first?
 
-Why this finds the best window: for any threshold `t`, the best window whose values are all at least `t` is the widest one that stays above `t` around `k`. Widening toward the larger neighbour passes through each of those widest windows, one per threshold, so the best score is among the steps. A smaller neighbour is not a reason to stop: the other side may still hold a tall stretch.
+The picture below tries it on the fourth example. The window holds 4 and 5, and its neighbours are 1 and 2.
 
-Take `nums = [2, 7, 3, 6]` with `k = 1`. The window starts as `[1, 1]`, holding only 7:
+<figure data-figure="two-neighbours"></figure>
 
-| Window | Added | Smallest | Score |
-|---|---|---|---|
-| [1, 1] | start | 7 | 7 × 1 = 7 |
-| [1, 2] | right, 3 (beats left 2) | 3 | 3 × 2 = 6 |
-| [1, 3] | right, 6 (left 2 is smaller) | 3 | 3 × 3 = 9 |
-| [0, 3] | left, 2 (only side left) | 2 | 2 × 4 = 8 |
+Suppose a window takes in the lower neighbour and stops before the higher one. Its smallest value is already no more than the lower one. So adding the higher neighbour costs nothing, and the window gets longer. **A window that stops there always loses to a longer one.**
 
-The best score is 9, from window [1, 3].
+So take in the higher neighbour, measure the new window, and repeat. If the two are equal, either will do. If one side has run out, take from the other. Making the best-looking local choice each time is called greedy.
 
-O(n) time, O(1) space: each index is added once.
+The picture below walks the whole example. Watch the grid: a blue cell is a window measured, and a crossed cell is one that can't win. Here 7 measurements settle all 16 windows.
+
+<figure data-figure="widen"></figure>
+
+### Why nothing is missed
+
+Every good window ends up either measured or crossed out. A crossed-out window always has a longer one that scores more, and the larger of the two is still open. So the best window is never crossed out, and the walk must measure it.
+
+### Don't stop at a drop
+
+A score can fall and then rise again. In the example it goes from 8 to 6, then climbs to 10. So keep going until the window is the whole list.
+
+Stopping when both neighbours are lower than the smallest value fails on `nums = [4, 6, 3, 9, 9, 9]` with `k = 1`. It returns 6, but the whole list scores 3 × 6 = 18.
+
+Finishing the left side before the right fails too. On `nums = [1, 2, 2]` with `k = 1`, it takes in the 1 too early and returns 3. The answer is 4.
+
+### Cost
+
+Each step takes in one value, so there are `n - 1` steps. Each does constant work, which makes O(n) time. We store only the two ends, the smallest value and the best score: O(1) space.
