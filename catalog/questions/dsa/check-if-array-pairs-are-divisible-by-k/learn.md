@@ -1,26 +1,30 @@
 ## Pattern
 
-Sort values into groups by a key, then check that paired groups have matching sizes.
+Sort values into groups by what matters about them, then compare group sizes instead of values.
 
 ## Key insight
 
-Two values can share a pair only if their leftovers after dividing by k add up to a multiple of k. So every group of leftovers needs a partner group of the same size. A group that is its own partner has to split into pairs by itself, so its size must be even.
+Whether two values can pair depends only on what each leaves after dividing by k. The two leftovers must add up to 0 or to k. So partner groups must be the same size, and a group that is its own partner must have an even size.
 
 ## Questions that lead there
 
-1. Pick two values whose sum is a multiple of k. What can you say about what each one leaves when you divide by k?
-2. Which leftovers can never end up together in a pair?
-3. If you count the values in each leftover group, what must be true of group 1 and group 4 when k is 5?
-4. Which group can only pair with itself? What does that force on its size?
-5. Does the order of the list matter to the answer?
+1. Show `question`. Must a value pair with its neighbour?
+2. How would you find a partner for the first value? What about the next one? Show `find-partner`, then step through it.
+3. In that list, 7 could take -1 or 5. Does it matter which? What do -1 and 5 have in common?
+4. So what is the only thing we need to know about a value? Show `count-groups`, then step through it.
+5. Which group does -1 join when k is 6?
+6. When k is 6, which group can group 1 pair with? What must be true of their sizes?
+7. Which groups can pair only with themselves? What does that ask of their size?
+8. Show `match-groups`, then step through it.
+9. What does a list that can't be split look like? Show `no-partner`, then `left-alone`.
 
 ## Traps
 
-- **Forgetting the self-partner.** Ask: "Which leftover can pair with itself, and what does that need?" Let them run `half-remainder-odd`.
+- **Forgetting the group that is its own partner.** Ask: "Every group matches its partner's size. Is that enough?" Let them run `half-remainder-odd`.
 - **Pairing neighbours.** Ask: "Must the first value pair with the second?" Let them run `pairs-across-list`.
-- **Negative values.** Ask: "What does -3 leave when you divide by 4?" Let them run `mixed-signs`.
+- **Negative values.** In most languages, dividing -7 by 5 leaves -2, and dropping the minus sign gives the wrong group. Ask: "How far is -7 above the multiple of 5 just below it?" Let them run `mixed-signs`.
 
 ## Prerequisites
 
-- Counting values with an array or a map.
-- Modular arithmetic, including negative numbers.
+- Counting values with an array.
+- What is left over when one integer is divided by another, for negative integers too.

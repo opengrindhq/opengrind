@@ -1,8 +1,10 @@
 You get a list of integers `arr` and an integer `k`. The list has an even number of values.
 
-Split the list into pairs so that every value is used in exactly one pair, and the two values in each pair add up to a multiple of `k`.
+Split the list into pairs. Every value must be in exactly one pair, and the two values of each pair must add up to a multiple of `k`. The multiple can be zero or negative. Paired values can sit anywhere in the list.
 
-Return `true` if the list can be split this way, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if the list can be split this way, and `false` if it can't.
 
 ## Constraints
 
