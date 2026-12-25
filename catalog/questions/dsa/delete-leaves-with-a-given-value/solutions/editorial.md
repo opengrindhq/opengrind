@@ -12,7 +12,7 @@ This is correct, because it stops only when no target leaf is left. But every sw
 
 A long chain is the worst case. With 3,000 nodes, all targets except the root, each sweep cuts one node. That takes 3,000 sweeps and about 4.5 million looks.
 
-The time is O(n × h), where h is the height of the tree. The space is O(h), for the nodes waiting to be looked at. At this size it is fast enough, so it is a fair first answer.
+The time is O(n × h), where h is the height of the tree. The space is O(n): the nodes waiting take O(h), and the list of one sweep's cuts can hold half the tree. At this size it is fast enough, so it is a fair first answer.
 
 ## Visit children before parents
 
