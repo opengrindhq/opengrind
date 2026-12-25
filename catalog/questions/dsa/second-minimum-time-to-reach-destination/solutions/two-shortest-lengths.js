@@ -29,12 +29,12 @@ function secondMinimum(n, edges, time, change) {
             }
         }
     }
-    // The lights depend only on how many roads have been crossed, so simulate that many departures.
+    // The lights depend only on how many roads have been crossed, so walk that many roads.
     let t = 0;
-    for (let i = 0; i < second[n]; i++) {
-        const k = Math.floor(t / change);
-        if (k % 2 === 1) t = (k + 1) * change;
-        t += time;
+    for (let road = 1; road <= second[n]; road++) {
+        const phase = Math.floor(t / change);
+        const leave = phase % 2 === 0 ? t : (phase + 1) * change; // an odd phase is red: wait for green
+        t = leave + time;
     }
     return t;
 }
