@@ -36,7 +36,7 @@ Below a node, every other node lies in exactly one child's subtree. So adding th
 
 ### Near misses
 
-**Passing up only the node's own letter.** In the third example, nodes 0 and 3 carry a, with a c and a b between them. If those two report only their own letters, node 0 never hears of node 3 and answers 1, not 2.
+**Passing up only the node's own letter.** In the third example, nodes 0 and 3 carry a, with a c and a b between them. If the b and the c pass up only their own letters, node 0 never hears of node 3 and answers 1, not 2.
 
 **Going by node number.** A parent can have a larger number than its child. In the third example, node 4 is the parent of node 2. Counting down from the largest number sends node 4's counts up too early, and node 0 answers 1 again.
 
