@@ -12,9 +12,11 @@ public:
             const string& w = words[i];
             int n = (int)w.size();
             for (int a = 1; a <= n; a++) {
+                string prefix = w.substr(0, a);
                 for (int b = 1; b <= n; b++) {
+                    string suffix = w.substr(n - b);
                     // Words come in index order, so the latest store for a key keeps the largest index.
-                    best[w.substr(0, a) + "#" + w.substr(n - b)] = i;
+                    best[prefix + "#" + suffix] = i;
                 }
             }
         }
