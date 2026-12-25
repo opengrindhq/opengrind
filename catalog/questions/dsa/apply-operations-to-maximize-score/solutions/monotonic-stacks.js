@@ -16,13 +16,15 @@ function maximumScore(nums, k) {
   let st = [];
   for (let i = 0; i < n; i++) {
     while (st.length && score[st[st.length - 1]] < score[i]) st.pop();
-    left[i] = st.length ? st[st.length - 1] : -1;
+    const before = st.length ? st[st.length - 1] : -1;
+    left[i] = before;
     st.push(i);
   }
   st = [];
   for (let i = n - 1; i >= 0; i--) {
     while (st.length && score[st[st.length - 1]] <= score[i]) st.pop();
-    right[i] = st.length ? st[st.length - 1] : n;
+    const after = st.length ? st[st.length - 1] : n;
+    right[i] = after;
     st.push(i);
   }
 
@@ -43,8 +45,8 @@ function maximumScore(nums, k) {
   let remaining = k;
   for (const i of order) {
     if (remaining === 0) break;
-    const times = (i - left[i]) * (right[i] - i);
-    const take = Math.min(remaining, times);
+    const blocks = (i - left[i]) * (right[i] - i);
+    const take = Math.min(remaining, blocks);
     result = (result * powmod(nums[i], take)) % MOD;
     remaining -= take;
   }
