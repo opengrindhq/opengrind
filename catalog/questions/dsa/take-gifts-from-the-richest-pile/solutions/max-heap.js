@@ -13,10 +13,13 @@ function pickGifts(gifts, k) {
             i = largest;
         }
     };
-    for (let i = (heap.length >> 1) - 1; i >= 0; i--) siftDown(i);
-    for (let step = 0; step < k; step++) {
-        heap[0] = Math.floor(Math.sqrt(heap[0]));
+    for (let i = (heap.length >> 1) - 1; i >= 0; i--) siftDown(i);  // the biggest pile is now heap[0]
+    for (let second = 0; second < k; second++) {
+        const before = heap[0];
+        const after = Math.floor(Math.sqrt(before));
+        heap[0] = after;
         siftDown(0);
     }
-    return heap.reduce((a, b) => a + b, 0);
+    const total = heap.reduce((a, b) => a + b, 0);
+    return total;
 }

@@ -3,4 +3,5 @@ def pick_gifts(gifts: list[int], k: int) -> int:
     piles = sorted(gifts, reverse=True)
     for i in range(min(k, len(piles))):
         piles[i] = int(piles[i] ** 0.5)
-    return sum(piles)
+    total = sum(piles)
+    return total
