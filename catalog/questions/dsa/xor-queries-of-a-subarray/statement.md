@@ -1,8 +1,10 @@
-You are given an array `arr` of positive whole numbers, and a list `queries`. Each query is a pair `[left, right]` of positions in `arr`, with `left <= right`.
+You are given a list of positive integers `arr` and a list `queries`. Each query is a pair `[left, right]` of positions in `arr`, counted from 0.
 
-For each query, compute the XOR of every value from position `left` to position `right`, inclusive. XOR is the bitwise exclusive-or operation, the same one written `^` in most programming languages.
+For each query, find the XOR of all the values from position `left` to position `right`, both ends included. XOR is the bitwise exclusive or, written `^` in most languages. If the range holds one value, the answer is that value.
 
-Return a list with one answer per query, in the same order as `queries`.
+Return a list of the answers, in the same order as `queries`. Values and queries can repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

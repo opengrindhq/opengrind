@@ -7,11 +7,15 @@ public:
         // prefix[i] is the XOR of the values before position i.
         vector<int> prefix(arr.size() + 1, 0);
         for (size_t i = 0; i < arr.size(); i++) {
-            prefix[i + 1] = prefix[i] ^ arr[i];
+            int upToHere = prefix[i] ^ arr[i];
+            prefix[i + 1] = upToHere;
         }
         vector<int> answers;
         for (auto& query : queries) {
-            answers.push_back(prefix[query[1] + 1] ^ prefix[query[0]]);
+            int left = query[0], right = query[1];
+            int upToRight = prefix[right + 1];
+            int beforeLeft = prefix[left];
+            answers.push_back(upToRight ^ beforeLeft);
         }
         return answers;
     }
