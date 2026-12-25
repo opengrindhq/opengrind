@@ -26,7 +26,7 @@ The picture below runs this on the same example. The first two steps are jumps, 
 
 ### The last run
 
-Once one coordinate is at its start, the jumps must stop. That coordinate may not shrink again, so only the other one can change, by the same amount each time. Its gap to the start must be a whole number of those steps.
+Once one coordinate is at its start, the jumps must stop. That coordinate may not shrink again, so only the other one can change, by the same amount each time. It must be above its start, by a whole number of those steps.
 
 The picture below shows a gap that fails, with the start `(2, 1)` and the target `(2, 4)`.
 
