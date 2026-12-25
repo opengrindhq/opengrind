@@ -10,7 +10,7 @@ That scores 21, but the answer is 28. The rule fails because it never asks what 
 
 So ask for both ends. The score from taking an end has two parts: its product now, and the most the later turns can add to it. The second part is the same question on a shorter list. Work out both totals and keep the larger.
 
-The picture below draws every list the turns can leave. The lowest boxes are answered first. Watch for the two orange boxes.
+The picture below draws every list the first two takes can leave. The lowest boxes are answered first. Watch for the two orange boxes.
 
 <figure data-figure="every-order"></figure>
 
