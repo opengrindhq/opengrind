@@ -1,5 +1,5 @@
 def check_powers_of_three(n: int) -> bool:
-    # Wrong on purpose: greedy that takes the largest power strictly below what is left, so n = 3, 9, 27... fail.
+    # Wrong on purpose: takes the largest power strictly below what is left to make, so n = 3, 9, 27... fail.
     used = set()
     while n > 0:
         p = 1
