@@ -1,10 +1,10 @@
-You are given two integers representing a time on an analog 12-hour dial: `hour` and `minutes`.
+A clock with a 12-hour face shows the time given by two integers, `hour` and `minutes`. Its two hands make two angles, one each way round the face. Return the smaller one, in degrees.
 
-Both hands move continuously: the hour hand creeps forward as the minutes pass, so at 3:30 it sits halfway between the 3 and the 4. At `hour = 12` and `minutes = 0` both hands point straight up.
+<figure data-figure="question"></figure>
 
-Compute and return the measure of the smaller angle, in degrees, separated by the hour and minute hands. It is always between `0` and `180`.
+Both hands turn at a steady speed. The hour hand moves on as the minutes pass, so at 3:30 it is halfway between the 3 and the 4. At `hour = 12` and `minutes = 0` both hands point straight up.
 
-Any answer within `10^-5` of the exact value is considered correct.
+The answer is always between `0` and `180`, and it may hold a fraction. At 6:00 both angles are `180`. Any answer within `10^-5` of the exact value is correct.
 
 ## Constraints
 
