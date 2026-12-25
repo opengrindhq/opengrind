@@ -1,6 +1,6 @@
 function numEquivDominoPairs(dominoes) {
   let total = 0;
-  for (let i = 0; i < dominoes.length; i++) {
+  for (let i = 0; i < dominoes.length - 1; i++) {
     for (let j = i + 1; j < dominoes.length; j++) {
       const [a, b] = dominoes[i];
       const [c, d] = dominoes[j];
