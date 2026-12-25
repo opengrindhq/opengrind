@@ -8,21 +8,22 @@ public:
         row.push(root);
         int level = 0;
         while (!row.empty()) {
-            bool hasPrev = false;
-            long long prev = 0;
-            int width = row.size();
+            bool wantsOdd = level % 2 == 0;  // level 0 holds odd values, level 1 even ones, and so on
+            bool hasPrev = false;  // a new level starts with nothing to compare against
+            int prev = 0;
             queue<TreeNode*> below;
+            int width = row.size();
             for (int i = 0; i < width; i++) {
                 TreeNode* node = row.front();
                 row.pop();
-                long long v = node->val;
-                if (level % 2 == 0) {
-                    if (v % 2 == 0 || (hasPrev && v <= prev)) return false;
+                int value = node->val;
+                if (wantsOdd) {
+                    if (value % 2 == 0 || (hasPrev && value <= prev)) return false;
                 } else {
-                    if (v % 2 != 0 || (hasPrev && v >= prev)) return false;
+                    if (value % 2 != 0 || (hasPrev && value >= prev)) return false;
                 }
                 hasPrev = true;
-                prev = v;
+                prev = value;
                 if (node->left) below.push(node->left);
                 if (node->right) below.push(node->right);
             }

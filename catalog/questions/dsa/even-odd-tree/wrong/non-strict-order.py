@@ -5,18 +5,19 @@ def is_even_odd_tree(root):
     row = deque([root])
     level = 0
     while row:
+        wants_odd = level % 2 == 0  # level 0 holds odd values, level 1 even ones, and so on
         prev = None
         below = deque()
-        for _ in range(len(row)):
+        for i in range(len(row)):
             node = row.popleft()
-            v = node.val
-            if level % 2 == 0:
-                if v % 2 == 0 or (prev is not None and v < prev):  # wrong: equal values pass
+            value = node.val
+            if wants_odd:
+                if value % 2 == 0 or (prev is not None and value < prev):  # wrong: equal values pass
                     return False
             else:
-                if v % 2 == 1 or (prev is not None and v > prev):  # wrong: equal values pass
+                if value % 2 == 1 or (prev is not None and value > prev):  # wrong: equal values pass
                     return False
-            prev = v
+            prev = value
             if node.left is not None:
                 below.append(node.left)
             if node.right is not None:
