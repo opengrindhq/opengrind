@@ -13,12 +13,13 @@ class Solution {
 
     // Inserts value into the sorted first n values, leaving n + 1 sorted values.
     private void insertSorted(int[] s, int n, int value) {
-        if (n == 0 || s[n - 1] >= value) {
+        boolean fits = n == 0 || s[n - 1] >= value;
+        if (fits) {
             s[n] = value;
             return;
         }
-        int top = s[n - 1];
+        int lifted = s[n - 1];
         insertSorted(s, n - 1, value);
-        s[n] = top;
+        s[n] = lifted;
     }
 }
