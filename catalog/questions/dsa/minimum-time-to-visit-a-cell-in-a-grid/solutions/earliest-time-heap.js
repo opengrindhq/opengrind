@@ -1,6 +1,8 @@
 function minimumTime(grid) {
   const m = grid.length, n = grid[0].length;
+  // If both neighbours of the start are still closed at second 1, there is nowhere to step.
   if (grid[0][1] > 1 && grid[1][0] > 1) return -1;
+  // The earliest second you can stand on each cell.
   const best = Array.from({ length: m }, () => new Array(n).fill(Infinity));
   best[0][0] = 0;
 
@@ -39,15 +41,20 @@ function minimumTime(grid) {
   const dr = [1, -1, 0, 0], dc = [0, 0, 1, -1];
   while (heap.length > 0) {
     const [t, r, c] = pop();
+    const found = []; // the cells given a second from here: row, column, step, opens, arrive
     if (t > best[r][c]) continue;
     if (r === m - 1 && c === n - 1) return t;
+    const step = t + 1; // the first second you could step to a neighbour
     for (let d = 0; d < 4; d++) {
       const nr = r + dr[d], nc = c + dc[d];
       if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;
-      let arrive = t + 1;
-      const g = grid[nr][nc];
-      if (g > arrive) arrive = (g - arrive) % 2 === 0 ? g : g + 1;
+      const opens = grid[nr][nc];
+      let arrive = step;
+      // Stepping back and forth costs two seconds at a time, so a closed cell is
+      // entered when it opens if that is an even wait, and one second later if not.
+      if (opens > step) arrive = (opens - step) % 2 === 0 ? opens : opens + 1;
       if (arrive < best[nr][nc]) {
+        found.push([nr, nc, step, opens, arrive]);
         best[nr][nc] = arrive;
         push([arrive, nr, nc]);
       }
