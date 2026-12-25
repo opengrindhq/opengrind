@@ -8,7 +8,8 @@ function minCost(flowers) {
     let i = 0;
     while (i < types.length) {
         purchases++;
-        const reach = types[i] + 4;
+        const bought = types[i];
+        const reach = bought + 4;
         while (i < types.length && types[i] <= reach) i++;
     }
     return purchases;
