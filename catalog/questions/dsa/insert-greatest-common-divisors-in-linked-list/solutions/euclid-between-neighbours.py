@@ -1,12 +1,12 @@
 def insert_greatest_common_divisors(head: ListNode) -> ListNode:
-    def divisor(a: int, b: int) -> int:
-        while b:
-            a, b = b, a % b
-        return a
-
     node = head
     while node and node.next:
         nxt = node.next
-        node.next = ListNode(divisor(node.val, nxt.val), nxt)
-        node = nxt
+        a, b = node.val, nxt.val
+        while b:
+            left = a % b  # what stays of a after cutting b off as often as it fits
+            a, b = b, left
+        middle = ListNode(a, nxt)
+        node.next = middle
+        node = nxt  # past the new node, to the next original one
     return head
