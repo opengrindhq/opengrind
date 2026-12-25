@@ -4,7 +4,7 @@ Every position has a nearest copy of `c`, but it may be behind you or ahead of y
 
 The plain way is to check them all. First collect the positions where `c` occurs. Then, for each index, measure the distance to every copy and keep the smallest.
 
-The picture below does this on the first example, where `o` sits at positions 1 and 5. Each step fills one row.
+The picture below does this on the first example, where `o` sits at positions 1 and 5. Each step fills one column.
 
 <figure data-figure="every-copy"></figure>
 
