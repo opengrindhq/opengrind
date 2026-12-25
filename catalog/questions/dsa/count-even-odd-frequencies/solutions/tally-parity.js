@@ -1,9 +1,12 @@
 function countEvenOddFrequencies(arr) {
-    const counts = new Map();
-    for (const v of arr) counts.set(v, (counts.get(v) || 0) + 1);
-    let odd = 0;
-    for (const c of counts.values()) {
-        if (c % 2 === 1) odd++;
+    const tallies = new Map();
+    for (const value of arr) {
+        const tally = (tallies.get(value) || 0) + 1;
+        tallies.set(value, tally);
     }
-    return [odd, counts.size - odd];
+    let odd = 0;
+    for (const tally of tallies.values()) {
+        if (tally % 2 === 1) odd++;
+    }
+    return [odd, tallies.size - odd]; // every tally that isn't odd is even
 }
