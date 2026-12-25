@@ -46,7 +46,7 @@ The 2 can turn up at any step, so the loop must go on until `n` is 0.
 
 ### Starting from the largest power
 
-You can also work downwards: take the largest power that fits, subtract it, and repeat. If you need the same power twice, the answer is false. Take care: a power equal to what is left also fits. The next picture takes only powers strictly below it, on 3.
+You can also work downwards: take the largest power that fits, subtract it, and repeat. If you need the same power twice, the answer is false. Take care: a power equal to what is left also fits. The next picture shows a version that misses this, on 3.
 
 <figure data-figure="skips-equal"></figure>
 
