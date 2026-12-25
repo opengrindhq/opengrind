@@ -1,27 +1,33 @@
 ## Pattern
 
-Search over strings one swap at a time, and keep the search small by only trying swaps that can help.
+Breadth-first search over strings, one swap at a time, where each string only tries the swaps that can start a best plan.
 
 ## Key insight
 
-Look at the leftmost wrong position. A swap that puts the right letter there is the only kind of move that makes progress, and a swap with a position that is already right never helps. With that rule the search stays narrow.
+The swaps of a best plan can be reordered so that the leftmost wrong position is fixed first, with a letter that is itself out of place. So at each string, only those few swaps need trying.
 
 ## Questions that lead there
 
-1. Count the wrong positions. If every swap fixed two of them, what would the answer be?
-2. Can a swap fix only one wrong letter? Think of three letters that each need to move.
-3. Take the leftmost wrong position. Which later positions could supply the letter it needs?
-4. Should a swap ever move a letter out of a place where it is already right?
-5. Many different swap orders reach the same string. How would you avoid counting that string twice?
-6. Explore one swap deep, then two, and so on. What search does that remind you of?
+1. Show `question`. Which positions are wrong, and how many of them can one swap fix?
+2. Think of each string as a point and each swap as a line between two points. What is the question asking for now?
+3. How would you find the fewest swaps with no cleverness at all? Show `every-swap`, then step through it.
+4. How many strings did it reach for five letters? What happens with twenty?
+5. Look at the leftmost wrong position. Must some swap bring the right letter there? Does it matter when?
+6. Several later positions may hold that letter. What if we always take the first one? Show `first-match`, then step through it.
+7. What did its first swap break? Which positions should we never take a letter from?
+8. Two copies are still left. Can we tell which one is better? What do we do when we can't?
+9. Show `leftmost`, then step through it. At each step, why is this position used, skipped or ruled out?
+10. Two different first swaps can lead to the same string later. How do we avoid searching it twice?
 
 ## Traps
 
-- **Halving the wrong positions.** Ask: "Can three letters that each need to move be fixed in pairs?" Let them run `trap-halve`.
-- **Taking the first matching letter.** Ask: "Does your swap move a letter that was already right?" Let them run `trap-first-fit`.
+- **Halving the count of wrong positions.** Ask: "Can three letters that each need to move be fixed in pairs?" Let them run `trap-halve`: halving gives 1, and the answer is 2.
+- **Taking a letter that is already right.** Ask: "Was that letter wrong where it was?" Let them run `trap-first-fit`: it gives 2, and the answer is 1.
+- **Taking the first wrong copy and never trying the others.** Ask: "What does the other copy lead to?" Let them run `example-4`: it gives 3, and the answer is 2.
+- **Forgetting the strings already reached.** The answer stays right, but the same strings are searched again and again. On `max-rotation` that makes more than 1.2 million entries instead of 13,120.
 
 ## Prerequisites
 
 - Breadth-first search, and why it finds the fewest steps.
-- Sets of strings, to skip states already seen.
-- Counting letters in a pair of strings.
+- A set of strings, to skip those already reached.
+- Swapping two letters of a string by position.

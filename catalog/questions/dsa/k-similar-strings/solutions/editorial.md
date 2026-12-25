@@ -1,13 +1,51 @@
 ## Search every swap
 
-Start from `s1` and search outwards, one swap at a time. At each string, try swapping every pair of positions. The first level where `s2` appears gives the answer, since breadth-first search finds the fewest swaps. This is correct, but the number of strings grows very fast: with 20 letters there can be a very large number of arrangements. That is O(n^2 * S) time and O(S) space, where `S` is the number of strings visited.
+When a letter repeats, several copies could fill the same position. Some choices cost more swaps than others, and you can't tell which by looking.
+
+The simple way is to try everything. Think of each string as a point. A line joins two points when one swap turns one string into the other. Now we want the shortest path from `s1` to `s2`.
+
+Every swap costs one step. So look at all strings one swap away, then all strings two swaps away, and so on. The first time the target appears, no shorter way exists. This is breadth-first search. It keeps the waiting strings in a queue: they join at the back and leave from the front.
+
+The picture below runs it on the fourth example. Watch how fast the lower part fills.
+
+<figure data-figure="every-swap"></figure>
+
+The five letters `abbcb` have only 20 different orders, and the search reached 19 of them. With 20 letters there can be trillions.
+
+### Cost
+
+Let S be the number of strings reached. Each one has about n² / 2 pairs of positions, and building a new string copies n letters. That is O(n³ × S) time. Storing the strings takes O(n × S) space.
 
 ## Fix the leftmost wrong letter first
 
-Most swaps are wasted. Look at the leftmost position that is wrong. Some swap has to bring the letter `s2` wants there. Only a later position that holds that letter and is itself wrong is worth swapping with, because a swap with a position that is already right breaks a match.
+Most of those swaps lead nowhere. We need a rule that keeps only the useful ones.
 
-So the search only ever makes useful swaps. Run it breadth-first, keep a set of strings already seen, and stop at the first level where `s2` appears.
+Look at the leftmost position that is wrong. The letter it needs must come from somewhere to its right. A quick idea is to take the first matching letter. The picture below shows that walk on the same example.
 
-Walk through `s1 = "abcd"` and `s2 = "dcba"`. Position 0 is wrong: it holds `a` and needs `d`. The only later `d` is at position 3, and it is wrong there, so swap 0 and 3 to get `dbca`. Position 1 is now wrong: it holds `b` and needs `c`. The `c` at position 2 is wrong, so swap 1 and 2 to get `dcba`, which is `s2`. Two levels, so the answer is 2.
+<figure data-figure="first-match"></figure>
 
-Each string is expanded with at most `n` useful swaps. Only strings on useful paths are visited, so the search stays far smaller than trying every swap, though in the worst case `S` can still be large. This is O(n^2 * S) time in the worst case, and O(n * S) space, where `S` is the number of strings visited.
+It makes four swaps instead of two. The first swap took a `b` that was already right. So rule out right positions. Two copies of `b` are still left, at positions 2 and 4, and the nearer one costs an extra swap. We can't tell which copy is best, so we try each one.
+
+That gives the search far fewer swaps to try. At each string, find the leftmost wrong position. Swap in the letter it needs from every later position that holds that letter and is itself wrong. The picture below looks at one later position in each step.
+
+<figure data-figure="leftmost"></figure>
+
+The answer is the same, and only 5 strings were reached instead of 19.
+
+### Why nothing is missed
+
+Call the leftmost wrong position `i`. Take any best plan and follow its letters. Position `i` gets its letter from some position `j`. Position `j` gets its own from another position, and so on, until the trail comes back to `i`. That is a loop.
+
+A loop of L positions takes L − 1 swaps. Each swap can put one letter right and leave a loop one shorter. We may begin at any position of the loop, so we may begin with the leftmost wrong one.
+
+A right position never needs to be in a loop. It gives away the same letter it takes in, so that letter could skip it, which saves a swap. So the first swap of some best plan is always among the ones we try.
+
+This also shows why halving the count of wrong positions fails. In `trap-halve`, three wrong letters form one loop, so they take 2 swaps, not 1.
+
+### Remember the strings already reached
+
+Different swaps can lead to the same string. In the second example, both first swaps of `aabb` lead on to `bbaa`. A set of strings already reached lets each one be searched once. On `max-rotation` the search reaches 13,120 strings. Without the set, it would list more than 1.2 million, nearly all repeats.
+
+### Cost
+
+Each string tries at most n swaps, and building a new string copies n letters. That is O(n² × S) time, and O(n × S) space for the strings. S is much smaller than before, but it can still grow quickly with the length. The limit of 20 letters keeps it small enough.
