@@ -1,5 +1,5 @@
 def can_sort_array(nums: list[int]) -> bool:
-    # Wrong on purpose: sorts each set-bit group across the whole array, ignoring the numbers between them.
+    # Wrong on purpose: gathers equal counts of set bits from the whole array and sorts them, ignoring the numbers between them.
     groups: dict[int, list[int]] = {}
     for i, x in enumerate(nums):
         groups.setdefault(bin(x).count("1"), []).append(i)
