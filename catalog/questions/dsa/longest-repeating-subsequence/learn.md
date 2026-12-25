@@ -16,7 +16,7 @@ Read the two copies as a common subsequence of the text with itself. One rule is
 6. Look at the last letter each copy may use. When can both copies end there, and what does that add?
 7. When they can't, what are the two smaller questions left?
 8. Show `table`, then step through it. Before each step, ask which case it is and which cell the value comes from.
-9. What do the orange cells have in common? Why does the last cell always turn out to be one of them?
+9. What do the orange cells have in common? The last cell is one of them too, though it ends up green as the answer. Why is it always on that line of cells?
 
 ## Traps
 
