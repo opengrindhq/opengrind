@@ -1,26 +1,35 @@
 ## Pattern
 
-Flip "take from both ends" into "leave one middle block", then find the widest block that leaves enough behind.
+A sliding window over the part you leave: takes from the two ends turned into one block in the middle.
 
 ## Key insight
 
-Characters taken from the two ends are everything outside one contiguous middle block. If a letter appears `t` times overall and `c` times inside the block, you collect `t - c` of it, so the block may hold at most `t - k`. The fewest moves is the shortest outside, which is the string length minus the widest such block.
+You own k of a letter exactly when at most its total minus k stay in the middle block. Fewest takes means the longest block within all three limits. Adding a letter never lowers a count, so a window finds it in one pass.
 
 ## Questions that lead there
 
-1. What do the characters you do not take look like in the string?
-2. If the middle block holds many copies of a letter, how many did you collect?
-3. How long may the middle block be for a given letter?
-4. Which block do you want to find, and how can its counts be kept current as you move?
-5. How do you know at the start that the answer is possible at all?
+1. Show `question`. Would you take an end whose letter you don't need?
+2. Show `needed-ends`, then step through it. Where is the letter that is missing when it stops?
+3. Does the order of the takes change what you own? So which two numbers describe any set of takes?
+4. How would you try them all? Show `every-cut`, then step through it.
+5. How many pairs is that for 100,000 letters?
+6. Whatever you take from the ends, what shape is the part that is left?
+7. The string holds three c's and you must own one. How many c's may stay?
+8. All three letters have a limit like that. Which block within the limits do you want, and why?
+9. A block is over a limit. Can a later end ever fix it? So what do you do with its first letter?
+10. Show `window`, then step through it. When the second b arrives, why isn't one drop enough?
+11. There is a loop inside a loop. How many times can one letter come in, and how many times can it leave?
 
 ## Traps
 
-- **Grabbing a needed end whenever one is available.** `greedy-trap` shows a walk that stops with a letter still missing.
-- **Using only one end.** `one-side-trap` needs a few characters from each side, so a prefix-only or suffix-only answer is too long.
-- **Forgetting that k can be zero.** `k-zero-six` expects 0 minutes, which a version that always takes something gets wrong.
+- **Taking an end only when its letter is needed.** Show the needed-ends picture and ask what sits behind the two ends. Let them run `greedy-trap`.
+- **Using only one end.** Ask what the shortest take from the left alone costs, then from the right alone. Let them run `one-side-trap`.
+- **Dropping only one letter.** Ask whether the letter that left was the one over its limit. Let them run `example-4`.
+- **Skipping the check on the totals.** Ask what the limit is for a letter the string doesn't have. Let them run `aab-no-c`.
+- **Not allowing zero takes.** Ask what you need when k is zero. Let them run `k-zero-six`.
 
 ## Prerequisites
 
 - Counting the letters of a string.
-- Moving two indices forward over a string without ever moving them back.
+- Prefix counts: how many of each letter the first positions hold.
+- Moving two positions forward over a string.

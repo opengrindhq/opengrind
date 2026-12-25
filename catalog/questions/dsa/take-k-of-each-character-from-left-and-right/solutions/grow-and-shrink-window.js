@@ -7,14 +7,17 @@ function takeCharacters(s, k) {
     const counts = [0, 0, 0];
     let left = 0, widest = 0;
     for (let right = 0; right < n; right++) {
-        const i = s.charCodeAt(right) - 97;
+        const letter = s[right];
+        const i = letter.charCodeAt(0) - 97;
         counts[i]++;
         // The untaken middle may not hold more than total - k of any letter.
         while (counts[i] > allowed[i]) {
-            counts[s.charCodeAt(left) - 97]--;
+            const dropped = s[left];
+            counts[dropped.charCodeAt(0) - 97]--;
             left++;
         }
-        widest = Math.max(widest, right - left + 1);
+        const length = right - left + 1;
+        widest = Math.max(widest, length);
     }
     return n - widest;
 }
