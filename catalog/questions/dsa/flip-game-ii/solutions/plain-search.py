@@ -1,14 +1,13 @@
 def can_win(current_state):
-    s = list(current_state)
+    def mover_wins(state):
+        for i in range(len(state) - 1):
+            if state[i] == "+" and state[i + 1] == "+":
+                after = state[:i] + "--" + state[i + 2 :]
+                other_wins = mover_wins(after)
+                if not other_wins:
+                    result = True
+                    return result
+        result = False
+        return result
 
-    def first_wins():
-        for i in range(len(s) - 1):
-            if s[i] == "+" and s[i + 1] == "+":
-                s[i] = s[i + 1] = "-"
-                opponent_wins = first_wins()
-                s[i] = s[i + 1] = "+"
-                if not opponent_wins:
-                    return True
-        return False
-
-    return first_wins()
+    return mover_wins(current_state)

@@ -1,13 +1,28 @@
 def can_win(current_state):
-    score = [0] * (len(current_state) + 1)
-    for n in range(2, len(current_state) + 1):
-        reachable = {score[i] ^ score[n - 2 - i] for i in range(n - 1)}
+    size = len(current_state)
+    score = [0, 0]
+    for n in range(2, size + 1):
+        reachable = set()
+        for i in range(n - 1):
+            rest = n - 2 - i
+            left = score[i]
+            right = score[rest]
+            together = left ^ right
+            reachable.add(together)
         value = 0
         while value in reachable:
             value += 1
-        score[n] = value
+        score.append(value)
 
     total = 0
-    for block in current_state.split("-"):
-        total ^= score[len(block)]
+    block = 0
+    for c in current_state:
+        if c == "+":
+            block += 1
+        else:
+            worth = score[block]
+            total ^= worth
+            block = 0
+    worth = score[block]
+    total ^= worth
     return total != 0
