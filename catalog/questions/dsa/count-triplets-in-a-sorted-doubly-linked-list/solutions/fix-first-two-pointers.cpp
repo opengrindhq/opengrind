@@ -8,7 +8,10 @@ public:
             Node* left = first->next;
             Node* right = tail;
             while (left != right && right->next != left) {
-                long long total = (long long)first->val + left->val + right->val;
+                int fixed = first->val;
+                int low = left->val;
+                int high = right->val;
+                long long total = (long long)fixed + low + high;
                 if (total == x) {
                     count++;
                     left = left->next;

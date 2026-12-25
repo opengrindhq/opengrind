@@ -7,7 +7,10 @@ def count_triplets(head, x):
     while first is not None:
         left, right = first.next, tail
         while left is not right and right.next is not left:
-            total = first.val + left.val + right.val
+            fixed = first.val
+            low = left.val
+            high = right.val
+            total = fixed + low + high
             if total == x:
                 count += 1
                 break
