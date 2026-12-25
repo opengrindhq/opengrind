@@ -14,7 +14,7 @@ It is correct, because no run is skipped. But most of the adding is repeated. Th
 
 The run from 0 to 2 is the run from 0 to 1 with one more number. So keep the total while the end moves right, and add only the new number.
 
-The picture below fills the same grid. Watch the arrow: each total comes from the one on its left.
+The picture below fills the same grid. Each total comes from the one on its left. In the list, the numbers already added are grey and the new one is blue.
 
 <figure data-figure="one-more-number"></figure>
 
