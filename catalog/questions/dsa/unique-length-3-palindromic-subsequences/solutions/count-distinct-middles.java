@@ -10,16 +10,20 @@ class Solution {
         }
         int total = 0;
         for (int letter = 0; letter < 26; letter++) {
-            if (first[letter] < 0 || last[letter] - first[letter] < 2) continue;
-            // Each letter that can sit between the two ends counts once.
-            boolean[] seen = new boolean[26];
-            for (int i = first[letter] + 1; i < last[letter]; i++) {
-                int middle = s.charAt(i) - 'a';
-                if (!seen[middle]) {
-                    seen[middle] = true;
-                    total++;
+            int start = first[letter], end = last[letter];
+            boolean[] middles = new boolean[26];
+            int count = 0;
+            if (end - start >= 2) {
+                // Each letter that can sit between the two ends counts once.
+                for (int i = start + 1; i < end; i++) {
+                    int middle = s.charAt(i) - 'a';
+                    if (!middles[middle]) {
+                        middles[middle] = true;
+                        count++;
+                    }
                 }
             }
+            total += count;
         }
         return total;
     }
