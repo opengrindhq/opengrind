@@ -1,27 +1,33 @@
 ## Pattern
 
-Answer many range questions over one list, where each question asks about a range of the list rather than a single item.
+Prefix sums: store the total before every position once, then answer any range as one total minus another.
 
 ## Key insight
 
-Each word's answer does not depend on the query, so test each word once and store running totals. A range is then the total at its end minus the total just before its start.
+Whether a word counts does not depend on the query, so test each word once and keep a running count. The count in a range is the count up to its end minus the count before its start.
 
 ## Questions that lead there
 
-1. What decides whether one word counts? Does it need the other words?
-2. If you test every word in a range for each query, how much work is that for 100,000 queries?
-3. Once every word is marked, what do you need to know about a range?
-4. How can you get the number of marks in any range from numbers you stored once?
-5. Where exactly does the range start and end, and which totals do you subtract?
+1. Show `question`. How do you decide whether one word counts? Do you need the other words?
+2. How would you answer one query with no cleverness? Show `every-scan`, then step through the first line.
+3. Step through the second and third lines. What is being done again?
+4. How many tests is that for 100,000 long queries on 100,000 words?
+5. Suppose each word is tested only once. What could you store so that a query adds up nothing? Show `build`, then step through it.
+6. Take index 4 in the running counts. Which words does that entry cover? Is the word at index 4 one of them?
+7. For the query from 1 to 3, which entry covers every word up to index 3? What does it count that you don't want?
+8. Which entry holds exactly that extra part? Show `subtract`, then step through it.
+9. What happens when a query starts at index 0?
+10. What if you read the entry at r, not the one after it? Show `stops-early`, then step through it.
 
 ## Traps
 
-- **Checking only the start.** Ask: "Does a word that starts with a vowel and ends with a consonant count?" Let them run `starts-only-trap`.
-- **Leaving out the last index.** Ask: "Is the word at index r inside the range?" Let them run `right-end-trap`.
-- **Forgetting the one-letter word.** Ask: "What does a word of length one start and end with?" Let them run `single-vowel-word`.
+- **Checking only the first letter.** Ask: "Does a word that starts with a vowel and ends with a consonant count?" Let them run `starts-only-trap`.
+- **Reading the entry at r.** Ask: "Does that entry include the word at r?" Let them run `right-end-trap`.
+- **No zero in front.** Ask: "What comes before a range that starts at index 0?" Without that first entry there is nothing to take away. Let them run `right-end-trap` on this version too.
+- **Asking for two separate letters.** Ask: "What are the first and last letters of a one-letter word?" Let them run `single-vowel-word`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Running totals, and what they mean for a range.
-- Reading a pair of inclusive indices.
+- Reading the first and last letter of a string.
+- Ranges with both ends included.
