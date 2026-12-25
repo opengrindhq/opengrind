@@ -1,15 +1,52 @@
 ## Mark every meeting day in a set
 
-Go through each meeting and add every day from its start to its end into a set. The number of distinct days in the set is the number of busy days, so the answer is `days` minus the size of the set. This is correct, and it is easy to write. But a meeting can run for up to a billion days, and there can be 100,000 meetings. The work follows the total length of the meetings, which can reach 10^14. Time and space are O(sum of meeting lengths).
+Meetings overlap, so their lengths don't say how many days they cover together. One day may sit inside many meetings, and it must count once.
 
-## Sort by start, then count the covered stretches
+The simplest way is to look at every day of every meeting and put it in a set, which keeps each value only once. The days in the set are the covered days. The rest of `days` are free.
 
-The trick is to count covered days in blocks, not one by one. Sort the meetings by start day. Keep one block, the run of covered days so far, with a start and an end.
+The picture below does this for the first example. Watch the bottom row when day 3 comes round a second time.
 
-Take the next meeting. If its start is after the block's end, the block is finished: add its length to the total and start a new block. Otherwise the meeting starts on or before the block's last day, so extend the block's end to the larger of the two ends. Taking the larger end matters: a meeting that sits inside the block must not shorten it.
+<figure data-figure="mark"></figure>
 
-After the last meeting, add the final block. The answer is `days` minus that total.
+It is correct, but the work follows the lengths of the meetings. With 100,000 meetings of up to a billion days each, that can be 10^14 steps. The set can also grow to a billion days. Time is O(total length of the meetings), and space is at most the same.
 
-Take `days = 10` and meetings `[2, 3], [3, 5], [9, 9]`. Sorted, they are already in order. The first block starts at `[2, 3]`. The meeting `[3, 5]` starts on day 3, which is inside the block, so the block grows to end at 5. The meeting `[9, 9]` starts after day 5, so the block 2 to 5 is closed: 4 days. The new block is 9 to 9, one day. Total covered: 4 + 1 = 5. The answer is 10 - 5 = 5.
+## Count the covered days block by block
 
-Time is O(n log n) for the sort, and space is O(n) for the sorted copy.
+A meeting's length takes one subtraction: `end - start + 1`, where the 1 is there because both ends count. So why not add up the lengths and never look at a day? The picture below tries it on 8 days with meetings `[3, 5]` and `[4, 6]`.
+
+<figure data-figure="lengths"></figure>
+
+Shared days are counted twice. We can still use lengths, but only of stretches that share no day. Call such a stretch a **block**: covered days in a row, from one or more meetings.
+
+The next picture, on the third example, shows when a block is safe to count.
+
+<figure data-figure="gap"></figure>
+
+Sorting by start is what makes this work. When a meeting starts after the block's end, every meeting after it does too. So the block is finished, and one subtraction counts it.
+
+Sort the meetings by start, then take them in turn, keeping only the current block:
+
+- **The meeting starts on or before the block's end.** It joins. The end becomes the larger of the two ends.
+- **It starts after the end.** Add the block's length to the covered days, and open a new block with this meeting.
+
+After the last meeting, add the block that is still open. The answer is `days` minus the covered days. The picture below walks the first example.
+
+<figure data-figure="walk"></figure>
+
+### Why it is correct
+
+A joining meeting starts inside the block, so the block stays one unbroken stretch of covered days. A new block opens only after the old one ends, so no two blocks share a day. Every meeting is in some block. So each covered day is counted exactly once.
+
+A meeting that starts the very next day, such as `[3, 4]` after `[1, 2]`, opens a new block. The two blocks share no day, so the count is still right.
+
+### The slip to avoid
+
+A meeting can sit wholly inside the block and end before it does. The picture below copies the new end every time, on 12 days with `[1, 10]`, `[2, 3]` and `[4, 5]`.
+
+<figure data-figure="shrink"></figure>
+
+Always keep the larger end.
+
+### Cost
+
+Sorting takes O(n log n) time for n meetings, and the walk adds O(n). Nothing depends on `days` or on how long a meeting is. The sorted copy takes O(n) space.
