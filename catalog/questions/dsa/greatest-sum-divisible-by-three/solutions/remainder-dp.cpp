@@ -5,18 +5,20 @@ using namespace std;
 class Solution {
 public:
     int maxSumDivThree(vector<int>& nums) {
-        const long long NEG = -1000000000000000000LL;
-        // best[r]: the largest sum of a chosen set whose remainder mod 3 is r (NEG if there is none yet).
-        long long best[3] = {0, NEG, NEG};
+        const int neg = -1;
+        // best[r]: the largest sum so far that leaves remainder r (neg if there is none yet).
+        vector<int> best = {0, neg, neg};
         for (int x : nums) {
-            long long nxt[3] = {best[0], best[1], best[2]};
+            // Read from a copy, so x is added at most once.
+            vector<int> before = best;
             for (int r = 0; r < 3; r++) {
-                if (best[r] == NEG) continue;
+                if (before[r] == neg) continue;
+                int total = before[r] + x;
                 int t = (r + x) % 3;
-                nxt[t] = max(nxt[t], best[r] + x);
+                int held = best[t];
+                best[t] = max(held, total);
             }
-            for (int r = 0; r < 3; r++) best[r] = nxt[r];
         }
-        return (int)best[0];
+        return best[0];
     }
 };

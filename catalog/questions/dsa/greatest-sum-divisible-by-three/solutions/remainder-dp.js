@@ -1,14 +1,17 @@
 function maxSumDivThree(nums) {
-    // best[r]: the largest sum of a chosen set whose remainder mod 3 is r (-Infinity if there is none yet).
-    let best = [0, -Infinity, -Infinity];
+    const neg = -Infinity;
+    // best[r]: the largest sum so far that leaves remainder r (neg if there is none yet).
+    const best = [0, neg, neg];
     for (const x of nums) {
-        const nxt = best.slice();
+        // Read from a copy, so x is added at most once.
+        const before = best.slice();
         for (let r = 0; r < 3; r++) {
-            if (best[r] === -Infinity) continue;
+            if (before[r] === neg) continue;
+            const total = before[r] + x;
             const t = (r + x) % 3;
-            nxt[t] = Math.max(nxt[t], best[r] + x);
+            const held = best[t];
+            best[t] = Math.max(held, total);
         }
-        best = nxt;
     }
     return best[0];
 }
