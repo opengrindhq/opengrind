@@ -22,7 +22,6 @@ Everyone below a road must cross it, whatever the plan. So each road needs that 
 - **Rounding down.** Ask: "One person is in a car with three seats. Does the car still have to drive?" Let them run `floor-trap`.
 - **One car for each person.** Ask: "Two people are in the same city, and a car seats two. How many cars leave?" Let them run `one-car-per-rep-trap`.
 - **Using a count too early.** Going from the highest city number down reaches city 4 before cities 2 and 3. Ask what its count is at that moment. Let them run `example-4`.
-- **Recursion on a long line.** A recursive version makes one nested call for each city on the line, and Python stops it. Let them run `long-chain-one-seat`.
 
 ## Prerequisites
 
