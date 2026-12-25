@@ -1,25 +1,32 @@
 ## Pattern
 
-Count items on each side, then compare the counts.
+Compare two collections by how many of each item they hold, not by where each item sits.
 
 ## Key insight
 
-The gap between two counts is the same as one count minus the other. A single signed tally per letter therefore holds everything the comparison needs.
+The rule asks only about the gap between two numbers, never the numbers themselves. So one count for each letter is enough: word1 adds one, word2 takes one away, and what is left is the gap. The words are close when every count ends at most three away from zero.
 
 ## Questions that lead there
 
-1. What number do you need for each letter, from each word?
-2. Do you need both numbers, or only their difference?
-3. Which letters must be compared, and how do you make sure none is skipped?
-4. What exact gap is allowed, and does that include the limit itself?
+1. Show `question`. Pick the letter z. What do you need to know about it, and from which word?
+2. Does it matter where in a word a letter sits?
+3. If you did one letter at a time, how many times would you read each word?
+4. Do you need both numbers for a letter, or only the gap between them? Could one number hold that gap while you read?
+5. Show `tally`, then step through it. What does a count below zero say? Why does 3 away from zero still pass?
+6. A count may pass 3 after word1 alone. Why can't you stop there and say false?
+7. Which letters must be checked at the end? Show `word1-only`, then step through it. Which letter did nobody compare?
+8. Show `other-letter`, then step through it on the same words. What did the count of e catch?
+9. Show `strict`, then step through it. Which word in the rule does this check get wrong?
 
 ## Traps
 
-- **Strict comparison.** Ask whether a gap of exactly three is allowed. Let them run `exact-limit`.
-- **Letters from one word only.** Ask whether a letter present only in the second word has a gap. Let them run `unseen-letters`.
-- **Equal words.** Two identical words must always be close. Let them run `same-word`.
+- **Checking only the letters of word1.** Ask whether a letter that only word2 has can have a gap. Let them run `unseen-letters`.
+- **Refusing a gap of exactly three.** Ask what "at most three" allows. Let them run `exact-limit`.
+- **Forgetting that a count can be below zero.** Ask what a count of -4 says, and whether testing `count <= 3` refuses it. Let them run `unseen-letters`.
+- **Comparing position by position.** Ask whether two words with the same letters in another order are close. Let them run `example-3`.
 
 ## Prerequisites
 
-- Counting items with an array indexed by letter.
-- Using absolute values to compare a signed difference with a limit.
+- Reading a string letter by letter.
+- A list used as a count for each letter, found from the letter's place in the alphabet.
+- Absolute value, the distance of a number from zero.
