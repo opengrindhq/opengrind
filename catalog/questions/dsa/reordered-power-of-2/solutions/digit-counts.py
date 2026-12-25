@@ -1,9 +1,17 @@
-from collections import Counter
-
-
 def reordered_power_of2(n):
-    wanted = Counter(str(n))
+    wanted = digit_counts(n)
     for exponent in range(40):
-        if Counter(str(1 << exponent)) == wanted:
+        power = 1 << exponent
+        counts = digit_counts(power)
+        if counts == wanted:
             return True
     return False
+
+
+def digit_counts(value):
+    counts = [0] * 10
+    while value > 0:
+        digit = value % 10
+        counts[digit] += 1
+        value //= 10
+    return counts
