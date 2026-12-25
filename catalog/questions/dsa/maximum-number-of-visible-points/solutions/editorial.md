@@ -1,17 +1,47 @@
 ## Try a wedge starting at each point
 
-Each point other than the watcher's spot has a direction, measured counterclockwise from east. The best wedge can always be turned so that it starts at one of these directions. So try each one as the start. For each start, count the directions that fall within `angle` degrees of it, going counterclockwise and wrapping past 360. Keep the largest count, then add the points at the spot.
+The watcher can face any direction at all, and there is no end of those. We need a short list of directions that is sure to hold a best one.
 
-This is correct, but with 100,000 points it means about 10 billion comparisons: O(n²) time, O(n) space.
+First, turn each point into one number: its direction from the watcher, in degrees counterclockwise from east. The function `atan2` gives it. A point at the watcher's own spot has no direction. It is always seen, so we count it apart and add it at the end.
+
+Now take any wedge that sees something. Turn it counterclockwise until its first edge touches a point it holds. It loses nothing, because that edge crossed only empty space.
+
+<figure data-figure="turn"></figure>
+
+So some best wedge starts exactly at a point's direction, and those starts are the only ones to try. For each start, measure the turn from it to every point. The turn wraps round: from 315° on to 45° is 90°. Count the turns that fit in `angle`.
+
+The picture below runs this on the fourth example. The two points at 45° are both counted, since points never block each other.
+
+<figure data-figure="every-start"></figure>
+
+### Cost
+
+Each of the `n` starts measures `n` turns, so this takes O(n²) time. With 100,000 points that is 10 billion turns, far too slow. The list of directions takes O(n) space.
 
 ## Sort the directions and slide a window
 
-Work out each direction and sort the list. Now a wedge is a run of neighbours in that list, and as its start moves forward, its far end never moves back. Two indices do the job in one pass.
+Each start measured every point again, though the next wedge sees nearly the same points. Put the directions in order, and the points in a wedge are always next to each other in the list.
 
-A wedge can straddle east, so add 360 to each direction and repeat the list after the original. The windows then never need to wrap. For each start `i`, move `j` forward while the direction at `j` still fits within `angle` of the direction at `i`. The count `j - i` is the number of points in that wedge.
+When the start moves forward, the far edge moves forward by the same amount. So whatever already fitted, from the new start on, still fits. The end of the run never has to go back.
 
-Floating-point angles can be off by a tiny amount, so the comparison allows a margin of 1e-9 degrees. That margin is far smaller than the gap between any two different directions from these grid points.
+One thing is left: a wedge can pass east, where 359° is followed by 0°. So write the list twice, the second time with 360 added. The point at 45° is there again as 405°, and a wedge from 315° to 405° is one unbroken run.
 
-On the points `[5, 0], [0, 5], [5, 5]` seen from the spot (0, 0), with an angle of 50: the directions are 0, 45 and 90 degrees, so the doubled list is 0, 45, 90, 360, 405, 450. The window that starts at 0 reaches 45 but not 90, so it holds two points. The window that starts at 45 reaches 90 but not 360, again two. The best is 2.
+In the picture below, watch `j`. It only ever moves right, and the last wedge reaches into the second copy.
 
-Sorting takes O(n log n) time. The window pass is linear, so the total is O(n log n) time and O(n) space.
+<figure data-figure="slide"></figure>
+
+This is a sliding window over sorted directions. It holds the places from `i` up to, but not including, `j`, so it sees `j - i` points.
+
+### Why it's correct
+
+Every direction gets its turn as the start, and `j` stops at the first one past the far edge. So the first point in each direction gets the full count. A second point in the same direction gets a count that is too low, which can't change the most. `angle` is under 360, so a window never holds both copies of one point.
+
+Three near-misses break this:
+
+- **Not writing the list twice.** In `wrap-trap`, one point is just below east and the other just above. A single list has them at opposite ends, and finds 1 instead of 2.
+- **Keeping each direction once.** In `zero-angle-ray`, three points share a direction. All three are seen, so all three stay in the list.
+- **Comparing with no margin.** In `exact-right-angle` the two points are exactly 90° apart, but the computed angles can come out a hair more. The code allows an extra 0.000000001°, too little to let in a point that is really outside.
+
+### Cost
+
+Sorting takes O(n log n) time. After it, `i` and `j` each move forward at most `2n` places, which is O(n). So the total is O(n log n) time. The doubled list takes O(n) space.
