@@ -1,12 +1,14 @@
-You are given three integers: `n`, `index`, and `max_sum`.
+You are given three integers: `n`, `index` and `max_sum`.
 
-Construct a 0-indexed array `nums` of length `n` containing strictly positive integers such that:
-- Every element `nums[i] >= 1`.
-- The difference between adjacent elements is at most 1: `abs(nums[i] - nums[i + 1]) <= 1` for all `0 <= i < n - 1`.
-- The sum of all elements in the array does not exceed `max_sum`.
-- The value at `nums[index]` is as large as possible.
+Imagine an array `nums` of `n` integers, numbered from 0, that follows these rules:
 
-Return the maximum possible value of `nums[index]`.
+- Every value is at least 1.
+- Two neighbouring values differ by at most 1.
+- All the values add up to at most `max_sum`.
+
+Return the largest value that `nums[index]` can have. You don't need to return the array.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
