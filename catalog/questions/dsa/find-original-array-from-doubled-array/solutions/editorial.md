@@ -4,7 +4,7 @@ Any number in the list could be an original, or the double of another one. In `[
 
 The plain way is to guess. Call a number an original, take out one copy of its double, and undo the guess if the rest doesn't work out. The guesses multiply with every number, so this is far too slow for a long list.
 
-Look for a number that leaves nothing to guess. The smallest one does. Its half would be smaller still, and nothing smaller is there. So it must be an original, and one copy of its double must be in the list.
+Look for a number that leaves nothing to guess. Leave zeros aside for now, and take the smallest one. Its half would be smaller still, and nothing smaller is there. So it must be an original, and one copy of its double must be in the list.
 
 Take that pair out. Some other number is now the smallest one left, and the same reasoning applies again. Making the one safe choice at each step, and never undoing it, is called a greedy algorithm.
 
