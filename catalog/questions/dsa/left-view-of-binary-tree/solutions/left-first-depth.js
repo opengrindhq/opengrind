@@ -4,12 +4,14 @@
  */
 function leftSideView(root) {
     const result = [];
-    const record = (node, depth) => {
+    const visit = (node, depth) => {
         if (!node) return;
+        // result holds one value for each depth met so far, so the two are equal only at a new depth.
         if (depth === result.length) result.push(node.val);
-        record(node.left, depth + 1);
-        record(node.right, depth + 1);
+        const below = depth + 1;
+        visit(node.left, below);
+        visit(node.right, below);
     };
-    record(root, 0);
+    visit(root, 0);
     return result;
 }
