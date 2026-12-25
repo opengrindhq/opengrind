@@ -1,12 +1,17 @@
 class Solution {
     public int smallestRangeI(int[] nums, int k) {
-        int lo = Integer.MAX_VALUE;
-        int hi = Integer.MIN_VALUE;
-        for (int x : nums) {
-            lo = Math.min(lo, x);
-            hi = Math.max(hi, x);
+        int smallest = nums[0];
+        int largest = nums[0];
+        for (int value : nums) {
+            smallest = Math.min(smallest, value);
+            largest = Math.max(largest, value);
         }
-        // Each end moves inward by k. The spread can't go below zero.
-        return Math.max(0, hi - lo - 2 * k);
+        // The smallest value can rise by k at most, and the largest can drop by k at most.
+        int raised = smallest + k;
+        int lowered = largest - k;
+        int gap = lowered - raised;
+        // Below zero, the two have passed each other, so every value can become the same number.
+        int answer = Math.max(0, gap);
+        return answer;
     }
 }
