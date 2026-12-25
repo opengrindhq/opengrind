@@ -1,26 +1,31 @@
 ## Pattern
 
-Count each row, then rank the rows by count with the index as the tie-break.
+Binary search inside each row for its count, then one sort by count and index.
 
 ## Key insight
 
-Each row is a block of 1s followed by 0s. So a row's count is the position where the 1s stop. A search finds that position without reading every cell, and ranking is then a single sort on (count, index).
+In every row the 1s come before the 0s, so one cell in the middle settles a whole side of the row. The count is the place where the 1s stop. A pair of (count, index) then holds both rules of the ranking.
 
 ## Questions that lead there
 
-1. How would you count the guards in one row?
-2. Where are the guards in each row? Does that tell you anything about where to look?
-3. Once every row has a count, what should happen when two rows tie?
-4. Could you find the stopping point of the 1s faster than checking each cell?
-5. A row full of guards has no empty post. Where does your search end then?
+1. Show `question`. How do you decide which of two rows is weaker? What if their counts are the same?
+2. What is the simplest way to get the weakest row, then the next one? Show `pick-each-round`, then step through it.
+3. Which work is done again in every round? Does a row's count ever change?
+4. Once every row has one count, how do you put both ranking rules into one sort? Show `count-and-rank`, then step through it.
+5. Do you have to read every cell to count a row? Where do its 1s stand?
+6. Say the middle cell of a row is 1. What do you know about the cells to its left? And if it is 0?
+7. Which cell should you read next? Show `halve-each-row`, then step through it.
+8. A full row has no 0. Where must the search be able to end?
+9. How many reads does a row of 100 cells need?
 
 ## Traps
 
-- **Ignoring the index tie-break.** Ask: "When two rows have the same count, which one is weaker?" Let them run `tie-far-apart`.
-- **Miscounting a full row.** Ask: "How many guards does a row of all 1s have?" Let them run `full-row-trap`.
+- **Turning the tie rule around.** Ask: "When two rows have the same count, which one is weaker?" Let them run `tie-far-apart`.
+- **Miscounting a full row.** Ask: "The search starts with the end at the last cell. What does it return for a row of all 1s?" Let them run `full-row-trap`.
+- **Dropping the middle cell on a 0.** Ask: "The middle cell is 0 and the end moves to just before it. Could the count be exactly that middle position?" Let them run `losing-guards`.
 
 ## Prerequisites
 
-- Arrays and two-dimensional grids.
-- Sorting with a custom key.
-- Binary search over a sorted array.
+- Grids, and a loop over rows and cells.
+- Sorting with a key of two parts.
+- Binary search on one sorted list.
