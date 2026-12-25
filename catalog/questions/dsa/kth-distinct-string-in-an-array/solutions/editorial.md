@@ -1,15 +1,47 @@
 ## Count each string by scanning
 
-For each entry, in array order, count how many times that string appears in the whole array. If the count is exactly one, the entry is distinct, so count it as the next distinct string. When the count reaches k, return that entry. If the loop ends first, return an empty string.
+When you read a string, you can't tell yet whether it is distinct. Another copy may sit at the far end of the array.
 
-This repeats a full scan for every entry, so with n entries the time is O(n²). The space is O(1). At 1,000 entries that is about a million string comparisons, which is fast enough at the stated limits.
+The simplest way is to go and look. Take the strings in array order. For each one, read the whole array and count its copies. If there is just one, the string is distinct, so add 1 to `found`. When `found` reaches `k`, return that string. If the array ends first, return the empty string.
+
+The picture below runs this on the first example, with `k = 2`. Purple marks every copy of the string being checked.
+
+<figure data-figure="count-again"></figure>
+
+It is correct, because each string is tested exactly as the question defines it, and in the right order. But every string reads the whole array again. With `n` strings that is O(n²) time and O(1) extra space. At the limit of 1,000 strings it is a million comparisons, which still runs in time.
+
+Look at the two steps that check pear. Both found 2 copies, so the second read taught us nothing new.
 
 ## Count once, then scan in order
 
-Two jobs need two passes. The first pass counts every string in a hash map, so each count is known in constant time. The second pass walks the array from front to back and checks each entry's count. An entry with a count of one is the next distinct string. Stop at the k-th one.
+A string's count doesn't depend on where you stand. So count every string once, before judging any of them.
 
-Walking the array in the second pass, rather than the hash map, is what keeps the answer in the order the array lists the strings.
+Keep the counts in a hash map, a table that finds the number stored for a string in about one step.
 
-On `["pear", "fig", "pear", "kiwi", "fig", "plum"]` with k equal to 2, the counts are pear 2, fig 2, kiwi 1, plum 1. The walk meets pear (count 2, skip), fig (2, skip), kiwi (1, first distinct), pear (skip), fig (skip), and plum (1, second distinct). Return plum.
+1. Go through `arr` once. For each string, add 1 to its count.
+2. Go through `arr` again from the front. Each string with a count of 1 is distinct, so add 1 to `found`. Return the string that brings `found` to `k`.
+3. If the second pass reaches the end, return the empty string.
 
-Each entry is counted once and checked once, so the time is O(n) and the space is O(n) for the map.
+The picture below runs both passes on the same example. Watch the blue counts in the first pass. Two of them turn orange when a second copy arrives, so choosing early would have been wrong.
+
+<figure data-figure="count-then-walk"></figure>
+
+The second pass never searches for a copy. One look at a count settles each string.
+
+There may be fewer than `k` distinct strings. The picture below shows the second pass on the third example, where the array runs out first.
+
+<figure data-figure="too-few"></figure>
+
+### Why it is correct
+
+After the first pass, a count of 1 means the string is here and nowhere else. The second pass meets the distinct strings in array order, because it reads the array itself. So the one that brings `found` to `k` is the `k`-th.
+
+### The traps
+
+- **Numbering the first copy of every string.** In `["a", "b", "a", "c", "c", "d"]` with `k = 2`, that gives `b`. But `a` repeats, so it gets no number. The distinct strings are `b` and `d`, and the answer is `d`.
+- **Sorting the distinct strings.** In `["mango", "apple", "kiwi"]` with `k = 1`, the answer is mango. It comes first in the array, though apple comes first in the alphabet.
+- **Reading the map in the second pass.** Some languages' maps give strings back in an order of their own. The array always has the right order.
+
+### Cost
+
+Each pass reads every string at most once, and one look at the map takes about constant time for strings this short. So the time is O(n). The map holds one count for each different string, up to `n` of them, so the space is O(n). Keeping one count for each kind of item is called frequency counting.
