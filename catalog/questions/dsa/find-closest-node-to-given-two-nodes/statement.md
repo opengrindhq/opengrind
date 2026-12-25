@@ -1,10 +1,12 @@
-There are `n` cities, numbered from `0` to `n - 1`. Each city has at most one one-way road leaving it. City `i` has a road to city `edges[i]`. If `edges[i]` is `-1`, city `i` has no road out.
+There are `n` cities, numbered from `0` to `n - 1`. Each city has at most one road leaving it, and roads are one-way. City `i` has a road to city `edges[i]`. If `edges[i]` is `-1`, city `i` has no road out. Roads may form loops.
 
-Roads can loop back, so a walk along them may return to a city it has already passed.
+Two of the cities, `node1` and `node2`, are starting points. They may be the same city. A trip from a start to a city is the number of roads followed to get there. A start reaches itself in 0 roads.
 
-You are also given two cities, `node1` and `node2`. A city is a meeting point when both `node1` and `node2` can reach it by following roads. A city reaches itself in 0 roads. For each meeting point, take the longer of the two trips: the number of roads from `node1` to it, and the number of roads from `node2` to it.
+A **meeting point** is a city that both starts can reach. It has two trips, one from each start. Its cost is the longer of the two.
 
-Return the meeting point whose longer trip is the shortest. If two or more meeting points tie, return the one with the smallest number. If there is no meeting point at all, return `-1`.
+Return the meeting point with the smallest cost. If several tie, return the one with the smallest number. If there is no meeting point, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
