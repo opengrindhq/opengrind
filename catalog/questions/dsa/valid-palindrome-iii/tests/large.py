@@ -17,3 +17,9 @@ def binary_text(rng):
 def full_budget(rng):
     s = "".join(chr(97 + rng.int(0, 25)) for _ in range(N))
     return {"s": s, "k": N}
+
+
+def tight_budget(rng):
+    # Far fewer removals than a random string needs, so a search that tries both ends never finishes.
+    s = "".join(chr(97 + rng.int(0, 25)) for _ in range(N))
+    return {"s": s, "k": rng.int(300, 400)}
