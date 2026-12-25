@@ -9,10 +9,11 @@ class Solution {
         cols = grid[0].length;
         visited = new boolean[rows][cols];
         int answer = 0;
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                if (grid[r][c] > 0) {
-                    answer = Math.max(answer, bestFrom(r, c));
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < cols; col++) {
+                if (grid[row][col] > 0) {
+                    int total = bestFrom(row, col);
+                    answer = Math.max(answer, total);
                 }
             }
         }
@@ -23,6 +24,7 @@ class Solution {
     // is explored, then unmarked so other routes can use it.
     private int bestFrom(int r, int c) {
         visited[r][c] = true;
+        int gold = grid[r][c];
         int best = 0;
         int[] dr = {1, -1, 0, 0};
         int[] dc = {0, 0, 1, -1};
@@ -33,6 +35,6 @@ class Solution {
             }
         }
         visited[r][c] = false;
-        return grid[r][c] + best;
+        return gold + best;
     }
 }

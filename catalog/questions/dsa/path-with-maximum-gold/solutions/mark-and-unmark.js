@@ -11,6 +11,7 @@ function getMaximumGold(grid) {
     // is explored, then unmarked so other routes can use it.
     function bestFrom(r, c) {
         visited[r][c] = true;
+        const gold = grid[r][c];
         let best = 0;
         const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         for (const [dr, dc] of steps) {
@@ -20,14 +21,15 @@ function getMaximumGold(grid) {
             }
         }
         visited[r][c] = false;
-        return grid[r][c] + best;
+        return gold + best;
     }
 
     let answer = 0;
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            if (grid[r][c] > 0) {
-                answer = Math.max(answer, bestFrom(r, c));
+    for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+            if (grid[row][col] > 0) {
+                const total = bestFrom(row, col);
+                answer = Math.max(answer, total);
             }
         }
     }
