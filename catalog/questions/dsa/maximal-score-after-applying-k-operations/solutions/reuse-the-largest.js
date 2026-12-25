@@ -20,12 +20,12 @@ function maxKelements(nums, k) {
       for (;;) {
         const left = 2 * i + 1;
         const right = left + 1;
-        let largest = i;
-        if (left < heap.length && heap[left] > heap[largest]) largest = left;
-        if (right < heap.length && heap[right] > heap[largest]) largest = right;
-        if (largest === i) break;
-        [heap[largest], heap[i]] = [heap[i], heap[largest]];
-        i = largest;
+        let larger = i;
+        if (left < heap.length && heap[left] > heap[larger]) larger = left;
+        if (right < heap.length && heap[right] > heap[larger]) larger = right;
+        if (larger === i) break;
+        [heap[larger], heap[i]] = [heap[i], heap[larger]];
+        i = larger;
       }
     }
     return top;
@@ -33,10 +33,11 @@ function maxKelements(nums, k) {
 
   for (const x of nums) push(x);
   let score = 0;
-  for (let i = 0; i < k; i++) {
-    const top = pop();
-    score += top;
-    push(Math.floor((top + 2) / 3));
+  for (let move = 0; move < k; move++) {
+    const largest = pop();
+    score += largest;
+    const reduced = Math.floor((largest + 2) / 3); // a third, rounded up
+    push(reduced);
   }
   return score;
 }
