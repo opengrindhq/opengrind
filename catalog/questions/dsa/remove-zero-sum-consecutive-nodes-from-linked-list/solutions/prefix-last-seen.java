@@ -10,8 +10,9 @@ class Solution {
         total = 0;
         for (ListNode node = dummy; node != null; node = node.next) {
             total += node.val;
-            // Everything between this node and the last node with the same running sum adds up to zero.
-            node.next = last.get(total).next;
+            // The values after this node, up to lastNode, add up to zero.
+            ListNode lastNode = last.get(total);
+            node.next = lastNode.next;
         }
         return dummy.next;
     }

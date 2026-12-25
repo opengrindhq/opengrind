@@ -9,8 +9,9 @@ function removeZeroSumSublists(head) {
     total = 0;
     for (let node = dummy; node != null; node = node.next) {
         total += node.val;
-        // Everything between this node and the last node with the same running sum adds up to zero.
-        node.next = last.get(total).next;
+        // The values after this node, up to lastNode, add up to zero.
+        const lastNode = last.get(total);
+        node.next = lastNode.next;
     }
     return dummy.next;
 }
