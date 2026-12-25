@@ -8,12 +8,14 @@ class ValidWordAbbr {
 
     public ValidWordAbbr(String[] dictionary) {
         for (String w : dictionary) {
-            wordsByAbbr.computeIfAbsent(abbreviate(w), k -> new HashSet<>()).add(w);
+            String key = abbreviate(w);
+            wordsByAbbr.computeIfAbsent(key, k -> new HashSet<>()).add(w);
         }
     }
 
     public boolean isUnique(String word) {
-        Set<String> group = wordsByAbbr.get(abbreviate(word));
+        String key = abbreviate(word);
+        Set<String> group = wordsByAbbr.get(key);
         return group == null || (group.size() == 1 && group.contains(word));
     }
 }

@@ -8,8 +8,10 @@ class ValidWordAbbr:
     def __init__(self, dictionary):
         self.words_by_abbr = {}
         for w in dictionary:
-            self.words_by_abbr.setdefault(abbreviate(w), set()).add(w)
+            key = abbreviate(w)
+            self.words_by_abbr.setdefault(key, set()).add(w)
 
     def is_unique(self, word):
-        group = self.words_by_abbr.get(abbreviate(word))
+        key = abbreviate(word)
+        group = self.words_by_abbr.get(key)
         return group is None or group <= {word}

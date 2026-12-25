@@ -14,7 +14,8 @@ class ValidWordAbbr {
     }
 
     isUnique(word) {
-        const group = this.wordsByAbbr.get(abbreviate(word));
+        const key = abbreviate(word);
+        const group = this.wordsByAbbr.get(key);
         return group === undefined || (group.size === 1 && group.has(word));
     }
 }
