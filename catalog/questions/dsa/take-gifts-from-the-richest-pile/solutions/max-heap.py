@@ -2,10 +2,11 @@ import heapq
 
 
 def pick_gifts(gifts: list[int], k: int) -> int:
-    # heapq is a min-heap, so the piles are stored negated to keep the biggest on top.
-    heap = [-gift for gift in gifts]
-    heapq.heapify(heap)
-    for _ in range(k):
-        top = -heap[0]
-        heapq.heapreplace(heap, -int(top ** 0.5))
-    return -sum(heap)
+    heap = list(gifts)
+    heapq.heapify_max(heap)  # a max-heap: heap[0] is always the biggest pile
+    for second in range(k):
+        before = heap[0]
+        after = int(before ** 0.5)
+        heapq.heapreplace_max(heap, after)  # take the front pile out and put the shrunk one in
+    total = sum(heap)
+    return total

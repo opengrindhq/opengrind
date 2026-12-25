@@ -1,6 +1,12 @@
 def pick_gifts(gifts: list[int], k: int) -> int:
     piles = list(gifts)
-    for _ in range(k):
-        biggest = max(range(len(piles)), key=lambda i: piles[i])
-        piles[biggest] = int(piles[biggest] ** 0.5)
-    return sum(piles)
+    for second in range(k):
+        pick = 0
+        for i in range(1, len(piles)):
+            if piles[i] > piles[pick]:  # a tie keeps the earlier pile; either gives the same total
+                pick = i
+        before = piles[pick]
+        after = int(before ** 0.5)
+        piles[pick] = after
+    total = sum(piles)
+    return total
