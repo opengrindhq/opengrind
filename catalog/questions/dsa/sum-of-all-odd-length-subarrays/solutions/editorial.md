@@ -10,7 +10,7 @@ The picture below runs this on the second example. The grid has one cell for eve
 
 It is correct, because no subarray is skipped. The slow part is the adding. `[6, 1, 8]` is added from scratch, although 6 was already read on its own.
 
-There are about n²/2 windows, and each sum takes up to n additions. So the time is O(n³). Only a few variables are kept, so the space is O(1). For 100 numbers that is 85,850 additions, which still runs in time. Keeping a running sum as the end moves would bring it to O(n²). We can do better still.
+There are about n²/2 windows, and each sum takes up to n additions. So the time is O(n³). Only a few variables are kept, so the space is O(1). For 100 numbers that is 85,850 additions, which still runs in time. Keeping a running sum as the end moves would bring it to O(n²).
 
 ## Count the odd windows each position is in
 
@@ -24,7 +24,7 @@ How many of those are odd? The picture below answers it for the 20 in the fourth
 
 So the count is `(starts × ends + 1) / 2`, rounded down to an integer. That is the same as half of the product, rounded up. Multiply the number by its count to get its share, and add up the shares.
 
-The picture below does this for every number in the list. Each step tints the block of subarrays that hold the current number.
+The picture below does this for every number in the list. Each step tints the block of subarrays that hold the current number. The green cells are the odd ones, and their number is the count.
 
 <figure data-figure="walk"></figure>
 
@@ -32,7 +32,7 @@ This is called contribution counting: each item adds its own share to the total,
 
 ### Why it is right
 
-Moving an end by one place changes the length by one, so neighbours in the block are one odd and one even. There are two cases:
+Moving the start or the end by one place changes the length by one, so neighbours in the block are one odd and one even. There are two cases:
 
 - **The starts or the ends are an even number.** The whole block splits into such pairs, so exactly half is odd.
 - **Both are odd numbers.** The block pairs up except for one cell. That cell can be the number alone, which has length one. So the odd subarrays win by one.
