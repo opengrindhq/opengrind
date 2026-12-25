@@ -6,16 +6,18 @@ function nthMagicalNumber(n, a, b) {
         }
         return x;
     };
-    const both = (a / gcd(a, b)) * b;
-    // The bound is n times the smaller divisor, at most 4 * 10^13, which is exact in a double.
+    const both = (a / gcd(a, b)) * b;  // the smallest number both divide
+    // The first n multiples of the smaller number are all magical, so the answer is never above the nth.
+    // That is at most 4 * 10^13, which is exact in a double.
     let lo = 1, hi = n * Math.min(a, b);
     while (lo < hi) {
         const mid = Math.floor((lo + hi) / 2);
-        const count = Math.floor(mid / a) + Math.floor(mid / b) - Math.floor(mid / both);
+        const in_a = Math.floor(mid / a), in_b = Math.floor(mid / b), in_both = Math.floor(mid / both);
+        const count = in_a + in_b - in_both;  // each magical number up to mid, exactly once
         if (count >= n) {
-            hi = mid;
+            hi = mid;  // enough: the answer is mid or below
         } else {
-            lo = mid + 1;
+            lo = mid + 1;  // too few: the answer is above mid
         }
     }
     return lo % MOD;
