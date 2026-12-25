@@ -6,4 +6,5 @@ List the factors of `n` in increasing order, each one once. Return the factor in
 
 ## Constraints
 
-- `1 <= k <= n <= 1000`
+- `1 <= n <= 1000`
+- `1 <= k <= 1000`
