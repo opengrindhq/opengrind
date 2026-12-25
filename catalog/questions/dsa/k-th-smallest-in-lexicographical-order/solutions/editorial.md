@@ -31,7 +31,7 @@ Start on 1 with `k - 1` moves to make, and count the block of `cur`.
 - **The block is at most the moves left.** The answer lies past it. Jump to `cur + 1` and pay one move for each number in the block.
 - **The block is larger.** The moves run out inside it, so the answer starts with `cur`. Go down to `10 × cur`, the next number in the block, and pay one move.
 
-The picture below runs this on the same example. Compare the two bars at each step. Three steps do the work of 13 moves.
+The picture below runs this on the same example. Under the numbers, compare the size of the block with the moves left. Three steps do the work of 13 moves.
 
 <figure data-figure="skip-blocks"></figure>
 
