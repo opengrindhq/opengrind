@@ -1,13 +1,13 @@
 def encrypt_number(n: int) -> int:
-    # Wrong on purpose: the operation counter never wraps back to zero, so every step after the fourth is subtract.
+    # Wrong on purpose: the place never goes back to 0 after subtract, so every step after the fourth subtracts.
     value = 1
     for i in range(n, 0, -1):
-        step = n - i
-        if step == 0:
+        place = n - i
+        if place == 0:
             value *= i
-        elif step == 1:
+        elif place == 1:
             value //= i
-        elif step == 2:
+        elif place == 2:
             value += i
         else:
             value -= i
