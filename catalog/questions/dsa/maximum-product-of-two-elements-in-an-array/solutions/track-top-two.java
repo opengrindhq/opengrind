@@ -9,6 +9,7 @@ class Solution {
                 second = x;
             }
         }
-        return (best - 1) * (second - 1);
+        int product = (best - 1) * (second - 1);
+        return product;
     }
 }
