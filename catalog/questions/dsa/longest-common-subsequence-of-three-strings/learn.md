@@ -1,26 +1,32 @@
 ## Pattern
 
-Building an answer from the best answers for shorter prefixes, one cell for each combination of prefix lengths.
+Dynamic programming over three strings: a cell for every choice of three beginnings, one from each string, filled from the shortest up.
 
 ## Key insight
 
-When the newest letters of all three strings match, that letter can end the shared subsequence, so the answer is one more than the answer for the three shorter prefixes. When they do not all match, at least one newest letter is useless, so the answer is the best of the cells one step back.
+Look at the last letter of each beginning. If all three match, the shared string can end with that letter, so the answer is one more than the answer without it in all three. If they don't all match, at least one of them goes unused. Drop A's, B's or C's last letter, and keep the largest of those three answers.
 
 ## Questions that lead there
 
-1. Start with the two-string version. What does it compare at each step?
-2. Why must the third string take part in the match, instead of being checked afterwards?
-3. If the newest letters all match, what can you say about the rest of the answer?
-4. If they do not all match, which letter can you drop?
-5. How many cells are there for strings of length 100? What does each cell cost?
+1. Show `question`. Which letters can be read, in order, in all three strings?
+2. If you tried every way to keep letters of A, how many ways are there for 100 letters?
+3. Suppose you can solve this for two strings. Could you solve each pair and take the smallest answer? Show `pairs`, one pair at a time.
+4. Why can't the three pair answers be combined?
+5. Now look only at the last letter of each string. If all three match, could a longest answer end with it? What is left to solve?
+6. If they don't all match, can all three be the end of the shared string? Which smaller questions are left?
+7. So what should one cell hold, and which cells does it read?
+8. Show `layers`, then step through it. Before each step, ask whether all three letters match and which cells the value can come from.
+9. At the end, which cell holds the answer? Which grids does the last one still need?
+10. How many cells are there for three strings of length 100?
 
 ## Traps
 
-- **Forgetting the third string.** Ask whether every shared letter must also appear in the third string. Let them run `forget-third-trap`.
-- **Taking the smallest pairwise answer.** Ask whether the pairs can agree on one shared string. Let them run `min-pairwise-trap`.
-- **Matching only two of the letters at a step.** Ask what happens when the first and third letters agree but the second does not. Let them run `single-no-match`.
+- **Forgetting the third string.** Ask whether every letter A and B share must also be in C, in the same order. Let them run `forget-third-trap`.
+- **Taking the smallest pair answer.** Ask whether the three pairs agree on one shared string. Let them run `min-pairwise-trap`.
+- **Comparing only two of the letters.** Ask what happens when A and C agree but B does not. Let them run `single-no-match`.
+- **Reading only two cells when the letters don't match.** Ask which of the three letters might be the unused one. Let them run `example-1`.
 
 ## Prerequisites
 
-- The two-string longest common subsequence and its table.
-- Filling a table one row at a time.
+- The longest common subsequence of two strings, and its table.
+- Nested loops, and a table filled one row at a time.
