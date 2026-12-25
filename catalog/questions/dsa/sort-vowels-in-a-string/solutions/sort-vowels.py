@@ -1,7 +1,13 @@
 def sort_vowels(s: str) -> str:
+    vowels = "AEIOUaeiou"
+    slots = []  # the positions that hold a vowel
+    found = []  # the vowel at each of those positions
+    for i, ch in enumerate(s):
+        if ch in vowels:
+            slots.append(i)
+            found.append(ch)
+    values = sorted(found)  # by character code, so uppercase comes first
     chars = list(s)
-    slots = [i for i, ch in enumerate(chars) if ch in "AEIOUaeiou"]
-    values = sorted(chars[i] for i in slots)
-    for i, ch in zip(slots, values):
-        chars[i] = ch
+    for slot, value in zip(slots, values):
+        chars[slot] = value
     return "".join(chars)
