@@ -5,10 +5,11 @@ class Solution {
             while (i < n && start.charAt(i) == '_') i++;
             while (j < n && target.charAt(j) == '_') j++;
             if (i == n || j == n) return i == n && j == n;
-            char c = start.charAt(i);
-            if (c != target.charAt(j)) return false;
-            if (c == 'L' && i < j) return false;
-            if (c == 'R' && i > j) return false;
+            char piece = start.charAt(i);
+            if (piece != target.charAt(j)) return false;
+            // An L can only move left and an R can only move right.
+            if (piece == 'L' && i < j) return false;
+            if (piece == 'R' && i > j) return false;
             i++;
             j++;
         }

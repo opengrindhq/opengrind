@@ -1,19 +1,27 @@
 def can_change(start: str, target: str) -> bool:
-    # Pair each piece of start with the same-numbered piece of target, found by scanning from the front.
-    starts = [i for i, c in enumerate(start) if c != "_"]
+    n = len(target)
+    # The cells of start that hold a piece, from left to right.
+    starts = [idx for idx, ch in enumerate(start) if ch != "_"]
     for k, i in enumerate(starts):
+        # Scan target from the front for the piece with the same number.
         seen = -1
         j = -1
-        for idx, ch in enumerate(target):
-            if ch != "_":
+        for idx in range(n):
+            if target[idx] != "_":
                 seen += 1
                 if seen == k:
                     j = idx
                     break
-        if j == -1 or target[j] != start[i]:
+        piece = start[i]
+        if j == -1 or piece != target[j]:
             return False
-        if start[i] == "L" and j > i:
+        # An L can only move left and an R can only move right.
+        if piece == "L" and i < j:
             return False
-        if start[i] == "R" and j < i:
+        if piece == "R" and i > j:
             return False
-    return sum(1 for ch in target if ch != "_") == len(starts)
+    pieces = 0
+    for ch in target:
+        if ch != "_":
+            pieces += 1
+    return pieces == len(starts)

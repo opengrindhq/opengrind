@@ -1,10 +1,18 @@
-You are given two strings, `start` and `target`, of the same length. Each string holds only the letters `L` and `R` and the underscore `_`.
+You are given two strings, `start` and `target`, of the same length. Each is a row of cells. The letters `L` and `R` are pieces, and an underscore `_` is an empty cell.
 
-A letter is a piece and an underscore is an empty cell. In one move, an `L` steps one cell to its left, and an `R` steps one cell to its right. A piece can only step into an empty cell, so no two pieces share a cell, and a piece never jumps over another piece.
+In one move, one piece of `start` steps into the empty cell next to it:
 
-Return `true` if `start` can be changed into `target` by any number of moves, and `false` otherwise.
+- An `L` can only step to the left.
+- An `R` can only step to the right.
+
+<figure data-figure="question"></figure>
+
+Two pieces never share a cell, and a piece never jumps over another.
+
+Return `true` if some number of moves turns `start` into `target`, and `false` otherwise. If the two strings are already the same, no move is needed, so the answer is `true`.
 
 ## Constraints
 
-- `1 <= start.length == target.length <= 10^5`
+- `1 <= start.length <= 10^5`
+- `start.length == target.length`
 - `start` and `target` contain only `L`, `R` and `_`.
