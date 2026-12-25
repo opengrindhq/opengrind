@@ -12,7 +12,8 @@ class Solution {
         int[] parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
         for (int[] p : pairs) {
-            int ra = findRoot(parent, p[0]), rb = findRoot(parent, p[1]);
+            int a = p[0], b = p[1];
+            int ra = findRoot(parent, a), rb = findRoot(parent, b);
             if (ra != rb) parent[ra] = rb;
         }
         Map<Integer, List<Integer>> groups = new HashMap<>();
