@@ -1,4 +1,9 @@
 def sort_sentence(s: str) -> str:
     words = s.split(" ")
-    words.sort(key=lambda word: word[-1])
-    return " ".join(word[:-1] for word in words)
+    ordered = sorted(words, key=lambda word: word[-1])
+    answer = []
+    for i in range(len(ordered)):
+        word = ordered[i]
+        letters = word[:-1]
+        answer.append(letters)
+    return " ".join(answer)
