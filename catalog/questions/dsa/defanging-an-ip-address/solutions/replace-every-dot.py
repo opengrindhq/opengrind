@@ -1,2 +1,8 @@
 def defang_i_paddr(address):
-    return address.replace(".", "[.]")
+    out = []
+    for i, ch in enumerate(address):
+        if ch == ".":
+            out.append("[.]")
+        else:
+            out.append(ch)
+    return "".join(out)

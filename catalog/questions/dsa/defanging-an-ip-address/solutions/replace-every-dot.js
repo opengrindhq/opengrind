@@ -3,5 +3,14 @@
  * @return {string}
  */
 function defangIPaddr(address) {
-    return address.split(".").join("[.]");
+    const out = [];
+    for (let i = 0; i < address.length; i++) {
+        const ch = address[i];
+        if (ch === ".") {
+            out.push("[.]");
+        } else {
+            out.push(ch);
+        }
+    }
+    return out.join("");
 }
