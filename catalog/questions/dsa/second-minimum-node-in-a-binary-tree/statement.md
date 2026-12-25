@@ -1,10 +1,10 @@
-You get a binary tree. Every node has either zero children or two children. When a node has two children, its value is the smaller of the two children's values. So the root always holds the smallest value in the tree.
+You get the root of a binary tree. Every node has either no children or two children. A node with two children holds the smaller of their two values.
 
-Return the second smallest distinct value in the tree. Values that repeat do not count as a second value. If the tree has no second distinct value, return -1.
+Return the second smallest distinct value in the tree. A value that repeats counts once. If every node holds the same value, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of nodes is in the range [1, 25].
-- Every node has zero or two children.
+- The tree has between 1 and 25 nodes.
 - 1 <= Node.val <= 2^31 - 1
-- root.val == min(root.left.val, root.right.val) for each node that has children.
