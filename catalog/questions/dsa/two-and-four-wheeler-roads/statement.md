@@ -1,4 +1,4 @@
-Cities are numbered from 1 to `n`. Roads join pairs of cities. Each road can be walked in both directions and has one of three types:
+Cities are numbered from 1 to `n`. Roads join pairs of cities. Each road works in both directions and has one of three types:
 
 - Type 1: only two-wheeled vehicles can use it.
 - Type 2: only four-wheeled vehicles can use it.
@@ -6,9 +6,11 @@ Cities are numbered from 1 to `n`. Roads join pairs of cities. Each road can be 
 
 Each road is given as `[x, y, z]`, meaning it joins cities `x` and `y` and has type `z`. No pair of cities is joined by more than one road.
 
-Remove as many roads as you can, so that for each kind of vehicle, every city can reach every other city using only the roads that kind can use. Type 3 roads count for both kinds.
+<figure data-figure="question"></figure>
 
-Return the largest number of roads you can remove. If it is impossible for every city to reach every other city for both kinds of vehicle, return `-1`.
+Remove as many roads as you can. Afterwards, each kind of vehicle must still be able to get from every city to every other city, using only the roads that kind can use.
+
+Return the largest number of roads you can remove. If one kind can't reach every city even when no road is removed, return `-1`.
 
 ## Constraints
 

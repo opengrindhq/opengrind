@@ -1,10 +1,10 @@
 def max_removable_roads(n: int, roads: list[list[int]]) -> int:
-    # Wrong on purpose: gives each vehicle type its own spanning tree and never shares a type 3 road.
-    def find(p: list[int], x: int) -> int:
-        while p[x] != x:
-            p[x] = p[p[x]]
-            x = p[x]
-        return x
+    # Wrong on purpose: counts a full spanning tree for each kind of vehicle, so a type 3 road in both is counted twice.
+    def find(p: list[int], city: int) -> int:
+        while p[city] != city:
+            p[city] = p[p[city]]
+            city = p[city]
+        return city
 
     two = list(range(n + 1))
     four = list(range(n + 1))
