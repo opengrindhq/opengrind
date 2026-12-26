@@ -4,8 +4,10 @@ class Solution {
         Arrays.sort(ordered);
         int[] arr = new int[ordered.length];
         for (int i = 0; i < ordered.length; i += 2) {
-            arr[i] = ordered[i + 1];
-            arr[i + 1] = ordered[i];
+            int alice = ordered[i];
+            int bob = ordered[i + 1];
+            arr[i] = bob;
+            arr[i + 1] = alice;
         }
         return arr;
     }
