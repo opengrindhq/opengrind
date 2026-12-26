@@ -1,5 +1,5 @@
 def triangle_type(nums: list[int]) -> str:
-    # Wrong on purpose: checks only the first two sides against the third.
+    # Wrong on purpose: checks only that the third side is shorter than the first two together.
     a, b, c = nums
     if a + b <= c:
         return "none"
