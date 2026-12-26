@@ -4,7 +4,7 @@ Checking one word is easy. What's easy to get wrong is where its letters have to
 
 A prefix sits at the front of `s`. So write the word under `s`, lined up on the left, and compare each letter with the one above it. If every letter agrees, the word is a prefix. If one differs, it isn't, and no later letter can repair that.
 
-The plain way is to do this for each word in the list and count the ones that agree. The picture below runs it on the first example. Watch `fix`: it is inside `prefixes`, but not at the front.
+The plain way is to do this for each word in the list and count the ones that agree. The picture below does this on the first example. Watch `fix`: it is inside `prefixes`, but not at the front.
 
 <figure data-figure="walk"></figure>
 
@@ -12,7 +12,7 @@ This check is called a prefix check, and many languages have it built in. It is 
 
 ### Every letter counts
 
-In the first example, a word that fails already differs at its first letter. That is not always so. The picture below runs the same code on `go`, `gopher` and `god`, with `s` equal to `gopher`.
+In the first example, a word that fails already differs at its first letter. That is not always so. The picture below does the same check on `go`, `gopher` and `god`, with `s` equal to `gopher`.
 
 <figure data-figure="late-miss"></figure>
 
@@ -26,7 +26,7 @@ The built-in checks handle this. If you write your own loop, check the length fi
 
 ### Looking anywhere in s
 
-It is tempting to ask whether `s` contains the word. That is a different question. The picture below runs that check on `b`, `bc` and `ab`, with `s` equal to `abc`.
+It is tempting to ask whether `s` contains the word. That is a different question. The picture below shows that check on `b`, `bc` and `ab`, with `s` equal to `abc`.
 
 <figure data-figure="anywhere"></figure>
 
@@ -48,4 +48,4 @@ Each entry is checked exactly once, and it adds 1 exactly when all its letters a
 
 With `n` words of at most `L` letters, the time is O(n × L). Each check stops at the first letter that differs. So at most 1,000 × 10 = 10,000 letters are compared.
 
-There is nothing faster to look for. To count a word, you must read all of its letters, because any one of them could differ. The only extra memory is the count, so the space is O(1).
+There is nothing faster to look for. To count a word, you must read all of its letters, because any one of them could differ. The only extra memory is the count, so the space is O(1). The JavaScript code also builds a list of the words that pass, up to `n` of them.
