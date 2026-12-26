@@ -1,28 +1,33 @@
 ## Pattern
 
-Growing one region from a corner as a threshold rises, with the queries handled in order of their thresholds.
+Answer the queries from lowest to highest with one walk that keeps growing. Keep the walk's edge in a min-heap, and collect its lowest cell first.
 
 ## Key insight
 
-A walk for a higher query can use every cell a lower query could use, so the reachable region only grows. If the walk always takes its cheapest edge cell first, each cell is looked at once in total.
+A walk for a higher query may stand on every cell a lower query's walk stood on, so the walk only gains cells. The edge is the cells beside the walk that aren't collected yet. Any way out of the walk crosses it. When the lowest edge cell is not below the query, no other edge cell is either, so the walk is complete.
 
 ## Questions that lead there
 
-1. Write the walk for one query. What decides whether the walk may stand on a cell?
-2. Run the walk again for a higher query. What changes, and what stays the same?
-3. Could you keep the walk from the lower query and extend it instead? What would you need to know about its edge?
-4. Which edge cell should be taken first, and how would you find it quickly?
-5. How many times is each cell looked at in total?
+1. Show `question`. Which blue cells can the walk collect, starting from the top left?
+2. How would you find every cell one query can collect?
+3. Now do it for every query. Show `walk-again`, then step through it. Which cells did we collect again?
+4. If a cell was collected for query 5, can query 10 use it too? Do we have to start over?
+5. Which queries should come first, so the walk never has to give a cell back?
+6. The walk is growing. Which cells could it step to next, and which one should it try first?
+7. Show `grow-one-walk`, then step through it. When the lowest edge cell is not below the query, how do you know nothing is missed?
+8. The queries may come in any order. How do you put each answer in its own place?
+9. Could the walk save work by only going right and down? Show `right-and-down`, then step through it.
 
 ## Traps
 
-- **Counting every low cell.** Ask: "Can the walk actually get there?" Let them run `sealed-corner`.
-- **Letting the walk onto an equal cell.** Ask what the rule says about a cell equal to the query. Let them run `equal-walls`.
-- **Walking only right and down.** Ask which directions the walk may take. Let them run `hook-up`.
-- **Forgetting the top-left cell.** When it is not below the query, the answer is 0. Let them run `no-start`.
+- **Counting every low cell.** Ask whether the walk can get to each one. Let them run `sealed-corner`.
+- **Standing on a cell equal to the query.** Ask what the rule says about equal values. Let them run `equal-walls`.
+- **Walking only right and down.** Ask which ways a step may go. Let them run `hook-up`, then step through question 9's picture.
+- **Collecting the top-left cell without a check.** Ask what a query earns when that cell is not below it. Let them run `no-start`.
+- **Returning the answers lowest query first.** Ask which query each answer belongs to. Let them run `example-3`.
 
 ## Prerequisites
 
-- Breadth-first search on a grid.
-- Min-heaps, and what the smallest item gives you at once.
-- Sorting items while keeping track of where each one came from.
+- Breadth-first search on a grid, with bounds checks and seen marks.
+- A min-heap, which always has its smallest item in front.
+- Sorting positions by the values they point to.

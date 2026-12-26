@@ -1,8 +1,12 @@
-You get a grid of whole numbers with `m` rows and `n` columns. You also get a list of query values.
+You get a grid of integers with `m` rows and `n` columns, and a list of queries. Each query is an integer.
 
-For each query value `q`, start at the top-left cell and walk. The first time you stand on a cell whose value is below `q`, that cell earns one point. From any cell you may step to a neighbour above, below, left or right. A walk may never stand on a cell whose value is `q` or more. If the top-left cell is itself `q` or more, the walk cannot begin and the answer is 0.
+For a query `q`, a walk starts at the top-left cell. From a cell it may step to the cell directly above, below, left or right. It may stand only on cells whose value is below `q`. If the top-left cell is `q` or more, the walk can't begin and earns 0 points.
 
-Return one answer per query: the most points a walk can earn for that query, in the same order as the queries. A walk may stand on a cell again, but a cell only earns its point once.
+A walk earns one point for each different cell it stands on. It may cross the same cell again, but earns nothing more for it.
+
+Return a list with one answer for each query: the most points a walk can earn for it. Keep the answers in the order the queries were given. The queries may come in any order and may repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
