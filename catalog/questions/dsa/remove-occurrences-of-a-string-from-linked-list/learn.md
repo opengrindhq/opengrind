@@ -1,28 +1,35 @@
 ## Pattern
 
-Scan from one end, keep the letters you have not removed yet, and check the top of that kept run after each push.
+One read from the end with a stack of kept letters: keep each letter, and remove a copy when the top letters spell the pattern.
 
 ## Key insight
 
-Read from the end, so every letter still to come sits to the left. The kept letters never contain a match, so a new match must include the letter just read. Checking the top after each push catches every match, including the ones a removal creates.
+The kept letters never hold a copy, so a new copy must start with the letter just read. The top of the stack is the only place to look. That holds for copies a removal makes too, because the next letter lands right on what the removal left.
 
 ## Questions that lead there
 
-1. When two copies overlap, which copy does the task remove first?
-2. Read the list from the back. What happens to the letters on either side of a removed copy?
-3. After a removal, which two letters become neighbours, and could they spell the pattern?
-4. Where can a new copy start, compared with the letters you have already kept?
-5. How much work does checking the top letters cost after each push?
+1. Show `question`. Which copy goes first when two overlap?
+2. What if you just do what the question says? Show `round-by-round`, then step through it.
+3. There was only one copy at the start. Where did the second one come from?
+4. After a removal, which letters does the next search read again for nothing?
+5. Now read the list only once, from the end, and keep the letters left so far. When a letter lands, where must a new copy start?
+6. So how many letters do you compare after each one? What structure adds and removes at one end? Show `read-once`, then step through it.
+7. When a copy is removed, what does the next letter land on?
+8. Why is the first copy completed always the one furthest right? Show `overlap-from-end`, then step through it.
+9. What changes if you read from the front? Show `overlap-from-front`, then step through it.
+10. Could you scan the original list once and jump past each copy? Show `no-second-look`, then step through it.
+11. The newest kept letter is the head of the answer. In which order do you build the new list?
 
 ## Traps
 
-- **Reading from the front.** Ask which copy the task removes first when two overlap. Let them run `trap-left-to-right`.
-- **Skipping the recheck.** Ask which letters become neighbours after a removal. Let them run `trap-no-recheck`.
-- **Stopping after one pass.** One removal can create another copy, and that one can create another. Let them run `deep-cascade`.
-- **Forgetting the empty result.** When every letter goes, the answer is an empty list. Let them run `whole-is-pattern`.
+- **Reading from the front.** Ask: "Two copies overlap. Which one do you complete first?" Let them run `trap-left-to-right`.
+- **Comparing only the original neighbours.** Ask: "Which letters stand side by side after a removal?" Let them run `trap-no-recheck`.
+- **Stopping after the first removal.** Ask: "Could one removal make a copy, and that one another?" Let them run `deep-cascade`.
+- **Comparing in the wrong direction.** Ask: "Does the newest kept letter go with the first or the last letter of the pattern?" Let them run `rising-letters`.
+- **Returning the list in reverse.** Ask: "Which kept letter is the new head?" Let them run `falling-letters`.
 
 ## Prerequisites
 
-- Walking a linked list and building a new one.
-- Using a stack to keep the letters you have not removed yet.
+- Walking a linked list, and building a new one by adding at the front.
+- A list you can add to and take from at one end.
 - Comparing a short run of letters with a pattern.

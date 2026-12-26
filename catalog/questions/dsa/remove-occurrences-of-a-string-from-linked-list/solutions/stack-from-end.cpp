@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -11,19 +12,19 @@ public:
         int k = pattern.size();
         vector<int> kept;
         for (int i = (int)letters.size() - 1; i >= 0; i--) {
-            kept.push_back(letters[i]);
-            int n = kept.size();
-            if (n >= k) {
-                bool match = true;
-                for (int j = 0; j < k && match; j++) {
-                    if (kept[n - 1 - j] != pattern[j]) match = false;
-                }
-                if (match) kept.resize(n - k);
+            int letter = letters[i];
+            kept.push_back(letter);
+            // The newest k letters (or all, if fewer), newest first, so they read in list order.
+            int start = max(0, (int)kept.size() - k);
+            vector<int> top(kept.begin() + start, kept.end());
+            reverse(top.begin(), top.end());
+            if (top == pattern) {
+                kept.resize(start);
             }
         }
         ListNode* result = nullptr;
-        for (int c : kept) {
-            result = new ListNode(c, result);
+        for (int letter : kept) {
+            result = new ListNode(letter, result);
         }
         return result;
     }
