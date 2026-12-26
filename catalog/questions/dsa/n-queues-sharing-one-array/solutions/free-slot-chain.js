@@ -6,13 +6,13 @@ class NQueues {
         this.next[s - 1] = -1;
         this.head = new Array(n).fill(-1);
         this.tail = new Array(n).fill(-1);
-        this.freeSlot = 0;
+        this.free = 0;
     }
 
     enqueue(x, m) {
-        if (this.freeSlot === -1) return false;
-        const slot = this.freeSlot;
-        this.freeSlot = this.next[slot];
+        if (this.free === -1) return false;
+        const slot = this.free;
+        this.free = this.next[slot];
         this.values[slot] = x;
         this.next[slot] = -1;
         if (this.tail[m] === -1) this.head[m] = slot;
@@ -27,8 +27,8 @@ class NQueues {
         const x = this.values[slot];
         this.head[m] = this.next[slot];
         if (this.head[m] === -1) this.tail[m] = -1;
-        this.next[slot] = this.freeSlot;
-        this.freeSlot = slot;
+        this.next[slot] = this.free;
+        this.free = slot;
         return x;
     }
 }
