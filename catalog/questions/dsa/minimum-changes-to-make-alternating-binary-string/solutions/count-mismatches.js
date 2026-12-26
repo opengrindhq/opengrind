@@ -4,5 +4,6 @@ function minOperations(s) {
         const expected = i % 2 === 0 ? '0' : '1';
         if (s[i] !== expected) mismatches++;
     }
-    return Math.min(mismatches, s.length - mismatches);
+    const opposite = s.length - mismatches;
+    return Math.min(mismatches, opposite);
 }

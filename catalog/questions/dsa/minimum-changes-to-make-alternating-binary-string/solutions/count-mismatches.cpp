@@ -10,6 +10,7 @@ public:
             char expected = i % 2 == 0 ? '0' : '1';
             if (s[i] != expected) mismatches++;
         }
-        return min(mismatches, (int)s.size() - mismatches);
+        int opposite = (int)s.size() - mismatches;
+        return min(mismatches, opposite);
     }
 };
