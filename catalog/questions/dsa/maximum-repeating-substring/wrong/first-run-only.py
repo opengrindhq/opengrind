@@ -1,5 +1,5 @@
 def max_repeating(sequence: str, word: str) -> int:
-    # Wrong: only counts consecutive occurrences starting from the first occurrence
+    # Wrong: counts only the run of copies that starts at the first copy
     idx = sequence.find(word)
     if idx == -1:
         return 0
