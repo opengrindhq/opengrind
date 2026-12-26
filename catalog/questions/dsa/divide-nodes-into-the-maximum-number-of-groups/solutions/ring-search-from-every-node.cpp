@@ -10,7 +10,7 @@ public:
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        // For each piece (keyed by its smallest node), the most groups any one starting node can give.
+        // For each piece (named by its smallest node), the most groups any one start gives.
         vector<int> best(n + 1, 0);
         for (int start = 1; start <= n; start++) {
             vector<int> dist(n + 1, -1);
@@ -29,8 +29,9 @@ public:
                     }
                 }
             }
-            int key = *min_element(queue.begin(), queue.end());
-            best[key] = max(best[key], dist[queue.back()] + 1);
+            int piece = *min_element(queue.begin(), queue.end());
+            int groups = dist[queue.back()] + 1;
+            best[piece] = max(best[piece], groups);
         }
         int total = 0;
         for (int b : best) {

@@ -14,6 +14,7 @@ def magnificent_sets(n: int, edges: list[list[int]]) -> int:
                 if dist[w] == -1:
                     dist[w] = dist[v] + 1
                     queue.append(w)
-        key = min(queue)
-        best[key] = max(best.get(key, 0), dist[queue[-1]] + 1)
+        piece = min(queue)
+        groups = dist[queue[-1]] + 1
+        best[piece] = max(best.get(piece, 0), groups)
     return sum(best.values())
