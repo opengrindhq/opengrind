@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the backend of a daily word puzzle. One puzzle goes live at 00:00 UTC for the whole world. Players get six
+  guesses, can switch devices, and keep a streak, and there's a leaderboard. {{waiting_apps}} wait at midnight, and
+  {{peak_guesses}} arrive in the first minutes.
+plan:
+- part: 'Scope: the moment, devices, streaks, the board'
+  minutes: 5
+- part: One player's game, right on every device
+  minutes: 10
+- part: Streaks, and games that cross midnight
+  minutes: 8
+- part: 'The launch: the puzzle out, the guesses in'
+  minutes: 12
+- part: The board, being ready, and too many players
+  minutes: 10
+checkpoints:
+- id: phone-ahead
+  case: Someone sets their phone a day ahead and opens the app. Which puzzle do they get?
+  passes: Today's. The server picks by its own clock, and refuses a puzzle that isn't live.
+  steps:
+  - same-puzzle
+  hints:
+  - Whose clock does your design trust?
+  - A phone's date can be changed. Your server's can't.
+  - Give each puzzle a start time, and let the server compare it with its own clock.
+- id: read-the-download
+  case: Someone reads everything your app downloads before their first guess. Do they know the answer?
+  passes: No. The app gets the clue and the length. The server checks each guess, and sends back only colours.
+  steps:
+  - check-guess
+  hints:
+  - What does the app need, to colour a letter by itself?
+  - If the answer is on the phone, it can be read.
+  - Send the guess to the server, and send back only the colours.
+- id: crash-after-colours
+  case: Your server crashes in the middle of handling Maya's guess. Can she have seen colours for a guess you never saved?
+  passes: No. The guess is saved before its colours go out.
+  steps:
+  - save-game
+  hints:
+  - List the two things the server does with a guess. In which order?
+  - Look at a crash between the two, in both orders.
+  - Save first, then send the colours.
+- id: resend
+  case: SLANT is saved but the reply is lost, and the phone sends SLANT again. How many guesses has Maya used?
+  passes: Two, TRAIN and SLANT. The repeat finds SLANT already in second place, and gets the same colours back.
+  steps:
+  - one-guess-once
+  hints:
+  - How could the server tell a repeat from a new guess?
+  - Let each guess say which one it is.
+  - Add guess two only if exactly one word is there, in the same statement as the check.
+- id: two-devices
+  case: Her phone sends SLANT and her laptop sends CHANT, both as guess two. What does each device show?
+  passes: The first one in is saved and coloured. The other isn't used up, and its screen gets the saved game.
+  steps:
+  - one-guess-once
+  hints:
+  - Can both be the second guess?
+  - The database takes one update of a row at a time.
+  - The later one finds two words, so nothing changes, and the server sends back the saved game.
+- id: missed-day
+  case: Omar's streak is 12, up to puzzle 412. He never opens 413. What does his profile show at noon on the day of 414, and
+    what ran to make it so?
+  passes: Zero, and nothing ran. The last puzzle solved is too old, and that's seen when the streak is read.
+  steps:
+  - streak
+  hints:
+  - No request arrives on the day he misses.
+  - The number only has to be right when someone looks at it.
+  - Save the streak and the last puzzle solved, and judge them when they're read.
+- id: late-guess
+  case: Maya starts 413 at 23:55 and guesses at 00:03. Which answer is her guess checked against, and what does her
+    streak read?
+  passes: 413's answer. Her streak still reads 7, since 413 hasn't closed.
+  steps:
+  - past-midnight
+  hints:
+  - When does the clock really need to choose the puzzle?
+  - Let each guess name its puzzle, and keep that puzzle open a little longer.
+  - Close it {{late_window}} after the next goes live, and end a streak only when a puzzle closes unsolved.
+- id: out-of-order
+  case: At 00:10 Maya solves 414 on her laptop, then 413 on her phone. Her streak was 7. What is it now?
+  passes: Nine. A game that ends out of order counts back over her own games, and the last solved stays 414.
+  steps:
+  - past-midnight
+  - two-open
+  hints:
+  - What does your rule do when it sees 414 straight after 412?
+  - All her games are in one place, so they're cheap to read.
+  - Count back from the newest puzzle she solved, and stop at the first gap.
+- id: one-second
+  case: '{{waiting_apps}} ask for the puzzle in the same second. How many of those requests reach your servers?'
+  passes: A few hundred, one from each city. The rest get a copy from a machine near them.
+  steps:
+  - launch-second
+  hints:
+  - How long would one server take, at {{server_rate}}?
+  - They all want the same small file, and it never changes.
+  - Put it on a CDN, where each city lets one request through.
+- id: stale-copy
+  case: Someone asks for the puzzle just before midnight. Can the copy that request makes be shown after midnight?
+  passes: Not as a puzzle. The file is named by its number, and a "not yet" answer is kept for one second only.
+  steps:
+  - launch-second
+  hints:
+  - What is the file called in your design?
+  - A file called "today" changes. A file called 412 never does.
+  - Name it by number, refuse it before its time, and keep the refusal for only a second.
+- id: one-hot-database
+  case: '{{peak_guesses}} arrive, all for puzzle 412. How many reach your busiest database?'
+  passes: About {{shard_guesses}}. Games are split by player, so today's guesses spread over all the databases.
+  steps:
+  - split-by-player
+  hints:
+  - What do all of tonight's guesses have in common?
+  - Splitting by that sends them all to one place.
+  - Split by the player's id, so one player's games and streak stay together.
+- id: dead-disk
+  case: A database's disk dies two minutes after launch. Which guesses are lost?
+  passes: None that anyone saw colours for. Each save was on a second machine first.
+  steps:
+  - second-copy
+  - shard-dies
+  hints:
+  - Where else is each guess at that moment?
+  - A copy made a moment later misses the last few guesses.
+  - Wait for a second machine to have the save before the colours go out.
+- id: whole-board
+  case: The best 100 players all happen to be in one database. Does your board show them all?
+  passes: Yes. Each database sends its own best 100, and the best 100 of those lists is the board.
+  steps:
+  - board
+  hints:
+  - How many does each database send?
+  - Anyone in the overall best 100 is in the best 100 of their own database.
+  - Take 100 from each, merge them, and keep the best 100.
+- id: slow-start
+  case: A new server takes {{start_minutes}} to start, and the peak comes in one. Are you ready at 00:01?
+  passes: Yes. Servers are added by the clock before midnight, and a check at 23:50 pages someone if any is short.
+  steps:
+  - ready-early
+  hints:
+  - What does the load look like at 23:59?
+  - You know exactly when this spike comes.
+  - Start the servers at 23:30, and let each take traffic only once it holds the puzzle.
+- id: twice-the-players
+  case: Twice as many players come as you planned for. What does Maya see, and is her guess safe?
+  passes: '"Busy, trying again", then her colours. The app sends the same guess, and it counts once.'
+  steps:
+  - overload
+  - one-guess-once
+  hints:
+  - What does her app do if it hears nothing?
+  - A quick "busy" costs almost nothing. A long line gets longer.
+  - Refuse at once what doesn't fit, and have the app try again after a random wait.
+self_check:
+  mid:
+  - I asked whether midnight is one moment for everyone.
+  - The answer never reaches the phone.
+  - A game started on one device carries on from another.
+  - I handed out the puzzle from copies, not from my database.
+  senior:
+  - A guess sent twice counts once, and the check and the save are one step.
+  - I saved each guess before showing its colours.
+  - I judged a streak when it's read, and a late game keeps it.
+  - I split the games by player, and said why everything still holds.
+  - I added servers before midnight, by the clock.
+  staff:
+  - I kept every guess on two machines, and said what that costs.
+  - I showed why the merged board can't miss anyone, and what makes the last one exact.
+  - I said what a player sees when too many come, and what limits adding servers.
+  - I had a plan for our own outage and for a puzzle with a mistake.
+variants:
+- id: local-midnight
+  title: Midnight in each time zone
+  change: The puzzle goes live at each player's own midnight. What happens to the spike, to the board, and to the answer?
+- id: head-to-head
+  title: Two players race
+  change: Two friends start the same puzzle together, and each sees how far the other has got. What must now be live?
+- id: a-puzzle-an-hour
+  title: A puzzle every hour
+  change: A new puzzle goes live every hour. Which parts get easier, and which get harder?

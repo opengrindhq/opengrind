@@ -1,0 +1,772 @@
+# Daily puzzle platform: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The values given, and the sums behind each number, are in numbers.yaml.
+# The outline review is folded in: how the app learns the number and the wait, the
+# one-second promise, the standby as a step of its own, and streaks out of order.
+outline: 1
+question: hld-daily-puzzle-platform
+
+hard: >-
+  The day's traffic arrives in its first minutes, at a time everyone knows. In
+  those minutes every guess must be checked without giving the answer away, saved
+  before its colours are shown, and counted once, even when a phone retries or two
+  devices play the same game. And midnight itself is a trap: games, streaks and
+  caches all run across it.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    The game is small, so a newcomer can follow one player, Maya, from the first
+    minute. Steps 1 to 6 build it right for her on one server and one database:
+    the puzzle, a guess, two devices, a streak, a late game. Then steps 7 to 12
+    open the doors to everyone at midnight, and each piece breaks in its own way.
+    What makes the question click is sorting each piece by who it belongs to. The
+    puzzle and the board are the same for everyone, so we make each one once and
+    hand out copies. A game and a streak belong to one player, so players split
+    cleanly over many databases. Correctness comes first because the load steps
+    lean on it: a game that already survives a retry can be told to try again.
+
+example:
+  story: >-
+    Maya plays puzzle 412. It goes live at 00:00 UTC, and she is waiting on her
+    phone. Her train enters a tunnel during her second guess, and she finishes on
+    her laptop. That makes her streak 7. The next evening she starts puzzle 413 at
+    23:55 and is still playing at 00:03, when 414 is already live. Omar, with a
+    streak of 12, forgets 413 altogether.
+  small: >-
+    Puzzle 412 has a clue, "It makes its own food", and five letters. The answer
+    is PLANT. Maya guesses TRAIN: A is green (right place), T and N are yellow (in
+    the word, wrong place), R and I are grey (not in it). Then SLANT: S is grey,
+    the rest green. Then PLANT. Her saved game is three words: TRAIN, SLANT,
+    PLANT. The colours can always be worked out again from the words and the answer.
+  values:
+    player: Maya
+    puzzle: 412
+    clue: It makes its own food
+    answer: PLANT
+    guesses: [TRAIN, SLANT, PLANT]
+    streak_before: 6
+    streak_after: 7
+    skipped_day: 'Omar: streak 12, last solved 412, skips 413'
+    late_game: 'Maya, puzzle 413, starts 23:55, third guess 00:03'
+
+scope:
+  asks:
+    - you: What is the puzzle, exactly?
+      them: A clue and a hidden five-letter word. Six guesses. After each one, every letter turns green, yellow or grey.
+    - you: Does it go live at one moment for the whole world, or at each player's midnight?
+      them: One moment, 00:00 UTC. The app shows a countdown, and many people wait for it.
+    - you: If a player switches from phone to laptop mid-game, what should they see?
+      them: The same game, with the guesses they've used. A guess whose colours they saw is never lost.
+    - you: What makes a streak?
+      them: Puzzles solved in a row. Miss one, or fail one, and it's back to zero.
+    - you: How is the leaderboard ranked?
+      them: Fewest guesses first, and ties go to whoever solved it first. We show the top 100, and how many players needed one guess, two, and so on.
+    - you: How fresh must the board be?
+      them: Some seconds behind is fine. The final board must be exact.
+    - you: Does everyone have an account?
+      them: Assume yes. Guests can come later.
+  must:
+    - Show every player the same puzzle, from 00:00 UTC and not before.
+    - Check each guess, and save the game so any of the player's devices can carry on.
+    - Keep each player's streak.
+    - "Show the day's top 100, and how everyone did."
+  well:
+    - '{{players_a_day}}, and {{waiting_apps}} open and waiting at midnight.'
+    - 'Up to {{peak_guesses}} in the first minutes.'
+    - The puzzle is on the screen within about a second of 00:00.
+    - A guess gets its colours in well under a second, on any launch we planned for.
+    - No guess is lost once its colours are shown, even if a machine dies.
+  not_now:
+    - Guests who play without an account, and merging their games later.
+    - A board of friends only. It comes back in Go deeper.
+    - The editors' own tools for writing puzzles.
+
+numbers_that_matter:
+  - n: waiting_apps
+    decides: Who answers the first second. It's too many for our own servers to be the ones handing out the puzzle.
+  - n: peak_guesses
+    decides: Whether one database can save the games. It can't.
+  - n: average_guesses
+    decides: How we add servers. The launch is over two hundred times the day's average, so sizing by the average fails.
+
+steps:
+  - id: same-puzzle
+    title: Give everyone the same puzzle
+    reason:
+      kind: requirement
+      says: 'Every player gets the same puzzle, at the same moment, and nobody gets it early.'
+    idea: >-
+      One server and one database. Editors write puzzles days ahead, one row each:
+      its number, when it goes live, the clue and the answer. Puzzles go live one
+      a day, so the number follows from the date in UTC. When Maya's app asks for
+      today's puzzle, the server looks at its own clock, reads puzzle 412, and
+      sends the number, the clue and the length. It never sends the answer. Nothing
+      has to be switched over at midnight: no job that could fail or run late. The
+      clock moves on, and the server starts answering with the next row.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: The server's clock now decides. If it's a second off, the puzzle is a second early or late, so servers keep their clocks in step with a time service.
+    leaves_open: Maya can read the clue, but nothing can tell her whether TRAIN is a good guess.
+    numbers: []
+    term: null
+    pictures: [map:same-puzzle, two-dates]
+    ask: How does the app know which puzzle is today's?
+    wrong:
+      - says: 'Use the date on the phone'
+        breaks: 'at one moment a phone in Tokyo and one in Lima can show different dates, and anyone can set theirs forward to see tomorrow''s puzzle'
+      - says: 'Run a job at midnight that marks the new puzzle as today''s'
+        works_at_a_cost: 'if the job fails or runs late, the whole world waits on it'
+    exit: Whose clock picks the puzzle, and why not the phone's?
+
+  - id: check-guess
+    title: Check a guess without leaking the answer
+    reason:
+      kind: requirement
+      says: 'Maya guesses TRAIN. Something that knows the answer has to colour the letters.'
+    idea: >-
+      The app sends the guess to the server. The server compares it with PLANT and
+      sends back only the colours. A guess that isn't in the word list is turned
+      away and uses up nothing: the app checks its own copy of the list first, so
+      this rarely needs a trip, and the server checks again. The server is
+      authoritative: what it says happened is what happened.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Send the answer with the puzzle, and let the app colour the letters'
+        verdict: 'works at a cost'
+        why: 'almost no load, and it plays offline, but anyone can read the answer in the download and claim a one-guess win'
+      - try: 'Check on the server'
+        verdict: 'our pick'
+        why: 'we have a leaderboard, so scores have to mean something'
+    worked: >-
+      TRAIN against PLANT. A is in the third place in both: green. T and N are in
+      PLANT but elsewhere: yellow. R and I aren't in it: grey. A repeated letter
+      needs a rule, which waits for Go deeper.
+    cost: Every guess is now a trip to our server. No connection, no colours. Without a leaderboard, checking in the app would be the better design.
+    leaves_open: The server colours the letters and forgets. Only Maya's phone knows she has used a guess.
+    numbers: []
+    term: server-authoritative
+    pictures: [tiles, answer-leak, map:check-guess]
+    ask: The app could colour the letters itself, with no trip to the server. What would that cost us?
+    wrong:
+      - says: 'Send the answer to the app in scrambled form'
+        breaks: 'the app has to unscramble it to check a guess, so anyone who takes the app apart can too'
+    exit: When would checking guesses in the app be the right choice?
+
+  - id: save-game
+    title: Carry on from another device
+    reason:
+      kind: example
+      says: 'Maya has used one guess on her phone. She opens her laptop and sees an empty board with six guesses left.'
+    idea: >-
+      Keep the game on the server. One row per player and puzzle holds the words
+      guessed so far. The server saves the guess first, and only then sends the
+      colours. So any guess whose colours Maya has seen is already in the database.
+      The screen is only a copy. When she opens her laptop, it asks for her game,
+      gets TRAIN and its colours, and carries on from guess two. The row needs only
+      the words: colours come from the words and the answer.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Save the game when it ends'
+        verdict: breaks
+        why: 'a half-played game is exactly what the laptop needs'
+      - try: 'Colour at once, and save in the background a few seconds later'
+        verdict: breaks
+        why: 'if the server dies in between, Maya has seen the colours of a guess we have no record of, and gets it back for free'
+      - try: 'Save, then colour'
+        verdict: 'our pick'
+    cost: Each guess waits for a database write, a few thousandths of a second. If the database is down, nobody can guess.
+    leaves_open: It holds as long as each guess arrives once, from one device at a time.
+    numbers: []
+    term: write-through
+    pictures: [map:save-game, two-screens]
+    ask: Which comes first, saving the guess or showing its colours?
+    wrong:
+      - says: 'Show the colours first, since that feels faster'
+        breaks: 'a crash between the two gives Maya a look at the colours and her guess back'
+    exit: Why is a guess never lost once its colours are on the screen?
+
+  - id: one-guess-once
+    title: Count each guess once
+    reason:
+      kind: example
+      says: 'Maya sends SLANT as the train enters a tunnel. It is saved, but the reply is lost. Her phone sends SLANT again, and she has used two guesses for one.'
+    idea: >-
+      Every guess says which one it is: guess 2, SLANT. The database
+      adds it only if the row holds exactly one word so far, and the game isn't over. So
+      nothing can be added after a win or a sixth guess. Check and save are one
+      statement, so nothing can slip in between. If the slot is already taken, the
+      server looks at what's in it. The same word means a repeat: send the same
+      colours again. A different word means another device got there first: refuse
+      it, and send back the saved game so this screen catches up.
+    moves: [numbered-flow, real-sql, wrong-answer-failing]
+    worked: >-
+      The same tunnel, with worse timing. SLANT is stuck on the phone. Maya opens
+      her laptop, which shows TRAIN only, and types CHANT. Both devices now send a
+      guess 2. SLANT gets there first: it finds one word, and is saved. CHANT finds
+      two words and changes nothing. The laptop gets the saved game back, with SLANT
+      in it. Maya has used two guesses, not three. The first
+      guess is an insert, and the row's key, player and puzzle, allows only one.
+    cost: A screen that's behind loses its guess and has to catch up. That's rare, and the guess wasn't used up.
+    leaves_open: One game is right now, whatever the network does. A streak spans many games.
+    numbers: []
+    term: conditional-write
+    pictures: [lost-reply, two-devices]
+    ask: Maya's phone sends SLANT, hears nothing, and sends it again. How do we use up only one guess?
+    wrong:
+      - says: 'Read how many guesses are used, and save if there''s room'
+        breaks: 'two requests can both read one and both save'
+      - says: 'Ignore a word that''s already in the game'
+        breaks: 'it handles the resend, but two devices sending different words for guess 2 still use up two guesses'
+      - says: 'Lock the game to the device that started it'
+        breaks: 'then a phone with a flat battery locks Maya out of her own game'
+    exit: 'Two devices send different words as guess 2. What happens to each?'
+
+  - id: streak
+    title: Keep a streak that can end in silence
+    reason:
+      kind: example
+      says: 'Omar has solved 12 in a row, up to 412. He forgets 413. No request arrives, so nothing tells us to end his streak.'
+    idea: >-
+      Save two values for each player: the streak, and the last puzzle solved. When
+      Maya solves 412 and her last solved is 411, her streak goes from 6 to 7. If
+      there was a gap, it starts again at 1. Failing a puzzle sets it to 0. Nothing
+      runs for a missed day. When the app shows a streak, we look at the last
+      solved: if it's today's puzzle or yesterday's, the streak stands, else it
+      reads 0. The winning guess and the new streak are saved in one transaction,
+      so both happen or neither does.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Every midnight, set the streak of everyone who missed to 0'
+        verdict: 'works at a cost'
+        why: 'a pass over every player''s row, at the exact minute the next puzzle opens'
+      - try: 'Count back over old games each time'
+        verdict: 'works at a cost'
+        why: 'a streak of 800 reads 800 rows to show one number'
+      - try: 'Save the streak and the last solved, and judge it when it''s read'
+        verdict: 'our pick'
+    worked: >-
+      On the day of 414, Omar's row still says 12, last solved 412. Yesterday was
+      413, so the app shows 0. If he solves 414 his row becomes 1, last solved 414.
+      Maya's repeat of a winning guess changes nothing: her game is already over.
+    cost: The saved streak can be out of date, so every place that shows it must apply the same rule. We keep the rule in one function on the server.
+    leaves_open: The rule says "today" and "yesterday". At midnight, both change under a player who's still playing.
+    numbers: []
+    term: transaction
+    pictures: [streak-strip, map:streak]
+    ask: Omar doesn't open the app all day. What sets his streak back to zero?
+    wrong:
+      - says: 'A job at midnight resets everyone who missed'
+        works_at_a_cost: 'it touches every player''s row at the busiest minute of the day, and if it fails, streaks are wrong'
+      - says: 'Update it the next time he plays'
+        breaks: 'until he plays, his profile still shows 12'
+    exit: Omar's row still says 12 after he misses a day. Why does nobody see it?
+
+  - id: past-midnight
+    title: Let a late game finish
+    reason:
+      kind: example
+      says: 'Maya starts 413 at 23:55. At 00:03 she sends her third guess. The server''s clock now says 414, so it checks her word against the wrong answer.'
+    idea: >-
+      The clock picks the puzzle only when a game starts. After that, every guess names its puzzle too (puzzle 413, guess 3), and
+      the server uses that one's answer. Each puzzle has two
+      times: when it goes live and when it closes, {{late_window}} after the next
+      one opens. Until it closes, a game that already has a guess may go on. A player
+      who opened 413 but hadn't guessed by midnight is told so at their first guess, which
+      uses up nothing, and the app moves to 414. So for
+      a while each night two puzzles are open. The streak rule changes with it: a
+      streak ends when a puzzle has closed unsolved, not when the date changes. Two open
+      puzzles bring one trap: solved out of order, 414 before 413, the plain rule sees
+      a gap. So games that end out of order count back over Maya's own games, and the
+      last solved never moves backwards (Go deeper).
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      At 00:03 Maya's last solved is 412. By the old rule yesterday was 413, so her
+      streak reads 0 while she's still playing it. By the new rule the newest closed
+      puzzle is 412, so it stands at 7. She solves 413 at 00:04, and it's 8.
+    cost: Yesterday's results aren't final until it closes. So the final board waits {{late_window}} and a minute after midnight.
+    leaves_open: The game is right for one player. Now everybody arrives.
+    numbers: [late_window]
+    term: grace-period
+    pictures: [across-midnight]
+    ask: Midnight passes while Maya is on her third guess. Which puzzle should that guess count for?
+    wrong:
+      - says: 'End every open game at midnight'
+        works_at_a_cost: 'simple, but Maya loses a streak while she is still playing'
+      - says: 'Let old puzzles stay open for good'
+        breaks: 'then no streak ever ends, and no board is ever final'
+    exit: At 00:03, why does Maya's streak still read 7?
+
+  - id: launch-second
+    title: Hand out the puzzle in one second
+    reason:
+      kind: number
+      n: waiting_apps
+      against: server_rate
+      says: '{{waiting_apps}} reach zero on the countdown together. One server answers {{server_rate}}, so the last player would wait {{alone_s}}. We promised about one.'
+    idea: >-
+      They all want the same small text, it was ready days ago, and it never
+      changes. So make it a file named by its number, /puzzles/412, and let a CDN
+      hand it out: machines in {{edge_locations}} that keep copies close to
+      players. At midnight no city has it yet. Each lets one request through to us,
+      and the rest wait for that copy. We see a few hundred requests, not
+      {{waiting_apps}}. The app learns the number when it opens, at whatever time that
+      is: our server says "412, live in 90 seconds". The app counts those seconds down
+      itself, so the phone's date doesn't matter, and then asks for the file. Until 00:00
+      by our clock the server still answers "not yet", and the CDN keeps that answer for one
+      second only.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add servers that keep the puzzle in memory'
+        verdict: 'works at a cost'
+        why: 'one second takes {{second_servers}}, busy for one second a day; the whole rush after it needs {{launch_servers}}'
+      - try: 'A CDN, with one file called "today"'
+        verdict: 'works at a cost'
+        why: 'every city''s copy must expire exactly at midnight; one that is late hands out yesterday''s puzzle'
+      - try: 'A CDN, with one file per puzzle number'
+        verdict: 'our pick'
+    worked: >-
+      An app opened at 23:58:30 hears "412, in 90 seconds". One opened at 23:59:59
+      hears "in 1 second" and waits like the rest. One opened at 00:00:05 hears "412, live
+      now". The answer takes a moment to arrive, so a countdown ends a touch late, never
+      early.
+    why_enough: >-
+      The launch second asks our database for the puzzle and nothing else. The streak on
+      the screen came with the countdown, and signing in is a signed token the server
+      checks without a lookup. A waiting app doesn't ask for a saved game of 412: nobody
+      has one yet. If another device did play first, this one learns it from step 4's
+      reply to its own first guess. And people read and think before they guess, which
+      spreads the first guesses over a minute or so.
+    cost: >-
+      Copies are out in hundreds of cities, so a live puzzle can't be quietly edited. A
+      mistake needs a plan (Go deeper). A city that has just heard "not yet" can be a
+      second late. And if the CDN is down, apps ask our servers instead, each after a random
+      wait of up to a minute.
+    leaves_open: The puzzle is out. In the next minute, the guesses come back, and those can't come from a copy.
+    numbers: [waiting_apps, server_rate, alone_s, second_servers, launch_servers, edge_locations]
+    term: cdn
+    pictures: [countdown, one-gets-through, map:launch-second]
+    ask: '{{waiting_apps}} ask for the same puzzle in the same second. Who should answer them?'
+    wrong:
+      - says: 'Send the puzzle to every app an hour early, and hide it until midnight'
+        works_at_a_cost: 'the clue is on the phone early, and ties go to whoever solves first, so reading it early is a win. Locking the copy means handing out a key at midnight instead'
+      - says: 'Cache whatever "today''s puzzle" returns'
+        breaks: 'a copy made at 23:59 is handed out after midnight, unless every copy expires on the dot'
+      - says: 'Have every app ask "is it live yet?" each second'
+        breaks: 'that is the same half a million requests, now every second before midnight too'
+    exit: Why does the file's name have the puzzle's number in it, and not "today"?
+
+  - id: split-by-player
+    title: Save every guess at launch
+    reason:
+      kind: number
+      n: peak_guesses
+      against: db_writes
+      says: 'At launch, {{peak_guesses}} arrive. One server handles {{server_rate}}, and one database saves about {{db_writes}}. Both fall short.'
+    idea: >-
+      Servers are easy to add. They hold no games, so any of them can take any
+      request, behind a load balancer that shares them out. They get the opens too: those
+      who weren't waiting open the app after midnight, {{late_opens}} on top of the guesses,
+      and {{peak_servers}} keep up with both.
+      The database is the hard part, since two databases can't both hold Maya's game.
+      Split it by player: hash the player's id to pick one of {{shards}}, each a
+      database of its own. All of Maya's games and her streak sit on one shard. So the
+      conditional write and the transaction still happen inside one machine, just
+      as before. Puzzles stay in their own small database.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Take guesses into a cache in memory, and write the database later'
+        verdict: breaks
+        why: 'a cache that dies takes guesses whose colours were already shown'
+      - try: 'Split by puzzle number'
+        verdict: breaks
+        why: 'at launch everyone plays the same puzzle, so every guess lands on one shard'
+      - try: 'Split by player'
+        verdict: 'our pick'
+    why_enough: >-
+      {{db_writes}} is a whole saved guess: the check, the streak when there is one, and
+      the wait for the second copy the next step adds. {{shards}} is twice what the peak
+      needs. A busy shard then runs at half of what it can take, which leaves room for a
+      shard that gets more than its share, for the reads when apps open, and for a night
+      bigger than planned. No single player is ever heavy: six guesses a day.
+    cost: No one database sees all the players any more. Any question about everyone now has to ask every shard.
+    leaves_open: Each shard is one machine, and a machine can die.
+    numbers: [peak_guesses, server_rate, db_writes, late_opens, peak_servers, shards]
+    term: shard
+    pictures: [write-load, 'split:by-puzzle', 'split:by-player', map:split-by-player]
+    ask: One database can't take {{peak_guesses}}. If we split it, what do we split by?
+    wrong:
+      - says: 'Split by puzzle'
+        breaks: 'today''s puzzle is the only one anyone is playing, so one shard gets everything'
+      - says: 'Add read copies of the database'
+        breaks: 'copies share out reads, and every guess is a write'
+      - says: 'Hold guesses in memory and save them in batches'
+        breaks: 'a crash loses guesses whose colours were already shown'
+    exit: Why do the conditional write and the streak still work after the split?
+
+  - id: second-copy
+    title: Keep every guess on two machines
+    reason:
+      kind: example
+      says: 'At 00:02 the disk in Maya''s shard dies. The games of {{shard_players}} were on it, with colours they have already seen.'
+    idea: >-
+      Give each shard a standby: a second machine, in another building, with the same
+      rows. The shard sends it every save, and waits until the standby has it. Only then
+      is the guess saved, and only then do the colours go out. If the shard dies, the
+      standby takes its place, with every guess whose colours anyone saw.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Back up each shard every night'
+        verdict: breaks
+        why: 'the launch is the busiest time of the day, and it is what last night''s backup doesn''t have'
+      - try: 'Copy each save to the standby a moment later'
+        verdict: breaks
+        why: 'quicker, but a crash loses the last moment''s guesses, colours already shown'
+      - try: 'Wait for the standby before each save counts'
+        verdict: 'our pick'
+    cost: >-
+      Every guess waits for a second machine, a few thousandths of a second. And a standby
+      that dies would hold up its whole shard. So after a few seconds the shard carries on
+      alone, and someone is paged. Until a new standby is filled, that shard has one copy,
+      and so has a shard whose standby just took over. A second death in that time loses
+      guesses. So the promise covers one machine dying.
+    leaves_open: Every guess is safe now. The leaderboard needs all of them together, and they sit on many shards.
+    numbers: [shard_players, takeover_s, db_writes]
+    term: synchronous-replication
+    pictures: ['two-copies:both', 'two-copies:takeover', map:second-copy]
+    ask: A shard's disk dies two minutes after launch. What must already be true, so no guess is lost?
+    wrong:
+      - says: 'Restore last night''s backup'
+        breaks: 'it has none of tonight''s guesses'
+      - says: 'Copy to the standby in the background'
+        breaks: 'the last guesses before the crash never reached it, and their colours were shown'
+    exit: What does each guess now wait for, and what does that buy?
+
+  - id: board
+    title: Build one board for everyone
+    reason:
+      kind: requirement
+      says: 'Everyone who finishes looks at the board: the top 100, and how many players needed one guess, two, and so on. The results sit on {{shards}}.'
+    idea: >-
+      Don't build the board when someone looks. Like the puzzle, it's the same for
+      everyone, so build it once and hand out copies. Every {{board_every}}, a board
+      worker asks each shard's standby for two small things: seven counts (solved in
+      one to six guesses, or failed) and its own best 100. It adds up the counts,
+      keeps the best 100 of the lists, and saves one small file. The CDN hands that
+      file out. The app works out the player's own line from the counts: "You needed
+      3. Most players needed more." Each save carries a deadline, so a minute after
+      412 closes no save is still on its way. The worker then counts once more, from the
+      shards themselves and not their standbys, and that board is final, in a file of its own.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ask every shard each time a player opens the board'
+        verdict: breaks
+        why: 'each look becomes a query to every shard, just when the shards are busiest'
+      - try: 'A sorted set in memory, such as Redis, updated on each finish'
+        verdict: 'works at a cost'
+        why: 'a live board and an exact rank, but it is a second copy of every result: an update lost on the way leaves it wrong, and if it dies it is rebuilt from the shards. We were told seconds old is fine'
+      - try: 'Recount from the shards every few seconds'
+        verdict: 'our pick'
+        why: 'each round starts from the saved games, so a mistake can''t build up'
+    worked: >-
+      Two shards, best two each. Shard 1: Maya, 3 guesses at 00:20, and Ken, 4
+      at 00:03. Shard 2: Ines, 3 at 00:02, and Omar, 3 at 00:25. Together the best two
+      are Ines, then Maya. Each player is on one shard only, so anyone in the
+      overall best two is in their own shard's best two. Nobody can be missed.
+    why_enough: >-
+      By the end of the day a shard holds about {{results_per_shard}}. An index, a sorted list, of finished games, ordered by puzzle, guesses and time, gives the best 100
+      directly, and counting the rest is a scan of a fraction of a second.
+    cost: The board is up to {{board_every}} old, plus the CDN's few seconds, and says what time it's from. If the worker dies or hangs, its claim on the job runs out after {{claim_s}} and a second worker takes over.
+    leaves_open: Everything works at launch size. But we only need launch size for a few minutes a day.
+    numbers: [shards, board_every, results_per_shard, claim_s]
+    term: scatter-gather
+    pictures: [board-merge, map:board]
+    ask: Results are spread over {{shards}}. How does everyone see one board without asking every shard each time?
+    wrong:
+      - says: 'Keep one row per score and add one to it when a game ends'
+        works_at_a_cost: 'thousands of finishes a second queue up for the same seven rows'
+      - says: 'Ask each shard only for its best few, say ten'
+        breaks: 'if the best 100 players are mostly on one shard, ten from each misses them'
+    exit: Why is it enough to take the best 100 from each shard?
+
+  - id: ready-early
+    title: Be ready before midnight
+    reason:
+      kind: number
+      n: peak_guesses
+      against: average_guesses
+      says: 'The day averages {{average_guesses}}. The launch brings {{peak_guesses}}, and it gets there within about a minute.'
+    idea: >-
+      Most systems add servers when load rises. A new server takes about
+      {{start_minutes}} to start, so here it arrives after the worst is over. But
+      this spike is on the calendar. So add servers by the clock: at 23:30, bring up {{launch_servers}}: the {{peak_servers}} the peak needs, and half as many again, over three buildings, so one can be lost. Each loads the next puzzle and its answer, and opens its
+      connections to the shards. It gets traffic only once it has the puzzle. At 23:50, a check counts the servers that are ready and
+      compares the puzzle each one loaded with the database. It pages someone if fewer than
+      {{launch_servers}} are ready, or if a server's puzzle is missing or wrong. Ten minutes is enough to
+      start servers by hand. By 02:00 most servers are gone.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add servers when load rises'
+        verdict: breaks
+        why: 'the peak comes in about a minute, and a server takes {{start_minutes}}'
+      - try: 'Run the launch fleet all day'
+        verdict: 'works at a cost'
+        why: 'nearly all of it sits idle for 23 hours'
+      - try: 'Add servers by the clock, before midnight'
+        verdict: 'our pick'
+    cost: >-
+      The shards can't come and go like this, because moving players between
+      databases takes hours. They stay at launch size all day, mostly idle. And
+      tomorrow's answer sits on every server for the last half hour, so reading a
+      server's memory has to be locked down.
+    leaves_open: The plan is built on a guess of how many will come.
+    numbers: [average_guesses, peak_guesses, start_minutes, peak_servers, launch_servers]
+    term: scheduled-scaling
+    pictures: [warm-up, map:ready-early]
+    ask: Our servers can add themselves when load rises. Why isn't that enough at midnight?
+    wrong:
+      - says: 'Set it to add servers sooner, at a lower load'
+        breaks: 'at 23:59 there is hardly any load to notice, and a minute later it''s too late'
+    exit: Which part grows and shrinks each night, which part can't, and why?
+
+  - id: overload
+    title: Bend when too many come
+    reason:
+      kind: number
+      n: surprise_requests
+      against: launch_capacity
+      says: 'One night a TV show mentions the puzzle, and twice as many players come: {{surprise_requests}}, guesses and opens together. Our servers take {{launch_capacity}}. Guesses pile up, apps give up waiting and send again, and the load grows.'
+    idea: >-
+      Turn away what we can't do, at once. Each server takes a fixed number of
+      requests at a time. Past that it answers "busy" straight away, which costs
+      almost nothing. The app keeps the word on the screen, says "Busy, trying
+      again", and sends the same guess after a random wait that grows each time.
+      Sending again is safe, because step 4 counts each guess once.  The servers
+      also have a limit for guesses alone. Its total is below what the shards can take, so
+      the shards don't drown.
+    moves: [breaking-number, wrong-answer-failing]
+    why_enough: >-
+      A player has only one guess in the air. Someone who is told to wait isn't
+      making new guesses, so the queue can't grow without end. With twice the
+      players, each guess is delayed by roughly {{surprise_wait}} while the opens keep coming, if every server stays full
+      and turning a guess away costs nothing. That breaks "well under a second" for that
+      night. Adding servers shortens the wait, up to just under the {{shards_max}} the
+      shards can save.
+    cost: Some players wait, and ties go to whoever solved first, so a wait can cost a place on the board. Nobody loses a guess, a game or a streak.
+    leaves_open: Nothing. This is the final design.
+    numbers: [surprise_requests, launch_capacity, surprise_wait, shards_max]
+    term: load-shedding
+    pictures: ['too-many:storm', 'too-many:turned-away']
+    ask: Twice as many players come as we planned for. What should the servers do with the guesses they can't take?
+    wrong:
+      - says: 'Queue them all and work through them'
+        breaks: 'the app stops waiting after a few seconds and sends again, so we work on guesses nobody is waiting for'
+      - says: 'Have the app try again every second'
+        breaks: 'everyone who was turned away comes back together, every second'
+      - says: 'Show the colours now and save when it calms down'
+        breaks: 'a crash then loses guesses whose colours were shown'
+    exit: What does a player see when we're full, and why is it safe to send the guess again?
+
+final:
+  picture: map:ready-early
+  flows:
+    - id: flow-publish
+      title: A puzzle, from the editor to midnight
+      lines:
+        - An editor saves puzzle 412 days ahead, with the times it goes live and closes.
+        - 'From 23:30, each new game server loads 412 and its answer before it gets traffic.'
+        - 'At 00:00 the first app in each city asks the CDN for /puzzles/412.'
+        - The CDN lets one request a city through to us.
+        - The load balancer picks any game server.
+        - The server's clock says 412 is live, so it sends the clue, without the answer.
+        - The CDN keeps that copy.
+        - It hands the copy to everyone in the city.
+    - id: flow-guess
+      title: One guess, end to end
+      lines:
+        - Maya's app sends puzzle 412, guess 3, PLANT.
+        - The load balancer picks a game server.
+        - The server checks that 412 is open and the word is in the list, and works out the colours.
+        - It saves the guess on Maya's shard, only if two words are there. The guess wins, so her streak goes to 7 in the same transaction.
+        - The shard's standby has it too before the save counts.
+        - The shard says it's saved.
+        - The server sends the colours.
+        - Maya sees five green letters.
+    - id: flow-board
+      title: The board, every few seconds
+      lines:
+        - The board worker asks every shard's standby for its seven counts and its best 100.
+        - It adds the counts and keeps the best 100.
+        - It saves one file, with the time it was made.
+        - Maya's app asks the CDN for the board, and works out her own line.
+        - The CDN fetches the file when its copy is a few seconds old.
+        - A minute after 412 closes, the worker counts once more from the shards, and saves the final board as a file of its own.
+  stored: stores
+
+recap:
+  picture: map:ready-early
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: repeated-letters
+    title: Colouring a repeated letter
+    covers: 'ALLOT against PLANT: greens first, then yellows while copies of the letter are left, so the second L is grey'
+    pictures: [repeated-letters]
+  - id: two-open
+    title: Solving two puzzles out of order
+    covers: 'between midnight and closing time Maya can solve 414 on her laptop, then 413 on her phone; the count goes 7, then 1, then 9; when to count back, why last solved keeps the higher number, and why 414 failed before 413 is solved gives 0'
+  - id: shard-dies
+    title: A shard dies at midnight
+    covers: 'who notices and how long it takes, the standby takes over with every guess whose colours were shown, what the players on that shard see meanwhile, who may say a shard has moved, the old machine refused if it wakes up, and a limit on guesses waiting for one shard so the rest play on'
+    pictures: [shard-dies]
+  - id: our-outage
+    title: When the outage is ours
+    covers: 'moving a puzzle''s closing time so streaks survive our own downtime, opening it again to players who never got to start, why that beats repairing streaks afterwards, and what a whole region going down costs with a copy a few seconds behind in a second one'
+  - id: bad-puzzle
+    title: A puzzle with a mistake
+    covers: 'a second editor and a freeze the day before; a typo in the clue gets a new file name; a wrong answer is never changed under players in mid-game: the puzzle is called off, and the streak rule steps over it for those who failed it, play it later or never play it'
+  - id: cheating
+    title: Cheating the board
+    covers: 'a second account learns the answer and the first wins in one guess; bots that guess in the first second; what the server can see, holding odd wins off the top 100 without telling them, and why streaks need no such care'
+  - id: friends
+    title: A friends' board, and an exact rank
+    covers: 'reading a few dozen friends by key when it''s opened, spread over the shards; an exact place out of millions from counts by guesses and minute; the longest streaks'
+  - id: other-ways
+    title: Other ways
+    covers: 'midnight in each time zone: a flatter spike, but answers travel ahead of the sun; a stream of results when recounting gets too slow; one key-value store in place of our own shards'
+
+pictures:
+  - id: question
+    shows: 'Phones round the world counting down to one puzzle'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [same-puzzle, check-guess, save-game, streak, launch-second, split-by-player, second-copy, board, ready-early]
+    note: 'one database until split-by-player, which leaves a small puzzle database and adds the player shards and the load balancer; one-guess-once, past-midnight and overload show the stage before'
+  - id: day-curve
+    shows: 'Guesses a second over one day, from midnight to midnight'
+    kind: 'hand-made curve, drawn to scale'
+    look: sketch
+    where: numbers
+  - id: two-dates
+    shows: 'One moment, two phones: the date in Tokyo and in Lima'
+    kind: 'hand-made drawing, a world clock'
+    look: sketch
+    where: same-puzzle
+  - id: tiles
+    shows: 'TRAIN checked against PLANT, letter by letter'
+    kind: 'letter tiles, step-through'
+    look: sketch
+    where: check-guess
+  - id: answer-leak
+    shows: 'What the phone receives: checked in the app, or on the server'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: check-guess
+  - id: two-screens
+    shows: 'Maya''s phone, her saved game, and her laptop'
+    kind: 'hand-made drawing, numbered arrows'
+    look: sketch
+    where: save-game
+  - id: lost-reply
+    shows: 'The same guess sent twice, after a lost reply'
+    kind: 'sequence'
+    look: sketch
+    where: one-guess-once
+  - id: two-devices
+    shows: 'Two devices each send a guess 2'
+    kind: 'sequence'
+    look: sketch
+    where: one-guess-once
+  - id: streak-strip
+    shows: 'Omar''s puzzles, solved and missed, and his saved streak'
+    kind: 'strip of cells with a saved row'
+    look: sketch
+    where: streak
+  - id: across-midnight
+    shows: 'When puzzles 413 and 414 are open, and Maya''s late game'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: past-midnight
+    stages: [late, rule]
+  - id: countdown
+    shows: 'An app opened before midnight learns the number and the wait'
+    kind: 'sequence'
+    look: sketch
+    where: launch-second
+  - id: one-gets-through
+    shows: 'One city at midnight: many phones, one request to us'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: launch-second
+  - id: write-load
+    shows: 'Guesses a second at launch against one database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split-by-player
+  - id: split
+    shows: 'Launch guesses on four shards, split by puzzle, then by player'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: split-by-player
+    stages: [by-puzzle, by-player]
+  - id: two-copies
+    shows: 'A guess on two machines, then one of them dies'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: second-copy
+    stages: [both, takeover]
+  - id: board-merge
+    shows: 'Two shards'' best two and counts become one board'
+    kind: 'hand-made drawing, lists into one'
+    look: sketch
+    where: board
+  - id: warm-up
+    shows: 'Launch load against servers added by load, and by the clock'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: ready-early
+    stages: [by-load, by-clock]
+  - id: too-many
+    shows: 'Twice the players: everyone resends, then the extra is turned away'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: overload
+    stages: [storm, turned-away]
+  - id: flow-publish
+    shows: 'A puzzle, from the editor to midnight'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-guess
+    shows: 'One guess, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-board
+    shows: 'The board, every few seconds'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: 'tables'
+    look: clean
+    where: final
+  - id: repeated-letters
+    shows: 'ALLOT checked against PLANT, with one L to give'
+    kind: 'letter tiles, step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: shard-dies
+    shows: 'A shard''s standby taking over during launch'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
