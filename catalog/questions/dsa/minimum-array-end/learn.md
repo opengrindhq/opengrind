@@ -1,26 +1,33 @@
 ## Pattern
 
-Build the answer bit by bit. Keep every bit the condition needs, and spend the extra count on the bits that are free.
+Bit manipulation: keep the ones a condition needs, and count in the places it leaves free.
 
 ## Key insight
 
-Every element must keep all the bits of `x`, so the extra elements are `x` with some of its zero bits switched on. Counting `n - 1` in binary and placing its bits into the zero bits of `x`, lowest first, gives the smallest last element.
+Every element must have all the ones of `x`. In the numbers that do, the digits in the free places, where `x` has a 0, count 0, 1, 2 and so on. The last of `n` elements has count `n - 1`, so its free places hold `n - 1` in binary.
 
 ## Questions that lead there
 
-1. What does the AND condition say about every element of the array?
-2. Which bits of x can change without breaking that condition?
-3. Starting from x, what is the smallest number that keeps all of x's bits?
-4. How many extra numbers do you need, and how does n - 1 help you count them?
-5. Which of the free bits should you use first, and why?
+1. Show `question`. For the AND to have a one in some place, what must every element have there?
+2. What is the smallest number that has all the ones of x? Can it start the array?
+3. How would you find the next element with no cleverness? Show `walk`, then step through it.
+4. Why did the walk cross out every number from 8 to 13?
+5. How many numbers would it check for n = 100,000,000 and x = 1?
+6. Which places of an element can change, and which can't? Show `elements` at its start.
+7. What do the blue digits read in the next element, and the one after? Step through the rest.
+8. The first element has count 0. What count does the last of n elements have?
+9. How do you write that count into x? Show `jump`, then step through it.
+10. When can the loop stop?
+11. What if you use only the places to the left of x? Show `wrong-places`.
 
 ## Traps
 
-- **Adding n - 1 to x.** Ask whether 5 + 1 still keeps every bit of 5. Let them run `pair-five`.
-- **Using only the bits above x.** Ask whether a zero bit inside x can take a bit of n - 1. Let them run `gap-trap`.
+- **Adding n - 1 to x.** Ask whether 5 + 1 still has every one of 5. Let them run `pair-five`.
+- **Using only the places above x.** Ask which free place is worth the least. Let them run `gap-trap`.
+- **A 32-bit answer or shift.** Ask how many binary digits the answer can have. Let them run `wide-result`.
 
 ## Prerequisites
 
-- Shifts, masks and bitwise AND and OR.
-- Binary representation of a number.
-- Why an answer can need more than 32 bits.
+- Writing a number in binary, and what each place is worth.
+- Bitwise AND and OR, and shifting by one place.
+- Integer sizes: when a value needs more than 32 bits.

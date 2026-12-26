@@ -8,7 +8,8 @@ function minEnd(n, x) {
     let result = x;
     for (let bit = 0; remaining > 0; bit++) {
         if (Math.floor(x / 2 ** bit) % 2 === 0) {
-            if (remaining % 2 === 1) result += 2 ** bit;
+            const digit = remaining % 2;
+            if (digit === 1) result += 2 ** bit;
             remaining = Math.floor(remaining / 2);
         }
     }

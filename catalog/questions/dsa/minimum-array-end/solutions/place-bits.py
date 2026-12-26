@@ -4,7 +4,8 @@ def min_end(n, x):
     bit = 0
     while remaining:
         if ((x >> bit) & 1) == 0:
-            if remaining & 1:
+            digit = remaining & 1
+            if digit:
                 result |= 1 << bit
             remaining >>= 1
         bit += 1

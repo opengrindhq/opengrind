@@ -6,7 +6,8 @@ public:
         long long result = bits;
         for (int bit = 0; remaining > 0; bit++) {
             if (((bits >> bit) & 1) == 0) {
-                if (remaining & 1) result |= 1LL << bit;
+                long long digit = remaining & 1;
+                if (digit) result |= 1LL << bit;
                 remaining >>= 1;
             }
         }
