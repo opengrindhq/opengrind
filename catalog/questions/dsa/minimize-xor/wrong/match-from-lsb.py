@@ -2,7 +2,7 @@ def minimize_xor(num1: int, num2: int) -> int:
     target = bin(num2).count("1")
     x = 0
 
-    # Mistake: matching from LSB instead of MSB
+    # Mistake: matches the set bits of num1 lowest first
     for i in range(32):
         if target > 0 and (num1 & (1 << i)):
             x |= 1 << i

@@ -9,7 +9,7 @@ def minimize_xor(num1: int, num2: int) -> int:
         current -= 1
 
     while current < target:
-        # Set the lowest unset bit
+        # Set the lowest position where x has a 0
         for i in range(32):
             if not (x & (1 << i)):
                 x |= 1 << i

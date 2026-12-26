@@ -1,10 +1,13 @@
-Two positive integers `num1` and `num2` are provided.
+You are given two positive integers, `num1` and `num2`. A set bit is a 1 in a number's binary form.
 
-Determine a positive integer `x` satisfying two conditions:
-1. The count of set bits (1s in binary representation) in `x` equals the count of set bits in `num2`.
-2. The bitwise XOR value `x ^ num1` is as small as possible.
+Find the positive integer `x` that meets both conditions:
 
-Return the value of `x`. Exactly one `x` reaches the smallest value, because `x ^ num1` fixes `x`.
+1. `x` has exactly as many set bits as `num2`.
+2. `x ^ num1`, the bitwise XOR of `x` and `num1`, is as small as possible.
+
+Return `x`. There is always exactly one answer: two different values of `x` never give the same XOR with `num1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
