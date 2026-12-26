@@ -1,8 +1,12 @@
-Given a list `nums` of integers and an integer `k`, choose exactly `k` of its elements, keeping their original order, so that every chosen value is at least the one chosen before it. Return the largest possible sum of the chosen values.
+You are given a list of integers `nums` and an integer `k`.
 
-Indices start at 0. Skipped elements are allowed anywhere, and the chosen elements don't need to be next to each other. Duplicates and negative values are allowed, and equal neighbours count as non-decreasing.
+Choose exactly `k` numbers from the list, keeping their order. They don't have to be next to each other. Each chosen number must be at least as large as the one chosen before it, so equal numbers may follow each other.
 
-If no choice of `k` elements in order is non-decreasing, return -1.
+<figure data-figure="question"></figure>
+
+Return the largest sum the chosen numbers can have. If no such choice exists, return -1.
+
+Numbers can be negative, so the largest sum can be negative too, and `k` can be larger than the list.
 
 ## Constraints
 

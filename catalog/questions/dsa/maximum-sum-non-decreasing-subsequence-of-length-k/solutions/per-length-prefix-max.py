@@ -23,7 +23,7 @@ def max_sum_of_length_k(nums: list[int], k: int) -> int:
     trees = [None] + [[None] * (m + 1) for _ in range(k)]
     for x in nums:
         r = rank[x]
-        # Going down means this element never extends itself.
+        # Going down means this number never extends itself.
         for l in range(k, 0, -1):
             if l == 1:
                 val = x

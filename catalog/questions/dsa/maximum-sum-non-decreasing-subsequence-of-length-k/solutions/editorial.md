@@ -1,15 +1,51 @@
-## Extend every earlier element
+## Extend every earlier number
 
-Let `best[i][l]` be the largest sum of a non-decreasing run of length `l` that ends at element `i`. A run of length 1 is just the element itself. For a longer run ending at `i`, try every earlier `j` with `nums[j] <= nums[i]` and extend `best[j][l-1]` by `nums[i]`. The answer is the largest `best[i][k]`, or -1 if none exists.
+The largest numbers may stand in the wrong order, so we can't just take them. Trying every choice of `k` numbers is hopeless: 300 numbers have far too many.
 
-This checks every pair, so it takes O(n^2 k) time and O(n k) space. With 300 elements and k up to 300, that is about 13 million steps, so it is the slowest approach here.
+Call a valid choice a run. It may skip numbers, but it never goes down. To extend a run, we need only its last number and its sum. So for each number, keep one sum per length: the best sum of a run of that length ending there.
+
+A new number can come after any earlier number that is equal or smaller. Look at each of those, take its sums, and add the new number. Keep the best result for each length.
+
+The picture below fills these sums for the first example. Watch the green columns: they are the ones the new number can extend.
+
+<figure data-figure="sums-by-length"></figure>
+
+### Why it is right
+
+Take the best run of some length ending at a number, and remove that number. What is left is a shorter run ending at an earlier number that is equal or smaller. We looked at that number, and we kept its best sum for that length. No other sum there could do better.
+
+### The traps
+
+- Adding up the `k` largest numbers fails on `[5, 1, 2]` with `k = 2`. The answer is 3, not 7, because 5 comes first.
+- Refusing equal numbers fails on `[3, 3]` with `k = 2`. The answer is 6, not -1.
+- Starting the best sum at 0 fails on `[-3, -1, -7, -2]` with `k = 2`. The answer is -4.
+
+### The cost
+
+Each number looks at every number before it, once per length. With 300 numbers and `k` of 300, that is about 13 million steps, or O(n² · k) time. The sums take O(n · k) space.
 
 ## Best sum per length, indexed by value
 
-The slow step is finding the best earlier run that a new element can extend. Keep one table per length, indexed by the rank of each value among the distinct values. Table `l` answers: what is the best sum of a length `l` run seen so far that ends at a value at most `v`? Each table is a prefix-maximum structure, a binary indexed tree, so one query or update costs O(log n).
+Most of that work repeats one question: what is the best sum of this length among runs ending at this value or less? So store the sums by value instead of by position.
 
-When element `x` arrives, go through the lengths from `k` down to 1. For length `l`, query table `l-1` for values up to `x`, add `x`, and store the result in table `l`. Going downward means the current element never extends itself. The answer is the largest entry in table `k`, or -1 if that table is empty.
+A number must not extend itself. The picture below shows why the longest length goes first.
 
-Walkthrough on `nums = [4, 1, 3, 3, 6, 2]` with `k = 3`. When the 6 arrives, table 2 already holds 6 for the run 3, 3, which ends at a value at most 6. So table 3 gets 6 + 6 = 12. The final 2 can't extend a length 2 run ending at 2 or less, so 12 stays the answer.
+<figure data-figure="longest-first"></figure>
 
-Time is O(n k log n) and space is O(n k). The brute force is O(n^2 k) time and O(n k) space.
+With many values, each length needs more than one box. Sort the distinct values and give each a rank, from 1. In the first example, 1, 2, 3, 4 and 6 get ranks 1 to 5. The values a number can come after are then the ranks up to its own.
+
+Cut the ranks into blocks, and let each block keep its best sum. This is a Fenwick tree, also called a binary indexed tree. The picture below shows how to read or change it. In code, block `i` covers `i & -i` ranks.
+
+<figure data-figure="blocks"></figure>
+
+Now each length gets its own blocks. For each number, go from length `k` down to 1. Read the length below, add the number, and offer the sum to the blocks that cover it. The picture below runs this on the first example.
+
+<figure data-figure="sums-in-blocks"></figure>
+
+### Why it is right
+
+The blocks read cover every value up to the number once, and no larger value. So the best sum among them is the one the first approach found by looking at each number. A kept sum only ever rises, so a block never has to forget one.
+
+### The cost
+
+A read or a change touches at most about log₂ n blocks, 9 for 300 values. The time is O(n · k · log n). The space is still O(n · k): only time is saved.
