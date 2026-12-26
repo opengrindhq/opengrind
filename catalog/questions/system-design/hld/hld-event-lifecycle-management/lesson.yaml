@@ -1,0 +1,411 @@
+# Sam's lesson for Event Lifecycle Management: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-row
+  frame: We're building the service a ticketing company runs its shows on. We'll follow one concert, called
+    Night Harbour. Dana and Felix work there and run it. Let's start with the least that works.
+  ask: What's the least we need to store so that staff can create an event and a buyer can buy a ticket?
+  answers:
+    right:
+    - One row per event, with its date, stage and tickets left, and one row per order.
+    - An events table and an orders table. A sale lowers the count and adds an order, together.
+    wrong:
+    - says: Save the order first, and lower the count afterwards
+      breaks: A crash between the two leaves an order whose tickets are still for sale.
+    - says: One row for every ticket
+      breaks: It's a row to find and lock for every ticket, when every ticket here is the same. A count is enough. Rows would fit if buyers chose seats.
+  hint: What does a buyer's page have to show? And what changes when somebody buys?
+  beats:
+  - say: One service and one database. An event is one row, with its name, venue, date, price, stage and
+      tickets left.
+    board: event-row@before
+    note: one row for the event
+  - say: The stage is just a word for now, such as draft or on sale. Dana's form writes this row, and the
+      buyers' page reads it.
+  - say: On 10 May, a buyer called Ines buys two tickets. Two come off the count, and a new row goes into
+      orders.
+    board: event-row@after
+  - say: 'Those two writes go in one transaction: a group of writes that are all saved together, or not at
+      all.'
+    note: 'transaction: all saved, or none'
+  - say: So a crash can't leave an order whose tickets are still for sale. We'll leave payment out until step
+      4, and two buyers after the same last tickets until step 3.
+    board: map@one-row
+  term: transaction
+- step: legal-moves
+  frame: The stage is only a word in a row. Felix has a page open for an event that was canceled last week.
+    He picks "on sale" from a menu, the row takes it, and buyers can buy again.
+  ask: What should stop Felix from putting a canceled event back on sale?
+  answers:
+    right:
+    - A list of allowed moves, checked by the service on every change of stage.
+    - The service only lets an event move along certain arrows, and nothing leaves canceled.
+    wrong:
+    - says: Hide the button on the staff page
+      breaks: A page left open since last week still has it, and other code never sees the page.
+    - says: Keep a yes or no column for each stage
+      breaks: A row can then be on sale and canceled at once.
+  hint: Say you wrote down every stage an event can be in. Which arrows between them make sense?
+  beats:
+  - say: 'Write down the stages, and the only moves allowed between them. That''s a state machine.'
+    board: stages
+    note: 'state machine: stages, and allowed moves'
+  - say: A draft can go on sale. On sale and sold out go back and forth, as tickets run out and come back.
+      Either can finish.
+  - say: A draft, an on-sale or a sold-out event can be canceled. Finished and canceled are the end.
+  - say: One function in the service checks this list, whoever asks. That could be a person, a sale, or a job
+      that runs on a clock.
+  - say: Each stage also says what a customer can do. A canceled event stays visible, so people who hold tickets
+      can see what happened.
+    board: stage-rules@rules
+  - say: A new date isn't a stage. The event stays on sale, with a different date.
+  - say: The cost is that a cancel is final, so the page asks twice.
+  term: state-machine
+- step: cancel-race
+  frame: Now the hard moment. It's 2 June, 14:00. The service reads "on sale" for a buyer called Leo. Then Dana's
+    cancel is saved. Then the service saves Leo's order.
+  ask: The service checked that the show was on sale, and it was. How did Leo still get a ticket to a canceled
+    show?
+  answers:
+    right:
+    - The cancel landed between the check and the save. Put the check inside the write, so they can't be split.
+    - Make the sale one update that only works if the stage is still on sale.
+    - Lock the row, check the stage, save the order, and only then let go of the lock.
+    wrong:
+    - says: Check the stage again, right before saving the order
+      breaks: The cancel can still land after the second check. A smaller gap is still a gap.
+      shows: race
+    - says: Compare the time Leo pressed Buy with the time Dana pressed Cancel
+      breaks: The two times come from two clocks that don't agree. And Leo's order may be saved before we hear
+        of the cancel.
+    - says: Remove the Buy button as soon as it's canceled
+      breaks: Leo's page was already open, and his request is already on its way.
+  hint: The check was true when it ran. What happened between the check and the save?
+  beats:
+  - say: Here's what went wrong. The answer was yes, and it stopped being true before the order was saved.
+    board: race
+  - say: So put the check inside the write. Take two tickets from this event, if it's on sale and two are left.
+      That's one update.
+    note: take two IF on sale AND two left
+  - say: 'It''s called a conditional update: a write that checks the row as it changes it, and changes nothing
+      when the check fails.'
+    note: conditional update
+  - say: Dana's cancel is an update of the same row. A database lets one at a time change a row, so one of the
+      two is first.
+  - say: If Leo is first, he has an order, and it will be refunded.
+    board: one-first@leo
+  - say: If Dana is first, Leo's update waits, looks again, and changes nothing. He's told the show is canceled.
+    board: one-first@dana
+  - say: The same update settles two buyers after the last two tickets. The second finds fewer than two left.
+  - say: Every move of the stage is written this way too. It names the stages it may move from, so a late "sold
+      out" can't overwrite a cancel.
+  - say: The cost is that the stage and the count stay in one row, in one database. And a cancel waits in line
+      with the sales.
+    board: map@cancel-race
+  term: conditional-update
+- step: slow-card
+  frame: That line moves fast while each sale is short. But Leo also has to pay. He presses Buy, his bank takes
+    {{bank_s}} to answer, and Dana's cancel lands in between.
+  ask: The bank takes {{bank_s}} to answer. When should we check that the show is still on sale?
+  answers:
+    right:
+    - After the bank says yes. Have the money set aside, then run the sale, then take the money.
+    - Set the money aside first, with no row locked, and take it only if the sale goes through.
+    wrong:
+    - says: Before we go to the bank
+      breaks: The cancel lands while the bank thinks, and nobody looks again.
+      shows: card-time@charge
+    - says: Lock the row, then go to the bank
+      breaks: That's one sale every three seconds, and Dana's cancel has to wait in that line too.
+    - says: Take the tickets first, and give them back if the card is declined
+      breaks: Every declined card hands tickets back, and they look sold until then. It's still a fair choice when far more people want tickets than there are.
+  hint: A card payment has two halves. The bank can set money aside without taking it yet.
+  beats:
+  - say: A payment provider is the company that talks to the banks for us. A card payment through it comes in
+      two halves.
+    board: map@slow-card
+  - say: 'To authorize is to have the bank set the money aside. To capture is to take it, in a second call.'
+    note: authorize, then capture
+  - say: So first, set Leo's money aside. No row is locked while we wait.
+  - say: When the bank says yes, run the sale from step 3. It looks at the stage as it is now.
+  - say: If the sale goes through, take the money. If it doesn't, release it, and tell Leo he wasn't charged.
+    board: card-time@authorize
+  - say: The cost is an odd moment. The bank says yes, and we may still say no. Some banks keep showing the money
+      as set aside for a few days.
+  - say: If we crash between these calls, a note saved before each one says what's left, and a worker finishes it.
+  term: authorize-capture
+- step: two-staff
+  frame: Buyers and the cancel are in order now. Two staff members aren't. On 20 May, Dana moves the show to Saturday
+    13 June. Felix opened the same form earlier, to change the doors time. He saves his whole form, with Friday
+    still in it.
+  ask: Felix only wanted to change the doors time. How did his save move the show back to Friday, and how do
+    we stop it?
+  answers:
+    right:
+    - His form was an old copy. Give the event a version, and refuse a save made from an old one.
+    - Each save says which version it was opened at, and only goes in if that's still the version.
+    wrong:
+    - says: Lock the event while someone has it open
+      breaks: Felix goes to lunch with the form open, and Dana can't change anything, or even cancel.
+    - says: Save only the field Felix changed
+      breaks: Felix never learns the date moved. And two changes that clash both go in.
+    - says: The last save wins
+      breaks: Dana's new date is gone, and nobody is told.
+      shows: two-forms@overwritten
+  hint: When Felix presses Save, how could we tell that his form is from before Dana's change?
+  beats:
+  - say: Felix's form was a copy from before Dana's change. Saving it wrote the old copy over the new one.
+    board: two-forms@overwritten
+  - say: So give each event a version, a number that goes up by one with every change to its details or stage.
+      Dana's draft was 1. Opening the sale made it 2, and both forms were opened at 2.
+    note: every change raises the version
+  - say: 'A save says: change it only if the version is still the one I opened. Dana''s save finds 2 and makes
+      it 3.'
+  - say: Felix's save also says 2, finds 3, and changes nothing. His page shows what changed, and he saves again
+      on top. That makes 4.
+    board: two-forms@refused
+  - say: 'This is optimistic locking: let everyone edit, and refuse a save made from an old version.'
+    note: optimistic locking
+  - say: A sale doesn't raise the version, or no form could be saved during a busy sale. The rare move to sold
+      out does, and it can refuse a form.
+  - say: A cancel raises the version, but checks only the stage. Whatever else changed, the show is off.
+  - say: The cost is that the second person looks again and saves again. It's rare.
+  term: optimistic-locking
+- step: old-page
+  frame: Staff can't save over what they haven't seen. A buyer can still buy what they haven't seen. On that
+    same day, Leo opens the page at 11:50, and it says Friday. At 12:00 the show moves to Saturday.
+  ask: At 12:05 Leo presses Buy, and the show is on sale. What could be wrong with this sale?
+  answers:
+    right:
+    - His page said Friday, and his ticket is for Saturday. The buy should carry the version he saw.
+    - He agreed to an old date. Compare the version on his page with the last change of date.
+    wrong:
+    - says: Nothing, the event is on sale
+      breaks: His page said Friday, and his ticket is for Saturday.
+    - says: Refresh the page every few seconds
+      breaks: The date can still change just before he presses. It's a smaller gap, and many more reads.
+    - says: Refuse a buy whose page isn't at the newest version
+      breaks: Then a new doors time or a new poster would stop sales too.
+  hint: The page and the row both know a version now. Which changes should matter to a buyer?
+  beats:
+  - say: 'Leo''s page was a stale read: a copy that was true when it was read, and isn''t now.'
+    note: 'stale read: an old copy'
+  - say: So the page carries the version it shows, and the buy sends it along.
+  - say: We can't refuse every old version, since a new doors time raises it too. So the row keeps one more number,
+      the version at which the date or the venue last changed.
+    note: 'terms_version: last change of date or venue'
+  - say: The sale gets one more condition. That number must be no newer than the version the buyer saw.
+  - say: The date moved at version 3, and Leo's page says 2. So the sale changes nothing. He's shown Saturday,
+      and asked again.
+    board: old-page@old-page
+  - say: Another buyer's page says 3. Felix's doors change has made it 4 by now. But her page isn't older than
+      the move, so her sale goes through.
+    board: old-page@newer-page
+  - say: Her order keeps the version she agreed to. We need that next.
+  - say: If the price could change, it would need a number of its own. A new price should stop an old page, but
+      it shouldn't open refunds.
+  term: stale-read
+- step: history
+  frame: Ines bought on 10 May, for Friday. A friend tells her about Saturday. She can't come, and asks for a refund. The event's row
+    only says Saturday now.
+  ask: Ines says she bought tickets for Friday. How can support be sure?
+  answers:
+    right:
+    - Keep every version of the event in a history table. Her order says which version she bought.
+    - Save a copy of the event with each change, and look up the version on her order.
+    wrong:
+    - says: Copy the date into her order
+      breaks: It can't say who changed the date, when, or what else was different. It answers only this one question.
+    - says: Look at the event
+      breaks: It says Saturday, for everyone.
+    - says: Write each change to a log file
+      breaks: A crash can lose the line. And to know the whole event on 10 May, you'd piece many lines together.
+    - says: Store only the changes, and work out the event from them
+      breaks: A sale still needs one row to check, so you'd keep today's copy as well. It's called event sourcing, and it can work at that cost.
+  hint: Her order holds a number. What would you need to look up with it?
+  beats:
+  - say: Every new version also adds a row to a history table. It holds the whole event as it was then, who changed
+      it, when and why.
+    board: versions@rows
+  - say: That row goes in the same transaction as the change, so there's never a change without its row.
+  - say: 'The table is append-only: rows are added, and never edited or deleted.'
+    note: append-only
+  - say: Ines's order says version 2, and version 2 says Friday 12 June. Support can see what she was promised.
+    board: versions@order
+  - say: And the service can decide without a person. An order may be refunded when the last change of date or
+      venue is newer than its version. Here 3 is newer than 2.
+    note: refund if terms_version is newer than the order
+  - say: The cost is a whole copy for every change. An event is a few kilobytes and changes a few dozen times,
+      so it's small.
+    board: map@history
+  term: append-only
+- step: listings
+  frame: Our row says Saturday. Our cached pages, our search and the partner sites each keep a copy that says
+    Friday. And we never told Ines. She heard it from a friend.
+  ask: Dana's new date is saved. How do we make sure search and every partner hear about it, even if our server
+    crashes now?
+  answers:
+    right:
+    - Save a message in the same transaction as the change, and have a worker send it afterwards.
+    - Keep a table of messages still to send, written together with the event.
+    wrong:
+    - says: Call each partner before we answer Dana
+      breaks: One partner that's down blocks her change, or is skipped.
+    - says: Save, then send a message
+      breaks: A crash between the two loses the message for good.
+      shows: tell@saved-apart
+    - says: Let every place ask us for changes each minute
+      breaks: Most questions find nothing new, and every partner has to build it. It's safe, though.
+  hint: We've met two writes that must not be split before. What did we do in step 1?
+  beats:
+  - say: Save first and send after, and a crash in between means nobody is ever told.
+    board: tell@saved-apart
+  - say: 'So the transaction that changes the event also adds a row to an outbox: a table of messages still
+      to be sent.'
+    board: tell@saved-together
+    note: 'outbox: saved with the change'
+  - say: A small worker, the relay, reads the outbox and puts each message on several queues. A queue is a list
+      of messages that keeps each one until its reader is done with it.
+    board: tell@relayed
+  - say: The relay marks the row sent only after the queues have it. So a crash can't lose it.
+  - say: Each place has a queue of its own, and a worker that updates it. A partner that's down holds up nobody
+      else, and catches up when it's back.
+    board: map@listings
+  - say: One more queue feeds a mail worker. When the date or venue moves, or the show is canceled, it writes
+      to everyone who holds a ticket. That's how Ines should hear about Saturday, and about her refund.
+  - say: The mail worker marks each order with the version it mailed about. So if it stops partway, it carries on, and
+      doesn't write to everyone again.
+  - say: The places are seconds behind. That's safe, because every buy still comes to our row.
+  term: outbox
+- step: old-news
+  frame: The relay sends again whenever it isn't sure. On 2 June at 13:59, Felix fixes a spelling mistake, version
+    5. A partner doesn't answer. At 14:00 the cancel arrives, version 6. At 14:01, version 5 is sent again.
+  ask: The partner heard about the cancel, and then showed the event as on sale again. How could it have known
+    better?
+  answers:
+    right:
+    - Put the version in every message, and take a message only if it's newer than what's shown.
+    - The partner compares versions, and drops version 5 because it already has 6.
+    wrong:
+    - says: Send each message only once
+      breaks: When no answer comes back, we can't know whether it arrived. Not sending again can lose it.
+    - says: Go by the time each message arrives
+      breaks: The old one arrived last.
+      shows: late-message
+    - says: Delete the listing when the event is canceled
+      breaks: The late message finds no listing, and creates one, on sale.
+  hint: Every change already has a number that only goes up. Who else could use it?
+  beats:
+  - say: Here's what happened. The old message came last, and the partner took it.
+    board: late-message
+  - say: 'We have at-least-once delivery: a message is sent until it''s confirmed. So it can arrive twice, or
+      late.'
+    note: at-least-once delivery
+  - say: So every message carries the version, and the whole event. A place takes it only if the version is higher
+      than the one it shows.
+    note: take it only if newer
+  - say: The partner has 6. Version 5 arrives again, 5 isn't higher than 6, so it's dropped.
+    board: late-dropped
+  - say: A skipped message does no harm once a later one arrives, since each one holds the whole event.
+  - say: The place must keep the canceled listing, with its version. Delete it, and the late message puts the
+      show back on sale.
+  - say: Some partners won't store a version. We send them one message at a time, always the newest, and compare
+      their page with our row once a day.
+  term: at-least-once
+- step: refunds
+  frame: Every page now says canceled. The buyers still haven't had their money back. Dana's cancel leaves {{orders_sold}}
+    to refund, and one after another the calls would take {{refund_one_by_one}}.
+  ask: The show is canceled and thousands of orders need a refund. What does Dana's button do, and what happens
+    after?
+  answers:
+    right:
+    - The button only cancels. A worker goes through the orders afterwards, and each refund carries a key so
+      a repeat pays once.
+    - Cancel now, refund in the background, and make each refund safe to ask for twice.
+    wrong:
+    - says: Refund everyone, then mark the event canceled
+      breaks: It stays on sale the whole time, and new orders keep joining the list.
+    - says: Refund inside the cancel's transaction
+      breaks: Dana and the locked row would wait {{refund_one_by_one}}. And a rollback can't take back money already
+        sent.
+    - says: After a crash, start again from the first order
+      breaks: Without something to mark a repeat, people are paid twice.
+  hint: Dana needs one thing at once, and the buyers need another soon. Which is which?
+  beats:
+  - say: Dana's button only cancels, and she sees canceled at once. The same outbox message also goes to a refund
+      worker.
+    board: map@refunds
+  - say: The worker asks the provider to refund each order, then marks it. With {{refund_lanes}} at the same time,
+      that takes {{refund_time}}.
+  - say: Its list is complete. Since step 3, no order can be saved after the cancel.
+    note: the list can't grow
+  - say: Copies of the worker each take a batch of orders. One asks for the refund of a buyer called Tom, and
+      dies before it marks his order.
+    board: refund-list@dies
+  - say: A batch takes about {{batch_s}}. If it isn't done after {{batch_lease_min}}, another worker takes it
+      over. It can't tell whether Tom was paid, so it asks again.
+  - say: 'Each call carries an idempotency key: an id sent with a call, so that a repeat has no second effect.
+      It''s made from the order''s id, so Tom is paid once.'
+    board: refund-list@taken-over
+    note: idempotency key
+  - say: A provider forgets a key after a while, often a day. So a much later retry first asks for the refund's
+      status.
+  - say: Money that was only set aside is released. And a refund the provider declines is marked for support.
+  term: idempotency-key
+- step: rush
+  frame: Everything rests on one row for each event. When Felix opened Night Harbour's sale, {{opening_buys}}
+    arrived. Each sale holds the row for {{row_lock_ms}}, until it's saved on two machines. So one row takes {{row_sales}}.
+  ask: If we split the count over several rows, what happens to the cancel?
+  answers:
+    right:
+    - Each count row has to carry the open mark too, and the cancel closes every one of them in one transaction.
+    - The rules must move with the count, or the check and the sale are in two rows again.
+    wrong:
+    - says: Split the count, and read the stage from the event before each sale
+      breaks: The cancel can land between that read and the sale, just as in step 3.
+    - says: Use a bigger database server
+      breaks: The sales still wait for one another at one row.
+      shows: row-load@gap
+    - says: Let buyers in at the speed of one row
+      breaks: The last buyer waits {{one_row_wait}}. It's simple and safe, so for a small show it's enough.
+    - says: Count the tickets in memory
+      breaks: The count and the order are then in two places, and a crash can leave them apart.
+  hint: Our promise lived in the row we're about to split. What would each piece need to know?
+  beats:
+  - say: One row can't take the opening. The database can. It saves about {{db_commits}}, when they touch different
+      rows, with the small writes each payment needs.
+    board: row-load@gap
+  - say: 'So split the count over {{count_rows}}, and let a sale pick one at random. That''s a sharded counter:
+      one count split over several rows, so writers don''t wait for one another.'
+    board: count-rows@open
+    note: sharded counter
+  - say: But the rules go with the count. Each count row says whether the sale is open, when it ends, and at which
+      version the date or venue last changed. The sale is the same update, on one count row.
+  - say: A cancel changes the event's row and closes every count row, in one transaction. A sale that got there
+      first is refunded. One that comes after finds its row closed.
+    board: count-rows@closed
+  - say: '{{rows_needed}} would just carry the opening. We use twice as many, since a random pick is never even
+      and a machine can be slow.'
+    board: row-load@split
+  - say: The cancel pays for it. It locks the count rows in number order, waiting behind the sales at each. In
+      the rush that adds up to about {{cancel_wait}}.
+  - say: Some shows draw far more buyers than tickets. So before the bank, the service looks at the stage it keeps
+      in memory, at most a second old, and turns buyers away if it's sold out.
+    note: a hint; the update decides
+  - say: That look is only a hint. The update still decides. And a crowd too big for the database or the provider
+      waits in a line in front.
+    board: map@rush
+  term: sharded-counter
+recap:
+- say: Here's the whole system. We started with two people acting on one event in the same moment.
+  board: map
+- say: A buy and a cancel go through the same row, so one of them is first. The bank is asked before that, with
+    no row locked.
+  board: flow-buy
+- say: Then the same shape came back. Two staff forms, an old page, an old message. Each time, someone holds an
+    old copy, and a version checked at the moment of writing settles it.
+- say: Every version is kept, so a refund can be decided from the order. Every change is saved with its message,
+    so nobody misses it.
+- say: A cancel closes every count row at once, then the listings and the refunds follow.
+  board: flow-cancel
+- say: If you remember one thing, make it this. A listing may be old. A sale may not.
