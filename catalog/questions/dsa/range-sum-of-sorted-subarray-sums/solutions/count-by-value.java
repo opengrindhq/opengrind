@@ -1,25 +1,30 @@
 class Solution {
     public int rangeSum(int[] nums, int n, int left, int right) {
         final long MOD = 1_000_000_007L;
-        int total = 0;
-        for (int x : nums) total += x;
-        long[] count = new long[total + 1];
+        int largest = 0; // no piece adds up to more than the whole array
+        for (int x : nums) largest += x;
+        long[] count = new long[largest + 1];
         for (int i = 0; i < n; i++) {
-            int sum = 0;
+            int total = 0;
             for (int j = i; j < n; j++) {
-                sum += nums[j];
-                count[sum]++;
+                total += nums[j];
+                count[total]++;
             }
         }
-        // Value v fills the positions seen+1 .. seen+c in the sorted list.
+        // Walk the values in order. Value v fills positions first to last of the sorted list.
         long seen = 0, answer = 0;
-        for (int v = 1; v <= total; v++) {
+        for (int v = 1; v <= largest; v++) {
             long c = count[v];
             if (c == 0) continue;
-            long lo = Math.max(seen + 1, (long) left);
-            long hi = Math.min(seen + c, (long) right);
-            if (lo <= hi) answer += (long) v * (hi - lo + 1);
-            seen += c;
+            long first = seen + 1;
+            long last = seen + c;
+            long lo = Math.max(first, (long) left);
+            long hi = Math.min(last, (long) right);
+            if (lo <= hi) {
+                long inside = hi - lo + 1;
+                answer += v * inside;
+            }
+            seen = last;
         }
         return (int) (answer % MOD);
     }

@@ -6,25 +6,30 @@ class Solution {
 public:
     int rangeSum(vector<int>& nums, int n, int left, int right) {
         const long long MOD = 1000000007LL;
-        int total = 0;
-        for (int x : nums) total += x;
-        vector<long long> count(total + 1, 0);
+        int largest = 0;  // no piece adds up to more than the whole array
+        for (int x : nums) largest += x;
+        vector<long long> count(largest + 1, 0);
         for (int i = 0; i < n; i++) {
-            int sum = 0;
+            int total = 0;
             for (int j = i; j < n; j++) {
-                sum += nums[j];
-                count[sum]++;
+                total += nums[j];
+                count[total]++;
             }
         }
-        // Value v fills the positions seen+1 .. seen+c in the sorted list.
+        // Walk the values in order. Value v fills positions first to last of the sorted list.
         long long seen = 0, answer = 0;
-        for (int v = 1; v <= total; v++) {
+        for (int v = 1; v <= largest; v++) {
             long long c = count[v];
             if (c == 0) continue;
-            long long lo = max(seen + 1, (long long)left);
-            long long hi = min(seen + c, (long long)right);
-            if (lo <= hi) answer += (long long)v * (hi - lo + 1);
-            seen += c;
+            long long first = seen + 1;
+            long long last = seen + c;
+            long long lo = max(first, (long long)left);
+            long long hi = min(last, (long long)right);
+            if (lo <= hi) {
+                long long inside = hi - lo + 1;
+                answer += v * inside;
+            }
+            seen = last;
         }
         return (int)(answer % MOD);
     }

@@ -1,5 +1,5 @@
 def range_sum(nums, n, left, right):
-    # Wrong on purpose: keeps each distinct sum once, so repeated sums lose their positions.
+    # Wrong on purpose: keeps each different sum once, so repeated sums lose their positions.
     sums = set()
     for i in range(n):
         total = 0
