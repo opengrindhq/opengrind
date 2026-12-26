@@ -1,26 +1,32 @@
 ## Pattern
 
-Walk the pillow forward and back, then notice that the walk repeats, so you only need the position inside one repeat.
+Act the walk out first, then notice that it repeats. Once a walk repeats, only your place inside one trip matters.
 
 ## Key insight
 
-The pillow's walk is a path that goes up to person `n` and back down to person `1`. That takes `2 * (n - 1)` seconds, and then it starts over. So the time can be reduced to the part inside one cycle. Inside a cycle, the holder is at distance `t` from the start if `t` is at most `n - 1`, and otherwise on the way back.
+The pillow goes from person 1 to person `n` and back in `2 * (n - 1)` seconds, and then the same trip starts again. Whole trips change nothing. Inside a trip, the pillow's distance from person 1 is the smaller of two counts: the seconds so far and the seconds left.
 
 ## Questions that lead there
 
-1. How many seconds does it take the pillow to go from person 1 to person n?
-2. How many seconds does the whole trip there and back take?
-3. After one full trip, where is the pillow?
-4. If the time is larger than one trip, which part of the trip is it in?
-5. Once you know how far into the trip the time falls, how do you turn that into a person's number?
+1. Show `question`. Who has the pillow after one second, and after two? Where does it go next?
+2. How would you act this out in code? What do you have to remember from one second to the next?
+3. Show `walk`, then step through it. When does the pillow turn around? Which seconds look the same?
+4. With four people, how many hand-offs take the pillow from person 1 to person 4? How many bring it back?
+5. Show `trip-length`, then step through it. Why is a trip not `2 * n` seconds?
+6. Who has the pillow after one whole trip? After two? What does that say about a very large `time`?
+7. Show `whole-trips`, then step through it. How do you write "seconds into its trip" in code?
+8. You are 5 seconds into a trip of 6. How far is the pillow from person 1?
+9. Show `smaller-count`, then step through it. Why does the smaller count never give the wrong person?
 
 ## Traps
 
-- **Ignoring the turn at the end.** Ask: "What happens when the pillow reaches person n?" Let them run `turn-back-trap`.
-- **Using the wrong trip length.** Ask: "Does the walk take the same time back as forward? Count the steps." Let them run `period-trap`.
-- **Forgetting the short cases.** Ask: "What if time is smaller than the trip to the end?" Let them run `long-line-one-second`.
+- **Wrapping around at the end.** Ask: "Can person 3 hand the pillow to person 1?" Let them run `turn-back-trap`.
+- **Counting people, not hand-offs.** A trip of `2 * n` seconds is too long. Ask: "Who hands the pillow to whom on the way out?" Let them run `period-trap`.
+- **Using only the seconds so far.** `1 + t` is right on the way out and wrong on the way back. Let them run `turn-back-trap`.
+- **Using only the seconds left.** `1 + cycle - t` is wrong on the way out. Let them run `long-line-one-second`.
+- **Forgetting that people are numbered from 1.** Leaving out the `1 +` is one person short. Let them run `example-1`.
 
 ## Prerequisites
 
-- Remainders and cycles.
-- Following a position through a few steps by hand.
+- A loop that keeps two variables up to date.
+- Remainders: what is left after taking out whole groups.
