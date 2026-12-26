@@ -1,12 +1,13 @@
 def total_steps(nums: list[int]) -> int:
     n = len(nums)
     removed_in = [0] * n  # the step in which nums[i] is removed; 0 if it never is
-    stack = []            # indices whose removal is still open, to be settled by later values
+    stack = []            # indices of elements a later one may still have to wait for, or be removed by
     for i in range(n):
         wait = 0
-        # Anything at or below the current value will be gone before the current value is ever compared to a bigger one.
+        # An element that is not bigger can't remove nums[i], and it goes before nums[i] does.
         while stack and nums[stack[-1]] <= nums[i]:
-            wait = max(wait, removed_in[stack.pop()])
+            top = stack.pop()
+            wait = max(wait, removed_in[top])
         if stack:
             removed_in[i] = wait + 1
         stack.append(i)
