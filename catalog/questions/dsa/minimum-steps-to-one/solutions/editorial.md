@@ -1,21 +1,57 @@
+At each number you may have up to three moves, and the one that shrinks the number most isn't always the best. So we need a way to compare moves without guessing.
+
 ## Try every move
 
-From `n` there are at most three moves. Trying all of them recursively is correct, but the number of paths grows very fast, so the time grows faster than any fixed power of `n`. It is too slow long before `n` reaches 100,000.
+Suppose we knew the fewest moves for every number one move away. We would step to the one with the smallest count, and add 1 for that move.
+
+So ask the same question again for each number a move leads to. This stops at 1, which needs 0 moves.
+
+The picture below runs it on 7. Watch the small numbers near the bottom.
+
+<figure data-figure="every-move"></figure>
+
+This is correct, because every allowed move is tried at every number. But 2 is solved four times just to answer 7, and the repeats pile up quickly. For `n = 100` the function is called 58,140 times.
+
+### Cost
+
+Each call makes at most three more, and the calls go at most `n` deep. So the time is at most O(3^n). The true count grows more slowly than that, but still faster than any fixed power of `n`. The calls waiting to finish take O(n) space.
 
 ## Fill a table from 1 up
 
-Let `best[v]` be the fewest moves from `v` to 1. Then `best[1]` is 0. For any `v` above 1, the last move onto `v` comes from one of a few smaller values: `v - 1` by subtracting, `v / 2` if `v` is even, or `v / 3` if `v` is divisible by 3. Take the smallest of those counts and add 1. Every value read is smaller than `v`, so filling the table from 1 up to `n` works in one pass.
+The fewest moves from 2 never change, however we arrived at 2. So solve each number once and write its count down.
 
-Walkthrough with `n = 7`:
+**Every move leads to a smaller number.** So if we go up from 1, each count we need is already written.
 
-- best[1] = 0
-- best[2] = 1, by halving 2 to 1
-- best[3] = 1, by dividing 3 by 3
-- best[4] = 2, from 2 by halving
-- best[5] = 3, from 4 by subtracting 1
-- best[6] = 2, from 3 by halving
-- best[7] = 3, from 6 by subtracting 1
+Keep a table with one box for each number. Box 1 says 0. For each number after it, look at the boxes its allowed moves reach, take the smallest count, and add 1.
 
-So the answer is 3: 7, 6, 3, 1.
+The picture below fills the boxes up to 10. Watch the last step, where the two moves disagree.
 
-Complexity: O(n) time and O(n) space. Each value does at most three lookups, and the table holds `n + 1` numbers.
+<figure data-figure="boxes"></figure>
+
+Filling a table of small answers in order, so bigger ones can read them, is called bottom-up dynamic programming.
+
+### Why it is correct
+
+The first move from a number must be one of the allowed ones. After it, the best we can do is the count in the box it reaches. We compare all of those boxes, so no shorter way is missed. The boxes we read are smaller numbers, filled earlier, so their counts are final.
+
+### Why not always halve?
+
+Halving looks like the fastest way down. The picture below follows that rule from 10, over the boxes we just filled.
+
+<figure data-figure="halving-first"></figure>
+
+The rule sees that 5 is smaller than 9. It doesn't see that 5 needs more moves. The test `halve-first-trap` starts from 20 and catches it too: the rule takes five moves, and four are enough.
+
+Trying to divide by 3 first doesn't help. From 10 that rule can't divide by 3, so it halves and makes the same mistake.
+
+### Two more slips
+
+Check the remainder before dividing. Without the check, 5 "halves" to 2 and seems to need two moves, but `typical-five` expects 3.
+
+Keep all three moves. Without the divide by 3, 9 takes four moves instead of two, and `no-thirds-trap` fails.
+
+If `n` is 1, the loop never runs and the answer is the 0 in box 1.
+
+### Cost
+
+Each of the `n` boxes is filled once, from at most three others. That is O(n) time. The table holds a count for every number up to `n`, so it takes O(n) space.

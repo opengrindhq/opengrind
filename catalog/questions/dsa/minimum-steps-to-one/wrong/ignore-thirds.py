@@ -4,6 +4,7 @@ def min_steps(n: int) -> int:
     for v in range(2, n + 1):
         here = best[v - 1] + 1
         if v % 2 == 0:
-            here = min(here, best[v // 2] + 1)
+            half = v // 2
+            here = min(here, best[half] + 1)
         best[v] = here
     return best[n]
