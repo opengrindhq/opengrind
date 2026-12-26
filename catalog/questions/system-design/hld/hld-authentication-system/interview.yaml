@@ -1,0 +1,238 @@
+# The interviewer's notes for Authentication System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design the sign-in for a company's apps. People sign in with a password and a second proof from their phone,
+  and stay signed in on devices they trust. An account that falls into the wrong hands is a serious harm. Where would
+  you start?
+clarifications:
+- ask: Who signs in, and to what?
+  answer: Customers of one company, to its own apps. All the apps sit under one web domain for now.
+  shows: question
+- ask: Does everyone use a second factor?
+  answer: Yes. An app on the phone that shows a code. Text messages can come later.
+- ask: How long should someone stay signed in?
+  answer: On a device she trusts, for weeks. On a borrowed one, until the day is over.
+- ask: When someone signs out everywhere, how fast must it take effect?
+  answer: Within a few minutes in the apps. At once for anything sensitive, such as changing a password.
+- ask: If someone loses her phone, may a support agent let her in?
+  answer: Not on the agent's word alone. We'd rather she waits than hand her account to a thief.
+- ask: How many accounts are there?
+  answer: About {{accounts}}.
+- ask: How many sign-ins a second at the busiest hour?
+  answer: About {{sign_ins_peak}}.
+- ask: How many people use the apps at once, and how often do they click?
+  answer: About {{active_peak}} at the busiest moment, each clicking once every {{click_gap}} or so.
+- ask: Do we decide what each person may do inside an app?
+  answer: No. We say who someone is, and the app decides the rest.
+- ask: Can people sign in with another company's account?
+  answer: Not now.
+- ask: Can we send people email?
+  answer: Yes. Every account has an email address.
+path:
+- phase: Scope, and who we're keeping out
+  minutes: 5
+  steps: []
+- phase: 'A first design: checking a password, and the next click'
+  minutes: 6
+  steps:
+  - check-password
+  - session
+- phase: A stolen table, and guesses at our page
+  minutes: 12
+  steps:
+  - salt
+  - slow-hash
+  - limit-guesses
+- phase: The phone, setting it up, and devices people trust
+  minutes: 12
+  steps:
+  - second-factor
+  - enrol
+  - trusted-device
+- phase: Every click at peak, and a lost phone
+  minutes: 10
+  steps:
+  - short-token
+  - recovery-codes
+  - slow-recovery
+probes:
+- step: session
+  first: She has signed in. Her next click is a new request. How do you know it's her?
+  push:
+  - What if someone edits what her browser sends?
+  - What happens when she signs out?
+  good: >-
+    Gives the browser a long random id in a cookie that scripts can't read, and keeps a row that says whose it is and
+    when it ends. Signing out deletes the row. {{session_hours}} is right for a borrowed device.
+- step: salt
+  first: A thief copies your accounts table tonight. What does he have in the morning?
+  push:
+  - Two people chose the same word as their password. What does he see?
+  - Would you ever need to read a password back?
+  good: >-
+    Stores a hash with a random text of its own in each row, so equal passwords look different and no list can be made
+    ahead of time. Says why encryption is wrong here. Keeps the ids of signed-in people as hashes too.
+- step: slow-hash
+  first: He has the table and everything in it, and a good graphics card. How long does one account take him?
+  push:
+  - What does your answer cost us at the busiest hour?
+  - Whose password still falls in a second?
+  good: >-
+    Uses a hash that's slow and needs memory. The card's time for {{list_size}} goes from {{fast_guess_time}} to
+    {{slow_guess_time}} for one account. Works out {{hash_cores}} busy at peak and gives hashing its own machines. Knows
+    common passwords still fall, and refuses new ones found in leaks.
+- step: limit-guesses
+  first: He writes a script against your sign-in page instead. What happens?
+  push:
+  - He tries one common word on thousands of people. Do you see it?
+  - Can he use your answer to keep someone out of her own account?
+  good: >-
+    Counts wrong tries by email ({{account_tries}} an hour) and by network address ({{address_tries}} an hour), added
+    before the hash starts and in one step. Sees that anyone can use up her tries, and has an answer, such as a separate
+    count for her own laptop.
+- step: second-factor
+  first: He has her real password, from a leak somewhere else. Now what?
+  push:
+  - How do the phone and the server agree without talking to each other?
+  - The phone's clock is twenty seconds off. Does she get in?
+  - He sends a thousand guesses at the same instant. How many do you check?
+  good: >-
+    Asks for six digits worked out from a shared secret and the current half minute. Accepts one half minute either side,
+    takes each code once, and stops after {{code_tries}} in a month until the password is changed. Counts each try before
+    comparing, in one write.
+- step: enrol
+  first: How does the phone get set up in the first place?
+  push:
+  - An account has no phone yet, and the thief signs in first. What happens?
+  - How do you store your side of it?
+  good: >-
+    A link to her email first, then a barcode scanned once, then one code back before it's switched on, and a notice.
+    Stores its copy encrypted, with the key held by another service, because the secret is needed back.
+- step: trusted-device
+  first: She uses the same laptop every day and hates typing the code. What can you do for her?
+  push:
+  - Someone copies that laptop's cookies and uses them every day. When does it stop?
+  good: >-
+    Marks the browser with its own random id and a row with an end date. The session ends after {{idle_days}} unused, and
+    everything on the laptop ends after {{trust_days}} however much it's used. She can remove a device.
+- step: short-token
+  first: How many times a second do the apps ask you who somebody is?
+  push:
+  - Your service goes down for half a minute. What do people in the apps notice?
+  - She signs out everywhere. When does the last app stop letting her old laptop in?
+  good: >-
+    Works out {{session_checks}} against about {{db_reads}} for one database. Then either keeps the rows in memory and says
+    every app depends on us, or signs a note good for {{token_life}} that apps check alone, and says a sign-out arrives up
+    to {{token_life}} late.
+- step: recovery-codes
+  first: Her phone is at the bottom of a lake. She's sure of her password. How does she get back in?
+  push:
+  - Who else could use that way in?
+  - The old phone turns up in someone else's hands. What can it still do?
+  good: >-
+    One-use codes given out while she had the phone, kept as hashes, with wrong ones counted like phone codes. Setting up
+    the new phone ends every other session and device. Doesn't let the mailbox alone switch the phone check off.
+- step: slow-recovery
+  first: She lost the phone and everything you gave her for that day. Then a second person claims the same. What do you do?
+  push:
+  - What does the real owner have that he doesn't?
+  - One of your own parts is down for those days. What happens?
+  - When does your answer still let him in?
+  good: >-
+    Password, a link to her email, then a wait of {{recovery_wait}} with daily notices that a phone code or a signed-in
+    device can cancel. No wait ends until its notices went out. Admits he still gets in if he holds the mailbox, which gets
+    him the password too, and she doesn't see the notices.
+- step: phishing
+  first: He builds a page that looks like yours, and passes on whatever she types. What do your checks do?
+  push:
+  - What would she have to use that his page can't pass on?
+  good: >-
+    Admits a password and a live code both get through. Moves to a key pair tied to our site's address, and sees that the
+    typed code left as a fallback is still open to him.
+- step: stolen-session
+  first: Software on her laptop copies her cookie. How would you ever know?
+  good: >-
+    Replaces the id about once an hour, and ends the session when an old one comes back, with a few seconds' grace for two
+    tabs. Asks for a fresh code before anything sensitive.
+- step: guess-flood
+  first: Thousands of addresses send wrong passwords at once. Who still gets in?
+  good: >-
+    Knows the hash workers fill first, at {{hash_rate}}. Keeps the queue short, serves trusted devices first, and puts a
+    puzzle in front of the rest.
+wrong_roads:
+- says: Encrypt the passwords
+  exposes: One key opens all of them, and it has to sit near the servers that use it. We never need one back.
+- says: Hash each password, and nothing more
+  exposes: Two people with one password read the same, and one list made ahead of time opens both.
+- says: Lock the account until support opens it, with no word on who that hurts
+  exposes: Anyone who knows an email can lock its owner out. The lock can be defended, but only with that cost named.
+- says: Give out signed notes that last for weeks, and keep nothing on our side
+  exposes: Nothing can take one back when a laptop is stolen.
+- says: Email a link that switches the phone check off
+  exposes: The mailbox can already change the password, so now it opens everything alone.
+- says: Let support decide who the real owner is
+  exposes: The thief calls too, and tells the same story. An agent can be fooled or paid.
+levels:
+  mid: >-
+    Stores salted, slow hashes and says why each part is there. Issues a random session id with a row and an end. Limits
+    guesses by account, adds a phone code, and hands out one-use codes for a lost phone, with some help on how the phone
+    is set up.
+  senior: >-
+    Works out what slow hashing costs at peak. Counts guesses two ways, and sees that a limit can shut the owner out.
+    Protects the setup of the phone as well as its use, and stores its secret encrypted. Weighs rows in memory against
+    short signed tokens, and says how late a sign-out can be.
+  staff: >-
+    Treats the way back in as a second front door, as strong as the first, and names what still gets through. Ends trust on
+    a fixed date as well as an idle one. Covers a page that relays codes, a copied cookie, a flood of guesses and an
+    outage, and says what each choice costs the honest owner.
+rubric:
+- dimension: requirements
+  strong: Asks how long people stay signed in, how fast a sign-out must work, and what support may do for a lost phone.
+  weak: Starts on password rules, and never asks about sign-out or a lost phone.
+  level:
+    mid: Asks who signs in and whether everyone has a second factor.
+    senior: Asks how fast a sign-out must take effect, and uses the answer later.
+    staff: Also asks who may override recovery, and says which harm matters more, a lockout or a takeover.
+- dimension: estimation
+  strong: Does two sums, each where it decides something, the cores for slow hashing and the checks a second for every click.
+  weak: Sizes the accounts table, which decides nothing.
+  level:
+    mid: Turns sign-ins into cores once asked.
+    senior: Compares a check on every click with what one database answers, unprompted.
+    staff: Also works out how likely a guessed code is, and sets the limit from it.
+- dimension: architecture
+  strong: One service that sees passwords, hashing on its own workers, counts in memory, phone secrets behind another service's key, and session rows with short signed tokens.
+  weak: Each app checks passwords, or a long-lived token with nothing behind it.
+  level:
+    mid: Reaches one sign-in service with accounts, sessions and a phone code.
+    senior: Separates hashing, counting and key-keeping, each for a reason.
+    staff: Shows what still works when each part is down.
+- dimension: deepDive
+  strong: Explains how both sides reach the same six digits, why a code works once, and why its secret is encrypted when a password is hashed.
+  weak: Names a second factor, and can't say how it's checked or set up.
+  level:
+    mid: Explains the salt and the slow hash, and what each one stops.
+    senior: Finds the takeover during phone setup, and closes it.
+    staff: Finds who still gets in after the slow recovery, and says so.
+- dimension: tradeoffs
+  strong: Says what each part costs Asha as well as Victor, a lockout, a code to type, a late sign-out, days of waiting.
+  weak: Presents each check as free, or adds checks without end.
+  level:
+    mid: Knows that slow hashing costs us too.
+    senior: Weighs rows in memory against signed tokens, and accepts either with its price.
+    staff: Sets the length of the recovery wait by who it hurts and who it stops.
+- dimension: communication
+  strong: Names the thief's next move, then the part that answers it.
+  weak: Lists security terms with no attack behind them.
+  level:
+    mid: Can say what each part stops when asked.
+    senior: Leads with the attack before each change.
+    staff: Closes with what is still open, unprompted.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask what the thief would do next. Listen for reasons. Many
+  candidates recite a list of terms, so ask what goes wrong without each one. On checking every click, both answers are
+  sound, rows kept in memory and short signed tokens. Judge whether they say what theirs costs. Tokens that last weeks
+  with nothing behind them are wrong. A lock after a few tries isn't wrong either, if they see who it hurts. Save time
+  for the lost phone. Most candidates leave it as "email a reset link", which lets one mailbox open everything. If they
+  design the wait, ask who still gets in, and credit an honest answer. Judge by what the candidate reached alone. A step
+  reached only after a nudge counts a level lower. Keep to the phase minutes.

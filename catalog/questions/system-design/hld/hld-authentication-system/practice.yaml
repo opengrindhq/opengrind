@@ -1,0 +1,172 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  Design the sign-in for a company's apps. {{accounts}}, and {{sign_ins_peak}} at the busiest hour. People use a password
+  and a code from their phone, and stay signed in on devices they trust. A copy of the database must not let anyone in.
+  Someone who loses her phone must get back in, and a thief with the same story must not.
+plan:
+- part: 'Scope: how long, how fast a sign-out, what support may do'
+  minutes: 5
+- part: Checking a password, and the next click
+  minutes: 5
+- part: A stolen table, and guesses at the page
+  minutes: 12
+- part: The phone code, setting it up, trusted devices
+  minutes: 13
+- part: Checks on every click, and a lost phone
+  minutes: 10
+checkpoints:
+- id: edited-cookie
+  case: Victor signs in as himself, then edits what his browser sends on the next click. Can he become Asha?
+  passes: No. The cookie holds a long random id, and he can't work out one that belongs to her.
+  steps: [session]
+  hints:
+  - What does the cookie say, and who could write the same thing?
+  - An account number can be guessed. What can't be?
+  - Use a long random id, and keep a row that says whose it is.
+- id: same-word
+  case: Asha and Ben both chose sunshine1. Victor has a copy of the table. Can he tell?
+  passes: No. Each row has its own salt, so the two hashes differ, and no list made ahead of time matches either.
+  steps: [salt]
+  hints:
+  - What does the same word hash to, each time?
+  - The two rows need something that's different in each.
+  - Store a random salt in each row, and mix it in before hashing.
+- id: one-card
+  case: Victor has Asha's row, her salt, and one graphics card. How long does a list of {{list_size}} take him?
+  passes: Days for her row alone, not a fraction of a second, because the hash is slow and needs memory.
+  steps: [slow-hash]
+  hints:
+  - Nothing of yours is there to count his guesses.
+  - What if each guess cost him as much as a sign-in costs you?
+  - Use a slow hash that needs a lot of memory, such as Argon2id.
+- id: hash-cost
+  case: '{{sign_ins_peak}} arrive, and each password takes {{hash_ms}} of a core. How many cores is that, and where do they run?'
+  passes: You know the number, have about twice that, and run hashing apart from everything else.
+  steps: [slow-hash]
+  hints:
+  - Multiply the rate by the time each one takes.
+  - What happens to the rest of the service while the cores hash?
+  - '{{hash_cores}} are busy at peak. Give hashing its own workers, with twice that many.'
+- id: one-word-many-people
+  case: One computer tries sunshine1 on a thousand accounts, once each. What stops it?
+  passes: A count for the network address. The counts by email see one try each.
+  steps: [limit-guesses]
+  hints:
+  - How many wrong tries does each account see?
+  - What do all thousand tries have in common?
+  - Count wrong tries by network address as well as by email.
+- id: kept-out
+  case: Victor uses up the tries for Asha's email every hour, on purpose. Can she still sign in on her own laptop?
+  passes: Yes. A trusted laptop has a count of its own. On a new device she has to wait, or use a link to her email.
+  steps: [limit-guesses, trusted-device, guess-flood]
+  hints:
+  - Whose tries fill the count?
+  - Could her laptop's tries be counted apart from his?
+  - Give each trusted device its own count.
+- id: right-password
+  case: Victor types Asha's real password, from a leak at a shop. What does he see next?
+  passes: A request for a code from her phone, which the leak doesn't hold.
+  steps: [second-factor]
+  hints:
+  - He knows everything she knows.
+  - Ask for something she has.
+  - Ask for six digits that her phone works out from a shared secret and the time.
+- id: many-at-once
+  case: Victor has the password, and sends a thousand different codes in the same instant. How many do you compare?
+  passes: No more than {{code_tries}}. Each try is counted in one write before its code is compared.
+  steps: [second-factor, code-checks]
+  hints:
+  - What does each of the thousand read, if they all look at the count first?
+  - Checking the count and adding to it must be one step.
+  - Add one only where the count is under the limit, then compare, and take it back if the code is right.
+- id: used-code
+  case: Someone reads a code over Asha's shoulder, and types it a few seconds after her. Does it work?
+  passes: No. Checking the code and marking its half minute as used are one write, so it works once.
+  steps: [second-factor, code-checks]
+  hints:
+  - The code is still the right one for its half minute.
+  - What could you write down when a code is accepted?
+  - Save the last half minute used, and refuse it and any before it, in the same write that checks.
+- id: first-to-enrol
+  case: An old account has no phone set up. Victor has its password, and signs in first. Can he set up his own phone?
+  passes: Not with the password alone. Setup opens only from a link sent to the owner's email, and a notice follows.
+  steps: [enrol]
+  hints:
+  - What did he need to reach the setup page?
+  - Ask for one more proof before you show the barcode.
+  - Send a one-use link to her email first, and write to her when a phone is set up.
+- id: copied-backup
+  case: Victor copies the whole database. Can he make Asha's phone codes, or use anyone's session?
+  passes: No. Phone secrets are encrypted with a key kept elsewhere, and ids are stored as hashes.
+  steps: [salt, enrol]
+  hints:
+  - Which stored values would work if he simply typed them in?
+  - You need the phone secret back, so it can't be hashed.
+  - Hash the ids, encrypt the phone secrets, and keep that key in another service.
+- id: daily-thief
+  case: Victor copies the cookies from Asha's trusted laptop, and uses them every day. When does it end?
+  passes: At the latest when the laptop's own row ends, {{trust_days}} after she ticked the box. Daily use doesn't extend it.
+  steps: [trusted-device, stolen-session]
+  hints:
+  - A limit on idle time never comes, if he uses it daily.
+  - What ends at a fixed date, whatever he does?
+  - End every session on the laptop when its row ends, and give rows an end date.
+- id: late-sign-out
+  case: Asha signs out everywhere at 10:02. Her laptop got a new token at 10:00. When does the last app stop letting it in?
+  passes: By 10:05, when that token ends. Anything sensitive refuses it at once, because it asks us.
+  steps: [short-token]
+  hints:
+  - Does the app ask you on each click?
+  - The app only knows what the token says.
+  - Keep tokens to a few minutes, and send sensitive actions to the sign-in service.
+- id: lake
+  case: Asha's phone is in a lake, and she has the sheet she printed. Walk her back in. What can the old phone still do?
+  passes: Password, one code from the sheet, then a new phone. The old secret, every other session and every device end.
+  steps: [recovery-codes]
+  hints:
+  - What did you give her on the day she set up the phone?
+  - The old phone may be in someone's hands.
+  - Take one recovery code, set up the new phone, and end everything else.
+- id: two-claims
+  case: Victor has Asha's mailbox, so he can reset her password too. He says he lost the phone and the codes. Asha is signed in on her laptop. Who ends up with the account?
+  passes: Asha. She sees a notice on the laptop during the wait, and cancels. If the notices can't go out, the wait doesn't end.
+  steps: [slow-recovery]
+  hints:
+  - He can answer any question you ask.
+  - What does the real Asha still have?
+  - Wait {{recovery_wait}}, tell her everywhere, and let a signed-in device or a phone code cancel.
+- id: fake-page
+  case: A page that looks like yours passes Asha's password and live code to you within seconds. Does Victor get in?
+  passes: With a phone code, yes, and you say so. With a passkey, no, because the key is tied to your address.
+  steps: [phishing]
+  hints:
+  - Is anything she types different from a normal sign-in?
+  - She can't tell the pages apart. Could her browser?
+  - Offer a passkey, a key pair tied to your site's address.
+self_check:
+  mid:
+  - I stored a salted, slow hash, and can say what each part stops.
+  - I gave the browser a random id with a row behind it and an end time.
+  - I limited guesses, and asked for a code from the phone.
+  - I gave out one-use codes for a lost phone.
+  senior:
+  - I worked out how many cores slow hashing needs at peak.
+  - I counted guesses by email and by address, and saw how a limit can shut the owner out.
+  - I protected the moment the phone is set up, and encrypted its secret.
+  - I gave trusted devices an end date that use doesn't extend.
+  - I compared rows in memory with short signed tokens, and said how late a sign-out can be.
+  staff:
+  - I treated recovery as a second front door, and said who still gets through it.
+  - I set the limit on codes from the chance of guessing one.
+  - I covered a page that passes codes on, and a copied cookie.
+  - I said what people see when the sign-in service, its database or the key service is down.
+variants:
+- id: work-accounts
+  title: Accounts that belong to a company
+  change: Each customer is a company, and its own staff sign in through that company's system. What do we still store, and who handles a lost phone?
+- id: no-passwords
+  title: No passwords at all
+  change: People sign in with a passkey only. Which steps go away, and which get harder?
+- id: shared-tablet
+  title: One tablet, many people
+  change: Shop staff share a tablet, and change every few minutes. What does it mean to trust a device now?
