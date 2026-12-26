@@ -1,5 +1,5 @@
 def split_array_with_equal_sums(nums: list[int]) -> bool:
-    # Wrong on purpose: cut the whole list into four contiguous pieces, never skipping an element.
+    # Wrong on purpose: cut the whole list into four pieces, with no dividers removed.
     n = len(nums)
     prefix = [0] * (n + 1)
     for index, value in enumerate(nums):

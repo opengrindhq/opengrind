@@ -4,6 +4,8 @@ Every piece must hold at least one value. So no divider can sit at either end of
 
 Decide whether some choice of dividers makes all four pieces have the same sum. Return `True` if one does, and `False` otherwise.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= N <= 1000`

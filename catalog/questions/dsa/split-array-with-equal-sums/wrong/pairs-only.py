@@ -1,5 +1,5 @@
 def split_array_with_equal_sums(nums: list[int]) -> bool:
-    # Wrong on purpose: only checks that the outer pieces match and the middle pieces match.
+    # Wrong on purpose: only checks that the first and fourth pieces match, and the second and third.
     n = len(nums)
     prefix = [0] * (n + 1)
     for index, value in enumerate(nums):
