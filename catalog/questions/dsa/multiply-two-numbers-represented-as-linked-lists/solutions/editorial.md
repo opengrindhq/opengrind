@@ -1,22 +1,51 @@
 ## Turn each list into a number and multiply
 
-Read each list into one whole number, multiply the two, and write the product out as nodes. In Python this is correct for any length, because integers have no size limit. Most languages do not allow that, and an interviewer will usually ask you to work digit by digit. Reading and writing the digits take one step per digit, and the multiply itself is the language's work.
+Two numbers would be easy to multiply. Here each one is spread over a list, one digit to a node.
 
-## Add each pair of digits into its column, then carry
+So put each number back together first. Every node read makes the number so far ten times bigger, then adds its digit. Then multiply the two numbers, and write each digit of the product into a node.
 
-Count places from the right. The last digit of each list is place 0. A digit `x` in place `p` of the first list, multiplied by a digit `y` in place `q` of the second, makes `x * y` in place `p + q`. So every pair lands in one column, and the column for a pair is known from where its digits sit.
+The picture below reads `123`. Watch the earlier digits move left as each new one arrives.
 
-Add every pair's product into its column's total. Then walk the columns from the right: keep each total's last digit, and carry the rest into the next column. Stop when you run out of columns, and drop leading zeros at the front.
+<figure data-figure="read-number"></figure>
 
-On the example `123` times `45`:
+This is correct when whole numbers can be any size. Python, Java and JavaScript have such numbers. C++ has none, so its code brings a small one. An ordinary 64-bit integer runs out at about 19 digits, and a list here can hold 100.
 
-| Place from right | Pairs in this column | Total with carry in | Digit | Carry out |
-|---|---|---|---|---|
-| 0 | 3 * 5 = 15 | 15 | 5 | 1 |
-| 1 | 2 * 5 = 10, 3 * 4 = 12 | 22 + 1 = 23 | 3 | 2 |
-| 2 | 1 * 5 = 5, 2 * 4 = 8 | 13 + 2 = 15 | 5 | 1 |
-| 3 | 1 * 4 = 4 | 4 + 1 = 5 | 5 | 0 |
+It isn't as cheap as it looks. Each node read goes over the whole number so far, and so does the multiplying. With `N` and `M` nodes, that is up to O((N + M)²) time. The numbers take O(N + M) space.
 
-Read the digits from the top: 5, 5, 3, 5, which is 5535.
+## Digit by digit, then carry
 
-With `N` digits in the first list and `M` in the second, there are `N * M` pairs and `N + M` columns: O(N * M) time and O(N + M) space. At 100 digits each, that is 10,000 products, so the limits don't separate this from the other approaches.
+A product of two single digits is at most 81, so it fits in any integer. The only question is where each product belongs.
+
+Call the number of nodes after a digit its **place**. A digit in place 2 counts hundreds, as if two zeros followed it. Multiply it by a digit in place 1, and three zeros follow the product. So **a product goes in the place you get by adding the places of its two digits.** No other digit matters.
+
+For lists this short, that is no less work. What it saves is the need for huge numbers.
+
+Give the answer one column for each place. The picture below adds every product of `123` and `45` into its column. Watch place 2, where two products first meet.
+
+<figure data-figure="pairs"></figure>
+
+The columns hold 4, 13, 22 and 15. That is 4000 + 1300 + 220 + 15 = 5535, so the value is right. Now each place needs a single digit. Go from place 0 to the left. Add the carry to what the column holds, keep the last digit of that total, and carry the rest.
+
+<figure data-figure="carry"></figure>
+
+The digits come out last one first, and the list must start with the first one. So put each new node in front of the old head.
+
+<figure data-figure="build"></figure>
+
+This is long multiplication, as taught at school, with all the carrying left to the end.
+
+### Why it's correct
+
+Every digit of one list meets every digit of the other once, and each product is counted in its own place. Carrying swaps ten of one place for one of the next, so the value never changes. A number of `N` digits times one of `M` digits has at most `N + M` digits. So `N + M` columns are always enough, and the last one never carries out.
+
+Stopping at the length of the longer list fails on `999 × 999`:
+
+<figure data-figure="too-short"></figure>
+
+Leading zeros get no node, but one digit must stay. Watch `503 × 0` when nothing stops the code:
+
+<figure data-figure="no-digit-left"></figure>
+
+### Cost
+
+There are `N × M` pairs of digits, each with a few small steps, so the time is O(N × M). For two lists of 100 nodes, that is 10,000 products. Carrying is one pass over `N + M` columns, which adds less. The columns, their digits and the answer take O(N + M) space.
