@@ -1,0 +1,237 @@
+# The interviewer's notes for the Credit Card System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the backend of a bank that gives out credit cards. A customer pays at a shop, anywhere in
+  the world, and we have to say yes or no. The real charge comes days later, and each month the customer gets a
+  bill. How would you build it?
+clarifications:
+- ask: Who talks to us when a customer pays?
+  answer: The card network. It passes on the shop's question. It gives each purchase an id, and puts that id on
+    everything that follows.
+  shows: question
+- ask: How long do we have to answer?
+  answer: Aim for under {{answer_target}}. The network waits {{network_wait}}, then tells the shop no, and sends
+    us a second message to call the purchase off.
+- ask: If we're down, may the network approve for us?
+  answer: No. Without our answer, the purchase is declined.
+- ask: Can the final charge differ from what we approved?
+  answer: Yes, with a tip or a tank of fuel. We must pay it, even past the limit. But we must never approve past
+    the limit.
+- ask: Can the same message reach us twice?
+  answer: Yes. A question sent again keeps the purchase's id. Each final charge has an id of its own, and keeps it
+    if it's sent again.
+- ask: Does each card have its own limit?
+  answer: No. A family can hold several cards on one account, with one limit.
+- ask: How do the final charges reach us?
+  answer: In a file from the network, once a day. The network then takes the money from our bank.
+- ask: How many purchases are there?
+  answer: About {{purchases_per_day}}, on {{accounts}}. The busiest hour is about {{peak_factor}} the average.
+- ask: Do we decide what looks like fraud?
+  answer: Another team's service gives a score. Call it, but don't wait long for it.
+- ask: How long does a disputed charge take?
+  answer: Weeks. The network carries our claim to the shop's bank, and each stage has a due date.
+- ask: How long must we keep records?
+  answer: Any bill must be explainable years later. Reading an old one may be slow.
+- ask: Do we handle rewards and other currencies?
+  answer: No. Amounts arrive in the account's currency, and rewards are another team's.
+path:
+- phase: Scope, and who asks whom
+  minutes: 5
+  steps: []
+- phase: 'Approving a purchase: the promise, the clash and the repeat'
+  minutes: 13
+  steps:
+  - hold
+  - two-at-once
+  - resend
+  - late-answer
+- phase: 'From approved to charged, and proving it'
+  minutes: 9
+  steps:
+  - charge
+  - ledger
+- phase: The bill and the dispute
+  minutes: 7
+  steps:
+  - bill
+  - dispute
+- phase: 'Many accounts, far away, and a dead machine'
+  minutes: 11
+  steps:
+  - split
+  - abroad
+  - failover
+probes:
+- step: hold
+  first: You say yes to a dinner for 80 today. What has changed in your data?
+  push:
+  - The charge comes in two days, and it's 92. Does what you saved still make sense?
+  good: Saves a pending row that sets 80 aside, and counts it against the limit with what is owed. Doesn't add
+    80 to what the customer owes. With a limit of 1,000, 600 owed and 80 held, 320 is free.
+- step: two-at-once
+  first: Two cards on one account pay in the same second. Walk me through both requests.
+  push:
+  - What exactly is locked, and for how long?
+  - A server pauses for ten seconds in the middle. What happens?
+  good: Checks the room and takes it in one statement on the account's row, or locks that row first. Says the
+    second request waits and then checks the new total. A pause can't hurt, since the database does the check.
+- step: resend
+  first: Our yes gets lost, and the network asks again. What do you do?
+  push:
+  - What if both copies are being handled at the same moment?
+  - Last time you said no. Since then some room came free. What do you say now?
+  good: Keeps the network's id in a unique column with the answer, in the same transaction as the promise. A repeat
+    returns the saved answer, yes or no. The second insert waits for the first.
+- step: late-answer
+  first: You answer after the network has given up. What's the state of the account?
+  push:
+  - What if the message that calls it off gets here before you've saved anything?
+  - What if no message ever comes?
+  good: Frees the room when the purchase is called off, only if it's still open, so repeats do no harm. Saves the
+    id as called off when that message comes first. A job frees anything open for {{hold_days}}.
+- step: charge
+  first: The final charge is 92, and you promised 80. What do you do?
+  push:
+  - The account has no room left at all. Do you refuse it?
+  - The job that frees old promises freed this one a second ago. What changes on the account now?
+  good: Adds the real 92 and ends the promise in one transaction. Ends it only if it's still open, and takes
+    its 80 out of the held total only if that changed a row; otherwise only what is owed changes. Accepts the
+    charge even past the limit, since the shop is already paid, and keeps refusing new purchases until there's
+    room.
+- step: ledger
+  first: The job that reads the daily file crashes halfway. What now?
+  push:
+  - How would you find out that a charge was never recorded?
+  - The network sends yesterday's file again under a new name. What happens?
+  good: Writes one row per charge under the charge's own unique id, with the balance change in the same transaction,
+    so a rerun skips what's there. A daily sum against the file's total finds what is missing.
+- step: bill
+  first: How do you decide what goes on this month's bill?
+  push:
+  - A charge is being recorded at the very second you close the month. Where does it go?
+  good: Bills what was charged, not what was promised. Marks each charge with the month that's open, and
+    closes the month in one short transaction on the account's row, so every charge falls on one side. The
+    close checks that the month is still open, so a job that runs twice closes it once.
+- step: dispute
+  first: A customer says 12 of a charge isn't hers. The bill has gone out. What do you change?
+  push:
+  - The shop wins in the end. What does her account show?
+  good: Changes nothing already written. Adds a temporary credit of 12, tracks a case with due dates, and adds one
+    more row if the bank loses. Each row's id comes from the case and stage, so a retry can't pay twice.
+- step: split
+  first: At peak you get {{peak_auths}}. One database takes about {{db_txn}}. How do you split it?
+  push:
+  - Two cards share an account. Does your split still protect the limit?
+  - How big does this get in a year?
+  good: Splits by account, so every transaction stays on one database, and keeps a small lookup from card to
+    account and database. Adds the daily files, {{load_rate}}, and arrives near {{shards}} with room to spare.
+    A year is about {{year_bytes}}, so old months move out.
+- step: abroad
+  first: A customer who lives in Lisbon pays in Tokyo. Where is that decided?
+  push:
+  - How long does the slowest answer take, part by part?
+  - What happens when the link between the two regions is cut?
+  good: 'One place decides for each account. Adds up the path: checks {{checks_ms}}, a far trip {{far_trip_ms}},
+    the save {{commit_ms}}, so {{far_total}}, within the target. Customers away from home are declined while the link
+    is cut.'
+- step: failover
+  first: You say yes, and a second later that database dies. Is the promise still there?
+  push:
+  - The old machine comes back, or was never dead. Can it still say yes?
+  good: Says yes only once a second machine has saved it, with three copies so that one can stop. A cut-off leader can't
+    save alone, so it can't approve. While a new one takes over, about {{takeover_s}}, purchases there are declined.
+- step: fraud-score
+  first: The fraud service is slow today. Do you approve?
+  good: Asks before touching the account, with a cap on the wait. When no score comes, simple rules decide, small and usual
+    purchases go on, and those are scored later.
+- step: sums-differ
+  first: Your sum for a file and the network's differ by a small amount. What do you do?
+  good: Knows the network's fee must be written down too. Puts the gap in a holding account with a person to explain it, and
+    checks for a cut-short file, an unknown card or a charge taken twice.
+- step: busy-account
+  first: One company has 5,000 cards on one account. What breaks?
+  good: Every purchase waits on one row, which takes about {{account_rate}}. Gives each team its own row with a part of the
+    limit, and moves room between them in a transaction.
+- step: region-lost
+  first: A whole region goes dark. Who can still pay?
+  good: Customers whose accounts live elsewhere. To cover the rest, puts the three copies in three nearby regions, for a
+    slightly slower save. A copy that follows behind may show balances but must not approve.
+wrong_roads:
+- says: Take the money when the shop asks, and refund it if the amount changes
+  exposes: On Sunday the charge comes as 92, and some purchases are never charged at all. The bill would show charges that
+    didn't happen.
+- says: Read the balance, check it in the server, then write
+  exposes: Two purchases in the same second both read 400 free, and 420 is promised.
+  shows: two-buyers
+- says: Spot repeats by card, shop and amount
+  exposes: Two real coffees in a row look like one.
+- says: Refuse a final charge that is larger than what was approved
+  exposes: The network has already paid the shop, and collects the larger charge from the bank.
+- says: Correct a disputed charge in place
+  exposes: The bill the customer holds and the network's file no longer match our records.
+- says: Split the data by card
+  exposes: Two cards share one limit, and each database sees only half of the spending.
+  shows: by-account
+- says: Let each region approve from its own copy
+  exposes: Two purchases in two regions both see 920 free, and 1,100 is promised.
+  shows: two-regions
+levels:
+  mid: Knows that approved isn't charged, and saves a hold that counts against the limit. Checks and holds in one
+    step once shown the clash. Uses the network's id for repeats, and turns the hold into the real charge.
+  senior: Finds the clash, the resend and the late answer without a push. Posts each charge once under its own id, with a
+    daily sum to prove it. Closes a bill in one step, never edits an entry, and splits by account because the limit lives there.
+  staff: Handles a cancel that arrives before its purchase. Adds up the far path before reaching for a copy, and says what a
+    cut link does. Explains why two of three copies must save first, bounds how long ids are kept, and says what they'd do
+    when the two sums differ.
+rubric:
+- dimension: requirements
+  strong: Asks who sends the question, how long they wait, whether the final amount can change, what repeats, and whether
+    cards share a limit.
+  weak: Assumes that a yes at the till is the charge, and never asks what comes later.
+  level:
+    mid: Asks how long there is to answer, and learns that the charge comes later.
+    senior: Asks whether amounts change and messages repeat, before designing.
+    staff: Also asks what happens when we don't answer, and who pays when a charge passes the limit.
+- dimension: estimation
+  strong: Compares the peak and the daily files with what one database takes, and adds up the slowest answer part by part.
+  weak: Opens with long sums that decide nothing, or never checks if a far trip fits.
+  level:
+    mid: Compares the peak with one database.
+    senior: Counts the daily files on top, and leaves room for a bad day.
+    staff: Adds up the far path, sizes a year of records, and draws a decision from each.
+- dimension: architecture
+  strong: Approval servers in front of accounts split by account, holds and entries beside the account's row, and separate
+    jobs for files, bills and old holds.
+  weak: One balance that every part changes, with no record of why.
+  level:
+    mid: Reaches holds, charges and a monthly bill on one database.
+    senior: Keeps entries that only grow, and splits so each transaction stays on one database.
+    staff: Adds one deciding place for each account, copies that must save first, and a way out for old months.
+- dimension: deepDive
+  strong: Walks two purchases, a resend and a late cancel through the same transaction, and shows the limit holds each time.
+  weak: Says "use a transaction" or "use a lock" without saying what is checked inside it.
+  level:
+    mid: Fixes the clash once walked through it.
+    senior: Shows why looking up an id before saving it isn't enough.
+    staff: Finds the cancel that comes first, and the server that can't know if its save worked.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: room locked for a week, slower answers far from home, declines during a takeover.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what a hold costs the customer, once asked.
+    senior: Weighs a few declined purchases against ever passing the limit, and says why.
+    staff: Names each cost unasked, and says what would change if the network could answer for the bank.
+- dimension: communication
+  strong: Follows one purchase through the days, with real amounts, and says what breaks before each fix.
+  weak: Draws every box first, and can't say what happens to one purchase.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with one example and keeps its amounts straight.
+    staff: Keeps time across the phases, and steers to the hardest open case.
+notes: 'Listen first for whether approved and charged are two things. Most candidates take the money at the till; ask what
+  happens when the amount changes, and let them find it. When a candidate is stuck, ask a smaller question about one purchase
+  and its amounts. Don''t describe a mechanism; the good answers above are for judging, not for saying. Locking the row and
+  a single update that checks are both right; ask what is locked and for how long. A separate lock service can work, but ask
+  what happens when a server stalls. If they want a share of the limit in each region, it never passes the limit but
+  declines good purchases; let them say so. If they drop disputes for lack of time, that''s fine once entries only grow. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move
+  on when a phase runs out.'

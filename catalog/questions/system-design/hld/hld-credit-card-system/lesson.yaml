@@ -1,0 +1,409 @@
+# Sam's lesson for the Credit Card System: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: hold
+  frame: We're the bank behind a credit card. Elena and Tom share one account, with a limit of 1,000, and
+    they owe 600. On Friday a restaurant asks for 80, for Elena's dinner. The real charge only comes on Sunday.
+  ask: The restaurant asks for 80 on Friday and charges on Sunday. What must we save when we say yes?
+  answers:
+    right:
+    - A hold. Set 80 aside for this purchase, and count it against the limit.
+    - Save the promise as a pending row, so the 80 is no longer free.
+    wrong:
+    - says: Nothing, the charge will come on Sunday
+      breaks: By Saturday we can promise the same 80 again, because nothing remembers the yes.
+      shows: question
+    - says: Add 80 to what she owes
+      breaks: Her bill would show 80 for a charge that may come as 92, or never come at all.
+    - says: Reserve it in a cache with a timer
+      breaks: A cache restart forgets the promise, and the room is free again.
+    - says: Check and save in one database update, so two purchases can't clash
+      breaks: That solves a clash we haven't met yet. First say what gets saved. Two at once is the very next step.
+  hint: On Saturday, how would we know that 80 of the limit is already promised?
+  beats:
+  - say: Keep this picture in mind. A dinner is approved for 80 on Friday, and charged as 92 on Sunday. It's Saturday now.
+      How much can this account still spend?
+    board: question
+  - say: First, who's who. The shop asks the card network. The network asks us, the bank that gave out the
+      card. We answer yes or no, and no money moves yet.
+  - say: An approval server takes the question. It checks the card, and asks another team's fraud service for
+      a score, with a cap on the wait. Then it works out what's free.
+    board: map@hold
+  - say: Free means the limit, less what's owed, less what's already promised. If 80 fits, we save a hold and
+      say yes.
+    note: 'free = limit - owed - held'
+  - say: 'That''s an authorisation hold: room set aside for a purchase that''s approved but not charged yet.'
+    note: 'hold: promised, not charged'
+  - say: So on Saturday it's 1,000, less 600, less 80. That leaves 320 free.
+    board: account-bar@hold
+  - say: The cost is room set aside for money that may never be charged. Elena sees 80 as pending, and can't
+      spend it.
+  term: authorisation-hold
+- step: two-at-once
+  frame: So far we read what's free, decide, and then save. Now Tom buys a bicycle for 340, in the same second
+    as Elena's dinner. There's 400 free.
+  ask: Both servers read 400 free. How do we make sure only one of the two purchases gets through?
+  answers:
+    right:
+    - Make the check and the hold one update on the account's row, which only works if the amount still fits.
+    - Lock the account's row in the database, check, and save before letting go.
+    wrong:
+    - says: Read it again just before saving
+      breaks: Both can still read 400 the second time. The gap is smaller, but it's there.
+      shows: two-buyers
+    - says: Lock the account in Redis
+      breaks: A server that stalls can come back after its lock ran out, and save anyway. The database would have
+        to check again, so let it do the whole job.
+    - says: Give each card half of the limit
+      breaks: Tom's half can't pay for things while Elena's sits unused. The bank agreed to one shared limit.
+    - says: Use the purchase's id to spot the clash
+      breaks: These are two different purchases, with two ids. An id helps when one purchase arrives twice, and
+        that's our next problem.
+  hint: What if checking the room and taking it couldn't be pulled apart?
+  beats:
+  - say: Each server reads 400, and each says yes. That's 420 promised out of 400.
+    board: two-buyers
+  - say: So keep the total of open holds in the account's own row, next to the limit and what's owed.
+    board: map@two-at-once
+    note: 'account row: limit, owed, held'
+  - say: 'Now one statement does both. It says: add 80 to held, but only where 80 still fits. That''s a conditional
+      update.'
+    note: 'conditional update: change it only if it fits'
+  - say: The database lets one update at a time touch a row. Elena's runs first, and leaves 320. Tom's waits,
+      checks again, and 340 doesn't fit.
+    board: one-update
+  - say: The other order is just as right. Then Tom gets the bicycle, and the dinner is declined.
+  - say: Locking the row as you read it, with select for update, is right too. It keeps the row locked for one
+      more trip to the database.
+  - say: The cost is that purchases on one account go one at a time. An account sees {{purchases_per_account}},
+      so nobody notices.
+  term: conditional-update
+- step: resend
+  frame: We approve the dinner, but the connection drops before our yes gets back. So the network sends the
+    question again. We'd hold another 80, and set aside 160 for one dinner.
+  ask: The same question arrives twice. How do we know it's one dinner, and what do we answer the second time?
+  answers:
+    right:
+    - The network's purchase id. Save it in a unique column with our answer, and send that answer again.
+    - Insert the id first. If it's already there, change nothing and return what we said before.
+    wrong:
+    - says: Treat the same card, shop and amount within five minutes as a repeat
+      breaks: Two real coffees in a row look just the same, and one would never be paid for.
+    - says: Look the id up first, and add the hold if it isn't there
+      breaks: Two copies on two servers can both look before either one saves.
+    - says: Remember recent ids in each server's memory
+      breaks: The second copy can reach another server, or the same one after a restart.
+    - says: Answer yes again, since we know the id
+      breaks: What if we had said no the first time? The id alone can't tell you which.
+  hint: What does the network put on the dinner's question, both times?
+  beats:
+  - say: The network gives the dinner one id, and every resend carries it. An id like that is called an idempotency
+      key.
+    note: 'idempotency key: same id, done once'
+  - say: Save the id with the hold, in a column that must be unique for the account. Save our answer in the same
+      row.
+    board: map@resend
+  - say: Now the transaction starts by adding that row. If the id is already there, we change nothing, and send
+      back the answer we saved.
+    board: resent
+  - say: We save a no as well. Otherwise a resend could turn a no into a yes, once some room comes free.
+  - say: And if two copies reach two servers at once? The second insert waits for the first, then finds its row.
+  - say: The cost is a row for every question, declined ones too. We keep them for months, because a charge or
+      a dispute can name the id weeks later.
+  term: idempotency-key
+- step: late-answer
+  frame: On Saturday Tom buys a lamp for 50. Our server stalls, and our yes leaves after {{network_wait}}. The
+    network already told the shop no. Tom has no lamp, and 50 of his room is held.
+  ask: The shop was told no, but our hold on 50 is there. How does Tom get his room back? And what if nobody
+    ever tells us?
+  answers:
+    right:
+    - The network's cancel message releases the hold, and a job releases holds that stay open too long.
+    - Release it when the network calls the purchase off, and let old holds expire after some days.
+    wrong:
+    - says: Check the clock, and hold nothing if we're late
+      breaks: An answer can leave in time and still arrive late. We can't know for sure.
+    - says: Let every hold expire after a few minutes
+      breaks: The dinner is charged on Sunday. By Friday night its room would be promised to someone else.
+    - says: Wait for the final charge and see
+      breaks: No charge is coming for the lamp. That 50 would be stuck forever.
+  hint: Two cases. In one, the network tells you something. In the other, nobody does.
+  beats:
+  - say: The network knows it gave up. So it sends a reversal, a message that calls the purchase off, with the
+      lamp's id.
+    note: 'reversal: "that purchase is off"'
+  - say: In one transaction, we mark the hold released, and take 50 out of the held total. But only if the hold
+      is still open.
+    board: late-yes
+  - say: That little check matters. A reversal can come twice, and the room still comes back once.
+  - say: Sometimes nobody tells us. A hotel holds 200 from another customer as a deposit, and never charges it.
+      So a sweeper, a small job, releases holds left open for {{hold_days}}.
+    board: map@late-answer
+    note: 'sweeper: ends old holds'
+  - say: Now a nasty one. The reversal arrives first, while our server is still asleep. There's no hold to release.
+      So we save a row for the lamp's id, marked released, with the answer no.
+  - say: The server wakes and tries to add its hold. The id is there, so it holds nothing. That's the unique
+      id from the last step, at work again.
+    board: cancel-first
+  - say: And if our server loses its database halfway, it can't know whether the hold was saved. So it stays silent.
+      The network gives up, and the reversal cleans up.
+    board: hold-life@late-answer
+  term: reversal
+- step: charge
+  frame: Those holds end without a charge. The dinner ends with one. It's Sunday, and the network's file says
+    92. That's the 80, and a tip of 12.
+  ask: We hold 80, and the file says 92. What do we change on the account?
+  answers:
+    right:
+    - Close the hold if it's still open, take its 80 out, and add 92 to what is owed, all in one transaction.
+    - Release the hold and post the real amount together.
+    wrong:
+    - says: Refuse the charge, it's more than we approved
+      breaks: The restaurant was promised payment, and the network has already paid it. A wrong tip is for a dispute.
+    - says: Keep the hold, and add the 92 beside it
+      breaks: Then one dinner takes 172 of her room.
+    - says: Charge the 80 we approved
+      breaks: The network takes 92 from us. The missing 12 would be a hole in our books.
+  hint: The hold was a promise. Once the real amount is here, do we still need it?
+  beats:
+  - say: Once a day, the network sends a file of final charges, each with its purchase's id. That stage is called
+      clearing.
+    note: 'clearing: the final charges arrive'
+  - say: A file loader, a job of ours, reads it line by line, and finds the hold by the purchase's id.
+    board: map@charge
+  - say: Then, in one transaction, it closes the hold, takes its 80 out of held, and adds 92 to owed. So she
+      owes 692, and 308 is free.
+    board: account-bar@charge
+  - say: It closes the hold only if it's still open. The sweeper may have released it a second ago. Take the
+      80 out twice, and we free room that someone else was promised.
+    note: 'take the 80 out once, only if still open'
+  - say: So if the hold is gone, or was never there, only what's owed changes. We still add the charge,
+      because the network has already paid the shop.
+    board: hold-life@charge
+  - say: So what's owed can pass the limit, by a tip for example. An approval never does. With nothing free, the
+      next purchase is declined.
+    note: 'a charge may pass the limit, an approval may not'
+  term: clearing
+- step: ledger
+  frame: Sunday's file has Elena's dinner, 92, and charges for two other customers, a coffee, 4, and a book, 30.
+    The loader dies after two lines. The network collects for all three from us, 126 less a small fee.
+  ask: The loader died partway through the file. How can we run it again without charging anyone twice?
+  answers:
+    right:
+    - Write an entry for each charge under the charge's own unique id, and skip those already there.
+    - Make each posting safe to repeat with a unique id, saved in the same transaction as the balance.
+    wrong:
+    - says: Skip a purchase whose hold is already closed
+      breaks: An order sent in two boxes has two real charges for one purchase. The second would be lost.
+    - says: Save the line number we reached
+      breaks: Only if it's saved with every single charge. And it can't see the same charge in a second file.
+    - says: Load the whole file in one transaction
+      breaks: It would lock millions of accounts for hours, while shops wait for answers.
+  hint: Each final charge has something of its own that stays the same when it's sent again.
+  beats:
+  - say: Run it again as it is, and Elena pays for dinner twice. Don't, and nobody pays for the book.
+    board: file-rerun@first
+  - say: So keep a ledger, a list of money movements that only grows. Each charge writes an entry under its own
+      id, and that id must be unique.
+    board: map@ledger
+    note: 'ledger: a list that only grows'
+  - say: The entry goes in with the same transaction that closes the hold and changes what's owed. All of it happens,
+      or none.
+  - say: Now a second run starts from the top, and skips what's there. Only the book is posted. A scheduler
+      starts it, when a loader has made no progress for a few minutes.
+    board: file-rerun@second
+  - say: Then prove it. Each day, add up our entries for the file, and compare them with the file's own total.
+      After the first run that was 96 against 126.
+    note: 'every day: our sum = their total?'
+  - say: The network takes that total from our bank, less a small fee we keep. That's called settlement. We
+      compare with the file's total, not with the money. If they differ, someone looks the same day.
+  - say: Each check has its own job. The id catches a charge posted twice. The sum catches one that
+      was never posted.
+  term: ledger
+- step: bill
+  frame: The June bill closes on Saturday night. The dinner was on Friday, but its charge comes on Sunday. And
+    charges can post at the very moment we add up the bill.
+  ask: The dinner was on Friday, the bill closes on Saturday, and the charge comes on Sunday. Which bill is it on?
+  answers:
+    right:
+    - July's. A bill lists what was charged, and on Saturday the dinner is only a hold.
+    - The one that's open when the charge is posted, so July's.
+    wrong:
+    - says: June's, because she ate in June
+      breaks: On Saturday nobody knows if it will be 80 or 92, or if a charge will come at all. We'd send a bill
+        and then have to change it.
+    - says: Pause all charges while the bills are made
+      breaks: Some account closes every night, so the loader would stop every night.
+    - says: Add up the entries written before midnight
+      breaks: One written just before midnight can be saved just after we add up. It lands on no bill.
+  hint: What do we know about the dinner on Saturday night, for certain?
+  beats:
+  - say: It's on July's. On Saturday the dinner is a hold, and a bill lists what was charged, not what was bought.
+    board: closing-line@days
+  - say: Each account has a billing cycle, its own month, with its own closing day. The account's row says which
+      bill is open.
+    note: 'billing cycle: the account''s own month'
+  - say: Every entry is stamped with the open bill as it's posted. So the 92 is stamped July.
+    board: closing-line@stamps
+  - say: To close June, a billing job runs one short transaction on the account's row. If June is still open,
+      it saves 600 as the total, and opens July. So a job that runs twice closes June once.
+    board: map@bill
+  - say: Posting a charge changes that same row, and only one of them can touch it at a time. So every entry falls
+      on one side of the line.
+  - say: After that, June can't change. The document can be made at any speed. When she pays the 600, that's one
+      more entry.
+  term: billing-cycle
+- step: dispute
+  frame: The July bill goes out with the 92 on it. Elena reads it and says she left no tip. She wants 12 back.
+    The restaurant's bank must be asked, and that takes weeks.
+  ask: Elena disputes 12 of a charge that's already on a bill. What do we write down?
+  answers:
+    right:
+    - A new entry that credits her 12 for now, and a case for the dispute. The 92 stays as it was.
+    - Never edit. Add a temporary credit, and add another entry later if we lose.
+    wrong:
+    - says: Correct the charge to 80
+      breaks: Her bill says 92, and so does the network's file. Now our books match neither.
+    - says: Delete the charge until it's settled
+      breaks: She did eat. 80 of it isn't in dispute.
+    - says: Wait for the answer, then credit her
+      breaks: For weeks we'd be asking her to pay money she disputes. The books stay right, but she's the one waiting.
+  hint: Her bill has gone out, and it says 92. What can you do without changing anything already written?
+  beats:
+  - say: Never edit the 92. Open a case, a row that points at the charge and says where the dispute stands.
+    board: map@dispute
+    note: 'never edit: add an entry'
+  - say: Give her 12 back now, as a temporary credit on the bill that's open. She's asked for 80 while we wait.
+    board: dispute-entries@credited
+  - say: Then claim the 12 from the restaurant's bank, through the network. That claim is a chargeback.
+    note: 'chargeback: the claim to the shop''s bank'
+  - say: If we win, the network pays us 12, and the credit stays. If we lose, one more entry charges her the 12
+      again. Here we win.
+    board: dispute-entries@answered
+  - say: Each entry's id is the case and its stage, so a retry can't pay her twice. And each stage has a due date.
+      A daily job warns us before one passes.
+  - say: The cost is that we lend her the 12 while we wait.
+  term: chargeback
+- step: split
+  frame: One purchase is right now, from Friday's question to July's dispute. Time to make it big. At peak we get
+    {{peak_auths}}, and all of it runs on one database.
+  ask: One database takes about {{db_txn}}. What do we split by?
+  answers:
+    right:
+    - By account, so the row, holds, entries and bills of an account stay together on one database.
+    - By the account's id, because the limit belongs to the account.
+    wrong:
+    - says: By card, it's in every message
+      breaks: Elena's and Tom's cards share one limit. Each database would see only half of the spending, and nobody
+        guards the limit.
+      shows: by-account@by-card
+    - says: Add read copies of the database
+      breaks: Every approval writes a hold, and read copies don't take writes.
+    - says: By purchase, so the load is even
+      breaks: Then every approval has to add up holds from every database before it can answer.
+  hint: What does one approval need to see, all in one place?
+  beats:
+  - say: Here's the load, to scale. The shops at their peak, and the daily files on top, at {{load_rate}}. Each
+      one alone is too much for one database.
+    board: load-bars
+  - say: Keep each database half idle, for busy evenings and restarts. That comes to {{shards}}. A shard is one
+      of several databases that each hold a part of the accounts.
+    note: 'shard: a part of the accounts'
+  - say: So split by account. Everything about an account lives on one shard. Each transaction still touches one
+      database, as before.
+    board: by-account@by-account
+  - say: A message names a card, not an account. So a small card directory says which account and shard a card belongs
+      to. Every approval server keeps a copy.
+    board: map@split
+  - say: One job changes. A file's charges are now spread out, so each shard adds up its own share, and the daily
+      check adds the shares.
+  - say: Then size. A year of purchases leaves {{year_bytes}}. So a shard keeps the last {{online_days}}, about
+      {{shard_bytes}}. Older months move to cheap storage that's only read.
+    note: 'recent on the shard, old months outside'
+  - say: That's long enough for a late charge, a resend or a dispute to find its id. An even older file goes to
+      a person.
+  term: shard
+- step: abroad
+  frame: Late in July, Elena buys a camera for 500 in Tokyo. Her account sits in Europe, and the trip there and
+    back is slow. The answer is still due in {{answer_target}}.
+  ask: Should Asia approve from its own copy, or ask Europe?
+  answers:
+    right:
+    - Ask Europe. Only one place may approve for an account, and the trip still fits in the time.
+    - One home for each account. Send the question there and pay for the trip.
+    wrong:
+    - says: From a copy in Asia, because it's faster
+      breaks: Tom buys a sofa for 600 in Lisbon in the same second. Both regions read 920 free, and 1,100 is promised.
+      shows: two-regions@two-copies
+    - says: Give each region a share of the limit
+      breaks: The camera is declined when the room sits in Europe's share. It's never over the limit, but good customers
+        hear no.
+    - says: Move the account to Asia while she travels
+      breaks: Tom is still at home. Now his purchases make the long trip.
+  hint: Before you copy anything, add up how long one far-away answer really takes.
+  beats:
+  - say: Try the copy first. June is paid, so the account owes only the 80 for dinner, and 920 is free.
+      Elena buys the camera, and Tom a sofa for 600. Both regions say yes, and that's 1,100.
+    board: two-regions@two-copies
+  - say: So is asking Europe too slow? Finding the card and its fraud score takes {{checks_ms}} at most, and
+      the trip there and back {{far_trip_ms}}.
+    note: 'checks + trip + save'
+  - say: Saving the hold takes {{commit_ms}}. Altogether that's {{far_total}}, half of our target. So we never needed
+      the copy.
+    board: time-budget
+  - say: So each account has one home region, the only place where its purchases are approved. The card
+      directory now lists it too. Servers everywhere get the fraud score, then send the question home.
+    board: map@abroad
+    note: 'home region: the one place that approves'
+  - say: The camera gets its yes. The sofa then finds 420 free, and is declined.
+    board: two-regions@one-place
+  - say: Where home is, is a choice. Near the customer, the usual answer takes about {{near_total}}. The target doesn't
+      need that, but people at a till notice.
+  - say: The cost is that if the link between two regions is cut, customers away from home are declined until it's
+      back. And each region now sizes its own shards, so there are a few more in all.
+  term: home-region
+- step: failover
+  frame: Everything about an account now depends on one shard. The camera's 500 is approved, and a second later
+    that machine dies. Every hold on it is gone.
+  ask: A second after we approved the camera, its database dies. What must have happened before we said yes?
+  answers:
+    right:
+    - The hold must already be saved on a second machine, so whoever takes over has it.
+    - Two of three copies had to save it before we answered.
+    wrong:
+    - says: Copy the hold in the background, it only takes a moment
+      breaks: The last moment is exactly what's lost. The copy sees 920 free, and approves the sofa too.
+      shows: takeover@one-behind
+    - says: Restore last night's backup
+      breaks: Every hold since last night is gone.
+    - says: Keep two copies, and wait for both
+      breaks: If either machine stops, approvals stop. Nothing is lost, but you've doubled the ways to be down.
+  hint: If the copy takes over now, what does it have to know already?
+  beats:
+  - say: A copy that follows a moment behind never got the camera's hold. It takes over, sees 920 free, and says
+      yes to the sofa.
+    board: takeover@one-behind
+  - say: So say yes only after the hold is on two machines. Each shard keeps three copies, in three buildings of its
+      home region. One leads, and only it approves.
+    board: map@failover
+  - say: A hold counts once two of the three have saved it. That's a quorum.
+    note: 'quorum: two of three must save'
+  - say: The leader dies, and the other two pick a new one. Each hold was on two of the three, so one of these
+      two has it, and the copy with the most recent saves leads. It sees 420 free, and the sofa is declined.
+    board: takeover@two-of-three
+  - say: If the old leader was only cut off, it still can't approve. Alone, it never gets a second copy to save anything.
+  - say: The cost is three machines a shard. A takeover takes about {{takeover_s}}. Until then the network hears nothing
+      from that shard, and tells the shop no.
+  term: quorum
+recap:
+- say: Here's the whole system. We followed one dinner from Friday's question to July's dispute, and then made it big.
+  board: map
+- say: An approval is a promise. We save a hold, in one update that checks the room, under an id that makes a resend
+    harmless.
+  board: flow-approve
+- say: Then the promise ends once. It's released, or it becomes a real charge, with an entry of its own and a daily sum
+    to prove it.
+  board: flow-charge
+- say: A bill closes in one step and never changes. A dispute only adds entries.
+- say: To make it big, we split by account, gave each account one home, and said yes only when two machines had the hold.
+- say: 'If you remember one thing, make it this: approved is not charged. Everything else keeps that promise safe.'
