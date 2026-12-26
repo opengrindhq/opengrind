@@ -1,13 +1,41 @@
 ## Check every ancestor
 
-Each node has exactly one parent, so from any node there is one route up to the root. Start by collecting the whole route from `n1` up to the root. Then walk up from `n2` one node at a time until you reach a node already on that list. That node is where the two routes meet. The path is the part of the first route up to it, then the part of the second route back down.
+We can only move up, from a node to its parent. The path goes up from `n1`, turns, and comes down to `n2`. The hard part is knowing where to turn.
 
-The membership check scans the list each time. On a long chain both walks can be about as long as the tree, so the work grows like n times n: O(n^2) time and O(n) space.
+Every node has one parent, so each node has exactly one climb to the root. The path turns at the first node that both climbs share. We call it the meeting node.
+
+To find it, climb from `n1` to the root and keep every node in a list. Then climb from `n2`, and look for each node in that list. The first one found is the meeting node.
+
+The picture below uses nodes 3 and 4. Watch which kept node stays out of the path.
+
+<figure data-figure="list-climb"></figure>
+
+The root is on both climbs too, but it is above the turn. Always joining the climbs at the root is a common mistake. Here it is on the same two nodes, the test `cousins-trap`.
+
+<figure data-figure="through-root"></figure>
+
+The root belongs on the path only when the two climbs share nothing below it.
+
+Keep `n1` in its own climb. When `n1` is above `n2`, or is the same node, `n1` is the meeting node.
+
+Each look goes through the list one node at a time. On a long chain, both the list and the second climb can hold close to `n` nodes. That makes about `n` times `n` comparisons, or O(n²) time, which is billions here. The list takes O(n) space.
 
 ## Climb to meet
 
-Measure each depth by counting steps to the root. Lift the deeper node until both are at the same depth. Then climb both together, one step at a time, until they are the same node. That node is the meeting point. Every step keeps the two nodes the same distance from it, so the first match is the right one.
+We can stop searching the list if both climbs reach the meeting node on the same step. Then we only compare the two nodes we stand on.
 
-Keep the nodes passed on each side, then join them: the first side in order, the meeting node, and the second side reversed. This takes O(n) time and O(n) space for the output.
+If one node is deeper, it has more steps to make, and the climbs would miss each other. So climb once from each node to count its depth, the number of steps up to the root. Then lift the deeper one alone until the depths match. The picture below does this on the third example, a straight line.
 
-Walkthrough on example 1: `parent` is [-1, 0, 0, 1, 1, 2], with `n1` = 3 and `n2` = 5. Node 3 is two steps from the root (3 to 1 to 0), and so is node 5 (5 to 2 to 0), so no lifting is needed. Step once: 3 and 5 differ, so keep both and move to 1 and 2. Step again: 1 and 2 differ, so keep them and move to 0 and 0. They match at node 0. The first side is [3, 1], the second side is [5, 2], reversed to [2, 5]. The answer is [3, 1, 0, 2, 5].
+<figure data-figure="deeper-first"></figure>
+
+Here lifting was enough, because `n1` was the meeting node. Often the nodes still differ after the lift. Then climb both together from there, one step at a time. The next picture does this on the first example, where the depths match from the start. Watch the path fill from its two ends.
+
+<figure data-figure="both-up"></figure>
+
+From the same depth, both nodes are equally far below the meeting node, so they reach it together. They can't be on one node any earlier, because no lower node is on both climbs.
+
+The nodes from `n2`'s climb come out in the wrong order: `n2` first. The path ends at `n2`, so reverse them before joining. Add the meeting node once, between the two sides. If `n1` and `n2` are the same node, nothing is lifted and no step is made. The answer is that one node.
+
+Each node climbs at most twice, once to count and once to build the path. That is O(n) time. The two sides take O(n) space, which is the answer itself. No method can beat O(n) in the worst case, since the path can hold every node.
+
+The meeting node has a standard name: the lowest common ancestor of the two nodes.
