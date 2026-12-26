@@ -1,26 +1,33 @@
 ## Pattern
 
-Walk the whole tree once and look at each node's two child slots.
+A depth-first walk over a tree that decides about the children while standing at their parent. The parent has links to both of them, and they have no link back.
 
 ## Key insight
 
-Siblings always share a parent, so whether a node has a sibling is decided by its parent alone. A child is lonely exactly when the other child slot of its parent is empty. The root is never a child, so it is never reported.
+A sibling has the same parent, so it can only be in that parent's other slot. A child is lonely, meaning it has no sibling, exactly when the other slot is empty. One walk visits every parent, so it decides about every node except the root.
 
 ## Questions that lead there
 
-1. Which nodes are siblings of one another? Where would you look to find them?
-2. For a node that is a child, what can you check about its parent alone?
-3. If the parent's other slot is empty, what does that tell you about the child?
-4. Do you need to search for each node's parent, or can you know it while you walk?
-5. What does the same test say about the root?
+1. Show `question`. Which nodes share a parent? Is 12 a sibling of 9?
+2. Standing at the node 9, can you tell whether it has a sibling? Which node can?
+3. How could you find each node's parent with no link up? Show `search`, then step through it. What do the looks cost on a big tree?
+4. A walk visits every parent anyway. What could you decide while you are there?
+5. What does each case say: both slots filled, exactly one filled, both empty?
+6. Show `walk`, then step through it. Why is 9 reported, although its parent's left slot is the empty one?
+7. When 9 is taken, it is already reported. Why does the walk still check its slots?
+8. Why does the walk never report the root, with no special check for it?
+9. Show `left-side`, then step through it. Which nodes does this shortcut miss, and why?
+10. Show `leaves`, then step through it. Does a node's own children tell you anything about its sibling?
+11. Why does the walk never miss a node or report one twice?
 
 ## Traps
 
-- **Only checking the left child.** Ask what happens when the lonely child sits on the right. Let them run `right-skew`.
-- **Reporting only leaves.** Ask whether a lonely node can still have children of its own. Let them run `left-chain`.
-- **Reporting the root.** Ask whether the root has a sibling. Let them run `two-nodes`.
+- **Checking one side only.** Ask what happens when the lonely child hangs on the right. Let them run `right-skew`.
+- **Reporting leaves only.** Ask whether a lonely node can have children of its own. Let them run `left-chain`.
+- **Reporting the root.** Ask which slot the root is in. Let them run `two-nodes`.
+- **Telling nodes apart by value.** Ask what happens when a child holds the same value as the root. Let them run `twin-values`.
 
 ## Prerequisites
 
-- Binary trees and how level order input marks missing children.
-- Walking a tree with a stack or a queue.
+- Binary trees: root, parent, child, leaf, and a list with `null` for a missing child.
+- Visiting every node with a stack or a queue.
