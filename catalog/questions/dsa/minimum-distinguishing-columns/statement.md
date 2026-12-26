@@ -1,8 +1,12 @@
-You are given `strings`, a list of distinct binary strings. Each string has the same length, and every character is `0` or `1`. Position `c` of a string is the character at index `c`.
+You are given `strings`, a list of distinct binary strings, all of the same length. Position `c` of a string is the character at index `c`.
 
-Choose a set of positions to check. Two strings are told apart by the chosen positions when they differ at one of them. The chosen set works when every pair of strings is told apart.
+Choose a set of positions to check. The set tells two strings apart when they differ in at least one of its positions. The set works when it tells every pair of strings apart.
 
-Return the smallest number of positions in a set that works (just the count, not the positions).
+The picture shows the first example, with the strings named A, B and C.
+
+<figure data-figure="question"></figure>
+
+Return the smallest number of positions in a set that works. Return only the count, not the positions. All the strings are distinct, so checking every position always works.
 
 ## Constraints
 

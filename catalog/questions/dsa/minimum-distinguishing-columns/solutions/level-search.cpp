@@ -8,6 +8,7 @@ class Solution {
 public:
     int minDistinguishingColumns(vector<string>& strings) {
         int n = strings.size(), k = strings[0].size();
+        // One bit for each pair of strings. A position's mask holds the pairs it tells apart.
         vector<unsigned long long> masks(k, 0ULL);
         unsigned long long everyone = 0ULL;
         int bit = 0;
@@ -29,6 +30,7 @@ public:
             vector<unsigned long long> nxt;
             for (unsigned long long s : level)
                 for (unsigned long long m : columns) {
+                    // s: the pairs still tied. t: the ones left after checking this position too.
                     unsigned long long t = s & ~m;
                     if (t == 0ULL) return steps;
                     if (t != s && !seen.count(t)) {

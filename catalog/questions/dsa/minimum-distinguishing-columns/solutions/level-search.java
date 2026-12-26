@@ -1,6 +1,7 @@
 class Solution {
     public int minDistinguishingColumns(String[] strings) {
         int n = strings.length, k = strings[0].length();
+        // One bit for each pair of strings. A position's mask holds the pairs it tells apart.
         long[] masks = new long[k];
         long everyone = 0L;
         int bit = 0;
@@ -24,6 +25,7 @@ class Solution {
             List<Long> nxt = new ArrayList<>();
             for (long s : level)
                 for (long m : columns) {
+                    // s: the pairs still tied. t: the ones left after checking this position too.
                     long t = s & ~m;
                     if (t == 0L) return steps;
                     if (t != s && seen.add(t)) nxt.add(t);
