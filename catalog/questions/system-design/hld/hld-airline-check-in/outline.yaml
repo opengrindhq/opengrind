@@ -1,0 +1,674 @@
+# Airline check-in: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The sums numbers.yaml works out. Given, all assumptions: 150 passengers a flight, 60 flights leaving at the same
+# minute, 40% of their passengers starting within 2 minutes of the opening, 12 requests a check-in, 100 requests a
+# second lent by the booking system, one request for changes every 5 seconds, 25 minutes to board (09:20 to 09:45).
+#   rush_checkins    60 x 150 x 40% / 120 s = 30 a second
+#   rush_requests    30 x 12 = 360 a second
+#   queue_a_minute   60 s / 10 s = 6 more passengers behind for each minute the gate stands still
+#   flight_gap_s     120 s / (150 x 40%) = 2 seconds between check-ins on one flight, in its own rush
+#   board_gap_s      25 min / 150 = 10 seconds a passenger
+outline: 1
+question: hld-airline-check-in
+
+hard: >-
+  A seat has one row in a database, but copies of it are everywhere: on a phone,
+  on paper, in the booking system, at the gate. Phones and paper can't be taken
+  back when the seat changes, and the gate may have no network. So the
+  hard part is less two people tapping one seat than knowing, at each hour of
+  the last day, which copy to believe and who may change it.
+
+way_in:
+  main: follow-one-thing
+  also: [two-people-one-thing, break-every-step]
+  why: >-
+    Check-in is a journey with a clock. One passenger goes from the opening of
+    check-in to the plane's door, and every part of the design is met where she
+    gets stuck. It opens on a puzzle: two people stand at the gate, both with
+    genuine passes for seat 14A, and yet the seat was never given to two people.
+    The seat clash that ticket questions are built on takes one step here. The
+    rest is what is special to check-in: a rush that lands on somebody else's
+    system, a flight whose list changes hands, a pass that goes out of date, and
+    a gate that must work with its link down. Two ideas come back and do more
+    each time: change a row only if it still says what you think, and one owner
+    at a time. The load is small, so growing by pressure would be dishonest.
+
+example:
+  story: >-
+    Lena flies on Flight 218, Friday at 10:00. Check-in opens on Thursday at
+    10:00 and closes on Friday at 09:00. She was given 22B when she booked. On
+    Thursday at 10:02 she takes 14A on the app, just as Omar taps it on the
+    website; he settles for 15F. On Friday at 07:40 she moves to 3C at a kiosk,
+    and at 07:45 Omar takes 14A. She drops a bag at 08:05. At 09:20 she opens
+    the pass she saved on Thursday. Priya buys a ticket for the same flight on
+    Thursday at noon.
+  small: >-
+    Four seats of Flight 218: 3C, 14A, 15F and 22B. The question shows only the
+    gate at 09:20: Lena's pass says 14A, Omar's pass says 14A, and both are
+    genuine. No seat was given to two people. How, and who sits there? Step 9 pays it
+    off. The list says Lena 3C and Omar 14A. Lena's pass was right on Thursday
+    and went out of date at 07:40.
+  values:
+    passenger: Lena
+    other_passenger: Omar
+    late_buyer: Priya
+    flight: 'Flight 218'
+    departs: 'Friday 10:00'
+    opens: 'Thursday 10:00'
+    handed_over: 'Thursday 09:00'
+    closes: 'Friday 09:00'
+    lena_seats: ['22B', '14A', '3C']
+    omar_seats: ['15F', '14A']
+
+scope:
+  asks:
+    - you: When does check-in open and close?
+      them: It opens 24 hours before departure and closes one hour before.
+    - you: Do passengers already have a seat?
+      them: Many do, from when they booked. They can change it for free until check-in closes.
+    - you: Is there a system that sells the tickets already?
+      them: 'Yes, an older booking system. It holds each flight''s passengers and seats. It is busy selling, so it lends us at most {{booking_limit}}.'
+    - you: Can the booking system change to help us?
+      them: 'A little. Its team can add a mark on a flight, a list of what changed, and a call to our service. Nobody will rebuild it.'
+    - you: Who looks at a boarding pass?
+      them: The airport's security line, then our gate. Security isn't ours, and can't see our data.
+    - you: What if the gate's network is down?
+      them: Boarding must go on.
+    - you: Who else needs to know who has checked in?
+      them: Gate staff, the bag hall and the airport's screens, within a few seconds.
+  must:
+    - Let a passenger find their trip, check in and change seats, on the app, the website or a kiosk.
+    - Never give one seat to two passengers.
+    - Issue a boarding pass, and check it at security and at the gate.
+    - Take a bag, and tie it to its passenger.
+    - Show the airport who has checked in.
+  well:
+    - 'A rush when check-in opens: {{rush_checkins}}.'
+    - A seat change answered in under a second.
+    - Boarding that goes on with the gate's network down.
+  not_now:
+    - Selling tickets, and refunds.
+    - Moving bags around the airport after the drop.
+    - Seats that cost extra, and passport checks. Both come back in Go deeper.
+
+numbers_that_matter:
+  - n: rush_requests
+    decides: 'Whether check-in can keep working directly on the booking system. It can''t.'
+  - n: booking_limit
+    decides: 'What the booking system lends us, so when each flight''s list must be copied out of it.'
+
+steps:
+  - id: one-list
+    title: Check in one passenger
+    reason:
+      kind: requirement
+      says: 'Lena opens the app a day before her flight. She wants to see her trip, pick a seat and get a pass.'
+    idea: >-
+      The booking system already has what we need: a list of each flight's
+      passengers, and a seat map, one row for each seat with the passenger who
+      has it. So start with one check-in service in front of it. The app, the
+      website and the kiosk all call that service. It finds the trip by booking
+      code and last name, shows the seat map, writes Lena's name on the seat she
+      picks, marks her checked in, and shows a pass: her name, the flight and
+      the seat. The service runs on a few servers behind a load balancer, which
+      shares the requests out, so one can die.
+    moves: [simplest-design]
+    cost: Every screen is a read of the booking system, which is also busy selling tickets.
+    leaves_open: It works for one passenger at a time. Two of them can want the same seat.
+    numbers: []
+    term: seat-map
+    pictures: [map:one-list, seat-rows]
+    ask: Lena wants to check in and pick a seat. What's the least we can build?
+    wrong:
+      - says: 'Keep the seat only on her boarding pass'
+        breaks: 'nothing tells the next passenger that the seat is taken'
+      - says: 'Build the app, the website and the kiosk as three separate systems'
+        breaks: 'each has its own idea of which seats are free'
+    exit: Where is it written that a seat is Lena's, and who writes it?
+
+  - id: same-seat
+    title: Give a seat to one passenger only
+    reason:
+      kind: example
+      says: 'Thursday, 10:02. Lena taps 14A on the app, and Omar taps it on the website. Both requests read the row, and both see it empty. Both write a name. Both passengers are told yes.'
+    idea: >-
+      The gap between reading and writing is the fault. So make them one
+      statement, a conditional update: write Lena's name on 14A only if it's
+      empty or already hers. "Already hers" is for a tap sent again after a lost
+      reply: she's told yes, not that her own seat is gone. The first statement locks the row, so the second
+      waits its turn. Lena's changes one row, so she has the seat. Omar's changes no row, so he
+      is told 14A has just gone, sees the map again and takes 15F. It doesn't
+      matter which channel a tap came from: they all end in this one statement
+      on this one row.
+    moves: [wrong-answer-failing, real-sql, options-with-verdicts]
+    options:
+      - try: 'Check the seat is free, then write the name'
+        verdict: breaks
+        why: 'both requests can check before either writes'
+      - try: 'Give the app, the website and the kiosk their own seats'
+        verdict: 'works at a cost'
+        why: 'no clash between channels, but app users are refused while kiosk seats sit empty, and two app users still clash'
+      - try: 'Write the name only if the seat is empty, in one statement'
+        verdict: 'our pick'
+        why: 'the database does the check and the write together, one tap after the other'
+    cost: The map on Omar's screen can be a few seconds old, so a seat shown free can be refused. He picks again.
+    leaves_open: Lena now has 14A. But 22B still has her name on it too.
+    numbers: []
+    term: conditional-update
+    pictures: [same-tap, one-statement, map:same-seat]
+    ask: Lena and Omar tap 14A in the same second, on different channels. How does only one of them get it?
+    wrong:
+      - says: 'Read the row again just before writing'
+        breaks: 'the gap is smaller, but both can still read it empty before either writes'
+      - says: 'Lock the seat in the check-in server''s memory'
+        breaks: 'our service runs on a few servers. The two taps can reach two of them, and neither sees the other''s lock'
+      - says: 'Hold the seat for ten minutes, as a ticket shop does'
+        works_at_a_cost: 'a hold gives a buyer time to pay. Nothing is paid here, so the seat can be hers at once'
+    exit: Two taps reach one empty seat together. What does the database do with each?
+
+  - id: swap
+    title: Change seats without losing one
+    reason:
+      kind: example
+      says: 'Moving Lena is two changes: free 22B, take 14A. Free 22B first, and if 14A has just gone she has no seat. Take 14A first, and if the service dies before the second change she has two.'
+    idea: >-
+      Put both changes in one transaction: the database keeps both or neither.
+      Free 22B if it's hers, then take 14A if it's empty or hers. If 14A is gone, undo
+      everything, and 22B was hers all along. Nobody else sees 22B as free until
+      the whole change is saved. One more rule on the table, one seat for each
+      passenger on a flight, makes the database refuse a second seat even if our
+      code has a mistake.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Four rows: 3C, 14A, 15F, 22B. Lena has 22B, and 14A is empty. She asks for
+      14A. Both changes hold, so 22B is empty and 14A is hers. Had someone taken
+      14A a moment earlier, the second change would touch no row, the first is
+      undone, and the rows read exactly as before.
+    cost: Both seats' rows stay locked for the few milliseconds of the change. Anyone who wants either one waits that long.
+    leaves_open: The seats are safe. But check-in still works directly on the booking system, and it opens for many flights at the same minute.
+    numbers: []
+    term: transaction
+    pictures: [swap-orders, map:swap]
+    ask: Lena has 22B and wants 14A. In which order do we free one and take the other?
+    wrong:
+      - says: 'Free the old seat, then take the new one'
+        breaks: 'if 14A has just gone, someone may take 22B before she gets it back, and she has no seat'
+      - says: 'Take the new seat, then free the old one'
+        breaks: 'if the service dies in between, she holds two seats, and one flies empty'
+    exit: What does Lena have if 14A is taken a moment before her change?
+
+  - id: rush
+    title: Get ready before the rush
+    reason:
+      kind: number
+      n: rush_requests
+      against: booking_limit
+      says: 'Sixty flights leave at the same minute, so check-in opens for all of them at once, and we remind every passenger. That''s {{rush_checkins}}, or {{rush_requests}}. The booking system lends us {{booking_limit}}.'
+    idea: >-
+      We know a day ahead which flights will be busy, so do the slow work first.
+      Before a flight opens, a loader asks the booking system for that flight's
+      whole list, once, and puts it in a database of our own, the check-in
+      database. That is a prefetch. The sixty 10:00 flights would all be copied
+      at the same minute too, so the loader spreads them from 08:30 to 09:30, one
+      a minute. Flight 218's turn is 09:00. When Lena arrives, every read
+      and write goes to our database, and {{rush_requests}} is easy work for it.
+      After the copy, one request every {{feed_s}} asks "what has changed since
+      last time?" for all copied flights together: a cancelled trip, a new
+      passenger. Someone who bought a ticket a moment ago and isn't here yet is
+      looked up directly. The loader saves its place in the list of changes, so
+      another one can carry on if it dies, and an alarm calls someone. If a copy
+      never comes, that flight's passengers see "check-in opens soon". Direct
+      lookups count against the same 100, so they are
+      capped, and past the cap the app says to try again in a few seconds.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Cache each trip the first time it''s asked for'
+        verdict: breaks
+        why: 'each passenger''s trip is their own, so in the rush the first read is nearly always a miss'
+      - try: 'Let passengers in slowly, through a line'
+        verdict: 'works at a cost'
+        why: 'the booking system survives, and people wait for a check-in that should take a minute'
+      - try: 'Copy each flight''s list before it opens'
+        verdict: 'our pick'
+    cost: >-
+      The same flight's list now lives in two places, and ours runs a few
+      seconds behind the booking system's changes.
+    leaves_open: Two places hold a seat map for Flight 218, and both can still give out a seat.
+    numbers: [rush_checkins, rush_requests, booking_limit, feed_s]
+    term: prefetch
+    pictures: [rush-load, copy-ahead, map:rush]
+    ask: Check-in opens at 10:00 for sixty flights. That's {{rush_requests}} for a booking system that lends us {{booking_limit}}. What can we do?
+    wrong:
+      - says: 'Add more check-in servers'
+        breaks: 'they all still ask the same booking system'
+      - says: 'Add copies of the booking database'
+        works_at_a_cost: 'the reads would fit, but every seat still changes in the one busy database, and the copies stand idle outside a few minutes of rush'
+      - says: 'Spread the reminders over an hour'
+        works_at_a_cost: 'it helps, and we do it too, but people who want a window seat come at the opening anyway'
+    exit: Why does the booking system no longer feel the rush at 10:00?
+
+  - id: one-owner
+    title: Let one system give out the seats
+    reason:
+      kind: example
+      says: 'Thursday, noon. Priya buys a ticket for Flight 218. The booking system''s own seat map still shows 14A free, so it gives her 14A. Lena took 14A in the check-in database two hours ago.'
+    idea: >-
+      Two databases can each stop a clash in their own rows, and neither can stop
+      this one. So a flight's seats get a single writer: one system that makes
+      every change, while others ask it. The loader's copy is also a handover. In one
+      transaction the booking system marks Flight 218 as handed over and reads
+      out its list, so no seat slips in between. From then on it still sells the
+      ticket, but asks our check-in service for the seat. Priya's request meets
+      the same conditional update as everyone's, and she is told 14A is taken.
+      Our database keeps the owner on the flight's own row. Every seat change
+      takes that row first, checks the owner, and holds the row until it is
+      saved, so a flight can't change hands halfway through a change.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Copy seat changes both ways, every few seconds'
+        verdict: breaks
+        why: 'both systems can say yes to 14A between two copies'
+      - try: 'Sell late tickets with no seat until check-in'
+        verdict: 'works at a cost'
+        why: 'only one system gives seats, but late buyers can''t choose one as they buy'
+      - try: 'Hand the flight over, and have the booking system ask us'
+        verdict: 'our pick'
+    cost: >-
+      If check-in is down, a ticket for a flight in its last day is sold without
+      a seat. The buyer picks one later. If our yes was only late, the seat is
+      already the buyer's, and asking again does no harm. And the booking system's own pages show
+      old seats, until it hears of our changes.
+    leaves_open: Lena has 14A, and only one system can say so. Now she needs something to show at the airport.
+    numbers: [seat_wait_s]
+    term: single-writer
+    pictures: [two-maps, 'owners:check-in', map:one-owner]
+    ask: Priya buys a ticket while check-in is open. The booking system and check-in both have a seat map. Who gives her a seat?
+    wrong:
+      - says: 'The booking system, from its own map'
+        breaks: 'its map doesn''t know Lena took 14A two hours ago'
+      - says: 'Both, and fix clashes afterwards'
+        works_at_a_cost: 'somebody who was promised a seat loses it'
+    exit: On Thursday at noon, who may give out a seat on Flight 218, and how does the booking system get one?
+
+  - id: pass
+    title: Issue a pass nobody can fake
+    reason:
+      kind: example
+      says: 'The pass is a picture with a name, a flight and a seat. Anyone can edit a picture. And the airport''s security line can''t ask our database whether it''s real.'
+    idea: >-
+      Put the pass's facts in its barcode: passenger, flight, date, seat, and a
+      change number. Flight 218 counts its changes, and the pass says which one
+      gave Lena this seat, so of two passes we can tell which is newer. Then
+      add a digital signature, a short code worked out from those facts with a
+      private key only our service holds. A scanner has the matching public key.
+      With it the scanner can check that the facts and the signature fit, but
+      can't make a new one. Change 14A to 1A, and they no longer fit. The check
+      needs no network and no list, so security can do it alone.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A random code, looked up on each scan'
+        verdict: 'works at a cost'
+        why: 'it can''t be guessed, but every scan needs our database, and security has no way to ask it'
+      - try: 'A code made with one secret that every scanner shares'
+        verdict: 'works at a cost'
+        why: 'it works with no network, but one stolen scanner can make passes'
+      - try: 'Sign with a private key, check with a public one'
+        verdict: 'our pick'
+    cost: >-
+      A signature proves we issued this pass. It doesn't prove the pass is still
+      right, or that the person holding it is Lena. A copied picture passes the
+      check too.
+    leaves_open: A pass can be genuine and out of date. Keep that in mind for the gate. First, Lena has a bag.
+    numbers: []
+    term: digital-signature
+    pictures: [pass-parts, map:pass]
+    ask: The security line can't see our data. How can it tell a real pass from an edited one?
+    wrong:
+      - says: 'Encrypt the pass'
+        breaks: 'a scanner that can read it needs the key, and with a shared key whoever has one can make passes too'
+      - says: 'Look the pass up in our database'
+        breaks: 'security has no access to it. It''s part of the answer at our own gate'
+    exit: What does a valid signature prove, and what does it leave unproven?
+
+  - id: bag
+    title: Tag a bag once
+    reason:
+      kind: example
+      says: 'Friday, 08:05. Lena puts her bag on the drop machine. The service saves a bag and sends back a tag number, but the reply is lost. The machine asks again. Now the list says two bags. At departure, the crew looks for one that doesn''t exist.'
+    idea: >-
+      Before it asks, the machine makes up one id for this drop, and sends the
+      same id every time it asks. That is an idempotency key: a name for the
+      request, so a repeat is recognised. The bags table allows each id once. The
+      first request saves the bag with its tag number. The second finds the id
+      already there and gets the same tag number back. The machine prints only
+      after the bag is saved, so every tag on the belt is one we know.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      The machine must keep the id until the drop is finished, even through a
+      restart. If it loses it, an agent looks up Lena's bags and removes the extra.
+    leaves_open: The bag is on the belt. The bag hall, the gate and the airport's screens have heard nothing.
+    numbers: []
+    term: idempotency-key
+    pictures: [two-tags, one-id, map:bag]
+    ask: The drop machine never got its answer, so it asks again. How do we avoid tagging one bag twice?
+    wrong:
+      - says: 'Never ask again'
+        breaks: 'if the first request was the one that got lost, the bag has no tag at all'
+      - says: 'If Lena already has a bag, send back that one''s tag'
+        breaks: 'she may be dropping a second bag, and it would get the first one''s tag'
+    exit: The machine sends the same drop twice. What happens to the second one?
+
+  - id: airport
+    title: Tell the airport who has checked in
+    reason:
+      kind: requirement
+      says: 'The bag hall, the gate and the airport''s screens each need every change within seconds. If the service tells them after it saves, and dies in between, they never hear about Lena''s bag.'
+    idea: >-
+      Save the news with the change. The transaction that saves Lena's bag also
+      adds a row to an outbox, a table of news still to be sent. Either both are
+      saved or neither is. A small sender reads the outbox and puts each row on a
+      log, such as Kafka, and each reader takes them at its own pace. Each row
+      says how things stand now, "Lena, seat 3C, bag BA-7315", with the flight's next
+      change number. The number is kept on the flight's row, which every change
+      already takes first, so there are no gaps. The handover wrote the whole list as the
+      flight's first numbered rows, so a reader who starts at the first row knows
+      every passenger, even one who never changes anything. The sender may send a
+      row twice, so a reader keeps the highest number it has seen for each
+      passenger and skips the rest. The booking system is a reader too, so its
+      pages show 3C.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Call each system after saving'
+        verdict: breaks
+        why: 'one slow system keeps Lena waiting, and a crash in between loses the news'
+      - try: 'Let each system read our database every few seconds'
+        verdict: 'works at a cost'
+        why: 'it''s simple, but every new reader adds load and depends on how our tables look'
+      - try: 'Save the news with the change, and send it from there'
+        verdict: 'our pick'
+    cost: >-
+      The airport is a second or two behind. And taking the flight's row first
+      puts its changes one after another, which is fine: even in its own rush, one
+      flight gets a check-in only every {{flight_gap_s}}, and a change takes
+      milliseconds.
+    leaves_open: Everyone knows where Lena sits now, except the pass on her phone.
+    numbers: [flight_gap_s]
+    term: outbox
+    pictures: [tell, tell-saved, 'flight-log:changes', map:airport]
+    ask: The bag hall, the gate and the screens all want each change. The service can die right after it saves. How do they still hear about it?
+    wrong:
+      - says: 'Send the message first, then save'
+        breaks: 'if saving fails, the airport hears of a bag that isn''t in our list'
+      - says: 'Send "one more checked in" each time'
+        breaks: 'a message sent twice counts a passenger twice'
+    exit: The service dies just after saving Lena's bag. Why does the bag hall still hear about it?
+
+  - id: trust-list
+    title: Believe the list, not the pass
+    reason:
+      kind: example
+      says: 'The puzzle. At 07:40 Lena moved from 14A to 3C at a kiosk. At 07:45 Omar took 14A. At 09:20 Lena shows the pass she saved on Thursday, and Omar shows his. Both say 14A, and both signatures are good.'
+    idea: >-
+      The seat map is right: Lena has 3C, Omar 14A. The pass on her phone
+      is a copy, and a copy can't be called back. So the gate uses the pass only
+      to learn who is standing there. The check-in service then looks that
+      passenger up on the flight's list, the source of truth. Lena's scan shows
+      "3C", and the gate prints her a slip. Omar's shows "14A". The same step
+      marks a passenger boarded, only if they weren't yet, so a copied pass
+      scanned second gets a red light. Each scan has its own id, as the bag did,
+      so one scan sent twice stays green. Staff still check the name against an ID.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Seat people by what the pass says'
+        verdict: breaks
+        why: 'Lena sits in 14A, and Omar is turned away from his own seat'
+      - try: 'Refuse any pass that''s out of date'
+        verdict: 'works at a cost'
+        why: 'Lena has a seat on this flight, and is sent back to a desk 40 minutes before departure'
+      - try: 'Read the passenger from the pass, and the seat from the list'
+        verdict: 'our pick'
+    cost: The gate now needs the list for every passenger, so it needs its link to us.
+    leaves_open: The link can drop in the middle of boarding.
+    numbers: []
+    term: source-of-truth
+    pictures: ['two-passes:list', map:trust-list]
+    ask: Two genuine passes say 14A. How does the gate know who sits there?
+    wrong:
+      - says: 'The first one to scan gets the seat'
+        breaks: 'if Lena scans first, Omar loses the seat that''s his'
+      - says: 'Cancel the old pass when the seat changes'
+        breaks: 'we can update the app, but not a screenshot or a sheet of paper'
+    exit: Why can two genuine passes show one seat, when the seat was never given to two people?
+
+  - id: gate-offline
+    title: Board with the link down
+    reason:
+      kind: number
+      n: board_gap_s
+      says: 'At 09:25, a few minutes into boarding, the gate''s link drops. To leave on time, a passenger must pass every {{board_gap_s}}. Nobody knows when the link will be back, and each minute of waiting puts {{queue_a_minute}} behind.'
+    idea: >-
+      Keep a local replica: the gate's own computer holds a copy of Flight 218's
+      list, filled from the log since the handover's first rows. A copy can go
+      out of date, so make sure it can't. At 09:00 check-in closes, and the
+      flight changes hands again: only the gate may change it now. The closing is
+      itself a numbered change. It takes the flight's row like any other, so it
+      waits for a change that's halfway through, and gets the last number. Once the
+      gate's computer has it and every number before it, its list is complete,
+      and nobody else can change it. Both scanners ask that computer over the
+      gate's own network. It marks people boarded, gives out empty seats, saves
+      each change on its disk, and sends them on when the link returns. A spare
+      computer beside it saves each change too, before the light turns green. The
+      booking system still sells and cancels after the closing. Check-in passes
+      each one to the gate as a request, and the gate makes the change. With the
+      link down the requests wait, the buyer is sent to the gate, and staff hear
+      by phone and do it by hand.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Check only the signature until the link is back'
+        verdict: breaks
+        why: 'Lena''s old pass says 14A again, and a copied pass boards twice'
+      - try: 'A second network link at the gate'
+        verdict: 'works at a cost'
+        why: 'a good idea as well, but it doesn''t help when our service is what''s down'
+      - try: 'A full copy at the gate, which only the gate may change'
+        verdict: 'our pick'
+    cost: >-
+      After 09:00 nobody else can change the flight: a passenger who comes late, or
+      a manager who wants a seat, asks the gate. If the gate's computer dies,
+      staff switch the scanners to the spare. If both die, staff tick names on
+      the list that was printed at the 09:00 closing. And only boarding works
+      like this. A kiosk that loses its link sends people to the app or a desk,
+      since a seat can't be promised without its owner.
+    leaves_open: Nothing. This is the final design.
+    numbers: [board_gap_s, queue_a_minute]
+    term: local-replica
+    pictures: ['owners:gate', 'flight-log:closing', gate-copy, map:gate-offline]
+    ask: The gate's link drops at 09:25, just as boarding gets going. What must the gate already have?
+    wrong:
+      - says: 'Trust the signatures until the link is back'
+        breaks: 'Lena''s pass is genuine and wrong, and nothing stops a copied pass'
+      - says: 'Let each scanner keep its own copy'
+        breaks: 'the same pass can board once at each scanner'
+    exit: Why can the gate's copy no longer go out of date once it has the closing?
+
+final:
+  picture: map:gate-offline
+  flows:
+    - id: flow-checkin
+      title: Priya checks in and changes seat
+      lines:
+        - On Thursday evening Priya opens the app. The check-in service reads her trip and the seat map from the check-in database.
+        - She has 9D and taps 9F.
+        - One transaction takes the flight's row, checks that check-in owns it, frees 9D, takes 9F if it's empty, and adds the next numbered change to the outbox.
+        - She taps check in, a second small change saved the same way, and the service signs her pass.
+        - The sender puts the changes on the log.
+        - The bag hall, the airport's screens, the booking system and the gate's computer read them.
+    - id: flow-board
+      title: Priya boards
+      lines:
+        - At 09:00 check-in closes, and the gate becomes the flight's owner.
+        - The gate's computer sees it has every change up to the closing.
+        - Priya's pass is scanned. The signature is good, and names her.
+        - The gate's computer finds her on its list, marks her boarded only if she wasn't, and shows 9F.
+        - The change is saved on its disk and on the spare's, and sent to the check-in service when the link is up.
+  stored: stores
+
+recap:
+  picture: map:gate-offline
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: late-link
+    title: 'The link drops before check-in closes'
+    covers: 'the gate sees from the change numbers that its list is incomplete, and since when; the change number on each pass lets the newer of pass and list win; no empty seat is given out without a phone call until the closing arrives; two passes for one seat stop at a member of staff, never in silence'
+    pictures: [newer-wins]
+  - id: absent-owner
+    title: 'A bag whose owner never boards'
+    covers: 'matching bags against boarded passengers at the gate, also with the link down when the closing arrived, asking the bag hall by phone or radio when it didn''t, and taking the bag off before the doors close'
+  - id: plane-change
+    title: 'The plane is swapped for a smaller one'
+    covers: 'a new seat map for the flight, everyone reseated by one job while seat changes are paused, who restarts the job if it dies, why old passes do no harm at the gate, and telling passengers'
+    pictures: [reseat]
+  - id: more-passengers
+    title: 'More passengers than seats'
+    covers: 'oversold flights: checking in without a seat, a pass that says "seat at gate", the seats of people who don''t come, and the order in which people on the waiting list get them'
+  - id: groups-and-paid
+    title: 'Families, and seats that cost extra'
+    covers: 'moving four people in one transaction, why taking the flight''s row first stops two families from blocking each other for ever, and a short hold, in its own columns, while someone pays for a seat'
+  - id: slow-check
+    title: 'When a passport check is slow'
+    covers: 'keeping the seat but holding back the pass until the border agency answers, a time limit on the wait, and sending the passenger to a desk when no answer comes'
+  - id: database-dies
+    title: 'When the check-in database dies'
+    covers: 'a standby that has every saved change before we say yes, what passengers, sales and the gate see during the switch, why a seat tap sent twice is harmless, and what a storm day does to the load'
+    pictures: [standby]
+
+pictures:
+  - id: question
+    shows: 'Passengers on three channels, one flight, and what the airport needs to know'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: two-passes
+    shows: 'The gate at 09:20: two genuine passes for 14A, then the list beside them'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, trust-list]
+    stages: [passes, list]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-list, rush, one-owner, pass, bag, airport, trust-list, gate-offline]
+    note: 'same-seat and swap change one statement, not a part, so they show the first stage. rush adds the loader and the check-in database; one-owner adds the booking system asking us for a late seat; gate-offline adds the gate''s computer, and late sales and cancellations passed to it'
+  - id: seat-rows
+    shows: 'Part of Flight 218''s cabin, and the rows behind it'
+    kind: 'cabin drawing with table rows'
+    look: sketch
+    where: one-list
+  - id: same-tap
+    shows: 'Two taps on 14A at 10:02, each as two steps'
+    kind: sequence
+    look: sketch
+    where: same-seat
+  - id: one-statement
+    shows: 'The same two taps, one statement each'
+    kind: sequence
+    look: sketch
+    where: same-seat
+  - id: swap-orders
+    shows: 'From 22B to 14A: free first, take first, and both together'
+    kind: 'side-by-side strips of the same four seats'
+    look: sketch
+    where: swap
+  - id: rush-load
+    shows: 'Requests a second at 10:00 against what the booking system lends, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: rush
+  - id: copy-ahead
+    shows: 'Thursday morning for Flight 218: the copy at 09:00, the crowd at 10:00'
+    kind: timeline
+    look: sketch
+    where: rush
+  - id: two-maps
+    shows: 'Seat 14A in the booking system and in the check-in database, Thursday noon'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-owner
+  - id: owners
+    shows: 'Who may change Flight 218''s seats, hour by hour'
+    kind: 'hand-made relay, a stage per owner'
+    look: sketch
+    where: [one-owner, gate-offline]
+    stages: [check-in, gate]
+  - id: pass-parts
+    shows: 'What is inside Lena''s barcode, and an edited copy of it at a scanner'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: pass
+  - id: two-tags
+    shows: 'One bag, a lost reply and a second request'
+    kind: sequence
+    look: sketch
+    where: bag
+  - id: one-id
+    shows: 'The same drop, with an id on each request'
+    kind: sequence
+    look: sketch
+    where: bag
+  - id: tell
+    shows: 'A crash between saving a bag and telling the bag hall'
+    kind: sequence
+    look: sketch
+    where: airport
+  - id: tell-saved
+    shows: 'The same crash, with the news saved beside the bag'
+    kind: sequence
+    look: sketch
+    where: airport
+  - id: flight-log
+    shows: 'Flight 218''s rows on the log: the whole list, the changes, then the closing'
+    kind: 'strips of numbered rows, two stages'
+    look: sketch
+    where: [airport, gate-offline]
+    stages: [changes, closing]
+  - id: gate-copy
+    shows: 'The gate at 09:25: two scanners, the gate''s computer, and the cut link'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: gate-offline
+  - id: flow-checkin
+    shows: 'Priya checks in and changes seat'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-board
+    shows: 'The closing, then Priya''s scan'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: newer-wins
+    shows: 'A pass and the gate''s list, each with its change number'
+    kind: 'side-by-side cases'
+    look: sketch
+    where: 'go deeper'
+  - id: reseat
+    shows: 'Two cabins side by side, and where each row goes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: standby
+    shows: 'The check-in database, its standby, and a switch'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'

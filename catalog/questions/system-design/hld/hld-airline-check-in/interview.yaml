@@ -1,0 +1,234 @@
+# The interviewer's notes for Airline Check-In, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design check-in for an airline. From a day before the flight, passengers find their trip, pick or
+  change a seat, get a boarding pass and drop off bags. They use an app, a website or a kiosk. The airport wants to
+  know who has checked in. How would you build it?
+clarifications:
+- ask: When does check-in open and close?
+  answer: It opens 24 hours before departure and closes one hour before.
+- ask: Do passengers already have a seat?
+  answer: Many do, from when they booked. They can change it for free until check-in closes.
+- ask: Is there a system that sells the tickets already?
+  answer: Yes, an older booking system. It holds each flight's passengers and seats. It's busy selling, so it lends
+    us at most {{booking_limit}}.
+- ask: Does the booking system keep selling tickets after check-in opens?
+  answer: Yes, almost until departure.
+- ask: Can we change the booking system?
+  answer: A little. Its team can add a mark on a flight, a list of what changed, and a call to our service. Nobody
+    will rebuild it.
+- ask: How many passengers check in at once?
+  answer: Sixty flights can leave at the same minute, with {{passengers}} on each. About {{early_share}} of them
+    start in the first {{rush_min}} after the opening, and one check-in makes {{requests_each}}.
+  shows: question
+- ask: Who looks at a boarding pass?
+  answer: The airport's security line, then our gate. Security isn't ours, and can't see our data.
+- ask: What if the gate's network is down?
+  answer: Boarding must go on.
+- ask: Who else needs to know who has checked in?
+  answer: Gate staff, the bag hall and the airport's screens, within a few seconds.
+- ask: How long does boarding take?
+  answer: About {{board_min}}, for {{passengers}}. It starts 40 minutes before departure.
+- ask: Do some seats cost extra? Are there passport checks?
+  answer: Leave both out for now. We can come back to them if there's time.
+path:
+- phase: Scope, and who owns which data
+  minutes: 5
+  steps: []
+- phase: 'A first design: one service, one seat, a change of seat'
+  minutes: 8
+  steps:
+  - one-list
+  - same-seat
+  - swap
+- phase: The opening rush, and the older booking system
+  minutes: 12
+  steps:
+  - rush
+  - one-owner
+- phase: The boarding pass and the bag
+  minutes: 8
+  steps:
+  - pass
+  - bag
+- phase: The airport and the gate
+  minutes: 12
+  steps:
+  - airport
+  - trust-list
+  - gate-offline
+probes:
+- step: same-seat
+  first: Two passengers tap the same seat in the same second, one on the app and one on the website. What happens?
+  push:
+  - Your check-in runs on several servers. Does that still hold?
+  - The passenger who got the seat never saw the reply, and the app sends the tap again. What is she told?
+  good: Checks and writes in one statement on the seat's row, so the second tap changes nothing and is told so. A
+    repeated tap by the same passenger still gets yes, because the seat is already hers.
+- step: swap
+  first: A passenger already has a seat and wants another. What does that change look like?
+  push:
+  - The service dies halfway through. Which seats does she have?
+  good: Frees the old seat and takes the new one together or not at all, so she never has none or two. Adds a rule
+    that a passenger has at most one seat on a flight.
+- step: rush
+  first: Check-in opens for sixty flights at the same minute. What does the booking system see?
+  push:
+  - It lends us {{booking_limit}}. What would you do about the rest?
+  - A trip is cancelled after you've read it. How do you find out?
+  good: Works out about {{rush_requests}} against {{booking_limit}}. Copies each flight's list into its own database
+    before the opening, spread over an hour, then asks every few seconds for what changed, in one request for all
+    flights. Looks up a brand-new booking directly, with a cap.
+- step: one-owner
+  first: Someone buys a ticket for this flight while check-in is open. Where does their seat come from?
+  push:
+  - At which moment does that change, and could a seat slip through right then?
+  - Your service is down for a minute. Can the airline still sell the ticket?
+  good: Only one system gives out a flight's seats at a time. The copy marks the flight as handed over in the same
+    transaction, and after that the booking system asks check-in. If check-in doesn't answer in {{seat_wait_s}}, the
+    ticket is sold without a seat. A yes that was only late does no harm, since asking again finds the seat already
+    given to that buyer.
+- step: pass
+  first: Someone edits the picture of their pass and changes the seat. Who notices, and how?
+  push:
+  - Security has no way to call you. Does it still work there?
+  - A scanner is stolen. What can the thief do with it?
+  good: Signs the pass's facts with a private key, so a scanner with the public key can check it alone and can't
+    make one. Says what this doesn't prove, that the pass is still right or that its holder is the passenger.
+- step: bag
+  first: The bag drop asks for a tag and never hears back. What should it do?
+  push:
+  - She really does have two bags. Does your answer still work?
+  good: The machine makes an id for the drop and sends the same one again. The service saves each id once and returns
+    the first tag. A second bag has its own id.
+- step: airport
+  first: How does the bag hall find out about a new bag?
+  push:
+  - Your service dies right after it saves the bag. Does the bag hall ever hear?
+  - The bag hall gets the same message twice. What does its screen show?
+  good: Saves the message in the same transaction as the change and sends it from there. Messages say how things
+    stand now and carry a number that goes up, so a repeat or an old one does nothing.
+- step: trust-list
+  first: Two people stand at the gate. Both passes are genuine, and both say 14A. How did that happen, and who sits
+    there?
+  push:
+  - Someone else scans a copy of a pass that has already boarded. What happens?
+  good: One of them changed seat after saving the pass. The seat was never given twice. The pass says who they are,
+    and the flight's list says where they sit. Marks each passenger boarded only once.
+- step: gate-offline
+  first: The gate's network drops in the middle of boarding. What happens to the next passenger?
+  push:
+  - How does the gate know that what it holds is complete?
+  - Someone cancels ten minutes after check-in closes, and someone else buys a ticket. How does the gate find out?
+  - The gate's computer itself dies. Then what?
+  good: The gate holds the whole list, read from the numbered changes. When check-in closes, only the gate may change
+    the flight, and the closing is the last number, so the gate knows it has everything. Later sales and cancellations reach the gate
+    as requests, which it applies itself. With the link down, staff hear by phone. Both scanners share one
+    computer, with a spare and a printed list behind it.
+- step: late-link
+  first: Now the gate's link drops 20 minutes before check-in closes. What can the gate still do?
+  good: Sees from the numbers where its list stops. For each passenger it believes the newer of the pass and the
+    list, by change number. Gives out no empty seat without a phone call, and sends a clash to
+    staff.
+- step: absent-owner
+  first: A passenger dropped a bag and never boarded. What happens to the bag?
+  good: Before the doors close, the gate lists bags whose owner isn't marked boarded, and they come off. It works with
+    the link down if the closing arrived. If it didn't, staff ask the bag hall by phone or radio.
+- step: plane-change
+  first: Four hours before departure, the airline swaps in a smaller plane. What happens to the seats?
+  good: Pauses seat changes, keeps every seat that still exists, moves the rest with ordinary numbered changes. If
+    the job dies, something notices and restarts it where it stopped. Old passes do no harm, since the gate reads the seat from the list.
+- step: more-passengers
+  first: The airline sold more tickets than there are seats. What does the last passenger to check in see?
+  good: Checks in without a seat and gets a pass that says so. Has an ordered waiting list, and the gate hands out the
+    seats of people who don't come.
+- step: database-dies
+  first: Your database dies in the middle of the opening rush. What's lost?
+  good: Nothing that was confirmed, because a second database saves each change before the answer. Taps get "try
+    again" during the switch, sales go on without a seat, and a repeated tap does no harm.
+wrong_roads:
+- says: Read the seat, check that it's free, then write the name
+  exposes: Two requests can both read it as free before either writes.
+  shows: same-tap
+- says: Lock seats in the server's memory
+  exposes: There are several servers, and each has its own memory.
+- says: Keep both seat maps in step by copying changes both ways
+  exposes: Between two copies, both systems can give out the same seat.
+  shows: two-maps@both
+- says: Look every pass up in our database, at security too
+  exposes: Security can't reach our data, and the gate loses its network.
+- says: Seat people by what their pass says
+  exposes: A pass saved on Thursday can show a seat its owner gave up on Friday.
+  shows: two-passes@passes
+- says: Cancel the old pass when the seat changes
+  exposes: A screenshot or a printed pass can't be reached.
+- says: At a gate with no network, accept any genuine pass
+  exposes: An old pass shows the wrong seat, and a copied pass boards twice.
+- says: Split the database by flight to take the load
+  exposes: The load is about {{rush_requests}} at its worst. One database takes that. The limit is the booking system.
+  shows: rush-load
+levels:
+  mid: Builds one service for all channels, and gives a seat to one passenger with a single guarded write. Makes a
+    change of seat all or nothing. Copies lists ahead of the rush once the limit is pointed out, and signs the pass.
+  senior: Sees that the copy leaves two systems able to give out seats, and lets only one do it at a time. Knows that a
+    genuine pass can be out of date, and reads the seat from the list. Saves the airport's news with the change, and
+    makes repeats harmless.
+  staff: Hands the flight over twice, and says why nothing slips through at either moment. Shows how the gate knows its
+    copy is complete, and what it does when it isn't. Covers a dead gate computer, a lost database, a plane swap and a
+    bag without its owner, and says what each person sees.
+rubric:
+- dimension: requirements
+  strong: Asks when check-in opens and closes, which system holds the seats today, who reads the pass, and what the gate
+    does with no network.
+  weak: Starts with a seat map, and never asks where the seats live or who checks the pass.
+  level:
+    mid: Asks about channels, and the opening and closing times.
+    senior: Asks about the system that sells tickets, and whether it goes on selling during check-in.
+    staff: Also asks what it can change in that system, and what must work with the network down.
+- dimension: estimation
+  strong: Does the one sum that decides something, the opening rush against what the booking system lends. Says the rest
+    of the load is small.
+  weak: Sizes storage for years of flights, or splits the database for a load that one machine takes.
+  level:
+    mid: Works out the rush once given the flights and passengers.
+    senior: Compares it with the booking system's limit without being asked.
+    staff: Also sees that copying every list at the same minute would be a rush too.
+- dimension: architecture
+  strong: One service for all channels, a copy of each flight made early, one owner of its seats at a time, signed
+    passes, numbered changes sent to the airport, and a full list at the gate.
+  weak: A separate design for each channel, or two systems that both give out seats.
+  level:
+    mid: Reaches one service, a guarded seat change and a copy made before the rush.
+    senior: Adds one owner at a time, and news saved with each change.
+    staff: Makes the gate the last owner, and ties every part to a moment of the last day.
+- dimension: deepDive
+  strong: Explains why no seat slips through at a handover, and how the gate knows its list is complete.
+  weak: Says that the gate keeps a copy, without saying why the copy can be believed.
+  level:
+    mid: Explains why reading and then writing a seat goes wrong.
+    senior: Explains how two genuine passes can show one seat, and what the gate does.
+    staff: Works through a link that drops before the closing, with the numbers on the pass and the list.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a sale that leans on check-in, news a second or two late, and nobody but the gate
+    changing a flight after the closing.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names one cost when asked.
+    senior: Compares a signed pass with a code that is looked up, and says when each fails.
+    staff: Names what each person sees when a part is down, without being asked.
+- dimension: communication
+  strong: Follows one passenger through the day, and says what goes wrong before each fix.
+  weak: Lists parts, and can't say which moment needs them.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, with a concrete case for each problem.
+    staff: Keeps time, and moves on from the seat clash to the handovers and the gate.
+notes: 'Don''t let the seat clash take the whole round. Once the candidate has one guarded write, move on. Never hand over
+  a fix. When they are stuck, put two people in front of them and ask what each one sees. If they copy lists from the
+  booking system, let them finish, then have Priya buy a ticket at noon while Lena already has 14A in the copy. It''s easy to
+  miss that both systems can now give out a seat. Accept selling late tickets without a seat, and ask what it
+  costs the buyer. A looked-up code is fine for our own gate, so ask about security. If they trust the signature at the
+  gate, show them two genuine passes for 14A: Lena moved to 3C at 07:40, and Omar took 14A at 07:45. Both "the first scan
+  gets the seat" and "cancel the old pass" fail. At the gate, a copy alone is half an answer. Push on who else could still
+  change the flight. The opening is Thursday 10:00, the closing Friday 09:00, boarding starts at 09:20, and the link drops
+  at 09:25. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, so that the gate gets its time.'

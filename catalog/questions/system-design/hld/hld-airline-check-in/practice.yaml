@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design check-in for an airline. From 24 hours before a flight, passengers find their trip, pick or change a seat,
+  get a pass and drop off bags, on an app, a website or a kiosk. An older booking system holds the seats today, goes on
+  selling, and lends you {{booking_limit}}. The airport wants to know who has checked in, and the gate must board with
+  its network down.
+plan:
+- part: 'Scope: the times, the booking system, who reads the pass'
+  minutes: 5
+- part: 'One passenger, one seat, one change of seat'
+  minutes: 8
+- part: 'The opening rush, and who gives out the seats'
+  minutes: 12
+- part: The pass and the bag
+  minutes: 8
+- part: The airport's news, and the gate
+  minutes: 12
+checkpoints:
+- id: two-taps
+  case: Lena taps 14A on the app and Omar taps it on the website, in the same second. What is each of them told?
+  passes: Lena is told yes. Omar is told that it has just gone, and sees the map again.
+  steps:
+  - same-seat
+  hints:
+  - What can happen between reading a row and writing it?
+  - Make the reading and the writing one step.
+  - Write the name only if the seat is empty, and look at whether a row changed.
+- id: tap-again
+  case: Lena got 14A, but her reply was lost. The app sends the same tap again. What is she told?
+  passes: Yes. The seat is already hers, and nothing changes.
+  steps:
+  - same-seat
+  - database-dies
+  hints:
+  - Would your check see an empty seat now?
+  - Whose name is on the row?
+  - Accept the change if the seat is empty or already hers.
+- id: swap-crash
+  case: Lena moves from 22B to 14A, and the service dies in the middle. Which seats does she have?
+  passes: Exactly one. Either both rows changed or neither did.
+  steps:
+  - swap
+  hints:
+  - How many rows does the move change?
+  - Try both orders, and stop after the first change.
+  - Put both changes in one transaction.
+- id: opening
+  case: Check-in opens for sixty flights at 10:00, with {{rush_requests}}. How many of them reach the booking system?
+  passes: Almost none. Each flight's list was copied before 10:00, and only new bookings are looked up, with a cap.
+  steps:
+  - rush
+  hints:
+  - What do you know at 09:00 about the crowd at 10:00?
+  - The booking system can answer slowly, if you ask early enough.
+  - Copy each flight's list into your own database before it opens, a few at a time.
+- id: cancelled
+  case: A passenger cancels a trip at noon, two hours after you copied the list. When does your seat map know?
+  passes: Within a few seconds. The loader keeps asking what has changed, and check-in frees the seat itself.
+  steps:
+  - rush
+  - one-owner
+  hints:
+  - Who still knows about cancelled trips after the copy?
+  - Asking for each flight on its own costs more with every flight that opens.
+  - Ask one question every few seconds, for all copied flights together.
+- id: late-buyer
+  case: On Thursday at noon Priya buys a ticket and wants 14A. Lena took it at 10:02 in check-in. What does Priya see?
+  passes: That 14A is taken. The booking system asks check-in for the seat, and doesn't use its own map.
+  steps:
+  - one-owner
+  hints:
+  - Which systems hold a seat map for this flight?
+  - What would the booking system's own map say?
+  - Let one system give out a flight's seats, and have the other ask it.
+- id: sale-alone
+  case: The check-in service is down for a minute. Someone buys a ticket for a flight that leaves tonight. What happens?
+  passes: The ticket is sold without a seat after a short wait, and the buyer picks one later.
+  steps:
+  - one-owner
+  hints:
+  - Does selling the ticket need the seat?
+  - How long should the sale wait?
+  - Sell first, ask for the seat with a time limit, and go on without one.
+- id: edited-pass
+  case: Someone changes 14A to 1A on a picture of their pass, and shows it at the security line. Does it work?
+  passes: No. The scanner sees that the seat and the signature don't fit, with no call to you.
+  steps:
+  - pass
+  hints:
+  - Security can't reach your data.
+  - The pass has to carry its own proof.
+  - Sign its facts with a private key, and give scanners the public key.
+- id: one-bag
+  case: The drop machine asks for a tag, hears nothing, and asks again. How many bags does Lena have?
+  passes: One. Both requests carry the same id, and the second gets the first one's tag.
+  steps:
+  - bag
+  hints:
+  - How would a real second bag look different?
+  - Let the machine give each drop a name.
+  - Send the same id each time, and save each id once.
+- id: silent-crash
+  case: The service saves Lena's bag and dies at once. Does the bag hall hear about it?
+  passes: Yes. The news was saved with the bag, and another program sends it.
+  steps:
+  - airport
+  hints:
+  - What survives the crash?
+  - Put the message where the bag is.
+  - Save an outbox row in the same transaction, and let a sender read it.
+- id: two-genuine
+  case: At the gate, Lena's pass and Omar's pass both say 14A, and both are genuine. Who sits where?
+  passes: Lena in 3C and Omar in 14A. The list decides, and Lena's pass is an old copy.
+  steps:
+  - trust-list
+  hints:
+  - What did Lena do at 07:40?
+  - Which copy of her seat can still be changed?
+  - Take the person from the pass, and the seat from the list.
+- id: copied-pass
+  case: Omar has boarded. A minute later someone else scans a copy of his pass. What happens?
+  passes: A red light. Omar is already marked boarded, and staff check both people against an ID.
+  steps:
+  - trust-list
+  - gate-offline
+  hints:
+  - Is the copy's signature good?
+  - What did the first scan write down?
+  - Mark a passenger boarded only if they weren't yet, in one place for both scanners.
+- id: link-down
+  case: The gate's link drops at 09:25. How do you know that the gate's list is complete, and still right?
+  passes: It has every numbered change up to the closing, and since 09:00 only the gate may change the flight.
+  steps:
+  - gate-offline
+  hints:
+  - Who could still change a seat at 09:10?
+  - Hand the flight to the gate when check-in closes.
+  - Make the closing the last numbered change, and check there's no number missing.
+- id: late-cancel
+  case: At 09:10 on Friday, after check-in has closed, one passenger cancels and another buys a ticket. What does the
+    gate do about each, with its link up and with its link down?
+  passes: It gets both as requests and makes the changes itself. The cancelled pass turns red, and the buyer gets an
+    empty seat. With the link down, staff hear by phone and do the same by hand.
+  steps:
+  - gate-offline
+  hints:
+  - Who may change the flight's list at 09:10?
+  - Check-in hears of both, but it no longer owns the flight.
+  - Send each one to the gate as a request, and say who phones when the link is down.
+- id: early-drop
+  case: The link drops at 08:40, before check-in closes. Theo changes seat on his phone at 08:50. Where does he sit?
+  passes: In the seat on his pass. Its change number is newer than the gate's row for him.
+  steps:
+  - late-link
+  hints:
+  - What does the gate's list say about Theo?
+  - The pass carries a change number, and so does the list.
+  - For each passenger, believe whichever is newer.
+- id: left-bag
+  case: A passenger dropped a bag at 08:05 and never came to the gate. The link has been down since 09:25. What happens to the bag?
+  passes: The gate lists it before the doors close, and it comes off the plane.
+  steps:
+  - absent-owner
+  hints:
+  - What does the gate know about each passenger's bags?
+  - It also knows who boarded.
+  - Compare the two before the doors close, and call out the tag numbers.
+self_check:
+  mid:
+  - I used one service for the app, the website and the kiosk.
+  - I gave a seat with one guarded write.
+  - I made a change of seat all or nothing.
+  - I copied each flight's list before the rush.
+  - I signed the pass.
+  senior:
+  - I let only one system give out a flight's seats at a time.
+  - I made a repeated tap, bag or message harmless.
+  - I saved the airport's news with the change.
+  - I read the seat from the list at the gate, not from the pass.
+  staff:
+  - I showed why no seat slips through at either handover.
+  - I showed how the gate knows its list is complete.
+  - I said what the gate does when it isn't.
+  - I said what each person sees when a part is down.
+  - I covered a plane swap, too many passengers, and a bag without its owner.
+variants:
+- id: train
+  title: A train with seats for part of the way
+  change: The same seat can go to one passenger from A to B and another from B to C. What does a seat's row look like now?
+- id: connection
+  title: Two flights on one trip
+  change: Lena checks in once for two flights that leave from different airports. What must happen together, and what
+    needn't?
+- id: concert
+  title: A concert door with no network
+  change: There are no seats, only tickets that can be passed on to a friend. What does the door need before its network
+    drops?
