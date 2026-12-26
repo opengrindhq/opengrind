@@ -4,18 +4,19 @@
  * @return {number[]}
  */
 function sortJumbled(mapping, nums) {
-    const mappedValue = (x) => {
-        let result = 0, place = 1;
+    const mapped = (x) => {
+        let value = 0, place = 1;
         do {
-            result += mapping[x % 10] * place;
+            value += mapping[x % 10] * place;
             place *= 10;
             x = Math.floor(x / 10);
         } while (x > 0);
-        return result;
+        return value;
     };
-    const keys = nums.map(mappedValue);
-    const order = nums.map((_, i) => i);
-    // Ties fall back to the input position, so equal keys keep their input order.
-    order.sort((a, b) => keys[a] - keys[b] || a - b);
-    return order.map((i) => nums[i]);
+    const key = nums.map(mapped);
+    const indexes = nums.map((_, i) => i);
+    // Ties fall back to the input position, so equal new values keep their input order.
+    indexes.sort((a, b) => key[a] - key[b] || a - b);
+    const ordered = indexes.map((i) => nums[i]);
+    return ordered;
 }
