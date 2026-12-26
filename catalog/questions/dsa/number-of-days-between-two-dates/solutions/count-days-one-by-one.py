@@ -12,8 +12,9 @@ def days_between_dates(date1: str, date2: str) -> int:
     # Zero-padded dates in this form sort in calendar order.
     start, end = sorted([date1, date2])
     year, month, day = (int(part) for part in start.split("-"))
+    today = start
     steps = 0
-    while "%04d-%02d-%02d" % (year, month, day) != end:
+    while today != end:
         day += 1
         if day > days_in_month(year, month):
             day = 1
@@ -21,5 +22,6 @@ def days_between_dates(date1: str, date2: str) -> int:
             if month > 12:
                 month = 1
                 year += 1
+        today = "%04d-%02d-%02d" % (year, month, day)
         steps += 1
     return steps

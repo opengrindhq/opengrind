@@ -13,17 +13,24 @@ static int dayNumber(const string& date) {
     int month = stoi(date.substr(5, 2));
     int day = stoi(date.substr(8, 2));
     int earlier = year - 1;
-    int total = 365 * earlier + earlier / 4 - earlier / 100 + earlier / 400;
+    int leapDays = earlier / 4 - earlier / 100 + earlier / 400;
+    int inYears = 365 * earlier + leapDays;
+    int inMonths = 0;
     for (int m = 1; m < month; m++) {
-        total += MONTH_DAYS[m - 1];
-        if (m == 2 && isLeap(year)) total++;
+        int leapDay = m == 2 && isLeap(year) ? 1 : 0;
+        int monthLength = MONTH_DAYS[m - 1] + leapDay;
+        inMonths += monthLength;
     }
-    return total + day;
+    int number = inYears + inMonths + day;
+    return number;
 }
 
 class Solution {
 public:
     int daysBetweenDates(string date1, string date2) {
-        return abs(dayNumber(date2) - dayNumber(date1));
+        int first = dayNumber(date1);
+        int second = dayNumber(date2);
+        int gap = abs(second - first);
+        return gap;
     }
 };
