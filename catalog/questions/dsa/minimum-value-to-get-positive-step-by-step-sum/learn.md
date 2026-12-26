@@ -1,26 +1,32 @@
 ## Pattern
 
-Find the lowest point a running total reaches, then shift the start so that point is one.
+A running total over one pass (a prefix sum), keeping the lowest value it reaches.
 
 ## Key insight
 
-Every running total is the start plus the sum of the numbers so far. The start only has to be big enough to lift the lowest of those sums up to one. So one pass that tracks the lowest sum gives the answer, and the answer is never less than one because the start must be positive.
+One more in the start makes every total one more. So walk once from 0 and find the lowest total. The start is the gap from there up to 1: `1 - lowest`. `lowest` begins at 0, because the start itself must be at least 1.
 
 ## Questions that lead there
 
-1. What does the running total look like after each step, if the start is a fixed number?
-2. Which running total is the hardest to keep above one?
-3. If the lowest running total is minus three, what must the start be at least?
-4. What if the list never dips below zero at all? What is the smallest start then?
-5. Do you need to try every start, or can one pass tell you the lowest total?
+1. Show `question`. If you start at 1, what are the first two totals? Does that start work?
+2. How could you find the answer with no clever idea at all? Show `try-starts`, and step through the first two rows.
+3. Step to the end. Compare a row with the row above it. What changed in each column?
+4. So do you need a new walk for each start? What would a walk from 0 tell you?
+5. Which of its totals is the hardest to lift up to 1?
+6. Show `gap`, and step to the second number. How big must the start be now?
+7. Step once more. The total moved, so why does the green gap stay the same?
+8. Step to the end. Why is a start one smaller not enough?
+9. What if the total never sinks below 0? What should `lowest` be before the first number? Show `start-skipped`.
+10. Could you just use the smallest number in the list? Show `smallest-number`, then step through it.
 
 ## Traps
 
-- **Forgetting the floor of one.** A list that only goes up still needs a start of one, not zero. Let them run `floor-trap`.
-- **Looking at single numbers.** The smallest number in the list is not the lowest running total. Let them run `min-element-trap`.
-- **Forgetting to start the lowest value at zero.** Without it, a list whose totals all stay positive gives a start below one. Let them run `rising`.
+- **Leaving out the starting point.** A list that only goes up still needs a start of 1. Let them run `floor-trap`, or `rising`.
+- **Using the smallest number.** Ask what the total is just before that number arrives. Let them run `min-element-trap`.
+- **Using only the final sum.** Ask whether the end is always the lowest point. Let them run `example-1`: it ends at 1 but sinks to -3 on the way.
 
 ## Prerequisites
 
-- Running totals of a list.
-- Keeping a minimum while walking through a list.
+- Arrays and a single pass over them.
+- Adding positive and negative integers.
+- Keeping the lowest value so far in a loop.
