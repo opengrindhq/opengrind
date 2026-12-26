@@ -2,7 +2,9 @@ Given a whole number `n`, find the sum of the squares of the first `n` natural n
 
 Return that total.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 500000`
-- The result can be larger than the 32-bit integer range.
+- The total can be larger than a 32-bit integer can hold.
