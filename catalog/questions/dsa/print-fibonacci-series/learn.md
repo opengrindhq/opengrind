@@ -1,28 +1,30 @@
 ## Pattern
 
-A running pair of values, where each new value comes from the last two. The pair slides forward one step at a time.
+A pair of values that moves along a sequence. The next value comes from the pair, and nothing older is needed. The numbers are handed out one at a time, as a generator does.
 
 ## Key insight
 
-Each Fibonacci number depends only on the two before it. So a pair of values is all the state you ever need, and the list can be built one step at a time.
+We build the list from the front, so the two numbers before a new one are already worked out. Keep them in `a` and `b`. Hand out `a`, then move the pair one place along: `a` becomes the old `b`, and `b` becomes the old `a + b`. Each number then costs one addition.
 
 ## Questions that lead there
 
-1. What is the first number, and what is the second?
-2. How do you get the third number from the first two?
-3. Once you have the third, which of the older values can you forget?
-4. What does the pair look like after one step?
-5. How many steps do you need to output n numbers?
+1. Show `question`. What goes in the third box, and which numbers did you read to get it?
+2. A function that follows the rule by calling itself works. What does it ask for to get the 6th number? Show `from-scratch` one stage at a time. Which calls are the same, and why does that get so slow for the 70th number?
+3. We build the list from the front. When we want a new number, what have we already worked out?
+4. Show the first column of `two-names`. After `a` is handed out, what should `a` and `b` become? Step to the next column and follow the arrows.
+5. Step through the rest. Why does `a` never skip a number? When do we stop?
+6. What should happen when n is 0? Step through `empty-list` and ask what the last column will return before showing it.
 
 ## Traps
 
-- **Including the first number by default.** Ask what the list should hold when n is 0. Let them run `no-numbers`.
-- **Starting the pair at 1 and 1.** Ask what the very first number should be. Let them run `one-number`.
-- **Stopping one number short.** Ask how many numbers the loop adds when n is 3. Let them run `three-numbers`.
-- **Ignoring 32-bit limits.** Ask how large the 48th number is. Let them run `overflow-count`.
+- **Putting the first number in before the loop.** It works for every n except 0, where it returns one number instead of none. Show the empty-list picture, then let them run `no-numbers`.
+- **Changing a before b is worked out.** Once a is set to the old b, the sum adds the new a, so three numbers come out as 0, 1, 2. Let them run `three-numbers`.
+- **Starting the pair at 1 and 1.** The first number is 0. Let them run `one-number`.
+- **Stopping one number short.** Ask how many numbers are handed out when n is 3. Let them run `three-numbers`.
+- **A 32-bit integer.** The 48th number, 2,971,215,073, doesn't fit. In C++ and Java, let them run `overflow-count`.
 
 ## Prerequisites
 
-- Loops with two variables updated together.
-- Lists built by appending.
-- Generators, or at least the idea of producing values one at a time.
+- Changing two variables at the same moment.
+- Building a list by adding to its end.
+- A generator: a function that hands out one value each time it is asked, then pauses.
