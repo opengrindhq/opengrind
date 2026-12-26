@@ -3,13 +3,14 @@ class Solution {
         int[] seen = new int[10];
         for (int i = 0; i < rings.length(); i += 2) {
             char color = rings.charAt(i);
+            int rod = rings.charAt(i + 1) - '0';
             int bit = color == 'R' ? 1 : (color == 'G' ? 2 : 4);
-            seen[rings.charAt(i + 1) - '0'] |= bit;
+            seen[rod] |= bit;
         }
-        // A rod with all three colors has all three bits set: 1 | 2 | 4 = 7.
+        // A record of 7 is 1 + 2 + 4: the rod has all three colors.
         int full = 0;
-        for (int mask : seen) {
-            if (mask == 7) full++;
+        for (int record : seen) {
+            if (record == 7) full++;
         }
         return full;
     }
