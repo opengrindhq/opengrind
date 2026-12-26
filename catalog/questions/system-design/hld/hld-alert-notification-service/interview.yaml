@@ -1,0 +1,201 @@
+# The interviewer's notes for the Alert Notification Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an alert service. Monitoring systems send it alerts, and it passes each one to every
+  team's tool that wants it, such as a paging tool or a chat room. Alerts often come in bursts, and some of
+  those tools will be slow or down. How would you build it?
+clarifications:
+- ask: Do we decide when something is wrong?
+  answer: No. Monitoring systems do that, and send each alert to us.
+- ask: Who receives the alerts? Do we ring phones?
+  answer: Other teams' tools, each at a web address we call. A paging tool rings the phone.
+  shows: filters@asks
+- ask: How does a tool say which alerts it wants?
+  answer: With a filter on the alert's labels, such as "service is checkout". There are about {{saved_filters}}.
+- ask: What does a monitor do if we don't answer?
+  answer: It sends the same alert again, with the same labels and start time, until we say yes.
+- ask: How many alerts do we get?
+  answer: About {{storm_alerts}} in a storm, for {{storm_min}}. Each goes to about {{consumers_each}}.
+- ask: What if a storm is bigger than that?
+  answer: Then alerts may be late, but don't lose any.
+- ask: How fast must an alert arrive?
+  answer: A critical one should reach a healthy tool within {{promise_s}}.
+- ask: Is a repeat better than a miss?
+  answer: Yes. Never miss one. But a repeat can wake someone, so keep them rare.
+- ask: How long does a tool take to answer?
+  answer: About {{call_ms}} when it's healthy. A hung one may never answer.
+- ask: Do the tools help us, for example by remembering an id?
+  answer: Most can. A chat room can't.
+- ask: Do we group related alerts, or keep on-call rotas?
+  answer: Not now.
+path:
+- phase: Scope, and how big a storm gets
+  minutes: 5
+  steps: []
+- phase: 'Accepting an alert, and finding who wants it'
+  minutes: 10
+  steps:
+  - one-loop
+  - accept-first
+  - same-alert
+  - find-matches
+- phase: 'Delivering to each tool, and one that is slow or down'
+  minutes: 14
+  steps:
+  - own-delivery
+  - own-line
+  - retry
+  - ease-back
+- phase: 'Repeats, low limits and a storm nobody planned for'
+  minutes: 11
+  steps:
+  - same-page
+  - batch
+  - urgent-first
+- phase: One question past the core
+  minutes: 5
+  steps: []
+probes:
+- step: one-loop
+  first: Give me the simplest thing that takes one alert and tells the teams that want it.
+  good: One service and a database of filters and addresses. It finds the filters that fit, and calls each address.
+- step: accept-first
+  first: At what moment do you tell the monitor yes?
+  push:
+  - A machine dies one second after that yes. Where is the alert?
+  - What does your yes not promise?
+  good: Says yes only after the alert is stored on machines in two zones, and delivers it afterwards. If it can't be stored, it refuses, and the monitor sends again. Yes means stored, not delivered.
+- step: same-alert
+  first: Your yes gets lost, and the monitor sends the alert again. What happens?
+  push:
+  - The same service recovers and fails again half an hour later. Does that alert get through?
+  - A worker records the alert, then dies before doing anything. What does the next one do?
+  good: Makes an id from the labels and the start time, so both copies get the same one. Drops a copy only when the first was finished, so a half-done alert is done again.
+- step: find-matches
+  first: There are {{saved_filters}}. How do you find the ones that fit an alert?
+  push:
+  - A team changes its filter. When does the change take effect?
+  - What about a filter such as "service is not search"?
+  good: Looks filters up by label in memory, then checks what's left of the few it finds. The database sends changes to every matcher, so a change works within seconds. Filters with no exact label are checked for every alert, and kept few.
+- step: own-delivery
+  first: Three tools want an alert. You've called one of them when the machine dies. What happens next?
+  push:
+  - How do you finish without calling the first one again?
+  - What exactly is written down, and in what order?
+  good: Keeps a separate record for each tool, with its own state. Saves the list of tools first, then adds the records, then marks the alert finished, so a second worker can finish the job. Each write counts only once two zones hold it, so a finished alert can't lose its records.
+- step: own-line
+  first: The ticket tool accepts your calls and never answers. What happens to everyone else?
+  push:
+  - How many calls would it hold open in a storm?
+  - Does adding machines help?
+  good: The tool wants a thousand alerts a second, and each call stays open for {{call_timeout}}, so {{stuck_calls}} would pile up against the {{call_slots}} that all senders hold. Gives each tool its own line and a limit of about {{consumer_cap}}.
+- step: retry
+  first: A tool answers with an error. When do you call it again?
+  push:
+  - A thousand alerts failed in the same second. When do they come back?
+  - When do you give up?
+  good: Doubles the wait after each failure, up to a few minutes, with a random shift. Saves the next try's time on the record. After about {{give_up_h}} it goes on a list, and the tool's owner is told.
+- step: ease-back
+  first: A tool was down for a whole storm, and {{ticket_backlog}} are waiting. It comes back up. What does your system do?
+  push:
+  - Just after a restart it takes about {{cold_rate}}. What do you send it?
+  - Who decides that it's back?
+  good: Treats the tool as down, not each alert. Stops the line, tests with one call every few seconds, then raises the number of open calls step by step, halves it when calls time out, and climbs slowly from there. Knows that waits on each alert don't help with so many waiting.
+- step: same-page
+  first: Your call to the paging tool timed out. Did the phone ring?
+  push:
+  - So do you call again?
+  - What does the paging tool need, to avoid a second ring?
+  good: Says it can't know, so it always tries again, with the same id each time. The paging tool remembers ids and drops the repeat. A tool that can't remember ids may show an alert twice.
+- step: batch
+  first: A chat room allows {{chat_rate}}, and {{chat_storm}} match it. What do you do?
+  push:
+  - Does the first alert of an incident wait?
+  - One alert in a call is refused. What about the others?
+  good: Sends at once when the tool is idle, and lets alerts gather while it's busy, so the next call takes them all, up to a few hundred. Each keeps its own id and its own answer.
+- step: urgent-first
+  first: '{{big_storm}} arrive, and your matchers handle {{match_rate}}. What happens?'
+  push:
+  - How late is an alert that arrives at the end?
+  - A critical alert arrives in the middle of it. How long does it take?
+  good: Nothing is lost, since the stored alerts wait their turn. Works out a wait of about {{storm_wait}}. Gives critical alerts their own path through every wait, so they never wait behind the backlog and still arrive within {{promise_s}}. Limits how many each team may call critical. If the storm comes from losing one of our own zones, says pages can be about half a minute late at first, while its work is taken over.
+- step: sender-dies
+  first: A machine that calls tools freezes for a minute, then wakes up. What could go wrong?
+  push:
+  - Your database of deliveries goes down for half a minute. What do people notice?
+  good: Another machine took over after the first one's claim ran out. A number that rises with each claim lets the store refuse the old one's writes. When the database is down, alerts are still accepted, and pages come up to half a minute late. No record is lost, since each write was in two zones.
+- step: watch-us
+  first: This service itself goes down at night. Who finds out, and how?
+  good: A test alert goes through the whole path every minute, to a watcher outside our systems that pages the team when it stops coming.
+- step: sizing
+  first: Add up the time for a critical alert when one call is lost on the way.
+  good: About {{path_ours}} of our own work, a shorter wait of {{critical_timeout}} for critical calls, a second before the retry, and a second for the answer. About {{critical_total}}. Says a machine dying on the way can break the promise.
+wrong_roads:
+- says: Call every tool, then answer the monitor
+  exposes: One tool that never answers keeps the monitor waiting, and it sends again into the same hang.
+- says: If the machine dies partway, start the alert again from the top
+  exposes: Everyone already told is told again, each time any other tool fails.
+  shows: three-rows@halfway
+- says: Add more machines when one tool hangs
+  exposes: The stuck calls fill those too. It takes {{stuck_calls}} to hold them all, for one tool.
+- says: Each waiting alert has its own growing wait, so a tool that comes back is safe
+  exposes: With {{ticket_backlog}} waiting, some are always due, so it gets as many calls as we allow at once.
+- says: Mark a delivery done just before the call, so nobody is called twice
+  exposes: A machine that dies between the two leaves an alert that was never sent.
+- says: Drop warnings during a big storm
+  exposes: They were accepted, and there is room to keep them. Late is allowed, lost isn't.
+levels:
+  mid: Stores an alert before saying yes, and matches it to the teams that want it. Keeps a record for each delivery once shown the crash halfway. Retries with growing waits, and sees that a call can arrive twice.
+  senior: Reaches a record per delivery and a limit per tool without a push, and works out how many calls a hung tool holds. Stops the line of a tool that is down and brings it back gently. Sends the same id with every try, and says who drops the repeat.
+  staff: Works out the wait in a storm bigger than planned, and gives critical alerts their own path through every wait. Adds up the seconds for a critical alert and says when the promise breaks. Covers a frozen sender, a store that is down, and who alerts the team when the service itself fails.
+rubric:
+- dimension: requirements
+  strong: Asks what a monitor does without an answer, how big a storm gets, and whether a repeat is better than a miss. Leaves out deciding what is wrong and on-call rotas.
+  weak: Starts drawing without asking how alerts arrive or what may go wrong with the tools.
+  level:
+    mid: Asks who receives alerts and how many there are.
+    senior: Asks whether a repeat or a miss is worse, and uses the answer later.
+    staff: Also asks what a monitor does when we refuse, and what may be late in a storm.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the calls a hung tool holds, the calls a restarted one gets, the wait in a big storm.'
+  weak: Opens with storage sums that decide nothing, or never counts the open calls.
+  level:
+    mid: Works out the deliveries a second from the alerts a second.
+    senior: Counts the calls one hung tool holds open against what the senders have.
+    staff: Works out how late an alert is at the end of a big storm, and adds up a critical alert's seconds.
+- dimension: architecture
+  strong: A front door that stores alerts, matchers with filters in memory, a record per delivery split by tool, and senders with a line and a limit for each tool.
+  weak: One service that calls each tool in a loop, with a queue in front.
+  level:
+    mid: Separates taking alerts in from sending them out, with storage between.
+    senior: Splits deliveries by tool, so one tool's trouble stays its own.
+    staff: Carries critical alerts first through every place where alerts wait.
+- dimension: deepDive
+  strong: Walks a crash at each point and says what is written down. Explains why a lost answer can't be told from a lost call.
+  weak: Says the queue will handle failures, without saying how.
+  level:
+    mid: Finishes a half-done alert correctly once asked what was written.
+    senior: Gives the order of the writes, and shows that a second worker can finish.
+    staff: Handles a frozen sender that wakes up, and two workers holding the same alert.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: late warnings in a storm, repeats in a chat room, a slow first minute for a tool that is back.'
+  weak: Claims every alert arrives exactly once and on time.
+  level:
+    mid: Says that trying again can cause repeats.
+    senior: Explains why a repeat is the better mistake, and who removes it.
+    staff: Says when the time promise breaks, and what it would cost to keep it.
+- dimension: communication
+  strong: Follows one alert through the system, and says what goes wrong before each fix.
+  weak: Lists parts by product name, and can't say what each is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming the failure before the fix.
+    staff: Keeps time across phases, and picks the hardest failure to spend it on.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such as what
+  the next machine can read. The good answers above are for judging, not for saying. The heart of this question is
+  the crash halfway: many candidates run the whole alert again, and wake someone twice. Listen for a record for each
+  tool, not one for the alert. Next, the tool that comes back: growing waits for each alert are not enough with this
+  many waiting, and a low limit for good is not an answer either. If a candidate promises that each alert arrives
+  exactly once, ask about the lost answer. Keeping alerts in a database table instead is fine if they say
+  what it costs under load. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, and use the last five on a frozen machine, the service watching itself, or
+  a critical alert''s seconds.'
