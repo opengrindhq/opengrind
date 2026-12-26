@@ -1,5 +1,5 @@
 def remove_interval(intervals: list[list[int]], to_be_removed: list[int]) -> list[list[int]]:
-    # Wrong on purpose: an interval that starts before the removed range keeps its full length.
+    # Wrong on purpose: an interval that starts before the removed range stays whole.
     ra, rb = to_be_removed
     result = []
     for a, b in intervals:
