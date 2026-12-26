@@ -1,0 +1,681 @@
+# Frequency Capping: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-frequency-capping
+
+hard: >-
+  It looks like a rate limiter, but there the check and the count are one step.
+  Here the ad server checks, and the viewer sees the ad seconds later, or never.
+  So every check reads a count that may already be old: another slot, another
+  region or a lost node knows something it doesn't. And the answer is due in
+  {{check_ms}}, so we can't wait to find out.
+
+way_in:
+  main: break-every-step
+  also: [one-hard-idea, grow-by-pressure]
+  why: >-
+    The happy path is three small acts a newcomer follows in a minute: check the
+    count, show the ad, add one. Everything hard comes from something slipping
+    between those acts: midnight, a resent report, two slots at once, two
+    regions, two devices, a dead node. So we walk the path once, then break it,
+    one act at a time. Two breaks are plain numbers (too many lookups, too much
+    memory). One idea pays for most of the fixes. Step 2 stops keeping a count
+    and keeps the few impressions themselves, each with its time. That list,
+    once each entry has an id, is what makes repeats, reservations, merging
+    regions, joining devices and refilling a node easy. A limit is small, so the
+    list is short, and that is why this isn't a rate limiter's answer.
+
+example:
+  story: >-
+    Tess reads the web on her laptop. Harbor Tea's ad may be shown to her at most
+    three times in any 24 hours. On Thursday she sees it on a recipe site at
+    09:00, a news site at 12:30 and a sports site at 18:00. The next page must
+    show another ad. We follow her record as things go wrong: a report sent
+    twice, two slots on one page, a work VPN that moves her to our US region on
+    Saturday, her phone that evening, and on Sunday the node with her record stops.
+  small: >-
+    Thursday: A 09:00, B 12:30, C 18:00. A's report is sent twice; at 18:00 the
+    page has two slots, top and side. Saturday: D 10:00 in Europe, E 14:00:00 in
+    Europe, F 14:00:01 in the US, and G 20:00 on her phone. Sunday 12:00: D has
+    left, so E, F and G are in the window, and her node stops. A separate late
+    night, for step 2: Monday 23:30, 23:40, 23:50, then Tuesday 00:05, 00:15, 00:25.
+  values:
+    viewer: Tess
+    ad: Harbor Tea
+    limit: three in any 24 hours
+    regions: [Europe, US]
+
+scope:
+  asks:
+    - you: Is the limit on one ad, or on everything an advertiser runs?
+      them: One ad. Each ad has its own limit, over an hour, a day or a week.
+    - you: Does a day mean until midnight, or any 24 hours?
+      them: Any 24 hours. A few advertisers want midnight; that can come later.
+    - you: How strict is a limit?
+      them: One extra now and then is fine. Making the page wait isn't.
+    - you: Who chooses the ad?
+      them: Our own ad servers. Each request has about {{candidates}} that could fit. You tell them which ones this viewer has seen enough of.
+    - you: How do we know it's the same person on two sites?
+      them: Every request carries our id for that browser or phone. We'd also like her phone and her laptop to share one limit once she signs in.
+    - you: What should happen when we can't read a viewer's count?
+      them: You decide, and tell us. An empty slot earns nothing. But a few advertisers would rather miss a showing than risk one too many.
+  must:
+    - Tell an ad server which ads a viewer has already seen as often as allowed.
+    - Count an ad each time it is seen, and count it once.
+    - Let each time stop counting when its hour, day or week is over.
+    - Answer in every region, and have a set answer for when the data can't be read.
+  well:
+    - 'A check adds at most {{check_ms}} to an ad request.'
+    - 'The busiest region gets {{region_requests}} at peak. {{viewers}} see ads in a week.'
+    - While everything is healthy, a limit is passed rarely. When something breaks, we can say by how much.
+  not_now:
+    - Choosing the ad, budgets and billing. The ad servers and the billing system do those.
+    - A limit over a whole campaign or advertiser. Go deeper shows how it fits.
+    - Spotting fake traffic.
+
+numbers_that_matter:
+  - n: lookups
+    decides: 'One count per viewer and ad would mean this many lookups in the busiest region. So a viewer''s ads share one record.'
+  - n: all_records
+    decides: 'The records don''t fit in one machine''s memory, so they are split by viewer.'
+  - n: region_trip_ms
+    decides: 'A trip to another region is far longer than a check may take, so every region needs its own copy.'
+
+steps:
+  - id: one-count
+    title: Check, show, then count
+    reason:
+      kind: requirement
+      says: 'Tess may see Harbor Tea''s ad three times. On her fourth page, the ad server must know to pick another.'
+    idea: >-
+      One cap service and one store, such as Redis, that keeps a count for each
+      viewer, ad and day: "Tess, Harbor Tea, Thursday: 2". Three acts. The ad
+      server asks for the count, and two is under three, so it may show the ad.
+      The page loads, the ad comes on screen, and the page sends a report. The
+      cap service adds one. An ad that came on screen is an impression, and it's
+      what the advertiser pays for, so it's what we count. For now we take "a day"
+      to mean the calendar day, and the store deletes the count at midnight.
+    moves: [simplest-design, numbered-flow]
+    cost: The check and the count are two moments, seconds apart. Between them, the count is behind.
+    leaves_open: It works on a calm day. The first thing to go wrong is midnight.
+    numbers: []
+    term: impression
+    pictures: [map:one-count, three-acts]
+    ask: Tess has seen Harbor Tea twice today. What must be stored, and when should it go up by one?
+    wrong:
+      - says: 'Add one when the ad server chooses the ad'
+        breaks: 'an ad low on the page that Tess never scrolls to uses up a showing the advertiser didn''t get'
+      - says: 'Keep the count in a cookie on the site'
+        breaks: 'the recipe site''s cookie can''t be read on the news site, so each site starts again from zero'
+    exit: Why do we count when the page reports the ad, not when the ad server chooses it?
+
+  - id: keep-times
+    title: Keep the times, not a count
+    reason:
+      kind: example
+      says: 'On Monday Tess sees the ad at 23:30, 23:40 and 23:50. At midnight the count goes. By 00:25 she has seen it six times in under an hour.'
+    idea: >-
+      Keep the impressions themselves: for Tess and Harbor Tea, a short list of
+      times. A check counts the times in the last 24 hours, so each one leaves on
+      its own, exactly a day after it happened. Nothing resets all at once. A
+      limit of three never needs more than the three newest times, so the list
+      stays tiny. And the store deletes the whole list by itself once its newest
+      time is a day old: a time to live equal to the ad's window, set again on
+      each write. No clean-up job.
+    worked: >-
+      At 00:05 the list holds 23:30, 23:40 and 23:50. All three are in the last
+      24 hours, so Harbor Tea is at its limit. At 23:30 on Tuesday the first
+      leaves, two are left, and the ad may show again.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A count that is deleted 24 hours after the first impression'
+        verdict: breaks
+        why: 'one at 09:00, two just before 09:00 the next day, three just after: five in a few minutes'
+      - try: 'A count for each hour, adding up the last 24'
+        verdict: 'works at a cost'
+        why: 'an impression can leave up to an hour early or late. Good when a limit is in the hundreds'
+      - try: 'The time of each impression, newest three only'
+        verdict: 'our pick'
+    cost: A few times instead of one number. That is fine only because limits are small.
+    leaves_open: One list for each viewer and ad. The ad server has far more than one ad to ask about.
+    numbers: []
+    term: ttl
+    pictures: ['late-night:times', map:keep-times]
+    ask: Three just before midnight, three just after. What could we store so the limit holds over any 24 hours?
+    wrong:
+      - says: 'Start the 24 hours at the first impression, then delete the count'
+        breaks: 'late in that day she sees two, the count goes, and she sees three more minutes later'
+      - says: 'Use the viewer''s own midnight'
+        breaks: 'the burst only moves to her midnight'
+    exit: Why can we afford to keep every time, and what deletes them?
+
+  - id: one-record
+    title: Check every ad with one read
+    reason:
+      kind: number
+      n: lookups
+      against: node_ops
+      says: 'Each request has {{candidates}} that could fit, each with its own list to look up. One store machine serves about {{node_ops}}.'
+    idea: >-
+      Turn the key around. Keep one record per viewer, holding every ad they've
+      seen that has a limit, with its times. The cap service keeps each ad's limit
+      in memory, loaded again every {{reload_s}}, reads Tess's one record, and answers with the ads she has seen
+      enough of. That's a short list, often empty. The ad server drops those ads,
+      then chooses. The question needs only Tess's id, not the
+      {{candidates}}, so the ad server sends it while it is still finding them.
+      One key now holds ads with an hour, a day and a week, and it's written to
+      all the time, so its time to live can't clear out each ad's old times. So a
+      check ignores a time whose window is over. A write drops those, and any beyond the
+      newest that ad's limit needs. The whole record goes a week, the longest
+      window, after its last write.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask for all the lists in one batch'
+        verdict: 'works at a cost'
+        why: 'one message, but still a lookup for each ad, nearly all of them for ads she has never seen'
+      - try: 'Choose the ad first, then check only that one'
+        verdict: 'works at a cost'
+        why: 'when it is at its limit the ad server must choose and ask again, for as long as its best ads are used up'
+      - try: 'One record for each viewer'
+        verdict: 'our pick'
+    cost: >-
+      A read brings back all of Tess's record when only a few ads matter. It's
+      about {{record_bytes}}. And one read for each request is still more than
+      one store machine serves, so the store will have to be split.
+    leaves_open: A check is one read now. Are the times in the record right?
+    numbers: [candidates, node_ops, lookups, record_bytes, reload_s]
+    term: null
+    pictures: [lookups, record, map:one-record]
+    ask: The ad server has {{candidates}} that could go in the slot. How do we check them all without a lookup for each one?
+    wrong:
+      - says: 'Choose the best ad, then check only that one'
+        works_at_a_cost: 'when it is at its limit the ad server must choose and ask again, and its best ads are the ones most likely to be used up'
+      - says: 'Add store machines until it fits'
+        works_at_a_cost: 'hundreds of machines, nearly all answering "never seen"'
+    exit: What is the record's key, and why does the check not need the list of ads?
+
+  - id: same-id
+    title: Count a report sent twice once
+    reason:
+      kind: example
+      says: 'Tess''s 09:00 report arrives, but the reply is lost, so the page sends it again. With B at 12:30, her record shows three. At 18:00 she is refused an ad she has seen twice.'
+    idea: >-
+      Give each showing an id. When the ad server chooses an ad, it makes an id
+      and notes the time, signs both with the viewer and the ad, and puts them in
+      the page. The page's report sends them back. The record keeps the id with
+      its time, so a second copy of A lands on A and changes nothing. The time is
+      the ad server's, fixed once, so every copy of A everywhere says 09:00. The
+      signature stops anyone making up reports to block a rival's ad.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A few more bytes for each impression. The time is when the ad was chosen,
+      usually seconds before it was seen, which is little against 24 hours. An ad
+      low on the page can be seen minutes later, and leaves the window that much
+      early, which matters only for a limit over an hour.
+    leaves_open: Now the record is right once the reports are in. But between choosing and the report, it's still behind.
+    numbers: []
+    term: idempotency-key
+    pictures: [resend, map:same-id]
+    ask: The page can't tell a lost report from a lost reply, so it sends again. How do we keep that from counting twice?
+    wrong:
+      - says: 'Tell the page not to send again'
+        breaks: 'then a report that really was lost is never counted, and she sees the ad too often'
+      - says: 'Drop a report with the same time as one we have'
+        breaks: 'two slots on one page can really show the ad in the same second'
+    exit: Where is the id made, and why not in the store when the report arrives?
+
+  - id: reserve
+    title: Reserve a place before showing the ad
+    reason:
+      kind: example
+      says: 'At 18:00 Tess opens a sports page with two slots. Both ask at the same moment, both see two impressions, and both show Harbor Tea. That makes four.'
+    idea: >-
+      Reserve before showing. When an ad server has chosen an ad that has a
+      limit, it makes one more call: "reserve C for Tess, if fewer than three". The
+      store counts her impressions and live reservations and adds this one, in a
+      single step, so two slots can't both take the last place. The same call
+      names the ad server's next choices, so a full ad costs no second trip: the
+      node reserves the first one that has room. When C's report comes in, the reservation becomes an
+      impression, under the same id. If no report comes in {{reserve_s}}, the
+      reservation stops counting.
+    worked: >-
+      The top slot reserves first: two, so it gets the third place. The side slot
+      reserves next: three, so Harbor Tea is full, and it gets its second choice. C comes on
+      screen, its report arrives, and the record is A, B, C.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let it slip: one extra now and then is allowed'
+        verdict: 'works at a cost'
+        why: 'pages with several slots are common, so this wouldn''t be now and then'
+      - try: 'Have one request choose for the whole page'
+        verdict: 'works at a cost'
+        why: 'it fixes this page, but not two tabs opened together'
+      - try: 'Reserve in one step in the store, for {{reserve_s}}'
+        verdict: 'our pick'
+    cost: >-
+      One more call for each ad shown. And an ad chosen but never seen blocks its
+      place for up to {{reserve_s}}. If ads were bids into outside auctions, which
+      mostly lose, we'd reserve only once a bid had won.
+    leaves_open: One store holds every record. Does it fit?
+    numbers: [reserve_s]
+    term: reservation
+    pictures: ['two-slots:one-step', map:reserve]
+    ask: Both slots read "two seen" before either ad is on screen. How do we let only one of them through?
+    wrong:
+      - says: 'Read the record again just before showing'
+        breaks: 'both slots can read again before either has reported'
+      - says: 'Lock Tess''s record until the ad is seen'
+        breaks: 'the page may never report, and every other slot waits on the lock'
+    exit: What happens to a reservation when the ad is seen, and when it never is?
+
+  - id: split-viewers
+    title: Split the records by viewer
+    reason:
+      kind: number
+      n: all_records
+      against: node_memory
+      says: 'A record is small, but there is one for each viewer of the past week. Together they are {{all_records}}. A store machine has room for {{node_memory}}.'
+    idea: >-
+      Split viewers into many small groups by a hash of the viewer's id, called
+      shards, and spread the shards over {{nodes}}: a node is one store machine. All
+      of Tess's record is in one shard, so her check is still one read, and her
+      reservation still one step in one place. The cap service keeps a small table
+      of which node has which shard. Memory sets the number of nodes, not requests:
+      each one is well under what it can serve.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by ad'
+        verdict: breaks
+        why: 'one check would ask nearly every node, and a popular ad''s node would take all its traffic'
+      - try: 'Keep the records on disk'
+        verdict: 'works at a cost'
+        why: 'cheaper, and most reads take well under a millisecond, but under this many writes a few are far slower, and the disks wear out'
+      - try: 'Shrink the records: a Bloom filter or a Count-Min Sketch'
+        verdict: breaks
+        why: 'neither can let one old time leave, a filter can only guess at a repeat, and their mistakes hide ads from people who never saw them'
+      - try: 'Split by viewer, in memory'
+        verdict: 'our pick'
+    cost: More machines, so on some days one of them stops. Everyone in its shards is affected at once.
+    leaves_open: All of this is in one region. Our ad servers aren't.
+    numbers: [all_records, node_memory, nodes]
+    term: shard
+    pictures: [split, map:split-viewers]
+    ask: The records need {{all_records}} of memory, and one machine has {{node_memory}}. What do we split them by?
+    wrong:
+      - says: 'Split by ad'
+        breaks: 'a check for Tess would have to ask nearly every machine'
+      - says: 'Split by the time of the impression'
+        breaks: 'every check needs the whole window, and every write goes to the newest machine'
+    exit: Why is a reservation still one step after the split?
+
+  - id: every-region
+    title: Keep a copy in every region
+    reason:
+      kind: number
+      n: region_trip_ms
+      against: check_ms
+      says: 'On Saturday Tess''s work VPN sends her requests out through our US region. Her record is in Europe, {{region_trip_ms}} away and back.'
+    idea: >-
+      Every region keeps every viewer's record and answers from its own copy. The
+      cap service changes Tess's record at home, answers the page, and only then
+      sends the changed record to the other regions. There, the record with the
+      latest change replaces the one they have. That's copying after the fact: no
+      check, reservation or report waits for another region. A reservation is
+      made only in the region that shows the ad.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One region has the records, and all the others ask it'
+        verdict: breaks
+        why: 'the trip alone is {{region_trip_ms}}, and the check has {{check_ms}}'
+      - try: 'Keep each viewer only in the region they usually use'
+        verdict: 'works at a cost'
+        why: 'far less memory, but a viewer who moves starts blind, and when a region stops its viewers'' records go with it'
+      - try: 'Every record in every region, copied after the answer'
+        verdict: 'our pick'
+    cost: >-
+      Each region pays for all {{all_records}}. And a region hears about another's
+      impressions about {{copy_s}} later. Until then it can fill the places it
+      can't see are taken, so a viewer who moves can get up to a whole limit's
+      worth of extras.
+    leaves_open: For {{copy_s}}, two regions can both change Tess's record. The latest one wins. What was in the other?
+    numbers: [region_trip_ms, check_ms, all_records, copy_s]
+    term: async-replication
+    pictures: [trip, map:every-region]
+    ask: Tess's request comes in through the US, and her record is in Europe. The check has {{check_ms}}. What do we do?
+    wrong:
+      - says: 'Ask Europe'
+        breaks: 'the trip there and back is {{region_trip_ms}}'
+      - says: 'Reserve in every region before showing the ad'
+        breaks: 'each reservation waits for the same long trip, and one region down stops them all'
+    exit: What does copying after the fact save us, and what can it cost Tess?
+
+  - id: merge-copies
+    title: Merge two regions' records
+    reason:
+      kind: example
+      says: 'Both copies have D from 10:00. At 14:00:00 Europe shows Tess the ad, E. A second later, over the VPN, the US shows it too, F. Each region now has two. She has seen three.'
+    idea: >-
+      Send the impression, not the record. Europe sends E, with its id and time.
+      The US adds it to D and F. Europe does the same with F. Both end with D, E and
+      F: the union, everything in either copy, each id once. The order doesn't
+      matter, and neither does a copy that arrives twice. Data that merges this
+      way is called a CRDT. An impression travels on a log, a list on disk that
+      only grows, such as Kafka. The cap service adds it to its region's log, then
+      answers the page. Each region has its own writers, which read every region's
+      log and add what they find to their own store. At home, the reservation
+      covers the moment before a writer gets there. A writer notes how far it has
+      read only after the store has the impression. When it is silent for
+      {{notice_s}}, another takes over from that note.
+    worked: >-
+      Copy the whole record instead, and the latest wins. The US changed it last, so
+      D and F replace D and E, and E is gone from both. At 19:00 she'd see the ad a
+      fourth time.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Copy the record, and the latest one wins'
+        verdict: breaks
+        why: 'two regions that change it in the same moment lose one of the changes'
+      - try: 'Keep only a count, and send "add one"'
+        verdict: breaks
+        why: 'a message sent again adds one again'
+      - try: 'Keep only a count for each region, and add them up'
+        verdict: 'works at a cost'
+        why: 'it merges safely, but each count must still be split by hour to let old ones leave'
+      - try: 'Send the impressions, and keep the union'
+        verdict: 'our pick'
+    cost: Two regions can still pass the limit together inside those {{copy_s}}. The merge doesn't stop that. It makes sure the next check knows.
+    leaves_open: Tess's laptop is counted right, wherever it connects. Tess also has a phone.
+    numbers: [copy_s, notice_s, reserve_s]
+    term: crdt
+    pictures: ['two-copies:union', map:merge-copies]
+    ask: Europe has D and E. The US has D and F. What should each send the other, so both know she's seen it three times?
+    wrong:
+      - says: 'Send the whole record, and keep the latest'
+        breaks: 'the US changed it last, so D and F win, and E is forgotten in both'
+      - says: 'Send how many each has seen, and add them'
+        breaks: 'both include D, so two and two make four'
+    exit: Why can the same impression arrive twice, or out of order, and do no harm?
+
+  - id: same-person
+    title: Give her phone and laptop one limit
+    reason:
+      kind: example
+      says: 'Tess''s laptop is at its limit. At 20:00 she opens a game on her phone. The phone has its own id and an empty record, so Harbor Tea starts again.'
+    idea: >-
+      Key the record by person where we know the person. When Tess signs in on
+      both devices with one account, the account service links both ids to her: an
+      identity graph, a table from device to person. The ad server already looks a
+      viewer up to choose ads that suit them, and that lookup now returns the
+      person's id too, so the check gains no call. A new link goes on the log as
+      well. Each region's writer then adds the impressions in the phone's record
+      to Tess's, by id. D, E and F meet G, and the ad stops on both. A report that
+      still names the phone is added to Tess, because the writer looks up the
+      link too.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Read both devices'' records on each check'
+        verdict: 'works at a cost'
+        why: 'a read for each device every time, and a reservation can no longer be one step in one place'
+      - try: 'Guess that devices on one home network are one person'
+        verdict: 'works at a cost'
+        why: 'it reaches people who never sign in, but a guess that joins two people blocks ads for one who never saw them'
+      - try: 'Merge the records once, when she signs in'
+        verdict: 'our pick'
+    cost: Only signed-in people get one limit. For everyone else, each device has its own. On a shared tablet, one person's impressions can block another's.
+    leaves_open: Every step so far could read the record. What if it can't?
+    numbers: []
+    term: identity-graph
+    pictures: [two-devices, map:same-person]
+    ask: Tess signs in on her phone, and now we know both devices are hers. What happens to the two records?
+    wrong:
+      - says: 'Keep the fuller record and drop the other'
+        breaks: 'what she saw on the other device is forgotten'
+      - says: 'Read both records on every check'
+        works_at_a_cost: 'a read for each device, and a reservation is no longer one step in one place'
+    exit: Why can two devices' records be joined without counting anything twice?
+
+  - id: no-answer
+    title: Choose an ad when the record can't be read
+    reason:
+      kind: example
+      says: 'On Sunday at 12:00 the node with Tess''s record stops. The page is loading, and the check has no answer.'
+    idea: >-
+      Wait {{call_ms}}, once, for each call, then go on without the answer. "No answer" is its own
+      reply, never mixed up with "she has seen nothing". Most ads are then shown
+      as if she were under the limit: fail open. An extra impression wastes a
+      little money, but an empty slot earns nothing, for every viewer on that
+      node. An advertiser who would rather miss a showing marks the ad strict. A
+      strict ad is skipped without an answer: fail closed, for that ad alone. So it is
+      when the writers are more than {{reserve_s}} behind. Reports
+      still reach the log, so what she sees now is counted later.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Show no ad that has a limit'
+        verdict: breaks
+        why: 'nearly every ad has one, so most of those slots would be empty'
+      - try: 'Ask the next region'
+        verdict: breaks
+        why: 'the trip alone is far past the {{check_ms}}'
+      - try: 'Show them all'
+        verdict: 'works at a cost'
+        why: 'a few advertisers would rather miss a showing than risk one too many'
+      - try: 'Show most ads, and skip the strict ones'
+        verdict: 'our pick'
+    cost: >-
+      Until her record is back, Tess can see Harbor Tea again on each page she
+      opens. Strict ads miss that node's viewers. And strict isn't a promise: two
+      regions in the same moment can still pass a strict limit.
+    leaves_open: The node will be replaced. What will the new one say about Tess?
+    numbers: [call_ms, reserve_s]
+    term: fail-open
+    pictures: [no-answer, map:no-answer]
+    ask: The store doesn't answer, and the page is waiting. Do we show Harbor Tea or not?
+    wrong:
+      - says: 'Don''t show any ad we can''t check'
+        breaks: 'nearly every ad has a limit, so the slots go empty for everyone on that node'
+      - says: 'Try again until it answers'
+        breaks: 'the node may be gone for minutes, and the page has milliseconds'
+    exit: Which ads are shown when there's no answer, which aren't, and why the difference?
+
+  - id: refill
+    title: Refill a node before it answers
+    reason:
+      kind: example
+      says: 'A spare takes over, empty. To it, Tess has never seen an ad. The same goes for all {{node_viewers}} on that node. Each could see every ad up to its full limit again.'
+    idea: >-
+      A node may answer only once it's full. A coordinator watches every node's
+      heartbeat. After {{notice_s}} without one, it gives the node's shards to a
+      spare, in the table the cap service reads. The spare copies those shards
+      from another region, which has every record. That copy says how far it had
+      read in each log, so the spare reads the logs from there. Both only add
+      impressions by id, so an overlap does no harm. Until the copy is done and
+      the logs are read, it answers "not ready", which counts as no answer. It
+      takes about {{refill_min}}. The old node, cut off from the coordinator, stops
+      answering by itself within the same {{notice_s}}, and joins later as an
+      empty spare.
+    worked: >-
+      At 12:00 Tess's record had E, F and G. The copy from the US brings them
+      back. The logs add H: Harbor Tea again, shown while her node was away. She
+      has seen four, one over, and the next check knows it. The record keeps the
+      three newest, F, G and H, which is all a check needs.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Start empty, and let it fill as people see ads'
+        verdict: breaks
+        why: 'an empty node looks healthy, and a weekly limit stays wrong for up to a week'
+      - try: 'Keep a standby copy of each node in the region'
+        verdict: 'works at a cost'
+        why: 'back in seconds, but twice the memory, and it must still read the log for the last writes it missed'
+      - try: 'Copy from another region, and read the logs from there'
+        verdict: 'our pick'
+    cost: For about {{refill_min}}, that node's viewers get no answer, so limits can be passed. Its live reservations are lost, which matters for at most {{reserve_s}}.
+    leaves_open: Nothing. This is the final design.
+    numbers: [node_viewers, notice_s, refill_min, reserve_s]
+    term: log-replay
+    pictures: [refill-time, map:refill]
+    ask: A new, empty node takes over Tess's shard. It can answer in a millisecond. Should it?
+    wrong:
+      - says: 'Yes, an answer is better than none'
+        breaks: 'it says she has seen nothing, so even strict ads are shown to people at their limit'
+      - says: 'Rebuild it only from the log'
+        works_at_a_cost: 'it gets there, but reading a week of impressions takes far longer than copying the records'
+    exit: Why is an empty node worse than one that doesn't answer?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-check
+      title: Tess opens the news site at 12:30
+      lines:
+        - The news site asks for an ad.
+        - The ad server in Europe looks up the viewer, and gets Tess's id.
+        - It asks the cap service about Tess, and starts finding ads that fit at the same time.
+        - The cap service reads her record from the node with her shard.
+        - The answer is Oak Bikes, which she has seen enough of. Harbor Tea has one impression, A, so it isn't in the answer.
+        - The ad server chooses Harbor Tea, makes the id B, and asks to reserve it.
+        - The node counts one, under three, and adds B in the same step.
+        - The page gets the ad, with B, the time and the signature.
+    - id: flow-report
+      title: The ad comes on screen
+      lines:
+        - The page reports B to the cap service, which checks the signature.
+        - The cap service adds B to Europe's log.
+        - Only then does it answer the page.
+        - One of Europe's writers reads it from the log.
+        - In Europe, B's reservation becomes an impression.
+        - One of the US writers reads it from the same log.
+        - It adds B to the US copy, about {{copy_s}} after the report.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: over-limit
+    title: 'How far past a limit can it go?'
+    covers: 'each gap in one table, its length and what it lets through: a late report, one that never comes, writers that fall behind, a log that can''t be written, two regions at once, a node refilling, the link between regions cut or far behind; strict ads are pinned to the home region or skipped, and the logs catch up afterwards; a daily job that counts viewers over a limit'
+    pictures: [cut-link]
+  - id: ten-ms
+    title: 'Ten milliseconds, added up'
+    covers: 'the read and the reservation at a slow percentile, hop by hop, each with its own timeout; why the read overlaps with finding ads; next choices in the same reserve call, so a full ad needs no second one; what a slow node does, and when we stop asking it'
+    pictures: [check-time]
+  - id: midnight
+    title: 'Midnight, big limits and campaigns'
+    covers: 'the same times, counted from the last midnight in the advertiser''s time zone; what happens when a limit is raised or lowered mid-day; limits in the hundreds kept as counts per hour, with recent ids for repeats; an ad under its own limit and its campaign''s at once, in one step because both are in one record'
+  - id: long-outage
+    title: 'When a whole region''s records are gone'
+    covers: 'moving ad requests to a region that has every record, and the spare room it needs; if they can''t move, letting each ad through only as often as its checks passed last hour, so the best-paid ad isn''t shown on every page; what the stopped region''s log still holds, and why it can merge late'
+    pictures: [region-stops]
+  - id: no-id
+    title: 'Viewers with no id'
+    covers: 'browsers that block ids and phones that all send the same blank one, which would share one hot record: treat both as unknown, keep limits inside the page or the app; forgetting a viewer who asks, with a delete marker in the log so a refill or a late report can''t bring the record back'
+
+pictures:
+  - id: question
+    shows: 'Tess''s Thursday: three pages with Harbor Tea, then a page with another ad'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-count, keep-times, one-record, same-id, reserve, split-viewers, every-region, merge-copies, same-person, no-answer, refill]
+    note: 'starts as page, ad servers, cap service, store; one-record adds ad limits; every-region adds the US store; merge-copies adds the logs and each region''s writers, which take over the copying; same-person adds the identity graph; no-answer marks the read that fails; refill adds the coordinator and the spare. The other steps change the words on a part'
+  - id: three-acts
+    shows: 'Check, show, report, add one: one ad from request to count'
+    kind: 'numbered flow'
+    look: sketch
+    where: one-count
+  - id: late-night
+    shows: 'Six impressions around Monday''s midnight, by calendar day and then by the last 24 hours'
+    kind: 'marks on a time axis, three stages'
+    look: sketch
+    where: keep-times
+    stages: [marks, count, times]
+  - id: lookups
+    shows: 'Lookups a second in the busiest region: one per ad, and one per viewer, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: one-record
+  - id: record
+    shows: 'Tess''s record: three ads with their times, and the short answer it gives'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-record
+  - id: resend
+    shows: 'A''s report sent twice, and what the record holds after each'
+    kind: 'sequence between the page and the cap service'
+    look: sketch
+    where: same-id
+  - id: two-slots
+    shows: 'The top and side slots at 18:00: both read two, then each asks to reserve'
+    kind: 'sequence with three lanes, two stages'
+    look: sketch
+    where: reserve
+    stages: [both-read, one-step]
+  - id: split
+    shows: 'Viewers'' records spread over nodes by viewer, and Tess''s check going to one'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: split-viewers
+  - id: trip
+    shows: 'The time a check may take, against a trip to another region, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: every-region
+  - id: two-copies
+    shows: 'Europe and the US after 14:00: what each has, what copying records gives, what sending impressions gives'
+    kind: 'side-by-side lists, three stages'
+    look: sketch
+    where: merge-copies
+    stages: [apart, records, union]
+  - id: two-devices
+    shows: 'The laptop''s record and the phone''s record become Tess''s'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: same-person
+  - id: no-answer
+    shows: 'Three replies (under, at the limit, no answer) and what happens to Harbor Tea and to a strict ad'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: no-answer
+  - id: refill-time
+    shows: 'Tess''s shard from the stop to the first answer: noticed, copied beside the logs, answering'
+    kind: 'bands on a time axis'
+    look: clean
+    where: refill
+  - id: flow-check
+    shows: 'Tess opens the news site at 12:30'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-report
+    shows: 'The ad comes on screen'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where: records, ad limits, logs, identity graph; the key, how long, and what if it is lost'
+    kind: table
+    look: clean
+    where: final
+  - id: cut-link
+    shows: 'Two regions with the link between them cut: each fills three places, then the logs catch up'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: over-limit
+  - id: check-time
+    shows: 'The two calls of a check, hop by hop, against the time allowed'
+    kind: 'bands end to end, to scale'
+    look: clean
+    where: ten-ms
+  - id: region-stops
+    shows: 'Europe stops: its ad requests move to the US copy, and its log waits'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: long-outage

@@ -1,0 +1,193 @@
+# The interviewer's notes for Frequency Capping, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "Let's design the service that limits how often one person sees the same ad. Ad servers in many regions ask it, for every ad they're about to show, whether this person has seen it enough. How would you store that, and how would you answer?"
+clarifications:
+- ask: Is the limit on one ad, or on everything an advertiser runs?
+  answer: One ad. Each ad has its own limit, over an hour, a day or a week.
+- ask: Does a day mean until midnight, or any 24 hours?
+  answer: Any 24 hours. A few advertisers want midnight, and that can come later.
+- ask: How strict is a limit?
+  answer: One extra now and then is fine. Making the page wait isn't.
+- ask: Who chooses the ad?
+  answer: "Our own ad servers. Each request has about {{candidates}} that could fit. You tell them which ones this viewer has seen enough of."
+- ask: How do we know it's the same person on two sites?
+  answer: Every request carries our id for that browser or phone. Once someone signs in, we'd like their phone and laptop to share one limit.
+- ask: What should happen when we can't read a viewer's data?
+  answer: You decide, and tell me. An empty slot earns nothing. But a few advertisers would rather miss a showing than risk one too many.
+- ask: How many requests, and how many viewers?
+  answer: "The busiest region gets {{region_requests}} at peak. {{viewers}} see an ad in a week."
+  shows: question@ask
+- ask: How quick must an answer be?
+  answer: "All your checks together may add at most {{check_ms}} to an ad request."
+- ask: How far apart are the regions?
+  answer: "A trip to another region and back takes about {{region_trip_ms}}."
+- ask: How much does one store machine take?
+  answer: "Say {{node_memory}} of memory, and {{node_ops}}."
+- ask: When does an ad count as shown?
+  answer: When it comes on the viewer's screen. That's what the advertiser pays for, and the page can report it.
+path:
+- phase: Scope, and the sizes
+  minutes: 6
+  steps: []
+- phase: 'A first design: what is stored, and one check'
+  minutes: 9
+  steps:
+  - one-count
+  - keep-times
+  - one-record
+- phase: 'Counting right: repeats, two slots, and many machines'
+  minutes: 10
+  steps:
+  - same-id
+  - reserve
+  - split-viewers
+- phase: More than one region, and more than one device
+  minutes: 10
+  steps:
+  - every-region
+  - merge-copies
+  - same-person
+- phase: When the data can't be reached
+  minutes: 10
+  steps:
+  - no-answer
+  - refill
+probes:
+- step: one-count
+  first: Walk me through one ad, from the request to your data changing. When exactly does it change?
+  push:
+  - The viewer never scrolls down to the ad. What does your data say?
+  good: Counts when the page reports that the ad came on screen, not when it is chosen. Says that the check and the count are then two moments, seconds apart, unlike a rate limiter.
+- step: keep-times
+  first: Someone browses from 23:30 to 00:25. The limit is three in any 24 hours. How often can they see the ad?
+  push:
+  - What does each viewer cost you in memory now?
+  - How does old data go away?
+  good: Sees a daily count allows six in under an hour. Keeps the time of each of the newest few impressions, which is cheap because limits are small, and lets the store expire them. Hourly counts are fine too, if they say an impression can leave up to an hour early or late.
+- step: one-record
+  first: "The ad server has {{candidates}} it could show. What does it ask you?"
+  push:
+  - How many reads is that in the busiest region?
+  - One of her ads has a limit for the hour, another for the week. What gets deleted, and when?
+  good: "One read for each viewer, not one for each ad, which would be {{lookups}}. Returns the ads she has seen enough of. Expired times inside the record are ignored by a check and dropped by a write, and the whole record goes a week after its last write."
+- step: same-id
+  first: The page reports the ad, and hears nothing back. What does it do, and what do you do?
+  push:
+  - What if someone sends made-up reports, to use up a rival's ad?
+  good: The page sends again, so the second copy must change nothing. An id made by the ad server before the ad goes out, kept in the record beside the time, and signed so it can't be made up.
+- step: reserve
+  first: A page has two slots, and both ask at the same moment. The viewer has seen the ad twice, and the limit is three. What happens?
+  push:
+  - Does reading again just before showing it help?
+  - And if the ad is never seen?
+  good: "Both would pass a plain check. Holds the place in the store before showing, counting and adding in one step. The hold ends when the report comes in under the same id, or after about {{reserve_s}}."
+- step: split-viewers
+  first: How much memory is all of this, and where does it live?
+  push:
+  - What would go wrong if you split it the other way?
+  - Could you save memory by keeping it approximately?
+  good: "About {{all_records}}, so roughly {{nodes}} in a region at {{node_memory}} each. Split by viewer, so one check and one held place touch one machine. An approximate structure can't let one old time leave, can only guess at a repeat, and exact lists are small anyway. Fast disks are a fair, cheaper answer if they name the few slow reads and the wear."
+- step: every-region
+  first: A viewer's requests move from Europe to the US in the middle of the day. What does the US know?
+  push:
+  - How long is it behind, and what can go wrong in that time?
+  good: "Every region keeps every record and answers from its own copy. Changes are copied after the answer, about {{copy_s}} behind. In that time another region can fill places that are already taken, up to a whole limit's worth."
+- step: merge-copies
+  first: The same viewer is shown the ad in Europe and in the US, one second apart. A minute later, what does each region say?
+  push:
+  - What exactly do the regions send each other?
+  - What if that message arrives twice, or late?
+  - And if the program that adds them to your store stops for a few minutes?
+  good: "Both say every impression, once. Sends each impression with its id and time rather than the record or a count, and keeps the union. Uses a durable list such as Kafka, written before the page is answered. The program that reads it notes its place only after the store has the impression, so another can take over and repeat a little. Behind by more than {{reserve_s}}, held places end uncounted and limits are passed, so strict ads are skipped."
+- step: same-person
+  first: She has a laptop and a phone, and signs in on both. What changes?
+  push:
+  - The phone had its own data before she signed in. What happens to it?
+  good: Uses the person's id where it's known, from a lookup the ad server already makes. Joins the two records once by id, so nothing counts twice, and handles late reports that still name the phone. Says that people who never sign in keep one limit for each device.
+- step: no-answer
+  first: The machine with this viewer's data stops responding while the page loads. What does the viewer see?
+  push:
+  - How long do you wait?
+  - One advertiser would rather miss a showing than risk one too many. What do they get?
+  good: "Waits a few milliseconds, once. Then most ads are shown as if under the limit, since an empty slot costs more, and ads marked strict are skipped. Treats no answer differently from never seen."
+- step: refill
+  first: A new machine takes over for the one that stopped. What does it say about this viewer?
+  push:
+  - Who decided that the old one was gone, and what if it wasn't?
+  - What about the ads she saw while it was being replaced?
+  good: "Nothing, until it's full. It copies the records from another region, then reads what came after that copy, and says it isn't ready until then, about {{refill_min}}. A coordinator notices the silence after {{notice_s}}, and an old machine that is cut off stops answering by itself."
+- step: over-limit
+  first: The link between Europe and the US is cut for an hour. What happens to the limits?
+  push:
+  - And for the advertiser who can't accept extras?
+  good: "Each region goes on from its own copy, so someone who moves between them can get up to a limit's worth in each. Nothing is lost, and the copies agree once the link is back. Strict ads are shown only in the viewer's home region while the others are far behind. A staff answer also names the smaller gaps: a late report, and one that never comes."
+- step: ten-ms
+  first: "Where do the {{check_ms}} go?"
+  good: "Adds up the check and the held place at the slow end, about {{both_done}}. The check runs beside finding the ads. The second call names its next choices, so a full ad needs no third."
+- step: long-outage
+  first: All the machines in Europe lose their memory at once. What now?
+  good: Ad requests move to a region that has every record, which needs spare room there. If they can't move, each ad goes out only as often as its checks passed last hour, so one ad doesn't fill every page.
+wrong_roads:
+- says: Treat it as a rate limiter, and add one when the ad server asks
+  exposes: The ad may never be seen, and it's used up all the same. The check and the count can't be one step here.
+- says: Keep a daily count and reset it at midnight
+  exposes: Three just before midnight and three just after make six in under an hour.
+  shows: late-night@marks
+- says: Copy each viewer's count between regions, and keep the latest
+  exposes: Two regions that each say two overwrite each other, though she has seen three.
+  shows: two-copies@apart
+- says: Send every check to one main region, so there is only one truth
+  exposes: "The trip alone is {{region_trip_ms}}, and all checks together have {{check_ms}}."
+  shows: trip
+- says: Use a Bloom filter or a Count-Min Sketch to save memory
+  exposes: Neither can let one old time leave, a filter can only guess at a repeat, and their mistakes hide ads from people who never saw them.
+- says: When a machine dies, start an empty one and let it fill up
+  exposes: It answers "never seen" for millions of people, and nothing notices.
+levels:
+  mid: Stores each viewer's recent impressions, checks them with one read, and counts when the ad is seen. Splits by viewer, keeps a copy in each region, and picks what to show when there's no answer, with some help on repeats and two slots.
+  senior: Finds the gap between the check and the count without a push, and closes it with an id for each showing and a place held in one step. Sends impressions between regions and keeps the union, and says how long each gap lasts.
+  staff: "Treats a new, empty machine as more dangerous than a silent one, and fills it before it answers. Says how far past a limit each failure can go, what a strict ad gets, what happens while a link is cut, and how to measure extras from the logs."
+rubric:
+- dimension: requirements
+  strong: Asks whether a day means midnight or any 24 hours, how strict a limit is, who chooses the ad, and what to do when the data can't be read.
+  weak: Starts on a counter without asking what a day is or whether an extra is allowed.
+  level:
+    mid: Asks which windows there are and how strict a limit is.
+    senior: Asks when an ad counts as shown, and what an empty slot costs.
+    staff: Separates most advertisers from the few who can't accept extras, and gives each a rule.
+- dimension: estimation
+  strong: "Does each sum where it decides something: a lookup for each ad, the memory of all records, the trip between regions."
+  weak: Opens with long arithmetic that decides nothing, or never sizes the memory.
+  level:
+    mid: Works out that a lookup for each ad is far too many.
+    senior: Sizes the records, and sees that memory sets the number of machines.
+    staff: Adds up both calls at the slow end, and how long a new machine takes to fill.
+- dimension: architecture
+  strong: One record for each viewer in memory, split by viewer, a full copy in every region, and impressions carried between regions on a durable list.
+  weak: A counter for each viewer and ad in one place, or one region that all the others must ask.
+  level:
+    mid: Reaches one record for each viewer, split by viewer, with a copy in each region.
+    senior: Copies impressions rather than counts, and keeps them safe before answering the page.
+    staff: Adds the way back, with a coordinator, a spare that fills first, and a rule for old machines.
+- dimension: deepDive
+  strong: Explains why counting and adding must be one step, and why the union of impressions is right in any order and after any repeat.
+  weak: Says "use Redis" or "eventually consistent", and can't say what a viewer would see.
+  level:
+    mid: Sees the problem with two slots once shown the case.
+    senior: Closes it with a held place that ends by itself, and merges two regions by id.
+    staff: Shows that repeats, regions, devices and a new machine all use the same merge.
+- dimension: tradeoffs
+  strong: "Names what each choice costs: extras while a copy is behind, a place blocked by an ad nobody sees, the memory of a full copy in each region."
+  weak: Promises that a limit is never passed.
+  level:
+    mid: Says why most ads are shown when there's no answer.
+    senior: Says how long each gap lasts, and what gets through.
+    staff: Weighs a strict limit against missed showings, and says when to pay for a second copy of each machine.
+- dimension: communication
+  strong: Follows one viewer through the design, and breaks each step before fixing it.
+  weak: Lists technologies, and can't say what happens to one viewer.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time, and steers toward the failures that matter most.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one viewer would see. Listen for the gap between the check and the count: many candidates design a rate limiter, and miss that the ad is seen later or never. If they do, ask what happens when the viewer never scrolls to the ad. Both a list of times and counts for each hour are fine for the window, as long as they say what the second one gets wrong. Reading again before showing and locking the record both fail for two slots, so don''t accept either. If they say a limit is never passed, ask about two regions in the same second. Keeping a viewer in only one region is a real option; ask what happens when she moves, and when that region stops. A second copy of each machine in the region is a fair way back too, if they say what it costs and how the copy gets the last few impressions. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and leave ten for the failures.'

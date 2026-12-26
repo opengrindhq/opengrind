@@ -1,0 +1,144 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: "Design the service that limits how often one person sees the same ad, on any site or app. Harbor Tea's ad may be shown to Tess three times in any 24 hours. Ad servers in many regions ask about {{candidates}} for each request. The busiest region gets {{region_requests}}, and your checks may add at most {{check_ms}}."
+plan:
+- part: 'Scope: which windows, how strict, who chooses the ad'
+  minutes: 5
+- part: What you store for one viewer, and one check
+  minutes: 9
+- part: Repeats, two slots at once, and splitting the store
+  minutes: 10
+- part: More than one region, and more than one device
+  minutes: 11
+- part: When the data can't be read
+  minutes: 10
+checkpoints:
+- id: never-scrolled
+  case: Harbor Tea is chosen for a slot low on the page. Tess never scrolls down to it. Has she used up one of her three?
+  passes: No. It counts when the page reports it on screen. At most it holds a place for a short time.
+  steps: [one-count, reserve]
+  hints:
+  - What does the advertiser pay for?
+  - Only the page knows when an ad comes on screen.
+  - Add to the record when the page reports the ad, not when the ad server chooses it.
+- id: around-midnight
+  case: Tess sees the ad at 23:30, 23:40 and 23:50. She opens another page at 00:05. Is Harbor Tea shown?
+  passes: No. Three times are still inside the last 24 hours. It can be shown again from 23:30.
+  steps: [keep-times]
+  hints:
+  - What does your design know at 00:05 about the evening before?
+  - A count that resets forgets when things happened.
+  - Keep the time of each impression, and count those in the last 24 hours.
+- id: many-ads
+  case: "One request has {{candidates}} that could fit. How many reads does your store do for it?"
+  passes: One, of Tess's record. It answers with the ads she has seen enough of.
+  steps: [one-record]
+  hints:
+  - How many of those ads has she ever seen?
+  - Turn the key around, from the ad to the viewer.
+  - Keep one record for each viewer, with every ad she has seen and its times.
+- id: hour-and-week
+  case: Tess's record holds an ad with a limit for the hour and one with a limit for the week, and it's written every day. What removes the first ad's old times?
+  passes: A check ignores them, and the next write drops them. The record as a whole goes a week after its last write.
+  steps: [one-record]
+  hints:
+  - A time to live is set on the whole record. What keeps moving it forward?
+  - The record is never quiet long enough to be deleted while she's browsing.
+  - Ignore expired times when you read, and drop them when you write.
+- id: sent-twice
+  case: Tess's 09:00 report is counted, but the reply is lost, and the page sends it again. How many impressions does she have?
+  passes: One. Both copies carry the same id, made before the ad went out.
+  steps: [same-id]
+  hints:
+  - Can the page tell a lost report from a lost reply?
+  - Both copies need something in common that no other showing has.
+  - The ad server makes an id when it chooses the ad, and the record keeps each id once.
+- id: two-slots
+  case: Tess has seen the ad twice. Two slots on one page ask at the same moment. How many of them show Harbor Tea?
+  passes: One. Each reserves a place in one step before showing, and only one gets the third.
+  steps: [reserve]
+  hints:
+  - What do both slots read, before either ad is on screen?
+  - Something has to be written before the ad is shown.
+  - Count and add in one step in the store, and let the hold end by itself if no report comes.
+- id: one-place
+  case: Your records no longer fit in one machine. How many machines does Tess's check ask, and how many does her reservation change?
+  passes: One and one. The records are split by viewer, so everything about her is on one node.
+  steps: [split-viewers]
+  hints:
+  - What does one check need to read?
+  - If you split by ad, where are her times?
+  - Hash the viewer's id to pick a shard, and put each shard on one node.
+- id: vpn
+  case: "Tess's traffic suddenly comes out in the US. Her record was written in Europe, {{region_trip_ms}} away and back. What does the US answer from?"
+  passes: Its own copy of her record, a couple of seconds behind Europe's.
+  steps: [every-region]
+  hints:
+  - "Can you ask Europe inside {{check_ms}}?"
+  - The answer has to be there before the question.
+  - Keep every record in every region, and copy changes after answering.
+- id: same-second
+  case: Europe shows Tess the ad at 14:00:00, and the US at 14:00:01. Both had one from 10:00. A minute later, how many does each region have?
+  passes: Three, in both. They sent each other the impressions, and each kept every id once.
+  steps: [merge-copies]
+  hints:
+  - What happens if each sends its whole record, and the latest wins?
+  - Two and two aren't four here, because one is in both.
+  - Send the impression with its id, and keep the union.
+- id: new-phone
+  case: The laptop's record has D, E and F. The phone's has G. Tess signs in on both. Is Harbor Tea shown on the phone?
+  passes: No. The two are joined under Tess by id, and she's over the limit on both.
+  steps: [same-person]
+  hints:
+  - Whose limit is it, the device's or the person's?
+  - You already know how to join two copies without counting twice.
+  - Link both devices to Tess, and add the phone's impressions to her record by id.
+- id: silent-node
+  case: The node with Tess's record doesn't answer, and her page is loading. What happens to Harbor Tea, and to an ad marked strict?
+  passes: After a few milliseconds, Harbor Tea is shown and the strict ad is skipped. The report still goes on the log.
+  steps: [no-answer]
+  hints:
+  - Which costs more, an extra impression or an empty slot?
+  - One rule doesn't suit every advertiser.
+  - Show most ads as if she were under the limit, and skip the strict ones.
+- id: empty-node
+  case: A new, empty node takes over Tess's shard. A check for her arrives one second later. What does the node say?
+  passes: That it isn't ready. It answers once it has copied the records from another region and read the logs from there.
+  steps: [refill]
+  hints:
+  - What would "she has seen nothing" lead to?
+  - Another region already has every record.
+  - Copy the shard, read the logs from where that copy had got to, then start answering.
+- id: link-cut
+  case: The link between Europe and the US is cut for an hour, and Tess moves between the two. How often can she see the ad, and what happens when the link is back?
+  passes: Up to three times in each region. The logs then catch up, and both have every impression once.
+  steps: [over-limit, merge-copies]
+  hints:
+  - What can each region still see?
+  - Each region has a full copy, and a log that waits.
+  - Each goes on alone, and the union puts it right afterwards. Strict ads stay in her home region.
+self_check:
+  mid:
+  - I asked what a day means and how strict a limit is.
+  - I kept the times of the newest impressions, not just a count.
+  - I checked every ad with one read of one record.
+  - I decided what is shown when there's no answer.
+  senior:
+  - I gave each showing an id before the ad went out.
+  - I reserved a place in one step before showing the ad, and let it end by itself.
+  - I sized the records, and split them by viewer.
+  - I sent impressions between regions, not records or counts.
+  staff:
+  - I said how long each gap lasts, and how many extras get through.
+  - I made a new node fill up before it answers.
+  - I gave strict ads their own rule, for a silent node and for a cut link.
+  - I said how we'd measure extras from the logs.
+variants:
+- id: whole-campaign
+  title: A limit over a whole campaign
+  change: Harbor Tea runs three ads, and wants at most five a day between them, as well as each ad's own limit. What changes in the record, and in the reservation?
+- id: spread-out
+  title: At least an hour apart
+  change: The ad may be shown three times a day, but never twice within the same hour. What do you check, and what do you already store?
+- id: households
+  title: One limit for a household
+  change: Ads now also run on TVs that a whole family shares. Whose limit is used up, and what do you do with people who watch together?
