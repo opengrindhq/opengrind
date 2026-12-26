@@ -1,5 +1,5 @@
 def count_best_selections(downloads: list[int], games: list[int], capacity: int) -> int:
-    # Wrong on purpose: each size counts once, so repeated entries are lost.
+    # Wrong on purpose: each size counts once, so items of an equal size are lost.
     d = set(downloads)
     g = set(games)
     best = 0

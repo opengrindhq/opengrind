@@ -10,13 +10,17 @@ class Solution {
         int j = g.length - 1;
         for (long x : d) {
             while (j >= 0 && x + g[j] > capacity) j--;
-            if (j >= 0) best = Math.max(best, x + g[j]);
+            if (j >= 0) {
+                long total = x + g[j];
+                best = Math.max(best, total);
+            }
         }
         HashMap<Long, Long> counts = new HashMap<>();
         for (long y : g) counts.merge(y, 1L, Long::sum);
         long count = 0;
         for (long x : d) {
-            count += counts.getOrDefault(best - x, 0L);
+            long need = best - x;
+            count += counts.getOrDefault(need, 0L);
             if (x == best) count++;
         }
         for (long y : g) if (y == best) count++;
