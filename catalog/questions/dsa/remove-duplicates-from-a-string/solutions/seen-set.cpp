@@ -7,9 +7,9 @@ public:
         bool seen[26] = {false};
         string out;
         for (char ch : s) {
-            int i = ch - 'a';
-            if (!seen[i]) {
-                seen[i] = true;
+            int letter = ch - 'a';
+            if (!seen[letter]) {
+                seen[letter] = true;
                 out += ch;
             }
         }
