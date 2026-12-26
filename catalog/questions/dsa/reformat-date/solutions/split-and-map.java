@@ -2,9 +2,19 @@ class Solution {
     public String reformatDate(String date) {
         String[] months = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
         String[] parts = date.split(" ");
-        int day = Integer.parseInt(parts[0].substring(0, parts[0].length() - 2));
-        int month = Arrays.asList(months).indexOf(parts[1]) + 1;
-        int year = Integer.parseInt(parts[2]);
-        return String.format("%04d-%02d-%02d", year, month, day);
+        String dayPart = parts[0], monthPart = parts[1], yearPart = parts[2];
+        String digits = dayPart.substring(0, dayPart.length() - 2); // the suffix is always two letters
+        int day = Integer.parseInt(digits);
+        int place = Arrays.asList(months).indexOf(monthPart); // places start at 0
+        int month = place + 1;
+        String monthText = toText(month);
+        String dayText = toText(day);
+        String answer = yearPart + "-" + monthText + "-" + dayText;
+        return answer;
+    }
+
+    private String toText(int number) {
+        String text = String.format("%02d", number); // a 0 in front when there is one digit
+        return text;
     }
 }

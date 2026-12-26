@@ -1,26 +1,33 @@
 ## Pattern
 
-Parsing a short string with fixed parts, then printing it in a new fixed format.
+Split a short text into parts, read each part by its own rule, and write them back in a new form.
 
 ## Key insight
 
-The input always has three parts in the same order. Read each part by its own rule, then print them in the order the output needs. Nothing needs to be searched or compared.
+The three parts always come in the same order, so each has its own rule. The suffix always has two letters, so count from the end of the day. The month's number is its place in a list of names, plus one. Then write every number at its full width.
 
 ## Questions that lead there
 
-1. Write the three parts of the input. What is stuck to the day?
-2. What does the output need that the input may not have?
-3. What happens to a day of 7 when you print it as a plain number?
-4. How do you turn a month name into a number?
-5. Does the list of names start at 0 or at 1? What does that change?
+1. Show `question`. Which three parts does the date have, and what stands between them?
+2. In which order must the answer have them?
+3. Which part can be copied as it is?
+4. How many digits can a day have? How many letters can its suffix have?
+5. So from which end would you count to get only the digits?
+6. How can a list of the twelve names turn a month into a number? Show `read`, then step through it.
+7. Stop at the step that finds the month. Is its place already its number?
+8. How many digits does the answer need for the month and for the day?
+9. What is missing when the month is 2? Show `write`, and compare the month with the day.
+10. What does the code return if it writes plain numbers? Show `no-zero`.
+11. What if it takes the first two characters as the day? Show `first-two`, and look for the red letter.
+12. Does the work grow with anything in the input?
 
 ## Traps
 
-- **Plain numbers for the day and the month.** Ask what the output form says about one-digit values. Let them run `single-digit-both`.
-- **Reading the first two characters of the day.** Ask what a one-digit day looks like before its suffix. Let them run `first-day-december`.
-- **Forgetting the zero-based list.** Ask which number the list gives for January. Let them check against `leap-day`.
+- **Plain numbers for the month and the day.** Ask: "How many digits does the answer have for a day of 7?" Let them run `single-digit-both`.
+- **Taking the first two characters as the day.** Ask: "Where does the number end in 1st?" Let them run `first-day-december`. In C++ and JavaScript, reading a number stops at the first letter, so the test passes there. Ask what the code relies on there.
+- **Forgetting to add one to the place.** Ask: "Which place does the list give for January?" Let them run `first-of-century`.
 
 ## Prerequisites
 
-- Splitting a string and reading numbers from it.
-- Formatting numbers with leading zeros.
+- Splitting a text at spaces and reading a number from it.
+- Finding the place of an item in a list.

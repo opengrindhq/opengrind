@@ -1,12 +1,14 @@
-A date is written as three parts separated by single spaces: the day, the month and the year.
+You are given a `date` as text. It has three parts with one space between them: the day, the month and the year.
 
-- The day is a number with its ordinal suffix, such as `1st`, `2nd`, `3rd` or `4th`. It runs up to `31st`.
-- The month is its first three letters in English, with a capital first letter: `Jan`, `Feb`, and so on up to `Dec`.
-- The year is four digits.
+- The day is a number from 1 to 31 with its suffix, such as `1st`, `2nd`, `3rd`, `4th` or `11th`. A day below ten has one digit.
+- The month is the first three letters of its English name, with a capital first letter: `Jan`, `Feb`, and so on up to `Dec`.
+- The year has four digits.
 
-Return the same date in the form `YYYY-MM-DD`. The year has four digits. The month and the day always have two digits, so a value below ten gets a 0 in front.
+Return the same date in the form `YYYY-MM-DD`: the year, the month as a number, and the day, with a dash between them. The month and the day always have two digits, so a value below ten gets a 0 in front.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `date` is a valid date written this way.
+- `date` is a real date written this way.
 - The year is between `1900` and `2100`.
