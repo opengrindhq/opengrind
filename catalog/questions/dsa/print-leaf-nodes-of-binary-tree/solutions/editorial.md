@@ -1,27 +1,41 @@
-## Read the list as a tree
+## Walk the tree level by level, then sort the leaves
 
-The list is the tree in level order. The first entry is the root. The first real node takes the next two entries as its left and right children, the next real node takes the two after those, and so on. A -1 is a missing child, and entries missing from the end of the list are missing children too.
+The answer lists the leaves from left to right, but the list stores the tree from top to bottom. Two leaves that belong side by side in the answer can sit in far-apart branches.
 
-## Give every node a column and a depth
+So first find where each leaf sits. Go through the nodes in list order, with a queue of nodes still to handle. Each node takes the next two entries as its children. A left child gets the parent's column minus one, a right child gets the column plus one, and both get a depth one larger.
 
-Walk down the tree one level at a time. Each node gets a column: the root is 0, a left child is one less than its parent, and a right child is one more. Each node also gets a depth, one more than its parent's. Every node is visited once, so the walk takes O(n) time.
+The picture below does this on `[1, 7, 3, -1, 9, 4, -1, -1, -1, 5, 6, -1, 2]`. Watch how a child's column and depth come from its parent.
 
-## Keep the leaves, then sort
+<figure data-figure="walk"></figure>
 
-When a node has no real children, it is a leaf, so record its column, depth and value. At the end, sort the records by column, then depth, then value, and return the values in that order. The sort handles all three ordering rules, including both tie-breaks.
+### Putting the leaves in order
 
-## Complexity
+The plain way is to pick the leaves one at a time. For each place in the answer, look through every leaf not yet used and take the one that should come next. A list of 100,000 entries can hold 50,000 leaves, so that is over a billion checks.
 
-Walking the tree is O(n). Sorting k leaves takes O(k log k), so the total is O(n log n) time. The queue and the leaf list take O(n) space.
+But a leaf's place depends on three numbers only: its column, its depth and its value. So write them down as one record for each leaf, and sort the records once. Sorting 50,000 records takes under a million comparisons.
 
-## Walkthrough on [5, 3, 8, -1, 6, 2]
+In the next picture, each step says why that leaf comes next.
 
-| Node | Column | Depth | Leaf? |
-|---|---|---|---|
-| 5 (root) | 0 | 0 | no |
-| 3 | -1 | 1 | no |
-| 8 | 1 | 1 | no |
-| 6 | 0 | 2 | yes |
-| 2 | 0 | 2 | yes |
+<figure data-figure="sort-leaves"></figure>
 
-The leftmost column is -1, so both leaves are 1 away from it. They share depth 2, so the smaller value comes first. Sorting gives (0, 2, 2) then (0, 2, 6), and the answer is 2, 6.
+### Why it is correct
+
+The queue handles nodes in the order they appear in the list, so each node reads its own two entries. A missing child never joins the queue, so it takes none.
+
+The rules start with the distance from the leftmost node, and the sort uses the column. Both give the same order, because the distance is the column minus one fixed number. After that, the sort compares depth and then value, just as the rules do. Two records that match on all three hold the same value, so their order makes no difference.
+
+### Why every part of the record is needed
+
+**Sorting by column only** leaves ties in the order the walk found them. On `[9, 4, 7, -1, 6, 1, 8]`, the leaves 6 and 1 share a column and a depth.
+
+<figure data-figure="columns-only"></figure>
+
+**Leaving out the depth** puts 2 ahead of 9 in the tree walked above. They share a column, and 2 is the smaller value, but 9 is two levels higher.
+
+**Skipping the sort** returns the leaves in the order found. On `[5, 4, 6, 3]` that gives 6, 3. The leaf 3 is deeper, but it is further left, so the answer is 3, 6.
+
+One more slip is to call a node a leaf when just one child is missing. In `[3, -1, 7]` the 3 has a right child, so only 7 is a leaf.
+
+### Cost
+
+With `n` entries, the walk handles each node once, which is O(n) time. The sort costs the most, so the total is O(n log n) time. The queue and the records take O(n) space. There is no recursion, so a very deep tree is safe.

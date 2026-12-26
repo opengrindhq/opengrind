@@ -18,4 +18,7 @@ def print_leaf_nodes(tree: list[int]) -> list[int]:
         if right != -1:
             queue.append((right, col + 1, depth + 1))
     leaves.sort(key=lambda leaf: leaf[0])
-    return [value for col, depth, value in leaves]
+    result = []
+    for leaf in leaves:
+        result.append(leaf[2])
+    return result

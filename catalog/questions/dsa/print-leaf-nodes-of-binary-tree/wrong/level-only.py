@@ -2,7 +2,7 @@ from collections import deque
 
 
 def print_leaf_nodes(tree: list[int]) -> list[int]:
-    # Wrong on purpose: leaves come out in plain walk order, ignoring horizontal position.
+    # Wrong on purpose: leaves come out in plain walk order, ignoring the column.
     leaves = []
     queue = deque([tree[0]])
     pos = 1
