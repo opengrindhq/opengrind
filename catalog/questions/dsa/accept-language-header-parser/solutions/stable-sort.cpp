@@ -17,7 +17,7 @@ public:
             part = part.substr(first, last - first + 1);
             size_t semi = part.find(';');
             string tag = part.substr(0, semi);
-            double weight = 1.0;
+            double weight = 1.0;  // no weight written means 1
             if (semi != string::npos) {
                 weight = stod(part.substr(semi + 3));
             }
@@ -25,6 +25,7 @@ public:
                 entries.push_back({weight, tag});
             }
         }
+        // Entries with equal weights keep their header order; plain sort does not promise that.
         stable_sort(entries.begin(), entries.end(),
                     [](const pair<double, string>& x, const pair<double, string>& y) {
                         return x.first > y.first;
