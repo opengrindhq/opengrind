@@ -1,0 +1,654 @@
+# Airport Baggage Handling: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is an
+# id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged
+# figure shown up to that group).
+# The shape: steps 1 to 5 follow one bag with every scanner working, and answer the question's first three
+# asks in its own order. Then a scanner and a handheld lose their links: steps 6 to 9 fix what that breaks.
+# Step 10 matches bags and passengers before the flight closes, and step 11 tells Oslo what is coming.
+outline: 1
+question: hld-airport-baggage-handling
+
+hard: >-
+  The load is small: one database takes it. The hard part is that the record and
+  the bag can disagree. A scan says where a bag was seen, not where it is. A bag
+  that falls off a belt sends nothing at all. A scanner that loses its link looks
+  the same as hundreds of lost bags. And one wrong yes at the aircraft puts a bag
+  in the hold whose passenger stayed behind.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step]
+  why: >-
+    Everyone has handed over a suitcase, so the bag's own path is the easiest map
+    of this system: check-in, screening, pier, aircraft, next airport. We follow
+    Mina's bag with every scanner working, and add a part each time a question
+    about it can't be answered. By step 5 it tracks, checks and flags while every link works. Then the
+    links fail, first a pier scanner's and then a loader's handheld. That breaks
+    four things we just built, one after the other: scans are lost, a late scan moves the bag backwards, the missing-bag
+    list floods, and the loader has nobody to ask. Each break has one fix. Growing
+    by pressure would mislead here, because no rate in this question breaks a
+    single database.
+
+example:
+  story: >-
+    Mina, Priya and Theo each check in one bag for Flight 412 to Oslo, which
+    leaves Pier B at 11:00. Mina's bag, 4821, is the one we follow. Priya's bag,
+    2096, falls off a belt after screening. Theo decides not to fly, but his bag,
+    7350, is already on its way to the aircraft. In the middle of it, the scanner
+    at Pier B loses its link for half an hour, and Mina's bag passes it then.
+  small: >-
+    Bag 4821: check-in 9:30, Screening 9:40, Pier B 9:50, Container 12 at 10:05.
+    Pier B's link is down from 9:45 to 10:15, so its 9:50 scan arrives at 10:15,
+    after the 10:05 one. Bag 2096: Screening 9:15, then nothing. Bag 7350: Theo is
+    taken off the flight at 10:20, and his bag is scanned into Container 12 at
+    10:22. Its bags should be in a container by 10:25, and Flight 412 closes at 10:40.
+  values:
+    flight: 'Flight 412 to Oslo, load by 10:25, closes 10:40, leaves 11:00'
+    mina: '4821'
+    priya: '2096'
+    theo: '7350'
+    container: 'Container 12'
+    link_down: '9:45 to 10:15'
+
+scope:
+  asks:
+    - you: How many bags, and how many scans for each?
+      them: 'About {{bags_per_hour}} in the busiest hour. Each is scanned about {{scans_per_bag}} on its way through.'
+    - you: Do we steer the belts?
+      them: No. The belts have their own controls. They may ask us which flight a bag is for.
+    - you: Who knows which passengers are on a flight?
+      them: The airline's system. It tells us when a passenger is taken off, and can send the full list when asked.
+    - you: May a bag fly without its passenger?
+      them: Not if the passenger stayed behind. A bag that we delayed may follow its passenger on a later flight, after an extra security check.
+    - you: When should staff hear that a bag is missing?
+      them: Within minutes, while there's still time to find it before the flight leaves.
+    - you: If our system is down, does the flight wait?
+      them: Loading must go on. But the aircraft doesn't leave until its bags are matched to its passengers.
+  must:
+    - Register each bag at check-in, with its passenger and its flight.
+    - Say where any bag was last seen, and when.
+    - Let a bag be loaded only on its own flight.
+    - Tell staff about a missing or mismatched bag.
+    - Keep tracking when a scanner loses its link.
+    - Tell the next airport which bags are coming.
+  well:
+    - '{{bags_per_hour}} in the busiest hour, each scanned about {{scans_per_bag}}.'
+    - A missing bag is flagged within minutes, not found out at the far end.
+    - A scan read while the link was down still reaches the record when the link returns.
+  not_now:
+    - Steering the belts. Go deeper says what they need from us.
+    - Paying passengers for a lost bag.
+    - The security screening itself. We store only whether a bag was cleared.
+
+numbers_that_matter:
+  - n: peak_writes
+    decides: 'How big the system must be: every scan of the busiest hour, written twice. This is tiny.'
+  - n: db_writes
+    decides: 'What one database takes, in the same unit. It is far above our peak, so no step here splits data or adds a queue for speed. Every part is there to keep the record true.'
+
+steps:
+  - id: register-bag
+    title: Give the bag a number at check-in
+    reason:
+      kind: requirement
+      says: 'Mina hands over a black suitcase. There are hundreds like it. Anyone who picks it up later must learn whose it is and where it goes.'
+    idea: >-
+      The check-in desk prints a tag with a number, as a barcode, and saves one
+      row in a table: bag 4821, passenger Mina, Flight 412. Everything else is
+      looked up by that number. The tag also shows the flight in print, for people
+      to read, but the row decides. If the flight changes, we change the row, and
+      nobody has to find the suitcase and print a new tag. The desk saves the row
+      before the bag goes onto the belt. If its request is sent twice, the second
+      finds the row already there.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      The number means nothing without the table. A scanner that can't reach the
+      table can read a tag and still not know the flight. Step 9 comes back to that.
+    leaves_open: We know whose bag it is. We don't know where it is.
+    numbers: []
+    term: license-plate
+    pictures: [tag-row, map:register-bag]
+    ask: Mina hands over a black suitcase. What do we put on it, and what do we save?
+    wrong:
+      - says: 'Put the flight in the barcode, so no lookup is needed'
+        breaks: 'if Mina is moved to a later flight, the bag still says 412, and it is already on a belt'
+    exit: Why does the barcode hold only a number, and not the flight?
+
+  - id: last-seen
+    title: Update where the bag was last seen
+    reason:
+      kind: requirement
+      says: 'Mina asks at the desk where her bag is. The row has no place in it.'
+    idea: >-
+      Scanners stand at fixed places: check-in, screening, each pier. When a bag
+      passes, the scanner sends the number, the place and the time. The server
+      writes the place and time into the bag's row. So the row reads "last seen at
+      Screening, 9:40". It never says "is at Screening". Between two scanners the
+      bag is on a belt, and we only know the last place that saw it. Staff screens
+      show it in those words, with the time.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      A place is only as fresh as the last scan. More scanners shorten the gaps,
+      and each one costs money.
+    leaves_open: Each scan overwrites the one before.
+    numbers: []
+    term: last-known-location
+    pictures: [bag-path, map:last-seen]
+    ask: The scanner at Screening reads tag 4821 at 9:40. What should the row say after that?
+    wrong:
+      - says: 'The bag is at Screening'
+        breaks: 'a minute later it is on a belt somewhere past it, and staff walk to the wrong place'
+      - says: 'Put a radio tracker in every bag'
+        works_at_a_cost: 'a device and a battery for each bag, and a rough position indoors, when the next belt is a few metres away'
+    exit: Why does the row say "last seen at" and not "is at"?
+
+  - id: scan-log
+    title: Keep every scan, not only the last
+    reason:
+      kind: example
+      says: 'A worker types the number of a torn tag, and gets one digit wrong. Now bag 5530 shows Pier D, where it has never been. The true place, from a minute before, has been overwritten.'
+    idea: >-
+      Add every scan as a new line in a log, a table we only add to. The bag's row
+      stays, as a quick answer worked out from the log. The server saves the line
+      and updates the row in one transaction, so they agree. Now staff can open
+      bag 5530 and see Screening, then Pier D, typed by hand. A mistake is fixed
+      by adding a line, "found at Pier A", and never by changing an old one. The
+      log holds decisions too, such as "cleared by screening".
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Keep only the last place in the row'
+        verdict: breaks
+        why: 'one wrong scan wipes out the last true place'
+      - try: 'Keep the last two or three places'
+        verdict: 'works at a cost'
+        why: 'it covers one mistake, but not the question of where a bag went over an hour'
+      - try: 'Keep every scan in a log, and the last place in the row'
+        verdict: 'our pick'
+    cost: >-
+      Two writes for each scan, and a log that only grows. A year of it is about
+      {{log_year_bytes}}, so we keep it all on the one database.
+    leaves_open: We can say where a bag has been. Nothing yet stops it from going into the wrong aircraft.
+    numbers: [log_year_bytes]
+    term: event-sourcing
+    pictures: [row-and-log, map:scan-log]
+    ask: A mistyped scan put bag 5530 at Pier D. How do staff find out where it really was before that?
+    wrong:
+      - says: 'Correct the row by hand'
+        breaks: 'nobody knows what to correct it to, because the old place is gone'
+    exit: What can staff learn from the log that the row can't tell them?
+
+  - id: load-check
+    title: Load a bag only on its own flight
+    reason:
+      kind: requirement
+      says: 'A bag may go into the hold only on its own flight, once security has cleared it, and only while its passenger is still flying. At 10:20 Theo is taken off Flight 412. At 10:22 a loader picks up his bag.'
+    idea: >-
+      The scan at loading is a question, not just a sighting. The loader scans the
+      bag into a container, a metal box that is rolled into the hold. The handheld
+      asks the server, and shows green or red. Give the bag a state: registered,
+      cleared, loaded, stopped or take out. Cleared is reached only from registered,
+      and loaded only from cleared, for the bag's own flight. When the airline takes
+      Theo off, his bag moves to stopped, and with signal, the 10:22 scan shows red. Stopped is
+      left only when the airline puts the passenger back. The row keeps "cleared by
+      screening" in its own column, so the bag then returns to the right state. The check
+      and the move are one update that locks the bag's row and sets its last place and time, so one of two events at the
+      same moment goes first and the second sees it. If the load went first, the
+      removal finds a loaded bag, and moves it to take out. Staff see that, with the
+      container it's in. They scan it out, which moves it to stopped and off the container's list.
+      A second scan of a bag already in that container answers green.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Three scans at Container 12, with signal. Mina's bag 4821: Flight 412, cleared, flying,
+      so green. Theo's bag 7350: Flight 412, cleared, but stopped, so red. A bag
+      for Flight 90 on the wrong belt: red, with "Flight 90, Pier D" on the screen.
+    cost: >-
+      The loader waits for an answer on every bag. A bag with no "cleared" line
+      yet gets red and is put aside, even if it was in fact cleared. We choose to be
+      wrong on that side.
+    leaves_open: This catches a wrong bag that somebody scans. A bag that nobody scans raises no light at all.
+    numbers: []
+    term: state-machine
+    pictures: [load-light, 'bag-states:stopped', load-race, map:load-check]
+    ask: At 10:20 Theo is taken off the flight. At 10:22 a loader scans his bag. What must be true for a green light, and who checks it?
+    wrong:
+      - says: 'Read the row, then save the load as a second step'
+        breaks: 'Theo can be taken off between the two, and his bag is loaded on an old answer'
+      - says: 'The pier is right, so the flight is right'
+        breaks: 'one pier serves many flights, and a bag can be pushed to the wrong pier'
+    exit: Theo is taken off at the very moment his bag is scanned. Why is his bag caught, whichever comes first?
+
+  - id: overdue
+    title: Notice a bag that nobody scans
+    reason:
+      kind: example
+      says: 'Priya''s bag 2096 was seen at Screening at 9:15. It fell off the belt on the way to Pier B. No scan comes, so nothing in our system runs.'
+    idea: >-
+      Look for the scan that didn't come. Each scan writes a "due by" time into the
+      bag's row: from Screening, a bag should reach its pier within {{leg_limit}}.
+      A small job runs every minute and lists the registered and cleared bags whose time has
+      passed. Bag 2096 is due by 9:30, so soon after that it's on the staff's list:
+      "last seen Screening 9:15, never reached Pier B". That tells them which
+      stretch of belt to walk. Each flight has a load-by time too, 10:25 for Flight 412, fifteen minutes
+      before it closes: a pier scan makes that the due-by time, and any of its bags not in a container by then is listed, whatever its last scan. A new scan of the bag
+      closes the flag by itself.
+    moves: [numbered-flow, real-sql]
+    cost: >-
+      A limit that's too short lists slow bags as missing, and staff stop reading
+      the list. One that's too long finds the bag after the flight has gone. Each stretch gets its
+      own limit, set from how long its slow bags take.
+    leaves_open: >-
+      It tracks, checks and flags while every link works. But the due-by time
+      trusts silence to mean a missing bag. At 9:45, the scanner at Pier B loses its link.
+    numbers: [leg_limit]
+    term: timeout
+    pictures: [due-by, map:overdue]
+    ask: Priya's bag fell off a belt. No scanner will ever report it. How do we find out before the flight leaves?
+    wrong:
+      - says: 'Wait until Priya reports it in Oslo'
+        breaks: 'the flight has left, and hours have passed since the bag was last seen'
+      - says: 'Compare the lists when the flight closes'
+        works_at_a_cost: 'it does find the gap, but with minutes left to search the whole airport'
+    exit: What starts the search for Priya's bag, when no scan ever arrives?
+
+  - id: offline-scans
+    title: Keep the scans while the link is down
+    reason:
+      kind: example
+      says: 'Pier B''s link drops from 9:45 to 10:15. The scanner still reads tags. Mina''s bag passes at 9:50, the send fails, and the scan is gone.'
+    idea: >-
+      Put a small computer with a disk, a scanner box, beside each scanner. It writes each scan to its own disk
+      first, then sends it, and deletes it only when the server says it's saved.
+      While the link is down, scans pile up on the disk. At 10:15 the box sends them,
+      oldest first. A reply can get lost too, so the box may send a scan again.
+      Each scan carries the box's name and a running number, such as "Pier B, 731". The
+      log refuses a second line with the same pair, and the server just says
+      "saved" again. The box keeps its count on the same disk, so a restart carries on from it. A
+      replacement box gets a new name, so its first scan can't pass for an old one. The handhelds keep their scans the same way.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Try again a few times, then give up'
+        verdict: breaks
+        why: 'half an hour of bags is lost'
+      - try: 'A second network link to each scanner'
+        verdict: 'works at a cost'
+        why: 'outages get rarer, but both links can fail, or the server can restart'
+      - try: 'Save on the box first, and send until it is confirmed'
+        verdict: 'our pick'
+    cost: >-
+      Scans can arrive half an hour late, and staff see an old place until then.
+      If the box itself breaks before it has sent them, those scans are lost, and the bag's next scan
+      is what we have.
+    leaves_open: At 10:15, half an hour of old scans arrives at once.
+    numbers: []
+    term: store-and-forward
+    pictures: ['box-disk:resend', map:offline-scans]
+    ask: Pier B's link is down for half an hour, and bags keep passing. What should happen to their scans?
+    wrong:
+      - says: 'Stop the belt until the link is back'
+        breaks: 'bags miss flights because of a cable, when the scanner itself still works'
+      - says: 'Send each scan once more when the link is back, with no number on it'
+        breaks: 'if only the reply was lost, the log now shows the bag passing twice'
+    exit: When may the box delete a scan, and what stops a scan sent twice from counting twice?
+
+  - id: late-scan
+    title: Don't let a late scan move a bag backwards
+    reason:
+      kind: example
+      says: 'Mina''s bag was scanned into Container 12 at 10:05. At 10:15, Pier B''s scan from 9:50 arrives. The row now says Pier B, and a loader goes to look for a bag that''s already in the container.'
+    idea: >-
+      Order scans by when they were read, not when they arrived. The box stamps
+      each scan with its own clock as it reads the tag. The server adds every scan to the log.
+      It changes the row's place, time and due-by time only if the new scan was read later than the one the row
+      already shows. That condition covers nothing else: a decision, such as "cleared", always goes
+      through the state rules, however late it comes. The 9:50 scan goes into the log, in its true place between
+      Screening and Container 12, and the row stays on Container 12. It is one
+      update with a condition, so two scans of the same bag can't slip past each
+      other.
+    moves: [wrong-answer-failing, real-sql]
+    cost: >-
+      We now trust the boxes' clocks. The boxes set them from our server, and a clock a second off does no
+      harm when places are minutes apart. A scan stamped in the future is logged and flagged, and doesn't
+      touch the row.
+    leaves_open: The place is right again at 10:15. But for half an hour, silence from Pier B looked like missing bags.
+    numbers: []
+    term: event-time
+    pictures: ['two-clocks:by-read-time']
+    ask: At 10:15 a scan arrives that was read at 9:50. The row already shows 10:05. What do we do with it?
+    wrong:
+      - says: 'Throw it away, it is old'
+        breaks: 'the bag''s history then has a hole at Pier B, exactly where someone may need to look'
+      - says: 'Take the newest arrival as the truth'
+        breaks: 'the bag jumps from Container 12 back to Pier B'
+      - says: 'Ignore everything that arrives late'
+        breaks: 'a late "cleared" is then lost too, and the bag stays red at the aircraft'
+    exit: Where does the 9:50 scan end up, and why does the row not change?
+
+  - id: silent-scanner
+    title: Tell a lost bag from a silent scanner
+    reason:
+      kind: number
+      n: outage_flags
+      says: 'While Pier B is cut off, every bag that should pass it goes past its due-by time. That is up to {{outage_flags}} in half an hour, and Priya''s real one is somewhere on the same list.'
+    idea: >-
+      Ask whether the scanner could have told us. Each box sends "I'm here" every
+      few seconds, bags or no bags. After {{silent_after}} without one, the server
+      marks Pier B silent and tells staff once: one flag for the box, not one for
+      each bag. A bag due at a silent place isn't called missing. Its row says
+      "last seen Screening 9:40, Pier B can't report". Priya's bag was due before
+      the link dropped, so its flag stays. A bag that fell due after the box's last word, but before it was
+      marked silent, was flagged; that flag is folded into the box's one flag. The flight's load-by time still counts, so a
+      bag that's really lost behind a silent scanner is listed at 10:25, with time left to look. When the box is
+      back, it sends its stored scans, then "that's all". Only then does Pier B
+      count again, and any bag still past its time is listed.
+    moves: [breaking-number, wrong-answer-failing]
+    cost: >-
+      A bag that's lost near a silent scanner is noticed later, at the flight's load-by time.
+      So staff may stand at the pier with a handheld until the box is back.
+    leaves_open: The fixed scanners are covered. But a loader's handheld must answer green or red, and it can lose its signal too.
+    numbers: [outage_flags, silent_after]
+    term: heartbeat
+    pictures: [flag-flood, silent-pier, map:silent-scanner]
+    ask: The missing-bag list is full of bags for Pier B, whose scanner is cut off. How do we keep the list worth reading?
+    wrong:
+      - says: 'Make every limit an hour'
+        breaks: 'then Priya''s bag is listed at 10:15 instead of 9:30, with less time left to find it'
+      - says: 'Turn off missing-bag flags during an outage'
+        breaks: 'bags at every other place go unwatched because one pier is cut off'
+    exit: A bag is past its due-by time. What does the server check before it calls the bag missing?
+
+  - id: offline-load
+    title: Keep loading when the handheld has no signal
+    reason:
+      kind: example
+      says: 'At 10:15 a loader steps behind the aircraft with his handheld, and the signal goes. The flight leaves at 11:00. He can''t stop loading, and he can''t ask the server.'
+    idea: >-
+      Give the handheld something to answer from. When the loader signs on to
+      Flight 412, the handheld copies the flight's bag list: each number, and
+      whether it's cleared or stopped. While it has signal, the copy is kept up to
+      date. For each bag it asks the server first. After {{ask_wait}} without an
+      answer it uses its copy, and shows how old the copy is. A number that isn't on
+      the copy gets red. So a wrong green can come only from a change made after
+      the copy. The handheld stores what it did, with the light it showed, and
+      sends it later. The server then checks again. It never refuses the
+      scan, because the bag is in the container either way. The state rules apply however late it
+      comes: if the bag shouldn't be there, it becomes take out, unless it was already scanned out later.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'No answer means red'
+        verdict: breaks
+        why: 'loading stops for a lost signal, and bags miss their flight'
+      - try: 'No answer means green'
+        verdict: breaks
+        why: 'a bag for another flight goes in unchecked'
+      - try: 'Answer from a copy of the flight''s list, and check again later'
+        verdict: 'our pick'
+    cost: >-
+      A green light can be out of date. Theo was taken off at 10:20. The copy is
+      from 10:15, so at 10:22 it shows green for his bag.
+    leaves_open: Theo's bag is in Container 12. The scan that says so is still on the handheld, so the server believes the bag isn't loaded.
+    numbers: [ask_wait]
+    term: degraded-mode
+    pictures: [old-copy, bag-states, map:offline-load]
+    ask: The handheld has no signal, and the next bag is in the loader's hands. Green or red?
+    wrong:
+      - says: 'Red for everything until the signal is back'
+        breaks: 'the flight leaves with half its bags still on the ground'
+      - says: 'Refuse the scan when it arrives, because the bag was stopped'
+        breaks: 'the bag is in the container either way, and now the record says it isn''t'
+    exit: When can the handheld's green be wrong, and what happens when its scan finally arrives?
+
+  - id: close-flight
+    title: Match bags and passengers before the doors shut
+    reason:
+      kind: example
+      says: 'It''s 10:40. By the server''s record, every loaded bag has its passenger on board. Theo''s bag is in Container 12, and the only scan of it is on a handheld that hasn''t reported.'
+    idea: >-
+      One match before the close: three lists must agree. What is in the containers, what the
+      server has scanned, and who is on board. Each tag has a stub that peels off, and the loader
+      sticks it on the container's sheet as the bag goes in, so that count needs no signal. Someone types the count into a handheld with a signal. Container 12
+      has 2 stubs and the server has 1 bag, so the flight can't close. The missing scan, of 7350, is still
+      on the handheld. A flight closes only when every handheld signed on to it has sent its scans and signed off, and
+      a signed-off handheld loads nothing. A broken one is handed in, and its stubs are scanned again.
+      Now both say 2. Then the server asks the airline for everyone on board, and
+      compares that with the bags loaded. It also covers a "taken off" message that
+      got lost. Bag 7350 has no passenger, so staff take it out and scan it out. The close is one
+      transaction, and it goes through only if no load and no passenger change came since the match
+      began. The load check reads that mark, so every later load gets red. A late report of an earlier load, like a late "taken off", opens the flight
+      to be matched again. If the airline doesn't
+      answer, the flight stays open, and staff see why.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Loaded: 4821 and 7350. On board: Mina and Priya. 4821 has Mina. 7350 has
+      nobody, so it comes out. Priya has no bag loaded, so she is told, and her bag
+      follows later.
+    cost: >-
+      A few minutes, and a stub for every bag. The count can't catch one unscanned bag in and one
+      scanned bag left out, because the two cancel. Only checking every number does. A bag with
+      neither a scan nor a stub leaves no trace at all.
+    leaves_open: The flight can leave. Oslo has never heard of any of these bags.
+    numbers: []
+    term: reconciliation
+    pictures: ['three-lists:passengers', map:close-flight]
+    ask: The server's record looks clean at 10:40. What could still be wrong in the hold, and how would we find out?
+    wrong:
+      - says: 'Close it, every loaded bag on record has its passenger'
+        breaks: 'the record is missing the one scan that matters, and nothing in it says so'
+      - says: 'Wait until every handheld has reported'
+        works_at_a_cost: 'we need that too, but a broken handheld never reports, and a bag nobody scanned is on no handheld'
+    exit: Why do loaders keep a count on paper, when every bag is scanned?
+
+  - id: next-airport
+    title: Tell the next airport what to expect
+    reason:
+      kind: requirement
+      says: 'Flight 412 lands in Oslo at 12:30. Mina walks to the carousel. If her bag weren''t on it, Oslo wouldn''t know a bag was missing until she said so.'
+    idea: >-
+      Send Oslo the list of loaded bags when the flight closes. Oslo saves a row
+      for each bag, with a due-by time that starts when the flight lands. A bag that
+      isn't scanned there in time is flagged, just as in step 5. The list must
+      go out if the flight closed, even if our server restarts between the two. So we
+      save "closed" and "list to send" in one transaction, and a small job sends the
+      list until Oslo confirms it. A repeat does no harm: the list carries the
+      flight, the date and a version. If the flight is opened and closed again, a higher version replaces the list.
+    moves: [numbered-flow]
+    cost: >-
+      Two airports now hold a record of the same bag. Each is right about its own
+      scans, and they agree only once the messages have arrived.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: outbox
+    pictures: [oslo-list, map:next-airport]
+    ask: How can Oslo know that a bag is missing before its passenger does?
+    wrong:
+      - says: 'Mark the flight closed, then send the list'
+        breaks: 'if the server restarts in between, the flight is closed and the list never goes'
+      - says: 'Let Oslo read our database'
+        works_at_a_cost: 'every airport then depends on every other one being up, and on its tables never changing'
+    exit: What does Oslo do with our list, and why is it saved in the same transaction as the close?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-bag
+      title: One bag, from desk to carousel
+      lines:
+        - The desk saves a row for bag 4821, with Mina and Flight 412, and prints the tag.
+        - A scanner box reads the tag, saves the scan on its disk and sends it.
+        - The server adds the scan to the log, updates the row if the scan is the newest, and sets the next due-by time.
+        - The box deletes its copy once the server says "saved".
+        - The loader scans the bag into Container 12. The server checks and records it in one transaction, and the handheld shows green.
+        - Oslo scans it at the carousel, before its due-by time there.
+    - id: flow-close
+      title: A flight closing
+      lines:
+        - The loaders enter the count for each container, and the server compares it with the scans it has.
+        - The server asks the airline for the passengers on board, and matches them with the loaded bags.
+        - Any bag without a passenger is taken out, and the server checks again.
+        - The server saves "closed" and the list to send, together.
+        - A job sends the list to Oslo until Oslo confirms it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: server-down
+    title: 'The database stops'
+    covers: 'a standby that holds every scan before we answer "saved", since a box then deletes its copy; what boxes, handhelds and staff do during the switch; refusing writes from the old database; closing a flight on paper from the stubs on each sheet'
+    pictures: [standby]
+  - id: connections
+    title: 'Two flights, or a later one'
+    covers: 'a bag with two flights: its arrival scan at the transfer airport, the same load check for the second flight, and what happens when the first is late; a passenger moved to another flight; Priya''s bag, found at 11:20 and sent on the 14:00 flight'
+  - id: containers
+    title: 'One scan moves forty bags'
+    covers: 'a container has its own scans, a bag inside it takes its place, and the same flight check runs on the container at the hold door'
+    pictures: [container-move]
+  - id: leg-limits
+    title: 'How long is too long?'
+    covers: 'setting each stretch''s limit from its slow bags, how many false flags a day a limit gives, and bags checked in hours early that wait in a store'
+    pictures: [limit-choice]
+  - id: gaps
+    title: 'A scanner that is on, but wrong'
+    covers: 'a dirty lens, or a box that lost power and has no scans from that time: compare bags in with bags out, keep that gap marked, and judge its bags by their next scan or the load-by time; and a box whose clock is off: boxes ask our server for the time, the running number keeps each box''s own order, and a scan from the future is flagged, not trusted'
+  - id: no-tag
+    title: 'A bag with no readable tag'
+    covers: 'a tag the scanner can''t read goes to a person; a bag found with no tag is matched to the overdue bags last seen just before that place, by time, size and colour'
+    pictures: [narrow-down]
+  - id: steer-belt
+    title: 'What the belt needs from us'
+    covers: 'a bag passes from the reader to the pusher in seconds, so the belt keeps its own copy of bag to flight and flight to pier; a pier change is one row; a bag it doesn''t know goes to a person'
+    pictures: [belt-copy]
+  - id: other-ways
+    title: 'Other ways, and more airports'
+    covers: 'radio tags instead of barcodes, a message queue and a stream processor, one shared system for many airports against one each, and tag numbers that come round again'
+
+pictures:
+  - id: question
+    shows: 'Bags with tags on one side, and what loaders and staff need to know on the other'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [register-bag, last-seen, scan-log, load-check, overdue, offline-scans, silent-scanner, offline-load, close-flight, next-airport, final]
+    note: 'late-scan adds no part and shows the stage before; final adds the standby database, which the final design names in one line and server-down explains'
+  - id: tag-row
+    shows: 'The tag on Mina''s bag, and the row it points to'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: register-bag
+  - id: bag-path
+    shows: 'Bag 4821 on the belt between two scanners, and what its row says'
+    kind: 'path with places, two stages'
+    look: sketch
+    where: 'question and last-seen'
+    stages: [places, seen]
+  - id: row-and-log
+    shows: 'Bag 5530: the row alone, then the row with its log'
+    kind: 'tables, two stages'
+    look: sketch
+    where: scan-log
+    stages: [row, log]
+  - id: load-light
+    shows: 'Three bags scanned at Container 12, and the light each one gets'
+    kind: 'side-by-side cards'
+    look: sketch
+    where: load-check
+  - id: bag-states
+    shows: 'The five states of a bag, and what moves it between them'
+    kind: 'state diagram, three stages'
+    look: sketch
+    where: 'load-check and offline-load'
+    stages: [normal, stopped, anyway]
+  - id: load-race
+    shows: 'Theo taken off and his bag scanned, in both orders'
+    kind: 'two short sequences'
+    look: sketch
+    where: load-check
+  - id: due-by
+    shows: 'Bag 2096: its last scan, its due-by time, and the flag'
+    kind: timeline
+    look: clean
+    where: overdue
+  - id: box-disk
+    shows: 'Pier B''s box: scans saved, sent, and sent again'
+    kind: 'sequence, three stages'
+    look: sketch
+    where: offline-scans
+    stages: [saved, sent, resend]
+  - id: two-clocks
+    shows: 'Bag 4821''s scans by arrival, then by when they were read'
+    kind: 'timeline with two clocks, two stages'
+    look: clean
+    where: late-scan
+    stages: [by-arrival, by-read-time]
+  - id: flag-flood
+    shows: 'Bags listed as missing while Pier B is cut off, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: silent-scanner
+  - id: silent-pier
+    shows: 'Two piers and their signals: which late bags are listed'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: silent-scanner
+  - id: old-copy
+    shows: 'The handheld''s copy at 10:15, Theo at 10:20, his bag at 10:22'
+    kind: timeline
+    look: sketch
+    where: offline-load
+  - id: three-lists
+    shows: 'Container 12''s stubs, the server''s scans, and the passengers'
+    kind: 'side-by-side lists, three stages'
+    look: sketch
+    where: close-flight
+    stages: [count, synced, passengers]
+  - id: oslo-list
+    shows: 'Our list of loaded bags becomes rows with due-by times in Oslo'
+    kind: 'numbered flow'
+    look: sketch
+    where: next-airport
+  - id: flow-bag
+    shows: 'One bag, from desk to carousel'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-close
+    shows: 'A flight closing'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: standby
+    shows: 'A scan saved twice before the box deletes it'
+    kind: 'short sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: container-move
+    shows: 'One scan of Container 12 moves every bag in it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: limit-choice
+    shows: 'False flags a day against the limit chosen'
+    kind: chart
+    look: clean
+    where: 'go deeper'
+  - id: narrow-down
+    shows: 'From every overdue bag to the few it could be'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: belt-copy
+    shows: 'The belt''s own copy: bag to flight, flight to pier'
+    kind: tables
+    look: sketch
+    where: 'go deeper'

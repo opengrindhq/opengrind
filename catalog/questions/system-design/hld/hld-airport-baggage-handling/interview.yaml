@@ -1,0 +1,233 @@
+# The interviewer's notes for Airport Baggage Handling, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: An airport wants to track each bag from check-in to the aircraft and on to the next airport. Bags
+  must go on the right flight, and staff must hear quickly about a lost one. Scanners sometimes lose their
+  network link. How would you design it?
+clarifications:
+- ask: How many bags are there?
+  answer: About {{bags_per_hour}} in the busiest hour. Each is scanned about {{scans_per_bag}} on its way
+    through.
+  shows: question
+- ask: Where are the scanners?
+  answer: At check-in, at screening and at each pier. Loaders at the aircraft have handheld ones.
+  shows: bag-path@places
+- ask: Do we control the belts?
+  answer: No. The belts have their own controls. They may ask us which flight a bag is for.
+- ask: Who knows which passengers are on a flight?
+  answer: The airline's system. It tells us when a passenger is taken off, and sends the full list when
+    we ask.
+- ask: May a bag fly without its passenger?
+  answer: Not if the passenger stayed behind. A bag that we delayed may follow on a later flight, after
+    an extra security check.
+- ask: How quickly must staff hear about a missing bag?
+  answer: Within minutes, while there's still time to find it before the flight leaves.
+- ask: What if our system is down?
+  answer: Loading must go on. But the aircraft doesn't leave until its bags are matched to its passengers.
+- ask: How long can a scanner be cut off?
+  answer: Half an hour is not unusual. The scanner still reads tags in that time.
+- ask: Do we do the security screening?
+  answer: No. Screening tells us when a bag is cleared, and we store that.
+path:
+- phase: Scope, and one sum
+  minutes: 5
+  steps: []
+- phase: 'A first design: the tag, the last place, a history'
+  minutes: 8
+  steps:
+  - register-bag
+  - last-seen
+  - scan-log
+- phase: 'Mismatched and missing bags'
+  minutes: 12
+  steps:
+  - load-check
+  - overdue
+- phase: Scanners and handhelds that lose their link
+  minutes: 13
+  steps:
+  - offline-scans
+  - late-scan
+  - silent-scanner
+  - offline-load
+- phase: Closing the flight, and the next airport
+  minutes: 7
+  steps:
+  - close-flight
+  - next-airport
+probes:
+- step: register-bag
+  first: What is on the tag, and what do you save?
+  push:
+  - The passenger is moved to a later flight after the bag is on the belt. What changes?
+  good: A number on the tag, and a row that holds the passenger and the flight. A flight change is one row,
+    and nobody has to find the bag. The row is saved before the bag leaves the desk.
+- step: last-seen
+  first: A scanner reads a bag. What do your staff see a minute later?
+  good: The last place and its time, worded as last seen. Never claims that the bag is still there.
+- step: scan-log
+  first: A worker types a wrong number, and a bag shows a place it was never at. What can staff do?
+  push:
+  - How do the history and the current place stay in agreement?
+  good: Keeps every scan as a line that never changes, beside a row with the latest. Saves both in one transaction,
+    and fixes a mistake with a new line.
+- step: load-check
+  first: A loader scans a bag at the aircraft. What happens before the light turns green?
+  push:
+  - The passenger is taken off at that very moment. Walk me through both orders.
+  - The bag was already loaded when he was taken off. Who finds out, and what do they do?
+  - Screening's result arrives after the passenger was taken off. What does the light show?
+  good: Green needs the right flight, cleared by screening, and the passenger still flying. Check and load
+    are one atomic update, so one of two events goes first and the other sees it. A loaded bag whose
+    passenger leaves must come out, and staff see its container. A late screening result never undoes a stop. A second
+    scan of a bag already in that container stays green.
+- step: overdue
+  first: A bag falls off a belt and nobody sees it. When do your staff find out?
+  push:
+  - How do you choose how long to wait?
+  good: Gives each bag a time by which its next scan should come, and a job that lists those past it, with
+    the last place and the next one, and skips loaded and stopped bags. Also lists any bag not in a container at a set time before the flight
+    closes. Says that too short a limit floods the list.
+- step: offline-scans
+  first: One pier's scanner loses its network link for half an hour. What happens to the bags that pass?
+  push:
+  - The server saved a scan, but the reply never got back. What happens next?
+  - The machine beside the scanner is replaced. Can anything go wrong with its first scans?
+  good: Saves each scan beside the scanner first, and deletes it only once the server confirms. Repeats are
+    refused by the box's name and a running number kept on disk. A replacement gets a new name, or its
+    new scans pass for old ones.
+- step: late-scan
+  first: The link is back, and half an hour of old scans arrives. What do your staff see?
+  push:
+  - One of the late messages says that screening cleared a bag. Do you treat it the same way?
+  good: Orders scans by when they were read, and changes the shown place only for a newer read. Keeps the
+    old scan in the history. Applies decisions through the state rules, however late.
+- step: silent-scanner
+  first: While that link is down, what does your list of missing bags look like?
+  push:
+  - A bag really is lost near that pier. When does somebody notice?
+  good: 'Sees that about {{outage_flags}} bags look missing at once. Has each scanner report every few seconds,
+    raises one flag for a silent one, and holds back the bags due there. A bag really lost there is still
+    listed at 10:25, the flight''s load-by time.'
+- step: offline-load
+  first: The loader has no signal, and a bag in his hands. What does his handheld show?
+  push:
+  - When can that light be wrong?
+  - The scan arrives twenty minutes later, and that bag should not have been loaded. What do you do with
+    it?
+  good: Answers from a copy of the flight's list, says how old it is, and shows red for a number not on it.
+    The light is wrong only for a change made after the copy. A late report is never refused, since the bag
+    is inside. It becomes a bag to take out if it was stopped, never cleared or for another flight.
+- step: close-flight
+  first: It's time to close the flight, and your record looks clean. Are you sure about the hold?
+  push:
+  - A handheld was dropped, and doesn't report. Now what? And if it comes back after the close?
+  - A passenger walks off while you're comparing. What happens?
+  - Your count matches. Can the hold still be wrong?
+  good: 'Compares what is physically in the containers with the scans, waits for every handheld to sign off, and
+    matches loaded bags with the airline''s full list. The close is refused if anything changed since the
+    match began. A late report of an earlier load is accepted, and opens the flight to be matched again. Knows that a count misses two errors that cancel.'
+- step: next-airport
+  first: The flight has left. How does the next airport know what to expect?
+  push:
+  - Your server restarts right after the flight closes. Does the next airport still hear?
+  good: Sends the list of loaded bags, saved in the same transaction as the close, and repeats until it's confirmed. A
+    version lets a newer list replace an older one. The next airport flags a bag that isn't scanned after
+    landing.
+- step: server-down
+  first: Your database stops while a flight is loading. What do people at the airport see?
+  good: A scan is confirmed only when a second database has it too, so nothing confirmed is lost. Boxes store,
+    handhelds use their copies, and a standby takes over within about a minute. The old database is refused
+    if it returns. A flight can close on paper.
+- step: connections
+  first: A bag changes aircraft here, and its first flight is late. What does your system do?
+  good: Keeps both flights in the row, treats the arrival scan as a new start, screened again only if it must be, and runs the same load check
+    for the second flight. When a late landing time comes in, lists the bags that can still make it and has
+    the rest moved to a later flight.
+- step: gaps
+  first: A scanner is on and connected, but its lens is dirty. How would you know?
+  good: Compares the bags seen before a place and after it with those seen at it. A jump in missed reads flags
+    the scanner, though it still says it's working.
+wrong_roads:
+- says: Put the flight in the barcode, and skip the lookup
+  exposes: A passenger is moved to a later flight, and the bag on the belt still carries the old one.
+- says: Read the bag's row, then save the load as a second step
+  exposes: The passenger can be taken off between the two, and his bag is loaded on an old answer.
+  shows: load-race@events
+- says: Take the newest message as the bag's place
+  exposes: A scan that waited half an hour moves a loaded bag back to the pier.
+  shows: two-clocks@by-arrival
+- says: With no signal, show red for everything
+  exposes: Loading stops for a lost signal, and bags miss their flight.
+- says: Split the data over many databases for scale
+  exposes: The busiest hour makes {{peak_writes}}, and one database takes {{db_writes}}. The hard part
+    is elsewhere.
+- says: Close the flight when the server's record looks clean
+  exposes: A bag can be in the hold with its only scan on a handheld that hasn't reported.
+levels:
+  mid: Gives each bag a number and a row, updates its last place on each scan, and checks the flight at loading.
+    Lists bags with no scan for too long. Once pushed, keeps scans on the scanner while the link is down.
+  senior: Makes the load check one atomic update, and handles a passenger taken off before or after it. Orders
+    late scans by when they were read, refuses repeats, and tells a silent scanner from a missing bag without
+    being asked. Lets loading go on with no signal, and says when the light can be wrong.
+  staff: 'Doubts the record itself. Closes a flight only when the containers, the scans and the passengers
+    agree, with every handheld signed off. Applies decisions and places by different rules. Covers a replaced
+    box, a broken handheld, a change during the close, the list that must reach the next airport, and what
+    people do when our system is down.'
+rubric:
+- dimension: requirements
+  strong: Asks who knows the passengers, whether a bag may fly alone, how fast a missing bag must be flagged,
+    and what happens when the system is down.
+  weak: Starts drawing scanners and a queue, and never asks what makes a bag wrong for a flight.
+  level:
+    mid: Asks how many bags there are and where the scanners stand.
+    senior: Asks whether a bag may fly without its passenger, and how long a link can be down.
+    staff: Also asks what loading should do when nothing answers, before designing.
+- dimension: estimation
+  strong: Does one sum, sees that one database takes the load many times over, and spends no more time on
+    scale.
+  weak: Splits data or adds queues for speed, for a load one machine takes easily.
+  level:
+    mid: Works out the scans a second once asked.
+    senior: Says unprompted that the load fits on one database, and what that means for the design.
+    staff: Also sizes what an outage does to the staff's list, and lets that drive a decision.
+- dimension: architecture
+  strong: One database with a row per bag and a history, scanners that save before they send, handhelds with
+    a copy, a job that looks for missing scans, and a list saved with the close.
+  weak: Scanners that write straight to a database, with nothing for a lost link.
+  level:
+    mid: Reaches a row, a history and a check at loading, with help on lost links.
+    senior: Adds saved scans, silent-scanner flags and the handheld's copy without a push.
+    staff: Adds the match before closing, and a sure way to tell the next airport.
+- dimension: deepDive
+  strong: Walks both orders of a removal and a load. Separates when a scan was read from when it arrived.
+    Shows when an offline green is wrong, and how it's caught.
+  weak: Says it will sync later, without saying what late or repeated scans do.
+  level:
+    mid: Sees that a late scan can overwrite a newer place, once shown a case.
+    senior: Finds that case alone, and handles a lost reply without counting a scan twice.
+    staff: Finds that a late decision must still apply, and that a replaced box can reuse old numbers.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a limit too short or too long, a green that may be old, a red for a bag
+    that was in fact cleared.'
+  weak: Presents every choice as free, or promises that no bag is ever lost.
+  level:
+    mid: Names what a short or a long limit does, once asked.
+    senior: Says why an old answer beats no answer at the aircraft, and why red is the safe side otherwise.
+    staff: Says what each check still can't catch, such as a count where two errors cancel.
+- dimension: communication
+  strong: Follows one bag through the airport, and names what goes wrong before each fix.
+  weak: Lists parts, and can't say which bag each one helps.
+  level:
+    mid: Explains what each part does when asked.
+    senior: Leads with an example, one bag and one failure at a time.
+    staff: Keeps time across the phases, and steers toward the riskiest moment, the close.
+notes: 'Never hand over a fix. When a candidate is stuck, ask about one bag: where does the record say it is,
+  and where is it really? Three moments separate levels. The first is a passenger taken off as the bag is
+  scanned; ask for both orders. The second is the flood of flags when a scanner is cut off; many candidates
+  fix the lost scans and forget the list. The third is the close, where the record looks clean and the hold
+  isn''t. If a candidate splits data for scale, ask for the scans a second once, then move on. Both red
+  for everything and green for everything fail when a handheld has no signal, so don''t say that either
+  could work. If they ask, the pier link is down from 9:45 to 10:15, the passenger is taken off at 10:20, his
+  bag is scanned at 10:22, and the flight closes at 10:40. A bag should reach its pier within {{leg_limit}}
+  of screening. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, so every phase gets asked.'
