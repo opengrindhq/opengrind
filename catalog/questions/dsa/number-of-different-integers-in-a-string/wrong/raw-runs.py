@@ -1,5 +1,5 @@
 def num_different_integers(word: str) -> int:
-    # Wrong on purpose: compares the digit runs exactly as written, leading zeros included.
+    # Wrong on purpose: keeps each run exactly as written, leading zeros included.
     seen = set()
     i = 0
     n = len(word)
@@ -8,7 +8,8 @@ def num_different_integers(word: str) -> int:
             j = i
             while j < n and "0" <= word[j] <= "9":
                 j += 1
-            seen.add(word[i:j])
+            digits = word[i:j]
+            seen.add(digits)
             i = j
         else:
             i += 1

@@ -1,5 +1,5 @@
 def num_different_integers(word: str) -> int:
-    # Wrong on purpose: counts every run of digits, without merging the ones that repeat.
+    # Wrong on purpose: counts every run, even one that repeats an integer.
     count = 0
     i = 0
     n = len(word)

@@ -8,9 +8,10 @@ function numDifferentIntegers(word) {
       while (j < n && word[j] >= '0' && word[j] <= '9') j++;
       const digits = word.slice(i, j);
       let k = 0;
-      // Keep the last 0 when the run is all zeros.
+      // Drop leading zeros, but never the last digit, so 00 becomes 0.
       while (k < digits.length - 1 && digits[k] === '0') k++;
-      seen.add(digits.slice(k));
+      const stripped = digits.slice(k);
+      seen.add(stripped);
       i = j;
     } else {
       i++;

@@ -1,10 +1,15 @@
-A string `word` is made of digits and lowercase letters.
+You are given a string `word` of digits and lowercase letters.
 
-Each maximal run of consecutive digits is one integer. A letter ends the run before it, so two runs with a letter between them are two separate integers. Leading zeros don't change an integer's value: `007` and `7` are the same integer.
+Each unbroken run of digits is one integer. A run ends at a letter or at the end of the word. So `ab12cd3` holds two integers, 12 and 3.
 
-Return how many different integers appear in `word`. If it has no digits, the answer is 0.
+Leading zeros don't change an integer: `007` and `7` are the same one, and `00` is 0.
+
+Return how many different integers `word` holds. If it has no digits, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= word.length <= 1000`
 - `word` contains only digits and lowercase English letters.
+- A run may be too long to fit in a 64-bit integer.
