@@ -1,6 +1,11 @@
-A list of numbers is an arithmetic progression when the difference between each pair of neighbouring numbers is the same, all the way along the list.
+A list of numbers is an **arithmetic progression** when the difference between each number and the next is the same all along the list.
 
-Given the numbers in `arr`, decide whether they can be put into some order that forms an arithmetic progression. Every number must be used exactly once, and you may rearrange them however you like. Return `true` if such an order exists, and `false` otherwise.
+You are given a list of integers, `arr`. Return `true` if its numbers can be put in some order that forms an arithmetic progression, and `false` if they can't.
+
+<figure data-figure="question"></figure>
+
+- You must use every number in `arr`, including repeats.
+- The difference, or gap, may be positive, negative or zero.
 
 ## Constraints
 
