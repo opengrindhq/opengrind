@@ -10,4 +10,5 @@ def max_sum_with_length_bounds(profit: list[int], low: int, high: int) -> int:
             total = prefix[j] - prefix[i]
             if best is None or total > best:
                 best = total
+                days = j - i  # the length of the best run, never compared with high
     return best

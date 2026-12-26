@@ -1,11 +1,14 @@
-Days are numbered from 0. Each day has a `profit` value. A positive value is a gain and a negative value is a loss.
+Days are numbered from 0. `profit[i]` is the profit of day `i`. It is negative when the day made a loss.
 
-Choose one run of consecutive days. The run must contain at least `low` days and at most `high` days, counting both ends. Return the largest total profit of any run that meets this rule.
+Choose one run of neighbouring days, with no day skipped. The run must have at least `low` days and at most `high` days. Return the largest total profit of any such run.
 
-A run is a block of neighbouring days, so it cannot skip a day. A valid run always exists, because `low` and `high` both fit inside the list.
+A run that fits always exists, because `high` is never more than the number of days. The answer is negative when every run that fits loses money.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= low <= high <= profit.length`
 - `1 <= profit.length <= 2000`
 - `-100000 <= profit[i] <= 100000`
+- Every `profit[i]` is an integer.

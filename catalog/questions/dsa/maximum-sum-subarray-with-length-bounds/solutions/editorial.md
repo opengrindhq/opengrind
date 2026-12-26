@@ -1,20 +1,50 @@
-## Add up every run
+## Sum every run
 
-A run starts at day `i` and ends before day `j`. It is allowed when its length `j - i` is between `low` and `high`. The simplest method tries every start day and every allowed length, adds the days up from scratch, and keeps the largest total. That is correct, but in the worst case it does about n^3 / 6 additions, O(n^3) time and O(1) extra space. At 2000 days that is far too slow.
+The best run can begin on any day, and its length can be anything from `low` to `high`. A longer run is not always better, because a loss pulls the total down.
 
-## Running totals
+The simplest way is to try them all. Take each start day and each allowed length, add up the days, and keep the largest total. The picture below does this on `profit = [2, -1, 4, -3, 5]` with `low = 2` and `high = 3`.
 
-Let `prefix[k]` be the total of the first k days. The run covering days i to j - 1 then totals `prefix[j] - prefix[i]`, so each run costs constant work. For each end `j`, the allowed starts are the `i` values from `j - high` up to `j - low`, clipped at 0. Checking all of them is O(n^2) time and O(n) space, about 2 million checks at 2000 days. That passes the limits, but the linear method below is the answer to aim for.
+<figure data-figure="every-run"></figure>
 
-## Slide the block
+It is correct, because it checks every allowed run. But neighbouring runs share most of their days, and we add those days again each time. With 2,000 days and no real limits, that is about 1.3 billion additions. It takes O(n³) time. It needs O(1) extra space, apart from the short copy Python's slice makes.
 
-As the end day moves right, the block of allowed starts moves right too. We only need the start with the smallest `prefix` value in that block. Keep a deque of starts with increasing `prefix` values. When a new start arrives, drop older starts with a bigger or equal prefix, since the newer start is never worse and stays in the block longer. Drop starts from the front once they fall before the block. The front is the best start. Each start enters and leaves the deque once, so the pass is O(n) time and O(n) space.
+## Compare running totals in range
 
-On the first example, `profit = [2, -1, 4, -3, 5]` with `low = 2` and `high = 3`, the prefix values are `[0, 2, 1, 5, 2, 7]`. Below, "End j" means the run stops just before day j, so its last day is j - 1.
+We can get any run's total without adding its days again. First store the total of the first `k` days, for every `k` from 0 to `n`. These running totals are also called prefix sums.
 
-- End 2: starts {0}. Best total is 1.
-- End 3: starts {0, 1}. The smallest prefix is 0 at start 0, so the total is 5. Best is 5.
-- End 4: starts {1, 2}. The smallest prefix is 1 at start 2, so the total is 1. Best stays 5.
-- End 5: starts {2, 3}. The smallest prefix is 1 at start 2, so the total is 7 - 1 = 6. Best is 6.
+A run's total is then the running total at its end, minus the one before its first day. In the picture below, watch the blue total while the orange one stays put.
 
-The answer is 6, the run of days 2 to 4.
+<figure data-figure="pairs"></figure>
+
+Each run now costs one subtraction, and there are at most about 2 million of them. That is O(n²) time and O(n) space, which fits the limits here. It still looks at each start again for up to `high - low + 1` ends.
+
+## Running totals with a queue of starts
+
+For one end, the orange total is fixed. So the best run begins at the allowed start with the smallest running total. When the end moves one day right, the allowed starts move one day right too. We want their smallest total without reading them all again.
+
+Two kinds of start never need another look.
+
+- **Beaten.** A newer start arrives, and its total is no bigger. It also stays allowed longer. So the older start can never do better again.
+- **Too old.** Its run would now have more than `high` days. Every later end makes that run longer still.
+
+Keep the other starts in a queue that is open at both ends. Beaten starts leave from the back, and starts that are too old leave from the front. In the picture below, watch which runs are never read.
+
+<figure data-figure="queue"></figure>
+
+### Why the front is always right
+
+After the beaten starts leave, the totals in the queue rise from front to back. After the starts that are too old leave, every start in the queue is allowed. So the front is the smallest allowed total, and one read settles that end. This is called a monotonic deque.
+
+### When a limit is forgotten
+
+Suppose we never drop starts that are too old. The front may then make a run of any length, which is the same as having no upper limit. The picture below shows a version with no upper limit, on `profit = [-1, 4, 4, 4, -1, -10]` with `low = 1` and `high = 2`.
+
+<figure data-figure="no-upper"></figure>
+
+The lower limit matters too. A start may join the queue only when it is `low` days before the end. On `profit = [10, -30, -30, 1]` with `low = 2` and `high = 3`, letting it join sooner returns 10, a single day. The answer is -20.
+
+That answer also shows why the best can't begin at 0. It must begin with a real run, or below any possible total.
+
+### Cost
+
+Each start joins the queue once and leaves at most once. So all the steps together take O(n) time. The running totals and the queue take O(n) space.
