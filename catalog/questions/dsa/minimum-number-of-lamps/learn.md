@@ -1,27 +1,31 @@
 ## Pattern
 
-Cover a row from left to right, always using the best free cell that reaches the first unlit spot.
+A greedy walk from left to right: at the first cell that still needs light, make the choice that reaches furthest right.
 
 ## Key insight
 
-The first dark cell must be lit by a cell within one step of it. Of those choices, the one furthest right covers everything the others would cover on the right side, and nothing on the left is still open. So that choice never does worse.
+The first dark cell must get a lamp on itself or on a cell beside it. Every cell to its left is lit, so only the cells to its right still matter. The lamp on the cell after it lights all of those that the other choices would light. So that choice is never worse.
 
 ## Questions that lead there
 
-1. Which cells does each existing lamp already light? What is left?
-2. Take the first dark cell. Which cells could light it?
-3. Which of those reaches furthest to the right?
-4. Is there anything left of this cell that still needs light?
-5. So what can you do at each dark cell?
+1. Show `question`. Which cells does the given lamp light? Which are still dark?
+2. How would you find the fewest by brute force? How many sets of free cells are there?
+3. Go to the first dark cell from the left. Why must some extra lamp stand on it or beside it?
+4. Show `choice` and add its groups one at a time. Which cells does each of the three lamps add? Is any of them ever better than the one furthest right?
+5. Could the cell after a dark cell hold a given lamp?
+6. Show `walk`, then step through it. How far apart are two red cells, at least?
+7. Can one lamp light two red cells? What does that say about every other plan?
+8. Show `row-end`, then step through it. What if the last cell is dark?
+9. Show `on-the-cell`, then `before-it`. Where does each lamp waste its light?
 
 ## Traps
 
-- **Lamp on the dark cell.** Ask: where else could that lamp light cells? Let them run `lamp-on-leftmost-trap`.
-- **Always the left neighbour.** Ask whether a lamp further right would reach further. Let them run `three-dots`.
-- **Ignoring the lamps already there.** Let them run `middle-lamp`.
-- **The ends of the row.** A cell at the end has only one neighbour. Let them run `single-dot`.
+- **The lamp on the dark cell itself.** Ask: "Where else could that lamp stand, and what would it light?" Let them run `lamp-on-leftmost-trap` and step through its picture.
+- **The lamp on the cell before.** Ask how many of the cells it lights were dark. Let them run `three-dots` and step through its picture.
+- **Ignoring the given lamps' light.** Ask what the given lamp already lights. Let them run `middle-lamp`.
+- **The end of the row.** Ask what comes after the last cell. Let them run `single-dot`.
 
 ## Prerequisites
 
-- Scanning a string once with an index.
-- Why a greedy choice is safe, at least informally (an exchange argument).
+- Walking over a string with an index.
+- Keeping one flag for each cell in an array.
