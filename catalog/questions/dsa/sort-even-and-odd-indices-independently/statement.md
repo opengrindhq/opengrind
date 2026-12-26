@@ -7,7 +7,9 @@ Rearrange the values in two steps:
 
 Each value stays in its own group. A value at an even position never moves to an odd position, and the other way round.
 
-Return the array after both steps.
+Values may repeat. Return the array after both steps.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

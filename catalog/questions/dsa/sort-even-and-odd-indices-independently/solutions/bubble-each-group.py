@@ -5,8 +5,9 @@ def sort_even_odd(nums: list[int]) -> list[int]:
         # Bubble sort the group: swap neighbours that are out of order.
         for end in range(len(group) - 1, 0, -1):
             for k in range(end):
-                out_of_order = group[k] < group[k + 1] if descending else group[k] > group[k + 1]
+                left, right = group[k], group[k + 1]
+                out_of_order = left < right if descending else left > right
                 if out_of_order:
-                    group[k], group[k + 1] = group[k + 1], group[k]
+                    group[k], group[k + 1] = right, left
         result[start::2] = group
     return result
