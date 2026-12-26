@@ -1,5 +1,5 @@
 def string_without_aaa_or_bbb(a: int, b: int) -> str:
-    # Wrong on purpose: always take the bigger pile and never look at what was written before.
+    # Wrong on purpose: always use the bigger pile, and never look at the last two letters.
     out = []
     while a > 0 or b > 0:
         if a >= b:
