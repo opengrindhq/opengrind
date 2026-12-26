@@ -1,0 +1,747 @@
+# Automated Trading Platform: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-automated-trading-platform
+
+hard: >-
+  Nobody clicks, so nobody notices. A small mistake in a customer's rule repeats
+  with every price, many times before the first order is even answered. So the
+  platform must hold a limit on orders whose outcome it doesn't know yet, keep
+  holding it when its own machines die, and be able to stop a strategy that no
+  longer listens. All of that sits between a price and an order, and has a few
+  milliseconds.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-requirement]
+  why: >-
+    The happy path is four boxes: a price comes in, a rule decides, an order goes
+    out, a fill comes back. Everything else is there because one of those goes wrong
+    with nobody watching. So the story opens on a two-line rule that a newcomer can
+    read, with a mistake most people miss: it counts the shares it holds, not the
+    ones it has already ordered. Then we break the path a place at a time and fix
+    each break: the rule, the check, the price, the check's speed, the machine that
+    checks, the lost answer, the stop. The first mistake comes back inside our own
+    check in step 3, which is the idea the whole question turns on. Starting from
+    traffic would hide this: the rates here are modest, and correctness under
+    failure decides nearly every part.
+
+example:
+  story: >-
+    Ines writes a rule for shares of Marlin, a made-up company: buy 100 when it
+    trades at $20 or less, until I hold 300, and sell them all at $21 or more. Her
+    account may never hold more than 400. Version 1 forgets the orders still on
+    their way. Version 2 fixes that by sending one order at a time, but Ines types
+    $19 where she meant $21, so it sells whatever it has just bought. Version 3 is
+    right. We follow her orders from the price to the exchange and back, through a
+    machine that dies and a stop she presses herself.
+  small: >-
+    Marlin trades at 19.99, 19.97, 19.98, 19.96 and 19.98 within 10 milliseconds,
+    then at 20.03. The exchange takes about 50 milliseconds to answer an order. So
+    at all five prices the rule sees that it holds 0, and buys 100 each time: 500
+    shares, from a rule that says 300. The question leaves it as a problem to keep
+    in mind: what should have stopped the fifth buy? A check that counts only what
+    she holds lets all five through (step 2). One that also counts what's on the way
+    reaches 400 after four, and refuses the fifth (step 3). Every order names the
+    worst price it takes: 5 cents over the last trade for a buy, 5 under for a sell.
+    So it usually fills at once, and waits at the exchange if the price has moved
+    away.
+  values:
+    customer: Ines
+    stock: Marlin
+    prices: ['19.99', '19.97', '19.98', '19.96', '19.98', '20.03']
+    order_shares: 100
+    rule_target: 300
+    account_limit: 400
+    buy_at: 20
+    sell_at: 21
+    typed_by_mistake: 19
+
+scope:
+  asks:
+    - you: Who writes the strategies, and where do they run?
+      them: Customers write them as small functions. We run them on our machines.
+    - you: How fast is "very low delay"?
+      them: 'From a price reaching us to the order leaving us, {{budget_ms}} for 99 in 100 orders. Not microseconds.'
+    - you: How many strategies run, and how fast do prices come?
+      them: '{{strategies}}. One busy stock can send {{hot_ticks}} when news breaks.'
+    - you: What can a strategy see and send?
+      them: 'It sees what a stock last traded at, and the best prices buyers and sellers offer now. It sends orders to buy or sell, each with the worst price it takes. If nobody will trade at that price, the order waits at the exchange.'
+    - you: Which limits must hold?
+      them: 'The size of an order, how far its price may be from the market''s, the shares held of one stock, orders a second, and the loss in a day. The customer sets them for the whole account, under a ceiling of ours. A strategy can have tighter ones of its own, inside the account''s.'
+    - you: May a strategy sell shares the account doesn't hold?
+      them: No.
+    - you: When a strategy is stopped, do we sell what it holds?
+      them: That's the customer's choice. Unless they say so, we keep the shares.
+    - you: What can we rely on from the exchange?
+      them: 'It numbers every price it sends. It answers an order in about {{reply_ms}}. It keeps our id on every report, takes each order id only once, and can tell us what became of any order. Each login has one connection. A new login cuts the old one, and nothing sent on the old one can arrive after that.'
+  must:
+    - Run a customer's strategy on live prices, and send its orders.
+    - Check every order against the account's limits before it leaves, with no way around the check.
+    - Stop a strategy at once, by hand or when it loses too much.
+    - Put a new version live without risking the account to find out if it works.
+    - Show, afterwards, why a strategy did or didn't act.
+  well:
+    - 'From price to order in {{budget_ms}}, for 99 in 100 orders.'
+    - Limits hold through any one machine dying.
+    - 'Records kept {{retention_years}}.'
+  not_now:
+    - Trading in microseconds, from machines next to the exchange's. Go deeper says what would change.
+    - Helping customers find a strategy that makes money.
+    - Moving money in and out of the account, and settling trades.
+    - The exchange itself.
+
+numbers_that_matter:
+  - n: budget_ms
+    decides: What may sit between a price and its order. A slow write that others wait behind doesn't fit.
+  - n: reply_ms
+    decides: How long we don't know what became of an order. Many prices come in that time, so limits must count orders with no answer yet.
+  - n: hot_ticks
+    decides: Whether a rule can look at every price. It can't, so it gets the newest one.
+
+steps:
+  - id: one-rule
+    title: Run one rule on live prices
+    reason:
+      kind: requirement
+      says: 'Ines wants her rule to act on Marlin''s price while she does something else.'
+    idea: >-
+      A strategy is a small function. We call it with the newest price and the
+      shares held, and it returns the orders it wants, often none. One server, a
+      runner, takes the exchange's price feed, calls Ines's function for each price,
+      and sends any order to the exchange. When some or all of an order trades, the
+      exchange reports a fill, and the runner adds those shares. The function never
+      fetches anything itself and never waits. It is called when something happens.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Her version 1, in two lines: if the price is 20 or less and held is under
+      300, buy 100. If the price is 21 or more and held is over 0, sell all of it.
+      Called with 19.99 and held 0, it returns "buy 100, at up to 20.04".
+    cost: The rule's word is final. Whatever it returns goes to the exchange.
+    leaves_open: Five prices come in before the first buy is answered. Each time held is still 0, and each time the rule buys.
+    numbers: []
+    term: event-driven
+    pictures: [one-call, map:one-rule]
+    ask: What's the least we need to run Ines's rule without her?
+    wrong:
+      - says: 'A loop that asks for the price every second'
+        breaks: 'the price can be a second old when the rule sees it, and we have milliseconds'
+    exit: What goes into Ines's function, and what comes out?
+
+  - id: gate
+    title: Check every order before it leaves
+    reason:
+      kind: example
+      says: 'The problem from the start: at five prices in a row the rule buys 100, and 500 shares are ordered. Nothing stands between a wrong rule and the exchange.'
+    idea: >-
+      Put a check on the only way out. The runners give up the exchange login, and
+      run each strategy in a closed box with no network beyond the platform. An
+      order goes to a separate service, the risk gate, which alone holds the login.
+      The gate refuses an order that is too big, that would take the account over
+      its limit, or that comes too soon after too many others. For now it looks up
+      the shares held in a table that fills update.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'A checking library inside the strategy'
+        verdict: breaks
+        why: 'it runs beside the code it checks, which can skip it, or crash it'
+      - try: 'Watch the trades and undo the bad ones'
+        verdict: breaks
+        why: 'a trade that happened can''t be undone, only traded out of, at a loss'
+      - try: 'A separate gate that alone holds the exchange login'
+        verdict: 'our pick'
+    cost: Every order makes one more hop, and if the gate stops, nobody trades.
+    leaves_open: >-
+      Run the five buys through it. The limit is 400, and held is 0 every time, so
+      all five pass. The gate makes the same mistake as the rule.
+    numbers: []
+    term: pre-trade-risk-check
+    pictures: [only-way-out, map:gate, 'five-buys:gate']
+    ask: Ines's rule is wrong, and the next customer's may be worse. Where do we put the check so no strategy can get around it?
+    wrong:
+      - says: 'Fix Ines''s rule'
+        breaks: 'it fixes one rule. We run code from thousands of customers, and can''t read it all'
+      - says: 'Put the check in a library every strategy calls'
+        breaks: 'a strategy with a bug can skip the call or crash the library with it'
+      - says: 'Count the orders on the way too'
+        works_at_a_cost: 'right, and it''s the next step. But it needs somewhere to be counted that the rule can''t skip, so the gate comes first'
+    exit: Why must the exchange login live in the gate and nowhere else?
+
+  - id: reserve
+    title: Count the orders still on their way
+    reason:
+      kind: number
+      n: reply_ms
+      says: 'The exchange takes {{reply_ms}} to answer. All five buys reach the gate before the first answer, while the shares held still read 0.'
+    idea: >-
+      Count an order when it passes, not when it fills. For each stock, the gate
+      keeps the shares held, the shares in open buys and the shares in open sells,
+      for each strategy and for the whole account. A buy passes only if held plus
+      open buys plus this order stays within the limit. Passing adds it to the open
+      buys in the same step, so no second order can slip in between. A fill moves
+      shares from open to held. A refusal or a cancel gives them back. A sell must
+      fit in what that strategy holds, less its open sells. Ines's function is told
+      these counts too, so a careful rule can use them, but the limit holds even if
+      it doesn't.
+    moves: [tiny-example]
+    worked: >-
+      Limit 400. Buy 1: 0 held, 0 open, passes, open is 100. Buys 2, 3 and 4 take
+      open to 200, 300 and 400. Buy 5 would make 500, so the gate refuses it and
+      tells the rule why. Then the fills come back: buy 1 fills, and held is 100
+      with 300 open. The total hasn't moved. Open sells never make room for a buy: a
+      sell may not fill.
+    cost: >-
+      Shares are set aside for orders that may never fill, so a good order can be
+      refused for a while. An order that is never answered would hold its place for
+      good.
+    leaves_open: >-
+      The limit holds, as long as the gate and the rule keep up. When news breaks,
+      prices come faster than a rule can look at them.
+    numbers: [reply_ms]
+    term: reservation
+    pictures: ['five-buys:reserve', map:reserve]
+    ask: Held is 0 when all five buys arrive. What should the gate count instead?
+    wrong:
+      - says: 'Wait for each answer before letting the next order through'
+        works_at_a_cost: 'the limit holds, but every order for the account waits a full reply behind the last one'
+      - says: 'Count open buys less open sells'
+        breaks: 'if the sells don''t fill and the buys do, the account is over its limit'
+      - says: 'Lower the limit to leave some room'
+        breaks: 'dozens of buys can arrive before the first answer, so no margin is big enough'
+    exit: Why is an order counted when it passes, and when is it given back?
+
+  - id: newest-price
+    title: Decide on the newest price
+    reason:
+      kind: number
+      n: hot_ticks
+      against: rule_rate
+      says: 'News breaks, and Marlin sends {{hot_ticks}}. A slow rule takes {{rule_ms}} a call, so it gets through {{rule_rate}}. Queue the rest, and after {{surge_s}} it is deciding on a price {{lag_s}} old.'
+    idea: >-
+      Keep a slot, not a queue. A feed handler sends each price to the runners
+      that need it, with the exchange's own number on it. A runner
+      holds one slot for each stock, and a new price overwrites the old. When the
+      rule is free, it is called with whatever is in the slot. Averages and volumes,
+      which need every trade, are worked out by the feed handler and sent along with
+      the price. The gate keeps the same slots. It also remembers, for the last
+      {{stale_ms}}, when each price was replaced. An order names the price it was
+      decided on, and the gate refuses it if a newer one replaced that price longer
+      ago than that, by the gate's own clock. A slow call and the hop to the gate
+      take less than that, so a slow rule on a busy stock still gets its orders
+      through. The gate also refuses a worst price too far from the
+      best on offer, so a broken rule can't pay $200 for a $20 share.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Queue every price for every rule'
+        verdict: breaks
+        why: 'a rule that falls behind trades on prices that are gone'
+      - try: 'Run copies of the rule to share the prices'
+        verdict: breaks
+        why: 'two copies decide at once, neither knowing what the other just ordered'
+      - try: 'One slot for each stock, always the newest price'
+        verdict: 'our pick'
+    cost: >-
+      A rule doesn't see every price. One that came and went during a single call
+      passes unseen, and step 10 has to be able to say so. And a rule that takes over
+      about {{slowest_rule_ms}} can't trade a busy stock at all.
+    leaves_open: >-
+      The price now reaches the rule in time. But every order still locks the
+      account's row in the table, and one price wakes all of an account's strategies
+      at once.
+    numbers: [hot_ticks, rule_ms, rule_rate, surge_s, lag_s, stale_ms, slowest_rule_ms]
+    term: conflation
+    pictures: [slot-or-queue, map:newest-price]
+    ask: Prices come twice as fast as the rule can take them. What should it do with the ones it hasn't looked at?
+    wrong:
+      - says: 'Queue them, and catch up later'
+        breaks: 'while the news lasts it only falls further behind, and trades on old prices'
+      - says: 'Give the rule a faster machine'
+        works_at_a_cost: 'it helps until a busier stock or a slower rule comes along'
+    exit: What does a rule miss with a slot, and why is that better than a queue?
+
+  - id: one-owner
+    title: Check limits without waiting in line
+    reason:
+      kind: number
+      n: last_wait_ms
+      against: budget_ms
+      says: 'Ines runs {{strategies_per_account}}, and one price move sets them all off. Each check locks the account''s row until its write is copied, up to {{db_check_ms}}. The tenth can take {{last_wait_ms}}. We have {{budget_ms}}.'
+    idea: >-
+      Keep the counts in the gate's memory, and give each account to exactly one
+      gate. All of Ines's strategies send to the same gate, whatever the stock,
+      because the limits are on the account: its shares, its orders a second, its
+      loss in a day. That gate handles one order at a time in one thread, so
+      check-and-count can't be cut in two, with no lock and no trip to a database.
+      We run several gates, each with its own accounts and its own exchange login,
+      so one gate stopping doesn't stop everyone.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A database row for each account'
+        verdict: breaks
+        why: 'one order alone fits. Orders for the same account queue for the row, and the last ones run late'
+      - try: 'A shared cache such as Redis, with the check run as one script'
+        verdict: 'works at a cost'
+        why: 'fast enough, but one more hop, and a failover can lose the last counts it held'
+      - try: 'Any gate takes any order, each with a share of the limit'
+        verdict: 'works at a cost'
+        why: 'with 200 of the 400 on each of two gates, a buy of 300 fits the account and neither gate'
+      - try: 'One gate for each account, counting in memory'
+        verdict: 'our pick'
+    cost: An account's orders can't be spread over machines. Our ceiling for an account is {{account_rate}}, and one thread can check {{thread_rate}}.
+    leaves_open: The counts exist only in one process's memory. That process will stop one day, with orders out.
+    numbers: [strategies_per_account, db_check_ms, last_wait_ms, budget_ms, account_rate, thread_rate]
+    term: single-writer
+    pictures: [ten-orders, map:one-owner]
+    ask: Ten of Ines's strategies want to trade at the same moment, and share one limit. How do we check each without making the last one wait?
+    wrong:
+      - says: 'Split the database over more machines'
+        breaks: 'all ten orders are for one account, so they still queue for the same row'
+      - says: 'Give each strategy its own gate'
+        breaks: 'the limit is on the account. Two gates would each allow up to all of it'
+    exit: Why is work split by account, and not by strategy or by stock?
+
+  - id: write-first
+    title: Write the order down before it leaves
+    reason:
+      kind: example
+      says: 'The gate has passed four of Ines''s buys when its machine dies. The new gate starts with empty counts: 0 held, 0 open. It would let her buy 400 more.'
+    idea: >-
+      Before an order leaves, the gate adds a record of it to a log, and waits until
+      most of the log's copies have it. Only then does the order go out. Refusals,
+      answers and fills go in the same log, in order. A new gate reads the log and
+      gets the same counts back. A standby gate reads along all day, so it starts
+      nearly up to date. The checks don't wait for the log: ten orders are checked
+      one after another, and their ten records are written together.
+    moves: [wrong-answer-failing, cost-split]
+    options:
+      - try: 'Send the order, then write it down'
+        verdict: breaks
+        why: 'dying between the two leaves a real order that no record knows of'
+      - try: 'Write in the background, a few times a second'
+        verdict: breaks
+        why: 'the last moments are missing, and those hold exactly the orders still open'
+      - try: 'Write first, then send'
+        verdict: 'our pick'
+    why_enough: >-
+      Add up the whole way from price to order, each part at its slow end: the feed
+      handler, the hop to the runner, the wait for a call already running, the rule,
+      the hop to the gate, the gate's checks with the price's age among them, the
+      log and the send. That's {{path_ms}} of the {{budget_ms}}, with the log's part
+      {{log_write_ms}}.
+    cost: 'Up to {{log_write_ms}} on every order. And if the log can''t take a record, no buy or sell may leave: we would rather miss a trade than make one we can''t account for. A cancel may still go, since it only takes risk away.'
+    leaves_open: The log can hold an order that never left. After a crash, written down doesn't mean sent.
+    numbers: [log_write_ms, path_ms, budget_ms]
+    term: write-ahead-log
+    pictures: ['gate-dies:write-first', path-budget, map:write-first]
+    ask: The gate's counts must survive its machine. Do we write an order down before sending it, or after?
+    wrong:
+      - says: 'After, so the order isn''t delayed'
+        breaks: 'if the gate dies in between, the exchange has an order nobody here knows about'
+      - says: 'Rebuild the counts by asking the exchange'
+        works_at_a_cost: 'it knows the orders, not which strategy sent them or why, and it can''t show what we refused. We will ask it too, in the next step'
+    exit: Which is the safer mistake, a record with no order or an order with no record?
+
+  - id: ask-exchange
+    title: Settle an order nobody answered
+    reason:
+      kind: example
+      says: 'The new gate reads the log. Buys 3 and 4 are there, with no answer after them. Did they leave before the machine died? Did they fill?'
+    idea: >-
+      Never guess, ask. Every order carries an id we made and wrote in the log. The
+      new gate first claims the log, which from then on refuses the old gate's
+      records, so the old one can send nothing new. Then it takes over the old
+      gate's exchange login, which cuts the old connection. Now nothing more can
+      arrive from the old gate, and it asks the exchange about every order in the
+      log with no final answer. Filled: count the shares. Open: keep it reserved.
+      Never seen: give the shares back. It doesn't send that one again, because the
+      price has moved; the rule will decide afresh. A healthy gate asks the same
+      question about any order with no answer after {{ask_after_s}}. But its own
+      connection isn't cut, so "never seen" may only mean "not yet". It keeps those
+      shares counted until a final answer, or cuts and reopens its connection first,
+      as a new gate does.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Assume it never left, and give the shares back'
+        verdict: breaks
+        why: 'if it did fill, the account holds 100 more than we think, and the limit is broken'
+      - try: 'Send it again with the same id'
+        verdict: 'works at a cost'
+        why: 'the exchange refuses a repeat, so no double buy. But if it never arrived, we now buy on an old price'
+      - try: 'Ask the exchange what became of it'
+        verdict: 'our pick'
+    worked: >-
+      The log shows buys 1 to 4 passed, and fills for 1 and 2. The exchange says 3
+      is filled, and it never saw 4. So 300 are held, none are open, and there is
+      room for 100. A fill reported twice is counted once, by the exchange's own id
+      for it.
+    cost: >-
+      For about {{takeover_s}}, the accounts on that gate can't trade, not even to
+      sell. Their open orders can still fill meanwhile, and are counted when the new
+      gate asks.
+    leaves_open: Our own failures are covered. Ines's strategy can still do harm inside its limits, and she has no way to stop it.
+    numbers: [ask_after_s, takeover_s]
+    term: reconciliation
+    pictures: [after-the-crash, map:ask-exchange]
+    ask: The log says buy 4 passed, and nothing says what happened next. What should the new gate do with it?
+    wrong:
+      - says: 'Send it again'
+        breaks: 'if it never arrived, this buys on a price that is seconds old'
+      - says: 'Forget it after a timeout'
+        breaks: 'it may have filled. No answer is not a no'
+    exit: Why must the old connection be cut before the new gate asks?
+
+  - id: stop
+    title: Stop a strategy that no longer listens
+    reason:
+      kind: example
+      says: 'Another morning, version 1 is running and Marlin jumps. Two of its buys are waiting at the exchange, below the price. Ines presses stop, and the runner it''s on has stopped answering us.'
+    idea: >-
+      Stop at the gate, not at the strategy. A control service saves "stopped" in
+      its own database and tells the account's gate, again and again until the gate
+      confirms. The gate takes a stop ahead of waiting orders, writes it in the log,
+      and refuses everything from that strategy from then on. Next it cancels the
+      strategy's open orders. Last, the runner ends the process, whenever it can be
+      reached. Ines sees "stopping" until the exchange has answered every cancel,
+      then "stopped". A gate that starts up reads the saved state before it lets
+      anything out, so a stop pressed while a gate is down still holds, and
+      cancels what that strategy still has waiting. The control service has a second
+      copy of its own, in case its machine dies.
+    moves: [numbered-flow, wrong-answer-failing]
+    options:
+      - try: 'End the process on the runner'
+        verdict: breaks
+        why: 'orders at the exchange live on without it, and we can''t end what we can''t reach'
+      - try: 'Set a flag that the strategy checks'
+        verdict: breaks
+        why: 'a stuck strategy never checks it'
+      - try: 'Refuse its orders at the gate, then cancel what''s open'
+        verdict: 'our pick'
+    worked: >-
+      A cancel is a request. Of Ines's two waiting buys, one is cancelled, and the
+      other fills while the cancel is on its way. She sees "stopped: 1 cancelled, 1
+      filled", and keeps those 100 shares unless she asked us to sell on a stop.
+    cost: A stop ends the trading, not the risk. The shares she holds still rise and fall. Selling them is a new order, and goes through the gate like any other.
+    leaves_open: Somebody had to press it. Ines started this so she could do something else.
+    numbers: []
+    term: kill-switch
+    pictures: [stop-flow, map:stop]
+    ask: Ines presses stop, and the machine running her strategy doesn't answer. How do we make sure nothing more is bought?
+    wrong:
+      - says: 'End the process'
+        breaks: 'the two orders at the exchange can still fill, and this runner isn''t answering'
+      - says: 'Say "stopped" as soon as the cancels are sent'
+        breaks: 'an order can fill before its cancel gets there, and Ines would believe it hadn''t'
+    exit: What are the three things a stop does, and why in that order?
+
+  - id: loss-limit
+    title: Stop a loss nobody is watching
+    reason:
+      kind: number
+      n: loss_per_s
+      says: 'Version 2 sends one order at a time, but sells at $19 or more. So it buys 100 at 20.01, sells them at 19.99, and starts again. Every order passes, and it loses {{loss_per_s}}.'
+    idea: >-
+      Give the gate a limit on the outcome, not only on the orders. The gate already
+      has every fill and the newest price. So it keeps each strategy's and each
+      account's result for the day: what sells brought in, less what buys cost, plus
+      what the shares held would fetch now at the price buyers offer, less what the
+      shares it started the day with were worth then. It works this out again at
+      every fill and every new price. When a strategy's loss passes its limit, the
+      gate stops it, with the stop from the last step, and tells Ines. When the
+      account's loss does, it stops all the account's strategies. Only a person can
+      start them again.
+    moves: [tiny-example, breaking-number]
+    worked: >-
+      Version 2, called with the last trade and what it holds: with an order still
+      open, do nothing. Holding some, and the price is 19 or more: sell them all.
+      Otherwise, the price is 20 or less and held is under 300: buy 100. Marlin last
+      traded at 20.00, with sellers asking 20.01 and buyers offering 19.99. So it
+      buys, holds 100, sells, holds 0, and buys again. Each round loses 2 cents on
+      each of 100 shares. Each order takes one reply, so a round takes two, and
+      there are {{rounds_per_s}}. Her limit is {{loss_limit}}, and it is reached
+      after {{trip_after_s}}. By then every single order has been within its limits.
+    cost: >-
+      It's a trigger, not a promise. If the price jumps, the loss can be past the
+      limit before any order could have been sent. And a limit set too tight stops a
+      good strategy on a bad morning.
+    leaves_open: Trading has stopped, though the shares she holds can still lose. Now Ines asks two things. What did it do, and why? And how does she fix it without paying to find out?
+    numbers: [loss_per_s, rounds_per_s, loss_limit, trip_after_s]
+    term: mark-to-market
+    pictures: [small-losses, map:loss-limit]
+    ask: Version 2 never holds more than 100 shares, and every order it sends is fine. What would tell us something is wrong?
+    wrong:
+      - says: 'Lower the limit on shares held'
+        breaks: 'it only ever holds 100, which is one order'
+      - says: 'Limit the orders a second'
+        works_at_a_cost: 'it slows the loss and never ends it, and it slows good strategies too'
+    exit: Why do limits on each order miss a strategy that loses a little every time?
+
+  - id: replay
+    title: Explain a decision afterwards
+    reason:
+      kind: example
+      says: 'Looking back over the week, Ines sees that Marlin touched 19.99 at 14:02 on Tuesday, and version 1 bought nothing. She asks why. The gate''s log can''t say: no order ever reached it.'
+    idea: >-
+      Record what the function was given, not only what it did. For every call, the
+      runner saves the version and every argument: the price and its number, the
+      averages and volumes that came with it, the shares held and on order, the
+      time, and the function's own notes from its last call. It saves what came back
+      too, even when that was nothing. The box gives the function no clock, no
+      random numbers and nothing else to read, and clears its memory after each call,
+      so the notes are all it carries over. So the same version with the same
+      input gives the same answer, and we can run any call again. The feed handler
+      saves every price with its number, so the prices nobody was given are there too.
+      Most calls order nothing, so these records go to files in batches, off the
+      order's path. A call that does order sends its input with the order, and the
+      gate writes both in the log.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let customers print their own log lines'
+        verdict: breaks
+        why: 'they show what the author thought to print, and never the case nobody expected'
+      - try: 'Keep the exchange''s prices, and run the rule over them again'
+        verdict: breaks
+        why: 'the rule didn''t see every price, so the rerun would buy at 19.99 and the real one didn''t'
+      - try: 'Record each call''s input and answer'
+        verdict: 'our pick'
+    worked: >-
+      At 14:02 the saved prices show 20.02, 19.99 and 20.01, all within one
+      millisecond. The records show calls with 20.02 and 20.01. The rule was busy
+      while 19.99 was in the slot, and was never given it. That's the answer to
+      Ines, and it can be checked by running the two calls again.
+    cost: >-
+      {{call_bytes_day}} of records a day, on cheap storage. A runner that dies
+      loses up to its last second of calls that ordered nothing. Calls that sent an
+      order are safe in the log.
+    leaves_open: We can run a version again on what it saw. So we can also run a new version before it touches money.
+    numbers: [call_bytes_day]
+    term: deterministic-replay
+    pictures: [given-and-missed, map:replay]
+    ask: Ines asks why her strategy did nothing at 14:02. What would we need to have written down?
+    wrong:
+      - says: 'The gate''s log has every order'
+        breaks: 'there was no order, so there''s nothing in it'
+      - says: 'Replay the exchange''s prices through the rule'
+        breaks: 'the rule skipped some prices, so the rerun gives a different answer from the real one'
+      - says: 'Put every call in the gate''s log'
+        works_at_a_cost: 'complete, but orders would share the log with a flood of calls that ordered nothing'
+    exit: Why record what the rule was given, when we already have every price?
+
+  - id: deploy
+    title: Put a new version live safely
+    reason:
+      kind: example
+      says: 'Version 2 fixed one mistake and brought another. We found out by losing {{loss_limit}} of Ines''s money. She now has a version 3.'
+    idea: >-
+      Let a new version trade with pretend money first. Version 3 runs beside the
+      old one on the same live prices, but its orders go to a pretend gate: the same
+      limits, and made-up fills after the usual wait. A pretend buy fills at the
+      price sellers ask, and a pretend sell at the price buyers offer. It runs over
+      recorded days the same way, on the prices we saved. If its loss limit stops it
+      there, it can't go live. When Ines says go, we stop the old version with step
+      8's stop and wait for its cancels. Then the new version takes over the shares
+      and the day's result, with tighter limits of its own for the first day. A new
+      version never resets the loss limit. Every start gets a new run
+      number, and the gate takes orders from the newest run only, so two copies
+      never trade at once. Going back is the same switch, the other way.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Swap it in, and watch closely'
+        verdict: breaks
+        why: 'version 2 reached its loss limit in {{trip_after_s}}, with real money'
+      - try: 'Run both live, and compare'
+        verdict: breaks
+        why: 'both trade the same shares, and each sells what the other bought'
+      - try: 'Run the new one on pretend money, then switch at the gate'
+        verdict: 'our pick'
+    worked: >-
+      Put version 2 through this, on the same prices. In the pretend gate it buys at 20.01 and sells at
+      19.99, over and over, and its pretend loss passes {{loss_limit}} after
+      {{trip_after_s}}. It never gets near the exchange.
+    cost: >-
+      A pretend fill is kinder than a real one: nobody else is racing for the same
+      shares. So a pretend run finds mistakes in the rule, not whether it makes
+      money. The low limits of the first day are for the rest. And during a switch,
+      neither version trades for a moment.
+    leaves_open: Nothing. This is the final design.
+    numbers: [loss_limit, trip_after_s]
+    term: shadow-deployment
+    pictures: [pretend-run, map:deploy]
+    ask: How could Ines have found version 2's mistake before it cost her anything?
+    wrong:
+      - says: 'Test it on last year''s prices'
+        works_at_a_cost: 'it catches this mistake, and we do it too. But it says nothing about live speed, or a price pattern last year didn''t have'
+      - says: 'Start version 3 while version 2 still runs'
+        breaks: 'both trade the same account, and each acts on shares the other bought'
+    exit: What can a pretend run find, and what can't it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-order
+      title: One price, one order, one fill
+      lines:
+        - A new price for Marlin arrives, 19.98, with the exchange's number on it. The feed handler sends it to the runners and the gates that need it.
+        - The runner puts it in Marlin's slot, and calls version 3 with it as soon as the function is free.
+        - The function returns "buy 100". The runner sends the order to Ines's gate, with the input it was decided on.
+        - The gate checks the run number, that it hasn't seen this order before, the price's age and the limits. It counts 100 more shares as open.
+        - The gate writes the order and its input to the log, and waits for most copies to have it.
+        - The gate sends the order to the exchange, with our id on it.
+        - The exchange reports a fill. The gate writes it to the log, and moves 100 from open to held.
+        - The function is called again, now with 100 held.
+    - id: flow-deploy
+      title: A new version, from upload to live
+      lines:
+        - Version 3 is live. Weeks later, Ines uploads version 4. The control service saves it under its own number, and it never changes after that.
+        - A spare runner runs it on recorded days, then on live prices, against the pretend gate.
+        - Its loss limit never stops it, so Ines may put it live, and does. The control service tells her gate to stop version 3.
+        - The gate refuses version 3's orders, and cancels the open ones.
+        - The exchange answers every cancel, so the gate knows exactly what the strategy holds.
+        - The gate opens for version 4's run number, with the first day's tighter limits.
+        - Version 4 gets its first call, with the shares version 3 left and the day's result so far.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: hostile-code
+    title: 'Running code we didn''t write'
+    covers: 'the closed box each strategy runs in, its share of processor and memory, ending a call that never returns and what its open orders do then, and strategies as settings instead of code'
+  - id: old-one-wakes
+    title: 'When the old gate or runner wakes up'
+    covers: 'who notices a silent machine and after how long, why a wrong guess is safe, how the log refuses the old gate and the gate refuses the old run, snapshots so a new gate starts quickly, why the old gate can''t log back in and cut the new one, an order a runner sends twice and two orders from one call, a runner that dies mid-call, and moving an account to another gate without two owners'
+    pictures: [old-gate-wakes]
+  - id: control-down
+    title: 'When the control service is down'
+    covers: 'a second copy and a database on several machines, who is in charge, what gates go on enforcing, what Ines sees when she presses stop, and a gate that starts and can''t read who is stopped'
+  - id: feed-stops
+    title: 'When the prices stop, or the line drops'
+    covers: 'telling a quiet stock from a dead feed with a regular "still here" message, refusing new buys while blind, what happens to orders already waiting, a second feed handler, cancels that can''t get through, asking the exchange to cancel everything when our line drops, a second line, and what Ines sees while we don''t know'
+    pictures: [quiet-or-dead]
+  - id: changing-limits
+    title: 'Changing a limit'
+    covers: 'who may raise one, our ceiling above it, a new limit written in the log like an order, cancelling open buys when a limit is lowered, letting through sells that shrink a holding over its limit, two of Ines''s strategies trading against each other, and stopping every strategy at once'
+  - id: sizing
+    title: 'How many runners, and how much storage'
+    covers: 'why the number of strategies decides the runners, sizing for the moment every rule wakes at once and not for the average, who waits when runners are short, storing each price once and pointing to it, and years of records'
+    pictures: [cores]
+  - id: prove-it
+    title: 'Proving a record wasn''t changed'
+    covers: 'records only added to, each carrying a fingerprint of the one before, copies kept out of our own reach, and comparing our counts with the exchange''s at the end of each day'
+  - id: faster
+    title: 'If milliseconds are too slow'
+    covers: 'what goes when the budget is microseconds: the hops between machines, the wait for the log''s copies, and customers'' own code in the path; and what a check on the network card can and can''t hold'
+
+pictures:
+  - id: question
+    shows: 'Customers'' rules and an exchange''s prices in, orders and reasons out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: five-prices
+    shows: 'Five prices, five buys, and the first answer still on its way'
+    kind: 'hand-made drawing, prices and orders on one time line'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-rule, gate, reserve, newest-price, one-owner, write-first, ask-exchange, stop, loss-limit, replay, deploy]
+    note: 'the gate comes between the runner and the exchange at gate; the holdings table leaves at one-owner; the standby gate comes with the log at write-first; reserve and loss-limit change only what the gate says it keeps'
+  - id: one-call
+    shows: 'One call of Ines''s function: what goes in and what comes out'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-rule
+  - id: only-way-out
+    shows: 'A strategy in its closed box, and the one door to the exchange'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: gate
+  - id: five-buys
+    shows: 'The same five buys against a limit of 400: counting held, then held and on the way'
+    kind: 'stacked bars against a line, two stages'
+    look: sketch
+    where: [gate, reserve]
+    stages: [gate, reserve]
+  - id: slot-or-queue
+    shows: 'Marlin''s prices reaching a busy rule through a queue, and through a slot'
+    kind: 'side by side, animated'
+    look: sketch
+    where: newest-price
+  - id: ten-orders
+    shows: 'Ten orders for one account, queuing for a row and in one gate''s memory'
+    kind: 'bars on a time axis, with the time we have marked'
+    look: clean
+    where: one-owner
+  - id: gate-dies
+    shows: 'The gate dying between its two actions, in either order'
+    kind: 'two short sequences, two stages'
+    look: sketch
+    where: write-first
+    stages: [send-first, write-first]
+  - id: path-budget
+    shows: 'From price to order, part by part, against the time we have'
+    kind: 'bar split into parts, to scale'
+    look: clean
+    where: write-first
+  - id: after-the-crash
+    shows: 'The new gate takes over, asks about buys 3 and 4, and sets its counts'
+    kind: 'numbered sequence, step-through'
+    look: sketch
+    where: ask-exchange
+  - id: stop-flow
+    shows: 'Ines presses stop: refuse, cancel, then end the process'
+    kind: 'numbered sequence'
+    look: sketch
+    where: stop
+  - id: small-losses
+    shows: 'Shares held and the day''s result while version 2 runs'
+    kind: 'hand-made drawing, two rows on one time axis'
+    look: sketch
+    where: loss-limit
+  - id: given-and-missed
+    shows: 'Prices at 14:02: what the feed sent, and what the rule was given'
+    kind: 'two rows on one time axis'
+    look: sketch
+    where: replay
+  - id: pretend-run
+    shows: 'The live version and the new one on the same prices, one with pretend money'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: deploy
+  - id: flow-order
+    shows: 'One price, one order, one fill'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-deploy
+    shows: 'A new version, from upload to live'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and what survives a restart'
+    kind: tables
+    look: clean
+    where: final
+  - id: old-gate-wakes
+    shows: 'A gate that froze, wakes, and is refused'
+    kind: 'numbered sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: quiet-or-dead
+    shows: 'A stock with no trades, and a feed that has stopped'
+    kind: 'two rows on one time axis'
+    look: clean
+    where: 'go deeper'
+  - id: cores
+    shows: 'Cores the runners need, on average and when every rule wakes'
+    kind: bars
+    look: clean
+    where: 'go deeper'

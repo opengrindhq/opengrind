@@ -1,0 +1,190 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a platform where customers' trading strategies run by themselves on live prices and place orders. There are {{strategies}}. An order must leave within {{budget_ms}} of the price, for 99 in 100, and pass the account's limits first. Strategies must be easy to stop and to change safely, and every decision must be explainable afterwards.
+plan:
+- part: 'Scope: who writes the rules, how fast, which limits'
+  minutes: 5
+- part: One rule running, and a check it can't skip
+  minutes: 8
+- part: Fast prices, shared limits, and a gate that dies
+  minutes: 15
+- part: Orders with no answer, stopping, and slow losses
+  minutes: 10
+- part: Explaining a decision, and a new version
+  minutes: 7
+checkpoints:
+- id: around-the-check
+  case: A customer's code crashes on purpose just before the check would run. Can its order still reach the exchange?
+  passes: No. The check runs in another service, and only that service can log in to the exchange.
+  steps:
+  - gate
+  - hostile-code
+  hints:
+  - Where does your check run, and who can stop it running?
+  - What could the strategy do if it had no way to reach the exchange?
+  - Give the exchange login to one gate, and nothing else.
+- id: five-buys
+  case: Her limit is 400 and she holds 0. Five buys of 100 arrive before the exchange has answered any. How many leave?
+  passes: Four. Each is counted when it passes, so the fifth would make 500 and is refused.
+  steps:
+  - reserve
+  hints:
+  - What does "shares held" read when the fifth buy arrives?
+  - The gate knows about the first four, even with no answer yet.
+  - Count held, plus open buys, plus this order, in the same step as the check.
+- id: open-sell
+  case: She holds 400, her limit, and has an open sell of 100. A buy of 100 arrives. Does it pass?
+  passes: No. The sell may never fill, so it makes no room until it does.
+  steps:
+  - reserve
+  hints:
+  - What if the buy fills, and the sell doesn't?
+  - An open order is only a hope until the exchange reports a fill.
+  - Count open sells on their own, and never use them to make room for a buy.
+- id: news-burst
+  case: Marlin sends {{hot_ticks}}, and a rule gets through {{rule_rate}}. After {{surge_s}} of that, what should the rule be deciding on, and how old is it?
+  passes: The newest price, at most one call old. The ones in between are skipped.
+  steps:
+  - newest-price
+  hints:
+  - How long is the line after one second? After ten?
+  - Would you rather act on every price, or on the latest?
+  - Keep one slot for each stock, and let a new price overwrite the old.
+- id: ten-at-once
+  case: Ten strategies on one account order at the same moment. How long does the tenth wait for its check?
+  passes: Far less than a millisecond. One gate owns the account, and counts in memory.
+  steps:
+  - one-owner
+  hints:
+  - What do all ten orders have to read and change?
+  - A saved and copied row takes up to {{db_check_ms}} each time.
+  - Give each account to one gate that checks one order at a time in memory.
+- id: gate-dies
+  case: The gate dies just after passing buy 4. What does its replacement believe she holds and has open?
+  passes: Exactly what the log says, since each order was written to most copies before it left.
+  steps:
+  - write-first
+  hints:
+  - Where do the counts live, apart from the gate's memory?
+  - Which is worse, a record with no order, or an order with no record?
+  - Write each order to a log on several machines before you send it.
+- id: no-answer
+  case: The log shows buy 4 passed, with nothing after it. Does your new gate count it, drop it or send it again?
+  passes: None of these at first. It cuts the old gate's connection, asks the exchange, and acts on the answer.
+  steps:
+  - ask-exchange
+  hints:
+  - Can you tell from the log whether it left?
+  - Who does know? And could the order still be on its way when you ask?
+  - Take over the login, which cuts the old line. Then ask about it by its id.
+- id: silent-runner
+  case: Ines presses stop. Her runner doesn't answer, and two buys wait at the exchange. What stops them, and what does she see?
+  passes: The gate refuses new orders and cancels the two. She sees "stopping" until the exchange has answered both cancels.
+  steps:
+  - stop
+  hints:
+  - Do the orders at the exchange need the runner?
+  - Every order passes one place that does still answer.
+  - Refuse at the gate, cancel what's open, and say "stopped" only when the exchange has answered.
+- id: slow-leak
+  case: A strategy buys at 20.01 and sells at 19.99, over and over. Every order is within its limits. What stops it, and when?
+  passes: A limit on the day's loss, kept by the gate. At {{loss_limit}}, it trips after {{trip_after_s}}.
+  steps:
+  - loss-limit
+  hints:
+  - Which of your limits look at more than one order?
+  - The gate sees every fill, and the price now.
+  - Work out the day's result at every fill and price, and stop the strategy past a limit.
+- id: yesterdays-shares
+  case: She starts the day with 300 shares, does nothing, and the price doesn't move. What result does your gate show?
+  passes: Nothing gained or lost. What the shares were worth this morning is taken off what they're worth now.
+  steps:
+  - loss-limit
+  hints:
+  - What have her buys cost today? What are her shares worth?
+  - Should shares from yesterday count as today's profit?
+  - Subtract what the opening shares were worth at the start of the day.
+- id: nothing-bought
+  case: At 14:02 the price touched 19.99, and the rule didn't buy. Can you show Ines why?
+  passes: Yes. The record of each call shows it was never given 19.99, and the saved prices show that it came and went during one call.
+  steps:
+  - replay
+  - newest-price
+  hints:
+  - Is there an order to look up?
+  - Did the rule see every price?
+  - Save what every call was given and what it answered, even when that was nothing.
+- id: bad-version
+  case: A new version sells as soon as it buys. How much real money does she lose before you find out?
+  passes: None. It trips its loss limit against a pretend gate, and can't go live.
+  steps:
+  - deploy
+  hints:
+  - Could it run on live prices without its orders being real?
+  - What would made-up fills have to look like for this loss to show?
+  - Send its orders to a pretend gate that fills buys at the asking price and sells at the offer.
+- id: old-gate
+  case: The old gate only froze. It wakes up after a new one has taken over, and tries to send an order. What stops it?
+  passes: The log refuses its record, because a newer gate has claimed it. And a gate never sends what it couldn't write.
+  steps:
+  - old-one-wakes
+  - ask-exchange
+  hints:
+  - What must a gate do before it sends anything?
+  - How could the log tell the old gate from the new one?
+  - Give each new owner a higher number, and have the log refuse a lower one.
+- id: sent-twice
+  case: A runner gets no reply, and sends the same buy to the gate again. How many buys reach the exchange?
+  passes: One. Each order carries its run number, its call number and its place in that call. The gate refuses one it has already seen.
+  steps:
+  - old-one-wakes
+  hints:
+  - How would the gate know it's the same buy, and not a second one?
+  - The runner knows which run and which call the order came from.
+  - Put both numbers on the order, and its place in the call, since one call can return two. Keep them in the log, and refuse a repeat.
+- id: silly-price
+  case: A broken rule offers $200 a share for 100 Marlin, while sellers ask 20.01. The size and the shares held are within her limits. Does the order leave?
+  passes: No. Its worst price is far above what sellers ask, so the gate refuses it.
+  steps:
+  - newest-price
+  hints:
+  - Which of your checks looks at the order's price?
+  - The gate gets the live prices. What could it compare?
+  - Refuse an order whose worst price is too far from the best price on offer.
+- id: stop-service-down
+  case: The machine that delivers stops has just died. A strategy passes its loss limit, and Ines presses stop on another. What happens to each?
+  passes: The gate stops the first by itself. The second waits a few seconds, until a second control service takes over, and Ines sees "not stopped yet".
+  steps:
+  - control-down
+  - loss-limit
+  hints:
+  - Which part works out the day's loss, and does it need that machine?
+  - What does a gate already hold in its own log?
+  - Run a second control service on a copied database, and tell Ines the stop isn't in force yet.
+self_check:
+  mid:
+  - I put the check in a separate service that alone can reach the exchange.
+  - I counted orders with no answer yet against the limit.
+  - I stopped a strategy at the gate, and cancelled its open orders.
+  - I gave a slow rule the newest price, not a queue.
+  senior:
+  - I gave each account to one gate, and said why it's by account.
+  - I wrote each order down before sending it, and added up the time that takes.
+  - I settled an order with no answer by asking the exchange.
+  - I limited the day's loss, not only each order.
+  - I recorded what every call was given, so it can be run again.
+  staff:
+  - I cut the old gate's connection before asking, and said why.
+  - I said what an old gate or an old run can still do when it wakes.
+  - I tried a new version on pretend money, and said what that can't show.
+  - I covered prices that stop, and a line to the exchange that drops.
+  - I sized the runners for every rule waking at once.
+variants:
+- id: limit-across-accounts
+  title: One limit across many accounts
+  change: A firm runs 500 accounts, and wants one limit over all of them together. One gate can't own that many. What changes?
+- id: two-exchanges
+  title: Two exchanges for one stock
+  change: Marlin trades on two exchanges, each with its own prices and logins. What does the gate count, and where does it send an order?
+- id: sixty-minute-rules
+  title: Rules that run once an hour
+  change: Most customers only want a rule that runs once an hour. Which parts of the design would you drop, and which must stay?
