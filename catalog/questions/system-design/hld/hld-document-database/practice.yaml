@@ -1,0 +1,187 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a document database for a marketplace. It stores {{listings}}, nested and of any shape, and apps find them by any field.
+  At peak, {{peak_changes}} arrive from many servers. A confirmed change is never lost or left half done, even when a server dies.
+plan:
+- part: 'Scope: the queries, and what "confirmed" promises'
+  minutes: 5
+- part: Storing documents, and finding them
+  minutes: 11
+- part: One change, whole, on one server
+  minutes: 11
+- part: Copies, and a lost server
+  minutes: 12
+- part: More changes than one server takes
+  minutes: 6
+checkpoints:
+- id: any-shape
+  case: Kettle has a maker and tags. Lamp has a bulb and neither of those. Tomorrow, kettles get a capacity. What do you change?
+  passes: Nothing. Each listing is one record with its own field names.
+  steps:
+  - whole-record
+  hints:
+  - Where are the names of the fields kept?
+  - A table fixes its columns for every row. A record needn't.
+  - Write each listing whole, with its field names inside it.
+- id: one-fetch
+  case: An app asks for listing 638. How many reads from disk is that, among {{listings}}?
+  passes: About one. The upper pages of the tree stay in memory, and the bottom page is read.
+  steps:
+  - id-tree
+  hints:
+  - What if the listings were sorted by id?
+  - A tree of pages narrows the range at each level.
+  - Use a B-tree by id. Its upper pages fit in memory, so only the bottom page is read.
+- id: nested-field
+  case: A shopper wants listings whose maker is in Porto. Lamp has no maker. What does the database read?
+  passes: Only the entries under Porto, then the listings they name. Lamp is filed under "missing".
+  steps:
+  - field-index
+  hints:
+  - The tree by id can't help here. What order would?
+  - A second tree can be sorted by the city.
+  - Keep an index on maker.city, whose entries hold a city and a listing's id.
+- id: cheapest
+  case: The tag kitchen matches {{kitchen_listings}}. How many listings do you fetch, to show the cheapest page of {{result_page}}?
+  passes: Only the ones on the page. One index has the tag first and then the price.
+  steps:
+  - compound
+  hints:
+  - Why does the tags index make you fetch them all?
+  - The entries under kitchen could already be in price order.
+  - Index the tag and then the price, walk to the start of kitchen, and stop after one page.
+- id: half-done
+  case: Kettle's price goes from 40 to 35. The power goes after the listing is saved, and before its index entries are. What does a
+    restart show?
+  passes: 35 everywhere. The change was on disk in the log before any page was touched, and the restart applies it.
+  steps:
+  - log-first
+  hints:
+  - What tells the restart that this change was under way?
+  - One small write could come before all the others.
+  - Write a log entry first, wait for the disk, and replay the log after a crash.
+- id: torn-entry
+  case: The power goes halfway through writing the log entry itself. What price does Kettle have, and what was Mira told?
+  passes: 40, and she was told nothing. The entry's checksum is wrong, so it's ignored.
+  steps:
+  - log-first
+  - checkpoints
+  hints:
+  - How could a restart know the entry is broken?
+  - A short number worked out from the entry's bytes can be stored with it.
+  - Check each entry's checksum, ignore a torn one, and confirm only after the entry is safely on disk.
+- id: lost-update
+  case: Mira's server sets the price to 35. Theo's adds the tag sale in the same second. What does Kettle look like after?
+  passes: Price 35, with the tag sale. Each server sent its change, not its whole copy.
+  steps:
+  - two-changes
+  hints:
+  - What does Theo's copy say about the price?
+  - Theo only meant to add a tag.
+  - Send the change itself, and let the database apply it to the newest version.
+- id: last-one
+  case: One kettle is left. Two shoppers press "buy" at the same moment. What does each see?
+  passes: One gets it, and the other sees "sold out". The check and the change are one step.
+  steps:
+  - two-changes
+  hints:
+  - Both apps read "one left". What happens next?
+  - The app's check is already old when its change arrives.
+  - Send "take one, only if there's one left", and check it inside the database.
+- id: counted-once
+  case: A report has counted Kettle at 40, and then its price drops to 35, further along the report's path. How often is Kettle
+    counted, and does Mira wait?
+  passes: Once, at 40, and she doesn't wait. The old version stays until the report is done.
+  steps:
+  - versions
+  hints:
+  - What if the change didn't wipe out the old price?
+  - The report could look only at what was there when it began.
+  - Keep old versions marked with their log entry, and skip anything later than the report's start.
+- id: dead-disk
+  case: The server says "confirmed", and its disk fails for good a moment later. Is the price still 35?
+  passes: Yes. A second server had the entry on disk before the word was said.
+  steps:
+  - copies
+  - majority
+  hints:
+  - Which disks had the change when Mira saw the word?
+  - Followers can copy the leader's log.
+  - Confirm only once two of three servers have the entry on disk.
+- id: stale-follower
+  case: North is gone. East has entry 412, and West stops at 411. West asks for votes first. What happens?
+  passes: East refuses, so West has one vote and can't win. East asks next, and wins.
+  steps:
+  - new-leader
+  hints:
+  - How many votes does a winner need?
+  - East can compare West's last entry with its own.
+  - A server refuses a log older than its own, by the last entry's leader number and then its entry number.
+- id: two-leaders
+  case: North was only cut off, and still thinks it leads. An app reaches it with a change. What happens to it?
+  passes: North can't confirm it. The others follow a newer leader and refuse North's entries, so the app gets no answer and tries again.
+  steps:
+  - new-leader
+  - leader-change
+  hints:
+  - What does North need before it can confirm anything?
+  - The other two have voted for a higher number.
+  - Number each leader. A server that voted for a newer one ignores the older.
+- id: more-changes
+  case: '{{peak_changes}} arrive, and one leader takes {{leader_changes}}. Does adding followers help?'
+  passes: No. You split the listings by a hash of the id, each part with its own leader and log.
+  steps:
+  - shards
+  hints:
+  - What does each follower do with a change?
+  - Several logs could each take a part of the listings.
+  - Split by a hash of the id, and give each part its own three servers.
+- id: tag-after-split
+  case: After the split, a shopper asks for the cheapest kitchen listings. Which servers answer?
+  passes: The leader of every shard. Each sends its cheapest page, and the router keeps the best.
+  steps:
+  - shards
+  hints:
+  - Where can a kitchen listing be?
+  - Each shard indexes only its own listings.
+  - Ask every shard for its cheapest page, and merge the answers by price.
+- id: bad-script
+  case: A script deletes a thousand listings by mistake. All three servers agree they're gone. Can you get them back?
+  passes: Yes. You restore a daily backup on spare servers, and replay the log to just before the script. Then you copy back the
+    listings whose ids are still absent.
+  steps:
+  - comeback
+  hints:
+  - Do the copies help here?
+  - You need the listings as they were at an earlier moment.
+  - Keep a daily backup and the log since, away from the servers, and replay up to that moment.
+self_check:
+  mid:
+  - I asked what "confirmed" promises, and how old a read may be.
+  - I stored each document whole, and found it by id in a sorted tree.
+  - I added an index for a nested field and for a list.
+  - I wrote a log entry before the pages.
+  - I kept three copies, with one leader.
+  senior:
+  - I picked one index for the filter and the sort, in the right order.
+  - I counted the places that one change touches.
+  - I sent changes with their conditions, not whole copies.
+  - I let a long query read as of one moment, with no waiting.
+  - I confirmed at two of three, and said why.
+  - I kept a server with an older log from taking over.
+  - I split by a hash of the id, and said what a query then costs.
+  staff:
+  - I said what a cut-off leader can do for reads, and stopped it.
+  - I made a retry count once.
+  - I added an index, and a shard, while changes carried on.
+  - I had an answer for a bad script that every copy repeats.
+  - I kept an email unique across all the profiles.
+variants:
+- id: mostly-writes
+  title: Far more changes than reads
+  change: The documents are now readings from millions of meters, written once and rarely read. Would you still pick a tree of pages?
+- id: tag-queries
+  title: Most reads are by tag
+  change: Queries by tag are now most of the load, and changes are rare. How would you split the indexes, and what must a change do then?
+- id: three-regions
+  title: Copies in three regions
+  change: The three copies now sit in three regions, far apart. What does "confirmed" cost, and which reads can stay close to the shopper?

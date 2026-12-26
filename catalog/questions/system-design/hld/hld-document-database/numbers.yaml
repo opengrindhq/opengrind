@@ -1,0 +1,212 @@
+# Document Database's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. The given ones are assumptions stated for this question.
+given:
+  - id: listings
+    label: Listings stored
+    value: 1000000000
+    unit: listings
+  - id: listing_bytes
+    label: One listing, with everything nested in it
+    value: 1000
+    unit: bytes
+  - id: disk_scan_rate
+    label: What one server's disk reads in a second, from start to end
+    value: 2000000000
+    unit: bytes/s
+  - id: disk_read_ms
+    label: One read from a random place on the disk
+    value: 0.1
+    unit: milliseconds
+  - id: page_bytes
+    label: One page of a tree
+    value: 16000
+    unit: bytes
+  - id: listings_per_page
+    label: Listings in one bottom page, with room left for more
+    value: 10
+    unit: listings
+  - id: children_per_page
+    label: Pages below that one upper page points to
+    value: 500
+    unit: pages
+  - id: kitchen_listings
+    label: Listings with the tag kitchen
+    value: 2000000
+    unit: listings
+  - id: result_page
+    label: Listings shown on one page of results
+    value: 20
+    unit: listings
+  - id: query_limit
+    label: How long a query may run before it's stopped
+    value: 30
+    unit: minutes
+  - id: query_wait
+    label: How long a router waits for one shard's part of a results page
+    value: 2
+    unit: seconds
+  - id: trip_ms
+    label: One trip to another data centre and back, at the slowest 1 in 100
+    value: 2
+    unit: milliseconds
+  - id: save_ms
+    label: Saving a log entry to disk, at the slowest 1 in 100
+    value: 1
+    unit: milliseconds
+  - id: silence
+    label: How long a follower waits without a signal before it asks for votes
+    value: 5
+    unit: seconds
+  - id: stagger
+    label: The random wait added to that, at most
+    value: 1
+    unit: seconds
+  - id: peak_changes
+    label: Changes a second at peak
+    value: 40000
+    unit: changes a second
+  - id: reads_per_change
+    label: Reads for each change
+    value: 5
+    unit: reads
+  - id: leader_changes
+    label: Changes a second one leader takes, with its reads beside them
+    value: 10000
+    unit: changes a second
+  - id: room
+    label: Share of that limit a leader is planned to run at, at peak
+    value: 50
+    unit: '%'
+  - id: copies
+    label: Servers that hold each listing
+    value: 3
+    unit: servers
+  - id: slices
+    label: Slices of ids, spread over the shards
+    value: 1024
+    unit: slices
+  - id: entry_bytes
+    label: One entry in the log
+    value: 300
+    unit: bytes
+  - id: checkpoint_every
+    label: How often a server saves a checkpoint
+    value: 60
+    unit: seconds
+  - id: log_keep
+    label: How much of the log a server keeps
+    value: 6
+    unit: hours
+  - id: copy_rate
+    label: Speed of a full copy to a new server, held back so requests stay quick
+    value: 200000000
+    unit: bytes/s
+
+sums:
+  - id: data_bytes
+    label: All the listings, one copy
+    formula: listings * listing_bytes
+    unit: bytes
+    how: '{{listings}}, at {{listing_bytes}} each'
+  - id: scan_time
+    label: Reading the whole file on one server
+    formula: data_bytes / disk_scan_rate
+    unit: seconds
+    how: '{{data_bytes}}, read at {{disk_scan_rate}}'
+  - id: tree_levels
+    label: Levels in the tree of listings
+    formula: 1 + ceil(log2(listings / listings_per_page) / log2(children_per_page))
+    unit: levels
+    how: 'bottom pages of {{listings_per_page}}, then a page for every {{children_per_page}} below, level by level, until one page is left'
+  - id: inner_bytes
+    label: All the upper pages of that tree
+    formula: (ceil(listings / listings_per_page / children_per_page) + ceil(listings / listings_per_page / children_per_page ** 2) + 1) * page_bytes
+    unit: bytes
+    how: 'every page above the bottom level, at {{page_bytes}} each'
+  - id: kitchen_time
+    label: Fetching every kitchen listing, one after another
+    formula: kitchen_listings * disk_read_ms / 1000
+    unit: seconds
+    how: '{{kitchen_listings}}, at {{disk_read_ms}} for each read'
+  - id: page_time
+    label: Fetching one page of results
+    formula: result_page * disk_read_ms
+    unit: milliseconds
+    how: '{{result_page}}, at {{disk_read_ms}} for each read'
+  - id: others_per_kitchen
+    label: Listings for each kitchen one
+    formula: listings / kitchen_listings
+    how: '{{listings}} over {{kitchen_listings}}'
+  - id: price_walk_time
+    label: Walking all prices and fetching each listing, to fill one page of results
+    formula: result_page * others_per_kitchen * disk_read_ms / 1000
+    unit: seconds
+    how: '{{result_page}} to find, about {{others_per_kitchen}} fetched for each, at {{disk_read_ms}} a read'
+  - id: confirm_ms
+    label: From the leader getting a change to a second server having it
+    formula: trip_ms + save_ms
+    unit: milliseconds
+    how: 'a trip to another data centre and back, {{trip_ms}}, and a save there, {{save_ms}}; the leader saves its own at the same time'
+  - id: shards
+    label: Shards for the peak
+    formula: ceil(peak_changes / (leader_changes * room / 100))
+    unit: shards
+    how: '{{peak_changes}}, over {{room}} of the {{leader_changes}} one leader takes'
+  - id: servers
+    label: Servers that hold listings
+    formula: shards * copies
+    unit: servers
+    how: '{{shards}}, with {{copies}} each'
+  - id: shard_changes
+    label: Changes a second on one shard at peak
+    formula: peak_changes / shards
+    unit: changes a second
+    how: '{{peak_changes}} over {{shards}}'
+  - id: shard_reads
+    label: Reads a second on one shard at peak
+    formula: shard_changes * reads_per_change
+    unit: reads a second
+    how: '{{shard_changes}}, with {{reads_per_change}} for each'
+  - id: shard_bytes
+    label: Listings on one server of a shard, without their indexes
+    formula: data_bytes / shards
+    unit: bytes
+    how: '{{data_bytes}} over {{shards}}'
+  - id: log_bytes
+    label: The part of the log a server keeps, at most
+    formula: shard_changes * entry_bytes * log_keep * HOUR
+    unit: bytes
+    how: '{{log_keep}} at {{shard_changes}}, with {{entry_bytes}} an entry'
+  - id: full_copy
+    label: Copying a shard's listings to a new server, without their indexes
+    formula: shard_bytes / copy_rate / 60
+    unit: minutes
+    how: '{{shard_bytes}}, sent at {{copy_rate}}'
+  - id: slices_per_shard
+    label: Slices on each shard
+    formula: slices / shards
+    unit: slices
+    how: '{{slices}} over {{shards}}'
+  - id: slice_bytes
+    label: Listings in one slice
+    formula: data_bytes / slices
+    unit: bytes
+    how: '{{data_bytes}} over {{slices}}'
+  - id: all_leaders
+    label: Changes a second all the leaders could take together
+    formula: shards * leader_changes
+    unit: changes a second
+    how: '{{shards}}, at {{leader_changes}} each'
+    aside: true
+  - id: trip_out
+    label: When the entry reaches another data centre
+    formula: trip_ms / 2
+    unit: milliseconds
+    how: 'half of the trip there and back'
+    aside: true
+  - id: far_saved
+    label: When it is on disk there
+    formula: trip_out + save_ms
+    unit: milliseconds
+    how: 'half of the trip, then the save'
+    aside: true

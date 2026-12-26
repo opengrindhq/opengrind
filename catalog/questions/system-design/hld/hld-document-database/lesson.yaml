@@ -1,0 +1,365 @@
+# Sam's lesson for Document Database: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: whole-record
+  frame: We're building the database behind a marketplace. Kettle has a price, two tags, and a maker with a name and a city. Lamp
+    has a bulb instead. No single list of columns fits both.
+  ask: How would you save both, so that one read brings a listing back?
+  answers:
+    right:
+    - Write each listing whole, as one record, with its nested parts and its own field names inside it.
+    - Store each one as a JSON document in a file.
+    wrong:
+    - says: One table with a column for every field any listing might have
+      breaks: Every new kind of product needs a new column, and a list of tags fits in none.
+      shows: shapes@lamp
+    - says: Split each listing over several tables
+      breaks: That can work, at a cost. Showing one listing gathers rows from all of them, and we want one read.
+  hint: What would the page for Kettle like to read in one go?
+  beats:
+  - say: Start with one server and one file. Each listing is one record, with its nested parts inside it.
+    board: shapes@lamp
+    note: one listing, one record
+  - say: The record carries its own field names. So Kettle and Lamp needn't match, and a new field needs no change anywhere else.
+  - say: 'That''s a flexible schema: each record says which fields it has, and no table fixes them in advance.'
+    note: 'flexible schema: fields live in the record'
+  - say: The cost is repetition. Field names are written in every record. And the maker's name is copied into each of the maker's
+      listings, so renaming the maker changes them all.
+    board: map@whole-record
+  term: flexible-schema
+- step: id-tree
+  frame: Every listing has an id, and Kettle's is 638. But the file is in no order, so to find Kettle the server reads from the
+    start.
+  ask: Reading the whole file takes {{scan_time}}. How do we get to Kettle without reading the rest?
+  answers:
+    right:
+    - Keep the listings sorted by id in a tree of pages, and walk down from the top page.
+    - A B-tree on the id.
+    wrong:
+    - says: Keep all the listings in memory
+      breaks: Memory costs far more than disk, and something must still find Kettle among them.
+    - says: A hash table from id to place in the file
+      breaks: That's quick for one id. But it keeps no order, so it can never answer a range.
+    - says: Sorted files merged in the background
+      breaks: Not our first choice. Changes get cheaper, but a read may look in several files, and our load is mostly reads.
+  hint: How would you find a name in a paper phone book?
+  beats:
+  - say: Keep the listings sorted by id, in a B-tree. That's a tree of pages. A page is a small block of the file that's read or
+      written as one.
+    note: 'B-tree: sorted pages'
+  - say: Each upper page says which page below holds which range of ids. The bottom pages hold the listings.
+    board: id-walk@next
+  - say: To find 638, the top page sends us to 601 to 900. That page sends us to 601 to 700, and Kettle is there.
+    board: id-walk@leaf
+  - say: One upper page points to {{children_per_page}} below, so the real tree has only {{tree_levels}}. Its upper pages come to {{inner_bytes}}, so they stay in memory. The walk costs one read
+      from disk.
+  - say: A new listing goes into the page that covers its id. A full page splits in two, and the page above gets one more range.
+    board: map@id-tree
+  term: b-tree
+- step: field-index
+  frame: The tree finds a listing if you know its id. Nobody shopping for a kettle does.
+  ask: A shopper wants listings whose maker is in Porto. What would let the server find them without reading them all?
+  answers:
+    right:
+    - A second tree sorted by the maker's city, whose entries hold the ids of the listings.
+    - An index on that field.
+    wrong:
+    - says: Sort the listings by city instead of id
+      breaks: They can be sorted one way only. Finding one by id, or by tag, would read everything again.
+    - says: Index every field of every listing
+      breaks: Each change would then update dozens of trees, most of them never queried.
+  hint: The first tree worked because it was sorted by the thing we looked for.
+  beats:
+  - say: Build a second tree, sorted by the maker's city. Each entry is a value and the id of a listing that has it.
+    board: field-entries@city
+  - say: 'That''s a secondary index: a tree whose entries lead back to the listings. It names the field by its path, maker dot city,
+      so a field can sit at any depth.'
+    note: 'secondary index: value, then id'
+  - say: Lamp has no maker, so it's filed under "missing".
+  - say: Tags are a list, and a list gives one entry for each item. So Kettle is there twice, under copper and under kitchen.
+    board: field-entries@tags
+  - say: To answer the shopper, walk to Porto, read the ids beside each other there, and fetch each listing from the first tree.
+  - say: The app names the fields it queries often, and those get an index. Any other query still works, by reading everything.
+    board: map@field-index
+  term: secondary-index
+- step: compound
+  frame: A shopper wants the cheapest kitchen listings, one page of {{result_page}}. The tags index finds {{kitchen_listings}}, and
+    it doesn't know their prices.
+  ask: Fetching them all, one after another, takes {{kitchen_time}}. How do we avoid that?
+  answers:
+    right:
+    - One index on the tag and then the price, so the first entries under kitchen are the cheapest.
+    - Sort the entries under each tag by price.
+    wrong:
+    - says: An index on price as well, and combine the two
+      breaks: One gives millions of ids by tag. The other gives every listing in price order. They must still be matched up.
+    - says: Put the price first, then the tag
+      breaks: Only about one listing in {{others_per_kitchen}} is a kitchen one. The walk passes thousands of other entries to fill
+        a page, and a rare tag is far worse.
+    - says: Fetch many at the same time
+      breaks: The wait gets shorter, but it's still millions of reads to show one page.
+      shows: two-part@one-field
+  hint: What if the entries under kitchen were already in the order the shopper wants?
+  beats:
+  - say: Here are four kitchen listings, and the shopper wants the cheapest two. With the tag alone, all four must be fetched.
+    board: two-part@one-field
+  - say: Now put both fields in one index, the tag first and then the price. The first two entries under kitchen are the answer.
+    board: two-part@both-fields
+  - say: 'That''s a compound index: one index on two fields, sorted by the first, then by the next.'
+    note: 'compound index: tag, then price'
+  - say: So the walk reads one page of entries and stops. Fetching those listings takes {{page_time}}.
+  - say: The order matters. First the field the query fixes to one value, then the one it sorts by.
+  - say: It also answers a query on the tag alone, so it replaces the tags index.
+    board: map@compound
+  term: compound-index
+- step: log-first
+  frame: Mira cuts Kettle's price from 40 to 35. That's five places to write. The listing, two entries at 40 to take out, and two at
+    35 to put in. The listing is written, and then the power goes.
+  ask: The power can go after any of the five writes. What could the server do first, so that a restart always ends with all five or
+    none?
+  answers:
+    right:
+    - Write the change down once in a log, wait until that's on disk, and only then touch the pages.
+    - Keep a log of changes, and replay it after a restart.
+    wrong:
+    - says: Write the five pages very quickly, one after another
+      breaks: A power cut needs no longer than the gap between two of them.
+      shows: power-cut@pages-first
+    - says: Copy the whole database before each change
+      breaks: That copies every listing there is, for one price.
+    - says: After a restart, check every listing against every index
+      breaks: Nothing says which listings were half done, so every restart reads everything.
+  hint: Could one single write decide whether the change happened?
+  beats:
+  - say: Here are the five places one new price touches.
+    board: five-places@places
+  - say: Before any of them, the server adds one entry to the end of a log. It says Kettle, version 8, price 35. It waits until that's
+      safely on disk.
+    board: power-cut@log-entry
+    note: one entry first, then the pages
+  - say: Then it changes the five places in memory, and tells Mira "confirmed". The pages reach the disk later.
+  - say: 'That''s a write-ahead log: written and safe on disk before any page is touched.'
+    note: write-ahead log
+  - say: After a crash, the server goes back to its last checkpoint. That's a complete set of pages saved together. Then it applies
+      every log entry made after it.
+  - say: And if the power went halfway through the entry? Its checksum, a short number worked out from its bytes, is wrong. So none of
+      the five change, and Mira was never told "confirmed".
+  - say: One entry decides. Hold on to that idea, because the rest leans on it.
+    board: map@log-first
+  term: write-ahead-log
+- step: two-changes
+  frame: That was one change, alone. But Theo, on the marketplace's staff, is adding the tag sale to Kettle in the same second.
+  ask: Both servers read version 7, and each writes back its own full copy. Whose change is lost, and how would you stop it?
+  answers:
+    right:
+    - Mira's. Send only the change, and let the database apply each one to the newest version.
+    - Write only if the listing is still at the version you read, and try again if it isn't.
+    wrong:
+    - says: The log already protects them
+      breaks: Each write lands whole. The second still puts the old price back.
+      shows: two-writers@whole-copies
+    - says: The app reads Kettle again just before it writes
+      breaks: The other write can still land between that read and this write.
+    - says: Lock Kettle while an app edits it
+      breaks: That can work, but an app that stalls holds up everyone else until the lock times out.
+  hint: Did Theo mean to say anything about the price?
+  beats:
+  - say: Theo's copy still says 40, and it's written last. So Mira's price is gone.
+    board: two-writers@whole-copies
+  - say: Send what should happen instead. "Set the price to 35", and "add the tag sale". The database applies them one at a time, each
+      to the newest version. Both survive.
+    board: two-writers@sent-changes
+    note: send the change, not the copy
+  - say: Some changes hang on what the app just read. One kettle is left, two shoppers see it, and both apps send "take one".
+    board: last-kettle@both
+  - say: So the app sends its condition too. Take one, only if there's one left. The database checks and changes in one step, with
+      nothing in between.
+    board: last-kettle@checked
+  - say: That's compare-and-set. The second shopper's condition fails, nothing is written, and the app shows "sold out".
+    note: 'compare-and-set: check and change in one step'
+  - say: The cost is that an app whose condition fails must read again and decide again.
+    board: map@two-changes
+  term: compare-and-set
+- step: versions
+  frame: Go back to just before Mira's change, and leave Theo out of it. A report walks the kitchen listings from the dearest down.
+    It counts Kettle at 40. Then the price drops to 35, further along its path.
+  ask: What should the report see, and how?
+  answers:
+    right:
+    - Kettle once, at 40. Keep the old version until no query needs it.
+    - Everything as it was when the report started, by keeping old versions.
+    wrong:
+    - says: Lock each listing as the report reads it
+      breaks: The locks last until the report ends, so every seller it has passed must wait.
+    - says: Let the report drop any id it has already seen
+      breaks: That fixes the double. But a listing that moves the other way is never seen at all.
+    - says: Stop all changes while a report reads
+      breaks: Every seller would wait until the report ends.
+  hint: What if Mira's change didn't wipe out the old price straight away?
+  beats:
+  - say: Here's the trouble. The report has read Kettle at 40, and then meets it again at 35.
+    board: long-query@one-version
+  - say: So don't overwrite. A change adds a new version, and the old one stays for a while. Each version is marked with the number of
+      its log entry.
+  - say: The report started when entry 411 was the newest. Mira's change is entry 412. So the report skips it, and counts Kettle once,
+      at 40.
+    board: long-query@old-version
+    note: skip anything later than your start
+  - say: That's multi-version concurrency control, or MVCC. Readers don't stop writers, and writers don't stop readers.
+    note: MVCC
+  - say: Old versions take room, and one forgotten query would keep them all. So a query is stopped after {{query_limit}}, well above a
+      full read. A longer report reads in parts.
+    board: map@versions
+  term: mvcc
+- step: copies
+  frame: The change is whole, and it appears all at once. It's also on one disk. Now that disk fails for good, with the log and the
+    pages on it.
+  ask: We want the same listings on three servers. What should the first one send to the other two?
+  answers:
+    right:
+    - Its log. The same entries in the same order give the same listings.
+    - Each log entry, in order.
+    wrong:
+    - says: Its changed pages
+      breaks: That can work, but one price is up to five whole pages, against one short entry.
+    - says: A backup every night
+      breaks: A disk that fails at noon takes the whole morning's changes with it.
+    - says: Let the app write to all three
+      breaks: Two apps' changes can arrive in a different order on each server. Then the copies disagree.
+  hint: What do we already write once for every change, in order?
+  beats:
+  - say: Call the servers North, East and West, each in its own data centre, a separate building with its own power. North is the
+      leader and takes every change. The other two are followers.
+    board: map@copies
+  - say: North sends them its log. They apply the same entries in the same order, so they end up with the same listings and the same
+      indexes.
+    note: same entries, same order, same data
+  - say: That's log replication. We already write each change as one entry, so there's nothing new to invent.
+    note: log replication
+  - say: Two servers would be enough for this failure. The third is for the next step.
+  - say: The library inside the app knows all three addresses, and finds the leader. For now, North confirms as soon as its own disk
+      has the entry.
+    board: three-logs@copies
+  term: log-replication
+- step: majority
+  frame: North saves entry 412 on its own disk, and tells Mira "confirmed". Then it dies, before East or West has copied the entry.
+    Kettle is back at 40 on every server left.
+  ask: When would it have been safe to say "confirmed"?
+  answers:
+    right:
+    - Once a second server has the entry on disk, so two of the three do.
+    - When a majority has saved it.
+    wrong:
+    - says: Once the entry has been sent to both followers
+      breaks: Sent isn't received. A message can be lost along with North.
+    - says: Once all three have it
+      breaks: It's safe, but one server that's down or slow stops every change.
+      shows: confirm-wait
+  hint: How many disks must have the entry, so that losing any one server still leaves it somewhere?
+  beats:
+  - say: North writes the entry and sends it to both followers at the same time. It confirms once two of the three have it on disk.
+      Itself, and whichever answers first.
+    board: three-logs@majority
+    note: confirm at two of three
+  - say: 'Two of three is a quorum: enough copies to go ahead. Lose any one server, and the entry is still on another.'
+    note: quorum
+  - say: Until then, readers don't see the new price either. Otherwise a shopper could see 35, and then it might go back to 40.
+  - say: The wait is a trip to another data centre and back, and a save there. That's about {{confirm_ms}}. West is slow here, and Mira
+      doesn't wait for it.
+    board: confirm-wait
+  - say: If two servers are down, no pair is left. Then changes are refused, and the app says "try again soon". That's what we agreed.
+    board: map@majority
+  term: quorum
+- step: new-leader
+  frame: Mira's change is on North and East, and West stops at 411. Now North goes silent. If West takes over, a confirmed change is
+    lost.
+  ask: Neither East nor West can ask North. How do we make sure West never takes over?
+  answers:
+    right:
+    - Let them vote. Two of three win, and a server refuses anyone whose log is older than its own.
+    - Only a server with the newest log may win the vote.
+    wrong:
+    - says: Ask North which one is up to date
+      breaks: North is the server that has gone.
+    - says: Take over the moment one signal is missed
+      breaks: A short pause then costs an election each time, and changes stop for nothing. It also doesn't say who's up to date.
+    - says: Pick the server with the longest log
+      breaks: Length alone can mislead. An old leader that was cut off may have a long tail that nobody confirmed. Compare who wrote
+        the last entry first.
+    - says: An engineer picks
+      breaks: No change lands until someone is awake and has compared the logs. We were asked for seconds.
+  hint: Mira's change is on two servers. If a winner needs two votes, what do those two groups share?
+  beats:
+  - say: The leader sends a short signal many times a second. A follower that hears nothing for {{silence}} asks to lead, under a
+      number one higher than the last.
+    note: silence, then a vote
+  - say: Two votes of three win. Each server gives one vote per number, and saves it to disk before it answers. So two servers can't
+      both win the same number.
+  - say: And a server refuses an older log. Every entry carries the number of the leader that wrote it. The higher leader number is
+      newer, and on a tie, the higher entry number.
+    note: refuse an older log
+  - say: North was leader 4, and wrote both last entries, so that's a tie. West ends at 411, East at 412. So East says no.
+    board: vote@west-asks
+  - say: Then East asks to be number 6, and West says yes. East sends West the entry it lacks.
+    board: vote@east-asks
+  - say: That's leader election. Mira's change is on two servers, and a winner needs two votes. So at least one voter has her change,
+      and refuses anyone without it.
+    board: three-logs@new-leader
+  - say: What if North was only cut off? East and West now ignore number 4, so North can confirm nothing. When it's back, it becomes a
+      follower, and drops anything only it had.
+    board: vote@north-back
+  - say: The gap is usually a little over {{silence}}. An app that got no answer sends its change again with the same change id, so it
+      counts once.
+    board: map@new-leader
+  - say: Reads need care too. Before it answers them, a leader checks that two of three still follow it.
+  term: leader-election
+- step: shards
+  frame: Nothing is lost now. But one leader still takes every change, and it takes about {{leader_changes}}.
+  ask: At peak we get {{peak_changes}}. How do we share the changes out, and still keep each one whole?
+  answers:
+    right:
+    - Split the listings by a hash of the id, each part with its own three servers, leader and log.
+    - Shard by id, and let each shard index only its own listings.
+    wrong:
+    - says: Add more followers
+      breaks: Each one copies every change, and the leader still takes them all.
+      shows: change-load@gap
+    - says: Let all three servers take changes
+      breaks: Each entry still has to reach two of the three, so every server still does nearly all the work. And nobody orders two
+        changes to Kettle.
+    - says: Split by ranges of id
+      breaks: Ids made in order all land on the last part, so its leader takes every new listing.
+    - says: Split each index by its values
+      breaks: A tag query then asks one group. But one price change lands in several logs, and must land in all or none.
+  hint: Everything works for one log. What if there were several, and each listing belonged to just one?
+  beats:
+  - say: Split the listings into parts, and give each its own group of three servers. A part like this is a shard, with its own leader
+      and log.
+    note: 'shard: its own leader and log'
+  - say: We plan each leader at half of what it takes, to leave room for bursts. So that's {{shards}}, and {{servers}} to hold them.
+    board: change-load@split
+  - say: A hash turns the id into a number that looks random, and that picks the shard. So listings spread evenly.
+  - say: Each shard indexes only its own listings. So a change is still one entry in one log, and everything we built still holds.
+  - say: Apps talk to routers. A router looks the shard up in a small map. The map lives on three servers of its own, and each router
+      holds a copy.
+    board: map@shards
+  - say: A fetch by id goes to one shard. A query by tag goes to all of them, and the router keeps the best answers.
+    board: every-shard@query
+  - say: That's the cost. A query on a field is work for every shard, and the slowest one sets the wait. And each shard reads as of its
+      own moment.
+  - say: What if one shard can't answer? The router waits {{query_wait}}, then shows the page without it, marked "some results may be
+      missing". A report gets an error instead, because it must count every listing.
+  term: shard
+recap:
+- say: Here's the whole system. We followed one price change, and broke it a new way each time.
+  board: map
+- say: One whole record, a tree by id, and an index that fits the query. That made the price quick to find, and put it in five places.
+- say: One log entry made the five places land together. Conditions made two writers safe, and old versions gave long queries one
+    moment.
+- say: Followers copy that same log. "Confirmed" waits for two of three, and a new leader needs two votes, from servers that refuse an
+    older log.
+  board: flow-change
+- say: Then we split the listings, each part with its own log, so nothing we built had to change.
+  board: flow-query
+- say: 'If you remember one thing, make it this. The change is one entry in a log. The entry makes it whole on one server, and copying
+    the entry makes it safe on three.'
