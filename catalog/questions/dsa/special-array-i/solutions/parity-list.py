@@ -1,3 +1,9 @@
 def is_array_special(nums: list[int]) -> bool:
     parities = [value % 2 for value in nums]
-    return all(parities[i] != parities[i + 1] for i in range(len(parities) - 1))
+    for i in range(1, len(parities)):
+        prev_parity = parities[i - 1]
+        cur_parity = parities[i]
+        same_parity = prev_parity == cur_parity
+        if same_parity:
+            return False
+    return True

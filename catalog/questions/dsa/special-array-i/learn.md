@@ -1,26 +1,31 @@
 ## Pattern
 
-Check each neighbouring pair in one pass, and stop at the first pair that breaks the rule.
+One pass over neighbouring pairs, stopping at the first pair that breaks the rule.
 
 ## Key insight
 
-Two whole numbers have different parity exactly when their sum is odd. So the array is special when every neighbouring pair has an odd sum. Each pair can be decided on its own, so the rest of the array never needs to be counted.
+The sum of two numbers is odd exactly when one is even and the other is odd. So one addition tests a pair, and the array is special when no neighbouring pair has an even sum. Nothing needs to be stored.
 
 ## Questions that lead there
 
-1. What does the rule say about two numbers that sit side by side?
-2. Does the rule say anything about numbers that are not next to each other?
-3. How would you tell whether two numbers are both even or both odd, using one arithmetic step?
-4. Where should the first pair to check be, and where does the last pair end?
-5. What does a single number leave you to check?
+1. Show `question`. Which pairs does the rule talk about, and does each one pass?
+2. Does the rule say anything about two numbers that are not neighbours?
+3. How could you write down whether each number is even or odd, and then compare? Show `remainders`, then step through it.
+4. What does that second list cost? Do you need it to test one pair?
+5. Think of each number as counters packed two to a box. When you add two numbers, when is a counter left alone? Show `leftovers`, then step through it.
+6. So what does an even sum tell you about a pair? Show `sums`, then step through it.
+7. Why is it safe to stop at the first bad pair? Why is it not safe to stop at the first fine one?
+8. Does the first number have to be even? Show `odd-start`, then step through it.
+9. What does your loop do when the array holds one number?
 
 ## Traps
 
-- **Assuming the first number is even.** Ask what happens when the array starts with an odd number. Let them run `odd-start-trap`.
-- **Checking only the first pair.** Ask whether the rule is about one pair or every pair. Let them run `late-break-trap`.
-- **Single numbers.** A one-number array has no pairs. Let them run `single-even`, and check that the loop does not read past the end.
+- **Expecting the first number to be even.** Ask: "Does the rule compare a number with its index, or with its neighbour?" Let them run `odd-start-trap`.
+- **Testing only the first pair.** Ask: "Can a later pair still be bad?" Let them run `late-break-trap`.
+- **Returning true at the first fine pair.** Ask: "What do you know about the pairs you haven't tested?" Let them run `late-break-trap`.
+- **Reading past the end.** Ask: "What is the last index that still has a number before it?" Let them run `single-even`, which has no pairs at all.
 
 ## Prerequisites
 
-- Even and odd numbers, and the remainder when dividing by two.
-- A loop over neighbouring positions.
+- Even and odd numbers, and the remainder after dividing by two.
+- A loop over the indices of an array.

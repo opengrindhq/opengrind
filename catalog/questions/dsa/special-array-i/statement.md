@@ -1,6 +1,8 @@
-Call an array "special" when no two neighbouring numbers in it share the same kind, where the kind is whether the number divides evenly by two. Every neighbour pair has to mix an even number with an odd number.
+An array of numbers is **special** when, in every two neighbouring numbers, one is even and the other is odd. An array with one number has no neighbours, so it is always special.
 
-You receive a list of whole numbers called `nums`. Answer yes (`true`) when the list is special, and no (`false`) otherwise. A list holding a single number has no neighbours at all, so that list counts as special.
+You are given an array of positive integers, `nums`. Values can repeat. Return `true` if `nums` is special, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
