@@ -1,5 +1,5 @@
 def string_matching(words: list[str]) -> list[str]:
-    # Wrong on purpose: only accepts a word that is the start of another word.
+    # Wrong on purpose: keeps a word only when another word starts with it.
     result = []
     for i, word in enumerate(words):
         for j, other in enumerate(words):

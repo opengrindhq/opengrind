@@ -1,10 +1,12 @@
-Given an array of distinct lowercase words, return every word that appears inside a different word of the array. A word never counts as a match for itself.
+Given a list of different lowercase words, return every word that sits inside another word of the list. Its letters must be side by side there, in the same order.
 
-Return the matching words in any order.
+A word never counts as sitting inside itself. List each word once at most, in any order. If no word sits inside another, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= words.length <= 100`
 - `1 <= words[i].length <= 30`
 - `words[i]` contains only lowercase English letters.
-- All the words are distinct.
+- All the words are different.
