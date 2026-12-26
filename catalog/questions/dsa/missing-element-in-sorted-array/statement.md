@@ -1,6 +1,10 @@
-You are given a list `nums` of distinct whole numbers sorted from smallest to largest, and a whole number `k`.
+You are given `nums`, a list of distinct whole numbers sorted from smallest to largest, and a whole number `k`.
 
-Start at the first value of `nums` and look upward. Every whole number above that first value which does not appear in `nums` counts as missing. Return the `k`th missing number in that upward order.
+Start at the first value of `nums` and count upward. A number above the first value is missing if it is not in `nums`. Return the `k`th missing number.
+
+Numbers below the first value never count. The answer can be larger than the last value.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

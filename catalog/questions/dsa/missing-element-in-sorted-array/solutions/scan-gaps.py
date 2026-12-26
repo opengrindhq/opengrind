@@ -1,8 +1,12 @@
 def missing_element(nums: list[int], k: int) -> int:
-    # Walk the gaps between neighbours, using up missing numbers until the kth one falls inside a gap.
+    # k is how many missing numbers are still to go. Each gap that is too small uses up some of them.
     for i in range(1, len(nums)):
-        gap = nums[i] - nums[i - 1] - 1
+        before = nums[i - 1]
+        gap = nums[i] - before - 1
         if k <= gap:
-            return nums[i - 1] + k
+            answer = before + k
+            return answer
         k -= gap
-    return nums[-1] + k
+    # Past the last value every number is missing.
+    answer = nums[-1] + k
+    return answer
