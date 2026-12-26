@@ -1,10 +1,12 @@
-A string holds a valid mathematical expression. It uses lowercase letters as operands, the operators +, -, * and /, and round brackets.
+A string `s` holds a valid mathematical expression. It is made of lowercase letters, the operators `+`, `-`, `*` and `/`, and round brackets.
 
-A pair of brackets is redundant when no operator sits directly inside it, outside any deeper pair of brackets. Such a pair wraps a single letter or another bracketed group, so removing it would change nothing.
+<figure data-figure="question"></figure>
 
-Operator precedence plays no part: a pair with an operator directly inside it is never redundant.
+A pair of brackets is redundant when no operator sits directly inside it. An operator inside a deeper pair does not count for the pair around it. So a redundant pair wraps only a single letter or one other pair.
 
-Return true if the expression contains at least one redundant pair of brackets, and false otherwise.
+Operator precedence plays no part. A pair with an operator directly inside it is never redundant, even if removing it would not change the value.
+
+Return true if the expression has at least one redundant pair of brackets, and false otherwise.
 
 ## Constraints
 
