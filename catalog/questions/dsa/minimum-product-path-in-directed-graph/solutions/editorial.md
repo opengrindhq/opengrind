@@ -1,30 +1,47 @@
-## Why the cheapest first step is safe
-
-Every weight is at least 1, so adding an edge to a path never lowers its product. That is the same property that makes a shortest path search work, with multiplication where that search would add.
-
-Trying every path is correct but hopeless: the number of paths can grow exponentially with the number of edges.
-
 ## Smallest product first
 
-Keep the best product found so far for each node, and a priority queue of (product, node) pairs ordered by product. Start with the source at product 1. Repeatedly pop the smallest pair. If that node is already finished, skip it. Otherwise mark it finished, and for each outgoing edge, multiply the product by the edge weight and offer it to the node at the other end if it beats that node's best.
+Many paths may lead to the destination, and neither the one with the fewest edges nor the lightest-looking one has to be the best.
 
-When the destination comes off the queue, its product is final, so return it. If the queue empties first, return -1.
+### Try every path
 
-## Why it works
+The plain way is to walk every path that repeats no node, multiply its weights, and keep the smallest product. Going round a loop never helps, since no weight is below 1. This is correct, but the number of paths can double with every few nodes. A graph with 60 nodes may already have millions of paths. We need to drop most of them without looking.
 
-When a node is popped for the first time, no unfinished path can beat its product. Any such path must leave the finished area through a node still in the queue, and that node already has a product at least as large. Weights never shrink a product, so the path can only get bigger.
+### Three orders that go wrong
 
-## Walkthrough
+It is tempting to follow one simple rule. Each of these fails on a small graph.
 
-On the first example, with edges 0 to 1 (2), 1 to 3 (5), 0 to 2 (3) and 2 to 3 (2):
+Breadth-first search finds the path with the fewest edges. The picture below runs it on the test `hop-trap`. Watch the destination: its product is fixed at once, and a smaller one comes too late.
 
-| Step | Pop (product, node) | Offers | Best so far |
-|---|---|---|---|
-| 1 | (1, 0) | node 1 gets 2, node 2 gets 3 | 1: 2, 2: 3 |
-| 2 | (2, 1) | node 3 gets 2 times 5 = 10 | 3: 10 |
-| 3 | (3, 2) | node 3 gets 3 times 2 = 6, better | 3: 6 |
-| 4 | (6, 3) | destination reached | answer 6 |
+<figure data-figure="fewest"></figure>
 
-## Complexity
+Following the lightest edge from each node looks only one edge ahead. On `lightest-trap` it walks onto a heavy edge.
 
-Each edge is offered once, when its start node is finished, and each push or pop costs O(log m). Time is O((n + m) log m) and space is O(n + m) for the graph and the queue.
+<figure data-figure="lightest"></figure>
+
+The third is closer. It compares whole paths, but by the total of their weights. On `sum-trap`, 2 + 3 is less than 1 + 5, yet 2 × 3 is more than 1 × 5.
+
+<figure data-figure="totals"></figure>
+
+### Compare products, smallest first
+
+Every weight is at least 1, so a path's product never drops as the path grows. Look at the products waiting at all unfinished nodes and take the smallest. No other path can grow into a smaller one there, so that node is finished. Then try its edges, which may write smaller products for other nodes.
+
+A min-heap holds the waiting entries and hands back the smallest quickly. The picture below runs the first example. Watch node 3, the destination: it first gets 10, and we don't stop there.
+
+<figure data-figure="finish"></figure>
+
+This is Dijkstra's algorithm, with weights multiplied where it usually adds them.
+
+### Why it is correct, and what breaks it
+
+Take the smallest waiting product, for some node. Any other path to that node must pass through a waiting entry. That entry already has the same product or a larger one, and more edges can't shrink it. So the taken product is final. This holds for the destination too, so we return its product when it is taken.
+
+Returning as soon as the destination first gets a product is the common mistake. On the first example that gives 10, not 6.
+
+A node may have an old, larger entry still waiting after it is finished. When that entry comes out, skip it. The same check makes loops harmless, and several edges between the same two nodes need no special care: the smaller product wins. If the heap runs empty before the destination is taken, no path exists, so return -1.
+
+Products grow fast. Ten weights of 9 already pass the largest 32-bit integer, so use 64-bit integers in C++ and Java.
+
+### Cost
+
+With n nodes and m edges, building the edge lists takes O(n + m). Each node's edges are tried once, so each edge adds at most one heap entry. Each push or take costs O(log m). That is O((n + m) log m) time. The edge lists, the products and the heap take O(n + m) space.
