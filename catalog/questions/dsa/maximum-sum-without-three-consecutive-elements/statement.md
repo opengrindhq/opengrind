@@ -1,6 +1,8 @@
 You are given a list of positive integers `nums`.
 
-Choose a subsequence of the list: any set of its elements, with any number left out. The one rule is that you may not take three elements that sit at three neighbouring positions in a row. Two neighbours may both be taken, as long as the element beside them is skipped.
+Take any elements you like, but never three that stand side by side in the list. Two neighbours may both be taken. The elements you take don't have to be next to each other.
+
+<figure data-figure="question"></figure>
 
 Return the largest sum of the elements you take.
 
