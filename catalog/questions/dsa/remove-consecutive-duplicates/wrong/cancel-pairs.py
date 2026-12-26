@@ -1,9 +1,9 @@
 def remove_consecutive_duplicates(s: str) -> str:
-    # Wrong on purpose: treat a matching pair as cancelling out, as in the bracket-style problems.
-    stack = []
+    # Wrong on purpose: remove both letters of an equal pair, where the task keeps one.
+    kept = []
     for ch in s:
-        if stack and stack[-1] == ch:
-            stack.pop()
+        if kept and kept[-1] == ch:
+            kept.pop()
         else:
-            stack.append(ch)
-    return "".join(stack)
+            kept.append(ch)
+    return "".join(kept)

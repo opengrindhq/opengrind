@@ -11,7 +11,7 @@ public:
 
     void walk(const string& s, size_t i, string& kept) {
         if (i == s.size()) return;
-        // A letter that matches the one before it in the original string continues a run, so it goes.
+        // A letter equal to the one right before it in the original string is a repeat, so it is skipped.
         if (i == 0 || s[i] != s[i - 1]) kept += s[i];
         walk(s, i + 1, kept);
     }
