@@ -1,0 +1,736 @@
+# Air Traffic Control: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The example's clock, which every file must keep:
+#   10:05:00  Heron 12 at mile 40, flying east at 33,000 ft. Kite 7 at mile 125, flying west at 34,000 ft.
+#             85 miles apart, closing at 16 miles a minute, so they pass at about 10:10:19.
+#             Both controllers press "clear to 36,000" at the same moment. Kite's is first in the log.
+#   10:05:20  Ines asks for 34,000 for Heron. Refused: Kite may still be there.
+#   10:05:30  No answer from Kite for 30 seconds. Omar is told to call by radio.
+#   10:05:35  Kite's pilot answers by radio and climbs at 2,000 ft a minute.
+#   10:06:05  Kite's track passes 35,000, so 34,000 is free. At 10:06:35 it is level at 36,000.
+#   10:06:10  Heron is cleared to 34,000. It starts its climb at 10:06:15, and goes on to 36,000 by
+#             mistake. It is level there at 10:07:45.
+#   10:08:00  Heron and Kite are both level at 36,000. Mile 64 against mile 101: 37 miles apart.
+#             Two minutes from 5 miles. The checker warns at 5 or less, so this is the first second it fires.
+#   10:10:00  They would be 5 miles apart.
+#
+# What the sums rest on, all stated as assumptions in numbers.yaml:
+#   aircraft_count 5,000; report_rate 5,000 broadcasts + 5,000 x 3 radars / 12 s = 6,250 a second
+#   closing_speed 2 x 8 = 16 miles a minute; gap_gone 5 / 16 of a minute = 19 s
+#   clearance_rate 5,000 / 120 s = 42 a second; reply_wait 30 s; silence_s 3 s
+#   lookahead 2 minutes; radar_turn 12 s; our_delay 2 s; people_time 60 s
+#   (12 + 2 + 60 = 74 of 120 s; with one missed radar turn, 86)
+#   all_pairs 12.5 million; pair_rate 5 million a second a core, so 2.5 cores; near_pairs 5,000 x 50 / 2 = 125,000
+#   reach_miles 2 x 10 x 2 + 5 = 45 (top speed 10 miles a minute); cell_miles 50
+#   cold_start 30 s to start + 3 radar turns = 66 s; cold_miles 66 s at 16 a minute = 18
+#   takeover 3 s of silence + 2 s to agree = 5 s
+outline: 1
+question: hld-air-traffic-control
+
+hard: >-
+  The data is small: one server can hold every aircraft in the country. What's
+  hard is that each part can fail quietly. Two sensors disagree about one
+  aircraft. Two controllers clear the same height at the same moment. A pilot
+  doesn't answer. A warning program that has stopped looks just like a safe sky.
+  And a backup that takes over too eagerly can give the orders the primary is
+  still giving.
+
+way_in:
+  main: break-every-step
+  also: [two-people-one-thing, grow-by-requirement]
+  why: >-
+    Load explains almost nothing in this design, so growing by numbers would
+    tell the wrong story. We take two flights through a normal few minutes
+    instead: seen, cleared, watched. At each point we ask what happens if this
+    goes wrong and nobody notices. Each part of the system is the answer to one
+    of those. The middle turns on two controllers and one height, which is where
+    strict order comes from. That same conflict returns in step 10, when two
+    sites both think they are the primary. The story also shows the split that
+    seniors look for: seeing and warning need no agreement, so they run twice
+    and never pause. Giving clearances needs one order, so it may pause for a
+    few seconds.
+
+example:
+  story: >-
+    Two flights fly towards each other. Heron 12 flies east at 33,000 feet, in
+    Ines's part of the sky. Kite 7 flies west at 34,000 feet, in Omar's part.
+    At 10:05 they are 85 miles apart, and both pilots want 36,000 feet, above
+    some rough air. We follow them for five minutes: both are cleared at once,
+    one pilot doesn't answer, and then Heron climbs higher than it was told.
+  small: >-
+    One position, two reports. At 10:05:00 Heron is at mile 40.0, moving 8 miles
+    a minute. Three seconds later it should be at 40.4. Radar says 40.9. Heron's
+    own broadcast says 40.55. Merged by how far we trust each, it's at 40.50.
+  values:
+    flights: ['Heron 12', 'Kite 7']
+    controllers: ['Ines, who has Heron', 'Omar, who has Kite']
+    heights_ft: [33000, 34000, 36000]
+    start: '10:05:00'
+    warning: '10:08:00'
+
+scope:
+  asks:
+    - you: What tells us where the aircraft are?
+      them: Radars, each turning once every {{radar_turn}}. And most aircraft broadcast their own GPS position about once a second, which is called ADS-B.
+    - you: How close is too close?
+      them: Under 5 miles apart and, at the same time, under 1,000 feet apart in height. Miles here are nautical miles.
+    - you: Who decides what an aircraft does?
+      them: A controller. Each one has a part of the sky, a sector. The system checks, records and warns. It never sends an instruction by itself.
+    - you: How do instructions reach a pilot?
+      them: As a text message over a data link, or by voice on the radio. The radio is always there.
+    - you: Can "never miss a warning" be a promise?
+      them: Not for every sky. Promise that no single failure stops the check, and that controllers know within seconds if it isn't running.
+    - you: What may stop when the primary fails?
+      them: New clearances through the system may pause for a few seconds. The picture and the warnings may not.
+  must:
+    - Show every aircraft once, in one picture, merged from radar and broadcasts, with its flight plan.
+    - Give clearances in one strict order, never two that conflict, and record each pilot's answer.
+    - Warn controllers when two aircraft are heading too close.
+    - Keep controllers working when the primary system fails.
+  well:
+    - '{{aircraft_count}} in the air at the busiest time.'
+    - 'No single failure stops the picture or the warnings.'
+    - 'A warning {{lookahead}} before two aircraft get too close, when both fly straight.'
+    - 'Controllers know within {{silence_s}} if a picture or a check has stopped.'
+  not_now:
+    - The collision unit on board each aircraft. It works aircraft to aircraft, needs nothing from us, and is the last safety net.
+    - Runways and taxiways.
+    - Planning routes and choosing heights, such as the custom of giving each direction its own heights.
+    - The radio itself.
+
+numbers_that_matter:
+  - n: report_rate
+    decides: 'One server can take it. So no part of this design is there to share out reports.'
+  - n: closing_speed
+    decides: 'The space we must keep is gone in under 20 seconds. So we warn on where aircraft will be, not where they are.'
+  - n: clearance_rate
+    decides: 'So few that one place can check and order every one of them.'
+
+steps:
+  - id: one-screen
+    title: Put every aircraft on one screen
+    reason:
+      kind: requirement
+      says: 'Ines can''t keep Heron away from anything she can''t see.'
+    idea: >-
+      One server takes every report, for {{aircraft_count}}. A report says which aircraft, where, how
+      high, and when it was measured. The aircraft's transponder, a radio unit
+      that answers radar and names the aircraft, gives the name. The server
+      keeps the latest report for each aircraft in memory, and looks up its
+      flight plan in a database. Each second it sends every controller's console
+      the dots in their part of the sky, each with its flight number, height and route.
+    moves: [simplest-design, deciding-number]
+    cost: Everything rests on one server. That's fine for load, and we come back to the rest.
+    leaves_open: 'The newest report wins, whoever sent it. Radar and Heron''s own broadcast don''t agree.'
+    numbers: [aircraft_count, report_rate]
+    term: transponder
+    pictures: [map:one-screen]
+    ask: What's the least we need to show Ines every aircraft in her part of the sky?
+    wrong:
+      - says: 'Split the aircraft over many servers from the start'
+        works_at_a_cost: '{{report_rate}} fits on one server, and now two aircraft near each other can sit on different ones'
+    exit: Why is one server enough for the reports of a whole country?
+
+  - id: one-track
+    title: Merge the reports into one position
+    reason:
+      kind: example
+      says: 'At 10:05:03 radar puts Heron at mile 40.9. Then its broadcast says 40.55. On the screen, Heron flies backwards.'
+    idea: >-
+      Keep a track for each aircraft: our best estimate of where it is, how fast
+      it moves and which way. When a report comes in, move the track forward to
+      the time the report was measured. Then pull it part of the way towards the
+      report. A report we trust more pulls harder. A Kalman filter works out how
+      hard each time, from how unsure the track is and how unsure the sensor is.
+      All reports are stamped with satellite time, and one older than the track is moved forward first, or dropped if very late.
+      A report far from where the aircraft could be is not merged. It's shown to
+      the controller as a disagreement. The part that does this is the tracker.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Show the newest report'
+        verdict: breaks
+        why: 'the dot jumps back and forth, and its speed and direction can''t be read from it'
+      - try: 'Use only the broadcasts, which are finer and come more often'
+        verdict: breaks
+        why: 'an aircraft with no broadcast disappears, and one with a faulty GPS is shown in the wrong place with nothing to contradict it'
+      - try: 'Merge both into one track'
+        verdict: 'our pick'
+    worked: >-
+      At 10:05:00 Heron's track is at mile 40.0, moving 8 miles a minute. At
+      10:05:03 it should be at 40.4. Radar says 40.9, which is 0.5 further on. We
+      trust it a tenth of the way, so the track moves to 40.45. The broadcast
+      says 40.55, which is 0.1 further on. We trust it half the way, so the track
+      moves to 40.50. Here the dot doesn't jump back.
+    cost: A track is an estimate. When an aircraft turns, the track runs straight on for a report or two before it follows.
+    leaves_open: Ines can see. Now she has to tell a pilot what to do.
+    numbers: []
+    term: kalman-filter
+    pictures: [two-reports, 'merge-track:broadcast', map:one-track]
+    ask: Radar and Heron's own broadcast put it in two places. Where do we draw it?
+    wrong:
+      - says: 'Draw the newest report'
+        breaks: 'the dot jumps backwards from 40.9 to 40.55'
+      - says: 'Trust the broadcast, since GPS is better'
+        breaks: 'an aircraft with a faulty GPS is drawn in the wrong place, and nothing says so'
+      - says: 'Average the two'
+        works_at_a_cost: 'a rough radar report pulls as hard as a fine GPS one, and reports rarely come at the same moment'
+    exit: Why does the track move only part of the way towards each report?
+
+  - id: check-clearance
+    title: Check a clearance before it's sent
+    reason:
+      kind: requirement
+      says: 'Kite''s pilot asks to climb from 34,000 to 36,000 feet. Omar has to know that nobody else will be up there.'
+    idea: >-
+      A clearance gives an aircraft the right to a piece of sky: a path, the
+      heights on it, and the times. We keep every clearance in force. A new one
+      is compared with all of them, with 5 miles and 1,000 feet kept around each
+      path. This is a conflict probe. If nothing overlaps, we save the clearance
+      first and send it to the pilot second. If something does, Omar sees which flight is
+      in the way, and nothing is sent. A changed flight plan goes the same way: the new route is checked, saved,
+      sent to the pilot as a clearance, and drawn on every console that has the flight.
+    moves: [simplest-design, wrong-answer-failing]
+    worked: >-
+      Kite wants 36,000. Heron flies towards it, and they pass at about 10:10.
+      Heron's clearance is for 33,000, so there are 3,000 feet between them. Kite's
+      climb is fine. If Heron already held 36,000, the two paths would cross at the
+      same height and the same time, and Kite would be refused.
+    cost: >-
+      The space kept around each path is generous, so some safe requests are refused. The controller picks another height.
+      The times are estimates, so when a flight runs early or late we move the space it holds and check it again.
+    leaves_open: That works for one request at a time, and for aircraft that fly what they were cleared for (step 6). Ines and Omar don't take turns.
+    numbers: []
+    term: conflict-probe
+    pictures: [side-view, map:check-clearance]
+    ask: Kite wants to climb to 36,000 feet. What should we check it against?
+    wrong:
+      - says: 'Check where the other aircraft are now'
+        breaks: 'Heron is 85 miles away now, and will be at the same place in about five minutes'
+      - says: 'Send it first, then save it'
+        breaks: 'a crash in between leaves a pilot flying a clearance we have no record of'
+    exit: Why check a new clearance against other clearances, and not only against where aircraft are now?
+
+  - id: one-order
+    title: Two controllers clear the same height at once
+    reason:
+      kind: example
+      says: 'At 10:05:00 Ines clears Heron to 36,000 and Omar clears Kite to 36,000. Each check runs before the other is saved. Both pass.'
+    idea: >-
+      Put every clearance through one place, one at a time. The clearance service
+      takes a request, checks it against everything in force, and adds it to the
+      end of a log, a list that only grows. Then it takes the next request. Check and add are one
+      action, so nothing can slip in between. Kite's is added first. Heron's is
+      then checked with Kite's already there, and refused. The place in the log is
+      the order. No clock decides it.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Lock the aircraft while its clearance is checked'
+        verdict: breaks
+        why: 'Heron and Kite are two aircraft with two locks, so both checks still run at once'
+      - try: 'Lock the pieces of sky the path goes through'
+        verdict: 'works at a cost'
+        why: 'one long path needs many locks, and two paths can each wait for the other'
+      - try: 'Let the database run each check and save as if alone, and undo one of two that clash'
+        verdict: 'works at a cost'
+        why: 'correct, but we still need one numbered order for the pilots, the consoles and the backup'
+      - try: 'One place, one at a time, in one log'
+        verdict: 'our pick'
+    why_enough: >-
+      Each aircraft gets a new clearance about every two minutes. For the whole
+      country that is {{clearance_rate}}, or {{clearance_slot}} for each. One check, against flights held in
+      memory, takes far less.
+    cost: Every clearance waits for one place. If it stops, nobody can give one through the system.
+    leaves_open: Kite's clearance is first in the log, and sent. That doesn't mean the pilot has it.
+    numbers: [clearance_rate, clearance_slot]
+    term: total-order
+    pictures: ['same-moment:one-at-a-time', map:one-order]
+    ask: Ines and Omar both press Clear for 36,000 feet at the same moment. Both checks pass. How do we stop that?
+    wrong:
+      - says: 'Lock each aircraft while we check it'
+        breaks: 'two different aircraft have two different locks, so both checks still pass'
+      - says: 'Check again after sending'
+        breaks: 'both pilots may already be climbing to the same height'
+      - says: 'Let the earlier time win'
+        breaks: 'the two consoles'' clocks differ a little, and the later request may already be sent when the earlier one arrives'
+    exit: Why must the check and the save be one action?
+
+  - id: no-answer
+    title: The pilot doesn't answer
+    reason:
+      kind: example
+      says: 'Kite was sent 36,000 and has said nothing. Ines now asks for 34,000 for Heron, the height Kite is meant to leave.'
+    idea: >-
+      Silence can mean the message was lost, or that the answer was. Kite may be
+      at 34,000, or climbing. So we hold every height Kite may be at: the old one, the new one, and those between. The new clearance is confirmed only when the pilot reads it back.
+      The old height is freed only when Kite's track is 1,000 feet above it.
+      If the pilot answers "unable", it's the other way round: the new height is freed, the old one stays
+      held. Readbacks, refusals and freed heights are all entries in the log. After {{reply_wait}} with no answer the console tells Omar to call by radio. The wait never frees anything. Until one clearance is answered or closed by radio, the next one for that
+      aircraft isn't sent over the data link, so a pilot can't get two in the wrong order.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      At 10:05:20 Ines's request for 34,000 is refused: Kite may still be there. At 10:05:30 Omar is
+      told to call. At 10:05:35 Kite's pilot reads back 36,000 and starts to
+      climb. At 10:06:05 Kite's track passes 35,000, and 34,000 is free. At
+      10:06:10 Heron is cleared to 34,000.
+    cost: A quiet aircraft takes up more than one height, so its neighbours wait. That is the price of not guessing.
+    leaves_open: Every clearance now fits with every other. But an aircraft can still do something it wasn't cleared to do.
+    numbers: [reply_wait]
+    term: readback
+    pictures: ['held-heights:freed', map:no-answer]
+    ask: Kite hasn't answered. Can Ines have the height it's meant to leave?
+    wrong:
+      - says: 'Yes, Kite was told to climb'
+        breaks: 'the message may be lost, and then Heron climbs to the height Kite is still at'
+      - says: 'After {{reply_wait}}, take the clearance as not received and give 36,000 to someone else'
+        breaks: 'only the answer may be lost, and then Kite is already on its way to 36,000'
+      - says: 'Send it again'
+        works_at_a_cost: 'a repeat with the same number is safe, but until an answer comes we still don''t know which height to free'
+    exit: What does Kite hold while we wait, and what frees each height?
+
+  - id: look-ahead
+    title: Warn before two aircraft are too close
+    reason:
+      kind: number
+      n: closing_speed
+      says: 'Heron was cleared to 34,000, but its pilot set 36,000, the height first asked for. Kite is there, and they close at {{closing_speed}}.'
+    idea: >-
+      Warn on where aircraft will be. Every second, a conflict checker takes two
+      tracks and runs both forward {{lookahead}} at their present speed, direction and rate of climb. If they come to 5 miles or less, under 1,000 feet apart, at the same
+      moment, both controllers get a warning, with the time left. This is a
+      short-term conflict alert. It uses tracks and not clearances, since a
+      wrong height is just what a clearance doesn't show. The controller decides
+      what to do. Here Ines turns Heron by radio. The probe of step 3 uses tracks too: an aircraft that is off its
+      clearance, or has none, also holds its real height and the path ahead of it.
+    moves: [breaking-number, tiny-example]
+    options:
+      - try: 'Warn when two aircraft are under 5 miles apart'
+        verdict: breaks
+        why: 'the two are then {{gap_gone}} from passing, too late for a call and a turn'
+      - try: 'Warn when an aircraft leaves its cleared height'
+        verdict: 'works at a cost'
+        why: 'it catches Heron sooner, but it says nothing about an aircraft with no clearance from us. Go deeper adds it beside our pick'
+      - try: 'Run both tracks forward and warn early'
+        verdict: 'our pick'
+    worked: >-
+      Heron starts to climb at 10:06:15 and is level at 36,000 by 10:07:45. At 10:08:00 it's at mile 64 and Kite
+      at mile 101, both level at 36,000 feet.
+      That's 37 miles. They close by 16 miles a minute, so in two minutes they
+      have closed 32, and are 5 apart. The warning fires now, at 10:08, for 10:10.
+    why_enough: >-
+      Add up the worst usual case. An aircraft seen only by radar can be a full
+      turn old, {{radar_turn}}. Merging, checking and drawing take {{our_delay}}
+      more. A controller's call and the pilot's turn take about {{people_time}}.
+      That leaves room inside {{lookahead}} for a missed radar turn as well.
+    cost: Aircraft don't always fly straight on. A turn the checker can't foresee brings a late warning, and one it doesn't know is planned brings a false one.
+    leaves_open: That's one pair. The sky has thousands of aircraft.
+    numbers: [closing_speed, gap_gone, lookahead, radar_turn, our_delay, people_time]
+    term: short-term-conflict-alert
+    pictures: [closing-gap, time-budget, map:look-ahead]
+    ask: Heron and Kite are at the same height, flying at each other, 37 miles apart. When should we warn?
+    wrong:
+      - says: 'When they are under 5 miles apart'
+        breaks: 'they pass {{gap_gone}} later, before a pilot has been called and has turned'
+      - says: 'As early as possible, say ten minutes ahead'
+        breaks: 'few aircraft fly straight for ten minutes, so most warnings would be false and controllers would stop heeding them'
+    exit: What has to fit between the warning and the moment two aircraft are too close?
+
+  - id: near-pairs
+    title: Check every pair that matters, every second
+    reason:
+      kind: number
+      n: all_pairs
+      against: pair_rate
+      says: '{{aircraft_count}} make {{all_pairs}} to check every second. At {{pair_rate}} a core, a few cores can do it. But nearly all the pairs are hundreds of miles apart, and twice the aircraft is four times the pairs.'
+    idea: >-
+      Lay a grid over the map, with squares {{cell_miles}} wide. Put each aircraft in its square. Compare it only
+      with aircraft in its own square and the eight around it. The width is not a
+      guess. Two of the fastest aircraft, flying straight at each other, can be at
+      most {{reach_miles}} apart and still get too close in {{lookahead}}. Any
+      such pair is in the same square or in two that touch. So the grid skips no pair
+      that could need a warning. It leaves about {{near_pairs}}, a hundredth of the work. That buys room to
+      grow, and room to check twice.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Compare every pair'
+        verdict: 'works at a cost'
+        why: 'a few cores can do it today, but twice the aircraft is four times the pairs'
+      - try: 'Compare only aircraft in the same sector'
+        verdict: breaks
+        why: 'Heron and Kite are in two sectors, and they meet at the line between them'
+      - try: 'Compare within a grid square and its neighbours'
+        verdict: 'our pick'
+    cost: The square's width depends on the top speed and the time we look ahead. If either grows, the squares must grow first.
+    leaves_open: The check is right and fast. But what if it isn't running?
+    numbers: [aircraft_count, all_pairs, pair_rate, cell_miles, reach_miles, lookahead, near_pairs]
+    term: spatial-grid
+    pictures: [sky-grid, map:near-pairs]
+    ask: Thousands of aircraft make millions of pairs each second. Which pairs can we skip without ever skipping one that matters?
+    wrong:
+      - says: 'Skip pairs in different sectors'
+        breaks: 'Heron and Kite are in different sectors, and heading for the same place'
+      - says: 'Compare each aircraft only with its own square'
+        breaks: 'two aircraft either side of a line can be a mile apart and never compared'
+    exit: How do we know the grid never skips a pair that could need a warning?
+
+  - id: silent-check
+    title: Tell a safe sky from a stopped check
+    reason:
+      kind: example
+      says: 'Say the checker hangs at 10:07:55. At 10:08 Ines''s screen shows no warning. That''s also what a safe sky looks like.'
+    idea: >-
+      Make quiet mean something. Every second the checker sends each console a
+      heartbeat, a short regular message that says it's working. It says how many aircraft were checked, and how old the
+      tracks were. It also holds the warning for a test pair, two made-up aircraft on a collision course that
+      controllers never see. Their made-up reports go in ahead of the tracker, like any other, so the pair tests the
+      whole path. A stuck tracker leaves old tracks, and a stuck checker leaves no heartbeat. If the test warning
+      is missing, or the tracks are too old, the heartbeat isn't good. The console
+      itself does the watching. After {{silence_s}} without a good heartbeat it
+      sounds an alarm and shows "Not checking". A ticking clock on the screen shows a console that has hung. Aircraft get the same rule: a dot
+      with no fresh report is drawn as old, not as normal.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Ask the program every second if it''s alive'
+        verdict: breaks
+        why: 'a stuck checker can still answer that it''s alive'
+      - try: 'Send the outcome of the work itself, every second'
+        verdict: 'our pick'
+    cost: One more thing that can raise a false alarm, on a slow network for instance. We accept that. The other mistake is worse.
+    leaves_open: Now Ines knows within seconds that nobody is checking. She still has nobody checking.
+    numbers: [silence_s]
+    term: heartbeat
+    pictures: [quiet-screens, map:silent-check]
+    ask: No warning on the screen. How does Ines know the sky is safe, and the checker hasn't just stopped?
+    wrong:
+      - says: 'A monitor checks that the program is running'
+        breaks: 'a stuck program is still running, and checks nothing'
+      - says: 'The server tells the consoles when it fails'
+        breaks: 'a server with no power can''t tell anyone'
+    exit: What does each heartbeat prove that "the program is running" doesn't?
+
+  - id: two-sites
+    title: Keep seeing when the primary dies
+    reason:
+      kind: number
+      n: cold_start
+      says: 'Site A loses power. A spare started from nothing needs {{cold_start}} to know the speed of an aircraft seen only by radar. Two that close like Heron and Kite are {{cold_miles}} nearer by then.'
+    idea: >-
+      Run it all twice, all the time. Radars and receivers send every report to
+      two sites in different cities. Each site keeps its own tracks and runs its
+      own checks, and neither asks the other. Both send to every console, over separate lines.
+      Each site also keeps its own copy of the flight plans, since airlines file every plan with both. The console draws site A's picture, and shows a warning if either site raises
+      one. It judges each site by its heartbeat: after {{silence_s}} with no good one from A, it draws B's picture and
+      shows that A is down. "Not checking" sounds only when neither site has a good one.
+      Nothing has to start or catch up, since B was working all along.
+      This is called active-active.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Start a spare when the primary dies'
+        verdict: breaks
+        why: 'a track needs a few radar turns before its speed is known, and nobody is warned until then'
+      - try: 'Copy the primary''s tracks to a spare'
+        verdict: 'works at a cost'
+        why: 'the spare is quick to start, but a primary that has gone wrong copies its wrong tracks too'
+      - try: 'Two sites, each working from the reports'
+        verdict: 'our pick'
+    cost: >-
+      Twice the machines and twice the lines from each radar. The two pictures
+      differ by a hair, and a borderline warning can come from one site alone. We show it.
+    leaves_open: Two sites can both see. Can both of them give clearances?
+    numbers: [cold_start, cold_miles, silence_s]
+    term: active-active
+    pictures: [spare-timeline, map:two-sites]
+    ask: Site A loses power at 10:08. How do Ines and Omar still get their warning?
+    wrong:
+      - says: 'Start a spare server'
+        breaks: 'for {{cold_start}} nobody is warned about aircraft seen only by radar, and two of them can close by {{cold_miles}}'
+      - says: 'Show a warning only if both sites agree'
+        breaks: 'when one site is down there is no second one to agree, so no warning is ever shown'
+    exit: Why can both sites track and warn without agreeing on anything?
+
+  - id: one-primary
+    title: Keep one order when sites lose touch
+    reason:
+      kind: example
+      says: 'The line between A and B is cut, and both still run. B thinks A is dead and takes over. Two new requests for one height reach different sites, and each passes.'
+    idea: >-
+      Add a third, small site that only keeps the log. One site leads: it alone
+      checks clearances and adds them. A clearance counts, and is sent, only once
+      two of the three sites have saved it. Two of three is a quorum. Any two
+      quorums share a site, so two sides of a cut can't both have one. To lead, B needs the small site to agree, and
+      the small site agrees only if it has stopped hearing A too. Each new leader gets a higher number. Once
+      the small site has agreed to B's number, it refuses A's saves, so A can't lead even if it can reach it
+      again. B gives the data link its number before its first clearance, every message carries one, and the link refuses a lower one.
+      A leader whose own tracks go old gives up the lead. B first copies whatever it lacks from the small site, so it starts with every
+      clearance that was ever sent. A changed flight plan is an entry in the same log, so all copies of the plans follow it.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'B takes over when it can''t hear A'
+        verdict: breaks
+        why: 'a cut line and a dead site look the same from B, so there can be two leaders'
+      - try: 'A person decides when to switch'
+        verdict: 'works at a cost'
+        why: 'safe if they first make sure A is off, but it takes minutes'
+      - try: 'Two of three sites must save each clearance'
+        verdict: 'our pick'
+    worked: >-
+      Omar presses Clear just as A dies. His console hears nothing, so it asks B with
+      the same request id. If two sites had saved it, B has it by now, and says so. If
+      not, B checks it as a new one. Either way it is in the log once. If B can't tell
+      whether the pilot got it, that is the case from step 5: hold the old height and the new one, and ask.
+    why_enough: >-
+      The trip doesn't slow the rest. The leader checks each request against every entry already in its log, saved on two
+      sites or not, and moves on without waiting. It sends each clearance only once it's on two.
+    cost: >-
+      Each clearance waits for a trip to a second city, a small part of a second.
+      After a failure, new ones pause for about {{takeover}} while B takes over. If A is cut off
+      from both others, a console that reaches only A is told its request isn't saved, and its controller uses the radio. The picture and
+      the warnings don't pause, and an urgent instruction goes by radio. If two of the three sites are lost,
+      no clearance goes through the system until one is back.
+    leaves_open: Both sites run the same program. So they have the same faults.
+    numbers: [takeover]
+    term: quorum
+    pictures: ['cut-line:two-of-three', map:one-primary]
+    ask: B can't hear A. Should B start giving clearances?
+    wrong:
+      - says: 'Yes, A must be dead'
+        breaks: 'A may be running with only the line cut, and then two sites clear the same height'
+      - says: 'Let both give clearances and compare later'
+        breaks: 'by then two pilots are flying clearances that conflict'
+      - says: 'Copy the log from A to B every second'
+        breaks: 'a clearance sent in A''s last second is unknown to B, which can give the same height again'
+    exit: Why can't both sides of a cut line give clearances?
+
+  - id: plain-backup
+    title: Survive a fault that's in both sites
+    reason:
+      kind: example
+      says: 'A repaired radar sends one report in a form nobody tested. Site A''s tracker crashes on it. Site B gets the same report, runs the same program, and crashes too.'
+    idea: >-
+      Keep a third way of working that shares as little as it can. It's a small, plain
+      system: other code, by another team, on its own machines, with its own lines from the
+      radars. It shows dots and heights, and warns at a distance far wider than 5 miles, since it doesn't look ahead. It has no
+      flight plans and no clearances. It runs all the time beside the real one, on small screens of
+      its own at each desk, so a fault in the consoles can't reach it. If both sites go quiet, controllers turn to those screens. Controllers hold new departures, keep
+      aircraft further apart, and give clearances by radio, written on paper.
+      A printer at each desk prints every clearance as it's given, all day, so the last ones are already on paper.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A third copy of the same system'
+        verdict: breaks
+        why: 'it gets the same report and crashes the same way'
+      - try: 'Set aside a report that crashes the tracker, and restart'
+        verdict: 'works at a cost'
+        why: 'worth doing, and we do, but it only helps with faults that crash on one bad message'
+      - try: 'A plain, separate system'
+        verdict: 'our pick'
+    cost: A second system to build, test and practise with. Other code makes a shared fault unlikely, not impossible. And far fewer aircraft can fly while it's in use. Safe and slow is the aim.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: common-mode-failure
+    pictures: ['same-fault:plain-one', map:plain-backup]
+    ask: One bad report crashes site A, then site B. What do Ines and Omar work with now?
+    wrong:
+      - says: 'Add a third site with the same system'
+        breaks: 'it crashes on the same report'
+      - says: 'Stop all flights'
+        breaks: 'thousands are already in the air and must be kept apart until they land'
+    exit: What must the backup not share with the main system, and what do we give up while using it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-clearance
+      title: One clearance, end to end
+      lines:
+        - Another flight, Tern 4, asks Omar for 38,000 feet. His console sends the request, with its own id, to the leading site.
+        - The clearance service checks it against every clearance in force and every aircraft off its clearance, and adds it to the log.
+        - A second site saves it too. Now it counts.
+        - The service passes it to the data link, with its own number and the leader's.
+        - The data link sends it to Tern's pilot as a text.
+        - The pilot reads it back, and starts to climb.
+        - The answer is saved in the log, and the consoles show the clearance as confirmed.
+        - Tern's track rises 1,000 feet above its old height. The service frees that height in the log.
+    - id: flow-warning
+      title: One report, to a warning
+      lines:
+        - Radar and Heron's own broadcast each report its position to site A. Its tracker merges them into Heron's track.
+        - The same reports go to site B. The radar report also goes to the plain backup.
+        - The checker gets every track.
+        - It runs Heron and the aircraft near it forward {{lookahead}}, and finds Heron and Kite too close.
+        - Site A warns both controllers, with the time left.
+        - Site B sends the same warning. The console shows one, whichever came first.
+        - Ines calls Heron by radio, and enters the turn she gave.
+    - id: flow-failure
+      title: The primary site fails
+      lines:
+        - Site A loses power. Its heartbeats stop.
+        - Site B's warnings go on reaching every console.
+        - After {{silence_s}} without a good heartbeat from A, each console draws B's picture and shows that A is down.
+        - B and the small site agree that B leads, with a higher number. New clearances start again.
+        - Consoles send B any request that got no reply, with the same id.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: nameless
+    title: 'Echoes with no name, and broadcasts that lie'
+    covers: >-
+      matching an unnamed radar echo to the nearest likely track, what to do when two tracks fit, radars that are
+      each a little off, and a broadcast that radar contradicts: a faulty GPS or a fake aircraft
+    pictures: [which-track]
+  - id: false-alarms
+    title: 'Fewer false warnings, without missing a real one'
+    covers: >-
+      an aircraft levelling off below another looks like a conflict; a second warning, when a track goes past its cleared height; the cleared height may hold back a warning
+      until {{hold_back}} before, never later; counting both false and late warnings before changing a setting
+    pictures: [level-off]
+  - id: lost-aircraft
+    title: 'An aircraft drops off radar'
+    covers: >-
+      carrying a track on with no reports, the space it may be in growing with time and put in every square it touches, warnings that use that space,
+      and when a person takes over
+  - id: hand-over
+    title: 'Handing an aircraft to the next controller'
+    covers: >-
+      one controller at a time may clear an aircraft; the hand-over is an entry in the same log; and a neighbouring
+      country's system, which has its own log
+  - id: urgent-turn
+    title: 'An urgent turn, and the unit on board'
+    covers: >-
+      a radio instruction given before any check, entered after; overriding a refusal and what is recorded; and why
+      the pilot follows the on-board collision unit when it and the controller disagree
+  - id: site-returns
+    title: 'Bringing a failed site back'
+    covers: >-
+      catching up on the log, running unseen until its tracks match, never handing the lead back by itself, and
+      updating one site at a time with the other left on the old version for a while
+  - id: one-log-or-many
+    title: 'One log, or one for each region'
+    covers: >-
+      load doesn't ask for a split; keeping a failure to one region does; and what a flight across the line then
+      needs: both logs hold the space before it is sent
+  - id: prove-it
+    title: 'How we would know it misses nothing'
+    covers: >-
+      recording every report and replaying whole days through a new version, finding pairs that got too close without
+      a warning, drills on the plain backup, and what stays unproved
+
+pictures:
+  - id: question
+    shows: 'Two flights towards each other, two controllers, and the system between them'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-screen, one-track, check-clearance, one-order, no-answer, look-ahead, near-pairs, silent-check, two-sites, one-primary, plain-backup]
+    note: >-
+      near-pairs only changes the checker's note; from two-sites on the parts are named as site A's, and site B, with
+      the same parts, is one box, or the map gets too crowded
+  - id: two-reports
+    shows: 'Heron at 10:05:03 on a line of miles: radar 40.9, broadcast 40.55, newest wins'
+    kind: 'number line, hand-drawn'
+    look: sketch
+    where: one-track
+  - id: merge-track
+    shows: 'Heron''s track: moved forward to 40.4, pulled to 40.45, pulled to 40.50'
+    kind: 'number line, three stages'
+    look: sketch
+    where: one-track
+    stages: [forward, radar, broadcast]
+  - id: side-view
+    shows: 'Heron and Kite from the side: miles across, height up, and the space each clearance holds'
+    kind: 'side view of the sky, hand-drawn'
+    look: sketch
+    where: [question, check-clearance]
+    stages: [flights, held]
+  - id: same-moment
+    shows: 'Ines and Omar press Clear at 10:05:00: both checks at once, then one at a time'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-order
+    stages: [at-once, one-at-a-time]
+  - id: held-heights
+    shows: 'The heights Kite holds from 10:05:00 to 10:06:35: every one it may be at, then only the new one'
+    kind: 'height bands on a time axis, three stages'
+    look: clean
+    where: no-answer
+    stages: [sent, read-back, freed]
+  - id: closing-gap
+    shows: 'Miles between Heron and Kite from 10:07 until they pass, with the 5-mile line'
+    kind: 'miles against time, hand-drawn, two stages'
+    look: sketch
+    stages: [gap, warn]
+    where: look-ahead
+  - id: time-budget
+    shows: 'Two minutes, split into radar age, our delay, people and what is left'
+    kind: 'one bar in parts, to scale, hand-drawn'
+    look: sketch
+    where: look-ahead
+  - id: sky-grid
+    shows: 'Heron''s square and the eight around it, with Kite next door across the sector line'
+    kind: 'hand-drawn map with a grid, two stages'
+    look: sketch
+    where: near-pairs
+  - id: quiet-screens
+    shows: 'Two screens at 10:08 with no warning, one safe and one not checking; then with heartbeats'
+    kind: 'two hand-drawn screens, two stages'
+    look: sketch
+    where: silent-check
+    stages: [same-look, with-heartbeat]
+  - id: spare-timeline
+    shows: 'After site A dies: a spare starting from nothing, against a second site already working'
+    kind: 'two lanes on a time axis'
+    look: clean
+    where: two-sites
+  - id: cut-line
+    shows: 'A cut between A and B: two leaders, then two of three sites'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-primary
+    stages: [two-leaders, two-of-three]
+  - id: same-fault
+    shows: 'One bad report reaches A, then B, then the plain backup'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: plain-backup
+    stages: [both-sites, plain-one]
+  - id: flow-clearance
+    shows: 'One clearance, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-warning
+    shows: 'One report, to a warning'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-failure
+    shows: 'Site A fails: what the consoles hear, and when'
+    kind: 'sequence with times'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where: tracks in memory, the log on three sites, plans in a database, reports recorded'
+    kind: table
+    look: clean
+    where: final
+  - id: which-track
+    shows: 'An unnamed echo between two tracks'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: nameless
+  - id: level-off
+    shows: 'A climb that will stop below another aircraft, and the straight line the checker draws'
+    kind: 'side view of the sky'
+    look: sketch
+    where: false-alarms
