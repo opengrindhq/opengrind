@@ -1,5 +1,5 @@
 def max_moves(grid: list[list[int]]) -> int:
-    # Wrong on purpose: at each column it takes the biggest allowed neighbour, and never weighs the others.
+    # Wrong on purpose: at each column it steps to the biggest value in reach, and never looks at what follows.
     rows, cols = len(grid), len(grid[0])
     best = 0
     for start in range(rows):
