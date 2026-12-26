@@ -1,26 +1,33 @@
 ## Pattern
 
-Map a hidden area with moves you can undo, then find the cheapest route on the map you built.
+Map a hidden area with steps you can undo, then run Dijkstra's shortest path on the map.
 
 ## Key insight
 
-Stepping back is free and reversible, so the whole open area can be recorded. Once every cell has a known entry cost, every cost is positive, and the cheapest cell reached so far can never be beaten later. That settles each cell's answer in a single pass over the cheapest candidates.
+Exploring is free and every step can be undone, so we can map every cell we can reach before choosing a route. On the map, take the waiting cell with the lowest cost. Every other way into it passes a waiting cell that costs at least as much, and each step adds at least 1. So its cost is final.
 
 ## Questions that lead there
 
-1. You can step back the way you came. What could you learn about the whole open area before choosing a route?
-2. Once every cell is known, do all steps cost the same? What would a search that counts steps miss?
-3. When you take a cell from your list of candidates, can a later route ever give it a lower cost?
-4. What does the list of candidates need to give you quickly?
+1. Show `question`. You can see the costs here. What can your code find out from where it stands?
+2. How do you learn what a cell costs? Does that step count toward the answer?
+3. You stepped into a cell and none of its sides is new. How do you get to the cells you haven't tried?
+4. Show `map`, then step through it. Before each step, ask which side it tries next.
+5. Now you have a map. Which costs do you know at once? What can a cell offer its neighbours?
+6. Show `sweeps`, then step through it. At sweep 2 the target has a cost. Can we stop?
+7. Why is it safe to stop when a sweep lowers nothing?
+8. The sweeps read the same cells again and again. Of all the waiting cells, whose cost can't drop any more? Why?
+9. Show `cheapest-first`, then step through it. Before each step, ask which cell is taken.
+10. When is the 9 taken, and why so late?
 
 ## Traps
 
-- **Taking the first route.** Ask whether the first route the walk reaches is the cheapest. Let them run `down-first-trap`.
-- **Counting steps.** Ask what the 9 in the top middle adds to the short route. Let them run `expensive-short-way`.
-- **Entering the start.** Ask whether the start cell's value is ever paid. Let them run `one-step`.
-- **Walking through walls.** Ask what a cell of value 0 costs to enter, and whether it can be entered at all. Let them run `zero-walls`.
+- **Returning the first route found.** Ask: "Who chose that route, the costs or the order of your directions?" Let them run `down-first-trap`, then show the picture first-route and step through it.
+- **Counting steps.** Ask: "Does the route with the fewest steps have the lowest cost?" Let them run `expensive-short-way`.
+- **Stopping the sweeps when the target first gets a cost.** Ask: "Could a longer route still arrive with a lower one?" Let them run `expensive-short-way`.
+- **Forgetting to step back.** Ask: "Where does the master think you are now?" Let them run `zero-walls`.
+- **Paying for the start.** Ask: "Do you ever enter the cell you start on?" Let them run `one-step`.
 
 ## Prerequisites
 
-- Depth-first walks that undo their own steps.
-- Shortest routes on weighted graphs with positive weights.
+- Depth-first search on a grid, with a stack.
+- A min-heap: adding an item and taking the smallest both take O(log n) time.
