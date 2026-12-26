@@ -1,15 +1,17 @@
 class Solution {
     public boolean hasPythagoreanTriplet(int[] nums) {
         int n = nums.length;
-        int[] sq = new int[n];
-        for (int i = 0; i < n; i++) sq[i] = nums[i] * nums[i];
-        Arrays.sort(sq);
+        int[] squares = new int[n];
+        for (int i = 0; i < n; i++) squares[i] = nums[i] * nums[i];
+        Arrays.sort(squares);
         for (int k = n - 1; k >= 2; k--) {
+            int target = squares[k];
             int i = 0, j = k - 1;
             while (i < j) {
-                int s = sq[i] + sq[j];
-                if (s == sq[k]) return true;
-                if (s < sq[k]) i++;
+                int low = squares[i], high = squares[j];
+                int total = low + high;
+                if (total == target) return true;
+                if (total < target) i++;
                 else j--;
             }
         }
