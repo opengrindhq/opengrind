@@ -1,0 +1,207 @@
+# The interviewer's notes for Cloud Development Environments, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  A company wants each engineer to get a full remote development machine, with their code, tools and settings ready within
+  minutes, and reachable from any laptop. How would you build the service that creates these machines and looks after them?
+clarifications:
+- ask: How many environments are there?
+  answer: '{{environments}} are kept, since many engineers have more than one. {{running_peak}} run at the busiest time.'
+  shows: question
+- ask: How long may an engineer wait?
+  answer: '{{new_target}} for a new environment, and {{back_target}} for a paused one. Nearly every time, not on average.'
+- ask: How long does it take to set up a machine from nothing?
+  answer: About {{setup_time}}, with the tools, the code, the packages and a first build.
+- ask: How big is a machine that's fully set up?
+  answer: Its disk is about {{template_gb}}. One machine reads about {{link_mbs}} over the network.
+- ask: What must survive a failure?
+  answer: 'If a laptop or its network drops, everything. If our server dies, every file the editor called saved, within {{loss_target}}. Running programs may be lost then, and so may up to the last half minute of files that programs wrote.'
+- ask: What may an engineer do inside?
+  answer: Anything. They're administrator, they install what they like, and they run containers.
+- ask: Do we protect engineers from each other?
+  answer: They're colleagues, not attackers. But any of them can install a bad package by mistake, and it runs with all they have.
+- ask: How big is each machine, and how big are the servers?
+  answer: 'A machine has {{box_mem_gb}} of memory and {{box_cores}}. A server has {{server_mem_gb}} and {{server_cores}}. A machine really uses about {{mem_used_gb}}.'
+- ask: Do we build the editor or the code repository?
+  answer: No. The editor runs on the laptop and talks to the machine. The company already has a repository, and tests that run after a push.
+path:
+- phase: Scope, the waits, and what may be lost
+  minutes: 5
+  steps: []
+- phase: 'A machine each, ready in time'
+  minutes: 11
+  steps:
+  - remote-machine
+  - golden-image
+  - copy-on-write
+- phase: 'Files that outlive a server, and the way in'
+  minutes: 12
+  steps:
+  - network-disk
+  - one-writer
+  - gateway
+- phase: A bad package in one machine
+  minutes: 7
+  steps:
+  - closed-network
+  - short-tokens
+- phase: 'Pausing, and changing the template'
+  minutes: 10
+  steps:
+  - pause
+  - when-idle
+  - swap-system
+probes:
+- step: remote-machine
+  first: Every engineer is administrator of their own machine, and they share servers. How do you divide a server?
+  push:
+  - What do two engineers on one server still share in your design?
+  good: Gives each engineer a virtual machine with its own kernel, and says why an account or a plain container is weaker for people with administrator rights. Knows a container is lighter, and names what that costs.
+- step: golden-image
+  first: Setup takes {{setup_time}} and people may wait {{new_target}}. How do you get there?
+  push:
+  - What happens when that night's setup fails?
+  - What still has to run after the click?
+  good: Does the setup ahead of time for each repository, on a schedule and when its setup file changes, and keeps offering the last good result. After the click it fetches only newer code and applies the engineer's own settings.
+- step: copy-on-write
+  first: The finished disk is {{template_gb}}. A new engineer clicks. What happens to those bytes?
+  push:
+  - Two engineers started from the same disk, and one changes a file. What does the other one see?
+  good: 'Works out that a copy takes {{copy_time}}, longer than the wait allows. Shares the template for reading, stores each engineer''s changed blocks apart, and brings blocks over when they''re read, so work starts after about {{lazy_start}}.'
+- step: network-disk
+  first: A server dies with two days of somebody's unpushed work on it. What's left?
+  push:
+  - When exactly may the editor say "saved"?
+  - What can still be lost?
+  good: Keeps each engineer's changes on separate storage machines, three copies, and says "saved" only after the write is done there. Admits that running programs and up to half a minute of unforced writes are lost.
+- step: one-writer
+  first: You restart an environment elsewhere because its server went silent. The server was only cut off, and it's still running. What happens now?
+  push:
+  - Who can say no to the old copy, if nobody can reach it?
+  - How long do you wait before you give a server up, and why?
+  good: Sees two copies writing to one disk. Gives each start a higher number, changed in one atomic update, and has the storage refuse older numbers before the new copy starts. Waits about {{silent_s}}, which with the start comes to {{back_after_loss}}, and names the cost of a false alarm for the {{boxes_server}} on that server.
+- step: gateway
+  first: An engineer opens a different laptop at home, and her environment moved overnight. How does she get to it?
+  push:
+  - Her train goes into a tunnel during a test run. What does she see afterwards?
+  good: One set of servers in front that checks who she is and whether it's hers, then looks up by name where it runs. Terminals belong to a helper on the machine, so the run goes on and the same terminal comes back. Runs several of those servers.
+- step: closed-network
+  first: An engineer installs a package with a bad script in it. What can the script reach?
+  push:
+  - The script is administrator inside that machine. Where does your rule live?
+  good: Lists the files, the network and the keys. Allows no traffic between environments, opens only named paths, and keeps the rule on the server where the script can't change it.
+- step: short-tokens
+  first: That script now looks for keys. What does it find?
+  push:
+  - It can ask for things just as the engineer's own programs do. What limits it?
+  good: No lasting key on the disk or in the template. Tokens for one repository that end after about {{token_life}}, only for the repositories this environment was made for, and the owner must approve any other one, signed in outside the machine. A copy whose number is old gets none. Requests are recorded, and one environment can be cut off.
+- step: pause
+  first: It's six in the evening and she goes home. What happens to her machine?
+  push:
+  - She comes back in the morning. What's on her screen?
+  - Could you use what you saved on Thursday again next week?
+  - Most people are gone by eight. How many servers can you really switch off?
+  good: Freezes the machine, saves its memory to storage and gives the server's room away, then loads it on another server with the same type of processor, in about {{wake_time}}. Drops copies of files first, so only the {{mem_used_gb}} that programs use is saved. Uses saved memory once, since it fits only the disk of that moment. Shutting down is a fair simpler answer if they say that terminals are lost. Sees that the {{night_running}} left at night are scattered over about {{servers_scattered}}, and must be moved together, onto {{servers_night}}.
+- step: when-idle
+  first: How do you decide that nobody needs a machine?
+  push:
+  - She shut her laptop, but a three-hour test is running.
+  - Somebody left a web server on in a terminal for the weekend.
+  good: Uses the last human action and commands a person started, and not the connection or the processor. Caps how long a command alone counts, about {{job_cap}} from the last human action, measured outside the machine and kept in the database, so it survives a restart. The quiet time is about {{idle_wait}}.
+- step: swap-system
+  first: A library in your shared template has a security hole. You build a new template. Who's still exposed?
+  push:
+  - Why not just put the new template under everyone's existing changes?
+  - What does the engineer lose when this happens?
+  good: Sees that every existing environment stands on the old one, and that changed blocks fit only the template they were made on. Keeps the tools and the engineer's files on separate disks, replaces the first at the next wake, a few people first, and keeps the second. Says terminals, frozen commands and tools installed by hand on the replaced disk are lost once, and the code is built again.
+- step: pack-tighter
+  first: Most of the memory and cores you set aside are idle. Can you fit more people on a server?
+  good: Shares cores, because the worst case is a slow build. Doesn't promise the same memory twice, because a full server must stop somebody's machine. Offers smaller sizes from measured use.
+- step: nine-oclock
+  first: It's nine on Monday morning, and nearly everyone comes back within the hour. What breaks?
+  good: 'A server takes {{server_ready_min}} to switch on, so servers are started ahead of the usual curve, about {{ahead}} at any moment, plus a spare. If there''s no room, people wait in order and see their place.'
+- step: undo
+  first: She deletes a folder by mistake at 15:20. Can you get it back?
+  good: Copies protect against a broken storage machine, not against her. Hourly copies of the changed blocks do, opened beside the current environment, so newer work isn't overwritten.
+- step: part-down
+  first: Your control service is down for ten minutes. What do engineers notice?
+  good: Open work goes on, and nothing starts, pauses or wakes. After its own restart it listens for a full {{silent_s}} before it calls any server dead, and it stops for a person when many go silent at once.
+wrong_roads:
+- says: Copy the whole finished disk for each engineer
+  exposes: The copy alone takes {{copy_time}}, and most of it is never read.
+  shows: start-time@copy
+- says: Keep the disk in the server and copy it every night
+  exposes: A server that dies in the afternoon takes the day's work with it.
+  shows: where-it-lives@in-server
+- says: Restart elsewhere when a server goes silent, and leave it at that
+  exposes: The old server may still be running and writing to the same disk.
+  shows: two-writers@both
+- says: Pause whenever nobody is connected
+  exposes: It stops a long test run, and never pauses somebody whose laptop stayed open.
+  shows: friday-night@connected
+- says: Put the new template under everybody's saved changes
+  exposes: The changed blocks land on top of something else.
+  shows: new-under-old@mixed
+levels:
+  mid: >-
+    Gives each engineer an isolated machine, does the setup ahead of time, and keeps files on storage that outlives a server.
+    Reaches the machine through one entry point with sign-in, and pauses it when it's idle. With a push, sees that copying the whole disk is too slow.
+  senior: >-
+    Shares the template and stores only changes, with the sum that forces it. Raises the server that isn't really dead, and
+    stops its writes at the storage. Closes the network between environments from outside the machine, keeps no lasting
+    keys inside, and saves memory as well as disks when pausing. Picks signs of idleness that survive a shut laptop.
+  staff: >-
+    Sees unprompted that a new template can't go under old changes, and splits tools from work at creation. Pairs saved
+    memory with its disk, and explains why it's used once. Covers the Monday morning rush, a control service that wakes up and hears nobody,
+    and what sharing memory between machines risks. Says what each promise leaves out.
+rubric:
+- dimension: requirements
+  strong: Asks how long a new and a paused environment may take, what a dead server may lose, what engineers may do inside, and whom we protect from whom.
+  weak: Starts drawing servers, and never asks what may be lost or who is trusted.
+  level:
+    mid: Asks about the waits and about lost work.
+    senior: Separates a dropped laptop from a dead server, and asks what each may cost.
+    staff: Also pins down what "saved" means, and that a bad package is the attacker, not a colleague.
+- dimension: estimation
+  strong: Does the sums where they decide something. The setup and the copy against the wait, how many fit on a server, and the hours used against the hours paid.
+  weak: Opens with long arithmetic about users, or never compares the copy with the wait.
+  level:
+    mid: Sees that setup is far too long to wait for.
+    senior: Works out the copy time and the time back after a dead server without being asked.
+    staff: Adds the morning rush and the cost of a false alarm.
+- dimension: architecture
+  strong: A builder and shared templates, a control service with one row per environment, servers that hold nothing lasting, a disk service, one entry point, and storage for saved memory.
+  weak: A fixed server for each engineer, with everything on its own disk.
+  level:
+    mid: Reaches a template, separate storage and one entry point, with help.
+    senior: Makes servers replaceable, and says what is shared, what is kept and what is thrown away.
+    staff: Splits tools from work from the start, and says which later problem that solves.
+- dimension: deepDive
+  strong: Walks a cut-off server through the numbers step by step, or shows on a few blocks why a new template breaks old changes.
+  weak: Says "we'd restart it elsewhere" and can't say what the old copy does.
+  level:
+    mid: Finds the two writers once shown the case.
+    senior: Stops the old copy at the storage, and orders the steps correctly.
+    staff: Applies the same care to saved memory, a double wake and a control service that restarts.
+- dimension: tradeoffs
+  strong: Names costs unasked. Slower forced writes, lost programs after a false alarm, a path to ask for between colleagues, terminals lost at a template change.
+  weak: Presents each choice as free.
+  level:
+    mid: Names the cost of a virtual machine against a container when asked.
+    senior: Weighs a short against a long silence before a restart.
+    staff: Says when they'd choose the simpler pause, or a lighter box, and what would change their mind.
+- dimension: communication
+  strong: Follows one engineer's change through the design, and says at each step where it is.
+  weak: Lists components without saying which problem each solves.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, and names what breaks before each change.
+    staff: Keeps time, and steers to the failure that matters most.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask about the case: where is her unpushed file now, and who can touch it?
+  The silent server and the new template are the two pushes that separate levels, so leave time for both. Don't say that the
+  disk should refuse the old copy, and don't suggest two disks. A candidate who shuts machines down instead of saving memory
+  has a fair design if they say what the engineer loses. The same goes for a hardened container instead of a virtual machine, if they
+  name the shared kernel. Two ideas both fail for the silent server: telling it to stop, since it can't be reached, and only
+  waiting longer, since a fault can outlast any wait. If they ask, the running programs on a server that was wrongly given up are
+  lost to the engineer, and room is kept free for one lost server. Judge by what the candidate reached alone. A step reached only after a nudge counts
+  a level lower. Move on when a phase runs out of time.
