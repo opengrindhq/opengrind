@@ -1,8 +1,12 @@
-You are given a weighted, undirected graph with `vertices` vertices, numbered from 1 to `vertices`, and a list of edges. Edge `[u, v, w]` joins vertices `u` and `v` in both directions and costs `w`. Two vertices may be joined by more than one edge, and an edge may join a vertex to itself.
+You are given a graph of `vertices` vertices, numbered from 1 to `vertices`, and a list `edges`. An edge `[u, v, w]` joins vertices `u` and `v` with weight `w`, and it can be walked both ways. Two vertices may be joined by more than one edge, and an edge may join a vertex to itself.
 
-You are also given a list of queries. Each query `[u, v]` asks for the least total cost of a path from `u` to `v`, where the cost of a path is the sum of the weights of its edges. If no path exists, the answer is -1. A vertex is at cost 0 from itself.
+You are also given a list `queries`. Each query `[u, v]` asks for the least cost of a path from `u` to `v`. The cost of a path is the sum of the weights of its edges. A vertex is at cost 0 from itself. If there is no path, the answer is `-1`.
 
-Return one answer per query, in the same order as the queries.
+Return one answer for each query, in the order of `queries`.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

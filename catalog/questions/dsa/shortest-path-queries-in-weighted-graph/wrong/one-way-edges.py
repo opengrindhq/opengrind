@@ -1,6 +1,6 @@
 def shortest_distances(vertices: int, edges: list[list[int]], queries: list[list[int]]) -> list[int]:
-    # Wrong on purpose: each edge is stored in one direction only.
-    INF = 10**18
+    # Wrong on purpose: each edge is written one way only.
+    INF = float("inf")
     n = vertices
     dist = [[INF] * (n + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
