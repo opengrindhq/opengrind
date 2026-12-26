@@ -1,30 +1,32 @@
 ## Pattern
 
-Simple text parsing: find a fixed line by counting the separators in front of it.
+Simple text parsing: find a line by counting the newlines in front of it.
 
 ## Key insight
 
-The tenth line starts right after the ninth newline and ends at the tenth newline or at the end of the text. Empty lines count like any other. So find nine newlines in turn, then cut out what follows, and stop there: nothing later in the file matters.
+Each newline ends exactly one line, so the tenth line begins just past the ninth newline. It ends at the next newline, or at the end of the text. Nothing after it matters, so stop reading there.
 
 ## Questions that lead there
 
-1. Number the lines of the first example by hand. Which line is the tenth?
-2. What marks the boundary between two lines?
-3. If you split the text on newlines, which index holds the tenth line?
-4. How many newlines does a file of exactly ten lines need? Does the last line have to end in one?
-5. What happens to your count if line three is empty?
-6. Your split reads the whole file. Once you have the tenth line, does anything after it change the answer?
-7. How could you find the start and end of the tenth line without building every line?
+1. Show `question`. Which text would you return, and what do you count to find it?
+2. In the code, the file is one string. Which character tells you that a line has ended?
+3. Suppose you split the text at each newline. Which index holds the tenth line? Show `pieces`, then step through it.
+4. The split copies every line. Which of those copies do you need?
+5. You know where one line begins. How do you find where the next one begins? Show `short-text`, then step through it.
+6. What should the code do when a search finds no newline?
+7. How many searches bring you to the start of the tenth line? Show `log`, then step through it.
+8. Why are the last two rows never read, and what does that save?
+9. How does the code find the end of the tenth line when no newline comes after it?
 
 ## Traps
 
-- **Counting newlines instead of lines.** The candidate returns nothing unless there are ten newlines. Ask: does the last line of a file always end in a newline? Run `ten-lines-no-final-newline`.
-- **Dropping empty lines.** The candidate filters out blank lines before counting, which shifts every later line up. Ask: if line three is empty, is it still line three? Run `blank-lines-before-tenth`.
-- **A split that knows too many line endings.** The candidate reaches for a built-in split-into-lines call, which also breaks at a carriage return. Ask: which characters does your split treat as the end of a line? Run `carriage-returns-kept`.
-- **Off by one.** The candidate takes index ten after splitting and gets the eleventh line. Ask: if the first line is at index zero, where is the tenth? Run `eleven-lines`.
+- **Counting newlines instead of lines.** The candidate says there is no tenth line unless there are ten newlines. Ask: "Does the last line have to end in a newline?" Show the picture of a text with no final newline, then let them run `ten-lines-no-final-newline`.
+- **Dropping empty lines.** Every later line then gets too low a number. Ask: "If line three is empty, is it still line three?" Show the picture of the dropped lines, then let them run `blank-lines-before-tenth`.
+- **A split that knows too many line endings.** A built-in call that splits into lines may also split at a carriage return. Ask: "Which characters does your split treat as the end of a line?" Let them run `carriage-returns-kept`.
+- **One index too far.** The candidate takes index 10, which holds line 11. Ask: "If the first line has index 0, where is the tenth?" Let them run `eleven-lines`.
 
 ## Prerequisites
 
-- Strings, indices and slicing.
-- Searching a string for a character from a given start.
-- Zero-based versus one-based counting.
+- Strings, indexes and taking a part of a string.
+- Searching a string for a character from a given position.
+- Counting from zero and counting from one.
