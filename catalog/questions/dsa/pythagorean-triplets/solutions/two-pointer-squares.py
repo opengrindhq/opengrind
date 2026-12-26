@@ -1,13 +1,15 @@
 def has_pythagorean_triplet(nums: list[int]) -> bool:
-    sq = sorted(x * x for x in nums)
-    n = len(sq)
+    squares = sorted(x * x for x in nums)
+    n = len(squares)
     for k in range(n - 1, 1, -1):
+        target = squares[k]
         i, j = 0, k - 1
         while i < j:
-            s = sq[i] + sq[j]
-            if s == sq[k]:
+            low, high = squares[i], squares[j]
+            total = low + high
+            if total == target:
                 return True
-            if s < sq[k]:
+            if total < target:
                 i += 1
             else:
                 j -= 1
