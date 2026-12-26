@@ -1,0 +1,725 @@
+# Geospatial Image Serving: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is an id in
+# figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged figure up to that group).
+outline: 1
+question: hld-geospatial-image-serving
+
+hard: >-
+  One image has thousands of times more pixels than a screen can show, and a
+  viewer may zoom out to see all of it. The view must still be sharp almost at
+  once, anywhere. Speed comes from keeping copies close to people and keeping
+  them for weeks. But a newer image must replace the old one everywhere, without
+  anyone seeing half of each.
+
+way_in:
+  main: one-hard-idea
+  also: [grow-by-pressure, grow-by-requirement]
+  why: >-
+    The question clicks when you see that a screen always holds about the same
+    number of pixels, however large the image is. So the story starts there, with
+    one image and one screen, and builds the pyramid slowly: cut squares, then
+    halve them, level by level, on 64 small squares. Once every view is a few
+    dozen small files with names a browser can work out, the rest follows from
+    them. The names need no search. The files are easy to share out among workers,
+    and easy to keep near people. Then the same strength turns into the second
+    problem: a file copied everywhere for weeks is hard to replace. The last three
+    steps solve that one idea at a time, and each has a failure you can see: an old
+    ferry that won't go away, a whole world renamed for one town, and half a bridge.
+
+example:
+  story: >-
+    Maya looks at the harbour of Port Alder, a town by the sea. The town was
+    photographed in spring, when a ferry still crossed the harbour. Since then the
+    Alder Bridge has replaced it, and a new image shows the bridge. We follow
+    Maya's view as she pans and zooms, and then as the bridge takes the ferry's
+    place while she is looking.
+  small: >-
+    A small image of 8 by 8 squares, 64 in all. Join every four squares into one of
+    the same pixel size, and there are 16, then 4, then 1. That is 85 squares in
+    all: 21 more than the first 64, about a third. For names, the harbour's square
+    at zoom 3 is x 5, y 2. Halve both and round down: x 2, y 1 at zoom 2, then x 1,
+    y 0, then x 0, y 0, the square that holds the whole world.
+  values:
+    viewer: Maya
+    town: Port Alder
+    old_view: the ferry
+    new_view: the Alder Bridge
+    old_release: 42
+    new_release: 43
+    harbour_square: 'zoom 3, x 5, y 2'
+
+scope:
+  asks:
+    - you: How large is one image, and how fine is it?
+      them: About 100,000 pixels a side. One pixel covers about 20 cm of ground, so an image covers about 20 km a side.
+    - you: How much of the world do we cover?
+      them: About 10 million square kilometres, mostly towns and farmland. People can zoom out to the whole world.
+    - you: How many people look at once?
+      them: 'About {{viewers}} at the busiest. Panning and zooming, each needs about {{squares_per_viewer}}.'
+    - you: How fast should a view appear?
+      them: Sharp within {{view_budget_ms}} in places people look at often. Elsewhere, sharpen it as it arrives, and don't leave holes in an open map.
+    - you: How soon must a new image be live?
+      them: Within {{live_target_h}} of being sent to us, even after a flood, when {{flood_images}} come in one evening.
+    - you: While a new image goes live, may someone see part old and part new?
+      them: A few minutes of the old town is fine. Half of each on one screen is not.
+  must:
+    - Show any place, at any zoom, as people pan and zoom.
+    - Take in new images, and put each in the place of the older one.
+  well:
+    - Sharp at every zoom.
+    - 'Popular places sharp within {{view_budget_ms}}. Elsewhere, no holes while an open map sharpens.'
+    - 'A new image live within {{live_target_h}}, all of it at once.'
+  not_now:
+    - Roads, names and routes drawn over the images. Those are other services.
+    - Views from the street, and 3D buildings.
+    - Flying the planes, and correcting the raw photos for the camera's angle and for hills. Images reach us already corrected.
+
+numbers_that_matter:
+  - n: image_pixels
+    decides: 'We can never send a whole image, or read one for each view.'
+  - n: screen_pixels
+    decides: 'All a view ever needs, at any zoom. The design sends about this much and no more.'
+  - n: view_budget_ms
+    decides: 'Too short for a trip across an ocean and back, three times over.'
+  - n: peak_asks
+    decides: 'Far more than one store answers, so most must be answered before they reach it.'
+  - n: live_target_h
+    decides: 'How many machines prepare a new image.'
+
+steps:
+  - id: crop
+    title: Show the part of an image on the screen
+    reason:
+      kind: requirement
+      says: 'Maya opens the harbour. The image of Port Alder is {{image_bytes}}, and her screen shows a tiny part of it.'
+    idea: >-
+      Keep the image on a server's disk. The browser says which rectangle is on the
+      screen. The server reads those pixels, shrinks them to the screen's size if it
+      has to, and sends one picture. One image, one server, no preparation.
+    moves: [simplest-design]
+    options:
+      - try: 'Send the browser the whole image once'
+        verdict: breaks
+        why: '{{image_bytes}} to show one screen'
+      - try: 'Cut out the rectangle on the screen, and send that'
+        verdict: 'our pick'
+    cost: The server reads and cuts pixels again for every move Maya makes.
+    leaves_open: Every picture is made for one person's one rectangle. Nothing made for Maya helps anyone else, or helps Maya a second later.
+    numbers: [image_bytes]
+    term: null
+    pictures: [map:crop, screen-on-image]
+    ask: One image is {{image_bytes}}. Maya wants to see the harbour. What's the least we can send her?
+    wrong:
+      - says: 'Send the whole image and let the browser zoom'
+        breaks: 'she waits for {{image_bytes}} to see one screen of it'
+    exit: What does the server do each time Maya moves the map?
+
+  - id: tiles
+    title: Cut the image into squares everyone shares
+    reason:
+      kind: example
+      says: 'Maya drags the map a little to the right. Most of the new picture is already on her screen, but the server cuts and sends all of it again: {{crop_bytes}}.'
+    idea: >-
+      Cut the image once, along a fixed grid, into map tiles: square pictures of
+      {{tile_px}} a side. The browser works out which squares its screen
+      touches, and asks for those files. After a small pan it asks only for the new
+      column. And everyone who looks at the harbour now asks for the same squares,
+      because the grid is fixed and a screen's rectangle isn't. The image server is
+      gone. A program we call the tiler cuts the squares once and saves them in
+      object storage, a store for files that serves each by its name.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep each finished picture, in case someone asks for it again'
+        verdict: breaks
+        why: 'two people almost never have exactly the same rectangle'
+      - try: 'Much larger squares'
+        verdict: 'works at a cost'
+        why: 'fewer files, but a screen touches only their edges and pays for all the rest'
+      - try: 'Squares of {{tile_px}} a side'
+        verdict: 'our pick'
+    worked: >-
+      Maya's screen is 6 squares wide and 4 high. It rarely lines up with the grid,
+      so it touches up to 7 by 5, which is {{view_tiles}}. She pans right by one
+      square: 5 new squares, {{new_column_bytes}}, and the other 30 are already in
+      the browser.
+    cost: We cut every square before anyone asks for it, and a view is now {{view_tiles}} instead of one.
+    leaves_open: This works when Maya is zoomed right in. When she zooms out, her screen covers more and more squares.
+    numbers: [crop_bytes, tile_px, view_tiles, new_column_bytes]
+    term: map-tile
+    pictures: ['pan:tiles', map:tiles]
+    ask: Maya drags the map a little to the right. How do we avoid sending what she already has, and reuse it for others?
+    wrong:
+      - says: 'Save each picture the server makes, and reuse it'
+        breaks: 'the next person''s rectangle starts a few pixels away, so it never matches'
+      - says: 'Send only the new strip, cut to fit'
+        works_at_a_cost: 'Maya is sent less, but each strip still fits one person, so the server cuts one for everyone'
+    exit: Why does a fixed grid let two people share files, when their screens show different rectangles?
+
+  - id: pyramid
+    title: Zoom out without fetching the whole town
+    reason:
+      kind: number
+      n: deepest_tiles
+      against: view_tiles
+      says: 'Maya zooms out until all of Port Alder fits on her screen. That is every square we cut: {{deepest_tiles}}, or {{deepest_bytes}}, for a screen that only shows {{view_tiles}} at a time.'
+    idea: >-
+      Make the smaller pictures ahead of time. Join four neighbouring squares, and
+      shrink them to one square of the same pixel size. Do that across the image, and
+      you have the next zoom level, with a quarter of the squares. Repeat until one
+      square holds everything. The stack is an image pyramid. The map rests on
+      whole zoom levels, so the browser always has a level whose pixels match its
+      screen, and a view is {{view_tiles}} or fewer at every one of them. It is sharp because each pixel is the
+      average of the four under it, worked out from the image and not guessed.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Shrink the squares when someone zooms out'
+        verdict: breaks
+        why: 'one zoomed-out view reads all {{deepest_tiles}}'
+      - try: 'Prepare every zoom level ahead'
+        verdict: 'our pick'
+    worked: >-
+      A small image of 8 by 8 squares has 64. The next level has 16, then 4, then 1.
+      That's 85 in all, 21 more than the 64 we started with. Each level is a quarter
+      of the one below, so the extra never passes a third, however large the image.
+    cost: A third more squares to make and store. Port Alder's image becomes {{image_tiles}}.
+    leaves_open: This pyramid belongs to one image. We hold thousands. How does Maya's browser know which files show the harbour?
+    numbers: [deepest_tiles, deepest_bytes, view_tiles, image_tiles]
+    term: image-pyramid
+    pictures: [pyramid, map:pyramid]
+    ask: Maya zooms out until the whole town fits on her screen. How many squares does that take now, and how could it take fewer?
+    wrong:
+      - says: 'Make the squares cover more pixels'
+        breaks: 'then a zoomed-in view fetches far more than its screen can show'
+      - says: 'Send every tenth pixel'
+        breaks: 'thin things such as roads and masts break up or vanish, so the view isn''t sharp, and we still read every square'
+    exit: Why does a view need about the same number of squares at every zoom, and what does that cost in storage?
+
+  - id: one-grid
+    title: Name every square so nobody has to search
+    reason:
+      kind: example
+      says: 'Each flight made its own image, starting at its own corner and turned its own way. Two pan steps from the harbour, Maya is on another image, whose squares don''t line up with ours.'
+    idea: >-
+      Lay one grid over the whole world, and make every image fit it. At zoom 0 one
+      square holds the world. Each zoom splits every square in four. So a square is
+      named by three numbers, its tile coordinates: zoom, x and y. The browser turns
+      a place on the map into those numbers with a little arithmetic, and the
+      numbers are the file's name. There's no search and no database on the way to a
+      picture. The tiler now warps each image onto the grid before it cuts. The
+      pyramid is the same as before, but there is one for the world.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ask a database which image covers this place'
+        verdict: 'works at a cost'
+        why: 'a search before every view, and squares that still don''t line up between images'
+      - try: 'One grid for the world, with the numbers as the name'
+        verdict: 'our pick'
+    worked: >-
+      The harbour's square at zoom 3 is x 5, y 2. The square above it is found by
+      halving both and rounding down: x 2, y 1 at zoom 2. Then x 1, y 0. Then x 0,
+      y 0, the whole world. Going down, that zoom 3 square splits into x 10 or 11 and
+      y 4 or 5.
+    cost: >-
+      Warping an image moves its pixels slightly and softens them a little. We do it
+      once, from the original, so the loss never adds up. And much of the grid has no
+      image. Such a square has no file, and the store answers with one plain square
+      shared by all of them.
+    leaves_open: 'The grid ignores where images end. So many squares now lie on two images, and someone must decide what goes in them.'
+    numbers: []
+    term: tile-coordinates
+    pictures: ['world-grid:one-grid', map:one-grid]
+    ask: We hold thousands of images. How does Maya's browser find the right files without asking anyone?
+    wrong:
+      - says: 'Look up the place in a database of images'
+        works_at_a_cost: 'a search before every view, and the squares of two images still don''t meet'
+    exit: How does the browser get from a place on the map to a file's name?
+
+  - id: overlap
+    title: Fill a square that two images share
+    reason:
+      kind: example
+      says: 'One square of the harbour lies on two images. The newer image ends halfway across it. If we cut the square from that image alone, half of it is black.'
+    idea: >-
+      Keep a table of images: when each was taken, and its outline on the ground. To
+      draw a square, the tiler asks the table which images touch it. It draws the
+      oldest photograph first and the newest last, on top, whatever order they
+      reached us in. So the newest pixel wins wherever
+      there is one, and older images fill the rest. A spatial index, one that finds
+      shapes by where they are, answers the question quickly. Only the tiler asks it,
+      never Maya's browser.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Use only the newest image'
+        verdict: breaks
+        why: 'black where that image ends'
+      - try: 'Average the images'
+        verdict: breaks
+        why: 'you would see a faint ferry through a faint bridge'
+      - try: 'Oldest first, newest on top'
+        verdict: 'our pick'
+    cost: >-
+      A square at an edge reads more than one image. And a line can show where two
+      images meet, because light and season differ. The tiler softens it by matching
+      their colours near the edge. Pixels marked as cloud count as missing, so the
+      older image shows there. Where no image reaches, the tiler paints one plain
+      colour.
+    leaves_open: One tiler does all of this work, one image after another.
+    numbers: []
+    term: spatial-index
+    pictures: [shared-square, map:overlap]
+    ask: The newer image ends halfway across a square. What should that square show, and how does the tiler find out what to use?
+    wrong:
+      - says: 'Use the newest image only'
+        breaks: 'half of the square is black'
+      - says: 'Average the two images'
+        breaks: 'anything that changed shows twice, faintly'
+    exit: Who uses the table of images, and why does Maya's browser never need it?
+
+  - id: workers
+    title: Prepare a flood's worth of images in time
+    reason:
+      kind: number
+      n: one_tiler_h
+      against: live_target_h
+      says: 'After a flood, {{flood_images}} arrive in one evening. One tiler needs {{one_tiler_h}} to cut them. They should be live within {{live_target_h}}.'
+    idea: >-
+      Split the work into pieces that don't wait for each other. A block is 16 by 16
+      neighbouring squares, with the four smaller levels above them:
+      {{block_tiles}}, made together. A planner lists the blocks an image
+      touches, and puts one task for each on a task queue. Many tile workers take
+      tasks from it. The last square of each block feeds the block above, so the
+      planner queues that one only when the blocks under it are done. Four blocks,
+      one above another, reach from the street to the whole world.
+    moves: [breaking-number, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'One task for each square'
+        verdict: 'works at a cost'
+        why: 'every worker opens the same images again for each small square, and each level waits for the one below'
+      - try: 'One task for each image'
+        verdict: 'works at a cost'
+        why: 'a worker that dies near the end loses up to {{image_min}} of work'
+      - try: 'One task for each block'
+        verdict: 'our pick'
+    worked: >-
+      Port Alder's image touches about {{image_blocks}} at the deepest levels. A
+      worker takes the harbour's block and dies halfway. A task is only lent, for
+      thirty seconds at a time. If the worker stops renewing it, the queue lends it to
+      another. The planner wrote down the list of images when the work began, so the
+      second worker draws the block from the same ones. It writes the same files under
+      the same names, so doing it twice changes nothing.
+    cost: >-
+      We need about {{tile_workers}} on such an evening, with room for a few to die,
+      and almost none on a quiet day. So they are rented when the queue grows. A
+      worker reads only its block's part of an image, {{block_read_bytes}}, because
+      the raw image is stored in large squares of its own. The other hour is for
+      {{flood_bytes}} to arrive. No task may be renewed past ten minutes, so a worker
+      that hangs loses it too. After three failures a person is told, and the
+      squares it would have replaced stay as they are.
+    leaves_open: Every square is ready. But the store that holds them is in one place, and people are everywhere.
+    numbers: [flood_images, one_tiler_h, live_target_h, block_tiles, image_blocks, tile_workers, block_read_bytes, flood_bytes]
+    term: task-queue
+    pictures: ['block:workers', worker-dies, map:workers]
+    ask: '{{flood_images}} arrive in one evening, and one tiler needs {{one_tiler_h}}. How do you split the work?'
+    wrong:
+      - says: 'One task for each square'
+        works_at_a_cost: 'the same images are opened again and again, and every level waits for the one below'
+      - says: 'Give each worker one image'
+        works_at_a_cost: 'a worker that dies near the end loses up to {{image_min}} of work, and the biggest image decides when we finish'
+    exit: What happens when a worker dies halfway through a block, and why is doing the block again harmless?
+
+  - id: near
+    title: Keep popular places close to people
+    reason:
+      kind: number
+      n: far_view_ms
+      against: view_budget_ms
+      says: 'Maya is an ocean away from our store. Her first view takes three trips there and back, and then the pictures have to arrive: {{far_view_ms}}, against a budget of {{view_budget_ms}}.'
+    idea: >-
+      Put a CDN in front of the store: servers in many cities that keep copies of
+      files people nearby asked for. The first person in Maya's city to look at the
+      harbour waits for the store. Everyone after gets the copy. It works well here
+      for two reasons we already have. Everyone asks for the same squares, and people
+      mostly look at the same places. The browser keeps its own copies too, so
+      panning back costs nothing.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Faster disks or more servers at the store'
+        verdict: breaks
+        why: 'the time goes on distance, not on reading'
+      - try: 'A full copy of the store on every continent'
+        verdict: 'works at a cost'
+        why: '{{all_bytes}} each time, mostly fields nobody opens today'
+      - try: 'A CDN that copies only what people ask for'
+        verdict: 'our pick'
+    cost: >-
+      We trust the CDN to take the load as well. Browsers ask for {{peak_asks}}, and we
+      assume it answers {{cdn_hit}} of them. The store sees the other {{store_asks}},
+      and it can take {{store_reads}}. The copies also live a long time. Images change
+      rarely, so the CDN and the browser keep a square for {{cache_days}}. For now
+      that only helps us.
+    leaves_open: 'With a copy nearby, the view takes {{near_view_ms}}. Without one, the first person still waits for the store.'
+    numbers: [far_view_ms, view_budget_ms, all_bytes, peak_asks, cdn_hit, store_asks, cache_days, near_view_ms]
+    term: cdn
+    pictures: ['view-time:near', map:near]
+    ask: Maya's first view takes {{far_view_ms}}, and we promised {{view_budget_ms}}. Where does the time go, and what do we do?
+    wrong:
+      - says: 'Add more servers next to the store'
+        breaks: 'the trips across the ocean take just as long'
+      - says: 'Copy the whole store to every continent'
+        works_at_a_cost: '{{all_bytes}} a copy, and most of it isn''t opened that day'
+    exit: Why does a fixed grid make a CDN work so much better than pictures cut for each screen?
+
+  - id: stand-in
+    title: Fill the gaps while sharp squares load
+    reason:
+      kind: number
+      n: miss_view_ms
+      against: view_budget_ms
+      says: 'Maya pans to a quiet village up the coast. Nobody nearby has looked at it lately, so the squares come from the store: {{miss_view_ms}}, and until then her screen has holes.'
+    idea: >-
+      On a map already open, show a blurred square at once, and sharpen it when the
+      real one lands. The pyramid already holds it. The square one level up covers the
+      same ground with half the detail, and the browser often has it from the last
+      zoom. If not, it asks for the square four levels up, ahead of the sharp ones.
+      That one file covers 256 squares of this level, more than the whole screen, so
+      everyone who looks anywhere near the village shares it, and a copy is likely to
+      be nearby. The browser stretches the piece over the gap. This is called
+      overzooming.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Fetch a ring of squares around the screen ahead of time'
+        verdict: 'works at a cost'
+        why: 'many more files, most never seen, and no help when she jumps to a new place'
+      - try: 'Put copies of every square in every city'
+        verdict: 'works at a cost'
+        why: '{{all_bytes}} in each city, for places few people open'
+      - try: 'Stretch a square from higher up until the sharp one lands'
+        verdict: 'our pick'
+    cost: >-
+      For a moment the village is blurred, and from four levels up it is very blurred:
+      16 pixels stretched over 256. And someone who opens the map straight onto the
+      village has nothing to stretch yet. They see a plain background until the first
+      file lands.
+    leaves_open: Popular views are fast, and an open map rarely shows a hole. All of it depends on copies that live for {{cache_days}}. Then a new image arrives.
+    numbers: [miss_view_ms, all_bytes, cache_days]
+    term: overzooming
+    pictures: ['blur-then-sharp', 'view-time:stand-in']
+    ask: Nobody nearby has looked at this village, so its squares are slow to arrive. What can the screen show in the meantime?
+    wrong:
+      - says: 'A spinner'
+        breaks: 'it covers the map while she waits, when a better picture is often in the browser already'
+      - says: 'Fetch everything around the screen in advance'
+        works_at_a_cost: 'many more files for each view, and it can''t help when she jumps somewhere new'
+    exit: Where does the blurred picture come from, and why is it likely to be close by?
+
+  - id: new-names
+    title: Replace a picture that has copies everywhere
+    reason:
+      kind: example
+      says: 'The new image of Port Alder is ready, with the Alder Bridge in it. We write over the harbour''s old square. Maya still sees the ferry, because her browser may keep its copy for {{cache_days}}.'
+    idea: >-
+      Never change a file once it is written. New pictures get new names. Each time
+      we publish, we make a release with the next number, and each release has its own
+      set of names: the browser puts the release's number at the front of every
+      square's name. The ferry is in release 42 and the bridge in 43.
+      A file like this, an immutable file, can be copied anywhere for as long as we
+      like, because its copy can't be out of date. One small file, called current,
+      says which release to use. Only that file is kept briefly, {{release_check_s}}
+      at a time, and the browser asks for it again that often.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Tell the CDN to drop the old copies'
+        verdict: breaks
+        why: 'it can''t reach the copy in Maya''s browser'
+      - try: 'Keep every square for only a minute'
+        verdict: 'works at a cost'
+        why: 'popular squares are checked with the store again every minute, though nearly none have changed'
+      - try: 'A new name for each new picture'
+        verdict: 'our pick'
+    cost: >-
+      Every square must now exist under 43, even where nothing changed. And the browser
+      must learn the release before it can name a square, so the change shows a little
+      late. The CDN keeps current for {{release_check_s}}. For one more minute it may
+      answer with the old number while it fetches the new one, so nobody waits. Then
+      the browser asks once a minute. That's {{switch_delay_min}} at most. If the store
+      is down, the CDN may go on giving out the last number for a day: places with
+      copies nearby still show, old but whole. A second copy of the store, far away,
+      covers the rest.
+    leaves_open: The release is part of every name. So release 43 gives every square in the world a new name, for one town.
+    numbers: [cache_days, release_check_s, switch_delay_min]
+    term: immutable-file
+    pictures: ['old-copy:new-names', map:new-names]
+    ask: The new image is ready, but Maya's browser may keep the old square for {{cache_days}}. How does she get to see the bridge?
+    wrong:
+      - says: 'Clear the CDN when a new image arrives'
+        breaks: 'the browser''s own copy is out of its reach, so Maya still sees the ferry'
+      - says: 'Let copies live for only a minute'
+        works_at_a_cost: 'every popular square is checked again each minute, though hardly any changed'
+    exit: Which files may be kept for weeks, and which one may not?
+
+  - id: changed-only
+    title: Rename only what changed
+    reason:
+      kind: number
+      n: all_tiles
+      against: image_tiles
+      says: 'The new image redraws {{image_tiles}}. But a new release number renames all {{all_tiles}}, so we would copy {{all_bytes}}, and every copy near people would be useless.'
+    idea: >-
+      Put a different number in the name: the last release that drew the square's
+      block. We already draw block by block, so nothing smaller ever changes. A manifest, a
+      short list of what is current, holds those numbers for one area. Maya's browser
+      loads the list for the area she's looking at, about the size of one picture. It
+      finds the harbour's block, reads 43, and knows the name. A field outside town
+      still says 17, and its copies stay good. One more list, for the whole world,
+      holds the few blocks above the areas, zooms 0 to 9. For now each list is written
+      over in place, so it is kept only as briefly as current, and the browser asks
+      for its lists again when current changes.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Look for the square in 43, then in 42, then in 41'
+        verdict: breaks
+        why: 'a field last drawn in release 17 takes 27 tries, and more after every release'
+      - try: 'A release number for every square'
+        verdict: 'works at a cost'
+        why: 'lists hundreds of times longer, for squares that are always drawn together'
+      - try: 'A release number for every block'
+        verdict: 'our pick'
+    worked: >-
+      Before, the harbour's block says 42, the block beside it 42, and the field 17.
+      After, they say 43, 43 and 17. The browser fetches the first two again. It
+      already has the field.
+    cost: >-
+      One more small file before the first square: {{area_list_bytes}} for an area
+      about 50 km wide. And if one square in a block changes, the whole block is
+      drawn again. A block with no image has the number 0, so the browser paints the
+      plain square itself.
+    leaves_open: A new image touches hundreds of blocks, and they finish one by one. When do the lists change?
+    numbers: [image_tiles, all_tiles, all_bytes, area_list_bytes]
+    term: manifest
+    pictures: ['block-list:changed-only', map:changed-only]
+    ask: One town changed, and a new release number renames the whole world. How do we rename only the town?
+    wrong:
+      - says: 'If a square isn''t in the newest release, try the one before'
+        breaks: 'a field last drawn in release 17 takes 27 tries, and it gets worse with every release'
+      - says: 'Keep a number for every square'
+        works_at_a_cost: 'it''s correct, but the lists are hundreds of times longer and say the same thing over and over'
+    exit: After release 43, how does Maya's browser know that the field outside town hasn't changed?
+
+  - id: switch
+    title: Show the new town all at once
+    reason:
+      kind: example
+      says: 'Suppose we update the lists as each block finishes. Maya opens the harbour when one block is done and its neighbour isn''t. She sees half a bridge, ending in open water beside a ferry.'
+    idea: >-
+      Prepare everything first, then switch in one step. The workers write every new
+      square. The planner checks that all the blocks are there, and writes the new
+      area lists as new files, named by release like the squares. Then it writes one
+      release file, which says which list is right for each area, and holds the numbers
+      of the few blocks above them. None of this can be seen yet, because nothing points
+      to it. Last, it changes current from 42 to 43, only if it still says 42. That one
+      small write is the atomic switch: before it nobody can get the new town, and after
+      it each browser moves over, whole, when it next asks.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Maya is looking at the harbour as current changes. Her browser holds release 42
+      and goes on using it for everything on her screen. Within {{switch_delay_min}} it
+      learns of 43. It loads the new lists, fetches the squares whose names
+      changed, and swaps them all together when the last one lands. The ferry goes,
+      and the whole bridge appears.
+    cost: >-
+      A first view opens three small files in turn: current, the release file of
+      {{release_file_bytes}}, and the area lists. With copies nearby it takes
+      {{open_view_ms}}, still inside {{view_budget_ms}}, so the planner loads the new ones into
+      the CDN first. Old squares stay for a week. If 43 turns out wrong, a new release
+      gives only the blocks 43 drew their old numbers. A release takes one image, so one bad
+      block holds back one town. All towns share the top blocks, so releases take turns
+      there. The flood's turns take {{turns_min}}, inside the hour.
+    leaves_open: Nothing. This is the final design.
+    numbers: [switch_delay_min, release_file_bytes, open_view_ms, view_budget_ms, turns_min]
+    term: atomic-switch
+    pictures: [half-a-bridge, 'release-files:switch', map:switch]
+    ask: The new blocks finish one by one. How do we make sure nobody ever sees half a bridge?
+    wrong:
+      - says: 'Update each block''s number as soon as it is drawn'
+        breaks: 'for as long as the drawing takes, new blocks sit beside old ones, and the bridge stops halfway'
+      - says: 'Take the town offline while we replace it'
+        breaks: 'everyone looking at Port Alder gets nothing, when the old picture was fine'
+    exit: What is the last thing written when a release goes live, and what does someone see if we stop just before it?
+
+final:
+  picture: map:switch
+  flows:
+    - id: flow-open
+      title: Maya opens the harbour
+      lines:
+        - The browser asks the CDN for current, and learns that the release is 43.
+        - It gets the release file, which says which list to use for the harbour's area.
+        - It gets that area's list, and reads the release that last drew each block on the screen.
+        - It works out each square's zoom, x and y, and with the release that makes the file's name.
+        - It asks the CDN for all the squares at once, and stretches a square from higher up over any gap.
+        - The CDN gives what it has, and gets the rest from the store.
+    - id: flow-replace
+      title: A new image goes live
+      lines:
+        - The new image is saved, and the planner puts its outline and date in the table of images.
+        - It finds the blocks the image touches, and queues one task for each.
+        - Each worker takes a block, finds the images that cover it, and draws them oldest first.
+        - It writes the block's squares under 43. When the blocks are done, the planner queues the ones above.
+        - When every block is there, the planner writes the new area lists and the release file.
+        - It changes current from 42 to 43. Browsers notice within {{switch_delay_min}}.
+  stored: stores
+
+recap:
+  picture: map:switch
+  check_yourself: from-exits
+
+go_deeper:
+  - id: square-size
+    title: 'Choosing the size and format of a square'
+    covers: '256 against 512 pixels: how many files a view asks for against the pixels it wastes; screens with twice the pixels per inch, which use one zoom level deeper; photo formats, and why each level is shrunk before it is compressed, so quality loss does not pile up'
+    pictures: [square-sizes]
+  - id: flat-map
+    title: 'Fitting a round world onto a square grid'
+    covers: 'the usual web projection stretches land away from the equator, so a square covers less ground there and the same zoom is finer; what warping does to pixels; why the poles are cut off'
+  - id: many-files
+    title: 'Storing billions of small files'
+    covers: 'a charge for every write and a slow listing; packing a block into one file with an index at the front, and reading one square by its byte range; what it saves, and the extra step a CDN miss then takes; why the names in the browser need not change; a second copy of the store far away, and why the raw images need it most'
+    pictures: [packed-block]
+  - id: on-demand
+    title: 'Drawing squares only when someone asks'
+    covers: 'most deep squares are never opened; drawing the deepest levels on the first request saves storage and work, and costs a slow first view, work that arrives in bursts, and a fleet kept ready; the levels above are still made ahead; when each choice wins'
+  - id: sudden-crowd
+    title: 'When a quiet place is suddenly famous'
+    covers: 'the flooded town on the evening news just after its squares got new names, so no copies exist; how many new squares a flood can send to the store in an hour, against what it takes; a second layer of the CDN that asks the store once for many who wait; loading the new lists, the release file and the popular squares into the CDN before the switch; what people see meanwhile'
+    pictures: [crowd]
+  - id: two-releases
+    title: 'Two new images of the same place at once'
+    covers: 'both releases draw a shared block, and each knows nothing of the other; one turn at a time; towns apart are drawn side by side and take turns only at the top; images that overlap go live one after the other; what the check on current catches; a planner that dies partway, and why every new try takes a new release number'
+    pictures: [two-planners]
+  - id: clean-up
+    title: 'Deleting old squares'
+    covers: 'a square may go only when no release still in use names it; how long browsers may stay on an old release, a tab that sleeps for a week, and a missing file as the sign to ask for current again; files that no live release ever named; what a step back gives back, and what it leaves alone'
+  - id: take-down
+    title: 'Removing an image for good'
+    covers: 'a legal request or a private yard: a new name hides the picture but old copies still open by their address; draw the block without it, switch, delete the old files, and clear them from the CDN, with the request saved and retried until each part confirms; what a copy in a browser means for the promise'
+
+pictures:
+  - id: question
+    shows: 'People panning and zooming, the pictures they see, and a new image that arrives'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [crop, tiles, pyramid, one-grid, overlap, workers, near, new-names, changed-only, switch]
+    note: 'the image server leaves at tiles; the single tiler becomes tile workers at workers, with the planner and the queue; stand-in shows the stage before; the small files that say what is current come at new-names, and gain lists, then the release file'
+  - id: screen-on-image
+    shows: 'Maya''s screen as a small rectangle on the image of Port Alder'
+    kind: 'hand-made drawing, to scale'
+    look: sketch
+    where: crop
+  - id: pan
+    shows: 'A screen over the grid, before and after a pan: the squares it has and the new column'
+    kind: 'grid with a frame, two stages'
+    look: sketch
+    where: tiles
+    stages: [before, tiles]
+  - id: pyramid
+    shows: '64 squares, then 16, 4 and 1, with one screen-sized frame on each level'
+    kind: 'hand-made drawing, a level per stage'
+    look: sketch
+    where: pyramid
+  - id: world-grid
+    shows: 'The world as one square, split in four three times, down to the harbour'
+    kind: 'nested grid, a zoom level per stage'
+    look: sketch
+    where: one-grid
+    stages: [world, split, one-grid]
+  - id: shared-square
+    shows: 'One square, three ways: the newest image only, the average, and newest on top'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: overlap
+  - id: block
+    shows: 'One block: 16 by 16 squares and the levels above them, then four blocks from street to world'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: workers
+    stages: [one, workers]
+  - id: worker-dies
+    shows: 'A worker takes a block and dies; the queue lends it again'
+    kind: 'numbered sequence'
+    look: sketch
+    where: workers
+  - id: view-time
+    shows: 'Where a first view''s time goes: from far away, from nearby, and when nobody nearby has a copy'
+    kind: 'bands on a time axis, against the budget'
+    look: clean
+    where: [near, stand-in]
+    stages: [near, stand-in]
+  - id: blur-then-sharp
+    shows: 'The village: a piece of a higher square stretched, then sharp squares landing on it'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: stand-in
+  - id: old-copy
+    shows: 'The harbour''s square in the store, the CDN and Maya''s browser: written over, then given a new name'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: new-names
+    stages: [over, new-names]
+  - id: block-list
+    shows: 'An area''s list before and after release 43: two blocks change and the field stays'
+    kind: 'grid of block numbers, two stages'
+    look: sketch
+    where: changed-only
+    stages: [before, changed-only]
+  - id: half-a-bridge
+    shows: 'Maya''s screen when blocks change one by one, and when they change together'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: switch
+  - id: release-files
+    shows: 'Current, two release files, their area lists and the blocks: 43 shares most of 42'
+    kind: 'hand-made drawing with arrows, a stage before the switch and one after'
+    look: sketch
+    where: switch
+    stages: [before, switch]
+  - id: flow-open
+    shows: 'Maya opens the harbour'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-replace
+    shows: 'A new image goes live'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: square-sizes
+    shows: 'One screen over squares of 256, 512 and 1,024 pixels'
+    kind: 'side-by-side grids'
+    look: sketch
+    where: 'go deeper'
+  - id: packed-block
+    shows: 'A block packed into one file: the index, then the squares, and one read out'
+    kind: 'row of parts'
+    look: sketch
+    where: 'go deeper'
+  - id: crowd
+    shows: 'Many people asking for one new square, and one request reaching the store'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: two-planners
+    shows: 'Two releases that share a block, drawn at once and then in turn'
+    kind: 'numbered sequence'
+    look: sketch
+    where: 'go deeper'
