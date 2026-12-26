@@ -6,7 +6,8 @@ class Solution {
         int n = nums.length;
         int[] answers = new int[n];
         for (int i = 0; i < n; i++) {
-            answers[i] = current ^ mask;
+            int best = current ^ mask;
+            answers[i] = best;
             current ^= nums[n - 1 - i];
         }
         return answers;

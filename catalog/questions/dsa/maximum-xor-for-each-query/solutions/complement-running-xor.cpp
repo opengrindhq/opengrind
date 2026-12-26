@@ -10,7 +10,8 @@ public:
         vector<int> answers;
         answers.reserve(nums.size());
         for (int i = (int)nums.size() - 1; i >= 0; i--) {
-            answers.push_back(current ^ mask);
+            int best = current ^ mask;
+            answers.push_back(best);
             current ^= nums[i];
         }
         return answers;

@@ -5,6 +5,7 @@ def get_maximum_xor(nums, maximum_bit):
         current ^= x
     answers = []
     for i in range(len(nums)):
-        answers.append(max(range(limit), key=lambda k: current ^ k))
+        best = max(range(limit), key=lambda k: current ^ k)
+        answers.append(best)
         current ^= nums[len(nums) - 1 - i]
     return answers
