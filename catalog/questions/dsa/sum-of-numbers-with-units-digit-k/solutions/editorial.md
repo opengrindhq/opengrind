@@ -1,24 +1,49 @@
 ## Fewest coins, one total at a time
 
-Every positive number that ends in `k` can be used as a coin. Then this is the fewest-coins problem: fill a table `fewest[t]` for each total `t` up to `num`, where `fewest[t]` is the least number of such numbers that add up to `t`. Each entry looks at every usable number once. Time O(num × coins), where there are about num / 10 usable numbers. Space O(num). At the limit of 3000, this is fast enough, but the table is wasteful: it answers for every total when only `num` matters.
+Many sets of numbers that end in `k` can add up to the same total. It isn't clear which set is the smallest.
+
+So ask the question for every total, from small to large. Call each number that ends in `k` a coin. To make a total, some coin is added last. Take away each coin that fits, look up the answer for what is left, and add 1 to the smallest. The picture below does this for the second example, `num = 30` and `k = 4`.
+
+<figure data-figure="table"></figure>
+
+This is right because every possible last coin is tried, and each answer it looks up is already final. For `num = 3000` there are about 300 coins, so it takes up to 450,000 look-ups. That runs in time, but it answers 3,000 totals when we asked about one. Time is O(num × coins) and space is O(num).
 
 ## Try each count
 
-Look only at the last digit first. If there are `c` numbers that each end in `k`, their sum ends in the same digit as `c × k`. That digit repeats every ten values of `c`, so counts above ten never add a new digit. For each count from 1 to 10, check two things:
+The table repeats down its columns, so perhaps the last digit decides almost everything. Fix how many numbers we use, and see which totals they can make. The picture below does it for two numbers.
 
-1. The last digit of `c × k` matches the last digit of `num`.
-2. The smallest possible sum, `c` times the smallest number ending in `k`, is at most `num`. For `k` equal to 0 that smallest number is 10.
+<figure data-figure="two-numbers"></figure>
 
-Return the first count that passes both. If no count passes, return -1. A total of 0 needs no numbers, so return 0 first.
+So a count can make `num` when two things hold:
 
-On the second example, `num = 30` and `k = 4`:
+1. **The last digit matches.** `count` numbers that end in `k` always add up to the last digit of `count × k`.
+2. **The smallest total fits.** It is `count` times the smallest number that ends in `k`, and it must be at most `num`.
 
-| Count | c × 4 | Last digit matches 0? | Smallest sum at most 30? |
-|---|---|---|---|
-| 1 | 4 | no | - |
-| 2 | 8 | no | - |
-| 3 | 12 | no | - |
-| 4 | 16 | no | - |
-| 5 | 20 | yes | 20 ≤ 30, yes |
+When both hold, what is missing is a whole number of tens. Add them all to one number: it still ends in `k`.
 
-The answer is 5, for example 4, 4, 4, 4 and 14. Time O(1), since there are at most ten counts. Space O(1).
+Now check the counts from 1 upward. The first one that passes both tests is the answer.
+
+<figure data-figure="five-reach"></figure>
+
+### When to stop
+
+Ten counts are enough. Count 11 gives the same last digit as count 1, but a larger smallest total. If count 1 failed, count 11 fails too, and the same goes for 12 and 2. The third example, `num = 7` and `k = 9`, runs through all ten.
+
+<figure data-figure="none-reach"></figure>
+
+### Two zeros to watch
+
+- **`num = 0`** needs no numbers, so return 0 before checking any count.
+- **`k = 0`**: the smallest number is 10, since 0 is not positive. Then every total ends in 0. A `num` such as 25 fails all ten counts, and 30 passes at count 1.
+
+### Where it goes wrong
+
+**Taking the largest number that fits.** It feels natural to cover as much of `num` as possible each time. The picture below tries it on the test `seven-copies`.
+
+<figure data-figure="largest-first"></figure>
+
+**Checking only the smallest total.** For `num = 2468` and `k = 6`, one number passes that test, since 6 is at most 2468. But 2468 does not end in 6. Three numbers are needed, because 3 × 6 = 18 ends in 8. The test `digit-trap` catches this.
+
+### Cost
+
+At most ten counts are checked, whatever `num` is. That is O(1) time, and O(1) space for a few variables.
