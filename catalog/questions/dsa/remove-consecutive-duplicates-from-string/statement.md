@@ -1,6 +1,10 @@
-You are given a string `s` made only of lowercase and uppercase letters, with no spaces.
+You are given a string `s` made only of lowercase and uppercase letters.
 
-Remove characters so that every run of equal letters becomes a single letter. A letter is removed when it is the same as the letter just before it. Letters are case-sensitive, so `a` and `A` are different.
+Shrink every run of equal letters to a single letter. A run is a stretch of equal letters side by side. The letters that remain stay in their original order.
+
+Case matters: `a` and `A` are different letters.
+
+<figure data-figure="question"></figure>
 
 Return the string that remains.
 
