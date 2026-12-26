@@ -1,7 +1,7 @@
 class NStacks:
     def __init__(self, n: int, s: int):
         self.values = [0] * s
-        # next[i] is the slot beneath slot i in its stack, or the next free slot when i is unused.
+        # next[i] is the slot below slot i in its stack, or the next free slot when i is free.
         self.next = list(range(1, s)) + [-1]
         self.top = [-1] * n
         self.free = 0
