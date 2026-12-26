@@ -1,6 +1,8 @@
 function canBeIncreasing(nums) {
   for (let i = 1; i < nums.length; i++) {
-    if (nums[i - 1] >= nums[i]) {
+    const before = nums[i - 1];
+    const after = nums[i];
+    if (before >= after) {
       return strictlyIncreasingWithout(nums, i - 1) || strictlyIncreasingWithout(nums, i);
     }
   }
@@ -9,14 +11,15 @@ function canBeIncreasing(nums) {
 
 function strictlyIncreasingWithout(nums, skip) {
   let prev = null;
-  for (let i = 0; i < nums.length; i++) {
-    if (i === skip) {
+  for (let j = 0; j < nums.length; j++) {
+    if (j === skip) {
       continue;
     }
-    if (prev !== null && prev >= nums[i]) {
+    const value = nums[j];
+    if (prev !== null && prev >= value) {
       return false;
     }
-    prev = nums[i];
+    prev = value;
   }
   return true;
 }
