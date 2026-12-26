@@ -1,0 +1,753 @@
+# Customer Support Ticketing: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number
+# is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the
+# growing map's stage for that step; <figure>:<group> is a staged figure shown up to
+# that group).
+#
+# The thread through every step: every open ticket is in exactly one known place (a
+# team's list, one agent, or waiting for the customer), never held by two agents, and
+# always has a next check. In no place, it's lost. With two agents, it's answered
+# twice. With no next check, it's forgotten. "Open" means active or waiting; the other
+# two states are solved and closed.
+#
+# For numbers.yaml. Givens, all assumptions: requests_day 50,000; messages_per_request
+# 6; message_writes 5 (rows and index marks one message changes); peak_factor 10;
+# message_kb 4; agents 2,000; db_writes 5,000 a second; sort_minutes 1 (a person
+# reading one request to choose its team); shift_hours 7; hold_minutes 5;
+# scan_seconds 30; warn_share 25% (how much of a limit is left when the lead is
+# told). Sums: peak_writes = requests_day x messages_per_request / 86,400
+# x peak_factor x message_writes + agents / 60 (each busy agent's page renews once a
+# minute), about 207 a second. peak_reads = agents / list_every (10 s) + open_chats (3,000)
+# x 2 pages / chat_every (5 s), 1,400 a second against db_reads 20,000. sorting_people = requests_day x sort_minutes / 60 /
+# shift_hours, about 119. history_year = requests_day x messages_per_request x
+# message_kb x 365, about 438 GB.
+# The clock example, worked: opened Friday 10:00, solve within 8 working hours, 9:00
+# to 17:00. Runs 10:00-10:40 (0:40 used, 7:20 left). Stops 10:40-14:10. Runs
+# 14:10-17:00 (2:50, 4:30 left). Monday 9:00 + 4:30 = 13:30. The warning comes when a
+# quarter of the limit is left: 2 of the 8 hours, so 11:30.
+outline: 1
+question: hld-customer-support-ticketing
+
+hard: >-
+  The load is small. The hard part is that a ticket lives for days and passes
+  through many hands: a mail provider, a team, an agent, the customer, a lead.
+  At each handover it can end up with nobody, or with two people. Agents are
+  people, so they close laptops and come back. And the time limit must stop while
+  the customer is the one we're waiting for, yet never let a ticket be forgotten.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, two-people-one-thing]
+  why: >-
+    One database can take the whole load, so growing by pressure would be
+    dishonest here. What goes wrong is one ticket's handovers. So we follow Maya's
+    request from her email to its solution, and at each stop ask: where is it now?
+    A server dies, and it's nowhere. Two agents click, and two people have it.
+    Ben's laptop dies, and he has it but isn't there. A newcomer has lived through
+    each break as a customer, and each fix is a small rule on one row of a table.
+    One sentence rebuilds the design: every open ticket is in exactly one known
+    place (a team's list, one agent, or waiting for the customer), never held by
+    two agents, and always has a next check. The question's problem, two clicks
+    and then a dead laptop, is paid off in steps 5 to 7.
+
+example:
+  story: >-
+    Maya runs a bakery and pays her staff with our payroll software. On Friday at
+    10:00 she emails "Payroll won't run". It becomes ticket 4812, for the Payroll
+    team. At 10:10 two agents, Ben and Priya, both click it. Ben gets it, and at
+    10:15 his laptop dies. Priya takes over at 10:22 and at 10:40 asks Maya for a
+    file. At 10:45 Ben is back and presses Send on his old draft. At 14:10 Maya
+    answers, but in the app's chat, not by email. The ticket is due on Monday at
+    13:30, and Omar, the team's lead, hears about it at 11:30.
+  small: >-
+    The Payroll team's list at 10:05 on Friday: four tickets, one free agent, and
+    about 10 minutes a ticket. Rosa, Urgent, wrote
+    at 10:05 and must be answered within 15 minutes: due 10:20. Tom, Low, wrote on
+    Thursday at 10:30 and is promised one working day: due 10:30. Maya, High,
+    wrote at 10:00, within 1 hour: due 11:00. Leo, Normal, wrote at 9:30, within 4
+    hours: due 13:30. By priority the order is Rosa, Maya, Leo, Tom, and Tom's turn
+    starts at 10:35, late. By due time it is Rosa, Tom, Maya, Leo, and the last
+    is done at 10:45, so nobody is late.
+  values:
+    customer: Maya
+    ticket: 4812
+    team: Payroll
+    agents: [Ben, Priya]
+    lead: Omar
+    others: [Rosa, Tom, Leo]
+    opened: 'Friday 10:00'
+
+scope:
+  asks:
+    - you: How many requests, and how many agents?
+      them: 'About {{requests_day}}, and {{agents}}. When our own product breaks, far more arrive at once.'
+    - you: What do we promise a customer?
+      them: A first reply and a solution, each within a time that depends on their plan and how bad the problem is. Time counts in our working hours.
+    - you: Does time count while we wait for the customer to answer us?
+      them: No. Only the time the ticket is with us.
+    - you: Do agents choose tickets, or are they handed out?
+      them: An agent presses "Take next", or clicks one on the team's list. A lead can hand one to somebody.
+    - you: If Maya emails and then opens a chat, is that one customer?
+      them: Yes, when we can be sure it's her. All she ever wrote should be in one place.
+    - you: What does "no double answers" mean?
+      them: Two agents never answer the same ticket without knowing of each other. The same email arriving twice, very rarely, is acceptable.
+  must:
+    - Turn an email, a chat or a web form into one ticket, and never lose a request we said we have.
+    - Send each ticket to the right team, and show each team what to answer next.
+    - Let only one agent at a time answer a ticket, and free it when that agent is gone.
+    - Track the promised times, and tell a named person before one is missed.
+    - Keep everything a customer wrote, from any channel, in one history.
+  well:
+    - 'At the worst, {{peak_writes}} to the database.'
+    - A saved request survives the loss of any one machine.
+    - 'We keep every message, about {{history_year}} of text a year.'
+    - 'A ticket whose agent disappears is free again within {{hold_minutes}}, unless the agent asked to keep it.'
+  not_now:
+    - Answers written by a bot, and a help centre of articles.
+    - Phone calls.
+    - Reports on agents and teams.
+
+numbers_that_matter:
+  - n: peak_writes
+    decides: 'Set against {{db_writes}} for one database, it says one database is enough. We never split it, and every rule below can be a check on one row.'
+  - n: peak_reads
+    decides: 'Set against {{db_reads}} for one database, it says the screens that keep asking for news fit too. Each read goes through an index.'
+  - n: history_year
+    decides: 'The text of every message fits the same database for years. Only attached files, such as screenshots, go to separate file storage.'
+
+steps:
+  - id: one-shape
+    title: Turn any request into a ticket
+    reason:
+      kind: requirement
+      says: 'Maya emails. Leo fills in the web form. Rosa opens a chat. An agent should see one list, not three inboxes.'
+    idea: >-
+      Give each channel a small adapter: a piece of code that knows one channel,
+      and turns whatever arrives there into the same few fields. Who wrote, what
+      they wrote, when, on which channel. The support server saves that as a
+      ticket and its first message, in two tables: one row per ticket, one row per
+      message. A ticket somebody must still work on is active. Agents read the list of
+      active tickets from the same database. A
+      reply goes back out through the adapter the request came in by. Nothing
+      behind the adapters knows whether it was an email.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Maya's email has an address, a subject and a body. Leo's form has fields.
+      Rosa's chat has a login and one line at a time. All three become a ticket
+      row (4812, active, opened 10:00) and a message row (ticket 4812, from Maya,
+      by email, "Payroll won't run").
+    cost: The shared fields hide what is special about a channel, such as a chat customer waiting live. The channel stays on the row, so we can still tell.
+    leaves_open: 'The adapter hands Maya''s email to our server. What if the server dies at that moment?'
+    numbers: []
+    term: channel-adapter
+    pictures: [map:one-shape, three-doors, ticket-rows]
+    ask: Requests come by email, chat and a web form. What's the simplest way to give agents one list?
+    wrong:
+      - says: 'A separate system for each channel'
+        breaks: 'agents watch three lists, and a customer who emails and then chats has two half stories'
+    exit: What does an adapter do, and what does the rest of the system no longer need to know?
+
+  - id: save-once
+    title: Save every request once
+    reason:
+      kind: example
+      says: >-
+        At 10:00 the mail provider hands us Maya's email. We answer "got it",
+        and the server dies before saving. The provider won't send it again.
+        Maya's request is gone, and nobody knows.
+    idea: >-
+      Say "got it" only after the ticket is saved. Until then the sender still
+      has the request, so it sends it again: the mail provider keeps trying,
+      and the form and the chat keep the text and try again. That brings repeats: if we
+      die after saving but before answering, the same email comes back at 10:01.
+      So every request carries an id that a repeat keeps, called an idempotency
+      key. An email has the sender's address and its message id; the form and the
+      chat make one before the first try. The table allows each key once. The ticket, its message and the key are saved in one transaction, all or none.
+      Attached files go first: into file storage, then the rows that point to them,
+      then the answer. When the key is already there, we save nothing and answer "got it".
+    moves: [wrong-answer-failing, options-with-verdicts, know-first]
+    options:
+      - try: 'Answer first, save after'
+        verdict: breaks
+        why: 'a crash between the two loses the request, and the sender has stopped trying'
+      - try: 'Put it on a message queue first, and save it from there'
+        verdict: 'works at a cost'
+        why: 'the same rule moves one place earlier (answer after the queue has it), and there is one more system to run, for a load of {{peak_writes}} that the database takes easily'
+      - try: 'Save with the key, then answer'
+        verdict: 'our pick'
+    worked: >-
+      Two crashes. Dead before saving: no "got it", so the provider sends again
+      at 10:01, and ticket 4812 is made then. Dead after saving: the copy at 10:01
+      meets the key already in the table. One ticket both times.
+    cost: >-
+      "Saved" must mean on two machines, or losing the database loses requests
+      we said we had. So we run two standbys, and each save waits for either one, a few
+      milliseconds. One can die, and saves go on. When the database can't be reached, nobody gets "got it": email
+      waits at the provider, and the form says "not sent yet" and keeps the text.
+    leaves_open: 'Ticket 4812 is safe. But it lies in one long list with everyone else''s.'
+    numbers: [peak_writes]
+    term: idempotency-key
+    pictures: ['handover:gone', 'handover:repeat', map:save-once]
+    ask: The mail provider gives us Maya's email. When exactly may we tell it "got it"?
+    wrong:
+      - says: 'As soon as it arrives, so the provider isn''t kept waiting'
+        breaks: 'a crash before the save loses the email, and the provider has stopped trying'
+      - says: 'Drop a repeat when the text is the same'
+        breaks: 'two customers can both write "Payroll won''t run", and one of them is thrown away'
+    exit: The same email arrives twice. Why is there one ticket, and why was the second copy a good sign?
+
+  - id: route
+    title: Send each ticket to the right team
+    reason:
+      kind: number
+      n: sorting_people
+      says: 'If a person read every request for a minute to choose its team, that would be the full-time job of {{sorting_people}}.'
+    idea: >-
+      A list of rules, written by the support managers and read from top to
+      bottom. The first rule that fits sets the team and the priority. "The subject
+      says payroll, and the plan is Business: Payroll team, High." The sender's
+      address or login finds the plan in our accounts list. The last rule
+      fits everything, and sends the ticket to a small triage team, people who
+      sort what the rules couldn't. The rules run while the ticket is being saved,
+      in the same transaction, so there is never a saved ticket without a team.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'People read and sort every request'
+        verdict: 'works at a cost'
+        why: 'it is right most often, and it is the whole job of {{sorting_people}}'
+      - try: 'A trained model picks the team'
+        verdict: 'works at a cost'
+        why: 'it reads free text better than rules, but it needs past tickets to learn from, and an unsure answer still goes to triage. It can become one more rule later'
+      - try: 'Rules in order, with triage last'
+        verdict: 'our pick'
+    cost: >-
+      Rules are sometimes wrong. An agent then moves the ticket to another team, which
+      takes it out of the agent's hands. The time limit keeps running, so passing a ticket on never buys time. After a second
+      move it goes to triage, so two teams can't throw it back and forth.
+    leaves_open: 'The Payroll team now has its own list. Which ticket on it comes first?'
+    numbers: [requests_day, sorting_people]
+    term: triage
+    pictures: [rule-ladder, map:route]
+    ask: '{{requests_day}} arrive. How does each one reach the right team, and what about one that fits no team?'
+    wrong:
+      - says: 'Let the customer pick the team on the form'
+        works_at_a_cost: 'an email has no such field, and customers often pick wrong. It is a good hint for a rule'
+      - says: 'If no rule fits, leave the team empty'
+        breaks: 'no team looks at a ticket without a team, so it is saved and lost all the same'
+    exit: Why does the last rule fit everything?
+
+  - id: due-first
+    title: Decide which ticket comes next
+    reason:
+      kind: example
+      says: >-
+        Sorted by priority, Tom's Low ticket from Thursday is behind Rosa, Maya
+        and Leo. Each new High ticket goes in front of it too. It is due at 10:30,
+        and its turn may never come.
+    idea: >-
+      Turn the priority into a time. A service level agreement (SLA) is the
+      time we promised, by plan and priority. Maya's plan promises a High ticket a
+      first reply within 1 hour, so ticket 4812 is due at 11:00. We save that due
+      time on the ticket, and the list shows the soonest due first. A Low ticket
+      starts far down and rises by itself as its time nears. Urgent
+      tickets keep a short list of their own, which is emptied first.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Oldest first'
+        verdict: breaks
+        why: 'Rosa''s payroll emergency waits behind every small question from the morning'
+      - try: 'Highest priority first'
+        verdict: breaks
+        why: 'while High tickets keep coming, Tom''s Low one is never next'
+      - try: 'Soonest due first, Urgent ahead of all'
+        verdict: 'our pick'
+    worked: >-
+      The four tickets at 10:05, one free agent, about 10 minutes each. By priority:
+      Rosa, Maya, Leo, Tom, and Tom's turn starts at 10:35, after his 10:30. By due
+      time: Rosa 10:20, Tom 10:30, Maya 11:00, Leo 13:30. Each is done in time.
+    cost: >-
+      On a day with more tickets than agents, no order keeps every promise. Late
+      tickets pile up at the top, and a fresh Urgent one would wait behind them
+      all. That's why Urgent has its own list. It only works while few
+      tickets are Urgent, so the rules must give it rarely.
+    leaves_open: 'More agents come free, and by 10:10 Rosa and Tom have been taken. Maya''s ticket is now at the top of the screen of every Payroll agent.'
+    numbers: []
+    term: sla
+    pictures: ['list-order:by-priority', 'list-order:by-due']
+    ask: The Payroll list has Urgent, High, Normal and Low tickets. In what order should agents take them?
+    wrong:
+      - says: 'By priority, highest first'
+        breaks: 'new High tickets keep going in front, and Tom''s Low one misses its promise'
+      - says: 'Oldest first, it''s fair'
+        breaks: 'Rosa''s staff were paid twice, and she waits behind small questions'
+    exit: How does a Low ticket ever reach the top of the list?
+
+  - id: one-agent
+    title: Let only one agent take a ticket
+    reason:
+      kind: example
+      says: >-
+        At 10:10 Ben and Priya both click ticket 4812. For each of them the server
+        reads "nobody has it", then writes a name. Both now see it as theirs, and
+        Maya is about to get two different answers.
+    idea: >-
+      Make the check and the write one step. The server runs one conditional
+      update: set the holder to Ben, but only where the holder is still empty. The
+      database runs updates to the same row one after the other, so exactly one of
+      them changes a row. Priya's changes none, and her screen says "Ben has it"
+      and offers the next ticket. "Take next" runs the same update on the first
+      free ticket of the list, and skips a row somebody is taking right now.
+    moves: [wrong-answer-failing, real-sql, options-with-verdicts]
+    options:
+      - try: 'Read the holder, then write it'
+        verdict: breaks
+        why: 'two reads can both come before the first write'
+      - try: 'Keep each team''s tickets on a message queue, such as SQS'
+        verdict: 'works at a cost'
+        why: 'it gives each message to one reader, but it can''t show the list, sort it by due time, or keep a ticket for days. The tickets table has to exist anyway'
+      - try: 'One conditional update on the ticket''s row'
+        verdict: 'our pick'
+    cost: Agents' screens can be a few seconds old, so a click on a ticket already taken is normal. The update decides, never the screen.
+    leaves_open: 'Ben has ticket 4812, and it left the list. At 10:15 his laptop dies. Who sees the ticket now?'
+    numbers: []
+    term: conditional-update
+    pictures: [two-clicks, one-step, map:one-agent]
+    ask: Ben and Priya click the same ticket in the same second. How do we make sure only one of them gets it?
+    wrong:
+      - says: 'Check that nobody has it, then save the name'
+        breaks: 'both checks can pass before either name is saved'
+      - says: 'Hide a taken ticket from the other screens'
+        breaks: 'a screen is always a little late, and both clicks came in the same second'
+    exit: Both clicks reach the database. What does Priya's update change, and what does she see?
+
+  - id: agent-gone
+    title: Free a ticket when its agent is gone
+    reason:
+      kind: example
+      says: 'Ticket 4812 says "Ben", so nobody else can take it. Ben is looking for a charger. Maya''s reply is due at 11:00.'
+    idea: >-
+      Give a ticket for a limited time. A lease is a hold that ends by itself:
+      Ben's lasts {{hold_minutes}}. While he works on the ticket, his page renews it every
+      minute, so it never ends under him. When his laptop dies, the renewals stop,
+      and the lease runs out. We need no job to clean up. The update from step
+      5 changes its condition: the holder is empty, or the lease has ended.
+      The database's clock decides, never a laptop's.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Free it when Ben''s connection drops'
+        verdict: breaks
+        why: 'a train tunnel or a page reload drops it too, and a laptop left open at lunch never does'
+      - try: 'Let the lead free it by hand'
+        verdict: 'works at a cost'
+        why: 'somebody must notice first, and until then the ticket waits. We keep the button for the odd case'
+      - try: 'A lease that active work renews'
+        verdict: 'our pick'
+    worked: >-
+      Ben takes 4812 at 10:10. The last renewal is at 10:15, so the lease ends at
+      10:20, and the ticket is back on the list by itself. Priya takes it at 10:22,
+      with 38 minutes left before Maya's reply is due.
+    why_enough: >-
+      Too short, and a slow connection takes a ticket away from an agent at work.
+      Too long, and an Urgent ticket, due in 15 minutes, is lost with the laptop.
+      {{hold_minutes}} survives a few missed renewals and still leaves time to answer.
+    cost: >-
+      An open page alone must not renew, or lunch would hold a ticket for an hour.
+      So the page renews only after some typing or clicking, and before the lease
+      ends it asks "Still on this?". An agent testing a problem elsewhere can
+      say "keep it for 30 minutes", so our promise has that exception. An Urgent
+      ticket can't be kept.
+    leaves_open: 'Ben finds his charger. His page opens where he left it, with a half-written reply and a Send button.'
+    numbers: [hold_minutes]
+    term: lease
+    pictures: [lease-line, map:agent-gone]
+    ask: Ben took the ticket and then disappeared. How does it get back on the list without anybody noticing first?
+    wrong:
+      - says: 'Free it when his connection drops'
+        breaks: 'a train tunnel drops it while he still works, and a laptop left open at lunch never does'
+      - says: 'A nightly job frees old tickets'
+        breaks: 'Maya''s reply was due at 11:00'
+    exit: What renews Ben's hold, and what happens when that stops?
+
+  - id: late-reply
+    title: Refuse a reply from an agent who lost it
+    reason:
+      kind: example
+      says: >-
+        Priya took 4812 at 10:22 and wrote to Maya at 10:40. At 10:45 Ben
+        presses Send. His page still believes the ticket is his. Maya gets two
+        answers, and they disagree.
+    idea: >-
+      Number the takes. Each time a ticket is taken, its take number goes up by
+      one, in the same update: Ben got 1, Priya got 2. Every page sends its
+      number with a renewal or a reply. A reply is saved only where the ticket's
+      number is still the same, again one conditional update, in one transaction
+      with the message itself. Ben sends 1, the ticket says 2, and nothing is
+      saved for Maya. A number used this way is called a fencing token. Moving a ticket to another team
+      clears the holder and raises the number too. The number doesn't stop Priya's own
+      Send pressed twice, since both carry 2. So each draft has an idempotency key as
+      well, saved in the same transaction.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Priya's reply at 10:40 carries 2, and matches. Ben's at 10:45 carries 1, and
+      is refused. Had Ben come back at 10:21, when his hold had ended but nobody had
+      taken the ticket, the number would still be 1, and his reply would be saved. That's
+      right: nobody else had it.
+    cost: >-
+      Ben wrote for nothing. We keep his text as a draft only the team can see, and
+      show him Priya's answer.
+    leaves_open: 'Priya''s reply is saved. Saved is not the same as sent.'
+    numbers: []
+    term: fencing-token
+    pictures: [take-numbers]
+    ask: Ben's hold ended, Priya answered, and now Ben presses Send. How does the server know to refuse?
+    wrong:
+      - says: 'His page checks the time before it sends'
+        breaks: 'his laptop just woke up, and its page may not have heard anything since 10:15'
+      - says: 'Check that the holder is still Ben'
+        breaks: 'he can lose the ticket and take it again later, in a new page, and the old page still holds a reply from before Priya''s'
+    exit: Ben sends 1 and the ticket says 2. What happens to his reply, and what would happen if the ticket still said 1?
+
+  - id: send-reply
+    title: Make sure a saved reply is sent
+    reason:
+      kind: example
+      says: >-
+        The server saves Priya's reply, marks the ticket waiting for Maya, and
+        dies before the email leaves. We wait for Maya. Maya waits for us.
+        Nobody will notice for days.
+    idea: >-
+      Save the reply together with a mark that says "not sent yet", in the same
+      transaction. That transaction also marks the ticket waiting, and clears its holder and lease.
+      Separate workers, the senders, look for rows with that mark. A sender first
+      claims a row for a minute, with one conditional update, so two live senders never
+      take the same one. It hands the row to the mail provider or the chat, and marks it
+      sent only after the provider says it has it. If the sender dies, the claim ends,
+      and another takes the row. Rows that wait in our own database to be
+      sent are called a transactional outbox.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      A sender that dies after sending and before marking will send again. We give
+      the provider the message's id, and one that knows ids drops the repeat. If it
+      doesn't, Maya may get the same email twice, very rarely. We choose that over
+      none. An email that comes back undelivered reopens the ticket with a note.
+    leaves_open: 'Maya reads the email on her phone, but answers in the app''s chat.'
+    numbers: []
+    term: transactional-outbox
+    pictures: ['not-sent:dies-between', 'not-sent:marked', map:send-reply]
+    ask: The reply is saved, and the server dies before the email leaves. How does Maya still get it?
+    wrong:
+      - says: 'Send the email first, then save it'
+        breaks: 'a crash after sending leaves no trace of the reply, so the next agent answers Maya again'
+      - says: 'Send it inside the database transaction'
+        breaks: 'an email can''t be taken back when the transaction fails, and a slow provider would keep the row locked'
+    exit: Why can the design promise "at least once" for an email, but not "exactly once"?
+
+  - id: one-history
+    title: Keep a customer's messages together
+    reason:
+      kind: example
+      says: >-
+        At 14:10 Maya writes in the chat: "Here is the file." No name, no ticket
+        number. Saved as a new request, it goes to a new agent who has no idea what
+        file, while 4812 still waits for her.
+    idea: >-
+      Know first: one customer row stands for Maya, and our accounts list holds each
+      way she reaches us, her email address and her login. So every channel leads to
+      the same Maya, as it did for the rules in step 3. The idea: put each message on
+      the ticket it answers, and hang every ticket on its customer. An answer by email comes to an address made for 4812, with a random code
+      in it. In the chat we show her open tickets: "Is this about Payroll won't
+      run?" One query gives all her tickets, newest first. Her answer joins 4812, and puts it back on the Payroll list, with Priya
+      named as the last to work on it. If Priya is away, anyone can take it and read it all.
+    moves: [tiny-example, know-first]
+    cost: >-
+      An address in an email's From line is easy to fake, so it is no proof. A login
+      is, and so is a link clicked in a mail we sent. Until then, we keep the
+      message but link no history, and we never send old messages back to an unproven
+      address. Sometimes Maya is two customers for a while.
+    leaves_open: 'It''s 14:10. The ticket was opened at 10:00. How much of that time do we answer for?'
+    numbers: []
+    term: null
+    pictures: [find-maya, map:one-history]
+    ask: Maya answers our email in the app's chat. How does her message find ticket 4812?
+    wrong:
+      - says: 'Look for the ticket number in the text'
+        breaks: 'she didn''t write one, and people mistype them. A number anyone can type would also let a stranger write on her ticket'
+      - says: 'Add every message to her latest open ticket'
+        breaks: 'she may be writing about something new, which then hides inside the payroll ticket'
+    exit: How does a chat message with no name and no ticket number reach ticket 4812?
+
+  - id: stop-clock
+    title: Stop the clock while the customer has it
+    reason:
+      kind: example
+      says: >-
+        We promised Maya a solution within 8 working hours. From 10:40 to 14:10 we
+        could do nothing but wait for her. And at 17:00 on Friday the team goes
+        home until Monday.
+    idea: >-
+      Keep the time left, not only the due time. When Priya's question is saved,
+      the ticket's state becomes waiting, and in the same transaction we save how much
+      working time is left and clear the due time. When Maya answers, we count that time left
+      forward through the working hours, and save the new due time. Between those
+      two moments nothing runs and nothing is written. The list still sorts by one
+      due time: the first reply's until it's sent, then the solution's.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'One fixed due time, set when the ticket opens'
+        verdict: breaks
+        why: 'it counts Maya''s hours, the night and the weekend against us, so tickets are late that nobody could have solved'
+      - try: 'Add a minute to every running ticket, each minute'
+        verdict: 'works at a cost'
+        why: 'it writes every open ticket every minute, and a stopped job loses time'
+      - try: 'Save the time left when it stops, work out the due time when it starts'
+        verdict: 'our pick'
+    worked: >-
+      8 hours. 10:00 to 10:40 uses 40 minutes, so 7 h 20 is left. Maya has it until
+      14:10. Friday's 14:10 to 17:00 uses 2 h 50, so 4 h 30 is left. Monday starts at
+      9:00, so the ticket is due at 13:30.
+    cost: >-
+      Priya has two buttons. "Send and wait" stops the clock, and "Send" doesn't: "we're
+      looking into it" buys no time. The buttons can't stop misuse. But a wait only pauses the time
+      left, and each one is saved with its message, so the lead sees tickets sent to waiting repeatedly. A wait for another of our own teams stops nothing. When a holiday is added to the
+      calendar, a job works out the due times of open tickets again.
+    leaves_open: 'The due time is right, and the list is in order. But a list only helps those who look at it.'
+    numbers: []
+    term: null
+    pictures: [clock-bands, map:stop-clock]
+    ask: The ticket opened at 10:00 on Friday, and Maya kept us waiting until 14:10. When are the 8 working hours over?
+    wrong:
+      - says: 'At 18:00 on Friday, 8 hours after it opened'
+        breaks: 'that counts the hours Maya had it, and an hour when nobody works'
+      - says: 'Start again from 8 hours when Maya answers'
+        breaks: 'each question to a customer would give us a whole new day'
+    exit: What do we save when the clock stops, and what do we work out when it starts again?
+
+  - id: escalate
+    title: Tell a lead before time runs out
+    reason:
+      kind: example
+      says: >-
+        Late on Friday Priya looks at Maya's file, can't solve it, and puts the
+        ticket back with a note. On Monday two more agents do the same. Everyone was
+        honest, the ticket was always on the list, and at 13:30 it will be late.
+    idea: >-
+      Give every open ticket a next check: a time when we look at it again. For 4812
+      it is Monday 11:30, when a quarter of the 8 hours is left. The share is the same for
+      every promise, so a one-hour limit warns 15 minutes before. A deadline worker asks the
+      database every {{scan_seconds}} for tickets whose next check has passed. For
+      each, in one transaction, it names the lead, Omar, as responsible, puts a message to him in
+      the outbox, and moves the next check to 13:30. If it's still active then, Omar's
+      manager hears, and again every two working hours until it's solved. A ticket that waits
+      for the customer has a next check too: a reminder after three days, and solved after
+      a week. So no open ticket is ever without one.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'A timer in a server''s memory for each ticket'
+        verdict: breaks
+        why: 'a restart forgets them all'
+      - try: 'A delayed message for each due time'
+        verdict: 'works at a cost'
+        why: 'every reply and every stop of the clock moves the time, so old messages keep arriving and must be checked against the ticket anyway'
+      - try: 'A next check on the ticket''s row, and a worker that looks for it'
+        verdict: 'our pick'
+    worked: >-
+      11:30, the check passes, and Omar gets one message. He puts 4812 with someone
+      who knows bank files, and at 12:40 it is solved. Solving moves the next
+      check a week ahead, when the ticket is closed, so nothing happens at 13:30.
+    why_enough: >-
+      The worker's update applies only if the next check is still the one it read. So
+      two workers can run side by side and Omar hears once, and an answer
+      saved in the same second either clears the check first or comes just after the message.
+    cost: >-
+      A warning can be up to {{scan_seconds}} late, against limits of 15 minutes or
+      more. If both workers are down, checks are late but not lost: they are on the
+      rows. A separate alarm tells us when the oldest passed check is a few minutes old. When
+      many tickets pass at once, each still has its own row in the outbox, and the sender puts
+      Omar's unsent warnings into one message.
+    leaves_open: 'Nothing. This is the final design: every open ticket is in exactly one known place (a team''s list, one agent, or waiting for the customer), never held by two agents, and always has a next check.'
+    numbers: [scan_seconds]
+    term: null
+    pictures: [monday, map:escalate]
+    ask: Three agents opened the ticket and put it back. Who makes sure somebody hears before 13:30, and what if that machine restarts?
+    wrong:
+      - says: 'Turn it red on the list'
+        breaks: 'three people have already looked at it. Nobody new hears, and it is still nobody''s job'
+      - says: 'Set a timer in the server when the ticket opens'
+        breaks: 'a restart forgets it, and the due time has moved since'
+    exit: Two deadline workers find the same ticket at 11:30. Why does Omar get one message?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-request
+      title: One request, from form to reply
+      lines:
+        - 'Leo sends the web form: "Where do I find a payslip?" His page gives it a key.'
+        - The form's adapter turns it into the shared fields, and passes it to the support server.
+        - The server finds Leo and his plan by his login, and runs the rules. Payroll team, Normal, first reply due at 13:30.
+        - It saves the ticket, the message, the key and the next check in one transaction, on the database and a standby.
+        - Only then does the form say "We have your request".
+        - Ben presses "Take next". One update makes him the holder, with take number 1 and a lease.
+        - 'Ben presses "Send and wait". The reply is saved because his number still matches, marked "not sent yet". The clock stops, and his hold ends.'
+        - The sender emails the reply to Leo, and marks it sent.
+    - id: flow-answer
+      title: The answer, then a warning
+      lines:
+        - 'Leo answers the email. Its address holds the code of his ticket.'
+        - The email adapter passes the message on, and the server adds it to the ticket.
+        - In the same transaction the clock starts again, and the ticket is back on the Payroll list with a new due time and next check.
+        - The deadline worker finds that the next check has passed, and no agent has solved it.
+        - One update names Omar, and puts a message to him in the outbox.
+        - The sender sends it, and Omar hands the ticket to an agent. That is a new take, with the next number.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: after-solved
+    title: 'After a ticket is solved'
+    covers: 'the four states (active, waiting, solved, closed): who moves a ticket between them, an answer to a solved ticket that makes it active again with the time it had left, and a message after it closes, which makes a new ticket linked to the old one'
+    pictures: [ticket-states]
+  - id: flood
+    title: 'One outage, thousands of tickets'
+    covers: 'our own product breaks and thousands write about one thing: linking their tickets to one parent, taking them off the list, one answer to all of them sent at a rate the mail provider accepts, warnings grouped into one, and why the save path stays the same'
+    pictures: [flood]
+  - id: live-chat
+    title: 'A customer waiting in a live chat'
+    covers: 'a chat is a ticket due within a minute or two; an earlier warning, who holds the open connection, how a message reaches the agent''s page, one agent with several chats, and going on by email when the customer leaves'
+  - id: mail-loop
+    title: 'Emails that aren''t requests'
+    covers: 'our "we have your request" mail meets an out-of-office reply and the two answer each other forever: the headers that mark automatic mail, a limit of automatic mails for each address, why such a mail changes neither the ticket''s state nor its clock, and spam put aside where a person can still find it'
+    pictures: [mail-loop]
+  - id: missed-email
+    title: 'Finding an email we never saved'
+    covers: 'a mail provider stops trying after some days, and an adapter can have a bug that refuses one odd email: comparing the mailbox with the saved keys every hour, and putting an unreadable email in triage as it is'
+  - id: same-person
+    title: 'Two tickets, or two customers, that are one'
+    covers: 'merging two tickets about one thing and two customer rows of one person: pointing one at the other instead of moving rows, the holders'' numbers when tickets merge, and undoing a wrong merge'
+  - id: new-message
+    title: 'Maya writes while Priya is typing'
+    covers: 'the reply also carries the last message the agent had seen; when a newer one exists, the server asks before it sends, and why that is a warning and not a refusal'
+  - id: grow
+    title: 'When one database isn''t enough'
+    covers: 'searching old tickets through a search index filled from the database, moving closed tickets to cheaper storage, splitting by customer, and what the per-team lists need then'
+
+pictures:
+  - id: question
+    shows: 'Customers writing by email, chat and form, agents answering, and a time limit on each request'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-shape, save-once, route, due-first, one-agent, agent-gone, late-reply, send-reply, one-history, stop-clock, escalate]
+    note: 'The standbys and file storage come at save-once, the rules at route, the sender at send-reply, the deadline worker and the lead at escalate. The other steps change what the tickets table keeps, and its note says so'
+  - id: three-doors
+    shows: 'Maya''s email, Leo''s form and Rosa''s chat, each turned into the same card'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-shape
+  - id: ticket-rows
+    shows: 'Ticket 4812: its row, and its first message'
+    kind: 'two tables with real rows'
+    look: clean
+    where: one-shape
+  - id: handover
+    shows: 'Who still has Maya''s email after a crash: answered first, not saved yet, saved already'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: save-once
+    stages: [gone, sent-again, repeat]
+  - id: rule-ladder
+    shows: 'Maya''s request going down the rules until one fits, with triage at the bottom'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: route
+  - id: list-order
+    shows: 'One agent working through the four tickets, by priority and then by due time'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: due-first
+    stages: [by-priority, by-due]
+  - id: two-clicks
+    shows: 'Ben and Priya click ticket 4812, and the server reads, then writes'
+    kind: 'message sequence'
+    look: sketch
+    where: one-agent
+  - id: one-step
+    shows: 'The same two clicks, with one conditional update each'
+    kind: 'message sequence'
+    look: sketch
+    where: one-agent
+  - id: lease-line
+    shows: 'Ben''s hold from 10:10, its last renewal at 10:15, its end at 10:20, and Priya at 10:22'
+    kind: 'bands on a time axis'
+    look: clean
+    where: agent-gone
+  - id: take-numbers
+    shows: 'Priya''s reply with number 2 and Ben''s with number 1 reach the ticket'
+    kind: 'message sequence'
+    look: sketch
+    where: late-reply
+  - id: not-sent
+    shows: 'Priya''s reply, and a server that dies before the email leaves: without the mark, then with it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: send-reply
+    stages: [dies-between, marked]
+  - id: find-maya
+    shows: 'An email address and a login lead to one Maya, and from her to all her tickets'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-history
+  - id: clock-bands
+    shows: 'Friday and Monday: when the clock of ticket 4812 runs, and when it stands still'
+    kind: 'hand-made drawing, two days to scale'
+    look: sketch
+    where: stop-clock
+  - id: monday
+    shows: 'Monday for ticket 4812: put back twice, the check at 11:30, Omar, and solved at 12:40'
+    kind: 'timeline drawn by hand'
+    look: sketch
+    where: escalate
+  - id: holders
+    shows: 'Where ticket 4812 was on Friday, from 10:00 to 14:10'
+    kind: 'hand-made drawing, one path over three lanes'
+    look: sketch
+    where: final
+    note: 'the list, Ben, the list, Priya, Maya, the list. At every moment the ticket is in exactly one known place (a team''s list, one agent, or waiting for the customer), never held by two agents, and always has a next check'
+  - id: flow-request
+    shows: 'One request, from the form to the reply'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-answer
+    shows: 'The answer comes back, then a warning'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: ticket-states
+    shows: 'The four states of a ticket, and what moves it between them'
+    kind: 'state picture'
+    look: sketch
+    where: 'go deeper'
+  - id: flood
+    shows: 'Many tickets linked to one parent, and one answer to all'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: mail-loop
+    shows: 'Our automatic mail and an out-of-office reply answering each other'
+    kind: 'hand-made drawing, a loop'
+    look: sketch
+    where: 'go deeper'
