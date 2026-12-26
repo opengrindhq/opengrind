@@ -9,8 +9,10 @@ public:
         unordered_map<int, int> counts;
         int best = 0;
         for (int x : arr) {
-            best = max(best, ++counts[x]);
+            int c = ++counts[x];
+            best = max(best, c);
         }
+        // Keep the copies of the most common value. Change every other element once.
         return (int)arr.size() - best;
     }
 };

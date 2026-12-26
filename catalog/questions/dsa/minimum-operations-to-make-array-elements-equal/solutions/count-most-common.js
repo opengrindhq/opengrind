@@ -10,5 +10,6 @@ function minOperations(arr) {
         counts.set(x, c);
         best = Math.max(best, c);
     }
+    // Keep the copies of the most common value. Change every other element once.
     return arr.length - best;
 }

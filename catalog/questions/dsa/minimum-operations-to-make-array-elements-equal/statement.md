@@ -1,6 +1,8 @@
-You are given an array of `N` positive integers. In one operation you pick a single element and either add to it, subtract from it, multiply it, or divide it, using any number you choose. Each such operation counts as one operation, whatever number you use. Division must give a whole number, and you cannot divide by zero.
+You are given an array `arr` of `N` positive integers. In one operation, you pick one element and change it in one of four ways: add a number to it, subtract a number from it, multiply it by a number, or divide it by a number. You choose the number each time.
 
-Return the minimum number of operations needed to make every element of the array equal.
+An element must stay an integer after every operation, though it may become zero or negative. You can't divide by zero.
+
+Return the minimum number of operations needed to make every element of the array equal. If they are all equal already, return `0`.
 
 ## Constraints
 

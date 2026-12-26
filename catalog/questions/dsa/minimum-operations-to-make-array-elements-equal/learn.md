@@ -1,25 +1,31 @@
 ## Pattern
 
-Count how often each value appears, then use the most common value as the target.
+Work out what one target costs, then use counts to find the cheapest target in one pass.
 
 ## Key insight
 
-Any target costs one operation for each element that differs from it. The most common value has the fewest differing elements, so it is the best target. One operation can change an element into any value, so nothing else limits the choice.
+Every element is either kept or changed, and a change is always one operation. So the target with the most copies leaves the fewest elements to change. The answer is the length of the array minus the highest count.
 
 ## Questions that lead there
 
-1. Suppose the target is fixed. How many elements need one operation?
-2. Does the cost of one element depend on which value it becomes?
-3. Which value leaves the fewest elements to change?
-4. How would you find the value that appears most often in one pass?
+1. Show `question`. Suppose every element must become 4. How many operations does that take?
+2. Can one operation turn 9 into 4? Can it turn any value into any other?
+3. Could a target cost less than one operation for each element that differs from it?
+4. How would you find the best target with no cleverness at all? Show `every-target`, then step through it.
+5. Each row of the grid has the same number of cells. What happens to the orange part when the green part grows?
+6. Could a value that isn't in the array be a better target?
+7. So what is the one thing you need to know about each value? How could you get it for all of them in one pass? Show `one-pass`, then step through it.
+8. Two values share the highest count. Does it matter which one is the target?
+9. Is the first element always a good target? Show `first-as-target`, one row at a time.
+10. If there are only two different values, is one operation always enough? Show `values-not-copies`, one row at a time.
 
 ## Traps
 
-- **Using the first element as the target.** Ask: what if the first element appears only once? Let them run `first-element-trap`.
-- **Counting distinct values.** Ask whether a value that appears five times costs the same as one that appears once. Let them run `distinct-trap`.
-- **Off by one when everything matches.** Ask what the answer should be when nothing needs changing. Let them run `all-equal`.
+- **Using the first element as the target.** Ask: what if the first value has only one copy? Let them run `first-element-trap`, where that gives 4 and the answer is 2.
+- **Counting different values instead of copies.** Ask whether one operation can change two elements. Let them run `distinct-trap`, where that gives 1 and the answer is 2.
+- **Returning the highest count itself.** Ask what the answer should be when nothing needs changing. Let them run `all-equal`, where that gives 4 and the answer is 0.
 
 ## Prerequisites
 
-- A hash map or dictionary used for counting.
-- Reading an array in a single pass.
+- A loop over an array.
+- A hash map from a value to its count.
