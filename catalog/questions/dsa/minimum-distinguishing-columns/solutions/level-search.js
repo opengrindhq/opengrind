@@ -1,5 +1,6 @@
 function minDistinguishingColumns(strings) {
     const n = strings.length, k = strings[0].length;
+    // One bit for each pair of strings. A position's mask holds the pairs it tells apart.
     const masks = new Array(k).fill(0n);
     let everyone = 0n;
     let bit = 0;
@@ -19,6 +20,7 @@ function minDistinguishingColumns(strings) {
         const nxt = [];
         for (const s of level)
             for (const m of columns) {
+                // s: the pairs still tied. t: the ones left after checking this position too.
                 const t = s & ~m;
                 if (t === 0n) return steps;
                 if (t !== s && !seen.has(t)) {

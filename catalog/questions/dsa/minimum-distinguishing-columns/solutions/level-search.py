@@ -1,7 +1,7 @@
 def min_distinguishing_columns(strings: list[str]) -> int:
     n = len(strings)
     k = len(strings[0])
-    # One bit per pair of strings. A position's mask holds the pairs it tells apart.
+    # One bit for each pair of strings. A position's mask holds the pairs it tells apart.
     masks = [0] * k
     everyone = 0
     bit = 0
@@ -21,6 +21,7 @@ def min_distinguishing_columns(strings: list[str]) -> int:
         nxt = []
         for s in level:
             for m in columns:
+                # s: the pairs still tied. t: the ones left after checking this position too.
                 t = s & ~m
                 if t == 0:
                     return steps
