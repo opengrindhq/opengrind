@@ -1,6 +1,10 @@
-A pattern `word` is `k`-repeating inside text `sequence` when `k` copies of `word` joined together form a substring of `sequence`.
+You are given two strings, `sequence` and `word`.
 
-Find the greatest integer `k` for which this holds. If `word` is absent from `sequence`, return 0.
+Find the largest `k` such that `k` copies of `word`, joined end to end, appear as a substring of `sequence`. A substring is letters next to each other, with none skipped.
+
+If `word` does not appear in `sequence`, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
