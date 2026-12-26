@@ -12,6 +12,7 @@ def has_triple_sum(root, x):
     n = len(others)
     for i in range(n):
         for j in range(i + 1, n):
-            if root.val + others[i] + others[j] == x:
+            total = root.val + others[i] + others[j]
+            if total == x:
                 return True
     return False
