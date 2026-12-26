@@ -3,7 +3,8 @@ def slowest_key(release_times: list[int], keys_pressed: str) -> str:
     totals = defaultdict(int)
     totals[keys_pressed[0]] += release_times[0]
     for i in range(1, len(release_times)):
-        dur = release_times[i] - release_times[i - 1]
+        start = release_times[i - 1]
+        dur = release_times[i] - start
         totals[keys_pressed[i]] += dur
 
     best_key = ""

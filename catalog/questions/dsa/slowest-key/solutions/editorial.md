@@ -1,30 +1,51 @@
-## Collect all durations and sort
+## Write down every press and sort
 
-Each keypress duration can be paired with its character. The first key at index 0 has duration `release_times[0]`. For each subsequent index `i >= 1`, the duration is `release_times[i] - release_times[i - 1]`.
+The list holds the moment each key was released, not how long its press lasted. How long a press lasted is the gap between two neighbors in the list.
 
-Storing each pair `(duration, character)` and sorting descending produces the longest duration at the first position. Since tuple comparisons check the second element when the first matches, sorting in reverse naturally picks the lexicographically larger character on ties.
+The first key is pressed at time 0, so its press lasts `release_times[0]`. Every later press starts when the one before it ends. It lasts `release_times[i] - release_times[i - 1]`.
 
-Collecting and sorting `n` pairs takes O(n log n) time and O(n) space.
+The simplest way is to work out every press and write it down as a pair: how long it lasted, then its key. Sort the pairs from largest to smallest. Pairs are compared by time first. When the times are equal, the letters decide, and the larger letter goes first. So the first pair is the answer.
 
-## Single pass tracking running maximum
+The picture below does this on the second example, where two presses tie.
 
-We do not need to store or sort the pairs. Instead, maintain two variables: `max_duration` and `best_key`.
+<figure data-figure="sort-pairs"></figure>
 
-1. Initialize `max_duration = release_times[0]` and `best_key = keys_pressed[0]`.
-2. Iterate `i` from `1` to `n - 1`:
-   - Calculate duration `dur = release_times[i] - release_times[i - 1]`.
-   - Let `ch = keys_pressed[i]`.
-   - If `dur > max_duration`, update `max_duration = dur` and `best_key = ch`.
-   - Else if `dur == max_duration` and `ch > best_key`, update `best_key = ch`.
-3. Return `best_key`.
+This is right, but it does more than we need. Sorting puts all the presses in order, and we only want the first. It takes O(n log n) time, and the list of pairs takes O(n) space.
 
-Walkthrough on `release_times = [10, 25, 45, 55]` and `keys_pressed = "abac"`:
+## Keep the best press in one scan
 
-- Index 0: key `'a'`, duration `10`. Best is `('a', 10)`.
-- Index 1: key `'b'`, duration `25 - 10 = 15`. Since `15 > 10`, best becomes `('b', 15)`.
-- Index 2: key `'a'`, duration `45 - 25 = 20`. Since `20 > 15`, best becomes `('a', 20)`.
-- Index 3: key `'c'`, duration `55 - 45 = 10`. Since `10 < 20`, best remains `('a', 20)`.
+A press that loses once can never be the answer, because the press that beat it is still there. So we don't need the list. One press is enough to remember, the best so far.
 
-Return `'a'`.
+Start with the first press as the best. Then read the others in order, and compare each one with the best:
 
-This processes each keypress exactly once in O(n) time with O(1) auxiliary space.
+- **Longer.** It becomes the best.
+- **Equally long.** It becomes the best only if its letter is larger.
+- **Shorter.** Skip it.
+
+The picture below runs this on the first example. Watch the purple stretch. It starts with the press being read and is as long as the best so far, so a press that reaches past it wins.
+
+<figure data-figure="scan"></figure>
+
+The next picture runs it on the second example, where a press ends exactly at the edge of the purple.
+
+<figure data-figure="tie"></figure>
+
+### Why it is correct
+
+After each step, the best is the answer for the presses read so far. That is true at the start, when only the first press has been read. Each later press either replaces the best or loses to it, by the same rule the question uses. When the scan ends, that covers every press.
+
+### Three ways to get it wrong
+
+**Ignoring a tie.** If only a longer press can replace the best, the first of two equal presses always stays. On `tie-breaker-second-larger` this returns `a` instead of `b`.
+
+<figure data-figure="tie-ignored"></figure>
+
+**Adding up the presses of one key.** The question asks about a single press. On `sum-durations-trap` the three presses of `a` add up to 25, but none of them lasted as long as the one press of `b`.
+
+<figure data-figure="totals"></figure>
+
+**Forgetting the first press.** It has no release before it, so it is easy to skip or to count as 0. On `first-key-longest-trap` the first press lasts 100 and the others last 5. A scan that counts it as 0 returns `c` instead of `a`.
+
+### Cost
+
+Each press is read once, with one subtraction and at most three comparisons. That is O(n) time. We can't skip a press, because the one we skip could be the longest. Only the best key and its time are kept, so the extra space is O(1).
