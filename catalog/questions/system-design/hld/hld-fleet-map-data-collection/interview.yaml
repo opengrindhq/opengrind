@@ -1,0 +1,194 @@
+# The interviewer's notes for the fleet map, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We run a fleet of cars that drive around filming roads, and people navigate by the map we make from it. Design the system that decides where the cars go, gets the recordings off them, and turns those into map updates people can rely on.
+clarifications:
+- ask: What on the road do we keep up to date?
+  answer: What navigation needs. Turn bans, speed limits, lanes, and roads that open or close for good. We start from an existing map.
+- ask: How big are the fleet and the map?
+  answer: '{{cars}}, about {{cars_out}} of them out on a day, and {{roads_km}} of road, counting each direction.'
+  shows: question
+- ask: How much does a car record?
+  answer: About {{record_mb}}, already compressed, for {{shift_h}} a day.
+- ask: What connection does a car have?
+  answer: A mobile link that comes and goes, about {{mobile_mbit}} over a shift. At its depot there's a line of {{depot_gbit}}, shared by {{depot_cars}}.
+- ask: How soon must a change reach the map?
+  answer: On busy roads, within {{busy_promise_days}} for 19 changes in 20. Quiet roads can take up to nine months.
+- ask: How many roads are busy?
+  answer: About {{busy_share}} of the km.
+- ask: Which is worse, a wrong change or a late one?
+  answer: A wrong one. People drive by it.
+- ask: May we use other signals, such as drivers' reports?
+  answer: Yes, as a hint of where to look. The map changes only on what a car saw.
+- ask: How many km of useful road can a car cover in a day?
+  answer: About {{useful_km}}, once you take off the trip out, repeats and spoilt views.
+- ask: Do we find routes for drivers, or show live traffic?
+  answer: No. We hand navigation a map, and it does the rest.
+path:
+- phase: Scope, and which mistake is worse
+  minutes: 6
+  steps: []
+- phase: 'One car, one sign: getting the recording home'
+  minutes: 9
+  steps:
+  - one-car
+  - depot
+  - resume
+- phase: From a recording to a change people trust
+  minutes: 14
+  steps:
+  - car-reads
+  - right-road
+  - second-look
+  - publish
+- phase: What the recordings cost to keep
+  minutes: 5
+  steps:
+  - keep-less
+- phase: Where the cars go next
+  minutes: 11
+  steps:
+  - last-seen
+  - most-overdue
+  - routes
+  - missed-roads
+probes:
+- step: depot
+  first: A car records {{car_day_bytes}} in a shift. How does it get to you?
+  push:
+  - What if the car is away for a week?
+  - Where is the only copy until then?
+  - Why not send still photos instead of video?
+  good: Compares it with the {{mobile_shift_bytes}} the mobile link carries, saves to the car's disk, and uploads at the depot. Knows the disk holds {{car_disk_days}}, and that whatever is lost with it must be driven again, or only the video once short notes have gone ahead. Stills can fit, about {{stills_bytes}}, but they fill most of the link and wait wherever there's no signal.
+- step: resume
+  first: The depot's line drops most of the way through an upload. What happens?
+  push:
+  - When may the car erase its copy?
+  - What if the same piece arrives twice?
+  good: Sends numbered pieces, each with a checksum. The server keeps the list of what's stored, the car asks and sends the rest, and it erases only when the server says it has everything. A repeat lands under the same name.
+- step: car-reads
+  first: The fleet films {{watch_hours}} a day. Who finds the changes in it?
+  push:
+  - How soon do you hear about a new sign?
+  - What do you give up by doing it that way?
+  good: Has software in the car write short notes, {{obs_day_bytes}} a day, which the mobile link can carry. Names the cost, a smaller and less accurate detector that must be updated in every car. Running it on servers after the depot is a fair answer if they name the wait.
+- step: right-road
+  first: Two roads run side by side, 10 metres apart. Which one was the sign on?
+  push:
+  - The position is nearer the wrong one. Now what?
+  - What if you still can't tell?
+  good: Uses the whole drive and which roads connect, not the nearest road for each point. Drops the part that's still unclear rather than guess, since that road can be driven again.
+- step: second-look
+  first: A car reports a speed limit of 60 on a road marked 30. Do you change the map?
+  push:
+  - The software is very sure. Does that settle it?
+  - How would you notice a sign that has been taken away?
+  - How many people does that need, and what if they fall behind?
+  good: Waits for a clear look on another day, sends doubtful and risky changes to a person, and sees that cars sharing one detector can share a mistake. A sign is gone only if the spot was in clear view with nothing there. About {{editors}} for {{differences_day}}. If they fall behind, closures and busy roads go first, and nothing doubtful goes out unchecked.
+- step: publish
+  first: A bug adds a wrong turn ban to every road in a town. How far does it get?
+  push:
+  - How do you take it back?
+  - What stops tomorrow night's map from having the same bug?
+  good: Builds whole versions, tests each one, gives it to a small share of phones for a day of driving, and can point phones back at the last one. Holds the bad version's changes so the next build doesn't repeat them, and builds again any newer version that already has them.
+- step: keep-less
+  first: A year of recordings is {{raw_year_bytes}}. What do you keep?
+  push:
+  - What if the software missed a sign in a part you threw away?
+  - For how long?
+  good: Uses the notes, which arrive first, to ask for only the clips that matter, and deletes them after a set time. Adds a random part that people watch in full, to measure what the software misses.
+- step: last-seen
+  first: How does the team know whether the map is up to date in a region?
+  push:
+  - A road was last edited two years ago. Is that bad?
+  - A car comes home after a week. Which time do you use?
+  good: Saves every look, also those that find nothing, and keeps when each road was last seen by the car's own clock. Compares it with the days that kind of road may wait, and shows the share that's on time.
+- step: most-overdue
+  first: The whole fleet needs {{round_days}} to drive every road once. Which roads come first?
+  push:
+  - Does a quiet road ever get driven?
+  - Is the fleet big enough?
+  good: Ranks by days since seen over days allowed, so no road is forgotten. Shortens the days for a road with a hint or an open change. Works out that the targets need about {{due_km_day}} a day against {{fleet_km_day}}, and says that quiet roads slip first if that isn't enough.
+- step: routes
+  first: The two latest roads are 90 km apart. What does one car do tomorrow?
+  push:
+  - What if one of them simply can't wait?
+  - When does the far one get driven?
+  - What if one depot has more urgent roads than its shifts hold?
+  good: Puts in the roads that can't wait whatever the detour, then fills the shift with the roads that clear the most lateness for each extra km. Sends a long trip to far areas, forced after a limit. A depot with too much takes the most overdue first, borrows a car nearby, and shows the rest as late.
+- step: missed-roads
+  first: A car breaks down halfway through its drive, and nobody tells you. What happens to the rest of its roads?
+  push:
+  - What if the car is only out of signal?
+  good: A road counts as seen only when a look arrives. The hold on it ends that night by itself, so another car gets it. A second visit costs a few km, and a gap would cost more.
+- step: late-car
+  first: A car comes home a week late, and its old view disagrees with two newer ones. What do you do?
+  good: Goes by when the road was seen, not when the look arrived. An older look never moves the last-seen time back, and doesn't argue against newer ones.
+- step: map-right
+  first: Every road was seen last week. Is the map right?
+  good: Not necessarily. Checks a random sample of segments by hand, apart from the usual path, and gives the share that's wrong with its margin.
+- step: closures
+  first: A bridge closes tonight. How do drivers find out?
+  good: Gives closures their own faster path. One clear photo confirmed by a person goes into a short list that phones fetch every few minutes, with an end date and a quick return visit, since it skips the second look. A person confirms the reopening too.
+wrong_roads:
+- says: Stream all the video over the mobile network
+  exposes: A shift is {{car_day_bytes}}, and the link carries {{mobile_shift_bytes}}, with gaps.
+  shows: day-bytes
+- says: Change the map as soon as the software is sure
+  exposes: The sticker on the truck really does say 60, so the software is sure and wrong.
+- says: Mark a road as done when it's given to a car
+  exposes: If the car breaks down, the road counts as seen and nobody goes back.
+- says: Always drive the busiest roads first
+  exposes: If only traffic counts, the same roads win every night, and a quiet road is never driven.
+- says: Use the date of the last edit to tell how fresh a road is
+  exposes: A road that never changes looks older every day, however often it's driven.
+  shows: two-roads@edits
+- says: Edit the live map as changes are accepted
+  exposes: A bad batch reaches everyone at once, and there's no version to go back to.
+levels:
+  mid: Saves recordings on the car and uploads them at the depot in pieces that resume. Stores the map as rows for stretches of road, and has software find the signs. With a push, wants a second car to agree, and records when each road was last seen.
+  senior: Runs the detector in the car and says what that costs. Uses the whole drive to find the road, waits for a look on another day, and sends risky changes to a person. Publishes versions that can be taken back. Ranks roads by days since seen over days allowed, and counts a road as done only when a look arrives.
+  staff: Adds up the promise along its whole path, with the waits for signal and for an editor, and says how it would be measured. Checks that the fleet can meet its targets, and says that quiet roads slip first if it can't. Measures what the detector misses with a random part, and how right the map is with a separate check. Handles signs that are gone, late cars and closures.
+rubric:
+- dimension: requirements
+  strong: Asks what must be fresh, how soon, and whether a wrong change is worse than a late one. Treats busy and quiet roads apart.
+  weak: Designs an upload service, and never asks how fresh or how right the map must be.
+  level:
+    mid: Asks about the size of the fleet and the connection.
+    senior: Asks how soon a change must show, and which mistake is worse.
+    staff: Also asks what the promise means for the last few percent, and which signals may change the map.
+- dimension: estimation
+  strong: Compares a shift's recording with the mobile link, and the fleet's daily km with the length of road, each where it decides something.
+  weak: Works out requests a second, which decide nothing here.
+  level:
+    mid: Sees that the video can't go over the mobile link.
+    senior: Works out how long the fleet needs to drive every road once, and what a year of video takes.
+    staff: Checks both targets against the fleet's day, and sizes the people needed for doubtful changes.
+- dimension: architecture
+  strong: A detector in the car, uploads that resume, a matcher, looks and proposed changes, versions of the map, and a planner fed by last-seen times.
+  weak: Uploads video to storage, and leaves everything after that as one box.
+  level:
+    mid: Reaches upload, detection, a review step and a map table.
+    senior: Splits fast notes from slow video, and closes the loop from looks to drives.
+    staff: Ties each part to the failure or the number it answers, and keeps the parts few.
+- dimension: deepDive
+  strong: Explains why a second look must come on another day, why a look that finds nothing is worth saving, and why the ranking divides by the days allowed.
+  weak: Says "use machine learning" or "use a queue" where the reasoning should be.
+  level:
+    mid: Explains how an upload resumes, once asked.
+    senior: Handles the truck, the parallel road and the broken-down car.
+    staff: Handles a sign that is gone, a look that arrives late, and what the detector never sees.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: accuracy for the small detector, days for the second look, wasted km for a hold that runs out.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the wait for the depot once asked.
+    senior: Weighs detection in the car against on servers, and picks one with a reason.
+    staff: Trades fleet size against freshness targets, and says who gets the later map.
+- dimension: communication
+  strong: Follows one change from the street to a phone, and adds parts where it gets stuck.
+  weak: Jumps between planning, uploads and review with no thread.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design along one path, naming what breaks before each change.
+    staff: Keeps time across the topics, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what a car knows that we don''t. The good answers above are for judging, not for saying. The question lists planning first, and many candidates start there with nothing to plan from. Let them, then ask how they know which roads are stale. Most miss that a look with no news must be saved. Ask how they''d tell an unchanged road from one nobody has visited, and wait. A candidate who runs the detector on servers is fine if they name the wait and the upload; one who sends every change to people is fine if they count the people. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. If asked for a value that isn''t written here, say to assume something sensible. Keep to the phase minutes, and move on when a phase runs out.'

@@ -1,0 +1,760 @@
+# Fleet Map Data Collection: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Km of road are counted one direction at a time, and a segment is 200 m on average.
+# Every given is a stated assumption, and every sum is in numbers.yaml.
+outline: 1
+question: hld-fleet-map-data-collection
+
+hard: >-
+  Three things. A car records far more than a weak link can carry, so the news of
+  a changed road gets stuck in the car. One car's view of a road can be wrong,
+  and people drive by what we publish. And a road nobody has reported a change on
+  may be unchanged, or may simply not have been visited: the map can't tell these
+  apart, and that is what decides where the cars go next.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    The question lists four topics: planning, uploads, trust and freshness. Told
+    in that order they're four unrelated systems, and planning comes first with
+    nothing to plan from. Followed from one new road sign, they're one path. The
+    sign gets stuck in the car, then on the wrong road, then in doubt, then waits to
+    be published, and each time we add the part that frees it. Only then does the
+    learner ask who sent the car there. By now the answer is at hand: every
+    drive also told us when each road was last seen. So the planner comes last,
+    built from what the path already produces, and the path closes into a loop.
+
+example:
+  story: >-
+    On Monday a new "no left turn" sign goes up at the end of Mill Lane, a busy
+    road. The map doesn't know, so Lena's phone still tells her to turn left
+    there. Car 12, one of ours, drives down Mill Lane on Tuesday at 10:02. Car 31 drives it on Thursday. On Saturday morning Lena's phone takes her another way. We
+    follow the sign from the street to her phone, then ask how the cars came to
+    be there.
+  small: >-
+    Four roads, as the planner sees them for Thursday. Quay Street: last seen 14
+    days ago, 7 allowed. Hill Road, 90 km away: 198 days ago, 180 allowed. Mill Lane: 2
+    days ago, 2 allowed, because its new sign waits for a second look. Moor
+    Track: 90 days ago, 180 allowed. Days over days allowed gives 2.0, 1.1, 1.0
+    and 0.5, so that's the order. Oldest first would put Moor Track second, ahead
+    of Quay Street.
+  values:
+    sign: 'no left turn, end of Mill Lane'
+    sign_up: Monday
+    first_look: 'Car 12, Tuesday 10:02'
+    second_look: 'Car 31, Thursday'
+    live: 'Saturday morning, map version 42, after a day on a few phones'
+    driver: Lena
+
+scope:
+  asks:
+    - you: What on the road do we keep up to date?
+      them: What navigation needs. Turn bans, speed limits, lanes, and roads that open or close for good.
+    - you: How big are the fleet and the map?
+      them: '1,000 cars, 25 to a depot, and 10 million km of road, counting each direction. We start from an existing map.'
+    - you: How soon must a change reach the map?
+      them: 'On busy roads, within {{busy_promise_days}} for 19 changes in 20. Quiet roads can take up to nine months.'
+    - you: Which is worse, a wrong change or a late one?
+      them: A wrong one. People drive by it.
+    - you: Do cars have a connection all day?
+      them: No. A weak mobile link that comes and goes, and a fast line at the depot, the garage they return to. Far roads mean trips of up to a week.
+    - you: May we use other signals, such as drivers' reports?
+      them: Yes, as a hint of where to look. The map changes only on what a car saw.
+  must:
+    - Decide which roads each car drives, and how often each road is seen.
+    - Get what a car captured off it, over links that drop.
+    - Turn captures into map changes people can trust, and undo a bad one.
+    - Show which roads are up to date, and which aren't.
+  well:
+    - 'A change on a busy road is on every phone within {{busy_promise_days}}, for 19 changes in 20.'
+    - A lost connection or a car that breaks down costs time, never a wrong map.
+    - Storage and driving are the big bills, so both are spent where they change the map.
+  not_now:
+    - Finding routes for drivers. We hand navigation a map; it does the rest.
+    - Live traffic and accidents. Road closures come back in Go deeper.
+    - Training the software that recognises signs.
+
+numbers_that_matter:
+  - n: car_day_bytes
+    decides: Whether a car can send its recording as it drives.
+  - n: mobile_shift_bytes
+    decides: What may travel over the mobile link, and what must wait for the depot.
+  - n: watch_hours
+    decides: That people can't be the ones who watch the recordings.
+  - n: raw_year_bytes
+    decides: That we can't keep every recording.
+  - n: round_days
+    decides: That roads can't all be driven equally often.
+  - n: looks_rate
+    decides: That one ordinary database is enough. The bytes are big here; the requests aren't.
+
+steps:
+  - id: one-car
+    title: Get one new sign onto the map
+    reason:
+      kind: requirement
+      says: 'A sign went up on Mill Lane on Monday. The map must learn of it from a car that drives past.'
+    idea: >-
+      The simplest design. Car 12 films as it drives and sends the video over its
+      mobile link to a server, which saves it as files in object storage, a
+      service that keeps large files cheaply, such as S3. An editor, one of our
+      staff, watches it, sees the sign, and edits the map. The map is a database
+      table with one row per road segment: a short stretch of road in one direction, never past a junction,
+      with its own id, speed limit and turn bans. Phones read the map. For now,
+      drivers choose their own roads.
+    moves: [simplest-design]
+    cost: A person watches every minute of video.
+    leaves_open: It works for one car on a good connection. Mill Lane doesn't have one, and neither do most roads.
+    numbers: []
+    term: road-segment
+    pictures: [map:one-car, segment-row]
+    ask: One car, one new sign. What's the least we need between the street and Lena's phone?
+    wrong:
+      - says: 'Store the map as pictures, one per area'
+        breaks: 'a phone can''t read a turn ban out of a picture, and an editor can''t change one road'
+    exit: What does one row of the map stand for, and what does it hold?
+
+  - id: depot
+    title: Get a day's recording off the car
+    reason:
+      kind: number
+      n: car_day_bytes
+      against: mobile_shift_bytes
+      says: 'Car 12 records about thirty times what its mobile link can send in the same shift, even while the signal holds.'
+    idea: >-
+      Store and forward: the car saves everything to its own disk first, and sends it when it has a good
+      link. That's at the depot, where every car plugs into a fast line at night.
+      A depot's 25 cars, each with a full day, are done in {{depot_hours}}. The disk holds {{car_disk_days}}
+      of driving, so a car can spend a week far from a depot.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Shrink the video until it fits the mobile link'
+        verdict: breaks
+        why: 'it''s compressed already, and at a thirtieth of the size a sign can''t be read'
+      - try: 'Send a photo every 10 metres, and no video'
+        verdict: 'works at a cost'
+        why: '{{stills_bytes}} a shift can fit, but it fills most of the link, is stuck where there is no signal, and people must still look at every photo'
+      - try: 'Several mobile links in each car'
+        verdict: 'works at a cost'
+        why: 'thirty links'' worth of data for every car every day, and still nothing where there is no signal'
+      - try: 'Save to disk, send at the depot'
+        verdict: 'our pick'
+    cost: >-
+      The sign seen at 10:02 waits until evening, or for days on a long trip.
+      Until then the car's disk is the only copy. If it's lost, those roads are driven again.
+    leaves_open: Even the depot's line drops, and drivers unplug early.
+    numbers: [car_day_bytes, mobile_shift_bytes, stills_bytes, depot_hours, car_disk_days]
+    term: store-and-forward
+    pictures: [day-bytes, map:depot]
+    ask: 'A car records {{car_day_bytes}} in a shift. Its mobile link can carry {{mobile_shift_bytes}} in that time. What now?'
+    wrong:
+      - says: 'Compress the video harder'
+        breaks: 'it needs to be thirty times smaller, and by then nobody can read the sign'
+      - says: 'Buy a faster mobile plan'
+        breaks: 'ten times faster is still under a third of the day''s recording, and many roads have no signal at all'
+    exit: Why does the recording wait for the depot, and what does the wait cost us?
+
+  - id: resume
+    title: Survive an upload that drops
+    reason:
+      kind: example
+      says: 'At 22:40 the depot''s line drops with Car 12''s recording most of the way up. Sent as one file, it starts again from nothing.'
+    idea: >-
+      A resumable upload. The car cuts the recording into chunks, small
+      numbered pieces of a few MB, each with a checksum, a short value worked out from its bytes that shows
+      if any changed on the way. It sends the list of chunks first. The upload
+      service writes down each chunk once it is safely stored. After a drop the car asks
+      what's missing, and sends only that. A chunk sent twice lands under the
+      same name, so a repeat does no harm. The car may erase a recording only when
+      the service says it has every chunk on the list.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Six chunks. Chunks 1 to 4 are stored. The line drops halfway through 5.
+      When it returns, the car asks, and the service answers "I have 1 to 4". The
+      car sends 5 and 6. The reply to chunk 5 gets lost, so the car sends 5 again, and it lands on
+      the first copy. With all six stored and their checksums right, the service says "complete", and the
+      car may erase.
+    cost: A small table of which chunks have arrived, and disk space on the car that can't be reused until the answer comes.
+    leaves_open: >-
+      The recording is safe in our storage by midnight. But nobody knows yet that
+      it holds a new sign.
+    numbers: []
+    term: resumable-upload
+    pictures: ['chunks:resumed', map:resume]
+    ask: The line drops with four of six chunks stored. What do both sides need to know to carry on?
+    wrong:
+      - says: 'The car remembers how far it got'
+        breaks: 'the car counts what it sent, not what arrived: a chunk lost on the way would be erased from the only disk that has it'
+      - says: 'Erase each chunk as soon as it''s sent'
+        breaks: 'sent isn''t stored; a lost chunk is then gone for good'
+    exit: When may the car erase a recording, and who decides?
+
+  - id: car-reads
+    title: Find the sign without watching the video
+    reason:
+      kind: number
+      n: watch_hours
+      says: 'That''s how much video arrives each day. Watching it all, at six hours each, would take about 900 people, one for every car on the road.'
+    idea: >-
+      Let the car read its own recording: edge computing, doing the work where the data is made. A
+      detector, software trained to spot signs, lanes and barriers, runs on the
+      car's computer. For each thing it sees it writes an observation: what it
+      is, where, when, and a small photo of it. It also notes, for each stretch of road, whether
+      its view was clear or something blocked it. A day of these notes is
+      {{obs_day_bytes}}, which the mobile link can carry. They wait on the disk while there's no
+      signal, and go up when it returns. So Car 12's sign reaches us at 10:20 on Tuesday,
+      while the video follows from the depot at night.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Hire people to watch'
+        verdict: breaks
+        why: 'one watcher for every driver, looking mostly at roads that haven''t changed'
+      - try: 'Run the detector on our servers, after the depot'
+        verdict: 'works at a cost'
+        why: 'every recording has to be uploaded first, and the news waits for the depot'
+      - try: 'Run the detector in the car, send what it found'
+        verdict: 'our pick'
+    cost: >-
+      A car's computer is small, so its detector makes more mistakes than a big one
+      on our servers would. And every car needs a new copy when we improve it.
+    leaves_open: The observation says "no left turn" and a position. The position is a few metres off.
+    numbers: [watch_hours, obs_day_bytes]
+    term: edge-computing
+    pictures: [video-to-notes, two-speeds, map:car-reads]
+    ask: 'Our cars film {{watch_hours}} a day. Who finds the one new sign in it?'
+    wrong:
+      - says: 'Hire editors to watch it'
+        breaks: 'it takes about as many watchers as drivers'
+      - says: 'Run the detector on our servers after the depot upload'
+        works_at_a_cost: 'it can use a bigger detector, but the news waits for the depot, days on a long trip, and every recording must be uploaded'
+    exit: What travels over the mobile link now, and what still waits for the depot?
+
+  - id: right-road
+    title: Put the sign on the right road
+    reason:
+      kind: example
+      says: >-
+        A small service road runs 10 metres beside Mill Lane. Between tall buildings GPS can be
+        10 metres off, and Car 12's 10:02 position falls on the service road.
+    idea: >-
+      Map matching: use the whole drive, not one point. The car sends its track
+      with its observations. The matcher, a program on our side, finds the chain of joined-up road segments that
+      best fits all the points together. Car 12 came in from Bridge Street, and
+      only Mill Lane joins it. So the sign belongs to Mill Lane. Now software can compare it with
+      the map: the map's row for Mill Lane allows a left turn, and the car saw
+      a ban. That's a difference. For every segment of the drive the matcher saves one look: which car,
+      when, whether the view was clear, and what it saw, even if that's nothing new.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Five points. Two are nearer Mill Lane, three are nearer the service road. Point
+      by point, the car would jump between two roads that don't meet. As one
+      drive, only Mill Lane works: it's the one that joins Bridge Street, where
+      the car was a moment before.
+    cost: >-
+      The matcher waits for enough of the drive to be sure, a few minutes. If two roads still fit
+      nearly as well, it drops the match rather than guess.
+    leaves_open: >-
+      We have a difference on the right road. Do we believe it? (A track that fits
+      no road at all is a difference too: perhaps a new road.)
+    numbers: []
+    term: map-matching
+    pictures: ['which-road:whole-drive', map:right-road]
+    ask: The position is nearer the service road than Mill Lane. How can we still tell which road Car 12 was on?
+    wrong:
+      - says: 'Pick the nearest road'
+        breaks: 'three of the five points are nearer the service road, which the car never drove'
+      - says: 'Buy better GPS'
+        works_at_a_cost: 'it helps in the open, but tall buildings bounce the signal for any receiver'
+    exit: Why does the whole drive settle what one position can't?
+
+  - id: second-look
+    title: Decide whether to believe a car
+    reason:
+      kind: example
+      says: >-
+        The same day, Car 20 reads a speed limit of 60 on Park Road, a 30 road. It
+        came from a sticker on the back of a truck. To our software, it looks just
+        like Car 12's new sign.
+    idea: >-
+      Don't change the map on one look. A difference opens a proposed change, which waits for a look on another day. A later look that shows the same joins it. If the
+      second look agrees, the change is accepted. If it disagrees, an editor
+      decides from both photos. An editor also checks every change that would be dangerous if wrong,
+      even when two looks agree: a higher speed limit, a turn ban removed, a new
+      road. A sign that has gone is a difference too: the map has it, and a clear view of the
+      spot shows nothing there. A blocked view says nothing. This is a human in the loop: software settles the
+      plain cases, a person the doubtful and the risky ones.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Accept whatever the detector is sure of'
+        verdict: breaks
+        why: 'it was sure of the truck''s sticker, because the sticker does say 60'
+      - try: 'An editor checks every change'
+        verdict: 'works at a cost'
+        why: 'people spend their day agreeing with plain cases, and changes queue behind them'
+      - try: 'A second look on another day, and an editor for doubt and danger'
+        verdict: 'our pick'
+    worked: >-
+      Mill Lane: Car 12 sees the ban on Tuesday, Car 31 sees it on Thursday. Accepted. If we're wrong,
+      Lena takes a detour. Park Road: Car 20 reads 60 on Tuesday. On Thursday another
+      car has a clear view and reads 30. The truck has gone. An editor sees both photos and rejects it.
+      Cedar Road: the map has a turn ban, and both cars have a clear view of the spot with no sign there.
+      The looks agree, but lifting a ban is risky, so an editor checks before it's accepted.
+    cost: >-
+      A true change waits for its second look. At {{differences_day}}, with two in five needing a person
+      for three minutes, that's {{editors}}. If they fall behind, busy roads go first and nothing doubtful goes out unchecked. And cars share one
+      detector, so two can make the same mistake about the same odd sign. That's why agreement alone isn't
+      enough for a risky change.
+    leaves_open: >-
+      The second look waits for whichever car passes next; step 10 will send one. First, an accepted change has to reach Lena.
+    numbers: [differences_day, editors]
+    term: human-in-the-loop
+    pictures: ['sign-week:second-look', verdicts, map:second-look]
+    ask: Car 12 says "no left turn" and Car 20 says "60". One is real. What would tell them apart?
+    wrong:
+      - says: 'Trust a look when the detector is sure'
+        breaks: 'the sticker really does say 60, so the detector is sure and wrong'
+      - says: 'Let the same car''s next photo a second later confirm it'
+        breaks: 'the truck is still there a second later; only another day is a separate look'
+      - says: 'Wait for five looks'
+        works_at_a_cost: 'safer, but five visits to a road seen weekly take over a month'
+    exit: Why must the second look come on another day, and which changes still need a person?
+
+  - id: publish
+    title: Publish changes we can take back
+    reason:
+      kind: example
+      says: >-
+        Every day brings a batch of accepted changes. One night a
+        bug adds turn bans to every road in a town, and no phone can find a way through.
+    idea: >-
+      Never edit the map phones are using. Each night the map builder makes a whole new
+      version: version 41 plus the accepted changes is version 42. The map is cut into square tiles, and phones
+      fetch only the tiles that changed. The builder
+      tests 42 first: are there still routes between a fixed list of places, and
+      is the number of changes in each town normal? The count catches the closed town. Then a canary release: for one full day of driving, 42 goes to one phone in 100,
+      and to more in any town that has changes but few drivers. We
+      watch whether they leave the route more often than phones on 41 in the same town. The next morning all phones get
+      it. Taking it back means pointing phones at 41 again, which is still there.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      A change waits up to a day for the build, and then a day on the canary. The canary catches a bad batch, not one wrong
+      sign: too few drivers pass any one sign in a day. And taking back 42 takes
+      back its good changes too. Every change in it is put on hold until the bad ones are
+      found, or tomorrow's build would publish them again.
+    leaves_open: >-
+      Lena's phone knows. The path works from the street to the phone. Now, what does it cost to run?
+    numbers: []
+    term: canary-release
+    pictures: ['versions:back', map:publish]
+    ask: A bad batch of changes is about to reach every phone. What would you want to have done beforehand?
+    wrong:
+      - says: 'Apply each change to the live map as it''s accepted'
+        breaks: 'a bad batch reaches everyone at once, and taking it back means finding and reversing each edit'
+      - says: 'Test the map carefully, then send it to everyone'
+        works_at_a_cost: 'tests catch only what someone thought of; what they miss reaches every driver at once'
+    exit: How do we take back a bad map, and what stops tomorrow's build from repeating it?
+
+  - id: keep-less
+    title: Stop keeping every recording
+    reason:
+      kind: number
+      n: raw_year_bytes
+      against: kept_year_bytes
+      says: 'That''s a year of recordings, and nearly all of it shows roads that hadn''t changed.'
+    idea: >-
+      Keep only what someone may need to see again. The observations arrive
+      first, so we know what's in a recording before it's uploaded. When Car 12 plugs in, a clip picker sends it a list: the minutes around each difference, the spots where the
+      detector was unsure, and a random 1% of the day. In all, that's about 5% of the day. The upload of step 3 works as
+      before, with a shorter list. Listed clips can't be written over until they're uploaded. The rest stays on the car's disk until the space is needed, about
+      {{car_disk_days}}, in case an editor asks for more. We keep a clip for a year, so the
+      total stops growing at {{kept_year_bytes}}. This is a retention policy: a rule for what is
+      kept, and for how long.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep everything, in cheap storage'
+        verdict: 'works at a cost'
+        why: 'the bill grows every year, for video nobody opens'
+      - try: 'Keep only the observations'
+        verdict: breaks
+        why: 'an editor can''t settle a doubt from one small photo, and a better detector has nothing to run on'
+      - try: 'Keep the clips that matter, and a random sample'
+        verdict: 'our pick'
+    cost: >-
+      What the detector missed, we never ask for, and it's soon erased. The random sample is there for
+      this: {{sample_watchers}} watch it in full, and it shows how much the detector misses.
+    leaves_open: >-
+      We throw away the video of every unchanged road. But that drive told us one thing worth keeping.
+    numbers: [raw_year_bytes, kept_year_bytes, car_disk_days, sample_watchers]
+    term: retention-policy
+    pictures: [year-bytes, day-strip, map:keep-less]
+    ask: 'Keeping everything adds {{raw_year_bytes}} a year. Which minutes of Car 12''s day would anyone want to see again?'
+    wrong:
+      - says: 'Only the minutes with a difference'
+        breaks: 'if the detector misses a sign, nothing marks that minute, so we''d never learn that it misses things'
+      - says: 'Move it all to cheaper storage'
+        works_at_a_cost: 'each byte costs less, but we still upload and keep about twenty times what we use'
+    exit: What do we keep, and why does a random sample belong in it?
+
+  - id: last-seen
+    title: Tell an unchanged road from a forgotten one
+    reason:
+      kind: example
+      says: >-
+        Two roads were last edited two years ago. A car saw Quay Street two weeks
+        ago and nothing had changed. Nobody has driven Hill Road for 198 days. On the map, the
+        two look the same.
+    idea: >-
+      Use the looks that find nothing new. Each road segment
+      gets a "last seen" time: the moment a car last had a clear view of it, by the car's
+      GPS clock. Each also gets a freshness target, the most days it may go
+      unseen: {{busy_target_days}} for a busy road, {{quiet_target_days}} for a quiet one. A road is up to date when it
+      was seen within its target and has no change waiting. The dashboard shows
+      the share of roads that are, for each region, and lists the ones that aren't. While the cars are out it's about
+      {{looks_rate}}, so one ordinary database holds it.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      "Seen lately" isn't "right": a car can look and misread. So each month people also check
+      a random sample of roads against the map, which tells us how often it's wrong.
+    leaves_open: >-
+      The dashboard says Quay Street and Hill Road are late. Drivers still choose
+      their own roads. Which one goes first?
+    numbers: [busy_target_days, quiet_target_days, looks_rate]
+    term: freshness-target
+    pictures: [two-roads, freshness-board, map:last-seen]
+    ask: Two roads were last edited two years ago. How could we tell which one to worry about?
+    wrong:
+      - says: 'Use the date the map''s row was last edited'
+        breaks: 'a road that never changes looks older every day, however often we drive it'
+      - says: 'Use the date the recording was uploaded'
+        breaks: 'a car that comes home after a week would mark week-old views as today''s'
+    exit: Why is a look that finds nothing new still worth saving?
+
+  - id: most-overdue
+    title: Choose which roads to drive next
+    reason:
+      kind: number
+      n: round_days
+      against: busy_target_days
+      says: 'That''s how long the whole fleet needs to drive every road once. Busy roads can''t wait that long.'
+    idea: >-
+      Rank each road by how overdue it is: days since it was last seen, divided
+      by the days it's allowed. At 1 it's due, and above 1 it's late. Each night a planner works it out for every
+      road. A road with a hint of change is allowed only {{second_look_days}}: Mill Lane, waiting for its second look, or a road drivers have
+      reported. (On a quiet road a hint is allowed {{quiet_check_days}}.) So the urgent and the ordinary share one list. Quiet roads can't be forgotten either, since the number keeps
+      growing until someone goes. Ranking by traffic alone would cause starvation: the busiest roads
+      would be driven again and again, and Hill Road would never get a turn.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Oldest first'
+        verdict: breaks
+        why: 'Moor Track, 90 days old and in no hurry, goes ahead of Quay Street, a week late'
+      - try: 'Rank by traffic alone'
+        verdict: breaks
+        why: 'the busiest roads come first every night, even if seen yesterday, so Hill Road never gets a turn'
+      - try: 'Most overdue first'
+        verdict: 'our pick'
+    worked: >-
+      For Thursday: Quay Street 14 days of 7 allowed is 2.0. Hill Road 198 of 180
+      is 1.1. Mill Lane 2 of 2 is 1.0. Moor Track 90 of 180 is 0.5. Quay Street
+      goes first and Moor Track can wait.
+    why_enough: >-
+      Meeting every target takes about {{due_km_day}} of driving, and the fleet can
+      do {{fleet_km_day}}, already less the trips out and spoilt views. The rest, about a tenth, is room for second looks and bad weather. If
+      targets ever need more than the fleet has, some roads must slip, and step 11 makes it the quiet ones.
+      The dashboard shows it: time for more cars, or looser targets.
+    cost: >-
+      The order is only as good as the targets. Two targets are coarse, and Go deeper sets them
+      from how often each road really changes.
+    leaves_open: The list says Quay Street, then Hill Road. They're 90 km apart.
+    numbers: [round_days, busy_target_days, second_look_days, quiet_check_days, due_km_day, fleet_km_day]
+    term: starvation
+    pictures: [overdue, drive-budget, map:most-overdue]
+    ask: 'Driving every road once takes {{round_days}}. Some roads can''t wait that long. How would you order them?'
+    wrong:
+      - says: 'Drive the road seen longest ago'
+        breaks: 'Moor Track, with half its time left, goes ahead of Quay Street, a week late'
+      - says: 'Rank the roads by traffic alone'
+        breaks: 'the busiest roads come first even if they were seen yesterday, so Hill Road is never driven again'
+      - says: 'Drive every road equally often'
+        breaks: 'a round takes {{round_days}}, and a busy road is allowed {{busy_target_days}}'
+    exit: Why divide by the days allowed, rather than just take the oldest?
+
+  - id: routes
+    title: Turn the list into a day's drive
+    reason:
+      kind: example
+      says: >-
+        Taken in order, Car 31 drives Quay Street, then 90 km to Hill Road, then 90
+        km back. Its shift is gone, and it saw two roads. Mill Lane never got its second look.
+    idea: >-
+      Plan drives, not roads. Each road belongs to its nearest depot, and for each depot the
+      planner fills its cars' shifts in two passes. First, the roads that can't wait: every busy road, and every road with a hint, that is due tomorrow. They go in whatever the detour. Then, with the km left, quiet roads: keep adding the one that
+      clears the most lateness for each extra kilometre, until the shift is full. Far roads are driven on long trips of up to a week,
+      which follow the far busy roads and take late quiet roads on the way. Finding the best drives is the
+      vehicle routing problem, far too slow to solve exactly at this
+      size, so a good plan is enough. The car downloads its drive before it leaves, and a car on a long trip gets a new one each evening.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Car 31's shift for Thursday is 180 km. Quay Street and Mill Lane can't wait, so they go in. Then two quiet roads compete.
+      Elm Road is 1.2 and adds 1 km. Hill Road is 1.1 and adds 170 km. Each number divided by its km, Elm Road gives nearly two hundred times as much, so it goes in,
+      then dozens more like it. Hill Road waits for a long trip.
+    cost: >-
+      It isn't the shortest drive possible. A far quiet road can wait past its target, so the planner forces a long trip once an
+      area's quiet roads are a quarter past it, {{forced_days}}. Busy roads and hints go in first, so
+      when driving runs short the quiet roads slip, up to that limit. If one depot has more roads that can't wait than its shifts
+      hold, the most overdue go first, a nearby depot lends a car, and the rest show as late.
+    leaves_open: >-
+      The plan says Thursday's roads will be seen. On Friday a car breaks down.
+    numbers: [forced_days]
+    term: vehicle-routing
+    pictures: ['two-drives:near-depot', map:routes]
+    ask: The two latest roads are 90 km apart, and Mill Lane is due tomorrow. How would you fill Car 31's shift?
+    wrong:
+      - says: 'Give each car the next road on the list'
+        breaks: 'the shift goes on driving between them: two roads in 180 km'
+      - says: 'Only pick roads near the depot'
+        breaks: 'Hill Road is never near, so it is never driven'
+    exit: Why does Mill Lane go in before we count kilometres, and Hill Road only after?
+
+  - id: missed-roads
+    title: Drive the roads a car missed
+    reason:
+      kind: example
+      says: >-
+        On Friday Car 31 breaks down an hour after it sets off. Twelve of its roads, Canal Street among them, are never
+        reached. Nobody tells the planner.
+    idea: >-
+      A road stops being late only when a look arrives, never when it's planned. The plan holds a road only so that
+      two cars aren't sent to it: the hold names the car and the day, and ends that night by itself. This is a lease, a hold that runs out.
+      On Friday night Canal Street has no new look and no hold, so it's still due, by more, and goes in Saturday's drive for another car.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Canal Street is a busy road, last seen 7 days before Friday. Planned for Friday at 1.0. Friday night: no look, so 8 days of 7
+      is 1.1 for Saturday. Car 12 gets it. The same rule covers a truck in the way, snow and a disk lost before its notes were sent.
+    cost: >-
+      A car on a long trip may have driven a road and be out of signal, so its look isn't here yet. Then another car drives the road
+      again: a few wasted km, never a gap.
+    leaves_open: >-
+      Nothing. The drives make looks, the looks make the map and the last-seen
+      times, and those make tomorrow's drives. This is the final design.
+    numbers: []
+    term: lease
+    pictures: [held-road, map:missed-roads]
+    ask: Car 31 breaks down on Friday and nobody reports it. How do its missed roads get driven?
+    wrong:
+      - says: 'Mark a road as done when it''s given to a car'
+        breaks: 'the car broke down, so Canal Street counts as seen and nobody goes back'
+      - says: 'Have the driver report which roads were missed'
+        works_at_a_cost: 'it works until the phone, the car or the driver is the thing that failed'
+    exit: Who has to notice that Car 31 missed Canal Street, and what makes its hold end?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-sign
+      title: One sign, from the street to an accepted change
+      lines:
+        - On Tuesday at 10:02, Car 12 films Mill Lane to its disk. Its detector spots a "no left turn" sign.
+        - When the signal returns, at 10:20, the car sends the observation, a small photo and its track.
+        - The matcher places the drive on Mill Lane, compares the sign with the map, and saves the look.
+        - They differ, so it opens a proposed change. Mill Lane is now allowed two days.
+        - In the evening the clip picker asks Car 12 for the minutes around the sign, and the car uploads them in chunks.
+        - On Thursday Car 31 sees the sign too. Two looks on two days agree, and the change is accepted.
+    - id: flow-publish
+      title: One version, from the build to Lena's phone
+      lines:
+        - On Thursday night the map builder adds the accepted changes to version 41, makes version 42, and tests it.
+        - All Friday, one phone in 100 drives with it, and we watch them.
+        - On Saturday morning every phone moves to 42, and Lena's takes her another way.
+    - id: flow-night
+      title: A night of planning
+      lines:
+        - The planner reads each road's last-seen time and its days allowed.
+        - It divides one by the other, and leaves out roads held for a drive still under way.
+        - For each depot, it puts in the roads that can't wait, then fills each shift with quiet roads.
+        - Before leaving, each car downloads its drive and any newer detector.
+        - The looks come back over the day, and move each road's last-seen time forward.
+        - Roads nobody saw stay late, and are planned again the next night.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: clear-view
+    title: 'What counts as a clear view?'
+    covers: 'a truck in front, rain, night; how the car marks each stretch; why a view can be clear for signs and not for lane paint, so last-seen is kept for each kind; what happens to a road whose view is spoilt every time, or whose drive the matcher drops every time'
+  - id: late-car
+    title: 'A car comes home a week late'
+    covers: 'the time it was seen decides, not the time it arrived; an older look never moves last-seen back; Sunday''s "no sign" arriving on Friday doesn''t argue against a sign put up on Monday; a look sent twice has one id, so it never counts as two looks'
+    pictures: [late-look]
+  - id: map-right
+    title: 'Is the map right, or only seen lately?'
+    covers: 'the monthly check: 1,000 random segments, checked by people from a fresh drive, how close that gets us to the true share of errors, and why it must be random and separate from the usual pipeline'
+  - id: target-days
+    title: 'How many days should each road get?'
+    covers: 'count how often looks find a change on roads of each kind, and give fewer days where changes are common and many people drive; hints from phones, such as nobody turning left at Mill Lane any more; a flood of false reports is capped'
+  - id: closures
+    title: 'Closures and roadworks'
+    covers: 'a closed bridge can''t wait for a second look and a nightly build: an editor confirms it from one photo, and it goes out in minutes as a small list on top of the version, with an end date; an editor also confirms the reopening; roadworks signs carry an end date too, so they don''t stay forever'
+    pictures: [closure-list]
+  - id: better-detector
+    title: 'Rolling out a better detector'
+    covers: 'each observation carries its detector''s version; the new one first runs on the kept clips, then beside the old one on a few cars, so a flood of false differences is caught before every road seems to change; old cars keep working'
+  - id: things-stop
+    title: 'When a part stops'
+    covers: 'upload service down: cars keep recording; matcher dies midway: it reads the drive again, by look id; planner fails: last night''s plan minus what was seen; 42 goes bad after 43 was built: 43 is built again without its changes; builder fails: phones stay on 41; a car''s disk is lost: roads whose notes never arrived are driven again, and an editor who needed a clip waits for another look'
+  - id: faces
+    title: 'Faces, number plates and who may watch'
+    covers: 'blur faces and plates in the car, before a photo or a clip leaves it; who may open a clip, and a record of each time; deleting a clip when a newer one replaces it; a stolen disk is encrypted'
+
+pictures:
+  - id: question
+    shows: 'Our cars, the drivers, and the unknown between them'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: mill-lane
+    shows: 'Mill Lane on the street with its new sign, and Mill Lane on Lena''s phone without it'
+    kind: 'street beside phone, drawn by hand'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-car, depot, resume, car-reads, right-road, second-look, publish, keep-less, last-seen, most-overdue, routes, missed-roads]
+    note: >-
+      One car, storage, editor, map and phones first. The mobile video arrow leaves at depot. routes draws the arrow from the cars to the planner's drives, which closes the loop. The editor stays and changes job at second-look.
+  - id: segment-row
+    shows: 'Mill Lane between two junctions, and its row in the map'
+    kind: 'small street drawing with a table row'
+    look: sketch
+    where: one-car
+  - id: day-bytes
+    shows: 'A car''s day of recording against what its mobile link carries in a shift'
+    kind: 'bar chart to scale'
+    look: clean
+    where: depot
+  - id: chunks
+    shows: 'Six chunks: four stored, a drop, then the missing two'
+    kind: 'row of numbered pieces, animated'
+    look: sketch
+    where: resume
+    stages: [sending, dropped, resumed]
+  - id: video-to-notes
+    shows: 'A stretch of Mill Lane''s video becomes a few observations'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: car-reads
+  - id: two-speeds
+    shows: 'Car 12''s Tuesday: when the observation arrives, and when the video does'
+    kind: 'timeline with two rows'
+    look: clean
+    where: car-reads
+  - id: which-road
+    shows: 'Five GPS points between Mill Lane and the service road'
+    kind: 'street drawing with points, two stages'
+    look: sketch
+    where: right-road
+    stages: [nearest, whole-drive]
+  - id: sign-week
+    shows: 'The sign''s week, Monday to Saturday'
+    kind: 'days in a row, drawn by hand'
+    look: sketch
+    where: [second-look, publish]
+    stages: [second-look, publish]
+  - id: verdicts
+    shows: 'Three differences and their second looks: Mill Lane, Park Road and Cedar Road'
+    kind: 'three rows of drawn photos'
+    look: sketch
+    where: second-look
+  - id: versions
+    shows: 'Phones and map versions 41 and 42: a few phones, all phones, back to 41'
+    kind: 'pointer drawing, three stages'
+    look: sketch
+    where: publish
+    stages: [few, everyone, back]
+  - id: year-bytes
+    shows: 'A year of recordings: all of it, and the part we keep'
+    kind: 'bar chart to scale'
+    look: clean
+    where: keep-less
+  - id: day-strip
+    shows: 'Car 12''s day as a strip of film, with the kept minutes marked'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: keep-less
+  - id: two-roads
+    shows: 'Quay Street and Hill Road: same last edit, different last look'
+    kind: 'two time lines, a dot for each look'
+    look: sketch
+    where: last-seen
+  - id: freshness-board
+    shows: 'The dashboard: the share of roads up to date, and the late ones'
+    kind: 'dashboard sketch with sample regions'
+    look: clean
+    where: last-seen
+    note: 'Its values are givens of the figure, labelled as an example.'
+  - id: overdue
+    shows: 'Four roads: days since seen, against days allowed'
+    kind: 'hand-drawn bars with a line at the days allowed'
+    look: sketch
+    where: most-overdue
+  - id: drive-budget
+    shows: 'A day of the fleet''s driving: busy roads, quiet roads, and room to spare'
+    kind: 'one stacked bar to scale'
+    look: clean
+    where: most-overdue
+  - id: two-drives
+    shows: 'Car 31''s shift: the list in order, then a drive near its depot'
+    kind: 'map drawing with two drives, two stages'
+    look: sketch
+    where: routes
+    stages: [in-order, near-depot]
+  - id: held-road
+    shows: 'Canal Street over two days: planned, missed, planned again'
+    kind: 'three-day strip drawn by hand'
+    look: sketch
+    where: missed-roads
+  - id: promise
+    shows: 'The slowest path of a busy road''s change, a part at a time, against the promise: settled by software, then by an editor'
+    kind: 'two stacked bars to scale'
+    look: clean
+    where: final
+  - id: flow-publish
+    shows: 'One version, from the build to Lena''s phone'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-sign
+    shows: 'One sign, from the street to an accepted change'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-night
+    shows: 'A night of planning, and the day after'
+    kind: 'numbered flow, a loop'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: late-look
+    shows: 'Sunday''s look arrives on Friday, after Tuesday''s and Thursday''s'
+    kind: 'timeline with two clocks'
+    look: clean
+    where: 'go deeper'
+  - id: closure-list
+    shows: 'A phone reads version 42, then a short list of closures on top'
+    kind: 'layered drawing'
+    look: sketch
+    where: 'go deeper'
