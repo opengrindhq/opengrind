@@ -64,7 +64,9 @@ export function lay(figure, { values, figures = [], wide = false, facts = null }
   const first = list[0];
   const laid = laidStaged(staged, layout, { room: "page", wide, plan: revealPlan(first), leaves });
   if (laid.refuse) return { problems: [`the board can't lay it out: ${laid.refuse.code}`] };
-  const problems = [];
+  // A part's words that have no line at some stage would vanish there with nothing said. A chart is left out: its texts are
+  // its axis' marks as well, and those change in number when a stage moves its scale.
+  const problems = (figure.form === "chart" ? [] : (laid.lost ?? [])).map(({ state, part, text }) => `at ${first.groups[stateOf.indexOf(state)]?.id} the picture leaves out "${text}" of ${part}: say it in about as many words at every stage`);
   // A system network is drawn in the system look, unless it asks for the clean one.
   if (figure.form === "network" && figure.look !== "clean" && !laid.items.some((it) => it.sketch)) problems.push("the board draws it plain, not in the system look");
   const groups = first.groups;
