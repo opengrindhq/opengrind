@@ -8,7 +8,8 @@ class Solution {
         }
         List<Integer> result = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : tally.entrySet()) {
-            if (entry.getValue() >= 2) result.add(entry.getKey());
+            int x = entry.getKey(), votes = entry.getValue();
+            if (votes >= 2) result.add(x);
         }
         return result.stream().mapToInt(Integer::intValue).toArray();
     }
