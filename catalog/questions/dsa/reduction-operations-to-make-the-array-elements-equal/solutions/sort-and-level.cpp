@@ -7,7 +7,7 @@ public:
     int reductionOperations(vector<int>& nums) {
         vector<int> ordered(nums);
         sort(ordered.begin(), ordered.end());
-        // Each value must step down through every distinct value below it, one level at a time.
+        // A number makes one move for each different value below it, and that count is its level.
         long long moves = 0;
         int level = 0;
         for (size_t i = 1; i < ordered.size(); i++) {

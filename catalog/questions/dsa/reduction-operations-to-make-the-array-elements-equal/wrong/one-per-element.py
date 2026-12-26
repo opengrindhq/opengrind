@@ -1,4 +1,8 @@
 def reduction_operations(nums: list[int]) -> int:
-    # Wrong on purpose: assumes every value above the smallest needs exactly one move.
+    # Wrong on purpose: counts exactly one move for every number above the smallest value.
     low = min(nums)
-    return sum(1 for x in nums if x != low)
+    moves = 0
+    for x in nums:
+        counted = 1 if x != low else 0
+        moves += counted
+    return moves

@@ -1,8 +1,14 @@
-You are given an integer array `nums`. Repeat the following move until every value in the array is the same.
+You are given an integer array `nums`. Make moves until all its numbers are equal.
 
-Each move works like this. Find the largest value in the array. If that value appears in several places, pick the leftmost place. Then find the next value below the largest one, meaning the biggest value that is still smaller than it. Lower the chosen place to that next value.
+Each move does this:
 
-Return the number of moves needed to make every value in `nums` equal.
+1. Find the largest value in the array. If several numbers hold it, take the leftmost one.
+2. Find the next value below it: the largest value in the array that is smaller.
+3. Lower the number you took to that next value.
+
+Return how many moves it takes. If the numbers are all equal from the start, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
