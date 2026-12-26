@@ -1,0 +1,220 @@
+# The interviewer's notes for the crossword solver, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design a service that helps people with word puzzles. Someone sends a crossword with some letters filled in, or a handful of letter tiles, and gets
+  back the most likely words. How would you build it?
+clarifications:
+- ask: Do people send the clue's words, or only the letters?
+  answer: Only the letters and the grid's shape. Reading the clue can come later.
+- ask: How many answers should come back?
+  answer: Up to ten for each gap, the likeliest first. For a grid, one full filling too, if you find one.
+- ask: How fast must it be?
+  answer: Every answer within {{goal_ms}}, even on a slow day. Most should be much quicker.
+- ask: What if a grid can't be finished in time?
+  answer: Send what you have, and say it isn't finished.
+- ask: How big is the word list?
+  answer: About {{list_words}}, with names and phrases. The tile game has its own official list, which is smaller.
+- ask: Is every answer in a dictionary?
+  answer: No. Crosswords love names and phrases, and new ones turn up every week. The tile game takes only its official words.
+- ask: For the tile game, do we pick the best place on the board?
+  answer: No. They send tiles, and a length pattern if they have one. Send the words, most points first.
+- ask: How many people use it at once?
+  answer: At the busiest hour, {{searches_peak}} for single gaps and tiles, and {{grids_peak}}.
+  shows: question
+- ask: How long does one search or one grid take?
+  answer: Take about {{search_ms}} for a search. A usual grid takes about {{easy_ms}} on one core. About {{hard_share}} of grids would run for as long as you let them.
+- ask: How big is a server?
+  answer: Take {{server_cores}}. Keep them about half busy at the busiest hour.
+path:
+- phase: Scope, and the size of the list
+  minutes: 5
+  steps: []
+- phase: 'Quick searches: one gap, ranking, tiles'
+  minutes: 9
+  steps:
+  - one-gap
+  - likely-first
+  - tiles
+- phase: 'Grids: words that agree, missing words, trying words'
+  minutes: 14
+  steps:
+  - crossing
+  - ripple
+  - unknown-answer
+  - guess
+- phase: Hard grids, and many people at once
+  minutes: 10
+  steps:
+  - deadline
+  - two-fleets
+- phase: Cheaper grids, and new words
+  minutes: 7
+  steps:
+  - bitmaps
+  - new-list
+probes:
+- step: one-gap
+  first: Someone sends four letters with only the middle two known. How do you find the words that fit?
+  push:
+  - How much memory does the list take?
+  - Does an index help when the first letter is missing?
+  good: >-
+    Works out that the list is about {{list_bytes}} and fits in memory. Groups it by length and reads one group, in about {{scan_ms}} at most. Knows an index on
+    the text doesn't help with a gap in front. A tree or bitmaps are fine too, if they know the scan was already fast enough.
+- step: likely-first
+  first: Sixty words fit and you show ten. Which ten?
+  push:
+  - When is that order worked out?
+  - How would you know your order is any good?
+  good: >-
+    Scores each word from past puzzles first and everyday writing second. Works it out at night, stores each group best first, and stops at the tenth word that fits. Checks
+    it on solved puzzles with letters hidden.
+- step: tiles
+  first: Now they send seven loose tiles. How do you find the words?
+  push:
+  - What if two of the tiles are blank?
+  - And if the word must end in a T?
+  good: >-
+    Walks a tree of letters, stepping only to tiles still in hand, with a blank stepping anywhere and scoring nothing. Looking up sorted letters is also right with no blanks. Two blanks make about
+    ten thousand lookups, and a pattern needs a second check.
+- step: crossing
+  first: Two gaps share a square, and the best word for each wants a different letter there. What do you do?
+  push:
+  - What does one gap need to tell the other?
+  good: Compares the letters each gap could put in the square, not the words, and drops the words that need any other letter. Doesn't pick a word yet. Sees that a grid needs every match, not ten.
+- step: ripple
+  first: You've dropped a word from one gap. Are you done?
+  push:
+  - How do you know it ever stops?
+  - Could it throw away the right answer?
+  good: >-
+    Rechecks whatever crosses a square that lost a letter, with a line of slots to visit. It stops because words are only dropped. It never drops a right answer, as long as every answer is in the list and
+    the typed letters are right.
+- step: unknown-answer
+  first: One answer is a singer nobody had heard of last month. What does your design do with that grid?
+  push:
+  - What does the player see for that one?
+  good: >-
+    Sees that a gap with no words would empty everything around it. Since nothing has been chosen yet, blames the list or a typed letter, sets that gap aside, starts again, and says so in the answer.
+- step: guess
+  first: Nothing more can be ruled out, and every gap still has a few words. Now what?
+  push:
+  - Which gap do you start with?
+  - What do you do when a gap has run out of words to try?
+  good: >-
+    Tries the best word in the gap with the fewest left, rules out what follows, and takes it back when a gap runs empty. Goes back a further choice when a gap has nothing left to try. Knows nothing proves the first
+    full grid the best.
+- step: deadline
+  first: Someone sends a grid that's almost empty. What do they get?
+  push:
+  - Where did you get that time limit from?
+  - Why not send the grid as far as you'd filled it?
+  good: >-
+    Stops at a time limit and sends the lists that were ready before the first choice, marked as unfinished. Says so in a different way when no full grid exists at all. Takes the network, up to {{travel_ms}}, and the wait for a core, up to {{wait_ms}}, off the promise,
+    which leaves about {{solve_budget_ms}} to solve.
+- step: two-fleets
+  first: A burst of hard grids arrives. What happens to someone who only wants one word?
+  push:
+  - Why not just keep one core free on every server?
+  - What happens when grids keep coming faster than you can solve them?
+  good: >-
+    Sees a tiny search stuck behind long grids, and separates them. A kept core on each server is a fair answer; two fleets also size apart, release apart, and keep a solver's crash away from searches. Sizes
+    grids at about {{grid_cores}} against {{search_cores}} for searches. Has a cheaper answer for a grid that waits too long.
+- step: bitmaps
+  first: Nearly all your machines are rereading words for grids. Can you make that cheaper?
+  push:
+  - A usual grid gets three times cheaper. Why doesn't the bill?
+  good: >-
+    Keeps one bit per word for each letter in each place, and combines rows of bits instead of reading words. Sees that hard grids still use their whole time, so the bill falls by about half. Says it costs
+    memory and a harder solver.
+- step: new-list
+  first: That singer should be on the list tomorrow. How do you get her there?
+  push:
+  - Someone's grid is half solved at that moment. What happens to it?
+  - What if tomorrow's list is broken?
+  good: Builds a whole new list each night with a version, loads it beside the old one, and moves only new requests over. A grid finishes on the list it began with. One server tries the new list on solved puzzles first, and the others load only a list marked approved.
+- step: best-filling
+  first: Is the full grid you return the best one?
+  good: Not proven. To look for it, adds up the score so far and the best still possible, and drops a choice that can't beat the one in hand. Says why it's off by default.
+- step: hidden-gap
+  first: The missing name's pattern happens to fit another word. What goes wrong?
+  good: The wrong word rules out right ones next to it, and nothing shows it. Also shows a few words that fit the letters but not the crossings, marked as such.
+- step: overload
+  first: A big puzzle day brings twice the grids you planned for. What gives?
+  good: >-
+    Shortens the time limit first, then sends each gap's best ten by its own letters without solving, and says so each time. Limits one player's rate. Adds servers by how long grids wait. Retries a grid once if its server dies, and stops waiting for one that hangs.
+- step: same-grid
+  first: Ten thousand people open today's puzzle and send the same grid. Do you solve it ten thousand times?
+  good: Keeps recent answers by the grid's squares, letters and list version, sends equal grids to one server, and lets one solve answer everyone waiting for it. Never saves an answer that was cut short by load.
+wrong_roads:
+- says: Search the words with LIKE in a database, for every gap
+  exposes: It reads every word of that length over the network, for a list that fits in memory. It works, so ask what the list weighs rather than calling it broken.
+- says: Put the best word in each gap, then fix the clashes
+  exposes: A word changed to fix one corner breaks the corner at its other end.
+  shows: corner-ring@blank
+- says: Say the grid has no solution when a gap has no words
+  exposes: Good puzzles often hold a new name, so many people would get nothing.
+- says: Let the solver run until it's done
+  exposes: A nearly empty grid can run for minutes, and the promise is {{goal_ms}}.
+- says: Cache every answer to cope with the load
+  exposes: A search costs as little as a lookup, and half-filled grids seldom repeat. The exception is a popular puzzle in its first minutes.
+- says: Add the new name to the list in memory
+  exposes: A grid that's half solved would read the wrong words if places in the list moved.
+levels:
+  mid: >-
+    Sees the list fits in memory and searches one length group. Ranks words ahead of time. Finds a set of tiles' words without trying every order. Makes two crossing words agree on their square, and with help
+    carries the change further and tries words.
+  senior: >-
+    Carries each change round the grid unprompted, then tries words and takes them back, starting with the gap that has the fewest. Handles an answer that isn't on the list. Stops on time with the lists that were ready
+    first, and keeps quick searches out of the grids' line.
+  staff: >-
+    Builds the time limit from the whole trip, and counts cores for both kinds of work. Shows why bitmaps cut the bill by half and not by two thirds. Says what the player sees in every partial answer. Changes the list
+    safely, with one server first. Knows when an empty gap isn't the guilty one.
+rubric:
+- dimension: requirements
+  strong: Asks what comes in, how many answers go back, and what to send when time runs out. Finds out that some answers aren't on any list.
+  weak: Starts on a dictionary search, and never asks about whole grids or unfinished answers.
+  level:
+    mid: Asks how many answers, and how fast.
+    senior: Asks what to send when a grid can't be finished.
+    staff: Also asks whether every answer is on a list, and sees the two games need two lists.
+- dimension: estimation
+  strong: Works out the list's size early and sees storage is easy. Later, counts cores for grids and searches where it decides the fleets.
+  weak: Calls the list large, and splits it over machines without working out its size.
+  level:
+    mid: Works out that the list fits in memory.
+    senior: Compares a grid's cost with a search's.
+    staff: Sizes both fleets, with hard grids counted at the full time limit.
+- dimension: architecture
+  strong: Servers that hold the whole list in memory, a night job that scores it, a load balancer, and grids kept apart from quick searches.
+  weak: A database query for every gap, and one line for every kind of request.
+  level:
+    mid: Reaches servers with the list in memory and a night job.
+    senior: Separates grids from quick searches, and says why.
+    staff: Adds versioned lists, a first server to try them, and a cheaper answer under load.
+- dimension: deepDive
+  strong: Shows how one dropped word rules out others, why that stops, and why trying words is still needed.
+  weak: Says "try all the combinations" and moves on.
+  level:
+    mid: Makes two crossing words agree.
+    senior: Carries changes round the grid, then tries words and takes them back.
+    staff: Says when ruling out is safe, and what happens when the list lacks a word.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a filling that isn't proven the best, or a solver that's harder to read for half the machines.
+  weak: Presents every choice as free, or adds an index nobody needs.
+  level:
+    mid: Names the cost of a copy of the list on each server.
+    senior: Weighs a kept core against two fleets.
+    staff: Says when plain lists are enough, and what bitmaps buy.
+- dimension: communication
+  strong: Works on a small example with real words, and says what is still wrong before each fix.
+  weak: Names algorithms without showing what they do to a grid.
+  level:
+    mid: Explains each search on an example when asked.
+    senior: Uses one small grid to carry the whole story.
+    staff: Keeps time for load and new words, and steers toward the hardest open part.
+notes: >-
+  Get to grids by the fifteenth minute. Candidates like to polish the single-gap search, which is the easy part. Never hand over a fix; ask what one gap can tell its neighbour. For a small case to work on, use a ring of four
+  words with blank corners: ?OO?, ?EA?, ?IS? and ?OS?. The words are COOL, BOOK, DOOR; BEAN, DEAL; KISS, RISE, LIST; and NOSE, LOSS, LOSE, LOST. The only filling is DOOR, DEAL, RISE, LOSE. Don't read out what rules what out.
+  Listen for what happens when the list lacks a word, since many designs lose the whole grid. A tree of letters, sorted letters or a plain scan can all work for the quick searches, so judge the reason given. A kept core and two
+  fleets can both work, too. A candidate who stays with plain word lists and knows their cost is fine. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Move on when a phase runs out of time.
