@@ -15,7 +15,8 @@ class Memoizer:
         # missing ones from the bottom: same keys, same count, no deep stack.
         for k in range(n + 1):
             if k not in self.cache:
-                self.cache[k] = k if k < 2 else (self.cache[k - 1] + self.cache[k - 2]) % MOD
+                value = k if k < 2 else (self.cache[k - 1] + self.cache[k - 2]) % MOD
+                self.cache[k] = value
         return self.cache[n]
 
     def compute_count(self):
