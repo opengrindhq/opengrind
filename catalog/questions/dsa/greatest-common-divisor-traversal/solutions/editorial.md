@@ -1,21 +1,51 @@
 ## Link every pair that shares a factor
 
-Treat each position as a node. Two nodes link when their values share a factor above 1. Checking every pair of positions finds every link. A walk from the first position then shows whether all positions were reached.
+Two values can share nothing and still reach each other. In `[10, 21, 14]`, 10 and 21 have no common factor above 1. But 14 shares 2 with 10 and 7 with 21, so 10 reaches 21 through 14.
 
-This is correct, but a list of 100,000 values has about 5 billion pairs, and each pair needs a gcd. The time is O(n² log M), where M is the largest value. The space is O(n).
+So testing every value against the first one is not enough. We have to follow links. Start at the first value and test it against all the others. Each value it links to is reached, and we test from that one next. When no reached value is left to test from, the walk ends.
+
+The picture below walks this list. Watch how 21 is reached.
+
+<figure data-figure="walk"></figure>
+
+Links work both ways. If the first value reaches every other, any two values can reach each other through it.
+
+### Cost
+
+Each test finds a greatest common divisor (gcd), the largest factor two values share. 100,000 values make about 5 billion pairs. When few values link early, the walk tests a large part of them. With `n` values and `M` as the largest, that is O(n² log M) time. The marks for reached values take O(n) space.
 
 ## Join each value to its prime factors
 
-Two values can reach each other exactly when they share a prime factor. So link each value to its prime factors, not to other values. Two values that share a prime then meet at that prime.
+**Two values share a factor above 1 exactly when they share a prime.** Any factor above 1 has a prime inside it, and that prime divides both values. So we never have to test a pair.
 
-Build a table of the smallest prime factor of every number up to the largest value. For each value, repeatedly take its smallest prime factor, join the value to that prime, and divide that prime out. A value of 1 has no prime factors. With more than one value in the list it can never join anything, so the answer is false straight away.
+Make each prime a meeting place. Join every value to each of its primes, and values with the same prime meet there. In the picture below, watch what happens when 14 is joined to 7.
 
-At the end, every value must be in the same set as the first one. Take `[6, 10, 15]`:
+<figure data-figure="meet"></figure>
 
-- 6 has the primes 2 and 3, so join 6 to 2 and 6 to 3.
-- 10 has the primes 2 and 5, so join 10 to 2 and 10 to 5.
-- 15 has the primes 3 and 5, so join 15 to 3 and 15 to 5.
+The code first fills a list with the smallest prime of every number up to `M`. This is a **sieve**: each prime marks its multiples that no smaller prime has marked. To get a value's primes, look up its smallest prime, divide it out fully, and repeat until 1 is left.
 
-Now 6, 10 and 15 are all in one set, so the answer is true.
+To store the groups, give every value and prime a **parent**, at first itself. Follow parents until they end, and you are at the **root**, which stands for the group. Joining two groups points one root at the other. This is called **union-find**.
 
-The sieve takes O(M log log M) time and O(M) space. Each value then does one union per distinct prime factor, about O(n log M) union steps in total, each nearly constant. The overall time is O(M log log M + n log M), and the space is O(M).
+<figure data-figure="roots"></figure>
+
+At the end, find the root of every value. If they all match the first value's root, the answer is true. The next picture runs the second example, `[4, 9, 25, 2]`, where they don't.
+
+<figure data-figure="cut-off"></figure>
+
+### Why it's correct
+
+Values that share a prime are both joined to it, so they get the same root. That covers every link. The other way round, two values meet at a prime only when both have it, so no join connects values that can't reach each other.
+
+### Near misses
+
+Joining each value only to its smallest prime loses links. The picture below shows that on `second-prime-link`, which is `[30, 77, 14]`. 14 has the prime 7 too, but that join is skipped. So 77 looks cut off, and this returns false where the answer is true.
+
+<figure data-figure="smallest-only"></figure>
+
+The value 1 has no primes, so it never joins anything. With two or more values, a 1 makes the answer false at once. Without that check, `ones-pair`, which is `[1, 1]`, goes wrong: both lead to root 1, so they look like one group. A single value is always true, even a 1, so test for that first.
+
+### Cost
+
+The sieve takes O(M log log M) time. No value up to 100,000 has more than six different primes, so there are few joins. While finding a root, the code points each number it passes at its grandparent. This **path halving** keeps later walks short, and the pictures leave it out.
+
+Together that is about O(M log log M + n log M) time. The lists of smallest primes and parents take O(M) space.

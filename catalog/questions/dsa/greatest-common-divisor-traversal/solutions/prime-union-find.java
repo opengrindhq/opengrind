@@ -6,6 +6,7 @@ class Solution {
             if (v == 1) return false;
             top = Math.max(top, v);
         }
+        // The smallest prime of every number up to the largest value.
         int[] smallest = new int[top + 1];
         for (int i = 0; i <= top; i++) smallest[i] = i;
         for (int p = 2; p * p <= top; p++) {
@@ -18,23 +19,25 @@ class Solution {
 
         int[] parent = new int[top + 1];
         for (int i = 0; i <= top; i++) parent[i] = i;
+        // Join each value to each of its primes. Values that share a prime meet there, in one group.
         for (int v : nums) {
             int x = v;
             while (x > 1) {
                 int p = smallest[x];
-                parent[rootOf(parent, v)] = rootOf(parent, p);
+                int rootV = find(parent, v), rootP = find(parent, p);
+                parent[rootV] = rootP;
                 while (x % p == 0) x /= p;
             }
         }
 
-        int root = rootOf(parent, nums[0]);
+        int root = find(parent, nums[0]);
         for (int v : nums) {
-            if (rootOf(parent, v) != root) return false;
+            if (find(parent, v) != root) return false;
         }
         return true;
     }
 
-    private int rootOf(int[] parent, int x) {
+    private int find(int[] parent, int x) {
         while (parent[x] != x) {
             parent[x] = parent[parent[x]];
             x = parent[x];

@@ -1,5 +1,5 @@
 def can_traverse_all_pairs(nums):
-    # Wrong on purpose: joins each value only to its smallest prime factor, so links through its other primes are lost.
+    # Wrong on purpose: joins each value only to its smallest prime, so links through its other primes are lost.
     if len(nums) == 1:
         return True
     parent = {}

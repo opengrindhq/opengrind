@@ -10,6 +10,7 @@ public:
             if (v == 1) return false;
         }
         int top = *max_element(nums.begin(), nums.end());
+        // The smallest prime of every number up to the largest value.
         vector<int> smallest(top + 1);
         for (int i = 0; i <= top; i++) smallest[i] = i;
         for (int p = 2; p * p <= top; p++) {
@@ -22,7 +23,7 @@ public:
 
         vector<int> parent(top + 1);
         for (int i = 0; i <= top; i++) parent[i] = i;
-        auto rootOf = [&](int x) {
+        auto find = [&](int x) {
             while (parent[x] != x) {
                 parent[x] = parent[parent[x]];
                 x = parent[x];
@@ -30,18 +31,20 @@ public:
             return x;
         };
 
+        // Join each value to each of its primes. Values that share a prime meet there, in one group.
         for (int v : nums) {
             int x = v;
             while (x > 1) {
                 int p = smallest[x];
-                parent[rootOf(v)] = rootOf(p);
+                int rootV = find(v), rootP = find(p);
+                parent[rootV] = rootP;
                 while (x % p == 0) x /= p;
             }
         }
 
-        int root = rootOf(nums[0]);
+        int root = find(nums[0]);
         for (int v : nums) {
-            if (rootOf(v) != root) return false;
+            if (find(v) != root) return false;
         }
         return true;
     }
