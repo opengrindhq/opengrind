@@ -1,0 +1,234 @@
+# The interviewer's notes for Discord, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a chat platform for communities. People join a community, write in its text channels, see
+  who's online, and talk in voice rooms. A community can be ten friends, or it can grow very large in one evening.
+  How would you build it?
+clarifications:
+- ask: How large does one community get?
+  answer: Most have a few dozen people. The largest have a million members, with {{launch_online}} online at once.
+- ask: How many people are connected in all?
+  answer: About {{peak_connections}} at the evening peak.
+  shows: question
+- ask: How fast must a message arrive?
+  answer: Under a second for people looking at that channel, for 99 in 100. A mark is enough for the others.
+- ask: How often do people write?
+  answer: In a busy hour, each person online about once in {{post_every}}.
+- ask: How many people can be in one voice room?
+  answer: Up to {{room_size}}. Usually a few of them speak.
+- ask: May we lose a message?
+  answer: Not once it shows as sent. A lost moment of voice is fine, a late one isn't.
+- ask: May anything wait when a crowd arrives?
+  answer: A newcomer may wait a few minutes for the full view. People already talking may not notice.
+- ask: Do we need video, search or file uploads?
+  answer: Not now.
+path:
+- phase: Scope, and how big one community gets
+  minutes: 5
+  steps: []
+- phase: 'A first design: one server, then many, and one order for messages'
+  minutes: 10
+  steps:
+  - ten-friends
+  - gateways
+  - one-host
+  - split-store
+- phase: A very large community, in text
+  minutes: 12
+  steps:
+  - open-channel
+  - batches
+  - member-list
+- phase: Voice rooms
+  minutes: 10
+  steps:
+  - voice-forward
+  - loudest
+  - lost-packets
+  - join-room
+- phase: The crowd arrives
+  minutes: 8
+  steps:
+  - one-read
+  - front-door
+probes:
+- step: gateways
+  first: '{{peak_connections}} are connected. What does that do to your server?'
+  push:
+  - One of those servers dies. What happens to the people on it?
+  good: Splits holding connections from taking posts. About {{gateways}} at {{gateway_fill}} each, with spare room so
+    the others can take a lost one's devices. Sees that friends end up on different servers.
+- step: one-host
+  first: Two friends are connected to different servers. How does a message get from one to the other?
+  push:
+  - They both post at the same moment. In what order does each screen show it?
+  - What does an app do when it notices a number is missing?
+  good: Gives each community one place that numbers its messages and knows which connection servers want them. One order
+    for every screen, and a gap in the numbers shows what is missing. A broker with a topic per channel is fine if they
+    say who gives the order and who checks who may read.
+- step: split-store
+  first: Where do all the messages live, and when do you tell the sender it's saved?
+  push:
+  - A machine's disk fails a second after the message showed as sent. Is it still there?
+  good: Splits by channel, so a channel's messages are read together from one place. Keeps three copies, and says sent
+    after two have it. {{all_msgs}} against {{db_writes}} for one database.
+- step: open-channel
+  first: One community has {{launch_online}} online and gets {{launch_msgs}}. What does your design do with each message?
+  push:
+  - Who actually needs the full text right away?
+  - Someone opens a laptop after reading on their phone. Which channels show as unread?
+  good: Works out {{naive_pushes}} against {{fleet_pushes}}. Sends full messages only to screens that show the channel,
+    and a small mark to the rest. Saves each person's last-read number every few seconds, not at every
+    message, so unread is the newest number being higher.
+- step: batches
+  first: A single channel gets {{general_msgs}}. What does the machine in charge of it send?
+  push:
+  - Does that hurt two friends in a small community?
+  - What about the many slower channels of the same community?
+  good: Sees {{general_sends}} against {{host_send_cap}}. Sends each connection server one batch at most every {{batch_ms}},
+    with everything new in all its channels, so {{batch_sends}} for the whole community. In a small community, a message leaves
+    at once.
+- step: member-list
+  first: How do you show who's online in a community of that size?
+  push:
+  - Someone far down the list goes offline. Who hears about it?
+  - A phone dies without saying goodbye. When does it show as offline?
+  good: Sends only changes to the rows a screen shows, and one number for the total. Connection servers notice a dead
+    app by missed "still here" messages, within about a minute and a half.
+- step: voice-forward
+  first: Ten friends talk in a voice room. Now it's {{room_size}}. What changes?
+  push:
+  - Should your server mix the voices together?
+  good: Sees that sending to everyone takes {{mesh_upload}} of upload against {{home_upload}} at home. Sends once to a
+    server that passes voices on. Knows what mixing would cost in work, delay and control over single voices.
+- step: loudest
+  first: Everyone in the room shouts at once. What does your voice server do?
+  push:
+  - How does it know who is loudest, without a lot of work?
+  good: Counts {{shout_packets}} against {{voice_server_cap}}. Sends nothing for silence, and caps the shout at the loudest
+    few, by a loudness value beside the sound in each packet.
+- step: lost-packets
+  first: A listener's Wi-Fi drops one packet of a voice. What do you do about it?
+  push:
+  - Why is that different from a text message?
+  good: Doesn't wait for it. Voice goes over UDP, a short wait of about {{buffer_ms}} evens out the arrivals, and a missing
+    packet is skipped and filled in.
+- step: join-room
+  first: Two friends tap the same voice room. How do they end up hearing each other?
+  push:
+  - Who picks the machine, and what does it need to know?
+  good: One place picks the room's voice server, checks that they may join, and gives each app the same address and a
+    short-lived pass.
+- step: one-read
+  first: An owner mentions everyone, and {{tappers}} open the same channel in {{tap_seconds}}. What happens to your store?
+  push:
+  - Would a cache help in the very first second?
+  good: Sees {{tap_reads}} against {{copies_cap}}, all for one page. Lets one read run and shares its answer with everyone
+    waiting. Knows an empty cache doesn't help the first moment.
+- step: front-door
+  first: '{{launch_online}} people come online in one community within a minute. What breaks first?'
+  push:
+  - You can start more machines. Does that save you?
+  - What does someone at the back see while they wait?
+  good: Finds that the one place in charge of the community is the limit, at {{host_arrival_cap}} against {{arrivals}}.
+    Keeps conversations ahead of arrivals and lets people in at a steady pace, while they can already read and post.
+- step: host-dies
+  first: The machine in charge of the busiest community dies in the middle of the launch. What do people see?
+  push:
+  - Someone taps a voice room that was already running. Where do they land?
+  - What if the old machine was only cut off?
+  good: Another machine takes over within seconds. It writes a higher owner number to two copies first, so an old one that was
+    only cut off is refused, and then reads the newest numbers. Messages return before the member list does. It learns from
+    the voice servers' reports which server each room is on before it answers a voice join, so no room splits.
+- step: voice-dies
+  first: A voice server loses power mid-call. Walk me through the next ten seconds.
+  good: Its reports stop, three are missed, and the rooms get a new address. About {{voice_gap}} of silence, and nobody
+    taps anything. Only the list of who's in the room is needed.
+- step: missed
+  first: A phone was in a tunnel for a minute. How does it catch up?
+  good: It compares numbers and fetches what is missing from the store. A post sent twice keeps its id, so it shows once.
+- step: long-channel
+  first: A channel has five years of messages. How is it stored, and what does opening it read?
+  good: Splits by channel and a stretch of time. Opening reads the newest piece, and a small list skips the empty ones when
+    scrolling back.
+- step: bigger-still
+  first: Now one community has a million people online. What in your design gives way?
+  good: The one place in charge. Puts helpers between it and the connection servers, each with a share of the people, and
+    leaves it only the numbering. Says what a lost helper costs.
+wrong_roads:
+- says: Send every message to everyone online in the community
+  exposes: On launch night that's {{naive_pushes}}, and all the servers push {{fleet_pushes}} together.
+  shows: launch-load
+- says: Put each community on its own connection server
+  exposes: A person is in many communities and has one connection. The largest community wouldn't fit on one either.
+- says: Order messages by the clock of the server that took them
+  exposes: Clocks differ, so two screens can show two orders, and nobody can tell that a message is missing.
+- says: Add machines when the crowd arrives
+  exposes: Machines take minutes to start, the crowd came in one, and one place still runs that community.
+- says: Send voice over the same connection as text
+  exposes: One lost packet holds back everything behind it, and the listener hears a gap and then a growing delay.
+levels:
+  mid: Keeps connections open, splits connection servers from API servers, and saves messages before sending them. Gets
+    a message between two servers, and stores messages by channel. Sees that sending everything to everyone fails once
+    given the numbers. Puts a server in the middle of a voice room.
+  senior: Gives each community one order for its messages. Cuts the deliveries without being told how, for text and for
+    the member list, with a number for each cut. Knows why late is worse than lost in voice, and caps a loud room. Says
+    what is saved for unread marks.
+  staff: Finds that one community's own machine is the limit on launch night, and that adding machines doesn't help in time.
+    Puts conversations ahead of arrivals and shares one read among a crowd. Walks through a dead host and a dead voice server,
+    says what people see each time, and what changes at a million online.
+rubric:
+- dimension: requirements
+  strong: Asks how large one community gets, how fast a message must arrive, what may be lost and what may wait. Treats
+    text and voice as different promises.
+  weak: Designs a chat between two people, and never asks how large a community is.
+  level:
+    mid: Asks about the size of a community and how fast messages arrive.
+    senior: Asks who needs a message at once and who only needs a mark. Separates lost from late.
+    staff: Also asks what may wait when a crowd arrives.
+- dimension: estimation
+  strong: Works out launch night's deliveries against what the servers push, then what one machine sends and takes in. Each
+    sum decides something.
+  weak: Sizes storage for years ahead, and never multiplies messages by people.
+  level:
+    mid: Works out how many connection servers the peak needs.
+    senior: Multiplies one community's messages by its people without being asked, and compares it with the limit.
+    staff: Finds the limit of the one machine in charge, for sends and for arrivals.
+- dimension: architecture
+  strong: Connection servers, API servers, one owner for each community, messages split by channel with copies, voice servers
+    apart from text, and one place that picks a room's server.
+  weak: One service that does everything, or voice sent through the text path.
+  level:
+    mid: Reaches connection servers, API servers and a store by channel.
+    senior: Adds one owner for each community, and voice servers that pass voices on.
+    staff: Keeps voice and text apart on failure, and says what each part must save.
+- dimension: deepDive
+  strong: Takes one cut all the way, from the number that breaks to what each person still sees. Explains unread marks, or the
+    member list, down to what is saved.
+  weak: Says "add a queue" or "add a cache" without saying what gets smaller.
+  level:
+    mid: Explains how a message crosses two servers.
+    senior: Explains who gets a full message, who gets a mark, and what happens on opening a channel.
+    staff: Follows a dead host or a crowd at the door, second by second.
+- dimension: tradeoffs
+  strong: 'Names each price: a quarter of a second in a busy community, voices left out of a shout, a wait at the door, a read
+    when a channel opens.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Names the cost of passing voices on against mixing them, and of a short wait.
+    staff: Says when they'd choose differently, such as helpers for a community of a million.
+- dimension: communication
+  strong: Starts with ten friends, names what breaks, and fixes one thing at a time.
+  weak: Draws every box at once and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design from one limit to the next.
+    staff: Keeps time for voice and the crowd, and says which part is hardest.
+notes: 'The product calls a community a "server". Say community, and keep server for a machine. Never hand over a fix. When
+  a candidate is stuck, ask a smaller question about the problem, such as who is looking at the channel right now. The good
+  answers above are for judging, not for saying. Listen for the multiplication: messages times people. Most candidates design
+  the delivery well for a small group, and never test it on one huge community. Two roads to one order are fine: one owner for
+  each community, or one for each channel, as long as something numbers the messages. Ordering by clocks, and putting a whole community
+  on one connection server, both fail. If they send everything in batches to everyone, ask what a phone downloads in an hour:
+  {{phone_hour_bytes}}. Leave ten minutes for voice, since many run out of time before it. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower.'
