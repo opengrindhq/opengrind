@@ -1,5 +1,5 @@
 def merge_arrays(nums1: list[list[int]], nums2: list[list[int]]) -> list[list[int]]:
-    # Wrong on purpose: stops as soon as one list runs out and drops the other list's leftovers.
+    # Wrong on purpose: stops as soon as one list runs out and drops the leftover pairs of the other.
     result = []
     i = j = 0
     while i < len(nums1) and j < len(nums2):
