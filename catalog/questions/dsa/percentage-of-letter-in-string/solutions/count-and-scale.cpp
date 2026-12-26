@@ -5,9 +5,11 @@ class Solution {
 public:
     int percentageLetter(string s, char letter) {
         int matches = 0;
-        for (char c : s) {
-            if (c == letter) matches++;
+        for (char ch : s) {
+            if (ch == letter) matches++;
         }
-        return matches * 100 / (int)s.size();
+        int scaled = matches * 100;
+        int percentage = scaled / (int)s.size();
+        return percentage;
     }
 };

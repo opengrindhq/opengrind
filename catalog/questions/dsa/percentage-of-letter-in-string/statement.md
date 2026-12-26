@@ -1,6 +1,8 @@
-You are given a string s and a single lowercase letter. Count the characters of s that equal the letter, and express that count as a percentage of the length of s. Round the percentage down to a whole number.
+You are given a string `s` and one lowercase letter, `letter`. Work out what percentage of the characters in `s` are equal to `letter`.
 
-Return the rounded-down percentage.
+Return that percentage rounded down to a whole number. If the letter does not appear, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
