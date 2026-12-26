@@ -1,9 +1,11 @@
-You are given two strings `a` and `b` of the same length `n`, made of lowercase English letters, and an integer `k`. You may change `a` using two kinds of operation, in any order, as many times as you like:
+You are given two strings `a` and `b` of the same length `n`, made of lowercase English letters, and an integer `k`. `a` is the start and `b` is the target. You may change `a` with two kinds of move, in any order, as many times as you like:
 
-1. Swap two neighbouring characters of `a`.
-2. Pick `k` neighbouring characters of `a` that are all the same letter `x`, where `x` is not `z`. Replace each of them with the letter after `x`.
+1. **Swap** two neighbouring characters of `a`.
+2. **Raise** a bunch: pick exactly `k` neighbouring characters of `a` that are all the same letter, and replace each of them with the next letter of the alphabet. `z` can't be raised.
 
-Return `true` if `a` can be turned into `b`, and `false` otherwise.
+Return `true` if `a` can be turned into `b`, and `false` otherwise. If they are equal already, no move is needed, so return `true`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
