@@ -321,6 +321,8 @@ case "${1:-}" in
       (cd mac/board && node test/tools/layout-all.mjs --pages "$check_tmp/q")
       # Every question: its plain task and technique, and no other question with the same task.
       "$PY" jobs/verify/plain.py --require $ids
+      # No text cut short at a # that YAML takes for a comment.
+      "$PY" jobs/verify/cut_texts.py $ids
       sql_ids=$(for i in $ids; do [ ! -d "catalog/questions/sql/$i" ] || echo "$i"; done | xargs)
       [ -z "$sql_ids" ] || "$PY" jobs/verify/sql.py $sql_ids
       # Behavioural stories and Fundamentals cards: the reading rooms' check.
@@ -346,6 +348,7 @@ case "${1:-}" in
     "$PY" jobs/verify/kinds.py
     "$PY" jobs/verify/levels.py
     "$PY" jobs/verify/plain.py --require
+    "$PY" jobs/verify/cut_texts.py
     "$PY" jobs/verify/early_leaks.py
     "$PY" jobs/verify/former.py
     # CHECK_NO_FULL_BUILD=1: the whole catalog's build and the bench on its pages run in CI's catalog job (`local.sh catalog`).
@@ -379,7 +382,7 @@ case "${1:-}" in
       echo "skipped: the board's build check and the page drawer's tests need mac/board/build.sh run once"
     fi
     [ -n "${CHECK_NO_FULL_BUILD:-}" ] || needs_bench
-    "$PY" -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/system_design.py jobs/verify/story.py jobs/verify/story_markdown.py jobs/verify/readability.py jobs/verify/sql.py jobs/verify/lld_build.py jobs/verify/lld_lesson.py jobs/verify/codebase.py jobs/verify/apps.py jobs/verify/codebase_chapter.py jobs/verify/rooms.py jobs/verify/sd_chapter.py jobs/verify/sd_figures.py jobs/verify/lld_chapter.py jobs/verify/lld_story.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py jobs/verify/levels.py jobs/verify/plain.py jobs/verify/early_leaks.py jobs/verify/former.py jobs/verify/repeat.py jobs/verify/repeat_selftest.py jobs/verify/figure_format.py jobs/verify/figure_reading.py jobs/verify/figure_convert.py jobs/verify/conformance.py mac/Sources/OpenGrindRunner/Resources/Harness/recorder.py jobs/verify/runs.py jobs/verify/run_reading.py jobs/verify/run_cases.py jobs/verify/live_cases.py
+    "$PY" -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/system_design.py jobs/verify/story.py jobs/verify/story_markdown.py jobs/verify/readability.py jobs/verify/sql.py jobs/verify/lld_build.py jobs/verify/lld_lesson.py jobs/verify/codebase.py jobs/verify/apps.py jobs/verify/codebase_chapter.py jobs/verify/rooms.py jobs/verify/sd_chapter.py jobs/verify/sd_figures.py jobs/verify/lld_chapter.py jobs/verify/lld_story.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py jobs/verify/levels.py jobs/verify/plain.py jobs/verify/cut_texts.py jobs/verify/early_leaks.py jobs/verify/former.py jobs/verify/repeat.py jobs/verify/repeat_selftest.py jobs/verify/figure_format.py jobs/verify/figure_reading.py jobs/verify/figure_convert.py jobs/verify/conformance.py mac/Sources/OpenGrindRunner/Resources/Harness/recorder.py jobs/verify/runs.py jobs/verify/run_reading.py jobs/verify/run_cases.py jobs/verify/live_cases.py
     if [ "${1:-}" = all ]; then ids=""; elif [ $# -gt 0 ]; then ids="$*"; else ids=$("$PY" jobs/verify/changed.py "${CHECK_BASE:-origin/main}" | xargs); fi
     # verify.py runs DSA questions only; system design, Build and Codebase were checked above.
     if [ -n "$ids" ] && [ "$ids" != all ]; then ids=$(for i in $ids; do [ ! -d "catalog/questions/dsa/$i" ] || echo "$i"; done | xargs); fi
