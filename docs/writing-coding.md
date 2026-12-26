@@ -17,7 +17,7 @@ Find the row that matches the question's folder, and do what it says.
 | A new solution: `figures.yaml` in the figure format, placed in `editorial.md`, but no `learn.md` or `interview.yaml` | Write `learn.md` and `interview.yaml` on the same pictures |
 | Everything above | Run the checks (`jobs/local/local.sh check <id>`) and read it once as a learner |
 
-A question's code and tests are never rewritten to fit a picture. Pick the example the picture needs from the tests, or add a small example test (with its expected output from running the solutions, never typed).
+A question's tests are never rewritten to fit a picture, and neither is what its code does. When a one-line expression hides the steps a picture must show, the solution may be written out as a plain loop, if it gives the same results at the same cost, passes every test and reads as easily. Otherwise pick the example the picture needs from the tests, or add a small example test (with its expected output from running the solutions, never typed).
 
 ## The files
 
