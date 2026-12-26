@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the billing for a service that makes video clips from prepaid credits. A clip's exact cost is known only when it ends. No clip may start that
+  the customer can't pay for, each is charged once at its real cost, and customers and finance can see every credit. At peak, {{peak_jobs}} start.
+plan:
+- part: 'Scope: when the cost is known, who pays for failures'
+  minutes: 5
+- part: One clip, from the start to the charge
+  minutes: 12
+- part: 'Break it: repeats, silent workers, late bills'
+  minutes: 15
+- part: Many customers, and one very busy one
+  minutes: 8
+- part: Finding charges that are wrong
+  minutes: 5
+checkpoints:
+- id: three-at-once
+  case: A studio has 100 credits. Three clips, each likely to cost about 50, are asked for at the same moment. How many start, and what stops the others?
+  passes: One write checks what's available and sets credits aside. With 50 set aside for each, two start. With the most each can cost, 60, only one does.
+  steps:
+  - hold
+  - ceiling
+  hints:
+  - What does the third request read, if the first two have changed nothing?
+  - The check and the change must happen together.
+  - Add to the held amount only if the balance less what's held covers it, in one update.
+- id: low-guess
+  case: Two clips were estimated at 50 each. They cost 52 and 58, and the customer had 100. Does your balance go below zero?
+  passes: No. The hold is the most a clip can cost, and the worker stops the clip there.
+  steps:
+  - ceiling
+  hints:
+  - Add up the two real costs.
+  - An estimate can always be low. What can't be passed?
+  - Limit the compute, hold the price of that limit, and stop the clip when it gets there.
+- id: rest-back
+  case: Lantern held 60 and cost 52. What does the customer have available afterwards, out of 100?
+  passes: 48. The balance goes down by 52 and the held amount by 60, in one transaction that also closes the job.
+  steps:
+  - settle
+  hints:
+  - Which two values on the customer's row change?
+  - What if a crash comes between those two changes?
+  - Charge the cost, free the whole hold and close the job, all in one transaction.
+- id: crash-after-charge
+  case: The settler saves a charge, then crashes before it tells the queue. The bill comes again. What does your database hold after the second delivery?
+  passes: The same as after the first. The job is already closed, so the second delivery changes nothing.
+  steps:
+  - repeats
+  hints:
+  - What is different about the job after the first charge?
+  - The mark that it's done must be saved with the charge.
+  - Close the job only if it's open, in the same transaction, and stop if no row changed.
+- id: double-tap
+  case: A phone loses the reply to a start, and sends it again. Is a second clip made, and are more credits held?
+  passes: No to both. The app sends the same job id, and the second start finds the job already there.
+  steps:
+  - repeats
+  hints:
+  - How can the server tell a repeat from a new clip?
+  - The phone knows it's the same click.
+  - Make the job's id on the phone, and save the job under it with the hold.
+- id: where-did-it-go
+  case: A customer had 100 credits this morning and has 48 now. What can you show them, and does it add up?
+  passes: Ledger lines for each purchase and charge, written with the balance change, which sum to the balance.
+  steps:
+  - ledger
+  hints:
+  - A total can't explain itself.
+  - Purchases and corrections must be in the list too.
+  - Add two lines that cancel out for every movement, in the same transaction as the change.
+- id: silent
+  case: A worker goes silent with 60 credits held. When do they come back, and who frees them?
+  passes: The runner takes the clip back when its lease runs out and tries again. When it gives up, it sends a bill of zero.
+  steps:
+  - silent-worker
+  hints:
+  - No bill will come from that worker. Who else knows about the clip?
+  - Lend the clip for a short time that must be renewed.
+  - After the last try, the runner sends the bill itself, for zero.
+- id: long-wait
+  case: A clip waits in line for an hour before a worker picks it up. Are its credits still held when it runs?
+  passes: Yes. A hold ends with its job, not after a set time.
+  steps:
+  - silent-worker
+  hints:
+  - What would a ten-minute limit on the hold do here?
+  - What really tells you that the credits are free again?
+  - Keep the hold until the job ends, and make sure every job ends.
+- id: back-from-the-dead
+  case: A worker you replaced comes back and reports that the clip failed, while the second is still making it. Are the credits freed?
+  passes: No. Its report carries an old try's number, so it's refused.
+  steps:
+  - late-bill
+  hints:
+  - Both workers send the same job id.
+  - What changed when you gave the clip to the second worker?
+  - Number the tries, keep the current number on the job's row, and refuse any other.
+- id: race
+  case: The first worker's good bill is on the queue at the moment its lease runs out. Can the customer be charged twice, or not at all?
+  passes: Neither. The job's row takes one change first, either the charge or the new number, and the other one then finds it changed.
+  steps:
+  - late-bill
+  hints:
+  - Which row do both of them need to change?
+  - Say what happens when the bill comes first, then when the new try does.
+  - Both changes ask that the job is open. The first one wins, and there is one charge.
+- id: too-many-writes
+  case: '{{peak_changes}} reach your balances at peak. Where do they go, and does any one hold touch two databases?'
+  passes: They're split by customer over about {{shards}}, and each hold stays in one.
+  steps:
+  - split-customers
+  hints:
+  - How many of those can one database take, with room to spare?
+  - Which rows must change together?
+  - Pick the database by the customer's id, and keep its balance, jobs and ledger there.
+- id: one-hot-row
+  case: One customer makes {{busy_changes}} to a single row that takes about {{row_changes}}. What gives?
+  passes: Waiting jobs gather and are saved together with one change, still checked against the real row.
+  steps:
+  - busy-customer
+  hints:
+  - Would giving that customer a database of its own help?
+  - What are the waiting jobs doing while one change is saved?
+  - Batch them. Lock the row once, accept those that fit, and save them all.
+- id: wrong-price
+  case: A bug charges Pebble 60 instead of 50. The charge is saved once, and the balance matches the ledger. Who notices?
+  passes: A nightly check prices the worker's own bill again with separate code, finds 50, and adds a line that gives back 10.
+  steps:
+  - nightly-check
+  hints:
+  - The balance and the ledger were written by the same code.
+  - What record of Pebble did the settler not write?
+  - Price the workers' bills again, compare, and put it right with a new line.
+- id: lost-before-start
+  case: Your server holds 60 credits, then dies before it tells the job runner. Do the credits ever come back?
+  passes: The start message was saved with the hold, so another server sends it, and the job runs and ends as usual.
+  steps:
+  - lost-start
+  - silent-worker
+  hints:
+  - What does the runner know about this job?
+  - What could you save in the same transaction as the hold?
+  - Save the start message too, and send it until the runner has it.
+self_check:
+  mid:
+  - I set credits aside before a job starts, in the same write as the check.
+  - I charged the real cost at the end and gave back the rest.
+  - I made a repeated bill change nothing.
+  - I kept a history that explains the balance.
+  senior:
+  - I set aside the most a job can cost, and said who stops it there.
+  - I put the charge, the closed job and the ledger lines in one transaction.
+  - I freed the credits of a worker that died, without a time limit on them.
+  - I refused a report from a worker I had replaced.
+  - I split the data by customer, and said why not by job.
+  staff:
+  - I covered a crash between saving the start and telling the runner.
+  - I saw that the busiest customer is one row, and batched its changes.
+  - I checked charges against records that billing didn't write.
+  - I said what customers see when billing is slow or down.
+variants:
+- id: training-jobs
+  title: Jobs that run for days
+  change: Customers also pay for training jobs that may run for days, with no limit known at the start. What do you set aside, and what happens when the credits
+    run out?
+- id: team-budgets
+  title: A budget for each team
+  change: A company shares one balance, but each of its teams has a monthly limit. What does a start have to check now, and does it still fit in one update?
+- id: pay-after
+  title: Pay at the end of the month
+  change: Some large customers pay by invoice, with a spending limit in place of a balance. Which steps stay the same, and which change?

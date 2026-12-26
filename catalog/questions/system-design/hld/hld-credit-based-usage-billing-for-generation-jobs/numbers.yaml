@@ -1,0 +1,139 @@
+# Credit billing's numbers. Each one shows only where it decides something; the outline
+# names which step shows which. Units are words, so prose reads them aloud well. The
+# clips' own credits (50, 52, 58, 60) are the worked example's, in figures.yaml's given.
+given:
+  - id: peak_jobs
+    label: Jobs that start each second at peak
+    value: 4000
+    unit: jobs a second
+  - id: avg_jobs
+    label: Jobs that start each second over a whole day
+    value: 1500
+    unit: jobs a second
+  - id: job_changes
+    label: Times one job changes its customer's balance
+    value: 2
+    unit: changes
+  - id: db_max
+    label: Small transactions a second one database takes, at most
+    value: 3000
+    unit: changes a second
+  - id: db_room
+    label: Share of that we plan to use at peak
+    value: 50
+    unit: '%'
+  - id: busy_jobs
+    label: Jobs the largest customer starts each second
+    value: 500
+    unit: jobs a second
+  - id: row_ms
+    label: How long one transaction keeps a customer's row locked
+    value: 2.5
+    unit: milliseconds
+  - id: batch_limit
+    label: Most jobs in one batch
+    value: 50
+    unit: jobs
+  - id: lease_s
+    label: How long a worker has a clip before it must renew
+    value: 30
+    unit: seconds
+  - id: renew_s
+    label: How often a worker renews
+    value: 10
+    unit: seconds
+  - id: max_run_s
+    label: Longest a clip may stay on one worker
+    value: 90
+    unit: seconds
+  - id: max_tries
+    label: Times the runner tries one clip
+    value: 3
+    unit: tries
+  - id: job_bytes
+    label: One job's row, its ledger lines and their indexes
+    value: 1000
+    unit: bytes
+  - id: keep_days
+    label: How long a finished job stays in the shard
+    value: 30
+    unit: days
+  - id: stop_min
+    label: How long the settlers are down in the worst case we plan for
+    value: 60
+    unit: minutes
+
+sums:
+  - id: peak_changes
+    label: Balance changes a second at peak
+    formula: peak_jobs * job_changes
+    unit: changes a second
+    how: '{{peak_jobs}}, each changing a balance at its start and again at its end'
+  - id: db_changes
+    label: Changes a second we plan for one database
+    formula: db_max * db_room / 100
+    unit: changes a second
+    how: 'half of the {{db_max}} one database can take, so there is room for bad days'
+  - id: shards
+    label: Databases the customers are split over
+    formula: ceil(peak_changes / db_changes)
+    unit: databases
+    how: '{{peak_changes}} over {{db_changes}} for each database, rounded up'
+  - id: busy_changes
+    label: Changes a second to the largest customer's one row
+    formula: busy_jobs * job_changes
+    unit: changes a second
+    how: '{{busy_jobs}}, each changing the row at its start and again at its end'
+  - id: row_changes
+    label: Changes a second one row takes, one after another
+    formula: 1000 / row_ms
+    unit: changes a second
+    how: 'a second, over the {{row_ms}} that each change keeps the row locked'
+  - id: shards_take
+    label: Changes a second the shards are planned for together
+    formula: shards * db_changes
+    unit: changes a second
+    aside: true
+    how: '{{db_changes}} on each of {{shards}}'
+  - id: even_load
+    label: Changes a second on each shard, if customers were all alike
+    formula: peak_changes / shards
+    unit: changes a second
+    aside: true
+    how: '{{peak_changes}} shared evenly by {{shards}}'
+  - id: others_load
+    label: A shard's even part of everyone but the largest customer
+    formula: (peak_changes - busy_changes) / shards
+    unit: changes a second
+    aside: true
+    how: '{{peak_changes}} less the largest customer''s {{busy_changes}}, shared by {{shards}}'
+  - id: busy_shard
+    label: Changes a second on the largest customer's shard, one at a time
+    formula: others_load + busy_changes
+    unit: changes a second
+    aside: true
+    how: 'its even part of the other customers, plus the largest customer''s {{busy_changes}}'
+  - id: busy_batched
+    label: Transactions a second on that shard once jobs go in batches
+    formula: others_load + row_changes
+    unit: transactions a second
+    aside: true
+    how: 'its even part of the others, plus at most {{row_changes}} for the one busy row'
+  - id: backlog
+    label: Bills waiting after the settlers were down
+    formula: peak_jobs * stop_min * 60
+    unit: bills
+    aside: true
+    how: '{{peak_jobs}} at peak, each leaving a bill, for {{stop_min}}'
+  - id: catch_up
+    label: Changes a second on a shard while settlers catch up
+    formula: peak_jobs * (job_changes + 1) / shards
+    unit: changes a second
+    aside: true
+    how: 'starts, new bills and as many old bills again, shared by {{shards}}'
+  - id: shard_size
+    label: What one shard keeps of finished jobs
+    formula: avg_jobs * DAY * keep_days * job_bytes / shards
+    unit: bytes
+    aside: true
+    how: '{{avg_jobs}} all day for {{keep_days}}, at {{job_bytes}} each, shared by {{shards}}'

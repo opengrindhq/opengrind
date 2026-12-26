@@ -1,0 +1,220 @@
+# The interviewer's notes for credit billing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the billing for a service that makes video clips with AI. Customers buy credits first and spend them on clips.
+  We know what a clip cost only when it's done. How do you decide who may start, and how do you charge them?
+clarifications:
+- ask: When do we learn what a job cost?
+  answer: When it ends. The worker reports the seconds of compute and the seconds of video, and each has a price.
+- ask: Do we know anything before it starts?
+  answer: An estimate, from past jobs like it. And you may limit how long a job runs and how much it makes.
+- ask: May a balance go below zero?
+  answer: No job may take it there. We would rather refuse the job.
+- ask: Who pays when a job fails or a worker dies?
+  answer: We do. A customer pays only for a result, or for what they used before they cancelled.
+- ask: What if a price changes while a job runs?
+  answer: The job keeps the price it started with.
+- ask: Does something already hand jobs to workers?
+  answer: Yes, a job runner. You may change what it and the workers tell billing.
+- ask: How many jobs are there?
+  answer: About {{peak_jobs}} start at peak, and as many finish.
+- ask: How big is the largest customer?
+  answer: It starts {{busy_jobs}} on its own.
+- ask: How much can one database take?
+  answer: About {{db_max}} at most, for small transactions like these.
+- ask: Can you give me an example to work with?
+  answer: A studio has 100 credits. Three people each start a 10-second clip at the same moment. Clips like it usually cost about 50.
+  shows: question
+- ask: Do we take the card payment?
+  answer: No. A payment provider does, and sends us a message when it's done. The same message can come more than once.
+- ask: Do some customers pay afterwards, by invoice?
+  answer: Not now. Prepaid credits only.
+path:
+- phase: Scope, and one example to test ideas on
+  minutes: 5
+  steps: []
+- phase: 'The normal path: from the start to the charge'
+  minutes: 12
+  steps:
+  - check-balance
+  - hold
+  - ceiling
+  - settle
+- phase: 'Breaking it: repeats, history, quiet workers'
+  minutes: 15
+  steps:
+  - repeats
+  - ledger
+  - silent-worker
+  - late-bill
+- phase: 'Size: many customers, and one very busy one'
+  minutes: 8
+  steps:
+  - split-customers
+  - busy-customer
+- phase: Finding charges that are wrong
+  minutes: 5
+  steps:
+  - nightly-check
+probes:
+- step: hold
+  first: A studio has 100 credits, and three clips of about 50 are asked for at the same moment. Walk me through what your database does.
+  push:
+  - Two of those requests reach two different servers in the same millisecond. Show me the exact write.
+  good: Sets credits aside at the start with one conditional update, or a row lock, so the check and the change can't be separated. Three plain
+    reads of 100 would let all three start. With 50 set aside for each, two start and the third is refused.
+- step: ceiling
+  first: You set aside 50 for each clip. One ends up costing 58. What happens to the account?
+  push:
+  - What if you set aside a bit more than the estimate?
+  - Who makes sure that amount is never passed?
+  good: 'Sets aside the most the job can cost, and has the worker stop there. For a 10-second clip, that''s 20 for video plus at most 40 for compute, so
+    60. With 100 credits only one starts. Names the cost: some jobs refused that would have fitted, and stopped jobs that we pay for.'
+- step: settle
+  first: The clip is done and cost 52, and you had set aside 60. What exactly do you write?
+  push:
+  - How does the cost get from the worker to your database, if billing is slow that minute?
+  good: One transaction closes the job, takes 52 off the balance and 60 off the amount set aside. The worker leaves its bill on a queue, so it never waits.
+    The charge is the cost or the amount set aside, whichever is less.
+- step: repeats
+  first: Your charging service saves the charge and then crashes. What happens next?
+  push:
+  - And if the customer's phone sends the same start twice?
+  good: The queue delivers the bill again. The job is closed in the same transaction as the charge, only if it's still open, so the second delivery changes
+    nothing. The app makes the job's id, so a repeated start finds the first.
+- step: ledger
+  first: A customer writes in. "I had 100 credits this morning and now I have 48." What can you show them?
+  push:
+  - Finance asks how much of last month's sales has been earned. Can you say?
+  good: An append-only record of every movement, two lines that cancel out, written in the same transaction as the charge, with the job's or payment's id.
+    Knows that credits set aside are not a movement, and that sold credits are earned only as they're used.
+- step: silent-worker
+  first: Twenty seconds in, a worker stops answering. The credits are still set aside. What frees them?
+  push:
+  - What if the job waited an hour before any worker picked it up?
+  - What if the worker still answers, but makes no progress?
+  - And if the job runner loses its own machine?
+  good: The runner lends each clip for a short time that must be renewed, such as {{lease_s}}, and retries elsewhere when it runs out. It also limits the time on
+    one worker, such as {{max_run_s}}. After {{max_tries}} it sends a bill of zero. Its own list of clips is saved on two machines. A fixed timeout on the credits themselves fails for a job that waits.
+- step: late-bill
+  first: You gave the clip to a second worker. Now the first one comes back and says it failed. What does your system do?
+  push:
+  - What if the first one had finished, and its bill was already on the queue?
+  good: Each try has a number, kept on the job's row and raised before the second worker starts. A bill with an old number is refused. If the good bill lands first,
+    the job is closed and nobody runs it again. One charge either way.
+- step: split-customers
+  first: At peak, how many writes a second is this, and does it fit one database?
+  push:
+  - What do you split by, and what would go wrong with the other choice?
+  - You lose a database machine. Which charges are gone?
+  - A copy that you wait for becomes slow. What do customers see?
+  good: Two changes a job makes {{peak_changes}}, against {{db_max}} at most and less with room to spare. Splits by customer, so each change is still one transaction, over
+    about {{shards}}. One of two standbys saves every write before it's confirmed, so no confirmed charge is lost, and one slow standby stops nothing.
+- step: busy-customer
+  first: Your largest customer starts {{busy_jobs}}. What happens to its account row?
+  push:
+  - Would its own database fix that?
+  - How close to its last credit can your answer still be right?
+  good: Each change keeps the row locked for about {{row_ms}}, so a row takes about {{row_changes}}, and this needs {{busy_changes}}. Gathers waiting jobs and saves them
+    with one change. Knows that splitting the credits over rows refuses jobs near the end.
+- step: nightly-check
+  first: Someone ships a pricing bug. Every charge is saved exactly once, and it's wrong. How do you find out?
+  push:
+  - Your balances all match your records of the charges. Does that settle it?
+  - What if the worker itself reported the wrong seconds?
+  good: Prices the workers' raw bills again with separate code and compares the result with what was charged. Compares the reported seconds with the runner's own times, and purchases
+    with the provider's list. Corrects by adding lines, never by editing.
+- step: lost-start
+  first: Your server saves the start, and dies before it tells the job runner. What now?
+  good: The start message is saved in the same transaction, and any server sends it until the runner has it. The runner drops a second copy by the job's id.
+- step: open-ended
+  first: What about a training job that may run for days?
+  good: Sets aside an hour at a time and asks for the next before the hour is used up. If the credits run out, the job saves its work and pauses, and nothing is used that wasn't set
+    aside. The job saves its work often, so after a lost worker it goes on from the last save.
+- step: cancelled
+  first: A customer presses Cancel just as the clip finishes. What do they pay?
+  good: Whichever bill closes the job's row first decides. A cancelled job pays for the compute used so far. A finished one is delivered and paid for.
+- step: expiring
+  first: Some credits are a free gift that ends on Friday. What changes?
+  good: Keeps credits in groups with an expiry date, uses the one that ends first, and notes on the job which ones it took. Credits promised to a running job can still pay for it. The
+    expiry is a line in the history.
+- step: billing-down
+  first: The part that charges finished clips is down for an hour at peak. What do customers notice?
+  good: Clips still start and end, and {{backlog}} wait on the queue. Customers see too few credits and some are refused. It catches up at a steady rate. Knows the
+    other case too. If the service that starts clips is down, or the accounts can't be reached, none start.
+wrong_roads:
+- says: Read the balance, then start the job
+  exposes: Three requests read the same 100 before any of them changes it, and all three start.
+  shows: three-checks
+- says: Set aside the estimate
+  exposes: Two clips with 50 each cost 52 and 58, which is 110 out of 100.
+  shows: clip-price
+- says: Free the credits after a fixed time
+  exposes: A job that waited longer than that for a worker runs with nothing set aside.
+- says: Use a queue that delivers exactly once
+  exposes: The queue can't see whether the charge was saved before the crash.
+  shows: same-bill
+- says: Split the data by job
+  exposes: The balance and the job are on two databases, so every start and every charge spans both. It can be made to work, at a high cost.
+- says: Keep balances in a memory store and save them later
+  exposes: A crash forgets the last changes, and the same credits are promised twice.
+- says: Check that balances match the history, and stop there
+  exposes: One bug writes both, so they agree on the wrong amount.
+  shows: pebble-check
+levels:
+  mid: Sets credits aside in one update before a job starts, charges the real cost at the end and gives back the rest. Makes a repeated bill harmless once
+    asked, and keeps a history of charges. Sees that a dead worker must not keep credits forever.
+  senior: Sets aside the most a job can cost and says who enforces it. Puts the charge, the closed job and the history in one transaction without a push. Handles a silent worker and a
+    late one, splits the data by customer, and says why.
+  staff: 'Finds the gaps between systems alone: a server that dies before the runner hears, a bill that races a retry. Sees that the busiest customer is one row, not one database, and
+    batches it. Checks the charges against records the billing didn''t make, and says what customers see when each part is down.'
+rubric:
+- dimension: requirements
+  strong: Asks when the cost is known, who pays for failures and whether a balance may go below zero. Agrees that seeing too few credits for a while is fine, and too many is not.
+  weak: Starts on tables without asking who pays when a job fails.
+  level:
+    mid: Asks when the cost is known and whether balances may go below zero.
+    senior: Also asks who pays for failures, and what a limit on a job may be.
+    staff: Also says which way it's safe to be wrong while something is broken.
+- dimension: estimation
+  strong: Doubles the jobs into changes, compares them with one database, then does the same for one row. Leaves the rest alone.
+  weak: Sizes storage for years before the rules are right, or never notices the busy row.
+  level:
+    mid: Works out the changes a second at peak.
+    senior: Compares them with one database, leaves room to spare, and says how many are needed.
+    staff: Works out what one row takes from how long it stays locked.
+- dimension: architecture
+  strong: A billing service, a job runner that lends out clips, a queue of bills, a settler, a ledger beside the balance, and a separate nightly check. Each is there for a failure it
+    names.
+  weak: Workers that write to the balance directly, with no record of why.
+  level:
+    mid: Reaches a balance with credits set aside, a queue and a service that charges.
+    senior: Adds the ledger in the same transaction, and splits by customer.
+    staff: Adds the saved start message, the batches and the nightly check, each tied to a case.
+- dimension: deepDive
+  strong: Walks one bill through a crash before, during and after the charge. Then does the same for a worker that comes back after it was replaced.
+  weak: Says "exactly once" or "retry" and can't say what is written where.
+  level:
+    mid: Explains why a repeated bill changes nothing once shown the crash.
+    senior: Finds the late worker alone, and refuses its bill.
+    staff: Settles the race between a good bill and a retry, and shows there's one charge either way.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: jobs refused that would have fitted, clips made twice at our expense, a day before a mistake is found.'
+  weak: Presents the limit on a job as free.
+  level:
+    mid: Says that credits set aside can't be used elsewhere.
+    senior: Weighs setting aside the most against setting aside the estimate.
+    staff: Names a cost for every choice unasked, and who pays it.
+- dimension: communication
+  strong: Uses three clips and 100 credits to test every idea aloud, and says what breaks before fixing it.
+  weak: Lists patterns by name without running a case through them.
+  level:
+    mid: Follows an example when given one.
+    senior: Picks an example early and returns to it.
+    staff: Keeps time across the phases, and steers to the case most likely to lose money.
+notes: Never hand over a fix. When a candidate is stuck, give a small case with values, such as two clips that cost 52 and 58, and ask what the balance is. The clips in
+  the example are 10 seconds long, at 2 credits a second of video and 1 a second of compute, and are stopped at 40 seconds of compute. Listen for where the check and
+  the change happen. Many candidates say "check the balance, then subtract" and don't notice the gap. Many set aside the estimate and stop there, so ask about a clip that
+  costs more. Taking the estimate off the balance and correcting it later can work, so don't call it wrong. Ask what the customer's history looks like. Two services sharing
+  one change to two databases can also work, so ask what it costs on every start. Leave size until the rules are right. A candidate who opens with shards should be brought
+  back to one studio. Judge by what the candidate reached alone, and count a step reached only after a nudge a level lower. Keep to the phase minutes, and move on when a phase runs
+  out, so every phase gets asked.

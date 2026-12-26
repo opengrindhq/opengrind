@@ -1,0 +1,707 @@
+# Credit-Based Usage Billing for Generation Jobs: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The clips' own values (50, 52, 58, 60 credits) are the worked example's, typed by hand.
+outline: 1
+question: hld-credit-based-usage-billing-for-generation-jobs
+
+hard: >-
+  The price arrives last. We must decide whether a job may start before anyone
+  knows what it costs, while other jobs are spending the same credits. Then the
+  charge must land once, for the right amount, though workers die, messages
+  repeat, and a worker we gave up on can come back with a bill.
+
+way_in:
+  main: two-people-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    The whole question is in one small conflict: three clips, one balance of 100
+    credits, and nobody knows yet what a clip costs. Each is likely to cost about
+    50. How many may start? A newcomer can guess, and the guess (two) is wrong in
+    a way they can add up by hand. Steps 1 to 3 work that out: checking is not
+    enough, setting credits aside is, and only if we set aside the most a clip can
+    cost. Step 4 completes the normal path. Then we break it, one failure at a
+    time, following the same three clips: a bill that comes twice, a worker that
+    goes silent, a worker that comes back. Size comes after correctness, because
+    here it changes where the rows live and never the rule.
+
+example:
+  story: >-
+    A small animation studio shares one account on a video generation service. It
+    has 100 credits. Ines, Tomas and Rui each press Generate at the same moment:
+    Ines for a clip called Lantern, Tomas for Comet, Rui for Pebble. We follow
+    Lantern through a normal run. The studio then buys 100 more credits, and
+    Comet runs into trouble: its worker goes silent, and later comes back. Pebble
+    meets a bug in our own code. The problem to keep in mind from the start: how
+    many of the three clips may start? Step 3 pays it off.
+  small: >-
+    All three are 10-second clips. A clip costs 2 credits for each second of
+    video and 1 credit for each second of compute. The video part is known, 20.
+    Compute is usually about 30 seconds, so the estimate is 50. We stop any clip
+    at 40 seconds of compute, so it can never cost more than 60. Lantern takes 32
+    seconds of compute and costs 52. Comet takes 38 and costs 58. Pebble takes 30
+    and costs 50. The studio's balance goes 100, 48 after Lantern, 148 after the
+    purchase, 90 after Comet, 40 after Pebble.
+  values:
+    account: the studio
+    clips: [Lantern, Comet, Pebble]
+    people: [Ines, Tomas, Rui]
+    balance: 100
+    estimate: 50
+    ceiling: 60
+    real_costs: { Lantern: 52, Comet: 58, Pebble: 50 }
+    busy_customer: Marigold, a game company
+
+scope:
+  asks:
+    - you: When do we learn what a job cost?
+      them: When it ends. The worker reports the seconds of compute and the seconds of output, and each has a price.
+    - you: Do we know anything before it starts?
+      them: An estimate, from past jobs like it. And we may limit how long any job runs and how much it makes.
+    - you: May a job take a balance below zero?
+      them: Never. We would rather refuse the job.
+    - you: Who pays when a job fails, or when our worker dies?
+      them: We do. A customer pays only for a job that gave them a result, or for what they used before they cancelled.
+    - you: What if a price changes while a job runs?
+      them: The job keeps the price it started with.
+    - you: Does something already hand jobs to workers?
+      them: Yes, a job runner. You may change what it and the workers tell billing.
+  must:
+    - Start a job only when the customer's credits cover it, however many start at once.
+    - Charge each finished job once, at its real cost, and give back the rest.
+    - Show customers and finance every credit bought, spent and given back.
+  well:
+    - '{{peak_jobs}} start at peak, and as many finish.'
+    - One large customer starts {{busy_jobs}} on its own.
+    - A charge or a purchase we have confirmed survives the loss of a machine.
+    - When something is slow or broken, a customer may see too few credits for a while, never too many.
+  not_now:
+    - Taking the card payment itself. A payment provider does it, and tells us when it is done.
+    - Choosing which worker runs which job.
+    - Monthly invoices paid after use. Prepaid credits only.
+
+numbers_that_matter:
+  - n: peak_jobs
+    decides: Each job changes a balance twice, at its start and at its end. That is more than one database should take, so step 9 splits the customers.
+  - n: busy_jobs
+    decides: They all change one row, and a row takes one change at a time. Step 10 groups them.
+
+steps:
+  - id: check-balance
+    title: Check the balance, then charge at the end
+    reason:
+      kind: requirement
+      says: 'A job may start only if the customer can pay for it, and its cost is known only when it ends.'
+    idea: >-
+      One database, with a row per customer that keeps the balance. A clip is
+      priced at 2 credits a second of video plus 1 a second of compute, so 10
+      seconds of video is usually 20 + 30, an estimate of 50. When Ines
+      presses Generate, the billing service reads the balance. If it covers the
+      estimate, the job runner starts the clip. When the clip ends, the worker
+      reports what it used, and the billing service takes the cost off the
+      balance. Lantern alone works: 100 covers 50, it costs 52, and 48 are left.
+    moves: [simplest-design, tiny-example]
+    cost: The balance says nothing about clips that are still running.
+    leaves_open: >-
+      That is fine for one clip at a time. But Tomas and Rui pressed Generate at
+      the same moment as Ines.
+    numbers: []
+    term: null
+    pictures: [question, 'map:check-balance']
+    ask: A clip's cost is known only when it ends. What's the simplest way to stop a customer from running one they can't pay for?
+    wrong:
+      - says: 'Charge the estimate and leave it there'
+        breaks: 'Lantern was estimated at 50 and cost 52, so nearly every charge would be wrong'
+      - says: 'Let it run, and send a bill if the balance ends below zero'
+        breaks: 'these are prepaid credits, and we agreed no job takes a balance below zero'
+    exit: Why can't the balance alone tell us which clips are still running?
+
+  - id: hold
+    title: Set credits aside while a clip runs
+    reason:
+      kind: example
+      says: >-
+        All three clips read a balance of 100, all three see that it covers 50,
+        and all three start. They cost 52, 58 and 50. The balance ends at 60 below
+        zero.
+    idea: >-
+      Set the credits aside when the clip starts: a hold. The row now keeps two
+      values, the balance and how much of it is held. What's available is the
+      balance less what's held. A clip starts only if its hold fits in what's
+      available. The check and the hold are one update in the database, so when
+      three arrive together they go one after another, and each sees the holds
+      before it. Lantern holds 50, Comet holds 50, and Pebble finds 0 available
+      and is refused. The same transaction saves a row for the job, with its hold
+      and today's prices.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Let one clip run at a time for each customer'
+        verdict: 'works at a cost'
+        why: 'never overspends, but a studio with 10,000 credits still waits for each clip to end'
+      - try: 'Take the estimate off the balance at the start, and correct it at the end'
+        verdict: 'works at a cost'
+        why: 'the sums can work, but the history shows every job charged and then corrected, and spent looks the same as promised'
+      - try: 'Hold the credits, and charge at the end'
+        verdict: 'our pick'
+    worked: >-
+      UPDATE accounts SET held = held + 50 WHERE customer = 'studio' AND balance -
+      held >= 50. One row changed means the clip may start. No row changed means
+      refuse it. Lantern: available 100, now 50. Comet: available 50, now 0.
+      Pebble: available 0, refused.
+    cost: Credits that are held can't be used by anything else until the clip ends.
+    leaves_open: We held 50 for each clip because that was the estimate. An estimate is a guess.
+    numbers: []
+    term: hold
+    pictures: [three-checks, 'credits:hold', 'map:hold']
+    ask: Three clips read the same 100 credits at the same moment, and all three start. What should happen when a clip starts, so the next one sees less?
+    wrong:
+      - says: 'Read the balance again just before starting'
+        breaks: 'all three can read again before any of them has changed anything'
+      - says: 'Check the balance while the clip runs, and stop it when the credits are gone'
+        works_at_a_cost: 'all three could be stopped half made, with the compute spent and no clip to show for it'
+    exit: Why must the check and the hold be one update, and not a read followed by a write?
+
+  - id: ceiling
+    title: Hold the most a clip can cost
+    reason:
+      kind: example
+      says: >-
+        Lantern and Comet each held 50, so both ran. They cost 52 and 58. That is
+        110 credits out of a balance of 100.
+    idea: >-
+      Hold a ceiling, the most the clip can cost, and make it true. The length is
+      chosen before the start, so the video part is 20. The worker stops any clip
+      at 40 seconds of compute, so that part is at most 40. The ceiling is 60, and
+      a charge is never more than the hold. If a worker stops a few moments late,
+      the extra is ours. So the sum of all charges can never pass the balance.
+      This answers the question from the start: with 100 credits, one clip may
+      start. Lantern holds 60. Comet and Pebble need 60 each, find 40, and are
+      refused with those two values on the screen.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Hold the estimate plus a tenth'
+        verdict: breaks
+        why: 'that is 55, and Comet cost 58: a margin makes it rarer, and does not rule it out'
+      - try: 'Hold the estimate, and add to the hold while the clip runs'
+        verdict: 'works at a cost'
+        why: 'a clip can run out of credits half made; it suits jobs with no natural limit, in Go deeper'
+      - try: 'Hold the ceiling, and stop the job there'
+        verdict: 'our pick'
+    cost: >-
+      We refuse some jobs that would have fitted. And a clip stopped at its ceiling
+      has no result, so we charge nothing and pay for its compute. Each kind of job
+      gets its own ceiling, set from past runs: too low stops good clips, too high
+      refuses customers.
+    leaves_open: Lantern holds 60 and will cost less. The difference must come back.
+    numbers: []
+    term: cost-ceiling
+    pictures: [clip-price, 'credits:ceiling', 'map:ceiling']
+    ask: Two clips held 50 each and cost 110 together, out of 100. What amount should we hold instead?
+    wrong:
+      - says: 'A better estimate'
+        breaks: 'any guess is sometimes low, and one low guess on a nearly empty account is enough'
+      - says: 'Hold the whole balance'
+        works_at_a_cost: 'safe, but a customer with 10,000 credits could run one clip at a time'
+    exit: What two things together make sure that a charge never passes its hold?
+
+  - id: settle
+    title: Charge the real cost when the clip ends
+    reason:
+      kind: example
+      says: 'Lantern ends after 32 seconds of compute. It cost 52, and we are holding 60.'
+    idea: >-
+      The worker writes a bill: the customer, the job, the seconds of compute and
+      the seconds of video. It puts the bill on a queue, a list that keeps each
+      message until someone has dealt with it, so a costly machine never waits for
+      billing. The queue saves each bill on two machines before it answers the
+      worker. A settler reads the bill and works out the cost at the prices saved
+      with the job. It charges the cost or the hold, whichever is less. Then it settles, in one transaction: the balance goes down by
+      52, the held amount goes down by 60, and the job is marked closed. The studio
+      has 48 credits, all of them available. A clip that failed sends a bill of
+      zero, which gives back the whole hold.
+    moves: [numbered-flow, tiny-example]
+    cost: >-
+      Between the end of the clip and its settlement, the hold stays. If the
+      settler falls behind, customers see too few credits for a while, never too
+      many.
+    leaves_open: A queue makes sure a bill arrives. It doesn't make sure it arrives only once.
+    numbers: []
+    term: settlement
+    pictures: [lantern-bill, 'credits:settle', 'map:settle']
+    ask: Lantern holds 60 and cost 52. What has to change in the database, and in how many separate writes?
+    wrong:
+      - says: 'Charge 52 first, then release the hold in a second write'
+        breaks: 'a crash between the two leaves 52 charged and 60 still held, for a clip that has ended'
+      - says: 'Have the worker charge the account itself'
+        works_at_a_cost: 'it can work, but when billing is slow, every worker that finishes stands idle, waiting'
+    exit: Why do the charge and the release of the hold happen in one transaction?
+
+  - id: repeats
+    title: Charge once when a bill comes twice
+    reason:
+      kind: example
+      says: >-
+        The settler charges Lantern, then crashes before it tells the queue. The
+        queue delivers the bill again. A second charge of 52 would leave the studio
+        4 credits below zero.
+    idea: >-
+      Give every job one id, and let the id decide. The settler's transaction first
+      closes the job, but only if it's still open. If that changes no row, the bill
+      has already been settled, so it changes nothing else and tells the queue the
+      bill is done. The mark and the charge are in the same transaction, so there
+      is never one without the other. The start works the same way. The app makes
+      the id when Ines presses Generate, and sends the same id if it has to try
+      again. A second start with that id finds the job already there, and gets the
+      first answer back.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Tell the queue first, then charge'
+        verdict: breaks
+        why: 'a crash in between loses the bill, and the 60 credits stay held'
+      - try: 'Remember finished bills in a cache'
+        verdict: breaks
+        why: 'the cache and the database are two writes, so a crash between them forgets a charge that happened'
+      - try: 'Close the job in the same transaction as the charge'
+        verdict: 'our pick'
+    cost: >-
+      A closed job's row must be kept for as long as its bill could come back. We
+      keep it with the customer's records, so that is easy here.
+    leaves_open: The balance is now right. It still can't say how it got there.
+    numbers: []
+    term: idempotency-key
+    pictures: ['same-bill', 'map:repeats']
+    ask: The settler charges Lantern, crashes, and gets the same bill again. How does it know not to charge?
+    wrong:
+      - says: 'Use a queue that delivers each message exactly once'
+        breaks: 'the crash is between our database and the queue, and the queue can''t see whether our charge was saved'
+      - says: 'Skip a bill for the same amount from the same customer'
+        breaks: 'two different clips often cost the same, and one of them would be free'
+    exit: The settler can crash before, during or after its transaction. Why is each of the three safe?
+
+  - id: ledger
+    title: Show where every credit went
+    reason:
+      kind: requirement
+      says: >-
+        Tomas opens the account and sees 48. This morning it was 100. Nothing we
+        keep tells him why, and finance can't check it either.
+    idea: >-
+      Write down every movement in a ledger, a list we only add to. Each movement
+      is two lines that cancel out: Lantern takes 52 from the studio's credits and
+      adds 52 to our earnings. This is double entry: no credit appears or vanishes
+      without a line that says where it came from. The settler writes the lines in
+      the same transaction as the charge, with the job's id, so the balance and the
+      ledger can't drift apart by a crash. A purchase is a movement too: Ines buys
+      100 credits, the payment provider tells us, and the lines carry the
+      payment's id, so a repeated message adds nothing. A hold is no movement, for
+      nothing was spent. The history page lists open holds apart.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Add up the ledger each time a job wants to start'
+        verdict: 'works at a cost'
+        why: 'always true, but slower with every job a customer has ever run'
+      - try: 'Keep the balance on its row, and the ledger beside it, written together'
+        verdict: 'our pick'
+    worked: >-
+      The studio's lines: bought, plus 100, balance 100. Lantern, minus 52, balance
+      48. Bought, plus 100, balance 148. To finance, bought credits are money we
+      owe work for. They become earnings only as clips are charged.
+    cost: More rows for every job, kept for years. Nobody may edit a line, so even our own mistakes are put right by adding lines.
+    leaves_open: So far, every clip has ended and sent its bill.
+    numbers: []
+    term: double-entry
+    pictures: [studio-lines, 'map:ledger']
+    ask: The balance went from 100 to 48. What do we need to keep so that a customer, or finance, can see why?
+    wrong:
+      - says: 'Write a line to the application log for each charge'
+        breaks: 'the log and the balance are two writes, so a crash can leave a charge with no line, and logs get deleted'
+      - says: 'Show the list of finished jobs'
+        breaks: 'purchases and refunds are not jobs, so the list never adds up to the balance'
+    exit: Why is a charge a line in the ledger, and a hold not?
+
+  - id: silent-worker
+    title: Free the credits of a clip that died
+    reason:
+      kind: example
+      says: >-
+        The studio has 148 credits, so Tomas starts Comet, and 60 are held. After 20
+        seconds, its worker goes silent. No bill is coming, and nothing will ever
+        free the 60.
+    idea: >-
+      The job runner gives a worker a clip on a lease: it's yours for {{lease_s}},
+      and you must renew it. The worker renews every {{renew_s}}. When the lease
+      runs out, by the runner's clock, the runner takes the clip back and gives it
+      to another worker. The hold stays as it is, for only one try will be charged.
+      A worker that finishes puts its bill on the queue, then tells the runner, so
+      a slow settler never makes a finished clip run again.
+      A worker can also hang while it goes on renewing. So the runner takes a clip
+      back after {{max_run_s}} on one worker, by its own clock, renewed or not,
+      and counts that as a try. After {{max_tries}}, the runner gives up and sends
+      a bill of zero itself, and the 60 come back. So a hold ends when its job
+      ends, and every job the runner has ends: with a worker's bill or the
+      runner's. One gap: our server can die after it saves the hold and before it
+      tells the runner. So the start message is saved with the hold, and sent
+      until the runner has it (go_deeper.lost-start).
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let every hold run out after ten minutes'
+        verdict: breaks
+        why: 'on a busy day a clip can wait longer than that for a worker, then run with nothing held'
+      - try: 'Ask the customer to report it'
+        verdict: breaks
+        why: 'their credits are stuck until someone looks'
+      - try: 'A lease on the clip, and a bill from the runner when it gives up'
+        verdict: 'our pick'
+    cost: >-
+      A silent worker is noticed up to {{lease_s}} late, a hung one after
+      {{max_run_s}}, and the compute they used is ours to pay. The runner saves its clips and leases on two machines before it accepts a start. When it restarts, it waits one full lease before
+      it takes anything back, or every clip would be started again at once.
+    leaves_open: Silent isn't the same as dead.
+    numbers: [lease_s, renew_s, max_run_s, max_tries]
+    term: lease
+    pictures: [quiet, 'map:silent-worker']
+    ask: Comet's worker goes silent with 60 credits held, and no bill will come. Who should free them, and when?
+    wrong:
+      - says: 'Let the hold run out after ten minutes'
+        breaks: 'a clip that waited longer than that for a worker would run with nothing held'
+      - says: 'Take a new hold for the second try'
+        breaks: 'the studio has 88 available, so a third try would be refused, for one clip that will be charged once'
+    exit: Why does a hold end with its job, and not after a set time?
+
+  - id: late-bill
+    title: Refuse a bill from a worker we replaced
+    reason:
+      kind: example
+      says: >-
+        Comet's first worker was only cut off. A second worker is already making the
+        clip when the first comes back and reports: failed, nothing to charge. The
+        job is still open, so step 5's rule accepts it. The 60 credits are freed
+        while Comet is still running, and its real bill finds a closed job.
+    idea: >-
+      Number the tries. The job's row keeps the number of the current try. Before
+      the runner gives Comet to a second worker, it changes that number from 1 to
+      2, in the billing database. Every bill carries the number of its own try. The
+      settler closes the job only if it's open and the numbers match. The first
+      worker's report says 1, the row says 2, so it's refused. The second worker's
+      bill says 2, and Comet is charged 58. The clip we show is the one from the
+      try we charged. When the runner gives up, it raises the number once more and
+      puts the new one on its own bill of zero.
+    moves: [wrong-answer-failing, numbered-flow, real-sql]
+    worked: >-
+      What if the first worker had finished, and its bill was on the queue as the
+      lease ran out? The job's row decides. If the bill is settled first, the job
+      is closed, the runner's change finds no open job, and nobody runs it again.
+      If the number changes first, the bill is refused, the second try is charged,
+      and the first try's compute is ours. Either way there is one charge.
+    cost: >-
+      Now and then we refuse a good bill and make the clip twice. The customer
+      never pays for that. We do.
+    leaves_open: The rules are complete, for one database. Thousands of jobs start every second.
+    numbers: []
+    term: fencing-token
+    pictures: ['two-workers', 'two-tries', 'map:late-bill']
+    ask: A worker we replaced comes back and reports that Comet failed, while a second worker is still making it. How does the settler tell the two apart?
+    wrong:
+      - says: 'The job''s id already stops repeats'
+        breaks: 'the id is the same for both workers, and the job is still open, so the wrong report closes it'
+      - says: 'Compare the times on the two bills'
+        breaks: 'the first worker''s report is the only one we have when we must decide, and its time looks fine'
+    exit: What does the number of the try catch that the job's id can't?
+
+  - id: split-customers
+    title: Take thousands of clips a second
+    reason:
+      kind: number
+      n: peak_changes
+      against: db_changes
+      says: 'Each job is a transaction at its start and another at its end. One database, with room to spare, takes about {{db_changes}}.'
+    idea: >-
+      Split the customers over {{shards}}. Each one is a shard. The customer's id picks the shard, and everything about that customer lives there:
+      the balance, the jobs with their holds, and the ledger lines. So every hold and
+      every charge is still one transaction in one database, and no rule from the
+      earlier steps changes. A bill carries the customer's id, so the settler knows
+      where to go.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by job'
+        verdict: 'works at a cost'
+        why: 'the load spreads evenly, but the balance is on another database, so every hold and charge spans two'
+      - try: 'Send the balance checks to read-only copies'
+        verdict: breaks
+        why: 'a hold is a write, and a copy that is a moment behind has not seen the latest one'
+      - try: 'Split by customer'
+        verdict: 'our pick'
+    cost: >-
+      Each shard has two standbys in other buildings, and one of them must save every write before
+      we confirm it, or a failover could forget a hold. Either will do, so a slow one stops nothing. That adds a millisecond
+      or two, inside the time a row stays locked. And our earnings are now spread over all shards. No row keeps a
+      running total of them: finance adds up the lines.
+    leaves_open: One customer still lives on one shard, and in one row. A very busy one puts its shard over what we planned.
+    numbers: [peak_changes, db_changes, shards]
+    term: shard
+    pictures: [write-load, 'one-customer', 'map:split-customers']
+    ask: We need {{peak_changes}}, and one database should take about {{db_changes}}. How do we split the data so that a hold is still one transaction?
+    wrong:
+      - says: 'Split by job id'
+        works_at_a_cost: 'the balance and the job then live on two databases, and every hold spans both'
+      - says: 'Add read-only copies'
+        breaks: 'the load is writes, and every copy has to take every write too'
+    exit: Why does splitting by customer leave every earlier rule unchanged?
+
+  - id: busy-customer
+    title: Let one customer start hundreds a second
+    reason:
+      kind: number
+      n: busy_changes
+      against: row_changes
+      says: >-
+        Marigold, a game company, starts {{busy_jobs}}. Each changes its one row at
+        its start and at its end, {{busy_changes}} in all. The next change waits until the last is saved on a standby too,
+        so a row takes about {{row_changes}}.
+    idea: >-
+      Change the row once for many jobs. While a billing server waits for one of
+      Marigold's transactions, the next requests gather. When it's done, they all go
+      together: the server locks the row, takes the jobs in order, accepts each one
+      that still fits, and saves all the holds with one change to the row. This is
+      batching. The settlers do the same with bills. Every transaction locks the customer's
+      row first, so two never wait on each other. The database still checks
+      every batch against the real row, so several servers can do this at once
+      without agreeing on anything. The studio, with one request at a time, never
+      waits for others.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split Marigold''s credits over ten rows'
+        verdict: 'works at a cost'
+        why: 'ten times the changes, but near the end each row has a little, and a job is refused though the credits are there'
+      - try: 'Keep the balance in a memory store, such as Redis, and save it later'
+        verdict: 'works at a cost'
+        why: 'very fast, but a crash forgets the last holds, and those credits can be promised twice'
+      - try: 'Batch the changes to the row'
+        verdict: 'our pick'
+    cost: >-
+      A request may wait for the transaction before it. And if one batch fails, all
+      its jobs try again, which is safe because each still has its own id. A batch
+      holds at most {{batch_limit}}, so one can't grow without end.
+    leaves_open: Every rule holds. But a rule can be followed exactly by code that has the price wrong.
+    numbers: [busy_jobs, busy_changes, row_changes, batch_limit]
+    term: batching
+    pictures: ['one-row', 'map:busy-customer']
+    ask: Marigold's jobs make {{busy_changes}} to one row, and a row takes about {{row_changes}}. More shards don't help. What does?
+    wrong:
+      - says: 'Give Marigold its own shard'
+        breaks: 'it is still one row, and a row takes one change at a time'
+      - says: 'Split its credits over ten rows'
+        works_at_a_cost: 'near the end, a job is refused though the credits are there, spread over the ten'
+    exit: Why can two billing servers batch for Marigold at the same time and still never overspend?
+
+  - id: nightly-check
+    title: Find the charges that are still wrong
+    reason:
+      kind: example
+      says: >-
+        We release a settler with a bug that counts the video part twice. Pebble
+        should cost 50. The bug makes it 70, the hold stops that at 60, and the
+        studio pays 10 too much. It's charged once, in one transaction, and it's
+        wrong.
+    idea: >-
+      Compare our books with records they weren't made from. The queue's bills are
+      also copied to files, as the workers wrote them. Each night a job, written
+      apart from the settler, prices every accepted bill again and compares it with
+      the ledger. It compares each bill's compute seconds with the runner's own start and
+      end times for that try, so a worker that measures wrongly shows up too. It
+      also checks that each balance is the sum of its lines, that
+      what's held is the sum of the open jobs' holds, and that every payment the
+      provider reports has its purchase. A difference is put right with new lines:
+      10 credits back to the studio, naming Pebble and the reason, under an id of its own. The wrong line
+      stays, and so does its correction.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      A mistake can stand for up to a day. A pricing mistake can't take more than
+      the hold, as long as the settler's cap works. If
+      we charged too little, we bear it: a job's price never goes up afterwards. And
+      the check is a second copy of the pricing rules to keep up to date.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: reconciliation
+    pictures: [pebble-check, 'map:nightly-check']
+    ask: A bug makes the settler charge Pebble 60 instead of 50. Every rule so far is followed. How would we ever find out?
+    wrong:
+      - says: 'Check that every balance equals the sum of its ledger lines'
+        breaks: 'the same bug wrote both, so they agree on 60'
+      - says: 'Correct the wrong line in the ledger'
+        breaks: 'the customer has already seen it, and a ledger that can be edited proves nothing'
+    exit: Why must the nightly check start from the workers' bills, and not from the ledger?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-clip
+      title: One clip, from the click to the charge
+      lines:
+        - Ines presses Generate, and the app sends the start with a new job id to the billing service.
+        - On the studio's shard, one transaction holds 60 credits, and saves the job and a start message.
+        - The billing service sends the start message, again and again, until the job runner has it.
+        - The runner gives Lantern to a worker, on a lease, as try 1.
+        - The worker makes the clip within the ceiling, and puts its bill on the queue.
+        - A settler takes the bill and prices it at 52.
+        - In one transaction, it closes the job if it's open and on try 1, charges 52, frees the hold and writes the ledger lines.
+        - It tells the queue that the bill is done. Ines sees her clip and 48 credits.
+    - id: flow-buy
+      title: Buying credits, and the nightly check
+      lines:
+        - Ines pays by card, and the payment provider tells the billing service.
+        - The billing service adds 100 to the balance and writes the lines, once for that payment's id.
+        - Ines opens the history page, which asks the billing service.
+        - The balance and what's available come from the shard itself, never from a copy.
+        - The ledger lines come from a standby copy, and may be a moment behind.
+        - At night, the check compares the ledger with the workers' bills, the runner's times and the provider's payments.
+        - Any difference becomes new lines, with a reason the customer can read.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: lost-start
+    title: 'A crash between the hold and the runner'
+    covers: 'the hold is saved, then the server dies before the runner hears of the job; the start is saved as a message in the same transaction (an outbox) and sent until the runner has it; the runner drops a second copy by the job id'
+    pictures: [saved-start]
+  - id: open-ended
+    title: 'Jobs with no natural limit'
+    covers: 'a long training run or an open session: hold an hour at a time, ask for more before the hour is used, save the work and pause when the credits run out; what the customer is told, and why each slice is still held before it is used; saved work, so a lost worker''s job goes on from the last save and has no limit on one worker'
+    pictures: [slices]
+  - id: cancelled
+    title: 'Cancelled jobs, and who pays'
+    covers: 'a cancel that races the finish, decided by the job''s row; charging what was used up to the cancel; a cancel before a worker has started; a clip stopped at its ceiling; a customer who keeps causing failures that we pay for'
+  - id: expiring
+    title: 'Free credits, and credits that expire'
+    covers: 'credits kept in lots with an expiry date; a hold takes the lot that expires first and names it; a lot that expires while it is held can still pay for that job, and what comes back afterwards has expired; the ledger line for an expiry'
+    pictures: [lots]
+  - id: billing-down
+    title: 'When billing stops'
+    covers: 'no new job starts without a hold, and what the customer sees; running clips finish and their bills wait on the queue; the catch-up after an hour, and why it is taken at a steady rate; a failover to the later of two standbys; bills wait while a shard is away, and only one that can never be settled goes to a person; the bills queue itself stopping'
+    pictures: [settlers-stop]
+  - id: card-taken-back
+    title: 'A card payment that is taken back'
+    covers: 'the bank reverses a purchase after the credits are spent: the one way a balance goes below zero, by a ledger line under its own kind, and never by a job; new starts are refused, and new accounts get a small first limit'
+  - id: watch
+    title: 'Sizing the shards, and what to watch'
+    covers: 'the sum behind the number of shards, a shard whose database is lost, Marigold''s shard before and after batching and moving customers off it, the ledger''s size and old jobs; watching the oldest open hold, the bills waiting, refusals just under the ceiling, and how far real costs sit below their ceilings'
+
+pictures:
+  - id: question
+    shows: 'Three clips, one balance of 100 credits, and no price yet'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [check-balance, hold, ceiling, settle, repeats, ledger, silent-worker, late-bill, split-customers, busy-customer, nightly-check]
+    note: 'starts as app, billing service, database, job runner and workers; settle adds the bills queue and the settler and drops the worker''s own report to billing; ledger adds the payment provider and the history page; nightly-check adds the bill files and the check; the other steps change a note or add one arrow'
+  - id: three-checks
+    shows: 'Three clips read 100 at the same moment, and all start'
+    kind: 'sequence, animated'
+    look: sketch
+    where: hold
+  - id: credits
+    shows: 'The studio''s 100 credits: spent, held and available'
+    kind: 'one bar split in parts, a stage per step'
+    look: sketch
+    where: [hold, ceiling, settle]
+    stages: [hold, ceiling, settle]
+  - id: clip-price
+    shows: 'A 10-second clip: its estimate, its ceiling, and what Lantern and Comet cost'
+    kind: 'bar chart to scale'
+    look: clean
+    where: ceiling
+  - id: lantern-bill
+    shows: 'Lantern''s bill becomes three changes in one transaction'
+    kind: 'hand-made drawing, numbered'
+    look: sketch
+    where: settle
+  - id: same-bill
+    shows: 'The same bill delivered twice, and what each delivery changes'
+    kind: 'sequence, animated'
+    look: sketch
+    where: repeats
+  - id: studio-lines
+    shows: 'The studio''s ledger: a purchase, Lantern, another purchase'
+    kind: table
+    look: clean
+    where: ledger
+  - id: quiet
+    shows: 'Comet''s worker renews, then goes silent, and the clip is given to another'
+    kind: 'timeline with two workers'
+    look: clean
+    where: silent-worker
+  - id: two-workers
+    shows: 'Two workers report on Comet, and the settler sees only the job''s id'
+    kind: sequence
+    look: sketch
+    where: late-bill
+  - id: two-tries
+    shows: 'The same two reports, each with the number of its try'
+    kind: sequence
+    look: sketch
+    where: late-bill
+  - id: write-load
+    shows: 'Balance changes a second at peak against one database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split-customers
+  - id: one-customer
+    shows: 'The studio''s balance, jobs and ledger together on one shard'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: split-customers
+  - id: one-row
+    shows: 'Marigold''s changes one at a time, then gathered'
+    kind: 'side-by-side timelines, two stages'
+    look: sketch
+    where: busy-customer
+    stages: [singly, together]
+  - id: pebble-check
+    shows: 'Pebble''s bill, its ledger line, and the lines that put it right'
+    kind: 'side-by-side lists, animated'
+    look: sketch
+    where: nightly-check
+  - id: flow-clip
+    shows: 'One clip, from the click to the charge'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-buy
+    shows: 'Buying credits, and the nightly check'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: saved-start
+    shows: 'The hold, the job and its start message saved together'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: slices
+    shows: 'A long job that holds an hour at a time, until the credits run out'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: settlers-stop
+    shows: 'An hour with no settlers, and the hour after'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: lots
+    shows: 'Three lots of credits, and which one a hold takes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
