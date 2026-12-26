@@ -6,7 +6,8 @@ class Solution {
         }
         if (root * root != n || root < 2) return false;
         for (int d = 2; d < root; d++) {
-            if (root % d == 0) return false;
+            int remainder = root % d;
+            if (remainder == 0) return false;
         }
         return true;
     }

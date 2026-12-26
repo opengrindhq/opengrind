@@ -1,20 +1,51 @@
 ## Count every divisor
 
-Try every number `d` from 1 to `n`, and count the ones where `n` leaves no remainder when divided by `d`. Return true when the count is exactly three. This is correct, and with `n` up to 10,000 it is quick. The work is O(n) time and O(1) space, and it does more than the question needs.
+Counting divisors is easy. What takes a closer look is what kind of number ends up with exactly three.
 
-## Check the square root is a prime
+The direct way is to divide `n` by every number from 1 to `n`. Count the ones that leave nothing over, and compare the count with three. The picture below runs this on 9.
 
-Divisors come in pairs that multiply to `n`. The only unpaired divisor is the square root, when `n` is a perfect square. So a number has exactly three divisors when it is `p × p` for some prime `p`: the divisors are 1, `p`, and `p × p`.
+<figure data-figure="every-number"></figure>
 
-So find the whole square root of `n` by counting up. If `n` is not a perfect square, or the root is 1 or less, return false. Otherwise test the root for primes by trying divisors from 2 up to one less than the root.
+No number is skipped, so the count is right. The cost is one test for each number up to `n`: O(n) time and O(1) space. At the limit that is 10,000 tests, which is still quick. But most of them find nothing, and there is a much shorter way.
 
-On the first example, `n = 25`:
+## Look only at the root
 
-| Step | Value | Result |
-|---|---|---|
-| Root of 25 | 5 | 5 × 5 = 25, so it is a perfect square |
-| Root at least 2? | 5 | yes |
-| Divisors of 5 from 2 to 4 | 2, 3, 4 | none divides 5 |
-| Answer | | true |
+Every divisor has a partner: the two multiply to `n`. So divisors come in twos, unless one is its own partner. The picture below joins the partners for three numbers. Watch which divisor is left alone.
 
-The root search takes about √n steps, and the prime check on the root takes about as many. The total is O(√n) time and O(1) space.
+<figure data-figure="pairs"></figure>
+
+A count of three is odd, so one divisor must be its own partner. That divisor is the square root of `n`, and it must be a whole number. We call it the root.
+
+1, the root and `n` are then three divisors already. Anything else that divides the root also divides `n`, and would be a fourth. So nothing between 1 and the root may divide it. In other words, `n` must be the square of a prime.
+
+This gives two short checks.
+
+### Check 1: is there a whole root?
+
+Raise `root` while the next square still fits in `n`. If `root × root` isn't `n`, return `false`. The picture below shows this on 12.
+
+<figure data-figure="no-root"></figure>
+
+### Check 2: does anything divide the root?
+
+Divide the root by each number from 2 up to `root - 1`. The picture below does this for 25, whose root is 5.
+
+<figure data-figure="prime-root"></figure>
+
+### Why it's correct
+
+If a number between 1 and the root divides the root, it divides `n` too, so there are at least four divisors. If none does and the root is at least 2, the root is prime, and `n` is that prime times itself. Its divisors can use the prime zero, one or two times. That makes exactly three.
+
+### The traps
+
+**Accepting every whole root.** The picture below shows the whole code on 36. The first check passes, and only the second finds the problem.
+
+<figure data-figure="divided-root"></figure>
+
+**Accepting 1.** Its root is 1, so 1, the root and `n` are all the same number. It has one divisor, not three. The code returns `false` when the root is below 2.
+
+**Counting only up to the root.** For 9 this finds 1 and 3, and misses 9, the partner of 1. The count is 2, so the answer comes out wrong.
+
+### Cost
+
+Finding the root takes about √n steps, and testing it takes at most as many again. That is O(√n) time and O(1) space. For 10,000 the root is 100, so there are never more than about 200 steps, instead of 10,000.

@@ -5,6 +5,7 @@ def is_three(n):
     if root * root != n or root < 2:
         return False
     for d in range(2, root):
-        if root % d == 0:
+        remainder = root % d
+        if remainder == 0:
             return False
     return True
