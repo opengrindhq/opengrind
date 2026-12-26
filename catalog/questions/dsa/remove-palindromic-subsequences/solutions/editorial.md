@@ -1,32 +1,48 @@
-## Check whole palindrome
+## Compare from both ends
 
-The critical word in the problem statement is **subsequence**, not substring. A subsequence does not have to be contiguous; we can delete any selection of characters while keeping their relative order.
+A turn can take so many different sets of letters that it's hard to know which one to pick.
 
-Furthermore, the string contains only two distinct characters: `'a'` and `'b'`.
+### Try every choice
 
-This leads to a key observation:
-1. All `'a'` characters together form a string of identical letters (e.g., `"aaaa"`), which is inherently a palindrome.
-2. Similarly, all `'b'` characters together form a palindrome (e.g., `"bbbb"`).
+The direct way tries them all. For each turn, list every subsequence that is a palindrome, remove it, and solve what is left. Keep the smallest count of turns.
 
-Therefore, any non-palindromic string can always be cleared in at most 2 steps:
-- Step 1: Delete all occurrences of `'a'`.
-- Step 2: Delete all remaining occurrences of `'b'`.
+That is far too slow. Each letter is either taken or not. So with 20 letters there are over a million sets to test for the first turn alone. Each extra letter doubles that.
 
-If the entire string `s` is already a palindrome from start to finish, the entire string can be removed in a single operation, which takes 1 step.
+### Two turns are always enough
 
-Since the constraints specify `1 <= s.length <= 1000`, the string is never empty. Thus, the answer is always either:
-- 1, if `s` is a palindrome.
-- 2, if `s` is not a palindrome.
+A subsequence doesn't have to be side by side. So one turn can take every copy of a letter, wherever the copies stand. Copies of one letter always read the same both ways.
 
-### Walkthrough
+The string has only two kinds of letter. The picture below empties `aabba`, one kind at a time.
 
-Consider `s = "bba"` (Example 2):
-1. Check if `s` is a palindrome: comparing the first character `'b'` with the last character `'a'`, they differ, so `"bba"` is not a palindrome.
-2. Since it is not a palindrome, it cannot be cleared in 1 step.
-3. We can remove the subsequence `"bb"` in step 1, leaving `"a"`, and remove `"a"` in step 2.
-4. Return 2.
+<figure data-figure="what-a-turn-takes"></figure>
 
-### Complexity
+This works on any string of `a` and `b`, so the answer is never more than 2. The string is never empty, so it is never less than 1 either. All that search comes down to one question: can a single turn do it?
 
-- Time: O(n), where `n` is the length of `s`, to check if the string reads the same forwards and backwards.
-- Space: O(1) auxiliary space using two pointers to compare characters from both ends.
+### When one turn is enough
+
+A single turn must take every letter. The subsequence it removes is then `s` itself, so `s` must be a palindrome. If it is, the answer is 1. If not, the answer is 2.
+
+To check, compare the first letter with the last, then the next pair in, and so on. Put `left` on the first letter and `right` on the last, and move both in after each match. This is called two pointers.
+
+The picture below checks `aabaa`. Watch the green pairs close in on the middle.
+
+<figure data-figure="matched"></figure>
+
+The next picture goes back to `aabba`. Its ends match, but the pair inside them doesn't.
+
+<figure data-figure="differs"></figure>
+
+One pair that differs is enough to stop, because no other pair can repair it.
+
+### Two near misses
+
+- **Checking only the ends.** It gives 1 for `aabba`, as if the green pair in the last picture settled it. The answer is 2.
+- **Counting the different letters.** It gives 2 for `abba`, because both letters are there. But one turn can take both kinds, as the picture below shows. The answer is 1.
+
+<figure data-figure="no-middle"></figure>
+
+A string of one letter needs no special case. `left` and `right` start on the same letter, so there is no pair to compare, and the answer is 1.
+
+### Cost
+
+Each pair is compared at most once, so there are at most `n / 2` comparisons. The time is O(n). Only two positions are stored, so the space is O(1).
