@@ -1,23 +1,49 @@
-## Sort, then look for the longest run that fits
+## Scan right from every start
 
-Removing elements only matters for which values remain. Once the values are sorted, any set of values whose largest minus smallest is at most K is a run of neighbours in the sorted order. If a value between the smallest and the largest were missing, adding it back would not widen the range. So the best plan is to keep the longest run of consecutive sorted values whose span is at most K, and remove everything else. The answer is n minus that run length.
+Any element can be removed, so there are far too many sets of removals to try. Think about what stays instead.
 
-## Scan from every start
+Only two of the kept values decide the range: the smallest and the largest. Any value between them can stay too, because it changes neither end. Removing it would be a waste.
 
-Take each starting value in turn and walk right while the gap stays at most K, counting the run. That finds the same longest run, but a long run from every start means about n squared steps in the worst case. With 100,000 values that is too slow.
+The picture below keeps -2 and 8 from `[-2, 14, 3, 3, 8, -7, 20]`, with `k = 10`. Both 3s stay for free. Sorting puts all four side by side.
 
-## Slide one window
+<figure data-figure="between"></figure>
 
-Keep two ends, left and right, both starting at the front. For each left end, move right forward while the gap stays at most K. Then move the left end on. Because the values are sorted, the right end never needs to move back, so the whole pass is one sweep. The pass is O(n) after the sort, which makes the whole method O(n log n) time and O(n) space for the sorted copy.
+We say values fit when their range is at most `k`. So a best set to keep is a run of neighbours in sorted order. The answer is `n` minus the length of the longest run that fits.
 
-Walk through the first example, arr = [5, 1, 9, 3, 7] with K = 4. Sorted, it is [1, 3, 5, 7, 9].
+Every run starts at some value, its smallest. Take each value in turn as the start and walk right. Stop at the first value more than `k` above the start. The picture below does this, one start at a time.
 
-| Left value | Run kept | Gap | Length |
-|---|---|---|---|
-| 1 | 1, 3, 5 | 4 | 3 |
-| 3 | 3, 5, 7 | 4 | 3 |
-| 5 | 5, 7, 9 | 4 | 3 |
-| 7 | 7, 9 | 2 | 2 |
-| 9 | 9 | 0 | 1 |
+<figure data-figure="every-start"></figure>
 
-The longest run has 3 values, so 5 minus 3 = 2 values are removed. Removing the 1 and the 9 leaves 5, 3 and 7, whose gap is 4.
+Each walk can reach the end of the list, so the time is O(n²). With 100,000 equal values that is about 5 billion checks. The sorted copy takes O(n) space.
+
+## Sort, then carry one run along
+
+The walks repeat work. The walk from -7 passed -2, 3 and 3. The walk from -2 checked those three again.
+
+There was no need. The next start is never lower than the last one. **So a value that was at most `k` above the last start is at most `k` above the next one too.** The end of the run never moves back.
+
+Keep `left` at the start and `right` one place past the end of the run. For each `left`, move `right` forward while its value is at most `k` above the start. The run holds `right - left` values. This technique is called a sliding window.
+
+The picture below runs it on the same list. Watch the grey cells: they carry over without a check.
+
+<figure data-figure="slide"></figure>
+
+Scanning from every start made 23 checks here. Carrying the run makes 12.
+
+### Why nothing is missed
+
+Every value gets its turn as the start. Everything before `right` fits. If there is a value at `right`, it is too high, and later values are at least as high. So each run is the longest one for its start, and the longest of those is the best there is.
+
+### The traps
+
+**Always removing the largest value.** Sometimes the smallest is the one out of place. On `[0, 10, 11, 12, 13]` with `k = 3`, this code removes four values. Removing the 0 alone is enough.
+
+<figure data-figure="remove-largest"></figure>
+
+**Forgetting to sort.** Values that fit together can sit far apart in the array. On `[1, 10, 2, 3]` with `k = 2`, the longest run in the order given is `2, 3`, so the code returns 2. The answer is 1: keep 1, 2 and 3.
+
+**Refusing a range of exactly `k`.** The rule says at most `k`. On `[1, 3]` with `k = 2`, a strict check returns 1, but nothing needs to go. This matters most when `k = 0`. Then the best run is the most copies of one value, and every copy counts.
+
+### Cost
+
+Sorting takes O(n log n) time. After that, `left` and `right` each move forward at most `n` times, so the pass is O(n). The total is O(n log n). The sorted copy takes O(n) space.

@@ -4,7 +4,10 @@ def min_removals(arr: list[int], k: int) -> int:
     best = 0
     for left in range(n):
         for right in range(left, n):
-            if values[right] - values[left] > k:
+            # How far the value at right is above the start.
+            above = values[right] - values[left]
+            if above > k:
                 break
-            best = max(best, right - left + 1)
+            kept = right - left + 1
+            best = max(best, kept)
     return n - best
