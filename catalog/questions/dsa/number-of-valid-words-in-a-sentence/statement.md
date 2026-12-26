@@ -12,6 +12,8 @@ For example, `co-op!` and `hi,` are valid words. `a!b` is not, because its punct
 
 Return the number of valid words in the sentence.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= sentence.length <= 1000`

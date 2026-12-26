@@ -1,7 +1,8 @@
 def count_valid_words(sentence: str) -> int:
     # Wrong on purpose: allows one punctuation mark anywhere in the token, not only at the end.
+    tokens = sentence.split()
     count = 0
-    for token in sentence.split():
+    for token in tokens:
         if any(ch.isdigit() for ch in token):
             continue
         if token.count("-") > 1:

@@ -1,5 +1,10 @@
 function countValidWords(sentence) {
-    return sentence.split(" ").filter((token) => token !== "" && isValidWord(token)).length;
+    const tokens = sentence.split(" ").filter((token) => token !== "");
+    let count = 0;
+    for (const token of tokens) {
+        if (isValidWord(token)) count++;
+    }
+    return count;
 }
 
 function isLower(ch) {
