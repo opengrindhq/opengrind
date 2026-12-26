@@ -1,0 +1,193 @@
+# The interviewer's notes for Geospatial Image Serving, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a map made of photographs taken from the air. The photographs are huge. People pan and zoom, and expect each view almost at once, sharp at every zoom. Now and then a newer photograph of a place replaces the old one. How would you build it?
+clarifications:
+- ask: How large is one image?
+  answer: About {{image_side_px}} a side, and {{image_bytes}} raw. One pixel covers about {{pixel_ground_cm}} of ground.
+  shows: question
+- ask: How much of the world do we cover?
+  answer: About {{covered_km2}}, mostly towns and farmland. People can zoom out to the whole world.
+- ask: How fast should a view appear?
+  answer: Sharp within {{view_budget_ms}} in places people look at often. Elsewhere it may sharpen as it arrives, but an open map shouldn't show holes.
+- ask: How many people use it, and where are they?
+  answer: About {{viewers}} at the busiest, all over the world. Each needs about {{squares_per_viewer}}, if you serve small squares.
+- ask: How soon must a new image be live?
+  answer: Within {{live_target_h}} of being sent to us, even after a flood, when {{flood_images}} come in one evening.
+- ask: May someone see part old and part new?
+  answer: A few minutes of the old picture is fine. Half of each on one screen is not.
+- ask: How large is a typical screen?
+  answer: Take {{screen_w_px}} by {{screen_h_px}}.
+- ask: How long does a trip across an ocean take?
+  answer: About {{far_trip_ms}} there and back. To a nearby city it's about {{near_trip_ms}}.
+- ask: Are the images already corrected for the camera and the hills?
+  answer: Yes. But each one starts at its own corner, and is turned its own way.
+- ask: Do we draw roads and names too?
+  answer: No. Other services do that. We only serve the pictures.
+path:
+- phase: Scope, and the size of an image against a screen
+  minutes: 5
+  steps: []
+- phase: 'One screen of a huge image: panning, then zooming out'
+  minutes: 10
+  steps:
+  - crop
+  - tiles
+  - pyramid
+- phase: 'Many images: names, overlaps and a flood''s worth of work'
+  minutes: 10
+  steps:
+  - one-grid
+  - overlap
+  - workers
+- phase: Fast views, far from the store
+  minutes: 7
+  steps:
+  - near
+  - stand-in
+- phase: Replacing an image that people are looking at
+  minutes: 13
+  steps:
+  - new-names
+  - changed-only
+  - switch
+probes:
+- step: tiles
+  first: Someone drags the map a little to the right. What does your design send?
+  push:
+  - A second person looks at the same place. What can they reuse?
+  - How many files is one screen, in your design?
+  good: Cuts fixed squares ahead, so a pan needs one new column and everyone shares the files. Works out that a 6 by 4 screen touches up to 7 by 5, so {{view_tiles}}.
+- step: pyramid
+  first: Now they zoom out until a whole image fits on the screen. What does your server read?
+  push:
+  - How much extra storage does your answer cost?
+  - Why does the zoomed-out picture still look sharp?
+  good: Sees that every one of {{deepest_tiles}} would be read, and makes smaller levels ahead, each a quarter of the one below. Says a view is then the same number of squares at any zoom, for a third more storage.
+- step: one-grid
+  first: We hold thousands of images, each turned its own way. How does the browser know which file to ask for?
+  push:
+  - Is there a search on the way to every picture?
+  - What does the browser get for a place we have no image of?
+  good: One grid for the world, with each square named by its zoom, x and y, so the browser works the name out. Images are warped onto the grid once. A place with no image gets one plain shared square.
+- step: overlap
+  first: A newer image ends in the middle of a square. What goes in that square?
+  push:
+  - How do you find which images touch it?
+  - An old photograph arrives today. Where does it go?
+  good: Draws by the date taken, oldest first and newest on top, so an old photograph that arrives late goes underneath. Finds the images with an index on their outlines, used only when drawing.
+- step: workers
+  first: A flood sends {{flood_images}} in one evening. One machine would need {{one_tiler_h}}. What do you do?
+  push:
+  - What is one piece of work, and why that size?
+  - A machine dies halfway through a piece. What happens to the half it wrote?
+  good: 'Splits the work into groups of neighbouring squares on a queue, about {{tile_workers}} for one hour of drawing with a quarter to spare. A dead worker''s task is lent again, and drawing it twice writes the same files from the same list of images. A task has a limit on renewals, so a worker that hangs loses it.'
+- step: near
+  first: Your store is on one continent, and the viewer is on another. How long does the first view take?
+  push:
+  - Which part of that time can you remove?
+  - How much of the load still reaches the store at the busiest moment?
+  good: Counts three trips of {{far_trip_ms}} and the pictures, {{far_view_ms}}, and sees that distance is most of it. Keeps copies in many cities. With {{cdn_hit}} answered there, the store sees {{store_asks}}, and it can hand out {{store_reads}}.
+- step: stand-in
+  first: They pan to a place nobody nearby has opened. What's on the screen while they wait?
+  push:
+  - Where does that picture come from, and why is it likely to be close?
+  - What if this is the first thing they open?
+  good: Stretches a square from a higher level over the gap, which the browser often has or can get nearby, because one of them covers a whole screen. Admits that a cold start shows a plain background first.
+- step: new-names
+  first: A new image is ready, and copies of the old one are in browsers for weeks. How does anyone get to see the new one?
+  push:
+  - Can you reach a copy in someone's browser?
+  - How late can the change show, at most?
+  good: Never writes over a file. New pictures get new names, and one small file with a short life says which names to use. Adds up the delay, {{switch_delay_min}} at most. If the store is down, places with copies nearby still show the old picture, and a second copy of the store covers the rest.
+- step: changed-only
+  first: You changed one town. How many files get a new name?
+  push:
+  - How does the browser know which ones did?
+  - How big is that information, and when is it loaded?
+  good: Keeps the last release for each group of squares that is drawn together, in a small list for each area of about {{area_list_bytes}}. Everything that wasn't drawn again keeps its name, and its copies.
+- step: switch
+  first: Half of the new squares are written. What does someone looking at the town see right now?
+  push:
+  - What's the very last thing you write?
+  - The new image turns out to be wrong. How do you go back, and how fast?
+  good: The old town, whole. Squares, lists and a release file are all written first, and one small conditional write points to them. A browser keeps to one release for a whole screen. Going back is a new release that gives only the blocks the wrong one drew their old numbers, and draws the shared top squares again. It works while the old squares are kept, for a week. Pointing back to the whole old release would also undo every town that went live since.
+- step: square-size
+  first: Why did you pick that size for a square?
+  good: Weighs the number of files against pixels fetched and not shown. At 256 a side a screen fetches {{waste_small}} what it shows, and at 1,024 it's {{waste_big}}. 512 is also a fine answer.
+- step: on-demand
+  first: Most of those squares will never be opened. Do you have to draw them all?
+  good: Could draw the deepest level on the first request and keep it. Names the price, a slow first view and work that arrives in bursts, and says when each choice wins.
+- step: sudden-crowd
+  first: The flooded towns go live just as they appear on the evening news. What does your store see?
+  good: 'Every new name misses at first. Asked once each in an hour, that''s {{flood_asks}} on top of {{store_asks}}, which fits. If every city asks for its own copy it doesn''t, so one layer asks on behalf of all of them. Loads the popular squares and the new small files into those servers before going live.'
+- step: two-releases
+  first: Two new images are being prepared at the same moment. What could go wrong?
+  good: Both redraw the zoomed-out squares, so the last to finish could erase the other. They take turns there, and the last write checks that nobody else went live in between. A turn that has to be taken again uses a new release number, since it draws different pictures and a file must never change. If the images overlap, the later one waits with the shared squares until the first is live.
+- step: take-down
+  first: A court orders you to remove a photograph for good. Is it gone when you publish without it?
+  good: No. Old files still open by their address. Deletes them and the raw image, clears copies from the nearby servers, retries until each confirms, and says a browser may keep a copy for up to {{cache_days}}.
+wrong_roads:
+- says: Cut the exact rectangle for each request, and keep the results
+  exposes: Two people almost never have the same rectangle, so a kept result is almost never used again.
+- says: Shrink the squares when someone zooms out
+  exposes: One zoomed-out view reads all {{deepest_tiles}} of an image.
+- says: Use only the newest image for each square
+  exposes: A square at the edge of that image is partly empty.
+  shows: shared-square@newest
+- says: Write over the old file and clear the copies
+  exposes: Copies in people's browsers can't be cleared, so they see the old picture for weeks.
+- says: Give copies a life of one minute
+  exposes: It works, but every popular square is checked again each minute, though almost none changed. Ask what that does to the store.
+- says: If a square isn't in the newest release, try the one before
+  exposes: A field that hasn't changed for years takes one more try for every release since.
+- says: Show each square as soon as it is drawn
+  exposes: For as long as the drawing takes, a screen shows half of the old town and half of the new.
+  shows: half-a-bridge@one-by-one
+levels:
+  mid: Cuts the image into fixed squares, makes smaller levels ahead, and puts copies near people. Splits the drawing over many workers. Sees that old copies are a problem for a new image, and reaches new names with some help.
+  senior: Explains why a view needs the same number of squares at any zoom, and what the levels cost. Works out where a first view's time goes, and what load is left for the store. Replaces an image with new names and one switch at the end, without a push, and keeps the names of what didn't change.
+  staff: Adds up how late a change can show, and what people see when the store is down. Handles two releases at once, a crowd on brand new names, a step back, and when old files may go. Says what a promise to remove a picture can and can't cover.
+rubric:
+- dimension: requirements
+  strong: Asks how large an image is, how fast a view must be, how soon a new image is live, and whether a mix of old and new is allowed.
+  weak: Starts on storage, and never asks how a new image replaces an old one.
+  level:
+    mid: Asks about the size of an image and the speed of a view.
+    senior: Asks how soon a new image must be live, and what may be seen meanwhile.
+    staff: Separates popular places from quiet ones, and agrees a different promise for each.
+- dimension: estimation
+  strong: Compares an image's pixels with a screen's, counts the squares in a view, and works out the trips in a first view.
+  weak: Adds up total storage at length, and decides nothing with it.
+  level:
+    mid: Counts the squares on one screen, and the third that the levels add.
+    senior: Works out where a first view's time goes, and how many workers a flood needs.
+    staff: Works out what reaches the store, on a normal evening and just after a release.
+- dimension: architecture
+  strong: Fixed squares at every level, named by place, drawn by workers from a queue, kept near people, with one small file that says what is current.
+  weak: A server that reads the big image for every view.
+  level:
+    mid: Reaches squares, levels, a store and copies near people.
+    senior: Adds one grid for all images, a queue of repeatable tasks, and new names for new pictures.
+    staff: Keeps the database off the path of a view, and makes going live and going back one small write.
+- dimension: deepDive
+  strong: Explains how a new image reaches a browser that holds the old one, and why nobody ever sees half of each.
+  weak: Says "clear the cache", and can't say what happens to a copy in a browser.
+  level:
+    mid: Sees that a browser's copy can't be cleared, once asked.
+    senior: Names files so that copies are never wrong, and renames only what changed.
+    staff: Covers two releases at once, a planner that dies, and browsers that slept through a release.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: work done before anyone asks, one more small file to open, a change that shows a few minutes late.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the storage that the extra levels cost.
+    senior: Weighs drawing ahead against drawing on request, and picks one for this case.
+    staff: Weighs how long copies live against how fast a change or a removal must show.
+- dimension: communication
+  strong: Draws one screen on every level, and names what breaks before each change.
+  weak: Lists parts, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and says what breaks next.
+    staff: Keeps time for the replacement of an image, which is where the hard part is.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what the browser does when it already has a file. The good answers above are for judging, not for saying. Many candidates know that maps are cut into squares, and say so in the first minute. That''s fine: ask why a view needs about the same number at every zoom, and what the smaller levels cost. Save at least twelve minutes for replacing an image. Most candidates say they would clear the copies. Ask what happens to the copy in a browser, and wait. A candidate who gives each release its own full set of names is on the right road: ask how many files that writes for one town. Drawing the deepest level on request, instead of ahead, is a good design too, if they say what the first viewer waits for. Squares of 512 a side are as good as 256. If they give copies a short life and also keep old names, neither is wrong, but ask what the store sees each minute. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
