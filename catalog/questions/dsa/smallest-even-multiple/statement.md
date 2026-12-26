@@ -1,6 +1,8 @@
-You get a positive integer `n`. Find the smallest positive integer that divides evenly by both 2 and `n`. A number always counts as a multiple of itself.
+You get a positive integer `n`. Return the smallest positive integer that is a multiple of both 2 and `n`.
 
-Return that number.
+A multiple of `n` is `n` times 1, 2, 3 and so on. So every number is a multiple of itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
