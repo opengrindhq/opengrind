@@ -7,7 +7,11 @@ def minimum_lines(stock_prices: list[list[int]]) -> int:
         x0, y0 = points[i - 2]
         x1, y1 = points[i - 1]
         x2, y2 = points[i]
-        # Same steepness exactly when rise1 * run2 == rise2 * run1; no division.
-        if (y1 - y0) * (x2 - x1) != (y2 - y1) * (x1 - x0):
+        rise_before, run_before = y1 - y0, x1 - x0
+        rise_now, run_now = y2 - y1, x2 - x1
+        # Repeat each step until both cover the same days. They share a line only if they rise equally there.
+        height_before = rise_before * run_now
+        height_now = rise_now * run_before
+        if height_before != height_now:
             lines += 1
     return lines
