@@ -1,6 +1,8 @@
-Decide whether a whole number `n` has exactly three positive divisors. Answer `true` if it does, and `false` if it does not.
+You are given a whole number `n`. Return `true` if it has exactly three divisors, and `false` otherwise.
 
-A number `d` divides `n` when dividing `n` by `d` leaves no remainder. Both `1` and `n` count among the divisors of `n`.
+A divisor of `n` is a positive whole number that divides `n` with nothing left over. Both 1 and `n` itself are divisors of `n`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
