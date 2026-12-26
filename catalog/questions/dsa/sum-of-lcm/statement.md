@@ -1,6 +1,10 @@
-Given an integer `n`, find the least common multiple of `n` and each whole number from 1 to `n`, and return the sum of all those least common multiples.
+The least common multiple (LCM) of two numbers is the smallest number above 0 that both of them divide.
 
-The answer can be far larger than a 32-bit signed integer.
+Given an integer `n`, find the LCM of `i` and `n` for each whole number `i` from 1 to `n`. Return the sum of those `n` values.
+
+<figure data-figure="question"></figure>
+
+The answer can be larger than a 32-bit signed integer holds.
 
 ## Constraints
 
