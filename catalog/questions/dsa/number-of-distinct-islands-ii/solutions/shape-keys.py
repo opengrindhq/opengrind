@@ -3,7 +3,7 @@ def count_distinct_islands(grid):
     seen = [[False] * n for _ in range(m)]
 
     def shape_key(cells):
-        # The smallest of the eight turned and flipped copies, each moved so its corner is at (0, 0).
+        # The smallest key of the eight copies. Each copy is slid so its smallest row and column are 0.
         best = None
         for swap in (False, True):
             for sx in (1, -1):
@@ -31,5 +31,6 @@ def count_distinct_islands(grid):
                         if 0 <= ni < m and 0 <= nj < n and grid[ni][nj] == 1 and not seen[ni][nj]:
                             seen[ni][nj] = True
                             stack.append((ni, nj))
-                shapes.add(shape_key(cells))
+                name = str(shape_key(cells))  # the key as text, such as "((0, 0), (0, 1))"
+                shapes.add(name)
     return len(shapes)

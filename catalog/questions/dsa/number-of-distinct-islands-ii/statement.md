@@ -1,13 +1,15 @@
-A grid has `m` rows and `n` columns. Each cell is either land, written `1`, or water, written `0`. Land cells that touch side to side or top to bottom belong to the same island. Cells that touch only at a corner do not join.
+You are given a grid with `m` rows and `n` columns. Each cell is `1` for land or `0` for water. An island is a group of land cells joined up, down, left or right. Cells that touch only at a corner are not joined.
 
-Every cell on the outer edge of the grid is water.
+Two islands have the same shape when one can be laid exactly onto the other. You may slide it, turn it by quarter turns and flip it into its mirror image, in any mix.
 
-Two islands are the same shape when one can be turned into the other. A turn is a quarter, half or three-quarter turn. A flip mirrors the island across a vertical or a horizontal line. Where an island sits on the grid does not matter.
+Return the number of different shapes among the islands. If there is no land, return 0.
 
-Return how many different shapes the islands make.
+The picture shows the second example. The L on the left and the J on the right are mirror images, so they are one shape. The zigzag below them is another, so the answer is 2.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= m, n <= 50`, where `m` is the number of rows and `n` is the number of columns
-- Each value is `0` or `1`
-- Every cell on the outer edge of the grid is `0`
+- `1 <= m, n <= 50`
+- Each `grid[i][j]` is 0 or 1.
+- Every cell on the outer edge of the grid is 0.

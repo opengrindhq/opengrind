@@ -24,13 +24,14 @@ function countDistinctIslands(grid) {
                     }
                 }
             }
-            shapes.add(shapeKey(cells));
+            const name = shapeKey(cells);
+            shapes.add(name);
         }
     }
     return shapes.size;
 }
 
-// The smallest of the eight turned and flipped copies, each moved so its corner is at (0, 0).
+// The smallest key of the eight copies. Each copy is slid so its smallest row and column are 0.
 function shapeKey(cells) {
     let best = null;
     for (let swap = 0; swap < 2; swap++) {

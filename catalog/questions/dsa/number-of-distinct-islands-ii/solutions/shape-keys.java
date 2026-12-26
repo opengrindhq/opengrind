@@ -23,13 +23,14 @@ class Solution {
                         }
                     }
                 }
-                shapes.add(shapeKey(cells));
+                String name = shapeKey(cells);
+                shapes.add(name);
             }
         }
         return shapes.size();
     }
 
-    // The smallest of the eight turned and flipped copies, each moved so its corner is at (0, 0).
+    // The smallest key of the eight copies. Each copy is slid so its smallest row and column are 0.
     private String shapeKey(List<int[]> cells) {
         String best = null;
         for (int swap = 0; swap < 2; swap++) {

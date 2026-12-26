@@ -1,5 +1,5 @@
 def count_distinct_islands(grid):
-    # Wrong on purpose: each island is named by its cells moved to a corner, with no turn or flip.
+    # Wrong on purpose: an island is named by its cells as they stand, slid to the top-left but never turned or flipped.
     m, n = len(grid), len(grid[0])
     seen = [[False] * n for _ in range(m)]
     shapes = set()
@@ -19,5 +19,6 @@ def count_distinct_islands(grid):
                             stack.append((ni, nj))
                 lo_x = min(x for x, _ in cells)
                 lo_y = min(y for _, y in cells)
-                shapes.add(tuple(sorted((x - lo_x, y - lo_y) for x, y in cells)))
+                name = str(tuple(sorted((x - lo_x, y - lo_y) for x, y in cells)))
+                shapes.add(name)
     return len(shapes)

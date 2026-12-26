@@ -31,14 +31,15 @@ public:
                         }
                     }
                 }
-                shapes.insert(shapeKey(cells));
+                vector<pair<int, int>> name = shapeKey(cells);
+                shapes.insert(name);
             }
         }
         return (int)shapes.size();
     }
 
 private:
-    // The smallest of the eight turned and flipped copies, each moved so its corner is at (0, 0).
+    // The smallest key of the eight copies. Each copy is slid so its smallest row and column are 0.
     static vector<pair<int, int>> shapeKey(const vector<pair<int, int>>& cells) {
         vector<pair<int, int>> best;
         for (int swap = 0; swap < 2; swap++) {
