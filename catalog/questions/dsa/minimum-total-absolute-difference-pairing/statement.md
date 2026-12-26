@@ -1,8 +1,10 @@
 You are given two lists of energies, `first` and `second`, each with `n` values.
 
-Pair each entry of `first` with an entry of `second`, so that every entry of `second` is used in exactly one pair. Entries are told apart by position, so equal values may repeat and still count as separate entries. The cost of a pair is the absolute difference of its two values, and the total cost is the sum of the costs of all pairs.
+Pair each value of `first` with a partner from `second`, so that every value of `second` is used in exactly one pair. A value that appears twice counts as two separate values. The cost of a pair is the absolute difference of its two values. The total cost is the sum of the costs of all pairs.
 
-Return the smallest total cost that any such pairing can reach.
+Return the smallest total cost that any pairing can reach.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
