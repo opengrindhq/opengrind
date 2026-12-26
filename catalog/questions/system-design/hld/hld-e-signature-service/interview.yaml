@@ -1,0 +1,193 @@
+# The interviewer's notes for E-Signature Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service where people sign contracts online. Someone uploads a document and names
+  the signers. Each signer gets a link, reads the document and signs. Later, people need to see who signed
+  it and when. How would you build it?
+clarifications:
+- ask: Do signers need an account?
+  answer: No. Most sign once and never come back. They get a link by email. Senders do have accounts.
+- ask: Do they sign in a set order?
+  answer: Yes. The sender sets it, and a signer hears from us only when it's their turn.
+- ask: Can the document change after it's sent?
+  answer: No. To change it, the sender cancels and sends a new one.
+- ask: How long do people have to sign?
+  answer: 14 days unless the sender picks another deadline, with a reminder every three days.
+- ask: Who will check a finished document, and when?
+  answer: Either side, or a court, up to ten years later. They may not trust us.
+  shows: question
+- ask: How many agreements a day?
+  answer: A million, with office hours about five times busier than the average.
+- ask: How big is a document?
+  answer: About {{file_bytes}} each. We take a finished PDF.
+- ask: How sure must we be about who signed?
+  answer: We show who controls an inbox, and a phone if the sender asks for it. We don't check passports.
+- ask: How much does one database take?
+  answer: Say about {{db_writes}}, with room to spare.
+path:
+- phase: Scope, and who checks later
+  minutes: 5
+  steps: []
+- phase: 'A first signature: the file, and the person'
+  minutes: 9
+  steps:
+  - first-signature
+  - exact-file
+  - right-person
+- phase: 'Several signers: turns, emails, reminders, the deadline'
+  minutes: 14
+  steps:
+  - signing-order
+  - next-invite
+  - reminders
+  - one-winner
+- phase: A record nobody can quietly change
+  minutes: 12
+  steps:
+  - history
+  - seal
+- phase: The finished copy, and a check years later
+  minutes: 5
+  steps:
+  - finished-copy
+  - check-later
+probes:
+- step: exact-file
+  first: What exactly do you save when someone taps Sign?
+  push:
+  - A year later there are two copies with different fees. What does your row say about each?
+  good: Saves a hash of the exact file shown, along with who and when. Knows a name or a version number stays the same when the bytes are replaced.
+- step: right-person
+  first: The signer has no account. How do you know who's signing?
+  push:
+  - What if they forward the email?
+  - What does your table give someone who reads it?
+  good: A long random link for each signer, stored only as a hash, with a code to a phone when it matters. Says it shows control of an inbox and a phone, not identity. Opening the link never signs.
+- step: signing-order
+  first: The second signer has their link early, and sends a request straight to your server. What happens?
+  good: The server refuses it. Each signer has a place and a state in the database, and the server checks both when the signature arrives, not when the page is drawn.
+- step: next-invite
+  first: The first signature is saved, and your server crashes a moment later. What does the second signer see?
+  push:
+  - Could they be emailed twice?
+  - When exactly do you tell the first signer it's done?
+  good: The email is a job saved in the same transaction as the signature, sent by a worker that retries. Two emails are possible and harmless, since every link of hers works. "Signed" is shown only once a second machine has the write.
+- step: reminders
+  first: '{{open_now}} are open. How do you send the right reminders this minute?'
+  push:
+  - What happens if that part is down for an hour?
+  good: One saved next time for each agreement, with an index, read every minute by a scheduler. About {{due_a_minute}} are due on average. After an hour down, reminders are late, and each agreement still gets just one.
+- step: one-winner
+  first: Someone taps Sign in the last second before the deadline. Walk me through it.
+  push:
+  - Whose clock decides?
+  good: The tap and the expiry take turns on the agreement's row, and each reads the state again once it holds the lock. The database's clock decides. A refused signer is told clearly that nothing was recorded. A version number checked on each write is as good.
+- step: history
+  first: One of your own database administrators edits an old signature. How would anyone notice?
+  push:
+  - And if they edit the last thing that happened?
+  good: Each event holds the hash of the one before it, so an edit breaks the next link. Sees by themselves that the last event has nothing after it, and that a full rewrite would match itself.
+- step: seal
+  first: That administrator now rewrites every record, so they all agree with each other. What do you do?
+  push:
+  - Who's able to make those, and what stops them being replaced?
+  - What does it not show?
+  good: Each event's hash is signed with a private key in a key service that the database's people can't call. The seals live apart, one for each event, never replaced. A late or repeated job seals whatever is waiting, in order, so it causes no false alarm. It shows a record hasn't changed since, not that it was true.
+- step: finished-copy
+  first: Everyone wants one PDF with all the signatures on it. How do you make it?
+  push:
+  - If nobody can change that file, why keep the rest of your record?
+  good: Keeps the original untouched and builds a finished copy beside it, with a hash of its own. Both go in write-once storage with the evidence. The chain and seals cover agreements still open, and let an outsider check without trusting our storage.
+- step: check-later
+  first: A court has a copy, and doesn't trust you. What can they do?
+  push:
+  - What stops a stranger from looking up everyone else's contracts?
+  good: They hash the copy and compare it with the evidence file, then check the links and the seals with a published public key, on their own computer. A random check code on the certificate finds the evidence, since agreement numbers can be guessed.
+- step: link-safety
+  first: A company's mail scanner opens every link that arrives. What does that do to your design?
+  good: Nothing. Opening a link shows a page, and only the Sign button signs. Phone codes have a cap on tries and die after ten minutes, and new codes are capped too, so nobody can keep guessing or flood a phone.
+- step: any-order
+  first: Two people may sign in either order, and then a third. What changes?
+  good: The two share a place in the order. The next place is invited when nobody at that place is still invited, decided under the agreement's lock.
+- step: database-fails
+  first: Your main database dies just after a signature. What's lost?
+  good: No confirmed signature, because "signed" waited for a second machine. The copy that's further ahead takes over. A signer who saw no answer taps again, and finds it either saved or still theirs to make.
+- step: worker-dies
+  first: The part that builds the finished PDF stalls for two minutes, then carries on. What happens?
+  good: The job was taken back after a minute and done by another worker. The finished copy is saved only if there isn't one, so the late save is refused and there's one copy with one hash. When a service they call is down, jobs wait and retry with a growing delay, and nobody has to restart them.
+- step: ten-years
+  first: It's eight years later, and the key you used has been replaced. Does an old check still pass?
+  good: Every key they've used is published with its dates, and an outside service signed the time of each event, so nobody can back-date with a stolen key. Old evidence is sealed again before a method grows weak.
+- step: false-event
+  first: Could someone inside your company add a signature that never happened?
+  good: It's possible, and they say so. The receipt to the signer, the text service's own record and a second person's approval of code changes make it hard to hide.
+wrong_roads:
+- says: Save a picture of the signature on the PDF
+  exposes: The same picture sits on both copies, so it settles nothing.
+  shows: two-copies@copies
+- says: Save the signature, then send the email
+  exposes: A crash between the two leaves the next signer waiting for an email that never comes.
+  shows: crash-gap@crash
+- says: Check that it's open, then write
+  exposes: The tap and the expiry can both pass the check before either writes.
+  shows: last-second@both-win
+- says: Keep an audit table that only administrators can edit
+  exposes: The administrator is the one person who can change it, and nothing would show it.
+- says: Keep a hash beside each record
+  exposes: Whoever edits the record works out the new hash too.
+- says: Put every contract's hash on a public blockchain
+  exposes: It gives an outside time, but says nothing about who signed, or about turns, crashes and deadlines. An outside time service gives the same for less.
+levels:
+  mid: Saves files and rows in the right places, and gives each signer a secret link. Checks whose turn it is on the server, and sends reminders from a saved time. Ties the signature to the file's hash once asked about two copies.
+  senior: Saves the file's hash without a push, and the email job in the same transaction as the signature. Gets one answer at the deadline, and says whose clock decides. Links each event to the one before, and sees that a full rewrite still passes.
+  staff: Seals each event with a key the database's people can't use, and says what a seal can't show. Lets an outsider check without trusting the service, years later and after a key change. Says what the signer sees in every failure.
+rubric:
+- dimension: requirements
+  strong: Asks who signs, in what order, how long they have, and who checks later. Sees that the checker may not trust the service.
+  weak: Designs a form with a Sign button, and never asks who checks it or when.
+  level:
+    mid: Asks about the order, the deadline and accounts.
+    senior: Asks who will check a finished document, and when.
+    staff: Names who must not be able to change the record, including the service's own people.
+- dimension: estimation
+  strong: Shows quickly that one database takes the load, jobs included, and that files belong elsewhere. Then moves on.
+  weak: Spends ten minutes on sums, or splits the database with no reason.
+  level:
+    mid: Works out agreements a second and the size of the files.
+    senior: Counts the changes for each agreement, and sees that one database is enough.
+    staff: Counts the job writes too, and moves closed agreements out of the database.
+- dimension: architecture
+  strong: Web servers, one database with jobs saved in it, workers for email, seals and copies, a scheduler, and separate stores for files and seals.
+  weak: One server that does everything while the signer waits.
+  level:
+    mid: Reaches files, rows, an email worker and a timed job.
+    senior: Adds the jobs table in the same transaction, and a history of events.
+    staff: Keeps the key, the seals and the database under different people.
+- dimension: deepDive
+  strong: Shows an edit breaking the next link, then a full rewrite that passes, then the seal that catches it.
+  weak: Says "we hash it" or "it's encrypted", and can't say what an insider could still do.
+  level:
+    mid: Explains why the file's hash fits one copy only.
+    senior: Finds that the last event and a full rewrite still pass.
+    staff: Explains what a seal shows, what it can't, and how it's checked ten years later.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a typo means signing again, a late tap may be refused, a locked file can''t be deleted early.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a phone code for the signer.
+    senior: Accepts two emails rather than none, and says why.
+    staff: Weighs a link and a code against a key for each signer.
+- dimension: communication
+  strong: Follows one contract from upload to a check, and names what goes wrong before each fix.
+  weak: Lists parts, and can't say what each one protects against.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with what fails before each change.
+    staff: Keeps time across the phases, and steers toward the insider.
+notes: 'Never hand over a fix. When a candidate is stuck, give them a case instead: two copies with two
+  fees, a crash after a save, a tap in the last second, an edit by an administrator. The heart of this
+  question is the record nobody can quietly change, so leave time for it. A candidate who links records
+  and stops there has done half: ask about someone who rewrites all of them. A row lock and a version
+  number are both right. A queue is fine only if they close the gap between the save and the queue. If
+  they reach for a blockchain, ask what it tells a court that their own design doesn''t. If they ask for
+  a value you don''t have here, let them assume one. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'

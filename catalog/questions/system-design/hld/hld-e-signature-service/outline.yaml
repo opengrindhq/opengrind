@@ -1,0 +1,762 @@
+# E-Signature Service: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is
+# an id in figures.yaml (map:<step> is the growing map's stage for that step).
+#
+# Numbers, all from stated assumptions:
+#   given  agreements_day 1,000,000 agreements a day; changes_each 10 changes an agreement (sent, opened
+#          twice, two phone codes, signed twice, reminded, finished, moved out); jobs_each 14 jobs an
+#          agreement (8 emails, 4 seals, 1 finished copy, 1 evidence file), each added in the transaction that caused it,
+#          then taken and marked done, so job_changes 2 more; peak_factor 5; db_writes 5,000 small
+#          transactions a second one database takes with room to spare; file_bytes 1 MB a file;
+#          files_each 2 (the original and the finished copy); keep_years 10; open_days 3, the days
+#          an agreement stays open on average; remind_days 3; rows_bytes 6 KB of rows an agreement
+#          with its events and jobs; short_row_bytes 200 bytes for the row that stays
+#   sums   peak_changes  = agreements_day x (changes_each + jobs_each x job_changes) x peak_factor
+#                          / 86,400  (about 2,200 a second, under half of db_writes)
+#          files_kept    = agreements_day x file_bytes x files_each x 365 x keep_years  (7.3 PB)
+#          rows_kept     = agreements_day x 365 x keep_years x rows_bytes  (21.9 TB, if none left)
+#          short_rows    = the same agreements x short_row_bytes  (730 GB)
+#          open_now      = agreements_day x open_days  (3 million)
+#          due_a_minute  = open_now / remind_days / 1,440  (about 694 on average)
+#
+# The worked hashes are real SHA-256 values, cut to four characters. A file is stood in for by one
+# line of text: "Fee: $6,000" (66c6), "Fee: $9,000" (f42d), and for the finished copy
+# "Fee: $6,000, signed: Ravi, Lena" (f3fa). An event's hash is taken over its whole line:
+#   agreement 7, Mira sent it to Ravi, then Lena, 2 March 10:00, file 66c6, after 0000            -> c659
+#   agreement 7, Ravi signed, email link, phone code, 6 March 09:12, file 66c6, after c659        -> de55
+#   agreement 7, Lena signed, email link, phone code, 6 March 15:30, file 66c6, after de55        -> c193
+#   agreement 7, finished, 6 March 15:31, file f3fa, after c193                                   -> a4ed
+# Ravi's line alone changed to f42d gives 9c56. The first three all rewritten to f42d give 8b51, b80c, b32e.
+outline: 1
+question: hld-e-signature-service
+
+hard: >-
+  Taking a signature is easy. The hard part comes a year later, when a signer
+  says "that isn't what I signed". The record must show which exact file was
+  signed, by whom, when, and in what order. And it must show that nobody changed
+  it since, including the people who run the database.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, one-hard-idea]
+  why: >-
+    The load is small, so no number breaks this design. What breaks it is one
+    contract meeting real life: a guessed link, a crash, a tap at the deadline, a
+    changed record. So we open with a dispute, two copies of a contract that
+    carry the same two signatures and different fees. Then we follow that contract
+    from upload to the day the dispute is settled. Every step starts from
+    something that goes wrong with this one contract, and adds the one part that
+    fixes it. The hard idea, a history that can't be quietly edited, comes in
+    steps 8 and 9, on three events with real hashes. The last step answers the
+    opening.
+
+example:
+  story: >-
+    Mira runs a design studio. She sends a contract with a fee of $6,000. Ravi, a
+    freelancer, signs first. Lena, the studio's finance director, signs second. A
+    year later Ravi shows a copy that says $9,000, with the same two signatures.
+  small: >-
+    Agreement 7. Sent on Monday 2 March at 10:00, with 14 days to sign. Ravi signs
+    on 6 March at 09:12, Lena at 15:30 the same day. The $6,000 file's hash starts
+    66c6 and the $9,000 file's starts f42d. All times are UTC.
+  values:
+    agreement: 7
+    sender: Mira
+    signers: [Ravi, Lena]
+    fee: '$6,000'
+    disputed_fee: '$9,000'
+    sent: '2 March 10:00'
+    ravi_signs: '6 March 09:12'
+    lena_signs: '6 March 15:30'
+    deadline: '16 March 10:00'
+    file_hash: 66c6
+    disputed_hash: f42d
+
+scope:
+  asks:
+    - you: Do signers need an account?
+      them: No. Most sign once and never come back. They get a link by email. Senders do have accounts.
+    - you: Do they sign in a set order?
+      them: Yes. The sender sets it, and a signer hears from us only when it's their turn.
+    - you: Can the document change after it's sent?
+      them: No. To change it, the sender cancels and sends a new one.
+    - you: How long do people have to sign?
+      them: 14 days unless the sender picks another deadline, with a reminder every three days.
+    - you: Who will check a finished document, and when?
+      them: Either side, or a court, up to ten years later. They may not trust us.
+    - you: How many agreements a day?
+      them: A million, with office hours about five times busier than the average.
+  must:
+    - Send a document to several signers, one after another, each with their own link.
+    - Record who signed, when, and exactly which file.
+    - Remind people who haven't signed, and close the agreement at its deadline.
+    - Give everyone a finished copy, and let anyone check it years later.
+  well:
+    - A signature we have confirmed is never lost.
+    - 'Any later change to a file or its record can be detected, even one made by someone who runs the database.'
+    - '{{peak_changes}} at the busiest time.'
+  not_now:
+    - Editing or negotiating the document. We take a finished PDF.
+    - Checking passports or ID cards. We show who controls an inbox and a phone.
+    - 'Each country''s law on which contracts may be signed online. We keep the evidence it asks for.'
+
+numbers_that_matter:
+  - n: peak_changes
+    decides: 'One database is enough, at under half of the {{db_writes}} it takes, jobs included. So one agreement''s whole state stays in one place, and one transaction can change it.'
+  - n: files_kept
+    decides: 'The files don''t belong in that database. They go in a store made for files.'
+
+steps:
+  - id: first-signature
+    title: Let Ravi sign a contract online
+    reason:
+      kind: requirement
+      says: 'Mira has a contract as a PDF. Ravi should open a web page, read it, and sign.'
+    idea: >-
+      One web server, one database and one file store. Mira uploads the PDF. The
+      server saves it in object storage, a store for whole files such as S3, and
+      adds a row to the database: agreement 7, its file's name, its signer. It
+      emails Ravi the address of a page. The page shows the file and a Sign button.
+      When Ravi taps it, the server saves a signature row: Ravi, agreement 7, the
+      time.
+    moves: [simplest-design]
+    options:
+      - try: 'Keep the PDFs in the database too'
+        verdict: 'works at a cost'
+        why: '{{files_kept}} of files over ten years, in a database whose rows are tiny'
+      - try: 'Files in object storage, rows in the database'
+        verdict: 'our pick'
+    cost: Two stores to keep in step. The file is saved first, so a row never points at nothing.
+    leaves_open: The signature row names an agreement. It says nothing about what the file said.
+    numbers: [files_kept]
+    term: object-storage
+    pictures: [map:first-signature, first-rows]
+    ask: Mira has a PDF and Ravi has a browser. What's the least we need to let him sign it?
+    wrong:
+      - says: 'Save a picture of his signature on the PDF, and nothing else'
+        breaks: 'a picture can be copied onto any file, and it doesn''t say when he signed'
+    exit: What does the signature row say after Ravi signs, and what doesn't it say?
+
+  - id: exact-file
+    title: Tie the signature to the exact file
+    reason:
+      kind: example
+      says: 'Someone replaces agreement 7''s file with the $9,000 copy. The row still says "Ravi signed agreement 7". It fits both copies.'
+    idea: >-
+      Save a hash of the file, a short fingerprint worked out from its bytes, using
+      SHA-256. The same bytes always give the same hash. Nobody knows how to make a
+      second file with a given file's hash. The server hashes the PDF when Mira sends
+      it, and that hash belongs to the agreement for good. Each time the page
+      loads the file, the server hashes it again, and refuses to show one that doesn't
+      match. When Ravi signs, his row keeps the hash of the file he was shown. A
+      correction means a new agreement, signed from the start.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      The $6,000 file hashes to 66c6. Change one digit, to $9,000, and it hashes to
+      f42d. Ravi's row now reads: Ravi, agreement 7, file 66c6, 6 March 09:12. It
+      fits one copy only.
+    options:
+      - try: 'Save the file''s name and version number'
+        verdict: breaks
+        why: 'the name stays the same when the bytes behind it are replaced'
+      - try: 'Save a second copy of the whole file with each signature'
+        verdict: 'works at a cost'
+        why: 'it shows what was signed, but every signer adds another whole copy'
+      - try: 'Save the file''s hash with each signature'
+        verdict: 'our pick'
+    cost: Fixing a typo means cancelling, sending again, and collecting every signature again.
+    leaves_open: We know what was signed. We don't know it was Ravi who signed it.
+    numbers: []
+    term: cryptographic-hash
+    pictures: ['two-copies:hashed', map:exact-file]
+    ask: The row says Ravi signed agreement 7. Two copies of agreement 7 exist. What should the row have kept?
+    wrong:
+      - says: 'The file''s name and version number'
+        breaks: 'both stay the same when the bytes behind them are replaced'
+      - says: 'A picture of the signed page'
+        breaks: 'the picture can be edited as easily as the file'
+    exit: Why does Ravi's row now fit the $6,000 copy and not the $9,000 one?
+
+  - id: right-person
+    title: Know that it was Ravi
+    reason:
+      kind: example
+      says: 'Ravi''s page is at /agreements/7/sign. Anyone who types that address can sign as Ravi.'
+    idea: >-
+      Give each signer their own link, with a long random token in it, and send it
+      only to that signer's email. Nobody can guess it. It works for one signer on
+      one agreement, until the deadline. The database keeps only the token's hash,
+      so reading the table gives nobody a working link. A link lets in whoever
+      holds it, so a forwarded one still works. For contracts that matter, Mira
+      adds Ravi's phone number, and signing also needs a code we text to it. The
+      signature row keeps which checks he passed. Mira has an account, and the server checks
+      that each agreement she changes is hers. Opening the link never signs:
+      mail scanners open links by themselves. Only the Sign button does.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Make every signer open an account'
+        verdict: 'works at a cost'
+        why: 'a password for people who sign once, and it still starts from an email link'
+      - try: 'A secret link to their email'
+        verdict: 'works at a cost'
+        why: 'shows someone could read Ravi''s inbox; often enough, but it can be forwarded'
+      - try: 'The secret link, plus a code to their phone'
+        verdict: 'our pick'
+        why: 'for contracts that matter, such as this one'
+    cost: >-
+      One more thing for the signer to do. And it shows that someone held Ravi's
+      inbox and his phone, which isn't the same as seeing his passport.
+    leaves_open: Ravi can sign. Lena must sign too, and only after him.
+    numbers: []
+    term: bearer-token
+    pictures: [link-and-code, map:right-person]
+    ask: Ravi has no account with us. How do we know the person who taps Sign is Ravi?
+    wrong:
+      - says: 'Ask him to type his name'
+        breaks: 'anyone can type "Ravi"'
+      - says: 'Email him a secret link, and stop there'
+        works_at_a_cost: 'if he forwards the email, whoever gets it can sign as him'
+    exit: What does the link show about the signer, and what does the code add?
+
+  - id: signing-order
+    title: Ask Lena only after Ravi has signed
+    reason:
+      kind: requirement
+      says: 'Lena signs for the studio only once Ravi has agreed. If both links go out at once, she may sign first.'
+    idea: >-
+      Write down whose turn it is. Each signer has a place in the order and a state:
+      waiting, invited or signed. The agreement has a state too: open, signed,
+      declined, cancelled or expired. Only listed moves are allowed, which makes it
+      a state machine. Mira sends, so Ravi is invited and Lena waits. Ravi signs, so
+      he is signed and Lena is invited. Lena signs, nobody is left, and the
+      agreement is signed. The server checks the state when Sign is tapped. If
+      Lena somehow has a link early, it says it isn't her turn yet.
+    moves: [numbered-flow]
+    cost: One signer who does nothing holds up everyone after them.
+    leaves_open: Ravi's signature moves the turn to Lena in the database. Lena doesn't know that until an email reaches her.
+    numbers: []
+    term: state-machine
+    pictures: [turns, agreement-states, map:signing-order]
+    ask: How does the server know whether Lena may sign right now?
+    wrong:
+      - says: 'Email both, and ask Lena to wait for Ravi'
+        breaks: 'nothing stops her signing first'
+      - says: 'Hide the Sign button until it''s her turn'
+        breaks: 'a request sent straight to the server still goes through'
+    exit: What two things change when Ravi signs, and where is Lena's turn checked?
+
+  - id: next-invite
+    title: Make sure Lena's email goes out
+    reason:
+      kind: example
+      says: 'Ravi''s signature is saved. Then the server crashes, before it emails Lena. She waits for an email, and Mira waits for her.'
+    idea: >-
+      Save the email as a job, in the same transaction as the signature. A
+      transaction is a group of database changes that all happen or none do. So
+      either Ravi has signed and Lena's email is on the list, or neither is true.
+      This list is called an outbox. A separate worker, the email sender, takes
+      jobs from it, sends them, and marks them done. A taken job that isn't done
+      within a minute goes back on the list. The sender makes Lena's link just
+      before it sends, and saves its token's hash first. A signer can hold several links,
+      and each one works.
+    moves: [break-every-step, options-with-verdicts]
+    options:
+      - try: 'Email Lena, then save the signature'
+        verdict: breaks
+        why: 'if the save fails, Lena is invited and Ravi hasn''t signed'
+      - try: 'Save the signature, then put a message on a queue'
+        verdict: breaks
+        why: 'a crash between the two loses the message, just as it lost the email'
+      - try: 'Save the signature and the email job together'
+        verdict: 'our pick'
+    why_enough: >-
+      Before anyone sees "signed", a second machine must have the write too. The
+      database runs as one main machine and two copies, and a transaction counts
+      as saved once either copy has it. If neither copy answers, the page says
+      "We can't confirm your signature yet", keeps asking, and Lena isn't
+      emailed. So a signature we have confirmed survives the loss of a machine.
+    cost: >-
+      If the sender crashes after sending and before marking the job done, Lena gets two
+      emails. Both links are hers and both work, so that's harmless. And every
+      signature waits a few milliseconds for the second machine.
+    leaves_open: An email sent isn't an email read.
+    numbers: []
+    term: transactional-outbox
+    pictures: ['crash-gap:crash', 'crash-gap:together', map:next-invite]
+    ask: The server crashes right after saving Ravi's signature, before it emails Lena. How do we make sure she still gets it?
+    wrong:
+      - says: 'Send the email first, then save'
+        breaks: 'if the save fails, Lena is invited though Ravi hasn''t signed'
+      - says: 'Put a message on a queue after saving'
+        breaks: 'the same crash can come between the save and the queue'
+    exit: Why can Lena get the email twice, but never miss it because of a crash?
+
+  - id: reminders
+    title: Remind Ravi, and stop at the deadline
+    reason:
+      kind: requirement
+      says: 'Ravi got his email on Monday, and by Thursday he hasn''t signed. We promised a reminder every three days, and a close at the deadline.'
+    idea: >-
+      Give each open agreement one time: when we must next do something about it.
+      For agreement 7, that's 5 March at 10:00, the first reminder. A scheduler, a
+      worker that wakes every minute, asks the database for agreements whose time has
+      passed. An index on that column keeps them sorted by time, so it reads only
+      the due ones, {{due_a_minute}} on average, and none of the {{open_now}} that are open. For each, one transaction
+      adds a reminder to the outbox and sets the next time, 8 March. Only hashes of tokens
+      are stored, so a reminder can't repeat the old link. It carries a new one, and the
+      earlier ones keep working. If Ravi signs
+      first, his transaction sets it to Lena's first reminder instead. The last time
+      is always the deadline, 16 March at 10:00. Then it sets the state to expired
+      and tells everyone.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Set a timer in the server''s memory'
+        verdict: breaks
+        why: 'a restart forgets every timer'
+      - try: 'Read every open agreement each minute'
+        verdict: 'works at a cost'
+        why: 'millions of rows read to find the hundreds that are due'
+      - try: 'A message on a queue that arrives in three days'
+        verdict: 'works at a cost'
+        why: 'Ravi may sign first, so each message must check the state anyway, and many queues don''t hold one that long'
+      - try: 'One next time per agreement, indexed'
+        verdict: 'our pick'
+    cost: >-
+      A reminder can be a minute late. If the scheduler is down for an hour, reminders are
+      an hour late, and each agreement still gets one, not one for each minute missed.
+    leaves_open: The scheduler closes an agreement at 10:00. What if Lena taps Sign at that same second?
+    numbers: [open_now, due_a_minute]
+    term: scheduler
+    pictures: [fourteen-days, due-list, map:reminders]
+    ask: Millions of agreements are open, each with its own next reminder. How do we find the ones due this minute?
+    wrong:
+      - says: 'A timer in memory for each agreement'
+        breaks: 'a restart forgets every timer'
+      - says: 'Look at every open agreement each minute'
+        works_at_a_cost: 'millions of rows read to find the hundreds that are due'
+    exit: How does the scheduler find the due agreements without reading the others?
+
+  - id: one-winner
+    title: Let only one change win at the deadline
+    reason:
+      kind: example
+      says: 'Suppose Lena leaves it late, and taps Sign just before the deadline, as the scheduler wakes to expire the agreement. Both read "open". Lena is told "signed". Then the scheduler overwrites that with "expired", and emails everyone.'
+    idea: >-
+      Take turns on the row. Every change to agreement 7 first locks its row, reads the
+      state again, and only then writes. Whoever comes second waits, then sees what the
+      first one did. If Lena got the lock first, the scheduler finds it signed and does
+      nothing. One clock decides what "before" means: the database's, read once the
+      lock is held. At or past the deadline, a signature is refused, even if the
+      scheduler is late and the row still says open. Cancelling, declining and
+      tapping Sign twice go through the same lock. Ravi's second tap finds him
+      signed, and shows the same confirmation.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Check the state, then write, with no lock'
+        verdict: breaks
+        why: 'both checks can pass before either write'
+      - try: 'A lock in a cache, such as Redis'
+        verdict: 'works at a cost'
+        why: 'it can expire while its holder is still working, and the row it guards is in the database anyway'
+      - try: 'Lock the row in the database'
+        verdict: 'our pick'
+        why: 'a version number checked on each write works too'
+    cost: >-
+      A tap in the last second may be refused. Lena is told the agreement expired and her
+      signature wasn't recorded, and Mira can send it again. And nothing slow may
+      happen while the row is locked: no emails, no PDF work.
+    leaves_open: The live record is now right. But it's rows in a database, and rows can be edited later.
+    numbers: []
+    term: row-lock
+    pictures: ['last-second:both-win', 'last-second:in-turn']
+    ask: Lena taps Sign as the scheduler expires the agreement. Both saw it open. How do we get one answer?
+    wrong:
+      - says: 'Check that it''s open before writing'
+        breaks: 'both checks can pass before either write'
+      - says: 'Trust the time on Lena''s computer'
+        breaks: 'she can set that clock to anything'
+    exit: Lena and the scheduler reach the row together. What does the second one see, and whose clock decides?
+
+  - id: history
+    title: Notice when an old record is changed
+    reason:
+      kind: example
+      says: 'Months later, someone with access to our database changes the hash in Ravi''s row from 66c6 to f42d. The row now fits the $9,000 copy, and nothing looks wrong.'
+    idea: >-
+      Keep a history that breaks when it's edited. Every act on an agreement adds an
+      event: which agreement, what happened, who, when, how they were checked, and the
+      file's hash. The acts are sent, signed, declined, cancelled, expired and finished.
+      Reminders and opened links aren't acts, and go in an ordinary log. Events are only ever added. Each one also holds the hash of the event before it. So
+      the events form a hash chain. Change an old event and its hash changes, but
+      the next event still holds the old one. The two no longer match. Each agreement has its
+      own chain, and an event is added under the same row lock, in the same transaction as
+      the change it records.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    worked: >-
+      Three events: sent, whose hash is c659; Ravi signed, after c659, de55; Lena signed,
+      after de55, c193. Now change 66c6 to f42d in Ravi's event. Its hash becomes
+      9c56. Lena's event still says it comes after de55. The chain is broken between
+      them, so something before Lena's event was changed.
+    options:
+      - try: 'Take away everyone''s right to edit'
+        verdict: 'works at a cost'
+        why: 'worth doing, but someone always runs the database, and an edit would leave no trace'
+      - try: 'One chain for every agreement we have'
+        verdict: 'works at a cost'
+        why: 'every signature waits for the one before it, and checking one contract needs everyone else''s events'
+      - try: 'One chain for each agreement'
+        verdict: 'our pick'
+    cost: An event is never corrected. A mistake is fixed by adding another event that says so.
+    leaves_open: >-
+      Two edits still pass. Nothing follows the last event, so an edit to that one
+      breaks no link. And someone who can edit one event can edit the ones after it too, and
+      work out every hash again.
+    numbers: []
+    term: hash-chain
+    pictures: ['chain:linked', 'chain:one-edited', map:history]
+    ask: Someone with database access edits Ravi's old record. How could the records themselves show it?
+    wrong:
+      - says: 'Save a hash beside each record'
+        breaks: 'whoever edits the record also updates the hash beside it'
+      - says: 'Take away edit rights'
+        works_at_a_cost: 'someone still runs the database, and their edit would leave no trace'
+    exit: Ravi's event is edited. Where does the chain break, and why there?
+
+  - id: seal
+    title: Notice when the whole history is rewritten
+    reason:
+      kind: example
+      says: 'The insider edits all three events and works out each hash again: 8b51, b80c, b32e. Every link matches. The $9,000 copy now has a perfect history.'
+    idea: >-
+      Seal every event's hash with a key the database's people don't have. This is a digital
+      signature: a private key makes it, a public key checks it, and nobody can make
+      one without the private key. It's our service's seal, not Ravi's signature. The
+      private key stays inside a key service that signs but never hands it out, and only
+      the sealer may call it. Each event's transaction adds a seal job to the outbox. The
+      sealer, a separate worker, takes the job. It reads the last hash it sealed from the
+      seal store, then every event after it, in order. It checks that each follows the one before,
+      and has each hash signed. So jobs may run out of order or twice: a seal already there for the
+      same hash means the work is done, and one for a different hash sets off the alarm. The
+      seal store is separate from the database. Only the sealer can add to it, and it takes one
+      seal for each event and refuses a second. Then Ravi is emailed a receipt: his event's
+      full line, which holds 66c6, with its hash and seal.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    worked: >-
+      The seal made on 6 March for the third event is for c193, the last hash of the true
+      history. The rewritten history ends in b32e. Someone who runs the database can't
+      call the key service, so there's no seal for b32e, and the check fails.
+    options:
+      - try: 'Compare with a copy of the database'
+        verdict: 'works at a cost'
+        why: 'a live copy repeats the edit; an old backup shows a difference, but not which side is true'
+      - try: 'Hash with a secret only our servers know'
+        verdict: 'works at a cost'
+        why: 'checking needs the same secret, so an outsider has to take our word'
+      - try: 'Seal with a private key, check with a public one'
+        verdict: 'our pick'
+    cost: >-
+      A seal comes seconds after its event, and an edit in that gap would be sealed.
+      If the key service is down, signing goes on, seals wait, and that gap lasts until it's back. And a seal shows a
+      record hasn't changed since. It can't show the record was true. Someone who controls
+      the sealer as well as the database could still seal a lie, so different people run them.
+    leaves_open: Everyone has signed, and the history is sealed. Nobody has a document to keep.
+    numbers: []
+    term: digital-signature
+    pictures: ['chain:all-edited', 'chain:sealed', map:seal]
+    ask: The insider edits every event and works out every hash again, so the chain matches. What can we add that they can't redo?
+    wrong:
+      - says: 'Keep a live copy of the database'
+        breaks: 'the copy repeats the edit within a second'
+      - says: 'Use a longer hash'
+        breaks: 'anyone can work out a hash, however long it is'
+    exit: The rewritten chain matches itself. What doesn't it match, and why can't the insider fix that?
+
+  - id: finished-copy
+    title: Make a copy everyone can keep
+    reason:
+      kind: example
+      says: 'Mira, Ravi and Lena want one file with both signatures. But drawing a signature on the contract changes its bytes, and so its hash. And a file that can be deleted or replaced leaves nothing to check.'
+    idea: >-
+      Keep two files. The original stays as it was sent, so 66c6 still fits it. A worker,
+      the copy maker, builds the finished copy: the same pages with both signatures drawn
+      on, and a certificate page. That page lists agreement 7, each signer, the time,
+      how they were checked, the original's hash, and a long random check code. The finished
+      copy gets a hash of its own, f3fa, saved as the fourth event and sealed. Once every
+      seal exists, the sealer adds a job, and the copy maker saves the history and its seals
+      together in a file, the evidence file. All three go in write-once
+      storage: the store refuses to change or delete them for ten years. Then agreement 7's
+      events, signatures and jobs leave the database, and one short row stays. Declined, cancelled and
+      expired agreements leave the same way. Kept there,
+      ten years of them would be {{rows_kept}}.
+    moves: [options-with-verdicts]
+    why_enough: >-
+      Write-once storage doesn't replace the chain and the seals. They protect an agreement
+      while it's still open, before there's an evidence file to lock. And they let an outsider check the
+      record without taking our word for how we store it.
+    options:
+      - try: 'Draw Ravi''s signature on the file, then send that to Lena'
+        verdict: 'works at a cost'
+        why: 'Lena signs a different file from Ravi, so there''s a hash for each signer to explain'
+      - try: 'Draw the signatures on, and keep only that'
+        verdict: breaks
+        why: 'its hash isn''t the one anybody signed'
+      - try: 'Keep the original, and make a finished copy beside it'
+        verdict: 'our pick'
+    cost: >-
+      Two files and an evidence file for every agreement, for ten years. A file
+      saved by mistake can't be deleted early. The original is locked from the day it's sent, and that
+      lock is extended to ten years once everyone has signed.
+    leaves_open: We have the evidence. Someone has to be able to use it.
+    numbers: [rows_kept]
+    term: write-once-storage
+    pictures: [two-files, map:finished-copy]
+    ask: Everyone wants a file with both signatures on it. What happens to the hash if we draw them on the contract?
+    wrong:
+      - says: 'Draw them on, and hash the file again'
+        breaks: 'the new hash isn''t the one Ravi and Lena signed, so their events no longer fit the file'
+      - says: 'Draw each signature on as it''s made'
+        works_at_a_cost: 'each signer signs a different file, with a hash each to explain'
+    exit: Why are there two files, and which one's hash is in Ravi's event?
+
+  - id: check-later
+    title: Settle the argument a year later
+    reason:
+      kind: example
+      says: 'Ravi shows his copy, which says $9,000. Mira''s says $6,000. Both show agreement 7 and the same two signatures.'
+    idea: >-
+      A check page for anyone who holds a copy. You give it the file and the check code from
+      its certificate page. The agreement's number won't do, since numbers can be guessed. The
+      evidence file's name is made from the code's hash, so the code finds it. The page asks three
+      questions. Is this file's hash the original's or the finished copy's? Does each event
+      follow the one before? Is each seal good, by our public key? Mira's copy
+      passes all three. Ravi's fails the first. The original we kept says
+      $6,000, its hash is in Ravi's own event, and that event's full line is in the receipt we
+      emailed him that day. Whoever has the code can download the evidence file and check it on
+      any computer, so nobody has to trust our page, or our storage. The public key doesn't come
+      from that file, since a forger could put in their own. We publish it, and an outside
+      company, trusted to check who owns a key, vouches that it's ours.
+    moves: [tiny-example, numbered-flow]
+    options:
+      - try: 'Compare the signatures by eye'
+        verdict: breaks
+        why: 'both copies show the same two signatures'
+      - try: 'Look the file up by its hash alone'
+        verdict: 'works at a cost'
+        why: 'a changed file and one we never saw give the same answer: not found'
+      - try: 'Find the agreement by its check code, then compare the file with it'
+        verdict: 'our pick'
+    cost: >-
+      The match is on exact bytes. A copy opened and saved again by a PDF app fails too,
+      though its words are the same. So the page says "not the file that was signed",
+      never "forged", and shows whoever has the code our stored copy to compare.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: non-repudiation
+    pictures: [three-checks, map:check-later]
+    ask: Two copies, two fees, the same signatures. How does a stranger find out which one was signed?
+    wrong:
+      - says: 'Compare the signatures on the two copies'
+        breaks: 'they''re the same on both'
+      - says: 'Ask us to look in our database'
+        works_at_a_cost: 'the stranger then has to trust us, and we work for Mira'
+    exit: Which of the three checks does the $9,000 copy fail, and what would an edited history fail?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-sign
+      title: Ravi signs, end to end
+      lines:
+        - Ravi opens his link. The server finds the token's hash, and texts a code to his phone.
+        - He enters the code. The server loads the file, checks its hash, and shows it.
+        - He taps Sign. The server locks agreement 7, and checks that it's open, before its deadline, and his turn.
+        - In one transaction it marks him signed, invites Lena, adds his event to the chain, and adds the email and seal jobs.
+        - Once a second machine has the write, the page tells Ravi he has signed.
+        - The email sender makes Lena's link and emails it.
+        - The sealer checks and seals every event since its last seal, Ravi's included. Then his receipt goes out.
+    - id: flow-finish
+      title: From the last signature to a finished copy
+      lines:
+        - Lena signs. Nobody is left, so the same transaction sets the agreement to signed, and adds a job for the copy maker.
+        - The copy maker builds the finished copy from the original, and saves it only if there isn't one already.
+        - It adds the fourth event, with the finished copy's hash, to the chain.
+        - The sealer seals Lena's event, then the fourth, and adds the evidence job.
+        - The copy maker saves the evidence file, with every event and seal.
+        - Everyone is emailed the finished copy, and the rows leave the database.
+    - id: flow-check
+      title: A stranger checks a copy
+      lines:
+        - They give the check page a file and the check code from its certificate page.
+        - The page uses the code to read the agreement's evidence file from write-once storage.
+        - It hashes the file, and compares that with the original's hash and the finished copy's.
+        - It works out each event's hash again, and checks the seals with the public key.
+        - It says which checks passed, and what each failure means.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: link-safety
+    title: 'Links that are scanned, guessed or stolen'
+    covers: 'mail scanners that open links, how long a token must be, limits on tries at a phone code and on new codes, a bounced email or a wrong address, and turning off a link that reached the wrong person'
+    pictures: [link-opened]
+  - id: any-order
+    title: 'Signers who can sign in any order'
+    covers: 'two signers who share a place in the order, how the turn moves only when both have signed, what a decline does, and replacing a signer halfway'
+    pictures: [shared-turn]
+  - id: on-screen
+    title: 'Was the file on screen the file we hashed?'
+    covers: 'a PDF can hide layers or run scripts that change what it shows; refusing or flattening those before sending, showing page images made from the hashed file, and what the event keeps about what was shown'
+  - id: database-fails
+    title: 'The database fails just after Ravi signs'
+    covers: 'why a copy that lags would lose his signature, what a signer sees and what a second tap does after a failover, a signature whose answer never came, and splitting by agreement if one database is ever too small'
+    pictures: [failover]
+  - id: worker-dies
+    title: 'A worker that stops halfway'
+    covers: 'a job taken back after a minute, a slow worker that finishes late, a finished copy built twice and saved once, waiting out an outage, and alarms on the oldest job waiting'
+    pictures: [taken-twice]
+  - id: ten-years
+    title: 'Checking a seal ten years later'
+    covers: 'an outside time service that signs the hash and the time so that even we can''t back-date a seal, changing the key, a stolen key, and sealing again before an algorithm grows weak'
+    pictures: [seal-years]
+  - id: false-event
+    title: 'What a seal can''t show'
+    covers: 'an insider who adds a false event before it is sealed, or runs changed code; what the signers'' receipts and split duties catch; and why most services don''t give each signer a key of their own'
+  - id: keep-and-delete
+    title: 'Keeping files, and deleting them'
+    covers: 'locking files for ten years when a person asks to be forgotten, deleting agreements nobody finished, a separate encryption key for each agreement, and the order in which rows leave the database'
+
+pictures:
+  - id: question
+    shows: 'Who sends, who signs, and who checks later'
+    kind: 'question picture: people, an unknown, and what it serves'
+    look: sketch
+    where: scope
+  - id: db-load
+    shows: 'Our busiest time against what one database takes'
+    kind: 'bars to scale'
+    look: clean
+    where: numbers
+  - id: agreement-states
+    shows: 'The states of one agreement, one way in and four ways out'
+    kind: 'state diagram'
+    look: sketch
+    where: signing-order
+  - id: two-copies
+    shows: 'Two copies of agreement 7: the same signatures, two fees, then their hashes'
+    kind: 'question picture: two pages side by side'
+    look: sketch
+    where: [question, exact-file]
+    stages: [copies, hashed]
+    note: 'the question shows only the two copies; exact-file shows the files as sent, without ink, and adds each hash, and the signature row that fits one of them'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [first-signature, exact-file, right-person, signing-order, next-invite, reminders, history, seal, finished-copy, check-later]
+    note: >-
+      web server, database, file store and email from the start; exact-file and signing-order only change a
+      note; one-winner shows the stage before; the outbox and email sender come at next-invite
+  - id: first-rows
+    shows: 'The agreement row and the signature row after Ravi signs'
+    kind: 'two small tables'
+    look: clean
+    where: first-signature
+  - id: link-and-code
+    shows: 'Ravi, a stranger and a forwarded email at the signing page'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: right-person
+    stages: [link, code]
+  - id: turns
+    shows: 'Whose turn it is: sent, after Ravi, after Lena'
+    kind: 'state step-through'
+    look: sketch
+    where: signing-order
+  - id: crash-gap
+    shows: 'A crash between saving Ravi''s signature and emailing Lena'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: next-invite
+    stages: [crash, together]
+  - id: fourteen-days
+    shows: 'Agreement 7''s next times, if nobody signs'
+    kind: timeline
+    look: clean
+    where: reminders
+  - id: due-list
+    shows: 'Open agreements sorted by next time, with a line at now'
+    kind: 'table with a marker'
+    look: sketch
+    where: reminders
+  - id: last-second
+    shows: 'Lena and the scheduler at the deadline'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: one-winner
+    stages: [both-win, in-turn]
+  - id: chain
+    shows: 'Three events and their hashes: linked, one edited, all edited, sealed'
+    kind: 'linked boxes, step-through'
+    look: sketch
+    where: [history, seal]
+    stages: [linked, one-edited, all-edited, sealed]
+    note: 'the hashes are the real ones listed at the top of this file'
+  - id: two-files
+    shows: 'The original, the finished copy, and the evidence file'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: finished-copy
+  - id: three-checks
+    shows: 'Mira''s copy, Ravi''s copy and an edited history against the three checks'
+    kind: 'grid of passes and fails'
+    look: sketch
+    where: check-later
+  - id: flow-sign
+    shows: 'Ravi signs, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-finish
+    shows: 'From the last signature to a finished copy'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-check
+    shows: 'A stranger checks a copy'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: link-opened
+    shows: 'A mail scanner opens Ravi''s link before he does'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: shared-turn
+    shows: 'Two signers who share a place, then the next one'
+    kind: 'state step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: failover
+    shows: 'The database fails just after Ravi signs'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: taken-twice
+    shows: 'A slow copy maker and its replacement'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: seal-years
+    shows: 'A real seal''s outside time inside its key''s dates, and a stolen key''s outside them'
+    kind: 'timeline over ten years'
+    look: clean
+    where: 'go deeper'
