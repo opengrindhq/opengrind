@@ -1,0 +1,145 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: "Design the system that puts a finished release on every server that runs a service. Take Cart, with {{cart_servers}} over {{regions}}, which ships many times a day. Shoppers must never notice a rollout. You must know which release each server runs. A bad release must be gone within about a quarter of an hour once its failures show, even in a region that is cut off."
+plan:
+- part: 'Scope: spare servers, two releases at once, how fast to go back'
+  minutes: 5
+- part: One server, then many
+  minutes: 8
+- part: Two releases together, a crash halfway, what runs where
+  minutes: 12
+- part: A quick switch, a trial and the way back
+  minutes: 12
+- part: Region by region, and one region alone
+  minutes: 8
+checkpoints:
+- id: paying
+  case: Asha is paying on Server 1 when its turn comes. Does her payment finish?
+  passes: Yes. The server gets nothing new, her request finishes, and only then does it change. It returns after a health check.
+  steps: [out-of-traffic]
+  hints:
+  - Who decides which server her next request goes to?
+  - The server can stop taking new requests before it stops working.
+  - Ask the balancer to send nothing new, wait for open requests, change, test, then bring it back.
+- id: evening-peak
+  case: It's the evening peak, a rollout is on, and three machines in a region break. Can the region still serve everyone?
+  passes: "Yes. A batch takes {{region_batch}} of the spare servers, and as many are kept for breakdowns."
+  steps: [batches]
+  hints:
+  - How many of a region's servers does its peak need?
+  - A rollout and a breakdown can happen at the same time.
+  - Take out only half of the spare servers, and count broken ones towards the share that is out.
+- id: mixed-save
+  case: Asha's page comes from release 42 and her save goes to a server on 41. Is her gift note kept?
+  passes: The case can't arise. No page shows the gift note box until every server can save one.
+  steps: [side-by-side]
+  hints:
+  - Which servers may show the box, and when?
+  - The code that saves a note can go out before the box appears.
+  - Add the column, ship 42 with the box hidden, and show it when no server runs 41.
+- id: laptop-dies
+  case: The program driving the rollout dies while Server 4 is changing. Who finishes the job?
+  passes: Server 4 finishes by itself, and a new controller carries on with Server 5 from the saved targets.
+  steps: [targets]
+  hints:
+  - Where is the plan written down?
+  - What if each server knew what it should run?
+  - Save a target for each server, and let a program on the server work towards it.
+- id: late-controller
+  case: Your controller goes quiet, a spare takes over, and then the first one wakes up. Can it undo the spare's work?
+  passes: No. The spare took the next controller number. Writes with the old number are refused, and a server ignores an answer with a lower number than it has heard.
+  steps: [targets]
+  hints:
+  - Both believe they are in charge. Who can tell them apart?
+  - The database sees every write from both.
+  - Give each new controller the next number. Check it in every write, and send it with every answer to a server.
+- id: hung-switch
+  case: Release 42 hangs while starting on Server 9. Then on Server 10. What does your rollout do?
+  passes: "Each switch has a time limit. Those servers stay out and count towards the share that is out. After {{fail_limit}} in a region, the rollout stops."
+  steps: [targets]
+  hints:
+  - How long would you wait for one server?
+  - One failure may be a bad machine. Several are probably a bad release.
+  - Set a time limit for a switch, and stop the rollout after a few failures.
+- id: old-disk
+  case: Server 5 said it was done. Twenty minutes later it comes back from an old disk, on release 39. Does your system know?
+  passes: Yes. It reports what it runs at every check-in, and it asks for its target before it takes shoppers.
+  steps: [reports]
+  hints:
+  - '"Done" was true twenty minutes ago.'
+  - What could each server send you every few seconds?
+  - Report the running package's digest at each check-in, and count a quiet server as unknown.
+- id: big-copy
+  case: The package is {{package_gb}}. How long is each batch out of traffic?
+  passes: Only for the switch. The copy was already on the disk, beside the old release.
+  steps: [fetch-ahead]
+  hints:
+  - Which part of the work needs an empty server?
+  - Two releases can sit on one disk.
+  - Copy ahead into a new folder, then move one name and restart.
+- id: small-fault
+  case: Release 42 passes its health check, but fails one request in 200. How many servers get it before you know?
+  passes: "{{canary_servers}}. They are compared with as many servers on 41, over the same minutes."
+  steps: [canary, health-gate]
+  hints:
+  - Real requests find what a test question can't.
+  - A small share of real traffic is enough, if you compare it with something fair.
+  - Give it to a few servers first, and compare them with servers on 41 restarted at the same moment.
+- id: slow-fault
+  case: Release 42 fails after forty minutes, when every server has it. How long until it's gone?
+  passes: "About {{undo_worst_min}} if no server is broken, and by itself: the targets go back to 41, a fifth of each region at a time."
+  steps: [go-back]
+  hints:
+  - What made a rollout slow, and does an old release need it?
+  - 41 is still on every disk, and it ran for days.
+  - Set the targets back, skip the copy, the trial and the watching, and use all the spare servers.
+- id: connections
+  case: Each server on 42 opens one more database connection, and a region's database fills at {{full_at}} on 42. How many regions fail?
+  passes: "One, if Mumbai is busy while it's watched. It goes back when it passes a fixed limit, and the others still run 41. In a quiet hour the fault hides, so the gate also watches connections for each server, or the next region waits for Mumbai's peak."
+  steps: [regions]
+  hints:
+  - Would a trial on a few servers show this?
+  - What if one region had all of its servers on 42, and the others none?
+  - Finish one region before the next, give the gate a fixed limit, and don't trust a quiet hour.
+- id: lost-link
+  case: Frankfurt is halfway when its link breaks. Then you call 42 back. How many more servers there get it?
+  passes: "Only those started in the next {{permission_s}}. Then its permission runs out. It can still go back by itself."
+  steps: [cut-off]
+  hints:
+  - Frankfurt can't hear you. What should silence mean?
+  - Going forward on old news is the harmful direction.
+  - Lend it permission to go forward that runs out, and let it go back without asking.
+- id: our-outage
+  case: Your own deployment system is down for an hour, and one of Cart's servers restarts. Does it serve?
+  passes: Yes. It uses the last target it saved on its own disk, and the balancer's health check lets it in.
+  steps: [reports, deployer-down]
+  hints:
+  - What does the server need from you before it can start?
+  - It has heard its target before.
+  - Save the last target on the server's disk, and use it when nobody answers.
+self_check:
+  mid:
+  - I took a server out of traffic before changing it, and tested it before it returned.
+  - I changed servers in batches, and said how big a batch is.
+  - I could go back to the old release.
+  - I said which release each server runs, and where that is stored.
+  senior:
+  - I made two releases safe side by side, and hid the feature until the old one was gone.
+  - I saved targets, so a rollout carries on when its controller dies.
+  - I counted a quiet server as unknown, not done.
+  - I copied the package before the switch.
+  - I tried a release on a few servers, compared fairly, and added up the minutes of going back.
+  staff:
+  - I refused writes from a controller that had been replaced.
+  - I found a fault that a few servers can't show, and kept it to one region.
+  - I let a cut-off region go back, but not forward.
+  - I said which releases can't be undone, and what happens when my own system is down.
+variants:
+- id: phone-app
+  title: Releases of a phone app
+  change: You can't make a phone update, and many versions live for years. How do you roll out slowly, and what replaces going back?
+- id: settings-only
+  title: Settings, not code
+  change: Ship a changed setting to every server in seconds instead of an hour. What stops a bad setting from breaking everything at once?
+- id: stateful
+  title: Servers that hold data
+  change: The servers are a database, and each holds data others don't. What changes about taking a tenth out, and about the order?

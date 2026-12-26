@@ -1,0 +1,191 @@
+# The interviewer's notes for Code Deployment System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "Let's design the system that puts new releases on servers. A company ships its services many times a day, to thousands of servers in several regions. Take one service, Cart. How would you get release 42 onto every server that runs release 41?"
+clarifications:
+- ask: What do we receive, and is it tested?
+  answer: One finished package per release, code and settings together, about {{package_gb}}. It never changes once built. It passed its tests, but it can still be bad.
+- ask: How many servers are there?
+  answer: "{{fleet_servers}} for all services. Cart is the largest, with {{cart_servers}}, spread evenly over {{regions}}."
+  shows: question
+- ask: Do regions share data?
+  answer: No. Each region serves its own shoppers, from its own database. That allows {{conn_limit}}, and a busy server on release 41 opens up to {{old_conns}}.
+- ask: May two releases run at the same time?
+  answer: Yes, if no user can tell.
+- ask: How many servers can be out at once?
+  answer: At the evening peak, a region needs {{peak_need_share}} of its servers. Rollouts run at any hour.
+- ask: How long does it take to change one server?
+  answer: About {{switch_min}} out of traffic, without copying the package. One package store sends about {{store_rate}}.
+- ask: How fast must a bad release be gone?
+  answer: Once its failures show, a few minutes if few servers have it, and about a quarter of an hour at worst. Without waiting for a person.
+- ask: How much traffic does a server get, and how often do requests fail today?
+  answer: At a busy hour, about {{server_rate}} for each server. Release 41 fails about {{normal_fail_share}} of them.
+- ask: What if a region loses contact with the others?
+  answer: It keeps serving its shoppers. It must never be stuck on a release it knows is bad.
+- ask: Do we build the package, or approve it?
+  answer: No. We start from a finished, approved package.
+path:
+- phase: 'Scope: the package, the servers, how fast to go back'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a script, one server, then batches'
+  minutes: 8
+  steps:
+  - one-script
+  - out-of-traffic
+  - batches
+- phase: Two releases at once, a crash halfway, and what runs where
+  minutes: 12
+  steps:
+  - side-by-side
+  - targets
+  - reports
+- phase: A quick switch, a bad release and the way back
+  minutes: 12
+  steps:
+  - fetch-ahead
+  - canary
+  - go-back
+- phase: Several regions, and one of them alone
+  minutes: 8
+  steps:
+  - regions
+  - cut-off
+probes:
+- step: out-of-traffic
+  first: A shopper is paying on a server when its turn comes. Walk me through the next two minutes.
+  push:
+  - When exactly may that server take shoppers again?
+  - What about a request that takes several minutes?
+  good: "The balancer sends the server nothing new, open requests get up to {{drain_s}}, then the files change and the service restarts. A health check must pass before shoppers return. Requests longer than the wait are cut off, so they must be safe to send again."
+- step: batches
+  first: Cart has {{cart_servers}}. How many do you change at once, and why that many?
+  push:
+  - What if a few machines are already broken when you start?
+  good: "Works from the spare share: {{region_servers}} in a region, {{region_need}} needed at the peak. Takes a tenth, {{region_batch}}, and keeps a tenth for breakdowns. Broken servers count towards the share that is out. Ten batches take about {{rolling_min}}."
+- step: side-by-side
+  first: Halfway through, a page made by the new release sends its save to a server on the old one. What happens?
+  push:
+  - The new release needs a new database column. When do you add it, and when does the feature appear?
+  - Would sending each shopper to the same server fix it?
+  good: "Sees the two releases must understand each other both ways. Adds the column first, ships code that can handle it but hides the feature, and shows it once no server runs the old release. Removes old things last. Knows that sticking a shopper to one server doesn't help, since that server changes too and the database is shared."
+- step: targets
+  first: The program driving the rollout dies halfway. What happens next?
+  push:
+  - How does a new one know where to carry on?
+  - The old one was only slow, and wakes up again. What stops it?
+  - The switch hangs on one server. What then?
+  good: "Keeps the release each server should run in a database, and a program on each server asks for its own and works towards it. A replacement reads the same rows. Each replacement takes the next number. Writes with an old number are refused, and servers ignore answers that carry one. A switch has a time limit, {{switch_limit_min}}; failed servers stay out and count, and after {{fail_limit}} in a region the rollout stops."
+- step: reports
+  first: How do you know which release a server runs right now?
+  push:
+  - A server says it's done, then comes back from an old disk image. When do you notice?
+  - You haven't heard from a server for a minute. What do you assume?
+  good: "Each server reports the fingerprint of the package its running program came from, every {{check_in_s}}. Quiet for {{quiet_s}} means unknown, never done. The rollout finishes only when every server matches or was removed. Doesn't take quiet servers out of traffic, since our own outage would then empty the service."
+- step: fetch-ahead
+  first: The package is {{package_gb}}. When does it get onto the servers?
+  push:
+  - What is left to do once a server is out of traffic?
+  good: "Copies it ahead, beside the old release, while the server still serves, because one round of batches needs {{copy_batch_min}} for copying alone. The switch then moves one name on disk and restarts. The old release stays there for going back."
+- step: canary
+  first: A release passes its health check, but fails one request in 200. How do you find out, and how many shoppers meet it?
+  push:
+  - What do you compare those servers with?
+  - How long do you wait before you trust the answer?
+  good: "Gives it to about {{canary_servers}} first, and compares them with as many on the old release, restarted together, over the same minutes. In {{watch_min}} at a busy hour that's {{canary_requests}}, with about {{normal_fails}} failures on a good release and {{bad_fails}} on this one. A quiet hour needs longer, with a limit. About one request in a hundred meets it."
+- step: go-back
+  first: Every server runs the new release, and it starts to fail. Get me back.
+  push:
+  - Add up the minutes.
+  - Who decides, and what if that's wrong?
+  good: "Sets the targets to the old release, which is still on disk. Skips the copy, the trial and the watching. {{detect_min}} to be sure, then rounds of a fifth: about {{undo_worst_min}} if no server is broken. A tenth at a time would take {{undo_tenth_min}}, too long. The system decides by itself and tells a person afterwards; a wrong call costs a second try."
+- step: regions
+  first: Each server on the new release opens one more database connection than before. When do you find out?
+  push:
+  - Servers on the old release start to fail as well. What does your comparison say?
+  - That hour was quiet, and nothing failed. When would you find out then?
+  - One region is finished and looks fine. The second one fails. What does the first one run tonight?
+  good: "Sees that a few servers can't fill the database. The database fills at {{full_at}} of a region's {{region_servers}}. Finishes one region before the next, and adds fixed limits, because both releases fail once the database is full. When one region goes back, all do, finished ones too. Knows a quiet hour hides this: watches connections for each server, or holds the next region until the first has had a peak. A whole rollout then takes {{rollout_min}}."
+- step: cut-off
+  first: A region is halfway through when it loses its link to the others. What may it do alone?
+  push:
+  - Meanwhile you call the release back. When does that region stop?
+  - The link returns, and that region had already gone back by itself. What now?
+  good: "The region has its own controller, so it can act. It may go forward only on permission that runs out after {{permission_s}}, so it stops within a minute. It may always go back. \"Called back\" is a mark either side can add and nobody removes, so when they meet, both have it. Every other region goes back too, and only a new rollout goes forward."
+- step: two-at-once
+  first: An urgent fix is ready while another rollout is halfway. What happens?
+  push:
+  - Which waits may it skip?
+  - Cart's new release needs a new Payments release. Which goes first?
+  good: "One open rollout for each service, taken with a conditional write. The fix waits, or the open rollout is closed where it stands and the fix works with every release still running. It may skip the watching between regions, and a person may let all regions go together, in about {{urgent_min}}. It never skips the first few servers. The service that is called ships before its caller."
+- step: no-way-back
+  first: The new release has written data the old one can't read. Can you still go back?
+  good: "Not safely. So ship the reading first and the writing one release later. Drop a column only when no release that uses it could be wanted again. Mark releases that can only go forward, so trouble stops them and calls a person."
+- step: deployer-down
+  first: Your own system goes down for an hour. What happens to Cart?
+  good: "Cart keeps serving, because no request passes through us. Rollouts stand still. A restarted server uses the last target on its disk. After a restart, the controller waits {{quiet_s}} before it calls anyone quiet. A second region holds a copy of the plan."
+- step: many-copies
+  first: Someone breaks into your controller. What can they put on the servers?
+  good: "Only packages the build system signed with its private key, since every server checks that before it runs one. They could still pick an old release. The fingerprint alone doesn't prove who made a package."
+wrong_roads:
+- says: Update every server at the same moment, so there's never a mix
+  exposes: Cart is down until they come back, and a bad release reaches everyone at once.
+- says: Run the script on a machine that never fails
+  exposes: Any machine can stop halfway, and only the script knew where it was.
+  shows: six-servers@stopped
+- says: Count a server as done once it has said so
+  exposes: A server that comes back from an old disk still counts as done, and the feature is shown to shoppers it can't serve.
+- says: Compare the new release with yesterday's failures
+  exposes: A sale or a slow database today makes a good release look bad, or hides a bad one.
+- says: When something fails, wait for the engineer on call to decide
+  exposes: Shoppers wait while a person wakes up and reads. Going back to a release that worked is safe enough to do alone.
+- says: Let a cut-off region finish what it started
+  exposes: The release may have been called back since the link broke.
+  shows: link-lost@cut
+levels:
+  mid: Takes a server out of traffic before changing it, changes servers in batches, and checks health before going on. Saves which release each server should run, once pushed. Can go back to the old release by hand.
+  senior: Sizes a batch from the spare servers. Makes two releases safe side by side without a push, and hides a feature until the last old server is gone. Has servers ask for their target and report what they run. Tries a release on a few servers, compares fairly, and adds up the minutes of going back.
+  staff: "Says what every halfway point looks like, and makes each one safe: a controller that dies or wakes up late, a quiet server, a fault that needs half a region, a region cut off. Treats going forward and going back differently, and says why. Covers releases with no way back, urgent fixes and the outage of the system itself."
+rubric:
+- dimension: requirements
+  strong: Asks whether two releases may run together, how many servers may be out, how fast a bad release must go, and what a cut-off region should do.
+  weak: Starts drawing a pipeline, and never asks what must hold while a rollout is halfway.
+  level:
+    mid: Asks how many servers there are and whether downtime is allowed.
+    senior: Also asks for the spare share at the peak and the time allowed for going back.
+    staff: Also asks what a region should do when it is alone, and which releases can't be undone.
+- dimension: estimation
+  strong: "Does each sum where it decides something: the batch size, the copy against the switch, how many requests the trial needs, the minutes of going back."
+  weak: Opens with storage and traffic sums that change nothing.
+  level:
+    mid: Sees that one server at a time takes days.
+    senior: Works out the batch from the spare servers, and adds up the way back.
+    staff: Checks that the trial sees enough requests to tell a good release from a bad one.
+- dimension: architecture
+  strong: Saved targets, a program on each server that asks and reports, a controller with a spare in each region, a health gate, and a main controller above them.
+  weak: One script or server that logs in everywhere and keeps the plan in its memory.
+  level:
+    mid: Reaches a controller, a database of releases, and a load balancer that lets servers leave.
+    senior: Has servers work towards a saved target and report what really runs.
+    staff: Splits control by region, and keeps shoppers' traffic independent of the deployment system.
+- dimension: deepDive
+  strong: Shows what goes wrong when a controller is replaced but wakes up, when a server is quiet, and when both releases fail together, and fixes each.
+  weak: Says "it retries" or "it goes back" without saying who notices, when, or how long it takes.
+  level:
+    mid: Explains why a server must finish its requests before it restarts.
+    senior: Explains why the comparison needs servers restarted at the same moment.
+    staff: Finds alone that a fault can hit both releases, and that an old controller must be refused.
+- dimension: tradeoffs
+  strong: "Names what each choice costs: spare servers, disk space, waiting on every release, two moves for one feature, and shoppers who meet a bad release."
+  weak: Presents a rollout as free, and going back as always safe.
+  level:
+    mid: Names the cost of smaller batches once asked.
+    senior: Weighs a second full set of servers against batches, with what each costs.
+    staff: Says when going back is not safe, and what region after region does to the pace of shipping.
+- dimension: communication
+  strong: Follows one release from start to end, and stops it at each point to ask what the world looks like.
+  weak: Lists tools and stages without saying what each protects against.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Names what breaks before adding a part.
+    staff: Keeps time across phases, and steers to the hardest halfway points.
+notes: "Never hand over a fix. When a candidate is stuck, stop the rollout at some point and ask what each server runs now, and who notices. Don't describe a mechanism; the good answers are for judging, not for saying. Listen for the mix of two releases: many candidates never see that a page from one can send its save to the other. Listen too for where the plan lives. If it lives in one program's memory, kill that program. If they name a tool that does this for them, such as an orchestrator, ask what it does when its own controller dies halfway. A second full set of servers is a fair design; ask what it costs, and what pages already open will do. Restarting everything at once and waiting for a person both fail here, so don't say either could work. If asked, a server's program and settings arrive in the same package. Servers can reach only their own region's parts. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out."
