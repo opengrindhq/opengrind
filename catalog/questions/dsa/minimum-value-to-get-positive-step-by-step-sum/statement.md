@@ -1,6 +1,10 @@
-You have a list of integers. Choose a starting number. Then walk through the list from left to right, adding each number to a running total that begins at the starting number. The total is checked after each addition.
+You have a list of integers, `nums`. They can be negative, zero or repeated.
 
-Return the smallest positive starting number that keeps the running total at one or more after every addition.
+Choose a positive integer to start from. A running total begins at that start. Walk through the list from left to right and add each number to the total.
+
+After every addition, the total must be at least 1. Return the smallest positive start that makes this true.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
