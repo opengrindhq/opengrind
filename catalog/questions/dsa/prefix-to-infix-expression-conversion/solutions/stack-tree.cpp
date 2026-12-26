@@ -12,7 +12,7 @@ public:
     };
 
     string prefixToInfix(string& expression) {
-        // Scan right to left: each operator takes the two most recent pieces. The first one popped is its left operand.
+        // Read right to left: each operator takes the top two pieces. The first one popped is its left operand.
         vector<Node*> stack;
         for (int i = (int)expression.size() - 1; i >= 0; i--) {
             char ch = expression[i];
@@ -28,7 +28,7 @@ public:
             }
             stack.push_back(node);
         }
-        // Write the tree out in order with an explicit list of pending pieces.
+        // Write the last piece out in order. The to-write list replaces recursion, so long chains never hit the call-stack limit.
         string out;
         vector<pair<Node*, char>> work;
         work.push_back(pair<Node*, char>(stack.back(), 0));
