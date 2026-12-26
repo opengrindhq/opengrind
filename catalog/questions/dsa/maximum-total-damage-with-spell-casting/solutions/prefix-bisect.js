@@ -1,20 +1,23 @@
 function maximumTotalDamage(power) {
-    const weight = new Map();
-    for (const p of power) weight.set(p, (weight.get(p) || 0) + p);
-    const values = [...weight.keys()].sort((a, b) => a - b);
+    const groupTotal = new Map();
+    for (const p of power) groupTotal.set(p, (groupTotal.get(p) || 0) + p);
+    const values = [...groupTotal.keys()].sort((a, b) => a - b);
     const d = values.length;
-    // best[i]: best total using only the first i distinct damages.
-    const best = new Array(d + 1).fill(0);
-    for (let idx = 0; idx < d; idx++) {
-        const v = values[idx];
-        // Binary search for how many earlier damages are at most v - 3.
-        let lo = 0, hi = idx;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (values[mid] <= v - 3) lo = mid + 1;
+    const best = new Array(d + 1).fill(0); // best[i]: best total using only the first i different damages
+    for (let i = 1; i <= d; i++) {
+        const v = values[i - 1];
+        const limit = v - 3; // an earlier damage up to here fits with v
+        // Binary search: j ends as how many earlier damages fit.
+        let j = 0, hi = i - 1;
+        while (j < hi) {
+            const mid = (j + hi) >> 1;
+            if (values[mid] <= limit) j = mid + 1;
             else hi = mid;
         }
-        best[idx + 1] = Math.max(best[idx], best[lo] + weight.get(v));
+        const group = groupTotal.get(v);
+        const cast = best[j] + group;
+        const skip = best[i - 1];
+        best[i] = Math.max(skip, cast);
     }
     return best[d];
 }

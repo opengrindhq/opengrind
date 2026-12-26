@@ -2,15 +2,16 @@ from collections import Counter
 
 
 def maximum_total_damage(power):
-    # Wrong on purpose: greedy on total damage, so one heavy damage can rule out two better picks.
-    weight = Counter()
+    # Wrong on purpose: takes the largest group total first, so one group can rule out two that earn more.
+    group_total = Counter()
     for p in power:
-        weight[p] += p
+        group_total[p] += p
     blocked = set()
     total = 0
-    for v in sorted(weight, key=lambda v: -weight[v]):
+    for v in sorted(group_total, key=lambda v: -group_total[v]):
+        group = group_total[v]
         if v in blocked:
             continue
-        total += weight[v]
+        total += group
         blocked.update((v - 2, v - 1, v, v + 1, v + 2))
     return total

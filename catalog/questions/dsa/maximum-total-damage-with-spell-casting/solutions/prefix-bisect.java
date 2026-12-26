@@ -1,27 +1,26 @@
+import java.util.*;
+
 class Solution {
     public long maximumTotalDamage(int[] power) {
-        TreeMap<Integer, Long> weight = new TreeMap<>();
-        for (int p : power) weight.merge(p, (long) p, Long::sum);
-        int d = weight.size();
-        long[] values = new long[d];
-        long[] totals = new long[d];
-        int i = 0;
-        for (Map.Entry<Integer, Long> e : weight.entrySet()) {
-            values[i] = e.getKey();
-            totals[i] = e.getValue();
-            i++;
-        }
-        // best[i]: best total using only the first i distinct damages.
-        long[] best = new long[d + 1];
-        for (int idx = 0; idx < d; idx++) {
-            // Binary search: the first earlier position whose damage is above values[idx] - 3.
-            int lo = 0, hi = idx;
-            while (lo < hi) {
-                int mid = (lo + hi) / 2;
-                if (values[mid] <= values[idx] - 3) lo = mid + 1;
+        TreeMap<Integer, Long> groupTotal = new TreeMap<>();
+        for (int p : power) groupTotal.merge(p, (long) p, Long::sum);
+        List<Integer> values = new ArrayList<>(groupTotal.keySet());
+        int d = values.size();
+        long[] best = new long[d + 1];  // best[i]: best total using only the first i different damages
+        for (int i = 1; i <= d; i++) {
+            int v = values.get(i - 1);
+            int limit = v - 3;  // an earlier damage up to here fits with v
+            // Binary search: j ends as how many earlier damages fit.
+            int j = 0, hi = i - 1;
+            while (j < hi) {
+                int mid = (j + hi) / 2;
+                if (values.get(mid) <= limit) j = mid + 1;
                 else hi = mid;
             }
-            best[idx + 1] = Math.max(best[idx], best[lo] + totals[idx]);
+            long group = groupTotal.get(v);
+            long cast = best[j] + group;
+            long skip = best[i - 1];
+            best[i] = Math.max(skip, cast);
         }
         return best[d];
     }
