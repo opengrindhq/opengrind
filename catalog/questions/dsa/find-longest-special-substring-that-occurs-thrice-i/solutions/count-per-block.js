@@ -1,15 +1,18 @@
 function maximumLength(s) {
     const n = s.length;
-    // counts[letter][k]: places where a piece of k copies of that letter starts, summed over every stretch of it.
+    // counts[letter][k]: copies of the piece of length k made of that letter, added up over every stretch of it.
     const counts = Array.from({ length: 26 }, () => new Array(n + 1).fill(0));
     let start = 0;
     while (start < n) {
         let end = start;
         while (end < n && s[end] === s[start]) end++;
-        const block = end - start;
+        const stretch = end - start;
         const table = counts[s.charCodeAt(start) - 97];
-        // A stretch of length `block` holds block - k + 1 pieces of length k, overlaps included.
-        for (let k = 1; k <= block; k++) table[k] += block - k + 1;
+        // A stretch holds stretch - k + 1 copies of the piece of length k, overlaps included.
+        for (let k = 1; k <= stretch; k++) {
+            const copies = stretch - k + 1;
+            table[k] += copies;
+        }
         start = end;
     }
     let best = -1;

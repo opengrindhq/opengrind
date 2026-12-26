@@ -1,8 +1,12 @@
 You are given a string `s` of lowercase English letters.
 
-A string is special when it is made of one letter repeated, such as `eee`, `yy` or `q`. Among the special pieces of `s`, look for the longest one that turns up three or more times. Occurrences may overlap, so `aa` turns up three times in `aaaa`.
+A piece of `s` (a substring) is any unbroken part of it. A piece is special when it is one letter repeated, such as `eee`, `yy` or `q`.
 
-Give back that piece's length. If no special piece turns up three times, give back `-1`. A substring is any unbroken piece of `s`.
+Return the length of the longest special piece that occurs at least three times in `s`. If no special piece does, return `-1`.
+
+Copies may overlap, so `aa` occurs three times in `aaaa`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
