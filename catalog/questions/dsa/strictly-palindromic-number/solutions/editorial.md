@@ -1,15 +1,39 @@
 ## Check every base
 
-Go through the bases from 2 to `n - 2`. In each base, write `n` out, one digit at a time from the end, and check whether the digits read the same both ways. The moment one base fails, the answer is false. If every base passes, it's true.
+A palindrome in one base may be nothing like one in the next. The digits are all worked out again, so no base tells us about another.
 
-This is correct. For each base it takes O(log n) digit steps, and there are at most `n` bases, so the worst case is O(n log n) time with O(log n) space. At the limit of 100,000, that's fast, and no test is too slow for it. Most inputs stop at base 2 or 3 anyway.
+The simplest way is to check them all. To write `n` in a base, keep dividing by the base. Each remainder is a digit, and the last digit comes out first. Then compare the digits with the same digits turned around. If a base fails, stop: the answer is `false`.
 
-## Know the answer is always false
+The picture below does this for 15. Watch what happens after base 2 passes.
 
-Take the largest base in range, `b = n - 2`. For `n >= 5`, that base is at least 3, so the digit 2 exists in it. Then `n = 1 × b + 2`, which is written as the two digits `1` and `2`. Those don't read the same both ways, so base `b` always fails.
+<figure data-figure="peel-digits"></figure>
 
-For `n = 4`, the only base is 2, and 4 is `100` in base 2, which fails too.
+It is tempting to check base 2 only, but `base-two-trap` is this very 15. Checking bases 2 and 3 is better, and still wrong. The next picture shows the number in `two-three-trap`.
 
-So no integer from 4 up is strictly palindromic. The answer is always false, and the function can return it straight away: O(1) time, O(1) space.
+<figure data-figure="past-three"></figure>
 
-Check the first example, `n = 5`. Base 3 is the largest base, and 5 is `12` there. Base 2 is a palindrome (`101`), but one failing base is enough.
+The search is correct because it returns `true` only after every base has passed. The range must include base `n - 2`. Leave it out and 5 is checked in base 2 only, where it is the palindrome `101`. `example-1` catches that.
+
+Writing `n` in one base takes O(log n) divisions, and there are fewer than `n` bases. So the time is at most O(n log n), and the digits take O(log n) space. In practice it stops far sooner. No `n` up to 100,000 gets past base 4.
+
+That is odd. Every search ends early, and every answer is `false`. Is there a reason?
+
+## Look only at the largest base
+
+One failing base is enough. So we want one base where `n` always fails, with digits we can work out before we know `n`.
+
+**Take the largest base, `n - 2`. For `n` from 5 up, it goes into `n` once, with 2 left over.** Those are the two digits, 1 and 2, and they differ. The picture below puts 5, 6 and 7 dots in rows as long as their largest base. Watch what is left over as `n` grows.
+
+<figure data-figure="largest-base"></figure>
+
+This holds for every such `n`, not only the three drawn, because `n = 1 × (n - 2) + 2`. A remainder must be smaller than the base. The largest base is then at least 3, so a remainder of 2 is allowed.
+
+For `n = 4` the largest base is 2, and 2 is too big to be a digit there. That one number needs its own check.
+
+<figure data-figure="smallest-n"></figure>
+
+In base 2, 4 is `100`, which fails too. So every `n` from 4 up has a failing base. The function returns `false` without looking at `n`.
+
+Some small numbers tried by hand would suggest the same answer, but they can't prove it. The largest base does.
+
+This is O(1) time and O(1) space. At these limits the search was already fast, so little time is saved. What we gain is the reason: it now holds for any `n`, however large.
