@@ -1,25 +1,31 @@
 ## Pattern
 
-A question that asks "for every case" sometimes has a shape that settles every case at once. Look at the extreme case before you check the middle ones.
+A question that asks about every case can be settled by one case that always fails. Look at the end of the range first.
 
 ## Key insight
 
-The largest base in range makes `n` a two-digit number, `1` then `2`. Those digits differ, so that base always fails, and so the answer is false for every `n` in range.
+The largest base, `n - 2`, goes into `n` once with 2 left over. The digits are 1 and 2, which differ, so that base fails for every `n` from 5 up. In base 2, 4 is `100`, so it fails too.
 
 ## Questions that lead there
 
-1. What does checking every base cost, and does the answer need every base?
-2. Pick the largest base in range. How many digits does `n` have in it?
-3. If `n` has two digits in that base, what are they, and do they read the same both ways?
-4. Does that hold for every `n` in range, or only for some?
-5. Then what does the function have to return?
+1. Show `question`. What must be true of every row for the answer to be true?
+2. How do you find the digits of 15 in base 2? Show `peel-digits`, then step through it.
+3. Base 2 passed. Why can't we stop there, and why can we stop at base 3?
+4. Would checking the first two bases be enough? Show `past-three`, then step through it.
+5. How many failing bases do you need to answer `false`?
+6. Which base is easy to work out for any `n`? Write 5 in its largest base.
+7. Now do 6 and 7. What changes, and what stays the same? Show `largest-base`, then step through it.
+8. Can 2 be left over in every base? Which `n` has a largest base too small for that? Show `smallest-n`.
+9. So what does the function return, and does it need to look at `n`?
 
 ## Traps
 
-- **Checking only base 2.** Ask: "Does a palindrome in binary tell you anything about base 3?" Let them run `base-two-trap`.
-- **Checking a few bases and trusting them.** Ask which bases you skipped and whether one of them could fail. Let them run `two-three-trap`.
+- **Checking only base 2.** Ask: "Does a palindrome in base 2 tell you anything about base 3?" Let them run `base-two-trap`.
+- **Trusting the first few bases.** Ask which bases were skipped. Let them run `two-three-trap`.
+- **Leaving out base `n - 2`.** Then 5 is checked in base 2 only and passes. Let them run `example-1`.
+- **Forgetting `n = 4`.** Ask what the digits are when the base is 2. The answer is still false, but for a different reason. Let them work through `smallest-allowed` by hand.
 
 ## Prerequisites
 
-- Writing a number in another base by repeated division.
-- Checking that a list of digits reads the same both ways.
+- Writing a number in another base by dividing again and again.
+- Checking that a list of digits is a palindrome.
