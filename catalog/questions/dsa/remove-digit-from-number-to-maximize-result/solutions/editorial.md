@@ -1,17 +1,45 @@
 ## Try every removal
 
-Each place where the digit appears gives one candidate: the number with just that digit taken out. Build every candidate and keep the largest.
+The digit can appear many times, and it isn't clear which copy to give up. The plain way is to try them all.
 
-All candidates have the same length, so comparing two of them from the left, one digit at a time, gives the same answer as comparing their values. There are at most `n` candidates, and each takes `O(n)` to build and compare: O(n²) time, O(n) space. At 100 digits that is only a few thousand steps, so this is fast enough for the limits.
+Take out each copy in turn and keep the largest result. Every result has the same length. So the first place where two results differ decides which number is larger, and comparing them as text is safe.
+
+The picture below tries every 2 in `21242`. Watch which digit moves into the gap.
+
+<figure data-figure="every-result"></figure>
+
+Taking out the first copy gives 1242, and taking out the last gives 2124. Both lose to the copy in the middle. So neither "always the first" nor "always the last" can be the rule.
+
+### Cost
+
+There can be `n` copies, and each result takes O(n) to build and compare. That is O(n²) time, with O(n) space for the results. At 100 digits this is about ten thousand steps, which is fast enough.
 
 ## Remove the first rise, else the last
 
-Scan from the left. Look at each chosen digit and the digit right after it.
+When a copy goes, the next digit moves into its place. If that digit is bigger, the number gains at that place. If it is smaller, the number loses there. So we don't need to build the results: one look at the next digit is enough.
 
-If a chosen digit is followed by a bigger digit, remove the chosen one and stop. The bigger digit slides into its place, so the result gets bigger at the first place where it changes. Any removal further right leaves the chosen digit where it is, which is smaller at that place. So the first such digit is the best.
+Call a copy with a bigger digit right after it a rise. Scan from the left, and take out the first rise. The picture below runs this on the same number.
 
-If no chosen digit is followed by a bigger digit, removing the last chosen digit is best. Removing an earlier one would pull up a digit that is no bigger, and the digits in front would get smaller or stay the same.
+<figure data-figure="first-gain"></figure>
 
-Take `7272` with the digit `2`. The first 2 sits at position 1, and the 7 after it is bigger. Removing it leaves `772`. The walk stops there.
+### Why the first rise wins
 
-One pass finds the answer, and building the result takes one more pass: O(n) time, O(n) space.
+Compare it with a later copy. Taking out the later one keeps `digit` at the rise's place. Taking out the rise puts a bigger digit there, and everything before it is the same.
+
+Now compare it with an earlier copy. That one is not a rise, so look past any equal digits after it. If the next different digit is smaller, the number loses at the place it moves into. If there is none before the rise, as in `5559`, both removals leave the same number.
+
+### When there is no rise
+
+Then no removal can gain anything, and we want the one that costs least. The picture below shows the third example, `3303`.
+
+<figure data-figure="no-gain"></figure>
+
+Taking out an earlier copy moves an equal or smaller digit forward. Taking out the last copy leaves every earlier place as it was. So the last copy is never worse.
+
+The tempting slip is to fall back to the first copy. On `535` that leaves 35, but taking out the last 5 leaves 53.
+
+Another slip is to read past the end. A copy in the final place has no next digit, so check that one exists before comparing.
+
+### Cost
+
+The scan looks at each digit once and does a fixed amount of work there. Building the answer copies the string once. That is O(n) time, down from O(n²). The space is O(n), for the answer itself.
