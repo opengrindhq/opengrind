@@ -1,29 +1,34 @@
 ## Pattern
 
-One pass over a sorted list, keeping a single running number.
+A greedy scan of a sorted list that keeps one number: how far the sums go with no value left out.
 
 ## Key insight
 
-If every value from 1 up to r can be made, an element at most r plus 1 keeps that true and raises r by the element's size. An element bigger than r plus 1 leaves r plus 1 out. Every later element is at least as big, so none of them can fill that gap, and the scan can stop.
+Say every value from 1 to `reach` can be made. An element that is at most `reach + 1` leaves no value out, and `reach` grows by that element. A bigger one can't help make `reach + 1`, and neither can any later element. So the scan stops, and `reach + 1` is the answer.
 
 ## Questions that lead there
 
-1. Which values can you make from just the first element?
-2. If you add the next element, which values can you make now? Is there a value you skipped?
-3. What is the largest value you can make so far? Call it r.
-4. When the next element is bigger than r plus 1, what is r plus 1? Can a later element make it?
-5. When the next element is at most r plus 1, how far does the reachable range extend?
-6. So what can you keep as the only state, and when can you stop?
+1. Show `question`. Can you make 1 from this list? Can you make 2?
+2. When we put in one more element, which sums stay, and which are new?
+3. How would you find the answer with no cleverness at all? Show `every-sum`, then step through it.
+4. How big is that table when the total is a billion?
+5. We only want the first value that can't be made. What do we know about every value below it?
+6. Say 1 and 2 are in, so 1 to 3 can be made. What does a 3 do? A 4? A 5? Show `one-more`, one row at a time.
+7. So which elements are safe to take, and how far does `reach` go after each?
+8. When the next element is too big, can a later one still make `reach + 1`? Why not?
+9. Show `walk`, then step through it. Before each step, ask whether the element is taken.
+10. What is the answer when every element is taken?
+11. Someone says each element makes exactly one more value. Show `by-place`, then step through it. Where does it go wrong?
 
 ## Traps
 
-- **Counting elements instead of summing them.** Ask: how far can you count with the list 1, 2, 3, 20? Let them run `index-trap`.
-- **Assuming the total plus one.** Ask: does every value up to the total really get made? Let them run `gap-trap`.
-- **Looking for the smallest number missing from the list.** Ask: can a missing value still be made from smaller elements? Let them run `smallest-missing-trap`.
-- **Duplicates that raise the reach.** Ask: how does a repeated small element change what you can make? Let them run `dup-gap`.
+- **Counting elements.** Ask: "How many new values does the 3 make in 1, 2, 3, 20?" Let them run `index-trap`.
+- **Answering with the total plus one.** Ask: "Can every value up to the total be made?" Let them run `gap-trap`.
+- **Looking for the smallest value not in the list.** Ask: "Can a value that is not in the list still be made?" Let them run `smallest-missing-trap`.
+- **Refusing an element equal to `reach + 1`.** Ask: "Nothing is made yet and the first element is 1. Do you take it?" Let them run `single-one`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Sorting, and why the order of the elements matters for a scan.
+- Sums of some of the elements of a list, each used at most once.
 - Saying why a greedy step is safe, at least informally.

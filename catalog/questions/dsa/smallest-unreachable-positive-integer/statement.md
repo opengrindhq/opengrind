@@ -1,8 +1,8 @@
-You are given a list of `N` positive integers, sorted from smallest to largest.
+You are given `arr`, a list of `N` positive integers, sorted from smallest to largest. Values can repeat.
 
-Find the smallest positive integer that cannot be written as the sum of some elements of the list. Each element can be used at most once in a sum. A sum may use every element, and a sum may use just one element.
+Return the smallest positive integer that is not the sum of any group of its elements. A sum uses each element at most once. It may use just one element, or all of them.
 
-Return that integer.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
