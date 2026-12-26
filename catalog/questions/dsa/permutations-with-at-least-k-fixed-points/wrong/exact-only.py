@@ -1,4 +1,5 @@
 MOD = 10**9 + 7
+# DERANGEMENTS[m]: the orders of m unfixed positions that leave none of them fixed.
 DERANGEMENTS = [1, 0, 1, 2, 9]
 
 
@@ -11,4 +12,5 @@ def count_at_least_fixed(n: int, k: int) -> int:
         falling = falling * ((n - i) % MOD) % MOD
         fact *= i + 1
     choose = falling * pow(fact, MOD - 2, MOD) % MOD
-    return choose * DERANGEMENTS[m] % MOD
+    orders = DERANGEMENTS[m]
+    return choose * orders % MOD
