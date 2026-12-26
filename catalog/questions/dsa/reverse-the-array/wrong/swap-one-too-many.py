@@ -1,5 +1,5 @@
 def reverse_array(nums: list[int]) -> list[int]:
-    # Wrong on purpose: one swap step too many, so on an even-length list the last step undoes the middle pair.
+    # Wrong on purpose: the loop runs one pass too long, so on an even-length list the last pass swaps the middle pair back.
     n = len(nums)
     for i in range(n // 2 + 1):
         j = n - 1 - i

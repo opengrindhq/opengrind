@@ -5,7 +5,9 @@
 function reverseArray(nums) {
     let left = 0, right = nums.length - 1;
     while (left < right) {
-        [nums[left], nums[right]] = [nums[right], nums[left]];
+        const first = nums[left], last = nums[right];
+        nums[left] = last;
+        nums[right] = first;
         left++;
         right--;
     }
