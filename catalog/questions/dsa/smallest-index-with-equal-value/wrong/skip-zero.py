@@ -1,5 +1,7 @@
 def smallest_equal(nums: list[int]) -> int:
     for i in range(1, len(nums)):
-        if i % 10 == nums[i]:
+        value = nums[i]
+        remainder = i % 10
+        if remainder == value:
             return i
     return -1
