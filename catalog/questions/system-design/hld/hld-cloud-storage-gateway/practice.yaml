@@ -1,0 +1,170 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a gateway for a hospital. Its programs save and open files as if they were on a local disk, while the bytes are kept in
+  cloud storage. The link can be down for {{outage_hours}}. A saved file must never be lost, and an old copy must never be shown as
+  current. A clinic across town reads the same files. A busy day saves {{save_rate}}, over a link that sends {{send_rate}}.
+plan:
+- part: 'Scope: what "saved" and "current" mean, and what may fail'
+  minutes: 5
+- part: Saving with the link down
+  minutes: 7
+- part: 'Losing a server, and one that only seems lost'
+  minutes: 13
+- part: Getting changes to the cloud in order, and what stays on site
+  minutes: 10
+- part: 'The clinic, a long outage, and catching up'
+  minutes: 10
+checkpoints:
+- id: power-cut
+  case: The link is down. Nina's program hears "saved" for the knee scan, and one second later the power goes out. Is the scan there
+    afterwards?
+  passes: Yes. It was forced onto the disk itself before the answer, not only into memory.
+  steps: [journal]
+  hints:
+  - Where was the scan at the moment you answered?
+  - An operating system may say a write is done while it's still in memory.
+  - Add the save to a log on disk, force it out, and only then answer.
+- id: dead-server
+  case: The server that took this morning's saves dies at 11:00, with the link still down. Which saves are lost?
+  passes: None that were called saved. A second server had each one on disk before the answer.
+  steps: [three-servers]
+  hints:
+  - How many disks held each save when you answered?
+  - The cloud can't be the second copy while the link is down.
+  - Run three servers, and answer once two of them have the save on disk.
+- id: cut-off
+  case: Server 1 can't reach the other two, but Nina still can reach it. The others took a new version of today's list. Which list does
+    Server 1 show her?
+  passes: Neither. Its right to answer ran out before the others could choose a new leader.
+  steps: [takeover]
+  hints:
+  - Can anyone tell Server 1 to stop?
+  - What could it notice without hearing from anyone?
+  - Let the leader answer only for a short time, counted from when it sent the last request that another server said yes to.
+- id: pause
+  case: A leader dies in the middle of Nina's save. What does she see, and is the scan saved twice?
+  passes: A slow save. A new leader is ready in {{takeover_s}}, before her program gives up at {{file_timeout_s}}. The repeated call
+    carries the same id, so it's saved once.
+  steps: [takeover, what-saved-means]
+  hints:
+  - How long does it take to be sure the old leader has stopped, and to pick a new one?
+  - How long does the program wait before it shows an error?
+  - Keep each call's id in the log, so a repeat gets the same answer.
+- id: small-fix
+  case: Nina fixes a few letters in a scan of {{scan_size}}. How much goes over the link?
+  passes: One block of {{block_size}} and a new list of blocks, not the whole scan.
+  steps: [blocks]
+  hints:
+  - The cloud can't change part of an object.
+  - One file doesn't have to be one object.
+  - Cut files into blocks that never change, and keep a list of blocks for each file.
+- id: read-midway
+  case: A cloud program is halfway through reading the knee scan when the fixed version arrives. What does it get?
+  passes: The whole old version. The fix made a new block and a new list, and changed nothing the reader was using.
+  steps: [blocks]
+  hints:
+  - What happens to a reader if you overwrite a block?
+  - Give the new block a new name.
+  - The reader started from the old list, and every block on it is still there.
+- id: list-first
+  case: The day's list reaches the cloud before the scan it names. What does a cloud program see?
+  passes: Neither yet. Entries show in the order they were saved, once everything before them is in.
+  steps: [publish]
+  hints:
+  - Does landing have to mean showing?
+  - Readers can only find what your catalog names.
+  - Move the catalog forward one entry at a time, and only when all its blocks are in.
+- id: lost-answer
+  case: The uploader shows entries 41 and 42, but the reply is lost. It tries again. What changes?
+  passes: Nothing. The second try asks for a counter that reads 40, and it reads 42.
+  steps: [publish]
+  hints:
+  - How can the second try tell that the first one worked?
+  - Check the counter in the same transaction that changes it.
+  - Show the entries only if the counter still reads the number you last saw.
+- id: replaced-leader
+  case: A server that was cut off from the other two still reaches the cloud, and tries to show its last entry. What happens?
+  passes: The catalog refuses it. A newer leader has written a higher number there. And an entry that only one server holds is never
+    shown.
+  steps: [publish, server-returns]
+  hints:
+  - Would the cloud know that this server was replaced?
+  - Give each leader a higher number than the last.
+  - Every new leader writes its number in the catalog first, and lower ones are refused.
+- id: full-disk
+  case: The disk is nearly full at 12:00. The block read longest ago is part of a scan saved this morning. Do you let it go?
+  passes: No. The cloud doesn't have it yet, so it's the only copy on site or anywhere else.
+  steps: [keep-close]
+  hints:
+  - Where would you get that block back from?
+  - Age isn't the first question to ask.
+  - Only let go of blocks that the cloud has published.
+- id: kept-copy
+  case: At 16:45, Omar opens the report again. His gateway has "No fracture" from 8:30, and the hospital can't be reached. What does he
+    see?
+  passes: An error, not the kept copy. He can open the separate folder of older files, which shows its time.
+  steps: [clinic]
+  hints:
+  - Can his gateway know whether the report has changed?
+  - The cloud can't say either, because the hospital's saves haven't reached it.
+  - Ask the hospital on every open, and refuse when nobody answers.
+- id: two-days
+  case: The link stays down for two busy days. What does Nina's program see, and what happens to what's already saved?
+  passes: Saves work until the room set aside is full, after {{room_hours}}. Then they get a "disk full" error, unless someone made the
+    room bigger. Nothing already saved is touched.
+  steps: [long-outage]
+  hints:
+  - How much piles up in an hour?
+  - What are your choices once there's no room?
+  - Set room aside, warn early, and refuse new saves with an honest error.
+- id: clear-the-pile
+  case: The link is back after {{outage_hours}}, and people keep saving. How long until the cloud has everything?
+  passes: "{{catch_up_time}}. New saves use part of the link, so only {{spare_rate}} is left for the {{backlog}} that piled up."
+  steps: [catch-up]
+  hints:
+  - How much piled up?
+  - The link has two jobs now.
+  - Take the new saves off the link's speed, then divide the pile by what's left.
+- id: report-now
+  case: At 17:05, Omar wants a report saved at 16:30. It's near the end of a day's pile. How long does he wait?
+  passes: Less than a second of the link. Its block goes ahead of the pile, while its entry is still published in order.
+  steps: [catch-up, clinic]
+  hints:
+  - Does everything have to be sent in order?
+  - Blocks may land in any order. Only showing them has an order.
+  - Send the blocks someone is waiting for first.
+- id: early-delete
+  case: A cleaner deletes every block in the cloud that no published list names. What goes wrong at 17:05?
+  passes: It could delete the report's block, which was sent early and isn't published yet. The hospital's leader has to do the deleting.
+  steps: [old-blocks]
+  hints:
+  - Which blocks are in the cloud but not on any published list?
+  - Who knows what's still waiting to be published?
+  - Let the hospital's leader delete, and wait a good while before each delete.
+self_check:
+  mid:
+  - I asked how long the link may be down and when a program believes a file is saved.
+  - I forced each save onto disk before answering.
+  - I sent saves to the cloud in the background, and went on from the right place after a restart.
+  - I only let go of files the cloud already had.
+  senior:
+  - I waited for two of three servers before answering.
+  - I made a cut-off leader stop by itself.
+  - I showed changes in the cloud in the order they were saved.
+  - I had the clinic ask the hospital, or refuse.
+  - I sized the pile and the time to clear it beside new saves.
+  staff:
+  - I showed why the old leader stops before the new one starts, and what I assume about clocks.
+  - I refused a replaced leader in every store it writes to.
+  - I covered a server that comes back, or comes back empty.
+  - I said how much a fire would lose, and how we'd know.
+variants:
+- id: factory
+  title: A factory that can't stop
+  change: A factory's machines must keep writing sensor files even when the room for unsent saves is full. Which files may be dropped, and
+    who decides?
+- id: fifty-shops
+  title: Fifty small shops
+  change: Fifty shops each have one small server and no room for three. What can you still promise when you say "saved"?
+- id: both-write
+  title: Both sites change files
+  change: The clinic may now change files too, sometimes while cut off. What do you promise, and how do you keep it?
