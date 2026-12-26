@@ -2,7 +2,10 @@ class Solution {
     private static final int[] MONTH_DAYS = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 
     public int daysBetweenDates(String date1, String date2) {
-        return Math.abs(dayNumber(date2) - dayNumber(date1));
+        int first = dayNumber(date1);
+        int second = dayNumber(date2);
+        int gap = Math.abs(second - first);
+        return gap;
     }
 
     private static boolean isLeap(int year) {
@@ -15,11 +18,15 @@ class Solution {
         int month = Integer.parseInt(parts[1]);
         int day = Integer.parseInt(parts[2]);
         int earlier = year - 1;
-        int total = 365 * earlier + earlier / 4 - earlier / 100 + earlier / 400;
+        int leapDays = earlier / 4 - earlier / 100 + earlier / 400;
+        int inYears = 365 * earlier + leapDays;
+        int inMonths = 0;
         for (int m = 1; m < month; m++) {
-            total += MONTH_DAYS[m - 1];
-            if (m == 2 && isLeap(year)) total++;
+            int leapDay = m == 2 && isLeap(year) ? 1 : 0;
+            int monthLength = MONTH_DAYS[m - 1] + leapDay;
+            inMonths += monthLength;
         }
-        return total + day;
+        int number = inYears + inMonths + day;
+        return number;
     }
 }

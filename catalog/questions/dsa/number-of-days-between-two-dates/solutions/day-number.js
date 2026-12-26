@@ -7,14 +7,21 @@ function isLeap(year) {
 function dayNumber(date) {
     const [year, month, day] = date.split("-").map(Number);
     const earlier = year - 1;
-    let total = 365 * earlier + Math.floor(earlier / 4) - Math.floor(earlier / 100) + Math.floor(earlier / 400);
+    const leapDays = Math.floor(earlier / 4) - Math.floor(earlier / 100) + Math.floor(earlier / 400);
+    const inYears = 365 * earlier + leapDays;
+    let inMonths = 0;
     for (let m = 1; m < month; m++) {
-        total += MONTH_DAYS[m - 1];
-        if (m === 2 && isLeap(year)) total += 1;
+        const leapDay = m === 2 && isLeap(year) ? 1 : 0;
+        const monthLength = MONTH_DAYS[m - 1] + leapDay;
+        inMonths += monthLength;
     }
-    return total + day;
+    const number = inYears + inMonths + day;
+    return number;
 }
 
 function daysBetweenDates(date1, date2) {
-    return Math.abs(dayNumber(date2) - dayNumber(date1));
+    const first = dayNumber(date1);
+    const second = dayNumber(date2);
+    const gap = Math.abs(second - first);
+    return gap;
 }
