@@ -5,7 +5,9 @@ class Solution {
 public:
     int smallestEqual(vector<int>& nums) {
         for (int i = 0; i < (int)nums.size(); i++) {
-            if (i % 10 == nums[i]) return i;
+            int value = nums[i];
+            int remainder = i % 10;
+            if (remainder == value) return i;
         }
         return -1;
     }
