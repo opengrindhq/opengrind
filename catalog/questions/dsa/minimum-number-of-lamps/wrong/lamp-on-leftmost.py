@@ -1,5 +1,5 @@
 def min_lamps(s: str) -> int:
-    # Wrong on purpose: at the first dark cell, put the lamp on that cell itself.
+    # Wrong on purpose: at a dark cell, put the extra lamp on that cell itself.
     n = len(s)
     lit = [False] * n
     for i, c in enumerate(s):

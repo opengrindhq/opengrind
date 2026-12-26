@@ -1,10 +1,12 @@
-A row of cells is given as a string `s`. Each character is either `.` for a free cell or `*` for a lamp.
+A row of cells is given as a string `s`. Each character is `.` for a free cell or `*` for a lamp. Cells are numbered by position, from 0.
 
-A lamp lights its own cell and the cell on each side of it. A lamp at either end of the row lights only the one neighbour it has.
+<figure data-figure="question"></figure>
 
-Every cell can always be lit, because a free cell can take a lamp of its own. You may add extra lamps, but only on free cells. Existing lamps stay where they are.
+A lamp lights its own cell and the cell on each side of it. A lamp at either end of the row has only one cell beside it.
 
-Return the fewest extra lamps needed so that every cell in the row is lit.
+You may add extra lamps, but only on free cells. The given lamps stay where they are.
+
+Return the fewest extra lamps needed so that every cell in the row is lit. If every cell is lit already, return `0`.
 
 ## Constraints
 
