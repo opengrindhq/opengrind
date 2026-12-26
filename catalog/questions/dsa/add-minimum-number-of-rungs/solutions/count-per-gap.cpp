@@ -8,7 +8,11 @@ public:
         long long height = 0;
         for (int rung : rungs) {
             long long gap = rung - height;
-            if (gap > dist) added += (gap - 1) / dist;
+            if (gap > dist) {
+                // The top of the gap already has a rung, so count the full climbs that end below it.
+                long long need = (gap - 1) / dist;
+                added += need;
+            }
             height = rung;
         }
         return (int)added;

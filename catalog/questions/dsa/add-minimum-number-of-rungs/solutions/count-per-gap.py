@@ -4,7 +4,8 @@ def add_rungs(rungs: list[int], dist: int) -> int:
     for rung in rungs:
         gap = rung - height
         if gap > dist:
-            # Climbs of at most dist need ceiling(gap / dist) - 1 rungs inside the gap: (gap - 1) // dist gives the same count.
-            added += (gap - 1) // dist
+            # The top of the gap already has a rung, so count the full climbs that end below it.
+            need = (gap - 1) // dist
+            added += need
         height = rung
     return added
