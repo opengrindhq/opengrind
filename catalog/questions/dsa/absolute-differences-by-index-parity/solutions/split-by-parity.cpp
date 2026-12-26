@@ -5,17 +5,17 @@ using namespace std;
 class Solution {
 public:
     vector<int> indexParityGaps(vector<int>& arr) {
-        vector<int> totals(2, 0);
+        vector<int> running(2, 0);
         bool seen[2] = {false, false};
         for (int i = 0; i < (int)arr.size(); i++) {
             int p = i % 2;
             if (!seen[p]) {
-                totals[p] = arr[i];
+                running[p] = arr[i];
                 seen[p] = true;
             } else {
-                totals[p] = abs(totals[p] - arr[i]);
+                running[p] = abs(running[p] - arr[i]);
             }
         }
-        return totals;
+        return running;
     }
 };
