@@ -5,7 +5,9 @@ class Solution {
             g = gcd(g, v);
             biggest = Math.max(biggest, v);
         }
-        long moves = biggest / g - values.length;
+        // The finished set is every multiple of g up to the largest value; each move adds one of them.
+        long finished = biggest / g;
+        long moves = finished - values.length;
         return moves % 2 == 1 ? "Alice" : "Bob";
     }
 
