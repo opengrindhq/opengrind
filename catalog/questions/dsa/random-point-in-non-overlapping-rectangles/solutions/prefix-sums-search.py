@@ -18,4 +18,6 @@ class Solution:
         a, b, x, y = self.rects[i]
         offset = r - (self.totals[i - 1] if i else 0)
         width = x - a + 1
-        return [a + offset % width, b + offset // width]
+        across = offset % width
+        up = offset // width
+        return [a + across, b + up]
