@@ -4,9 +4,14 @@ using namespace std;
 class Solution {
 public:
     string replaceDigits(string s) {
-        for (size_t i = 1; i < s.size(); i += 2) {
-            s[i] = (char)(s[i - 1] + (s[i] - '0'));
+        string chars = s;
+        for (size_t i = 1; i < chars.size(); i += 2) {
+            // Letters are never written over, so the letter before a digit is always the one from s.
+            char letter = chars[i - 1];
+            int shift = chars[i] - '0';
+            char moved = (char)(letter + shift);
+            chars[i] = moved;
         }
-        return s;
+        return chars;
     }
 };
