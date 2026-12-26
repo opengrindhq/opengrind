@@ -1,11 +1,13 @@
 class Solution {
     public int minOperations(int[] nums) {
-        Map<Integer, Integer> count = new HashMap<>();
-        for (int x : nums) count.merge(x, 1, Integer::sum);
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (int value : nums) counts.merge(value, 1, Integer::sum);
         int total = 0;
-        for (int c : count.values()) {
-            if (c == 1) return -1;
-            total += (c + 2) / 3;
+        for (int count : counts.values()) {
+            if (count == 1) return -1;
+            // A third of the copies, rounded up: triples, and pairs for what is left over.
+            int moves = (count + 2) / 3;
+            total += moves;
         }
         return total;
     }

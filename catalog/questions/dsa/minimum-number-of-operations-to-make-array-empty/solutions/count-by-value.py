@@ -2,10 +2,12 @@ from collections import Counter
 
 
 def min_operations(nums: list[int]) -> int:
+    counts = Counter(nums)
     total = 0
-    for count in Counter(nums).values():
+    for count in counts.values():
         if count == 1:
             return -1
-        # The ceiling of count / 3: triples, plus one more move for a leftover pair.
-        total += (count + 2) // 3
+        # A third of the copies, rounded up: triples, and pairs for what is left over.
+        moves = (count + 2) // 3
+        total += moves
     return total

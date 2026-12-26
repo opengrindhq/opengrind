@@ -4,5 +4,6 @@ def min_operations(nums: list[int]) -> int:
         count = nums.count(value)
         if count == 1:
             return -1
-        total += (count + 2) // 3
+        moves = (count + 2) // 3
+        total += moves
     return total

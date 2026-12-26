@@ -1,9 +1,13 @@
-You have a list of positive integers. You may repeat either of these moves as often as you like:
+You have a list of positive integers, `nums`. A value may appear many times. In one move, you do one of these:
 
-- Pick two entries with the same value and delete them.
-- Pick three entries with the same value and delete them.
+- Remove two entries with the same value.
+- Remove three entries with the same value.
 
-Return the fewest moves that empty the list, or `-1` if the list can't be emptied.
+The entries can stand anywhere in the list, and you can make as many moves as you like.
+
+Return the fewest moves that empty the list, or `-1` if it can't be emptied.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
