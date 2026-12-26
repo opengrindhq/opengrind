@@ -1,10 +1,12 @@
 def min_subsequence(nums: list[int]) -> list[int]:
     total = sum(nums)
+    ordered = sorted(nums, reverse=True)
     picked = []
-    running = 0
-    for value in sorted(nums, reverse=True):
+    kept = 0
+    for value in ordered:
         picked.append(value)
-        running += value
-        if running > total - running:
+        kept += value
+        rest = total - kept
+        if kept > rest:
             break
     return picked

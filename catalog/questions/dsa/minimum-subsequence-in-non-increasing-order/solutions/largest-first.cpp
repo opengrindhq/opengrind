@@ -11,11 +11,12 @@ public:
         vector<int> ordered = nums;
         sort(ordered.begin(), ordered.end(), greater<int>());
         vector<int> picked;
-        int running = 0;
+        int kept = 0;
         for (int value : ordered) {
             picked.push_back(value);
-            running += value;
-            if (running > total - running) {
+            kept += value;
+            int rest = total - kept;
+            if (kept > rest) {
                 break;
             }
         }
