@@ -1,5 +1,5 @@
 def nth_prime(n: int) -> int:
-    # Wrong on purpose: sieves only up to ten times n, assuming that is always enough.
+    # Wrong on purpose: the range stops at ten times n, as if that were always enough.
     limit = 10 * n
     composite = [False] * (limit + 1)
     primes = []
