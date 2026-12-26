@@ -1,28 +1,32 @@
 ## Pattern
 
-Work on the left half of a palindrome, then rebuild the right half from it.
+Build the answer from the part that decides it. Half of a palindrome's digits fix the rest, so work on those digits and copy them back.
 
 ## Key insight
 
-A palindrome is fixed by its left half. The largest palindrome below the input has a left half one less than the input's, copied back in reverse. The one exception is a left half that drops to a leading zero, which forces an answer one digit shorter.
+Each left half, middle digit included, makes one palindrome, and a larger left half makes a larger palindrome. So the next palindrome down has the left half minus one. If that would start with a zero, no smaller palindrome has as many digits, and the answer is all nines, one digit shorter.
 
 ## Questions that lead there
 
-1. Can you change the right half without changing the left half?
-2. Which digits decide the size of the whole palindrome?
-3. If you lower that left half by one, what happens when a trailing digit is zero?
-4. What must be true for the new left half to still start a valid number?
-5. If it isn't, how long can the answer be, and what is its largest form?
+1. Show `question`. How would you find the answer with no cleverness at all? About how many steps does that take from 12321?
+2. What happens to that count when the number has 10,000 digits?
+3. In a five-digit palindrome, how many digits can you choose freely? What do they fix?
+4. Show `order` with its first group only. These are in order. How could we be sure none is missing?
+5. Add the left halves. What do you notice about them? Which left half does the answer have, and why?
+6. Show `lower`, then step through it. Why isn't the middle digit copied?
+7. Now the middle digit is 0. How do you take one from 120 on paper? Show `borrow`, then step through it.
+8. How do we know the borrowing always ends inside the left half?
+9. Take one from the left half of 101. What is wrong with the result? Show `shorter`, then step through it.
+10. Why is all nines the right answer there? And what should the input 1 give?
 
 ## Traps
 
-- **Lowering only the middle digit.** Ask what a borrow does when the middle digit is zero. Let them run `middle-borrow-trap`.
-- **A leading zero in the answer.** Ask whether a number can start with zero. Let them run `leading-zero-trap`.
-- **Answers that are too short.** Ask what the largest palindrome below 11 is. Let them run `two-ones`.
-- **The single digit 1.** Ask what the answer should be. Let them run `example-3`.
+- **Changing only the middle digit.** Ask: "What if the middle digit is 0?" Let them run `middle-borrow-trap`.
+- **Leaving a zero in front.** Ask: "Can a number start with 0?" Let them run `leading-zero-trap`.
+- **Copying the middle digit.** Ask: "With five digits, which one has no partner?" Let them run `example-1`.
+- **Forgetting the input 1.** Ask: "How long is a string of nines that is one digit shorter than the input?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Reading and writing digits as strings.
-- Subtracting one from a digit string with a borrow.
-- What makes a string read the same both ways.
+- Reading, slicing and reversing a string.
+- Subtracting one on paper, borrowing from the digit on the left.

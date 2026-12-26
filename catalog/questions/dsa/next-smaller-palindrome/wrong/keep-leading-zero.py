@@ -1,11 +1,11 @@
 def next_smaller_palindrome(s: str) -> str:
-    # Wrong on purpose: lowers the left half and mirrors it without checking for a leading zero.
+    # Wrong on purpose: takes one from the left half and copies it back without checking for a leading zero.
     n = len(s)
-    digits = list(s[: (n + 1) // 2])
-    i = len(digits) - 1
-    while digits[i] == '0':
-        digits[i] = '9'
+    half = list(s[: (n + 1) // 2])
+    i = len(half) - 1
+    while half[i] == '0':
+        half[i] = '9'
         i -= 1
-    digits[i] = str(int(digits[i]) - 1)
-    lowered = ''.join(digits)
+    half[i] = str(int(half[i]) - 1)
+    lowered = ''.join(half)
     return lowered + lowered[: n // 2][::-1]
