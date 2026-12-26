@@ -1,8 +1,10 @@
-A truck carries fuel in two tanks, a main tank and a spare tank. The inputs `main_tank` and `additional_tank` are the litres each one holds when the trip begins.
+A truck carries fuel in two tanks, a main tank and a reserve. When the trip begins, they hold `main_tank` and `additional_tank` litres.
 
-The truck drives 10 km on each litre it burns from the main tank. Each time the truck has burned another 5 litres in total, one litre moves from the additional tank into the main tank, as long as the additional tank still holds at least one litre. The move happens even if the main tank has just run empty. It happens only at those marks, never between them.
+The truck drives 10 km on each litre it burns from the main tank. Every 5 litres burned in total is a mark. At each mark, one litre moves from the reserve into the main tank, as long as the reserve still holds one. This happens even if the main tank has just run empty. No fuel moves between marks.
 
 Return the greatest distance, in km, that the truck can drive.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
