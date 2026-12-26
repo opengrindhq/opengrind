@@ -9,8 +9,10 @@ public:
         sort(ordered.begin(), ordered.end());
         vector<int> arr;
         for (size_t i = 0; i < ordered.size(); i += 2) {
-            arr.push_back(ordered[i + 1]);
-            arr.push_back(ordered[i]);
+            int alice = ordered[i];
+            int bob = ordered[i + 1];
+            arr.push_back(bob);
+            arr.push_back(alice);
         }
         return arr;
     }
