@@ -1,26 +1,32 @@
 ## Pattern
 
-Keeping the first time each item shows up, in a single pass, using a record of what was already seen.
+One pass over the string that keeps the first copy of each letter, using a record of the letters kept so far.
 
 ## Key insight
 
-Whether a letter should stay depends only on whether it came before. A record of the letters kept so far answers that question in constant time, so there is no need to look back over the string.
+A letter stays only if no equal letter came before it. A record of the letters kept answers that with one look, so there is no need to read the string again.
 
 ## Questions that lead there
 
-1. For one letter at one position, what do you have to check to decide whether to keep it?
-2. How much of the string does each check read, and what happens to the total as the string grows?
-3. What could you store as you walk, so that the check is quick?
-4. Which copy of a repeated letter should the answer keep, and how does your order of walking decide that?
+1. Show `question`. Which letters are repeats, and what is left when they go?
+2. For one letter, what do you have to know before you can keep it?
+3. How would you find that out with nothing but the string? Show `look-back`, then step through it.
+4. Which letters are read again and again? How long does that take when the first copy is far back?
+5. Do you need to know where the first copy is, or only that there was one?
+6. What could you remember as you go, so that one look is enough? Show `one-look`, then step through it.
+7. When a letter's box is white, how can you be sure that no equal letter came before?
+8. How many letters can the record hold at most?
+9. What happens if you keep the last copy of each letter instead? Show `last-copy`, then step through it.
+10. And if you compare with the last letter kept only? Show `letter-before`, then step through it.
 
 ## Traps
 
-- **Keeping the last copy.** Ask which copy of a letter the question keeps. Let them run `mirror`.
-- **Checking only the letter before.** Ask whether repeats must be next to each other. Let them run `repeated-block`.
-- **Scanning back over the string.** Ask how long the check takes when a letter's first copy is far back. Let them run `two-blocks`.
+- **Keeping the last copy.** Ask: "Which copy of a letter does the question keep?" Let them run `mirror`.
+- **Checking only the last letter kept.** Ask: "Must a repeat stand next to its first copy?" Let them run `repeated-block`.
+- **Reading the earlier letters again each time.** Ask: "How many letters does each z read when 200,000 a letters come first?" Let them run `two-blocks`.
+- **Adding to the record before looking.** Ask: "What does the record say about a letter you have just added?" Let them run `single-letter`.
 
 ## Prerequisites
 
-- Strings as sequences of characters, and walking them in order.
-- Sets or boolean arrays for membership checks.
-- Why a check that reads the whole earlier part of a string gets slow.
+- Reading a string one letter at a time, and building the answer as you go.
+- Sets: adding a letter, and asking whether a letter is in it.

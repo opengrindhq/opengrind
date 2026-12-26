@@ -1,5 +1,5 @@
 def remove_duplicates(s: str) -> str:
-    # Wrong on purpose: drops a letter only when it repeats the letter just before it.
+    # Wrong on purpose: removes a letter only when it equals the last letter kept.
     out = []
     for ch in s:
         if not out or out[-1] != ch:
