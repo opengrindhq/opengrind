@@ -5,7 +5,8 @@ class Solution {
         long result = bits;
         for (int bit = 0; remaining > 0; bit++) {
             if (((bits >> bit) & 1) == 0) {
-                if ((remaining & 1) == 1) result |= 1L << bit;
+                long digit = remaining & 1;
+                if (digit == 1) result |= 1L << bit;
                 remaining >>= 1;
             }
         }
