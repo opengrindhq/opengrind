@@ -10,8 +10,8 @@ def dominant_of(part):
 
 def minimum_index(nums):
     for i in range(len(nums) - 1):
-        left = dominant_of(nums[: i + 1])
-        right = dominant_of(nums[i + 1 :])
-        if left is not None and left == right:
+        left_dominant = dominant_of(nums[: i + 1])
+        right_dominant = dominant_of(nums[i + 1 :])
+        if left_dominant is not None and left_dominant == right_dominant:
             return i
     return -1
