@@ -1,0 +1,187 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the backend of a bank that gives out credit cards. It says yes or no to purchases at shops worldwide,
+  within {{answer_target}}, and never past an account's limit. It records each final charge once, bills customers each
+  month, and handles disputes. It sees {{purchases_per_day}}, on {{accounts}}.
+plan:
+- part: 'Scope: who asks, how long they wait, what repeats'
+  minutes: 5
+- part: 'Approving: the promise, two at once, repeats, late answers'
+  minutes: 13
+- part: The final charge, and proving that every one is recorded
+  minutes: 9
+- part: The bill and the dispute
+  minutes: 7
+- part: Many accounts, far away, and a dead machine
+  minutes: 11
+checkpoints:
+- id: saturday
+  case: The limit is 1,000 and 600 is owed. A dinner was approved for 80 yesterday, and isn't charged yet. How much
+    is free?
+  passes: 320. The 80 is held, so it counts against the limit, though nobody owes it yet.
+  steps:
+  - hold
+  hints:
+  - Is a yes at the till the same as a charge?
+  - Something must remember the promise until the charge comes.
+  - Save a hold for 80, and count open holds against the limit.
+- id: same-second
+  case: 400 is free. A dinner for 80 and a bicycle for 340 are asked for in the same second, on two servers. What
+    happens?
+  passes: Exactly one gets a yes. The second waits for the account's row, and is checked against the new total.
+  steps:
+  - two-at-once
+  hints:
+  - What does each server read, and when does it save?
+  - Checking and saving must not be pulled apart.
+  - One update adds the amount to the held total only where it still fits.
+- id: asked-twice
+  case: We say no to a purchase, and our answer is lost. Some room comes free, and the network asks again with the
+    same id. What do we say?
+  passes: No, the answer saved with the id. One purchase gets one answer.
+  steps:
+  - resend
+  hints:
+  - Is this a new purchase?
+  - Knowing the id isn't enough. What did we say the first time?
+  - Save the answer in the same row as the unique id, and send it back.
+- id: cancel-first
+  case: Our server stalls on a lamp for 50. The network's cancel arrives while there's still no hold. Then the server
+    wakes and tries to save one. Is any room lost?
+  passes: No. The cancel saved the lamp's id as released, so the late insert finds it and stops.
+  steps:
+  - late-answer
+  - resend
+  hints:
+  - What can the cancel write down when there's nothing to release?
+  - The late server saves its hold under the same id.
+  - Save a row for the id, marked released. The unique id stops the hold.
+- id: never-charged
+  case: A hotel is approved for a deposit of 200, and never charges it or cancels it. When does the customer get the
+    room back?
+  passes: After {{hold_days}}, when the sweeper releases the hold. A charge that still comes later is posted
+    anyway, and only what is owed changes.
+  steps:
+  - late-answer
+  hints:
+  - Nobody will send a message about this one.
+  - Something of ours has to look for old holds.
+  - A job releases holds left open for {{hold_days}}, only if they're still open.
+- id: tip-past-limit
+  case: An account has 5 free. A dinner approved for 80 is charged as 92. What do you do?
+  passes: You post the 92 and close the hold of 80. The account ends 7 past its limit, and the next purchase is declined.
+  steps:
+  - charge
+  hints:
+  - Who has already paid the restaurant?
+  - A promise and a real charge follow different rules.
+  - Post the real amount even past the limit. Only approvals are refused.
+- id: dead-loader
+  case: The file has charges for 92, 4 and 30. The loader dies after two, and you run it again. What do your entries add
+    up to?
+  passes: 126, the same as the file. The first two are skipped by their ids, and the third is posted.
+  steps:
+  - ledger
+  hints:
+  - How does the second run know what the first one did?
+  - Each charge has an id of its own.
+  - Write an entry under that unique id, in the same transaction as the balance.
+- id: missing-line
+  case: A bug in the loader drops one line of the file. The customer doesn't complain. How do you find out?
+  passes: The daily check does. Our entries for the file add up to less than the file's total.
+  steps:
+  - ledger
+  hints:
+  - A unique id can't catch something that was never written.
+  - The network's file knows how much there should be.
+  - Add up our entries for the file each day, and compare with its total.
+- id: closing-night
+  case: The bill closes on Saturday night. A dinner from Friday is charged on Sunday. Another charge posts at the very second
+    the bill closes. Which bills are they on?
+  passes: The dinner is on the next bill. The other charge is on one bill or the other, never both and never none.
+  steps:
+  - bill
+  hints:
+  - On Saturday, does anyone know what the dinner will cost?
+  - Mark each entry with a bill as it's posted.
+  - Close the bill in one step on the account's row, which every posting also changes.
+- id: disputed-tip
+  case: A customer disputes 12 of a 92 already on her bill. Weeks later, the shop proves she signed for it. What entries does
+    her account hold?
+  passes: Three. The 92, a credit of 12, and 12 charged again. Nothing was edited.
+  steps:
+  - dispute
+  hints:
+  - Her bill says 92, and it has gone out.
+  - You may add entries, but not change them.
+  - Give a temporary credit, and add one more entry if the claim is lost.
+- id: shared-limit
+  case: Two cards on one account pay at the same time, and your data is on many databases. How many databases does each approval
+    touch?
+  passes: One, and it's the same one for both cards, because the split is by account.
+  steps:
+  - split
+  hints:
+  - Where does the limit live?
+  - A message names a card. You need to get from there to the account.
+  - Split by account, and keep a small lookup from card to account and shard.
+- id: old-months
+  case: A year of purchases leaves {{year_bytes}}. A customer asks about a bill from three years ago. Where is it?
+  passes: In cheap storage that's only read. The shards keep the last {{online_days}}, so repeats and disputes still find their
+    ids.
+  steps:
+  - split
+  hints:
+  - Do the busy databases need every old purchase?
+  - How long can a charge, a repeat or a dispute still name an id?
+  - Keep a few months on the shards, and move closed months out.
+- id: tokyo-lisbon
+  case: 920 is free. A camera for 500 in Tokyo and a sofa for 600 in Lisbon are asked for in the same second. Who decides, and
+    how long does Tokyo wait?
+  passes: The account's home decides both, and one is declined. Tokyo waits {{far_total}} at the slowest, within the target.
+  steps:
+  - abroad
+  hints:
+  - What goes wrong if each region decides from its own copy?
+  - Add up the checks, the trip and the save.
+  - Give each account one home region, and send every question there.
+- id: dead-leader
+  case: You approve 500, and that database dies a second later. The same customer asks for 600 with 420 really free. What does the
+    new one say?
+  passes: No. The hold was on two of three copies before the yes, so the new leader has it.
+  steps:
+  - failover
+  hints:
+  - What does the machine that takes over know?
+  - A copy that follows a moment behind lacks the last hold.
+  - Say yes only after two of three copies have saved it.
+self_check:
+  mid:
+  - I treated a yes at the till as a promise, not a charge.
+  - I counted open holds against the limit.
+  - I checked and saved in one step on the account's row.
+  - I replaced the hold with the real amount when the charge came.
+  senior:
+  - I saved each purchase's id with my answer, and a repeat got the same answer.
+  - I released holds by message and by age, and only once.
+  - I posted each charge once, and proved it with a daily sum.
+  - I closed a bill in one step, and handled a dispute with new entries.
+  - I split by account, and said why not by card.
+  staff:
+  - I handled a cancel that arrives before its purchase.
+  - I added up the slowest answer before adding copies in other regions.
+  - I said yes only once a second machine had the hold.
+  - I said how long ids are kept, and where old months go.
+  - I said what a customer sees during a takeover or a cut link.
+variants:
+- id: debit-card
+  title: A debit card
+  change: The money comes from a bank account the customer already has, and there's no monthly bill. Which steps stay, and
+    what does a hold now set aside?
+- id: network-stands-in
+  title: The network may answer for you
+  change: When you can't be reached, the network approves purchases under 50 for you. What happens to your promise never to
+    pass the limit?
+- id: per-card-caps
+  title: A cap on each card
+  change: A parent wants the family's limit to stay shared, but a child's card may spend only 100 a month. Where do you check
+    that?
