@@ -4,11 +4,12 @@ class Solution {
         int width = 0;
         for (char ch : s.toCharArray()) {
             int w = widths[ch - 'a'];
-            if (width + w > 100) {
+            int needed = width + w;
+            if (needed > 100) {
                 lines++;
                 width = w;
             } else {
-                width += w;
+                width = needed;
             }
         }
         return new int[] {lines, width};
