@@ -1,15 +1,16 @@
 class Solution {
     public int countValidWords(String sentence) {
+        String[] tokens = sentence.trim().split(" +");
         int count = 0;
-        for (String token : sentence.trim().split(" +")) {
-            if (!token.isEmpty() && isValid(token)) {
+        for (String token : tokens) {
+            if (!token.isEmpty() && isValidWord(token)) {
                 count++;
             }
         }
         return count;
     }
 
-    private static boolean isValid(String token) {
+    private static boolean isValidWord(String token) {
         int hyphens = 0, marks = 0;
         int n = token.length();
         for (int i = 0; i < n; i++) {

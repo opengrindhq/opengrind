@@ -1,7 +1,8 @@
 def count_valid_words(sentence: str) -> int:
     # Wrong on purpose: counts at most one hyphen but never checks what sits beside it.
+    tokens = sentence.split()
     count = 0
-    for token in sentence.split():
+    for token in tokens:
         if any(ch.isdigit() for ch in token):
             continue
         hyphens = token.count("-")

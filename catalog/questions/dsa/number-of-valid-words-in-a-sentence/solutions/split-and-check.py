@@ -1,5 +1,10 @@
 def count_valid_words(sentence: str) -> int:
-    return sum(1 for token in sentence.split() if is_valid_word(token))
+    tokens = sentence.split()
+    count = 0
+    for token in tokens:
+        if is_valid_word(token):
+            count += 1
+    return count
 
 
 def is_valid_word(token: str) -> bool:
