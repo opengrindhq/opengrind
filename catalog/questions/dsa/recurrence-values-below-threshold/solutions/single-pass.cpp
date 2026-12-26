@@ -5,10 +5,11 @@ class Solution {
 public:
     vector<int> recurrenceValuesBelowThreshold(vector<int>& a, int b, int k, int m) {
         vector<int> out;
-        long long s = 0;
+        long long running = 0;
         for (int x : a) {
-            s = (x * s + b) % m;
-            if (s <= k) out.push_back((int)s);
+            long long total = x * running + b;  // can pass 10 billion, so 64 bits
+            running = total % m;
+            if (running <= k) out.push_back((int)running);
         }
         return out;
     }

@@ -1,26 +1,31 @@
 ## Pattern
 
-One pass over an array, where each step computes a new value from the previous one and keeps the ones that pass a threshold.
+One pass over a list, where each entry turns the previous running value into the next, and some of those values join the answer.
 
 ## Key insight
 
-The value at each position depends only on the value just before it and the current element. So one running number is enough, and you never need the earlier positions again.
+A running value needs only the one before it and the current entry. So hold on to it, and nothing earlier has to be worked out again.
 
 ## Questions that lead there
 
-1. Before the first element, what is the running value? What is the first generated value?
-2. To get the value at position 5, which earlier values do you need?
-3. If you recomputed from the start for every position, how many steps would that take for 100,000 elements?
-4. What do you need to remember after each step to compute the next one?
-5. When the rule produces a value, when should it go into the answer?
+1. Show `question`. What stands in for the previous running value at position 0? What is the first running value?
+2. How would you get the running value at position 2 with no cleverness at all?
+3. Show `start-over`, then step through its first six steps. Which steps gave a new number?
+4. Finish the picture. How many steps would 100,000 entries take this way?
+5. Look at the last two rows. What does the lower row do that the upper one didn't?
+6. So which number from the upper row does the lower one need?
+7. Show `use-previous`, then step through it. What do the crossed-out cells save?
+8. The running value 5 stays out of the answer. Does the next step still need it?
+9. Which number is compared with `k`, the total or its remainder? Show `compared-too-early`, then step through it.
 
 ## Traps
 
-- **Returning the input values.** Ask: which numbers should come out, the ones in the array or the ones the rule makes? Let them run `raw-values-trap`.
-- **Using a strict less-than.** Ask what the statement says about a value exactly equal to the threshold. Let them run `equal-threshold`.
-- **Checking before the modulo.** Ask which number the threshold applies to, the raw sum or its remainder. Let them run `modulo-trap`.
+- **Returning the entries themselves.** Ask: "Which numbers should come out, the entries or the ones the rule makes?" Let them run `raw-values-trap`.
+- **Using a strict less-than.** Ask what the statement says about a running value exactly equal to k. Let them run `equal-threshold`.
+- **Comparing before the remainder.** Ask which number the task asks about, the total or its remainder. Let them run `modulo-trap`.
+- **A 32-bit total in C++ or Java.** Ask how large an entry times a running value can get. Let them run `value-limits-small`.
 
 ## Prerequisites
 
-- Loops over arrays and integer remainders.
-- Following a recurrence by hand for a few steps.
+- Loops over a list, and the remainder of a division (`%`).
+- Following a rule by hand for a few steps.
