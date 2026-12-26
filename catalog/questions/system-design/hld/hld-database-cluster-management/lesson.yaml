@@ -1,0 +1,366 @@
+# Sam's lesson: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-script
+  frame: "We rent out databases, and we're building the programs that look after them. We'll follow one customer. Nila runs an online shop, and she wants a database for its orders. It must survive one machine dying."
+  ask: "What's the least we have to set up?"
+  answers:
+    right:
+    - "Three servers in three zones. One takes the writes, two keep copies, and the shop uses one address."
+    - "A primary with replicas on other machines, behind a proxy."
+    wrong:
+    - says: "One server, with a backup every night"
+      breaks: "When it dies, the day's orders are gone, and her shop is down while the backup loads."
+    - says: "Three servers that all take writes"
+      breaks: "Two of them can change the same order at the same moment, and nobody can say which change stands."
+    - says: "Two servers, one main and one copy"
+      breaks: "If one goes silent, the other can't tell whether it's dead or only cut off. We'll need a third to settle that."
+  hint: "If the machine that holds her orders dies, where else should they be?"
+  beats:
+  - say: "The database is called Orders. It gets three servers, A, B and C, each in its own zone. A zone is a data centre with its own power."
+    note: "Orders: A, B and C, one per zone"
+  - say: "A is the primary, the one server that takes the writes. B and C are replicas: they copy each change from A, a moment later."
+    note: "replica: a copy, a moment behind"
+  - say: "Nila gets one address. A proxy answers there. It's a small program that passes her shop's queries to the primary. One runs in each zone, so a proxy can die too."
+    board: map@one-script
+  - say: "The simplest way to set this up is a script behind an API. It asks the cloud for three servers, starts the database, and saves a row that says what belongs to Orders."
+    board: create-steps
+  - say: "If A dies now, her orders are safe on B and C. But nothing new can be saved until one of them takes over. We'll get there."
+  term: replica
+- step: half-done
+  frame: "The script takes minutes, and it runs in one process on our side. Say it makes A and B, and then its machine restarts. Run it again, and it makes a second A and B."
+  ask: "How do we finish the job without making them twice?"
+  answers:
+    right:
+    - "Save what's wanted first. Then compare it with what's there, and do only what's missing."
+    - "A loop that reads the wanted state and does the next missing step."
+    wrong:
+    - says: "Run the script again"
+      breaks: "It starts from the top, and makes a second A and B that somebody pays for."
+    - says: "Delete everything and start over"
+      breaks: "That can't be used on a cluster that already holds data, and later jobs can stop halfway too."
+      shows: wanted-there@half
+    - says: "Save a line after each step, and carry on from there"
+      breaks: "Each kind of job needs its own way to carry on, and none of them notices a server that dies next week. It can work, but we'd build it four times."
+  hint: "What would a new program need to read, to know what's still missing?"
+  beats:
+  - say: "Write down what Nila wants before doing anything: Orders, three servers with their names, version 16.3. The API only saves that row."
+    board: wanted-there@half
+    note: "first, save what's wanted"
+  - say: "A controller does the work. It's a program that runs in a loop. It reads the row, looks at what's there, does the next missing thing, and looks again. That's called reconciliation."
+    note: "reconciliation: wanted, there, next step"
+  - say: "How does it know what's there? Each server runs an agent, a small program of ours. It reports how the server is doing, and does what the row asks of it."
+  - say: "C is missing, so the controller asks the cloud for a server named orders-c. If the reply is lost, it asks again. The cloud makes one server per name, so there's never a second C."
+    board: wanted-there@done
+  - say: "The controller remembers nothing about the job. If it dies, a new one reads the row, looks at the servers, and carries on."
+    board: map@half-done
+  - say: "The cost is a loop that keeps looking even when nothing changes, and every action has to be safe to do twice."
+  term: reconciliation
+- step: goes-silent
+  frame: "Now a real night. About {{failures_a_day}} die on a normal day, and about a third of them are primaries. It's Tuesday, 02:14, and A has died. Nila's shop can't save an order."
+  ask: "How do we notice, and what do we do for her shop?"
+  answers:
+    right:
+    - "The agents report every few seconds. After a short silence, make a replica the primary and point the proxies at it."
+    - "Miss a few reports from A, then promote B."
+    wrong:
+    - says: "Wake an engineer"
+      breaks: "It happens most days in this fleet, and writes must be back in under a minute."
+    - says: "Make a new server and load the backup"
+      breaks: "A large database takes {{copy_hours}} to load. B and C already have the data."
+    - says: "Let B and C settle it between themselves"
+      breaks: "They'd have to agree on what they see and on who wins, which is more to build. That may be where we end up. Our controller already gets every report, so let's see first how far that takes us."
+  hint: "Who already has Nila's orders? And what does every agent send us?"
+  beats:
+  - say: "Each agent reports every {{report_s}}. A short, regular \"I'm alive\" like that is a heartbeat."
+    note: "heartbeat: I'm alive"
+  - say: "After {{silence_s}} with nothing from A, the controller makes B the primary, tells C to copy from B, and points the proxies at B."
+    board: silence-clock
+  - say: "Nila's address stays the same. Her shop doesn't have to know."
+    board: map@goes-silent
+  - say: "A shorter wait gives a quicker switch when A is dead, and more needless switches when only a report was lost."
+  - say: "But hold on to this. We never saw A die. We only stopped hearing from it."
+  term: heartbeat
+- step: two-primaries
+  frame: "Suppose A isn't dead. Only the link between A and our controller broke. Some proxies haven't heard, so A still takes orders. And B now takes orders too."
+  ask: "How can B start with no risk that A is still taking orders?"
+  answers:
+    right:
+    - "Make A's right to take writes run out unless the other servers renew it. B starts only after it has run out."
+    - "A lease, granted by two of the three servers. If A can't renew it, A stops by itself."
+    wrong:
+    - says: "Wait longer before switching"
+      breaks: "A can be cut off for an hour and still be taking orders."
+      shows: silent-server@two-lists
+    - says: "Tell A to stop first"
+      breaks: "A is the one server we can't reach."
+    - says: "Add a second controller that checks from another place"
+      breaks: "Both can be cut off from A while the shop still reaches it."
+    - says: "Keep the lease in one shared store"
+      breaks: "When that store is down, all {{clusters}} stop taking writes at once. It can work, but it ties every database to it."
+  hint: "We can't reach A to stop it. Could A stop by itself?"
+  beats:
+  - say: "Here's what goes wrong. Each saves its own order 121. One is a lamp, the other is a coat, and the two lists can't be put back together. That's worse than being down."
+    board: silent-server@two-lists
+  - say: "So A may take writes only while it holds a lease: a promise from two of the three servers, itself included. It lasts {{lease_s}} and must be renewed."
+    note: "lease: runs out unless renewed"
+  - say: "If A can reach neither B nor C, it can't renew. So it stops by itself, even though it's healthy."
+  - say: "B and C wait a second longer than the lease. A counts from when it asked, and B from when it heard, which is later. So A has always stopped first."
+    board: two-clocks
+  - say: "What if B and C both want to lead? Each new primary gets the next number, and needs two of the three votes. A server votes once for each number, and saves its vote on disk before it answers. So there's never a second number 2."
+    note: "one vote per number, on disk"
+  - say: "A server that restarts has forgotten when A's lease ends. So it waits a full lease and the extra second before it votes."
+  - say: "If B and C each vote for themselves, neither wins, and they try again with the next number after a short, random wait. The proxies ask the agents who leads, and believe the highest number."
+    board: map@two-primaries
+    note: "highest number leads"
+  - say: "A primary can be sick without being silent. So its agent renews only while a small test write goes through. If the disk hangs, the lease runs out and another takes over."
+  - say: "Our controller is out of it now. It can lose touch with A, and nothing happens to Orders."
+  - say: "The cost: when a primary dies, writes stop for up to about {{failover_s}}. That's the lease, the extra second, the vote, and the proxies hearing of it."
+  term: lease
+- step: which-copy
+  frame: "B or C can win now, but they don't hold the same orders. A told two buyers \"saved\" for 119 and 120, and then it died. B has both. C stops at 118."
+  ask: "How do we make sure no confirmed order is lost, whoever wins?"
+  answers:
+    right:
+    - "Confirm only when a second server has it, and vote only for a server whose list is at least as good as your own."
+    - "Two of three must save each order, and two of three must vote, so the two groups share a server."
+    wrong:
+    - says: "Let the controller pick the one with more orders"
+      breaks: "Its reports are seconds old, so the server that looks ahead may not be."
+      shows: order-lists@lists
+    - says: "Make A wait for both replicas"
+      breaks: "One slow or restarting replica stops every write, and we'll restart replicas for each upgrade."
+    - says: "Copy the missing orders from A when it comes back"
+      breaks: "A may never come back, and by then B has given out the same order numbers."
+  hint: "What should A wait for before it says \"saved\"? And what should C ask itself before it votes?"
+  beats:
+  - say: "Two rules. First, A says \"saved\" only when one other server has the order on its disk. That's two of three."
+    note: "to confirm: two of three"
+  - say: "Second, a new primary needs two of the three votes, as before. And now a server votes only for one whose list is at least as good as its own."
+    note: "to win: two of three"
+  - say: "With only three servers, any two groups of two share one. So one of the two voters has the last confirmed order, and won't vote for a list without it. A group that big is called a quorum."
+    note: "quorum: any two groups overlap"
+  - say: "Which list is better? Each order carries the number of the primary that took it. The higher number on the last order wins. If they're equal, the longer list wins."
+  - say: "Tonight it's all from primary number 1. C moves first. It only asks if it could win, which uses up no number and no vote. B says no, because it has more. Then B asks, and gets C's vote."
+    board: order-lists@vote
+  - say: "So B is primary number 2."
+    board: order-lists@vote
+  - say: "Order 121 was only on A, and never confirmed. The shop got no answer, so it sends it again with the same order id. The database keeps one row per id."
+  - say: "The cost is a trip to another zone on every write, about {{zone_trip}}. And with two servers gone, the last one can't confirm anything."
+    board: map@which-copy
+  term: quorum
+- step: two-left
+  frame: "Orders runs on B and C now. One more crash stops its writes. A new server has no data on it, and takes about {{copy_hours}} to fill."
+  ask: "How do we bring in D without making things worse while it fills up?"
+  answers:
+    right:
+    - "Let D copy first with no vote. Give it a vote once it has caught up, and only then take A off the list."
+    - "Load it from the backup, not from B, and don't count it until it's full."
+    wrong:
+    - says: "Start D at once, as a full member"
+      breaks: "With A still on the list, that's four voters, and three must save each order. A is dead, so every write waits for D, which can't save a new order before it has all the older ones."
+      shows: new-server@copying
+    - says: "Make D the moment A goes silent"
+      breaks: "Most silences are a restart of a few minutes. Each would set off hours of copying."
+    - says: "Copy the data straight from B"
+      breaks: "B is serving the shop, and hours of heavy reading slow it down."
+  hint: "What happens to a write if it has to wait for an empty server?"
+  beats:
+  - say: "The loop asks B and C first. If they still hear A, only our own link is broken, and there's nothing to repair. Then it waits {{repair_wait}}, in case A only restarted."
+  - say: "Then it makes D. D loads from object storage, a cheap store for big files. A replica saves a backup there every night, and each change too, seconds after it's made."
+    board: new-server@copying
+  - say: "Until D has caught up, it's a learner. It gets every change, but it has no vote, and no write waits for it."
+    note: "learner: copies, no vote"
+  - say: "Then D gets a vote, and after that A loses its own. One change at a time."
+    board: new-server@joined
+  - say: "What if B dies too, before D is ready? C alone can't confirm a write. There are three ways back, in this order. First, wait for A or B to restart. Nothing is lost."
+    board: last-server@restart
+  - say: "Second, if both are gone for good, a person makes sure they stay off, and starts C alone. C may lack the last orders."
+    board: last-server@alone
+  - say: "Third, if C is gone too, make a new cluster from the backup and the saved changes. Only the last seconds are missing."
+    board: last-server@none
+  - say: "The cost is storage, for a backup every night and every change since."
+    board: map@two-left
+  term: learner
+- step: healthy-change
+  frame: "That was a crash. Now a planned job. Version 16.4 is out, and every server must restart to run it. Orders is healthy, on B, C and D, and the shop is open."
+  ask: "In what order do we restart them, and what do we wait for?"
+  answers:
+    right:
+    - "One at a time, replicas first and the primary last. Wait until each is back and caught up."
+    - "C, then D, then hand over from B and restart B."
+    wrong:
+    - says: "All three at once, at night"
+      breaks: "Orders is down, and if the new version won't start, all three are stuck."
+    - says: "The primary first"
+      breaks: "Its job moves to an old server that must restart too, so the shop is paused twice."
+    - says: "Start on the next one as soon as the last one is up"
+      breaks: "Up isn't caught up. C still lacks the orders it missed, so with D down no write is confirmed until C has them."
+  hint: "How many servers does Orders need to take a write? And when does a restarted one count again?"
+  beats:
+  - say: "Two servers are enough, so change one at a time. The controller writes in the row whose turn it is, and only that server's agent restarts its database."
+  - say: "C goes first, then D. Each has to be back and caught up before the next one."
+    board: upgrade-walk@replicas
+  - say: "B, the primary, goes last. It hands over first. That's a switchover: a planned change of primary."
+    board: upgrade-walk@primary
+    note: "switchover: a planned hand-over"
+  - say: "The proxies hold new writes. C gets the last order, B gives up its lease, and C wins the vote at once."
+    board: planned-switch
+  - say: "That takes about {{switch_s}}, not {{failover_s}}, because nobody waits for a lease to run out. It happens on Sunday at 03:00, the hour Nila picked."
+  - say: "A resize is the same walk with new servers. E, F and G fill up together, since a learner holds up no write. Then they swap in one at a time. Nila asked for it, so it runs at a time she picks."
+    board: bigger-servers
+  - say: "The costs: a crash while one server restarts stops writes for a few minutes. Our promise of under a minute holds only when the other two are healthy. A long transaction is cancelled at a switchover. And a resize pays for three extra servers while they fill."
+  term: switchover
+- step: two-jobs
+  frame: "Sunday, 03:00. The upgrade sees three healthy servers and restarts C. In the same second, the hardware team's job sees three healthy servers and switches off the machine under D to change a part. B is alone, and Orders has no primary."
+  ask: "Each job checked first. How do you stop this?"
+  answers:
+    right:
+    - "One slot per cluster. A job must take it, in one step, before it takes a server away."
+    - "A lock in the cluster's row that's given back only when all three servers are healthy."
+    wrong:
+    - says: "Check the health again just before acting"
+      breaks: "Both can still check in the same second, before either has acted."
+      shows: same-second
+    - says: "A lock that runs out after ten minutes"
+      breaks: "If C takes eleven minutes to come back, the next job takes D down beside it."
+    - says: "Have the teams agree on a calendar"
+      breaks: "A job that runs late still meets the next one, and nothing stops it."
+  hint: "Where could both jobs look that only one of them can win?"
+  beats:
+  - say: "Here's that second, drawn out. Both looked, and both were right when they looked."
+    board: same-second
+  - say: "Give each cluster a disruption budget: how many of its servers may be down on purpose at once. Ours is one."
+    note: "disruption budget: one at a time"
+  - say: "It's a slot in the Orders row. The store checks that it's free and writes the job's name in one step, so only one job gets it."
+    board: one-slot
+  - say: "A job that takes a machine away for good, such as a resize, fills the new server first. It takes the slot only for the swap."
+  - say: "The slot is given back when all three servers are healthy, never after a time limit. If the job's program dies, the slot says which job it was, and the loop finishes it."
+  - say: "A repair never waits for the slot, because it takes nothing away. Say C is restarting for the upgrade, and B dies for good. Writes stop until C is back, a few minutes later. Then C and D choose a primary."
+  - say: "The upgrade holds the slot and waits for three healthy servers. The repair makes the third one without asking. If it had to wait for the slot, neither could ever finish."
+    board: map@two-jobs
+  - say: "The cost: planned jobs wait in line, and a stuck one holds up the rest."
+  term: disruption-budget
+- step: whole-fleet
+  frame: "One cluster is safe, and there are {{clusters}}. Version 16.4 has a fault nobody saw in testing. It slows down 1 cluster in 100, badly. Upgrade everyone this Sunday, and it hits {{fault_clusters}} at once."
+  ask: "How do we bring the new version to everyone, and what does \"pause\" do to a cluster that's halfway?"
+  answers:
+    right:
+    - "In waves, small ones first, comparing each cluster with its own past. A pause finishes the server in hand, then stops."
+    - "A small first group, then larger ones. On a pause, every cluster rests on three healthy servers."
+    wrong:
+    - says: "Test it well, then upgrade everyone"
+      breaks: "A fault that needs one customer's settings doesn't show up on our test machines."
+    - says: "On a pause, stop everything at once"
+      breaks: "A cluster stopped with C down is left on two servers for as long as the pause lasts."
+      shows: stopped-halfway@pause
+    - says: "One small first group is enough"
+      breaks: "A fault in 1 cluster in 100 stays out of a group of {{wave_one}} {{miss_one}} of the time."
+  hint: "If the fault is out there, how few customers can meet it before we notice?"
+  beats:
+  - say: "Go in waves. A rollout planner changes the wanted version in the rows, a group at a time. The loop does the rest, just as it did for Orders."
+    board: map@whole-fleet
+  - say: "The first group is the canary, a small one that gets the change before everyone else. It's {{wave_one}}, our own among them. Next come {{wave_two}}, then {{wave_three}}, then the rest."
+    board: fleet-waves
+    note: "canary: a small first group"
+  - say: "Each wave lasts a week, so every customer's weekly hour comes round once."
+  - say: "The planner compares each cluster with its own week before. It's bad if its servers fail to start, or if its writes take twice as long for an hour while clusters not yet upgraded show no change."
+  - say: "In the first two waves, one bad cluster pauses everything, and a person looks. In the larger waves a few look bad by chance. There we pause when bad ones are twice as common among upgraded clusters as among the others."
+  - say: "Our fault stays out of the first wave {{miss_one}} of the time, and out of both about {{miss_both}} of the time. That's if the waves look like the rest of the fleet, and the slowdown shows within a week."
+  - say: "A pause brings the server in hand back first. Orders waits with three healthy servers on two versions, which must work together. To turn back, write the old version in the rows."
+    board: stopped-halfway
+  - say: "The cost is time: four weeks. An urgent security fix gets shorter waves and shorter notice, and takes more risk."
+  term: canary
+- step: controller-dies
+  frame: "All of this is done by one controller, on one machine. That machine dies. Orders runs on. But nothing in the fleet is created, repaired or upgraded until somebody notices."
+  ask: "How do we keep going, and what happens to the databases meanwhile?"
+  answers:
+    right:
+    - "Three controllers in three zones, and one leads. The databases don't notice, because they choose their own primary."
+    - "Run spare controllers that take over with a lease. A new one only has to read the rows."
+    wrong:
+    - says: "Let all three controllers work on every cluster"
+      breaks: "They do the same work three times, and each keeps acting on what another has just changed."
+    - says: "Keep a standby with a copy of the leader's memory"
+      breaks: "The copy is always a little behind. The rows and the servers already hold everything a new leader needs."
+    - says: "Split the clusters over many controllers"
+      breaks: "More can go wrong, and each one still needs a stand-in. One leader has time enough for {{clusters}}. It's the next step for a bigger fleet."
+  hint: "What does a new controller need to know that isn't already in the rows or on the servers?"
+  beats:
+  - say: "Run three of everything we own, one in each zone. One controller leads and does the work. It holds a lease in the store, and when it goes silent, another takes over. That's leader election."
+    note: "leader election: one works, two wait"
+  - say: "The new leader needs no handover. It reads the rows, looks at the servers, and carries on, as in step 2."
+  - say: "The store that holds the rows is three copies too. It saves each change on two of them, by the rule Orders uses."
+    board: map@controller-dies
+  - say: "What if all three controllers are down? Orders are still saved, and a cluster can still choose a new primary. Creating, repairing and upgrading wait for us."
+    board: without-us
+  - say: "One thing is left. The leader that went silent may not be dead. It may only be slow."
+  term: leader-election
+- step: old-plan
+  frame: "Still Sunday. Controller 1 sees that Orders' upgrade is done, and is about to write \"slot free\". It stalls. Controller 2 takes over, frees the slot, and gives it to the hardware job, which takes D down. Now Controller 1 wakes, with its old plan."
+  ask: "What stops it doing harm?"
+  answers:
+    right:
+    - "A version on the row. A write says which version it was based on, and the store refuses it if the row has moved on."
+    - "Every action goes through the row first, and an out-of-date write is refused."
+    wrong:
+    - says: "It checks that it still leads before each write"
+      breaks: "It can stall between the check and the write."
+    - says: "The slot already stops two jobs"
+      breaks: "The old plan here is to free the slot. It would free one that another job now holds."
+      shows: late-plan@stall
+    - says: "Give the leader a longer lease"
+      breaks: "A stall can outlast any lease, and a longer one only makes a real failure slower to fix."
+  hint: "Controller 1 can't know that time has passed. Who could?"
+  beats:
+  - say: "Give each row a version that goes up with every change, taking the slot included. A write says which version it was based on. If the row has moved on, the store refuses. That's a conditional write."
+    note: "conditional write: only if unchanged"
+  - say: "Controller 1 read version 40. The row is at 42 by the time it wakes. So the store says no, and nothing changes."
+    board: late-plan
+  - say: "That protects the row. But a late call to the cloud has no version to check. So the leader writes each action in the row before it does it."
+    board: map@old-plan
+    note: "write it in the row, then do it"
+  - say: "Then a late action is harmless. An agent restarts only when the row says it's its turn, and ignores a row older than the last one it saw."
+  - say: "Names are never used twice, so a late \"make a server\" finds the one that's there, or makes an empty one that no cluster lists. And a server is deleted only once the row marks it, and a mark is never taken back."
+  - say: "The cost is a write before every action. That's cheap, since a row changes a few times a week."
+  term: conditional-write
+- step: dark-zone
+  frame: "One controller can go, or one copy of the store. Now the power fails in a whole zone. {{servers_dark}} go silent. After the {{repair_wait}} we wait before a repair, our loop wants to replace every one of them, and we keep {{spare_servers}} spare."
+  ask: "What should the control plane do?"
+  answers:
+    right:
+    - "Almost nothing. The clusters have already chosen new primaries, so stop the repairs and wake a person."
+    - "Put a brake on the loop when too many servers go silent at once."
+    wrong:
+    - says: "Replace them all as fast as we can"
+      breaks: "There are {{spare_servers}} to spare for {{servers_dark}}, and the zone may be back before the first copy is done."
+      shows: spares
+    - says: "Choose a new primary for each cluster from the control plane"
+      breaks: "The clusters do it themselves in seconds. A queue of {{primaries_dark}} would only be slower."
+    - says: "Replace them slowly, a few at a time"
+      breaks: "The spares are used up on a zone that may be back in an hour, and are gone when a real repair needs one."
+  hint: "Before you do anything, ask what the clusters have already done without us."
+  beats:
+  - say: "Look at what has already happened. About {{primaries_dark}} lost their primary. Each one whose other two servers were healthy chose a new one, within about {{failover_s}}."
+    board: three-zones@dark
+  - say: "A few were already short of a server, in the middle of a repair or an upgrade. Those stop taking writes until their second server or the zone is back."
+  - say: "For the rest, two zones hold two servers of every cluster, two copies of the store and two controllers. Two is enough."
+    board: three-zones@rest
+  - say: "That's static stability: the design gets through on what's already running, and needs nothing new to be made."
+    note: "static stability: nothing new needed"
+  - say: "So the loop gets a brake. When more than {{brake_servers}} are silent at once, it starts no repairs, gives out no slots, and wakes a person. On a normal day only about {{failures_a_day}} die."
+    board: map@dark-zone
+  - say: "Why not keep more spares? Enough for a zone would be {{servers_dark}} standing idle. Ours are for normal deaths, for resizes, and for a lost rack of machines."
+  - say: "When the power is back, each server copies what it missed and carries on. No primary moves back."
+  - say: "The cost: every cluster runs on two servers until then, and one more crash stops its writes. A spare can't bring them back, because a new server joins only when two voters save the change. It waits for a server or the zone, or a person starts the last one alone."
+  - say: "If the zone will be dark for days, the person gives the spares to clusters that still have two servers."
+  term: static-stability
+recap:
+- say: "Here's the whole system. We followed one cluster through its life, and fixed what broke."
+  board: map
+- say: "The night A died gave us the lease, the two-of-three rules, and a new server that fills up before it gets a vote."
+  board: flow-dead-primary
+- say: "The upgrade gave us one server at a time, one job at a time, and then waves for the whole fleet."
+  board: flow-upgrade
+- say: "Our own failures gave us three controllers, and a store that refuses an old plan. A dark zone gave us a brake."
+- say: "If you remember one thing, make it this. The three servers decide who leads, so the databases can live without us."
