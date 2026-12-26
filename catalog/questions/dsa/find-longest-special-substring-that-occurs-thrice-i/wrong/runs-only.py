@@ -7,9 +7,9 @@ def maximum_length(s: str) -> int:
         end = start
         while end < n and s[end] == s[start]:
             end += 1
-        block = end - start
+        stretch = end - start
         table = counts.setdefault(s[start], [0] * (n + 1))
-        table[block] += 1
+        table[stretch] += 1
         start = end
     best = -1
     for table in counts.values():

@@ -1,5 +1,5 @@
 def maximum_length(s: str) -> int:
-    # Wrong on purpose: counts only non-overlapping copies, so aaa in aaaaa is counted once, not three times.
+    # Wrong on purpose: counts only copies that share no letter, so aaa in aaaaa is counted once, not three times.
     n = len(s)
     counts = {}
     start = 0
@@ -7,10 +7,11 @@ def maximum_length(s: str) -> int:
         end = start
         while end < n and s[end] == s[start]:
             end += 1
-        block = end - start
+        stretch = end - start
         table = counts.setdefault(s[start], [0] * (n + 1))
-        for k in range(1, block + 1):
-            table[k] += block // k
+        for k in range(1, stretch + 1):
+            copies = stretch // k
+            table[k] += copies
         start = end
     best = -1
     for table in counts.values():
