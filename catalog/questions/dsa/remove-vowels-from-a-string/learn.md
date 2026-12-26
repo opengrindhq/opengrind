@@ -1,27 +1,32 @@
 ## Pattern
 
-One pass over a sequence that keeps some items and drops others, preserving order.
+One pass over a string that keeps some characters and skips the others, in order. This is called filtering.
 
 ## Key insight
 
-Each character's fate depends only on the character itself, so there is nothing to compare against and nothing to undo. Read left to right, keep what passes, and the order of the rest comes out right by itself.
+Whether a character stays depends only on that character. So read the string once and add what you keep to the end of a new string. Nothing has to move, and the order comes out right by itself.
 
 ## Questions that lead there
 
-1. Does the decision for one character depend on any other character?
-2. What set of characters should be removed?
-3. Does letter case change which characters belong to that set?
-4. If you walk the string once, what do you need to write down for each character?
-5. Where should the kept characters go in the answer?
+1. Show `question`. Which characters have to go, and which stay?
+2. Say you delete one vowel from the string. What happens to every character after it?
+3. How many moves is that for a long string of vowels?
+4. Does the choice for one character depend on any other character?
+5. If you build the answer in a new string, where does each kept character go?
+6. How do you tell whether a character is a vowel? What must the list hold? Show `one-pass`, then step through it.
+7. Why are the kept characters still in the right order?
+8. What is the answer when every character is a vowel? Show `nothing-left`, then step through it.
+9. What goes wrong if the list holds only lowercase letters? Show `uppercase-kept`, then step through it.
+10. And if you split the string into words first? Show `spaces-lost`, then step through it.
 
 ## Traps
 
-- **Only lowercase vowels.** Ask whether the rule mentions case. Let them run `mixed-case-trap`.
-- **Dropping spaces.** Ask what a space is in the answer. Let them run `vowel-spaces-trap`.
-- **Treating y as a vowel.** Ask which five letters the statement names. Let them run `y-not-vowel`.
-- **Empty result.** When every character goes, the answer is empty, not an error. Let them run `vowel-run`.
+- **Only lowercase vowels.** An uppercase vowel stays in. Ask: "Are uppercase O and lowercase o the same character to the code?" Let them run `mixed-case-trap`.
+- **Losing the spaces.** Ask: "Is a space a vowel?" Let them run `vowel-spaces-trap`.
+- **Counting y as a vowel.** Ask: "Which five letters does the statement name?" Let them run `y-not-vowel`.
+- **Deleting while stepping forward.** The next character slides into the place just read and is never looked at. Ask: "After a deletion, what is at this position now?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Looping over the characters of a string.
+- Reading a string one character at a time.
 - Building a string piece by piece, or a list that is joined at the end.
