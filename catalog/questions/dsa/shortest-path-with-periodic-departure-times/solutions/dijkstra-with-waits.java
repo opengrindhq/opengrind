@@ -10,10 +10,10 @@ class Solution {
         long[] best = new long[n];
         Arrays.fill(best, inf);
         best[src] = 0;
-        PriorityQueue<long[]> pq = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
-        pq.add(new long[]{0, src});
-        while (!pq.isEmpty()) {
-            long[] top = pq.poll();
+        PriorityQueue<long[]> heap = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
+        heap.add(new long[]{0, src});
+        while (!heap.isEmpty()) {
+            long[] top = heap.poll();
             long t = top[0];
             int u = (int) top[1];
             if (t > best[u]) continue;
@@ -21,10 +21,11 @@ class Solution {
             long p = periods[u];
             long leave = (t + p - 1) / p * p;
             for (int[] nb : adj[u]) {
-                long arrive = leave + nb[1];
-                if (arrive < best[nb[0]]) {
-                    best[nb[0]] = arrive;
-                    pq.add(new long[]{arrive, nb[0]});
+                int v = nb[0], w = nb[1];
+                long arrive = leave + w;
+                if (arrive < best[v]) {
+                    best[v] = arrive;
+                    heap.add(new long[]{arrive, v});
                 }
             }
         }
