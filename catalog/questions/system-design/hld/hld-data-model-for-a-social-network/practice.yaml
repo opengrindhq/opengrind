@@ -1,0 +1,176 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the stored records behind a social network. People have profiles and friends, they post, like
+  and send direct messages. {{dau}} open the app each day, and a few people have {{big_friends}} friends. Each screen
+  must be ready in well under a second, and analysts ask for totals over everyone.
+plan:
+- part: 'Scope: the screens, the longest friend list, who sees a post'
+  minutes: 5
+- part: 'Tables for people, posts and friendships, with keys and example rows'
+  minutes: 10
+- part: 'A very long friend list: pages, like counts, shared friends'
+  minutes: 10
+- part: Messages, and splitting the tables over machines
+  minutes: 12
+- part: Home, and the analysts
+  minutes: 8
+checkpoints:
+- id: new-photo
+  case: Maya changes her photo. How many rows change, and what do her old posts show?
+  passes: One row changes. Her posts hold her id, so they show the new photo at once.
+  steps:
+  - plain-tables
+  hints:
+  - Where is her photo written down in your design?
+  - What does a post hold to say who wrote it?
+  - Keep her name and photo in one row, and put only her id on each post.
+- id: newest-twenty
+  case: Leo opens Maya's page. How many rows does the database read to show her newest twenty posts?
+  passes: About twenty. Her posts lie side by side, newest first.
+  steps:
+  - newest-posts
+  hints:
+  - In what order are the posts kept?
+  - Which must come first in that order, the author or the time?
+  - Keep an index sorted by author, then newest first. Jump to Maya, read twenty, and stop.
+- id: from-leos-side
+  case: Maya asked Leo to be friends. Leo opens his friend list. Is Maya there, in one short read?
+  passes: Yes. Each friendship has a row under each person, both written together.
+  steps:
+  - both-sides
+  hints:
+  - Under whose name does the friendship lie?
+  - Leo's list should read one stretch of rows, all starting with Leo.
+  - Store "Maya, Leo" and "Leo, Maya", in one transaction.
+- id: next-page
+  case: Leo has seen three of Nina's friends, Zoe, Raj and Kim. Then Tom becomes her friend. Who comes first on Leo's next
+    page?
+  passes: Whoever comes right after Kim. Nobody shows twice, and no row is read and thrown away.
+  steps:
+  - friend-pages
+  hints:
+  - What does the phone send to ask for the next page?
+  - A count of rows to skip changes its meaning when Tom arrives.
+  - Send back the date and id of the last friend shown, and read on from there.
+- id: two-taps
+  case: Leo taps the heart twice on a photo with 2 likes. What does the count say?
+  passes: 3. His second tap finds his row already there, so the count doesn't move.
+  steps:
+  - like-count
+  hints:
+  - What makes one like different from another?
+  - A key can appear only once.
+  - Key the like by post and person, and move the count only when a row is really added.
+- id: shared-friends
+  case: Leo's other friends are Ana, Ben and Maya. Nina has {{big_friends}}. How many of Nina's rows do you look for to
+    show the friends they share?
+  passes: Three. Each name on Leo's list is looked up under Nina.
+  steps:
+  - shorter-list
+  hints:
+  - Which list is shorter, and how do you know?
+  - With a key of person then friend, "does Nina know Ana?" is one row.
+  - Read the shorter list, and check each name against the longer one.
+- id: slow-clock
+  case: Maya's phone clock runs five minutes slow. Leo writes "Friday?" and she answers at once. Which shows first?
+  passes: Leo's. The chat numbers each message as it's saved, and no phone's clock is used.
+  steps:
+  - chats
+  hints:
+  - What decides the order of messages in your chat?
+  - Who sees both messages, whatever the phones say?
+  - Let the chat's own row give each message the next number.
+- id: one-photo
+  case: The tables are split over many machines. Leo likes Nina's photo. How many machines must change for the like and
+    its count?
+  passes: One. Likes and their count are both split by post, so they change in one transaction.
+  steps:
+  - split
+  hints:
+  - Which id decides where a like is kept?
+  - Where does its count live?
+  - Split the likes and the count by post, so both land on the same machine.
+- id: dead-machine
+  case: Leo's message was confirmed a second ago, and the machine that holds the chat dies. Is the message lost?
+  passes: No. It was confirmed only once a second machine had it, and the copy that's furthest along takes over.
+  steps:
+  - split
+  hints:
+  - Where else is the message when Leo's phone says "sent"?
+  - A copy made later may miss the last second.
+  - Confirm a write only after a replica has it, and let the replica that's furthest along take over.
+- id: half-removed
+  case: Leo removes Ben, and the service crashes after changing Leo's row. Does Ben's list ever drop Leo?
+  passes: Yes. The change is in the log of Leo's machine, and a worker keeps trying until Ben's row has it.
+  steps:
+  - agree
+  hints:
+  - Who still knows that Ben's row must change?
+  - The database wrote Leo's change to its own log.
+  - Have a worker read that log, change Ben's row, and retry until it works. A version makes a repeat harmless.
+- id: ben-looks
+  case: In that same second, before his own row changes, Ben opens Leo's posts. What does he see?
+  passes: Nothing new. The check reads the author's row, "Leo, Ben", which has already ended.
+  steps:
+  - agree
+  - home
+  hints:
+  - Which of the two rows do you check?
+  - Leo's own row changed first.
+  - Check the row under the post's author, on the main machine.
+- id: nina-posts
+  case: Nina posts a photo, and Maya posts right after her. How long does Maya's post wait to reach her friends' homes?
+  passes: Not long. Nina's {{big_friends}} rows are written in small pieces, and the workers take turns between posts.
+  steps:
+  - home
+  hints:
+  - How many rows does Nina's post add?
+  - Must one post finish before the next one starts?
+  - Cut each post's work into pages of friends, and take a page from each post in turn.
+- id: likes-by-country
+  case: An analyst asks for last month's likes by country, on a busy evening. Does Leo's app slow down?
+  passes: No. The question runs on a separate store, fed from the change logs, with the country already on each like.
+  steps:
+  - analytics
+  hints:
+  - Which rows would the app's tables read to answer it?
+  - It needs two columns of a great many rows.
+  - Feed a store kept by column from the same logs, and let analysts ask there.
+- id: crossing
+  case: Leo takes back a friend request as Ben accepts it. Can one side say "friends" and the other "ended"?
+  passes: Only for a moment. On equal versions "ended" wins on both sides, so both settle the same way.
+  steps:
+  - requests
+  hints:
+  - Both rows moved to the same version, and they disagree.
+  - Each side needs the same rule for a tie.
+  - On equal versions, let "ended" win, whichever change arrives first.
+self_check:
+  mid:
+  - I listed the screens before I wrote any table.
+  - I linked rows by id, and copied nothing without a reason.
+  - I sorted posts by author, then time.
+  - A double tap counts once.
+  - I sent a long friend list a page at a time.
+  senior:
+  - I stored each friendship from both sides, and said what it costs.
+  - I found shared friends from the shorter list.
+  - I gave each chat its own record and numbered its messages.
+  - I split each table by the id its lookup starts with.
+  - I had a worker bring the second friendship row along after a crash.
+  staff:
+  - I showed that a repeated or crossing change leaves both sides the same.
+  - I said who may see a post while two copies disagree.
+  - I compared filling home on read and on write, with numbers.
+  - I fed the analysts from the change logs, and said how old their answers are.
+  - I covered adding a machine, a cache and deleting an account.
+variants:
+- id: followers
+  title: Followers instead of friends
+  change: Let people follow others without being followed back. Some accounts have millions of followers. Which tables
+    change, and does home still work?
+- id: groups
+  title: Group chats
+  change: Let a chat have up to thousands of members. What does one message now write, and what would you stop copying?
+- id: comments
+  title: Comments on posts
+  change: Add comments, with replies. What's the key, and which screens read them?
