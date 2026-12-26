@@ -1,27 +1,31 @@
 ## Pattern
 
-Each letter is its own small problem. Look at how many copies of each letter there are, and what a move can do to that count.
+Count the copies of each letter, then work out from the count alone how many must stay.
 
 ## Key insight
 
-A move removes two copies of one letter and needs three to start. So a letter with an odd count ends with one copy, and one with an even count ends with two. Only the parity of each count matters.
+A move deletes two copies of one letter and needs three to start. So an odd count ends at one, and an even count ends at two. The order of the moves makes no difference.
 
 ## Questions that lead there
 
-1. What does one move do to the count of the letter it is built on?
-2. How many copies does a move need to exist at all?
-3. If a letter starts with five copies, what can its count become, and where does it stop?
-4. Does one letter's moves change another letter's count?
-5. So what is left after every letter has been reduced as far as it goes?
+1. Show `question`. Where could a first move go, and which letters would it delete?
+2. How would you find the answer with no cleverness at all? Show `by-hand`, then step through it.
+3. How many moves would 200,000 copies of one letter need, and what does each one read?
+4. What does one move do to the number of copies of its letter?
+5. How many copies must there be for a move to fit? Does it matter what stands between them?
+6. Start from seven copies. Where does the count stop? Show `how-low` up to the end of the first row.
+7. What if you start from eight? Show the rest of `how-low`.
+8. Does a move on one letter change the count of another? Show `each-letter`, then step through it.
+9. So what do you add for each letter?
+10. Which counts would break "keep two of every letter that repeats", and which would break "keep one of every letter"? Show `two-shortcuts`, one shortcut at a time.
 
 ## Traps
 
-- **Keeping two of every repeated letter.** Ask what happens to three copies after one move. Let them run `three-same`.
-- **Assuming one copy per letter always remains.** Ask whether four copies can be cut down to one. Let them run `four-same`.
-- **Simulating without a stop.** Ask how many moves a long string allows. Let them run `alphabet-repeats`.
+- **Keeping two copies of every letter that repeats.** Ask what one move does to three copies. Let them run `three-same`.
+- **Keeping one copy of every letter.** Ask whether four copies can get down to one. Let them run `four-same`.
+- **Making every move on a long string.** Ask how many moves `one-letter-long` needs. The answer is right, but far too slow.
 
 ## Prerequisites
 
-- Counting occurrences with a map or an array of 26.
-- Parity: odd and even.
-- Thinking about what an operation removes, and what it needs in place.
+- Counting with a map, or with an array of 26 counts.
+- Odd and even numbers, and the remainder after dividing by 2.
