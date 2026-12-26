@@ -1,16 +1,18 @@
 def can_be_increasing(nums):
     for i in range(1, len(nums)):
-        if nums[i - 1] >= nums[i]:
+        before, after = nums[i - 1], nums[i]
+        if before >= after:
             return strictly_increasing_without(nums, i - 1) or strictly_increasing_without(nums, i)
     return True
 
 
 def strictly_increasing_without(nums, skip):
     prev = None
-    for i, v in enumerate(nums):
-        if i == skip:
+    for j in range(len(nums)):
+        if j == skip:
             continue
-        if prev is not None and prev >= v:
+        value = nums[j]
+        if prev is not None and prev >= value:
             return False
-        prev = v
+        prev = value
     return True

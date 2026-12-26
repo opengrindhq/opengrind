@@ -5,7 +5,9 @@ class Solution {
 public:
     bool canBeIncreasing(vector<int>& nums) {
         for (size_t i = 1; i < nums.size(); i++) {
-            if (nums[i - 1] >= nums[i]) {
+            int before = nums[i - 1];
+            int after = nums[i];
+            if (before >= after) {
                 return strictlyIncreasingWithout(nums, i - 1) || strictlyIncreasingWithout(nums, i);
             }
         }
@@ -16,14 +18,15 @@ private:
     bool strictlyIncreasingWithout(vector<int>& nums, size_t skip) {
         bool hasPrev = false;
         int prev = 0;
-        for (size_t i = 0; i < nums.size(); i++) {
-            if (i == skip) {
+        for (size_t j = 0; j < nums.size(); j++) {
+            if (j == skip) {
                 continue;
             }
-            if (hasPrev && prev >= nums[i]) {
+            int value = nums[j];
+            if (hasPrev && prev >= value) {
                 return false;
             }
-            prev = nums[i];
+            prev = value;
             hasPrev = true;
         }
         return true;
