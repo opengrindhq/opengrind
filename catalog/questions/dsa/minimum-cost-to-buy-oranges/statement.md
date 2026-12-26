@@ -2,7 +2,9 @@ The packet at position `i` (counting from 0) holds `i + 1` kg of oranges, and it
 
 Given `w`, return the lowest total price of packets whose weights add up to exactly `w` kg. Return -1 if no combination of sold packets weighs exactly `w` kg.
 
-A price of 0 is a real price.
+A price of 0 is a real price: that packet is free.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -7,5 +7,7 @@ def min_orange_cost(cost: list[int], w: int) -> int:
         if price == -1:
             continue
         for x in range(w, size - 1, -1):
-            best[x] = min(best[x], best[x - size] + price)
+            rest = x - size
+            total = best[rest] + price
+            best[x] = min(best[x], total)
     return -1 if best[w] >= INF else best[w]
