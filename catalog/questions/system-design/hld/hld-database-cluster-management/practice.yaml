@@ -1,0 +1,154 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: "Design the control plane that runs {{clusters}} for a cloud provider's customers, three servers each. It creates, upgrades, resizes and repairs them. A healthy database never goes offline without warning, no confirmed write is lost when one server or zone is lost, and the databases must live on when your control plane is down."
+plan:
+- part: 'Scope: what a crash may lose, and what must work without us'
+  minutes: 5
+- part: Create a cluster, and finish a job that stopped halfway
+  minutes: 5
+- part: 'One cluster in trouble: a silent primary and lost servers'
+  minutes: 13
+- part: Upgrades, resizes, and the whole fleet
+  minutes: 12
+- part: Failures of the control plane, and of a zone
+  minutes: 10
+checkpoints:
+- id: halfway
+  case: The program that creates a cluster dies after making two of the three servers. What does the next run do?
+  passes: It reads what's wanted, sees two servers, and makes only the third.
+  steps: [half-done]
+  hints:
+  - What would the next run have to read, to know what's missing?
+  - Save what's wanted before you make anything.
+  - Compare what's wanted with what's there, do the next missing thing, and give each server a fixed name.
+- id: cut-off
+  case: A is healthy and serving the shop, but your controller can't reach it. Do two servers ever take orders at once?
+  passes: No. The servers decide among themselves, and nothing happens to A, which still reaches B and C.
+  steps: [two-primaries]
+  hints:
+  - What does your controller know when A's reports stop?
+  - Who can still see A?
+  - Let two of the three servers grant the right to take writes, for a few seconds at a time.
+- id: alone
+  case: A is healthy, but it can reach neither B nor C. The shop's proxies still reach A. What does A do?
+  passes: It stops taking writes by itself when its lease runs out, and B or C takes over a little later.
+  steps: [two-primaries]
+  hints:
+  - Can anyone tell A to stop?
+  - A knows it can't renew.
+  - A lease that A must renew with B or C. They wait a second longer than A does.
+- id: both-ask
+  case: "A is dead, and its lease has run out. B and C hold the same orders, and both ask to be primary number 2 in the same moment. Can both win?"
+  passes: No. Each has used its one vote for number 2 on itself, so neither wins. They try again with the next number, after a random wait.
+  steps: [two-primaries]
+  hints:
+  - How many votes does a primary need?
+  - What if a server could vote twice for the same number, or forgot its vote in a restart?
+  - One vote per number, saved on disk before answering. After a restart, wait a full lease and a second more before voting.
+- id: behind
+  case: "A dies after confirming order 120. B has it, and C stops at 118. C is the first to try to become primary. Does it win?"
+  passes: No. B has a better list and says no. B wins with C's vote, and order 120 is kept.
+  steps: [which-copy]
+  hints:
+  - What must be true before A says "saved"?
+  - What should B check before it votes?
+  - Two of three save each order, two of three vote, and nobody votes for a list worse than its own.
+- id: empty-server
+  case: "D joins to replace A, and takes about {{copy_hours}} to fill. Does any write wait for D in that time?"
+  passes: No. D gets every change but has no vote until it has caught up.
+  steps: [two-left]
+  hints:
+  - How many servers must save a write if D counts?
+  - D can't save a new order before it has the older ones.
+  - Let D copy with no vote. Then give it one, and only then take A off the list.
+- id: two-gone
+  case: A and B are both destroyed. C is left. What's the way back, and who decides?
+  passes: A person makes sure A and B stay off, checks C against the saved changes, and starts C alone.
+  steps: [two-left, two-lost]
+  hints:
+  - Can C confirm a write by itself?
+  - Something has to break the two-of-three rule on purpose.
+  - First hope for a restart. Then a person starts C alone. If C is gone too, rebuild from the backup and the saved changes.
+- id: restart-order
+  case: "B is the primary, and all three must move to a new version. What order do you restart them in, and how long do writes stop?"
+  passes: "The two replicas first, each caught up before the next, then a hand-over and B. Writes wait about {{switch_s}}."
+  steps: [healthy-change]
+  hints:
+  - How many servers does the cluster need to take a write?
+  - What happens if the primary goes first?
+  - Replicas first, one at a time. Then the primary hands over, and restarts last.
+- id: same-second
+  case: The upgrade and the hardware team's job both see three healthy servers in the same second. How many servers go down?
+  passes: One. Only one job gets the cluster's slot, and the other waits until all three are healthy again.
+  steps: [two-jobs]
+  hints:
+  - Both checks were right when they were made.
+  - The check and the claim have to be one step.
+  - Keep one slot in the cluster's row, taken in one step, and given back only when all three are healthy.
+- id: dies-mid-upgrade
+  case: C is restarting for the upgrade when B dies for good. The upgrade holds the slot. Does the cluster ever get back to three servers?
+  passes: Yes. The repair doesn't wait for the slot. It adds a server, and then the upgrade can go on.
+  steps: [two-jobs]
+  hints:
+  - What is the upgrade waiting for?
+  - Does a repair take a server away?
+  - Only jobs that take a server away need the slot. A repair adds one.
+- id: pause-halfway
+  case: You pause the rollout while C is down in one cluster. What state does that cluster wait in?
+  passes: Three healthy servers on two versions. C is brought back first, and no new slot is taken.
+  steps: [whole-fleet]
+  hints:
+  - How long might the pause last?
+  - Two servers is no place to wait.
+  - A pause finishes the server in hand, then stops.
+- id: us-down
+  case: All three of your controllers are down, and a primary dies. Does the shop save orders again?
+  passes: "Yes, within about {{failover_s}}. The two servers left choose a new primary, and the proxies ask them who leads."
+  steps: [controller-dies, two-primaries]
+  hints:
+  - Which part of your failover needs the controller?
+  - Who grants the right to take writes?
+  - The servers decide, and the proxies ask the servers. The repair waits for you.
+- id: wakes-up
+  case: A controller reads a row at version 40 and freezes. Another one changes the row to version 42. The first wakes and writes. What happens?
+  passes: The store refuses the write, because the row isn't at version 40 any more.
+  steps: [old-plan]
+  hints:
+  - Can the first controller know that time has passed?
+  - The store can know, if the write says what it was based on.
+  - Give each row a version, and refuse a write based on an old one. Put every action in the row before doing it.
+- id: zone-lost
+  case: "One zone goes dark, and {{servers_dark}} fall silent. How many does your control plane replace?"
+  passes: "None. Past {{brake_servers}} silent at once, it stops repairs and wakes a person."
+  steps: [dark-zone]
+  hints:
+  - How many spare servers do you have?
+  - What have the clusters already done without you?
+  - Add a brake. Many silent servers at once means a zone is down, or your own view is broken.
+self_check:
+  mid:
+  - I saved what the customer wants before making anything.
+  - I replaced a silent primary with a replica, not with a backup.
+  - I upgraded one server at a time, the primary last.
+  - I said how long writes stop.
+  senior:
+  - I showed why two primaries can't take writes at once.
+  - I showed why no confirmed order is lost.
+  - A new server gets no vote until it has caught up.
+  - Two planned jobs can't take two servers of one cluster.
+  - A new version goes out in waves, and a pause leaves three healthy servers.
+  staff:
+  - The databases choose a new primary with my control plane down.
+  - I said what the way back is when two servers are lost, and who decides.
+  - A controller that wakes with an old plan can do no harm, in the store or in the cloud.
+  - A repair never waits for a planned job.
+  - My control plane stops repairing when a whole zone goes dark.
+variants:
+- id: second-region
+  title: A copy in a second region
+  change: Customers want to survive the loss of the whole region. The second region is far away. What may a failover lose now, and who starts it?
+- id: two-servers
+  title: Only two servers in each cluster
+  change: To cut costs, small clusters get two servers. Which promises can you still keep, and what would you add to decide who leads?
+- id: shared-storage
+  title: Servers that share one storage service
+  change: The data lives in a shared storage service, not on each server's disk. Which steps get easier, and which one stays just as hard?

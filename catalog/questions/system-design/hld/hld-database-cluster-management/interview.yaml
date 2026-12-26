@@ -1,0 +1,173 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "Let's design the control plane of a cloud provider that rents out databases. It creates database clusters, upgrades them, resizes them, and replaces a primary that fails. Customers run their businesses on these databases. Where would you start?"
+clarifications:
+- ask: How many clusters are there, and how big is each?
+  answer: "{{clusters}}, each with three servers in three zones of one region. A large one holds {{orders_size}}."
+  shows: question
+- ask: May a crash lose a write that the database had already confirmed?
+  answer: No, not when one server or one zone is lost.
+- ask: How long may writes stop when a primary dies?
+  answer: Under a minute, at any hour, with nobody woken up.
+- ask: And for planned work, such as an upgrade?
+  answer: A pause of a few seconds, in a weekly hour the customer picks, with a week's notice.
+- ask: If the control plane is down, what must still work?
+  answer: Every database, including replacing a dead primary. Creating and upgrading can wait.
+- ask: Can a disk be moved from one server to another?
+  answer: No. The disks sit inside the servers, for speed. A dead machine takes its disk with it.
+- ask: How long does a new server take to fill with data?
+  answer: "It loads about {{copy_speed}}, so a large one takes about {{copy_hours}}."
+- ask: How often do servers die?
+  answer: "Say {{yearly_failures}} of them in a year."
+- ask: Do we need copies in a second region?
+  answer: Not now. One region, three zones.
+path:
+- phase: Scope, and what must work without us
+  minutes: 5
+  steps: []
+- phase: 'A first design: three servers, a saved goal, a first failover'
+  minutes: 6
+  steps: [one-script, half-done, goes-silent]
+- phase: 'One cluster in trouble: a silent primary, lost orders, a new server'
+  minutes: 12
+  steps: [two-primaries, which-copy, two-left]
+- phase: 'Planned work: one cluster, two jobs, the whole fleet'
+  minutes: 12
+  steps: [healthy-change, two-jobs, whole-fleet]
+- phase: Failures of the control plane, and of a zone
+  minutes: 10
+  steps: [controller-dies, old-plan, dark-zone]
+probes:
+- step: half-done
+  first: The program that creates a cluster dies after making two of the three servers. What happens next?
+  push:
+  - What if the reply to "make this server" is lost?
+  good: "Saves what's wanted before acting, and a loop compares it with what's there and does the next missing step. Actions are safe to repeat, because each server has a fixed name."
+- step: goes-silent
+  first: It's two in the morning and a primary goes silent. Walk me through the next minute.
+  push:
+  - What does your controller really know at that moment?
+  good: "Agents report every {{report_s}}, and a replica takes over after a short silence. Sees unprompted that silence isn't death."
+- step: two-primaries
+  first: The silent primary turns out to be healthy. Only your link to it is broken. What does the customer see?
+  push:
+  - How does the old one know that it must stop?
+  - What if its clock and the others' run at slightly different speeds?
+  - Both replicas want to take over in the same moment. Can both succeed?
+  good: "The three servers decide, two of three. The primary's right to write lasts {{lease_s}} and stops by itself if not renewed. The others wait {{lease_margin_s}} longer. Each new primary takes the next number, and a server votes once per number, saved on disk before it answers. If both vote for themselves, they try again with the next number. A server that restarts waits a full lease and the extra time before it votes. Writes stop for about {{failover_s}} at most."
+- step: which-copy
+  first: Two replicas are left, and one is a few orders behind. Who takes over?
+  push:
+  - The customer was told an order was saved. Can it still be lost?
+  - What about an order that only the dead primary had?
+  good: "Confirms a write only when two of three have it, and votes only for a list at least as good as the voter's own: the last order's primary number first, then the length. The unconfirmed order is retried with the same id."
+- step: two-left
+  first: The cluster is down to two servers. How does a third one join?
+  push:
+  - What if a second server is lost while the new one fills up?
+  good: "The new server loads the backup and saved changes, and has no vote until it has caught up. With two lost: wait for a restart, else a person starts the last one alone, else rebuild from the backup and saved changes."
+- step: healthy-change
+  first: Every server must restart to run a new version. In what order?
+  push:
+  - The first one is up again. May you go on?
+  good: "One at a time, replicas first and the primary last, each caught up before the next. The primary hands over, so writes wait about {{switch_s}}. A crash of another server during a restart stops writes for a few minutes. The promise of under a minute holds only when the other two are healthy."
+- step: two-jobs
+  first: The hardware team has its own program that switches machines off. Does that worry you?
+  push:
+  - The program holding your lock dies. When does the lock open?
+  - A server dies for good in the middle of an upgrade. Who does what?
+  good: "One slot per cluster, taken in one step before a server is taken away, and given back only when all three are healthy. A repair adds a server, so it never waits for the slot. Otherwise the two would wait for each other forever. A machine that leaves for good is replaced first, by a server that has caught up."
+- step: whole-fleet
+  first: The new version has a fault that hits one cluster in a hundred. How many customers meet it?
+  push:
+  - You press pause. What happens to a cluster that has one server down right then?
+  good: "Goes in waves: {{wave_one}}, then {{wave_two}}, then larger, a week each. Compares each cluster with its own past and with clusters not yet upgraded, and pauses by itself. One bad cluster is enough in the small waves. In the larger ones it's a clearly higher share of bad ones. On a pause, the server in hand is brought back first."
+- step: controller-dies
+  first: Your control plane is down for an hour. Tell me what a customer notices.
+  good: "Nothing, unless they ask for a new cluster, a resize or a repair. The clusters choose their own primaries. Three controllers with one in charge, and a store with three copies, make that hour rare."
+- step: old-plan
+  first: The controller in charge freezes for a minute, another takes over, and then the first one wakes up. What can go wrong?
+  push:
+  - And if what it's about to do is a call to the cloud, not a write to your store?
+  good: "Each row has a version, and the store refuses a write based on an old one. Actions are written in the row before they're done, agents ignore older rows, names are never used twice, and deletes need a mark."
+- step: dark-zone
+  first: A whole zone loses power. What does your control plane do in the first ten minutes?
+  push:
+  - How many spare servers would you need?
+  good: "Almost nothing. Clusters with two healthy servers choose new primaries by themselves. {{servers_dark}} are silent and {{spare_servers}} are spare, so a brake at {{brake_servers}} stops repairs and wakes a person. Spares for a whole zone would be {{servers_dark}} standing idle. They're sized for the {{failures_a_day}} that die on a normal day, resizes and a lost rack. A spare can't restart writes for a cluster with one server left."
+- step: two-lost
+  first: Two of the three servers are gone for good. Should a program bring the last one up?
+  good: "No. It may lack confirmed orders if the others died together, and the others must be sure to stay off, with their disks kept. A person decides, checks it against the saved changes, and tells the customer what may be missing."
+- step: sick-primary
+  first: The primary answers every check, but its disk has nearly stopped. Who notices?
+  good: "Its agent keeps its right to write only while a test write goes through. For a disk that's only slow, the controller sees how long writes take, and plans a hand-over."
+- step: old-primary-back
+  first: The old primary comes back with one order nobody else has. What happens to that order?
+  good: "It's dropped. It was never confirmed. The old primary copies the new one's list, and the primary's number decides which order counts."
+- step: no-way-back
+  first: What if the new version rewrites the files on disk, so you can't go back?
+  good: "Builds a second cluster beside the first, copies changes as rows, switches in the customer's hour, and keeps the old one following for a few days."
+wrong_roads:
+- says: Have the controller make a replica the primary as soon as the old one is silent
+  exposes: "The old one may only be cut off. Then two servers take orders, and the lists can't be put back together."
+  shows: silent-server@two-lists
+- says: Keep every cluster's right to write in one shared store
+  exposes: "When that store is down, all {{clusters}} stop taking writes. It can work, but it ties every database to it."
+- says: Each job checks that the cluster is healthy before it acts
+  exposes: Two jobs can check in the same second, and take a server each.
+  shows: same-second
+- says: Give a new server a vote as soon as it starts
+  exposes: Every write then waits for an empty server, for hours.
+- says: Upgrade everyone in one night, after good tests
+  exposes: "A fault that hits 1 cluster in 100 meets {{fault_clusters}} at once."
+- says: When a zone is lost, replace all of its servers
+  exposes: "There are {{spare_servers}} to spare for {{servers_dark}}."
+  shows: spares
+levels:
+  mid: "Builds a cluster of three with one primary, saves what's wanted, and finishes a job that stopped halfway. Switches to a replica when a primary is silent, and upgrades one server at a time. Sees the danger of two primaries once shown a case."
+  senior: "Finds the two-primaries case alone, and lets the servers decide with a right to write that runs out. Shows why no confirmed order is lost. Stops two jobs from taking two servers, rolls out in waves, and runs several controllers."
+  staff: "Keeps the databases independent of the control plane throughout. Handles a controller that wakes with an old plan, in the store and in the cloud. Says what the way back is when two servers are lost, keeps repairs from waiting on planned work, and puts a brake on the control plane for the day a zone goes dark."
+rubric:
+- dimension: requirements
+  strong: Asks what a crash may lose, how long writes may stop, and what must work while the control plane is down.
+  weak: Starts drawing, and never asks what a crash may lose.
+  level:
+    mid: Asks about size and about downtime.
+    senior: Asks what a crash may lose, and separates planned from unplanned stops.
+    staff: Asks what must work without the control plane, and names the failures the design is for.
+- dimension: estimation
+  strong: "Uses a few numbers where they decide: how often a server dies, how long a new one takes to fill, spares against a lost zone."
+  weak: Opens with sums that decide nothing, or never sizes a repair.
+  level:
+    mid: Works out that servers die every day.
+    senior: Works out how long a new server takes to fill, and what that means for safety.
+    staff: Adds up the seconds of a failover, and compares spares with a lost zone.
+- dimension: architecture
+  strong: A saved goal and a loop, agents on the servers, clusters that choose their own primary, and a control plane the databases can live without.
+  weak: Scripts that run steps, with a central program choosing every primary.
+  level:
+    mid: Reaches a saved goal, a loop and agents, with help.
+    senior: Moves the choice of primary into the cluster unprompted.
+    staff: Keeps what the store knows apart from what the servers decide.
+- dimension: deepDive
+  strong: Shows why two primaries can't happen and why no confirmed order is lost, with a small worked case.
+  weak: Says "the cluster agrees" without saying how.
+  level:
+    mid: Sees that a silent server may be alive once shown a case.
+    senior: Explains the two-of-three rules on an example.
+    staff: Also handles the returning old primary, a change of voters, and an old plan that wakes up.
+- dimension: tradeoffs
+  strong: "Says what each choice costs: seconds without writes, a trip to another zone, weeks for a rollout."
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of waiting before a switch, once asked.
+    senior: Weighs confirming on one replica against two.
+    staff: Names when doing nothing is the right action, and what that costs.
+- dimension: communication
+  strong: Follows one cluster, and names what goes wrong before each fix.
+  weak: Lists parts without saying what each protects against.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a failure, then the fix.
+    staff: Keeps time, and steers to the hardest open failure.
+notes: "Never hand over a fix. When a candidate is stuck, make the case smaller: three servers, A, B and C, and one of them silent. Listen for the word \"dead\". A candidate who says it should be asked how they know. A shared lock service for the right to write is a fair answer; ask what happens on the day it's down. If they say the clusters use a known agreement method, ask them to show it on three servers and two orders. Don't accept a time limit on a planned job's lock without asking what state the servers are in when it opens. If a candidate makes repairs wait for planned work, ask what happens when a server dies in the middle of an upgrade. Two ideas both fail for stopping an old primary: waiting longer, and telling it to stop. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that every phase gets asked."

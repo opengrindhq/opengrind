@@ -1,0 +1,831 @@
+# Database cluster management: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# Step and figure ids name the situation, never the answer.
+#
+# numbers.yaml holds every number, given or worked out.
+outline: 1
+question: hld-database-cluster-management
+
+hard: >-
+  The control plane is allowed to restart, replace and switch off other people's
+  production databases, and what it sees is always a little old, sometimes wrong. A
+  server that went silent may be dead, or fine and cut off. Two safe jobs can be an
+  outage together. So each change must be one small step that's still safe if it is
+  repeated, late or based on a mistake, and the databases must live without us.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-requirement]
+  why: >-
+    A fleet is hard to picture, and one cluster is easy. So we follow one shop's
+    database, Orders, through its life: the day it's created, the night its primary
+    dies, the week it's repaired, a Sunday upgrade, a bigger size before a sale. These
+    are the four things the question asks for, met in the order a customer meets them.
+    Each event breaks the last design in a way you can watch on three boxes, A, B and
+    C. The problem in the question, a silent server that may not be dead, is paid off in
+    step 4. Only when one cluster is safe do we go up to the fleet, where the danger
+    turns round: the thing most likely to break many databases is now us, with a bad
+    version, a stalled controller, or a panic when a zone goes dark. Failover is
+    settled inside the cluster early, and that one decision pays again in steps 10 and 12.
+
+example:
+  story: >-
+    Nila runs an online shop. Its orders live in a database cluster called Orders,
+    which she rents from us. It has three servers, A, B and C, each in its own zone. A
+    takes the writes. One Tuesday at 02:14, A goes silent. B takes over, and a new
+    server, D, takes A's place. On Sunday at 03:00, the hour Nila picked, Orders is
+    upgraded. Before a big sale she asks for bigger servers. Later a controller stalls,
+    and one morning a whole zone goes dark.
+  small: >-
+    Orders are numbered as they're saved. When A goes silent it has order 121, B has
+    up to 120, and C up to 118. The question shows only this much, as a problem to keep
+    in mind: it's 02:14 and A has gone silent. Is it dead, or only cut off from us, and
+    is it safe to put B in its place? Step 4 pays it off. Step 5 uses the three order
+    numbers.
+  values:
+    customer: Nila
+    cluster: Orders
+    first_servers: [A, B, C]
+    replacement: D
+    bigger_servers: [E, F, G]
+    silent_at: 'Tuesday 02:14'
+    last_order: {A: 121, B: 120, C: 118}
+    last_confirmed_order: 120
+    primary_numbers: {A: 1, B: 2}
+    window: 'Sunday 03:00'
+    versions: ['16.3', '16.4']
+    controllers: ['Controller 1', 'Controller 2', 'Controller 3']
+    row_versions: {read: 40, now: 42}
+
+scope:
+  asks:
+    - you: How many clusters are there, and how big is each?
+      them: '{{clusters}}, each with three servers in three zones of one region. A large one holds {{orders_size}}.'
+    - you: What do we run, and what does the customer run?
+      them: We run the servers, the database program and its upgrades. The customer sends queries to one address.
+    - you: May a crash lose a write that the database had already confirmed?
+      them: No, not when one server or one zone is lost.
+    - you: Can we move a disk from one server to another?
+      them: No. The disks sit inside the servers, for speed. A dead machine takes its disk with it.
+    - you: How long may writes stop when a primary dies?
+      them: Under a minute, at any hour, with nobody woken up.
+    - you: And for planned work, such as an upgrade?
+      them: A pause of a few seconds, in a weekly hour the customer picks, with a week's notice.
+    - you: If our control plane is down, what must still work?
+      them: Every database, including replacing a dead primary. Creating and upgrading can wait.
+  must:
+    - Create a cluster when a customer asks, and finish even if we crash halfway.
+    - Replace a dead primary by itself, with never two primaries taking writes.
+    - Always have a way back for a cluster that has lost its primary, even when it has lost more than one server.
+    - Upgrade and resize a cluster with no more than a short, announced pause.
+    - Roll an upgrade out over the whole fleet, and pause it or turn it back.
+    - Keep the databases running when parts of the control plane fail.
+  well:
+    - '{{clusters}}, which is {{servers}}.'
+    - Writes back in under a minute after a crash, and within a few seconds in planned work.
+    - No confirmed write is lost when one server or one zone is lost.
+  not_now:
+    - The inside of the database program, such as how it runs a query.
+    - Splitting one customer's data over many clusters.
+    - Copies in a second region.
+    - Billing, and who may log in.
+
+numbers_that_matter:
+  - n: servers
+    decides: 'nobody can watch them, so a program must compare each one with what it should be'
+  - n: failures_a_day
+    decides: 'a dead server is an ordinary day, so replacing a primary has to be automatic'
+  - n: copy_hours
+    decides: 'a new server takes hours to fill, so a cluster must be safe on two servers, and a job must outlive the program running it'
+
+steps:
+  - id: one-script
+    title: Create a cluster on request
+    reason:
+      kind: requirement
+      says: 'Nila asks for a database for her shop. It must survive one machine dying.'
+    idea: >-
+      The simplest thing that works is an API with a script behind it. The script asks
+      the cloud for three servers, one per zone (a separate data centre with its own power), and starts the database on each. A is
+      the primary, the one server that takes writes. B and C are replicas: they copy
+      each change from A a moment later. Nila gets one address. A small proxy answers
+      there and passes her queries on to A, so she never needs to know which server is
+      which. Last, the script saves a row for Orders in a table.
+    moves: [simplest-design, know-first]
+    cost: >-
+      Three servers for one database. The proxy can die too, so one runs in each zone. The
+      script is many small steps that take minutes. And if A dies, her orders are safe on B and
+      C, but nothing can be saved until one of them takes over. Step 3 does that.
+    leaves_open: The script runs in one process on our side. What if that process dies halfway?
+    numbers: []
+    term: replica
+    pictures: [map:one-script, create-steps]
+    ask: Nila wants a database that survives one machine dying. What's the least we have to set up?
+    wrong:
+      - says: 'One server, with a backup every night'
+        breaks: 'when it dies, her shop is down for the hours it takes to load the backup, and the day''s orders are gone'
+      - says: 'Three servers that all take writes'
+        breaks: 'two of them can change the same order at the same moment, and nobody says which change stands'
+    exit: Why does Nila get one address, and not the names of three servers?
+
+  - id: half-done
+    title: Finish a job that stopped halfway
+    reason:
+      kind: example
+      says: >-
+        The script makes A and B, then its machine restarts. Orders is left with two
+        servers and no row. Run the script again, and it makes a second A and B.
+    idea: >-
+      Write down what Nila wants before doing anything: Orders, three servers, version
+      16.3. The API only saves that row and answers "on its way". A controller, a
+      program that runs in a loop, reads the row and looks at what's really there. Each
+      server runs an agent, a small program of ours that reports how it's doing, and does what the
+      row asks of its server. If the two differ, the controller does the next missing thing, then looks again. It
+      keeps no memory of its own, so if it dies, the next run looks and carries on.
+    worked: >-
+      Wanted: A, B and C. There: A and B. So make C. If the reply to "make C" is lost,
+      the loop asks again. Each server has a fixed name, orders-c, and the cloud makes
+      one server per name, so the second ask finds the first one's server.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Run the script again from the top'
+        verdict: breaks
+        why: 'it makes a second A and B, and somebody pays for them'
+      - try: 'Save a line after each step of the script, and carry on from there'
+        verdict: 'works at a cost'
+        why: 'create, upgrade, resize and repair each need their own way to carry on, and none notices a server that dies next week'
+      - try: 'Save what is wanted, compare it with what is there, do the next missing thing'
+        verdict: 'our pick'
+    cost: >-
+      The loop looks at every cluster again and again, even when nothing changed. And
+      each action must be safe to do twice.
+    leaves_open: >-
+      If A dies, the loop sees two servers where it wants three, and makes a new, empty
+      one. That's no help tonight: Orders has nobody taking writes.
+    numbers: []
+    term: reconciliation
+    pictures: ['wanted-there:half', 'wanted-there:done', map:half-done]
+    ask: The script died after making A and B. How do we finish the job without making them twice?
+    wrong:
+      - says: 'Run the script again'
+        breaks: 'it starts from the top, and makes a second A and B'
+      - says: 'Delete everything and start over'
+        breaks: 'it can''t be used on a cluster that already holds data, and every later job can stop halfway too'
+      - says: 'Save a line after each step'
+        works_at_a_cost: 'every kind of job needs its own way to carry on, and none sees a server that dies later'
+    exit: Why can a new controller carry on without knowing what the old one had done?
+
+  - id: goes-silent
+    title: Replace a primary that died
+    reason:
+      kind: number
+      n: failures_a_day
+      says: >-
+        About {{failures_a_day}} fail on a normal day, and about a third of those are
+        primaries. On Tuesday at 02:14 it's A, and Nila's shop can't save an order.
+    idea: >-
+      Use the agents' reports as a sign of life. Each agent reports every {{report_s}}.
+      When A has been silent for {{silence_s}}, the controller makes B the primary, tells C
+      to copy from B, and points the proxy at B. Nila's address stays the same.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Wake somebody up to do it'
+        verdict: breaks
+        why: 'it happens most days, and a person needs far more than a minute'
+      - try: 'Make a new server and load the backup'
+        verdict: breaks
+        why: 'a large database takes {{copy_hours}} to load'
+      - try: 'Make a replica the primary after a short silence'
+        verdict: 'our pick'
+    cost: >-
+      Writes fail while we wait to be sure. A shorter wait means a quicker switch, and
+      more switches for nothing.
+    leaves_open: We never saw A die. We only stopped hearing from it.
+    numbers: [failures_a_day, report_s, silence_s, copy_hours]
+    term: heartbeat
+    pictures: [silence-clock, map:goes-silent]
+    ask: It's 02:14 and A has died. How do we notice, and what do we do for Nila's shop?
+    wrong:
+      - says: 'Wait for A to restart'
+        breaks: 'a dead machine may never come back, and the shop is down until it does'
+      - says: 'Wake an engineer'
+        breaks: 'it happens most days in this fleet, and writes must be back in under a minute'
+      - says: 'Let B and C notice and settle it themselves'
+        works_at_a_cost: 'B and C must agree on what they see and on who wins, which is more to build. Our controller already gets every report, so we try that first, and it soon fails'
+    exit: What does the controller really know when A's reports stop?
+
+  - id: two-primaries
+    title: Never run two primaries
+    reason:
+      kind: example
+      says: >-
+        Suppose A isn't dead. Only the link between A and our controller broke. A still
+        takes orders from proxies that haven't heard, and B now takes orders too. Each
+        saves its own order 121, and the two lists can't be put back together.
+    idea: >-
+      Let the three servers decide, and make being primary run out. A may take writes
+      only while it holds a lease: a promise from two of the three, itself included,
+      that lasts {{lease_s}} and must be renewed. If A can reach neither B nor C, it can't renew, so
+      it stops taking writes by itself, even though it's healthy. B and C wait a second
+      longer than the lease before they promise it to anyone else. So A has stopped
+      before B starts. Each new primary gets the next number: A had 1 and
+      B gets 2. It needs two of the three votes. A server votes once per number and saves its vote on disk before it
+      answers, so no number has two primaries. If B and C each vote for themselves, they try again with the next number. A server that
+      restarts waits a full lease and the extra second before it votes, since it has forgotten its promise. The proxies ask the agents and believe the highest number. The
+      controller is out of it: it can lose touch with A, and nothing happens. A primary can also be sick
+      without being silent, so its agent renews only while a small test write goes through. If the disk
+      hangs, the lease runs out, and B takes over as if A had died.
+    why_enough: >-
+      A counts its {{lease_s}} from when it asked, and B and C from when they heard, which
+      is later. So A's time is up first. The extra second covers clocks that run at
+      slightly different speeds. Add it up: the lease and its extra second, the vote and
+      opening for writes, and the proxies hearing of it come to at most about
+      {{failover_s}}, inside the minute we promised.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Have the controller tell A to stop before it starts B'
+        verdict: breaks
+        why: 'A is the one server we can''t reach, so we never learn if it stopped'
+      - try: 'Keep every lease in one shared store'
+        verdict: 'works at a cost'
+        why: 'when that store is down, the leases of all {{clusters}} run out, and every database stops taking writes'
+      - try: 'Let the three servers grant the lease, two of three'
+        verdict: 'our pick'
+    cost: >-
+      Writes stop for up to {{failover_s}} when a primary dies. And a healthy A that's cut off
+      from both others stops as well: we choose a short stop over two lists of orders.
+    leaves_open: B or C can win. But the two don't hold the same orders.
+    numbers: [lease_s, failover_s, clusters]
+    term: lease
+    pictures: ['silent-server:two-lists', two-clocks, map:two-primaries]
+    ask: A is silent, but it may only be cut off from us. How can B start with no risk that A is still taking orders?
+    wrong:
+      - says: 'Wait longer before switching'
+        breaks: 'A can be cut off for an hour and still be taking orders'
+      - says: 'Tell A to stop first'
+        breaks: 'A is the one we can''t reach'
+      - says: 'Add a second controller, to check from another place'
+        breaks: 'both can be cut off from A while the shop still reaches it'
+    exit: Why does A stop taking orders when it can reach neither B nor C, even though nothing is wrong with it?
+
+  - id: which-copy
+    title: Keep every confirmed order
+    reason:
+      kind: example
+      says: >-
+        A confirmed orders 119 and 120 to two buyers, then died. B has both. C, a
+        moment behind, stops at 118. If C wins the vote, two paid orders are gone.
+    idea: >-
+      Two rules that lock together. A tells the shop "saved" only when one other server
+      has the order on disk too. And a server votes only for one whose list is at least as good as
+      its own. Each order carries the number of the primary that took it. The better list is the one whose last
+      order has the higher primary number, and if those are equal, the longer one. Confirming takes two of three, and winning takes two of
+      three, so the two groups always share a server. That server has every confirmed
+      order, and won't vote for anyone who lacks one. This is a quorum.
+    worked: >-
+      A has 121, B 120 and C 118, all taken by primary number 1, so the longer list is better. A dies. C first asks only if it could win, which uses up no number and no vote: B says no, because it has more.
+      B asks, and C votes for it, so B is primary number 2, with order 120. Order 121 was only on
+      A and was never confirmed. The shop got no answer, so it can't know. It sends the order again with the
+      same order id, and B saves it once. If A was only
+      stalled and wakes up, its next order needs B or C, and both refuse a primary whose number
+      is lower than 2.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Confirm as soon as A has it'
+        verdict: breaks
+        why: 'the last moments of confirmed orders die with A'
+      - try: 'Wait for both replicas'
+        verdict: 'works at a cost'
+        why: 'nothing is lost, but one slow or restarting replica stops every write'
+      - try: 'Wait for one of the two'
+        verdict: 'our pick'
+    cost: >-
+      Every write waits for a trip to another zone, about {{zone_trip}}. And with two servers
+      gone, the last one can't confirm anything, so writes stop.
+    leaves_open: B is primary and C is its replica. One more crash, and writes stop.
+    numbers: [zone_trip]
+    term: quorum
+    pictures: ['order-lists:lists', 'order-lists:vote', map:which-copy]
+    ask: B has every order up to 120 and C only up to 118. How do we make sure no confirmed order is lost, whoever wins?
+    wrong:
+      - says: 'Let the controller pick the one with more'
+        breaks: 'the reports are seconds old, so the one that looks ahead may not be. And when the controller is down, nobody picks'
+      - says: 'Make A wait for both replicas'
+        works_at_a_cost: 'one replica restarting stops every write, and we restart replicas for each upgrade'
+      - says: 'Copy the missing orders from A when it comes back'
+        breaks: 'A may never come back, and by then B has handed out the same order numbers'
+    exit: Why can't a server that lacks a confirmed order win the vote?
+
+  - id: two-left
+    title: Get back to three servers
+    reason:
+      kind: number
+      n: copy_hours
+      says: >-
+        Orders runs on B and C, and a crash of either stops its writes. A new server
+        starts empty, and filling it takes {{copy_hours}}.
+    idea: >-
+      The loop wants three and finds two. It asks B and C first: if they still hear A, only our own link is
+      broken, and there's nothing to repair. It waits {{repair_wait}}, because a machine that
+      only restarts is back in minutes with its data still on disk. Then it makes D in
+      A's zone. A replica saves a backup to object storage every night, and each change too, seconds after it's made.
+      D loads last night's backup and the changes since, not from B, which is
+      busy with the shop, and takes only the last few from B. Until it has caught up,
+      D is a learner: it gets every change but has no vote, and no write waits for it.
+      Then D gets a vote, and A loses its own, one change at a time.
+      If B dies too before D is ready, C alone can't confirm anything, and there are three ways back, in order. Wait
+      for A or B to restart, and nothing is lost. If both are gone for good, a person starts C alone, and is told
+      what may be missing. If C is gone too, make a new cluster from the backup and the saved changes, which lack the last seconds.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Give D a vote as soon as it starts'
+        verdict: breaks
+        why: 'that makes four voters, and three must save each order. A is dead, so every write waits for D, which can''t save a new order before it has all the older ones'
+      - try: 'Let D copy first, with no vote'
+        verdict: 'our pick'
+    cost: >-
+      Orders runs on two servers for hours, and one more crash stops its writes. We also pay to
+      store a backup every night and every change since.
+    leaves_open: That was a crash. Upgrades and resizes make us take down servers that are fine.
+    numbers: [copy_hours, repair_wait]
+    term: learner
+    pictures: ['new-server:copying', 'new-server:joined', last-server, map:two-left]
+    ask: Orders is down to B and C. How do we bring in D without making things worse while it fills up?
+    wrong:
+      - says: 'Start D at once, as a full member'
+        breaks: 'with A still on the list, three of four must save each order, and that includes D. D can''t until it''s full, so writes stop for hours'
+      - says: 'Make D the moment A goes silent'
+        works_at_a_cost: 'most silences are a restart of a few minutes, and each would set off hours of copying'
+      - says: 'Copy the data straight from B'
+        works_at_a_cost: 'B is serving the shop, and hours of heavy reading slow it down'
+    exit: Why does D copy for hours before it gets a vote, and what are the ways back if B dies meanwhile?
+
+  - id: healthy-change
+    title: Upgrade and resize, one server at a time
+    reason:
+      kind: requirement
+      says: >-
+        Version 16.4 is out, and every server must restart to run it. Orders is healthy, and
+        the shop is open. Restart all three together, and we cause the outage ourselves.
+    idea: >-
+      Two servers are enough to take writes, so change one, wait until it's back and
+      caught up, then change the next. The controller writes in the row whose turn it is, and only that server's agent
+      restarts its database. The replicas go first, C and then D. The primary goes
+      last, after a switchover, a planned change of primary. The proxies hold new
+      writes, C gets the last order, B gives up its lease, and C wins the vote at once.
+      The proxies let the writes go to C. That takes about {{switch_s}}, not the {{failover_s}} of a
+      crash, because nobody waits for a lease to run out. It happens on Sunday at 03:00,
+      the hour Nila picked, and she was told a week before.
+    worked: >-
+      A resize is the same walk with new servers. Later, Nila wants bigger ones for her sale.
+      E, F and G, all bigger, fill up together, as D did in step 6, since a learner holds up no write. Then they swap in one at a time: a new
+      one gets a vote, and an old one leaves. The old primary is the last to go, after a switchover. Filling takes about {{copy_hours}}, so
+      she should ask the day before the sale, not that morning. She asked for it, so it runs at a time she picks.
+    moves: [numbered-flow, wrong-answer-failing]
+    cost: >-
+      While one server restarts, a crash of another stops writes until the first is back,
+      a few minutes, so the promise of under a minute holds only when the other two are healthy. The switch pauses writes, and cancels any long-running transaction.
+      A resize pays for three extra servers while they fill.
+    leaves_open: Each job makes sure Orders is healthy before it starts. But more than one job works on Orders.
+    numbers: [switch_s, failover_s, copy_hours]
+    term: switchover
+    pictures: ['upgrade-walk:replicas', 'upgrade-walk:primary', planned-switch, bigger-servers]
+    ask: All three servers must restart on the new version, and the shop is open. In what order, and what do you wait for?
+    wrong:
+      - says: 'All three at once, at night'
+        breaks: 'Orders is down, and if the new version won''t start, all three are stuck'
+      - says: 'The primary first'
+        breaks: 'the primary''s job then moves to an old server that must restart too, so the shop is paused twice'
+      - says: 'Start on the next one as soon as the last one is up'
+        breaks: 'up isn''t caught up: C still lacks minutes of orders, so with D down no write is confirmed until C has them'
+    exit: Why does the primary go last, and why is its switch quicker than a crash?
+
+  - id: two-jobs
+    title: Stop two jobs hitting one cluster
+    reason:
+      kind: example
+      says: >-
+        Sunday, 03:00. The upgrade sees three healthy servers and restarts C. In the same
+        second, the hardware team's job sees three healthy servers and switches off the
+        machine under D to change a part. B is alone, and Orders has no primary.
+    idea: >-
+      Give each cluster a disruption budget: how many of its servers may be down on
+      purpose at once. Ours is one. It's kept as a single slot in the Orders row.
+      A planned job that takes a server away must take the slot first. The store
+      checks that it's free and writes the job's name in it as one step, so only one job
+      gets it. The job also waits until all three servers are healthy and caught up, before each server it takes. A job that takes a machine away for good, such as a resize, fills the new server first, and takes
+      the slot only for the swap. The slot is given back only
+      when all three are healthy again, never after a time limit. If the program running
+      the job dies, the slot says which job it was, and the loop finishes it.
+      A repair never waits for the slot, because it takes nothing away: it adds a server.
+    worked: >-
+      C is restarting for the upgrade when B, the primary, dies for good. C is back in minutes, and C and D choose a
+      primary. The upgrade holds the slot and waits for three healthy servers. If the repair waited for the slot,
+      neither could finish. It doesn't: the new server joins, all three are healthy, and the upgrade
+      goes on and gives the slot back.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Each job checks the cluster''s health first'
+        verdict: breaks
+        why: 'both looked in the same second, and both saw three healthy servers'
+      - try: 'A lock that runs out after ten minutes'
+        verdict: breaks
+        why: 'if C takes eleven minutes to come back, the next job takes D down beside it'
+      - try: 'One slot in the cluster''s row, given back when all three are healthy'
+        verdict: 'our pick'
+    cost: >-
+      Planned jobs wait for each other, and a stuck one holds up the rest until it's finished or
+      undone. The slot stops us, not bad luck: a crash can still come while C restarts.
+    leaves_open: One cluster is safe now. The same upgrade still has to reach {{clusters}}.
+    numbers: [clusters]
+    term: disruption-budget
+    pictures: [same-second, one-slot, map:two-jobs]
+    ask: The upgrade and the hardware team both see a healthy cluster, and each takes one server. How do you stop that?
+    wrong:
+      - says: 'Check the health again just before acting'
+        breaks: 'both can still check in the same second, before either has acted'
+      - says: 'A lock that runs out if the job dies'
+        breaks: 'the job may be dead while its server is still down, so the next job takes a second one'
+      - says: 'Ask teams to agree on a calendar'
+        breaks: 'a job that runs late still meets the next one, and nothing stops it'
+    exit: Why is the slot given back when the servers are healthy, and not when a timer runs out?
+
+  - id: whole-fleet
+    title: Upgrade the whole fleet in waves
+    reason:
+      kind: number
+      n: clusters
+      says: >-
+        Version 16.4 has a fault nobody saw in testing: it slows down 1 cluster in 100 badly. Upgrade
+        all {{clusters}} this Sunday, and it hits {{fault_clusters}} at once.
+    idea: >-
+      A rollout planner does one thing: it changes the wanted version in the rows, a
+      group at a time, and the loop does the rest. The first group is the canary: {{wave_one}},
+      our own among them. Then {{wave_two}} of every size and kind, then {{wave_three}}, then the rest. Each
+      wave lasts a week, so every customer's weekly hour comes round. If upgraded clusters
+      fail or slow down compared with their own week before, the planner pauses by itself. In the first two waves
+      one bad cluster is enough, and a person looks before it goes on. Bad means that its servers fail to start, or that its writes take twice as
+      long for an hour while clusters not yet upgraded show no change. In the larger waves it pauses when bad ones are twice as common as among the others. A pause
+      means nobody takes a new slot. A cluster in the middle brings back the server in
+      hand and stops there, with three healthy servers on two versions, which must work together. To turn back,
+      the planner writes the old version in the rows, and the same walk runs again.
+    why_enough: >-
+      A fault that hits 1 cluster in 100 stays out of the first wave {{miss_one}} of the
+      time. After both waves that's {{miss_both}}. This assumes the waves look like the rest
+      of the fleet, so wave two is picked from every size and setting. It also assumes that a bad cluster shows its slowdown within the
+      week, and that somebody or something notices. A rarer fault can still slip past, so
+      the pause stays ready until the last cluster.
+    moves: [breaking-number, deciding-number, numbered-flow]
+    cost: >-
+      The fleet takes weeks, and runs two versions all that time. An urgent security fix
+      gets shorter waves and a shorter notice, and takes more risk.
+    leaves_open: All of this is done by one controller, on one machine.
+    numbers: [clusters, fault_clusters, wave_one, wave_two, wave_three, miss_one, miss_both]
+    term: canary
+    pictures: [fleet-waves, stopped-halfway, map:whole-fleet]
+    ask: The new version may have a fault we haven't seen. How do we bring it to {{clusters}}, and what does "pause" do to a cluster that's halfway?
+    wrong:
+      - says: 'Test it well, then upgrade everyone'
+        breaks: 'a fault that needs one customer''s settings doesn''t show up on our test machines'
+      - says: 'On a pause, stop everything at once'
+        breaks: 'a cluster stopped with C down is left on two servers for as long as the pause lasts'
+      - says: 'A small first group is enough'
+        breaks: 'a fault in 1 cluster in 100 stays out of a group of {{wave_one}} {{miss_one}} of the time'
+    exit: What happens to a cluster that's halfway through its upgrade when the rollout is paused?
+
+  - id: controller-dies
+    title: Keep going when a controller dies
+    reason:
+      kind: example
+      says: >-
+        The controller's machine dies. Orders runs on, and could even lose its primary and choose another.
+        But nothing in the fleet is created, repaired or upgraded until somebody notices.
+    idea: >-
+      Run three of everything we own, one in each zone, so that any one can go. Of three controllers, one leads and does the
+      work. It holds a lease in the store, and if it goes silent another takes over. The new
+      one needs no handover: it reads the rows, looks at the servers, and carries on, as in step 2. The store
+      is three copies too, and saves a change on two of them, by the rule Orders uses.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'One controller, and a new one started by hand'
+        verdict: 'works at a cost'
+        why: 'the databases run on, but no repair starts until somebody comes'
+      - try: 'Split the clusters over many controllers'
+        verdict: 'works at a cost'
+        why: 'more to go wrong, and one leader has time enough for {{clusters}}'
+      - try: 'One leader, two waiting'
+        verdict: 'our pick'
+    cost: >-
+      If the store loses two copies, no controller can lead, and creating, upgrading and
+      repairing all stop. Customers who ask for a cluster are told to try again later. The databases
+      don't notice: they grant their own leases, and the proxies ask the agents.
+    leaves_open: The leader that went silent may not be dead. It may only be slow, and wake up with an old plan.
+    numbers: [clusters]
+    term: leader-election
+    pictures: [without-us, map:controller-dies]
+    ask: One controller does everything, and its machine just died. How do we keep going, and what happens to the databases meanwhile?
+    wrong:
+      - says: 'Let all three controllers work on every cluster'
+        works_at_a_cost: 'they do the same work three times, and each keeps acting on what another has just changed'
+      - says: 'Keep a standby with a copy of the leader''s memory'
+        breaks: 'the copy is always a little behind. The rows and the servers already hold everything a new leader needs'
+    exit: If all three controllers are down, what still works for Nila, and what has to wait?
+
+  - id: old-plan
+    title: Refuse an old plan
+    reason:
+      kind: example
+      says: >-
+        Controller 1 sees that Orders' upgrade is done, and is about to write "slot free". Then it stalls.
+        Controller 2 takes over, frees the slot, and gives it to the hardware team's job on D.
+        Controller 1 wakes, and frees a slot that's in use.
+    idea: >-
+      Give each row a version that goes up with every change, taking the slot included. A write says which version it was based on, and the store refuses it if the
+      row has moved on. That's a conditional write. It only protects the row, so everything a controller does must go
+      through the row first: whose turn it is, which server to make, which one to delete. An agent acts only on the row, and
+      ignores a version older than the last one it saw. A server to make has a fixed name that's never used twice, so a late call makes nothing new. A server is
+      deleted only once the row marks it, and a mark is never taken back, so a late delete does no harm.
+    worked: >-
+      Controller 1 read version 40. Controller 2 frees the slot, version 41, and gives it to the
+      hardware job, version 42. Controller 1 wakes and sends "slot free, if the version is 40". It isn't, so the store refuses.
+      Without the check, the slot would be free with D down, and the next job could take a second server.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      Every action is a write to the store before it's an action, and a refused controller has to read the row and
+      think again. That's cheap, since a row changes a few times a week.
+    leaves_open: One controller or one copy of the store can go. What if a third of everything goes at once?
+    numbers: []
+    term: conditional-write
+    pictures: [late-plan, map:old-plan]
+    ask: The leading controller stalls, another takes over, and then the first wakes up with an old plan. What stops it doing harm?
+    wrong:
+      - says: 'It checks that it still leads before each write'
+        breaks: 'it can stall between the check and the write'
+      - says: 'The slot already stops two jobs'
+        breaks: 'the old plan here is to free the slot, and it would free one that another job now holds'
+      - says: 'A longer lease for the leader'
+        breaks: 'a stall can outlast any lease, and a longer one only makes a real failure slower to fix'
+    exit: What must the leader do before it acts, and how does that make a late action harmless?
+
+  - id: dark-zone
+    title: Stay calm when a zone goes dark
+    reason:
+      kind: number
+      n: servers_dark
+      against: spare_servers
+      says: >-
+        One zone loses power, and {{servers_dark}} go silent. After {{repair_wait}} our loop wants
+        to replace every one of them. We have {{spare_servers}} to spare.
+    idea: >-
+      Look at what already happened with no help from us. About {{primaries_dark}} lost
+      their primary, and each one with both other servers healthy chose a new one by itself within about {{failover_s}}. A few were already short of a server, in
+      the middle of an upgrade or a repair. Those have one left and stop taking writes, until that server or the zone is back. The other two zones hold two
+      servers of every cluster, two copies of the store and two controllers. That's
+      static stability: the design gets through on what is already running, and needs
+      nothing new to be made. So repair can wait, and the loop gets a brake. When more than
+      {{brake_servers}} are silent at once, it starts no repairs and no upgrades, and wakes a
+      person. On a normal day about {{failures_a_day}} fail, so a number that high means a zone,
+      or our own view of the fleet, is broken. In both cases mass repair is the wrong move.
+      When the power is back, each server copies the changes it missed and carries on, and no primary moves back.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Replace all of them, in the other two zones'
+        verdict: breaks
+        why: 'there aren''t enough spare servers, and two servers of one cluster would then share a zone'
+      - try: 'Replace them slowly, a few at a time'
+        verdict: 'works at a cost'
+        why: 'the spares are used up for a zone that may be back in an hour, and are gone when a real repair needs one'
+      - try: 'Stop, and wake a person'
+        verdict: 'our pick'
+    cost: >-
+      Every cluster runs on two servers until the zone is back. One more crash stops that
+      cluster's writes, and a spare can't bring them back, since a new server joins only when two voters save the change. It waits, or a person
+      starts the last one alone. The spares are for normal deaths, resizes and a lost rack. If the zone is dark for days, they go to clusters that still have two servers.
+    leaves_open: Nothing for one region. This is the final design.
+    numbers: [servers_dark, repair_wait, spare_servers, primaries_dark, failover_s, brake_servers, failures_a_day]
+    term: static-stability
+    pictures: [three-zones, spares, map:dark-zone]
+    ask: A whole zone goes dark, and a third of our servers fall silent at once. What should the control plane do?
+    wrong:
+      - says: 'Replace them all as fast as we can'
+        breaks: 'there are {{spare_servers}} to spare for {{servers_dark}}, and the zone may be back before the first copy is done'
+      - says: 'Choose a new primary for each cluster from the control plane'
+        breaks: 'the clusters do it themselves in seconds, and a queue of {{primaries_dark}} would only be slower'
+    exit: Why is doing nothing the safe choice for the control plane here?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-dead-primary
+      title: A primary dies, and a new server joins
+      lines:
+        - A loses power at 02:14, and stops renewing its lease.
+        - B and C wait until the lease has run out, and a second more.
+        - B asks for C's vote. B's list is at least as good as C's, so C says yes, and B is primary number 2.
+        - The proxies ask the agents, hear of number 2, and send Nila's writes to B.
+        - After {{repair_wait}} the leading controller writes "make D" in the Orders row, and asks the cloud for it. It doesn't wait for the slot.
+        - D loads last night's backup and the saved changes, then follows B, with no vote.
+        - Once D has caught up it gets a vote. Then A loses its own, and is marked to be deleted.
+    - id: flow-upgrade
+      title: One upgrade, from the planner to the primary
+      lines:
+        - The rollout planner writes the new version as wanted in the rows of this week's wave.
+        - On Sunday at 03:00 the leading controller takes the slot for Orders.
+        - It writes in the row that it's C's turn. C's agent restarts C on the new version, and C catches up. Then it's D's turn.
+        - It's B's turn. The proxies hold new writes while C gets the last order and B gives up its lease.
+        - C wins the vote, and the proxies send the held writes to C.
+        - B restarts on the new version and catches up.
+        - All three servers are healthy, so the controller gives the slot back.
+        - The planner compares Orders with its own week before, and pauses the rollout if too many clusters look worse.
+  stored: orders-row
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: two-lost
+    title: 'When the last server has to start alone'
+    covers: >-
+      why C is complete when the others died one after the other, and may not be when they died together; making sure the lost servers
+      stay off, with their disks kept; checking C against the saved changes; and why no program makes this choice
+  - id: sick-primary
+    title: 'A primary that''s sick, but not silent'
+    covers: >-
+      the test write and what it catches; a slow disk; and a primary that B and C can reach but the proxies can't: the proxies tell the agents,
+      B and C stop renewing its lease, and one of them takes over
+  - id: old-primary-back
+    title: 'The old primary comes back'
+    covers: >-
+      A returns with order 121, which nobody confirmed; why the primary's number is compared before the count of orders; the marker a new primary saves first;
+      dropping 121 and copying from B; a server no longer on the list; and why reads check the lease too
+    pictures: [old-list]
+  - id: voters
+    title: 'Changing who votes, safely'
+    covers: 'why A and D never swap in one change: A with B, and C with D, could each choose a primary. One change at a time keeps the groups overlapping'
+    pictures: [two-groups]
+  - id: stuck-upgrade
+    title: 'A server that never comes back from its upgrade'
+    covers: 'the time after which the controller gives up on the restart, which replaces the usual wait before a repair; how a repair replaces it on the old version, and what holds the rollout'
+  - id: no-way-back
+    title: 'An upgrade that can''t be undone'
+    covers: 'a major version that rewrites the files on disk: build a second cluster beside the first, copy changes across, switch, and keep the old one for a while'
+    pictures: [side-by-side]
+  - id: store-care
+    title: 'Looking after the store'
+    covers: >-
+      {{report_rate}} of reports stay in the leader's memory and only changes are saved; what a new leader waits for; why our control plane doesn't run its own store;
+      and a store restored from an old backup, which must not delete clusters it has no row for, and whose row versions must jump above what the agents have seen
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'splitting the fleet into separate cells, databases whose servers share one storage layer, and a lock service per zone'
+
+pictures:
+  - id: question
+    shows: 'Nila''s shop, one address, three servers, and what will happen to them in a year'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: silent-server
+    shows: 'A goes silent at 02:14; then the cut link; then two different orders with number 121'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: [question, two-primaries]
+    stages: [silence, cut-off, two-lists]
+    note: 'the question shows only the first stage, with its problem'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-script, half-done, goes-silent, two-primaries, which-copy, two-left, two-jobs, whole-fleet, controller-dies, old-plan, dark-zone]
+    note: >-
+      The controller's arrow to the proxy comes at goes-silent and leaves at two-primaries, when the proxy asks the agents.
+      which-copy changes the copy arrow's label. two-left adds the backups. healthy-change shows the stage before. final is the last stage
+  - id: create-steps
+    shows: 'The script''s steps, from the request to the address'
+    kind: 'numbered flow'
+    look: sketch
+    where: one-script
+  - id: wanted-there
+    shows: 'Orders: what''s wanted beside what''s there, as C is made'
+    kind: 'two lists side by side, staged'
+    look: sketch
+    where: half-done
+    stages: [half, done]
+  - id: silence-clock
+    shows: 'A''s reports, the silence, and B taking over'
+    kind: timeline
+    look: clean
+    where: goes-silent
+  - id: two-clocks
+    shows: 'A''s lease on A''s clock and on B''s, and when B may start'
+    kind: 'timeline with two clocks'
+    look: clean
+    where: two-primaries
+  - id: order-lists
+    shows: 'The orders on A, B and C when A dies, and who votes for whom'
+    kind: 'three lists, staged'
+    look: sketch
+    where: which-copy
+    stages: [lists, vote]
+  - id: new-server
+    shows: 'D fills from the backup, copies the changes, then gets a vote'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: two-left
+    stages: [copying, joined]
+  - id: upgrade-walk
+    shows: 'C, D and B on the old and the new version, one at a time'
+    kind: 'step-through of three servers'
+    look: sketch
+    where: healthy-change
+    stages: [replicas, primary]
+  - id: planned-switch
+    shows: 'B hands over to C while the proxies hold the writes'
+    kind: 'numbered sequence'
+    look: sketch
+    where: healthy-change
+  - id: bigger-servers
+    shows: 'Orders moving to three bigger servers, one at a time'
+    kind: 'step-through of servers'
+    look: sketch
+    where: healthy-change
+  - id: same-second
+    shows: 'Two jobs at 03:00 on one cluster, each checking first'
+    kind: 'sequence of two jobs'
+    look: sketch
+    where: two-jobs
+  - id: one-slot
+    shows: 'The same two jobs, asking for the slot in the row'
+    kind: 'sequence of two jobs'
+    look: sketch
+    where: two-jobs
+  - id: fleet-waves
+    shows: 'The waves of one rollout, to scale, a week each'
+    kind: 'bars to scale'
+    look: clean
+    where: whole-fleet
+  - id: stopped-halfway
+    shows: 'Orders when the rollout pauses with C down'
+    kind: 'step-through of three servers'
+    look: sketch
+    where: whole-fleet
+  - id: late-plan
+    shows: 'Controller 1 wakes and writes with an old row version'
+    kind: 'numbered sequence'
+    look: sketch
+    where: old-plan
+  - id: without-us
+    shows: 'What goes on and what waits while the control plane is down'
+    kind: 'two lists side by side'
+    look: sketch
+    where: controller-dies
+  - id: three-zones
+    shows: 'Three zones, one dark: servers, store copies and controllers'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: dark-zone
+  - id: spares
+    shows: 'Silent servers against spare servers, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: dark-zone
+  - id: flow-dead-primary
+    shows: 'A primary dies, and a new server joins'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-upgrade
+    shows: 'One upgrade, from the planner to the primary'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: orders-row
+    shows: 'What the store holds for Orders, and what only the servers know'
+    kind: table
+    look: clean
+    where: final
+    note: 'who is primary is a report in the store, never the truth: the three servers decide it'
+  - id: last-server
+    shows: 'Two servers lost: the ways back, and what each can lose'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: two-left
+  - id: old-list
+    shows: 'A comes back with order 121, and takes B''s list'
+    kind: 'two lists, staged'
+    look: sketch
+    where: 'go deeper'
+  - id: two-groups
+    shows: 'A with B, and C with D, when one change swaps A for D'
+    kind: 'four servers in two groups'
+    look: sketch
+    where: 'go deeper'
+  - id: side-by-side
+    shows: 'A second cluster on the new major version, beside the first'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
