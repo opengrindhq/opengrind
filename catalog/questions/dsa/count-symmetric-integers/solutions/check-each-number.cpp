@@ -11,13 +11,13 @@ public:
             int len = s.length();
             if (len % 2 == 0) {
                 int half = len / 2;
-                int sum1 = 0;
-                int sum2 = 0;
+                int firstSum = 0;
+                int secondSum = 0;
                 for (int i = 0; i < half; i++) {
-                    sum1 += s[i] - '0';
-                    sum2 += s[i + half] - '0';
+                    firstSum += s[i] - '0';
+                    secondSum += s[i + half] - '0';
                 }
-                if (sum1 == sum2) {
+                if (firstSum == secondSum) {
                     count++;
                 }
             }

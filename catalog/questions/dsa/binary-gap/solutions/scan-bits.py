@@ -3,9 +3,11 @@ def binary_gap(n: int) -> int:
     last = None
     position = 0
     while n:
-        if n & 1:
+        bit = n & 1
+        if bit:
             if last is not None:
-                best = max(best, position - last)
+                distance = position - last
+                best = max(best, distance)
             last = position
         n >>= 1
         position += 1

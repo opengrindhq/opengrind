@@ -1,27 +1,31 @@
 ## Pattern
 
-Work from the sources of visibility outward, stop each line at the first obstacle, and count what never gets reached.
+Simulation on a grid: start from the guards, walk each view until something blocks it, and count the cells never marked.
 
 ## Key insight
 
-A guard covers the empty cells between itself and the nearest wall or guard in each direction. In one direction, the stretches of guards that share a line never overlap. So if every guard walks its four lines once, each cell gets walked only a few times, and the total work is about the size of the grid.
+A guard's view covers every cell up to the first wall or guard. So one walk from the guard settles all of those cells at once. Only the nearest guard on one side can reach a cell in a given direction, so each cell is walked at most four times.
 
 ## Questions that lead there
 
-1. How many cells are there at most? How many would checking each empty cell against each guard touch?
-2. For one empty cell, what is the first thing that stops a guard's view along a row?
-3. If two guards sit on the same row, what does each one's view look like?
-4. Can a cell be walked by two different guards in the same direction? Think about which guard is the nearest one behind it.
-5. So what is the total number of steps across all guards?
+1. Show `question`. Which cells does the top left guard see? What ends each of its views?
+2. How would you decide whether one empty cell is seen? Show `cell-by-cell`, then step through it.
+3. Compare the two empty cells in the top row between the corners. What does each of them walk over to find its guard?
+4. In one row of 100,000 cells with a guard at one end, how many steps do all those looks take?
+5. Where could you start instead, so that one walk settles many cells?
+6. What should stop that walk, and what shouldn't? Show `view-by-view`, then step through it.
+7. A view meets a cell that is seen already. Should it go on? Show `stops-early`, then step through it.
+8. A view stops at another guard. Who covers the cells beyond it?
+9. So how many times can one cell be walked in the same direction? And in all four?
 
 ## Traps
 
-- **Looking through walls.** Ask: "A wall sits between a guard and the cell past it. Can the guard see past the wall?" Let them run `wall-trap`.
-- **Checking only one axis.** Ask: "Does a guard only look left and right?" Let them run `vertical-trap`.
-- **Stopping at a cell that is already marked.** Ask: "A guard looking down a column has marked a cell. Does a guard looking along that row have to stop there?" Let them run `marked-stop-trap`.
+- **Stopping at a cell that is seen already.** Ask: "The first view crossed this cell going down. What does that say about the next cell along the row?" Let them run `marked-stop-trap`.
+- **Looking through walls.** Ask: "Can the guard see the cell behind the wall?" Let them run `wall-trap`.
+- **Looking only along the row.** Ask: "Which other ways does a guard look?" Let them run `vertical-trap`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and their indices.
-- Walking in a straight line until a stop condition.
-- Estimating the work an algorithm does by counting how often each cell is touched.
+- Reading and writing a grid by row and column.
+- Walking in a straight line until something stops you, without leaving the grid.
+- Working out a cost by counting how often each cell is touched.

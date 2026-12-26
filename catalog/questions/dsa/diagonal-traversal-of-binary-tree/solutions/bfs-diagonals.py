@@ -14,6 +14,6 @@ def diagonal_traversal(root: TreeNode) -> list[int]:
         if node.right is not None:
             queue.append((node.right, diagonal))
     result = []
-    for diagonal in sorted(buckets):
-        result.extend(buckets[diagonal])
+    for number in sorted(buckets):
+        result.extend(buckets[number])
     return result

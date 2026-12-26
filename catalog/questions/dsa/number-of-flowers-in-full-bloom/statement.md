@@ -1,6 +1,8 @@
-You have `flowers`, a list of `[start, end]` pairs. Each flower is in full bloom on every day from `start` to `end`, and both of those days count.
+You have `flowers`, a list of `[start, end]` pairs. Each flower is in full bloom on every day from `start` to `end`, and both of those days count. Two flowers can have the same days, and each one counts.
 
-You also have `people`, a list of arrival days. For each person, count how many flowers are in full bloom on that person's arrival day. Return the counts in the same order as `people`.
+You also have `people`, a list of arrival days, in any order. For each person, count the flowers in full bloom on their day. Return the counts in the same order as `people`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

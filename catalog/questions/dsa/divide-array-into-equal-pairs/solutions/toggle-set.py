@@ -1,5 +1,5 @@
 def divide_array(nums: list[int]) -> bool:
-    odd = set()
+    odd = set()  # the values waiting for a partner
     for x in nums:
         if x in odd:
             odd.remove(x)

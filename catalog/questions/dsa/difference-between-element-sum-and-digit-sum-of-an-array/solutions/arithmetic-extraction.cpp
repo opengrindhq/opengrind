@@ -13,7 +13,8 @@ public:
             elem_sum += x;
             int val = x;
             while (val > 0) {
-                digit_sum += val % 10;
+                int digit = val % 10;
+                digit_sum += digit;
                 val /= 10;
             }
         }

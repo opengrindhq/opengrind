@@ -1,4 +1,4 @@
-# Wrong on purpose: compares the text of each palindrome with the text of N.
+# Wrong on purpose: compares the text of each palindrome with the text of n.
 def find_palindromes(n: int) -> list[int]:
     limit = str(n)
     result = []

@@ -1,27 +1,48 @@
 ## Sort the array and measure runs of even numbers
 
-One strategy is to sort `nums` in ascending order. Once sorted, identical numbers form contiguous groups. We can scan the sorted array and count the length of each contiguous run of even numbers, skipping any odd numbers.
+The copies of a number can be anywhere in the list, so we can't count them at a glance. And the most common number may be odd, which rules it out.
 
-Whenever an even run has a count strictly greater than our best count so far, we update both the best count and the best value. Because elements are visited in ascending order, if a later even number has an equal frequency, its value is strictly greater and will not replace the earlier, smaller value.
+We could take each number and read the whole list to count it. For 2,000 numbers, that is up to 4 million reads, many of them for a number we counted before.
 
-Sorting takes O(n log n) time and the subsequent linear pass takes O(n) time. Extra space is O(1) or O(n) depending on whether the sort is performed in place.
+Sorting fixes the scattering. In a sorted copy, equal numbers stand side by side, so each number's copies form one run. The count is the length of that run.
+
+The picture below measures the runs of the fourth example. Watch the two runs that tie, the first and the last.
+
+<figure data-figure="runs"></figure>
+
+We change the best only when a run is **longer** than the best so far. Smaller numbers come first in a sorted list. So on a tie the smaller number is already the best, and it stays. Writing `>=` would hand the tie to the larger number: `[6, 2]` would return 6 instead of 2.
+
+If every number is odd, no run is ever measured. The best is still `-1`, which is what we must return.
+
+Sorting takes O(n log n) time, and the walk after it takes O(n). The sorted copy takes O(n) space.
 
 ## Count frequencies with a map
 
-A more direct approach uses a hash table. Iterate through `nums` and count the frequency of each even number, ignoring odd numbers.
+Sorting puts the whole list in order, but we only wanted the counts. We can count without moving anything.
 
-After counting, iterate over the keys of the table. Maintain `best_val` initialized to -1 and `best_count` initialized to -1:
-- If an even number has a frequency strictly greater than `best_count`, update `best_val` and `best_count`.
-- If an even number ties `best_count` but has a smaller numeric value, update `best_val`.
+Keep one count for each even number. When we read an even number, we look up its count and add 1. A structure that finds a value by its key like this is a hash map. The key here is the number, and the value is its count.
 
-Walk through `nums = [2, 10, 2, 8, 8, 3]`:
+The picture below reads the fourth example once. Each even number gets its own row of boxes.
 
-| Even value | Occurrences | Decision |
-|---|---|---|
-| 2 | 2 | `best_val = 2`, `best_count = 2` |
-| 10 | 1 | Count 1 is less than 2, ignore |
-| 8 | 2 | Count 2 ties best, but 8 > 2, ignore |
+<figure data-figure="counting"></figure>
 
-The answer is 2.
+Odd numbers never get a count, so a common one can't get in the way. In `[7, 7, 7, 2, 2]`, counting everything first would pick 7, and we would miss the 2.
 
-Building the hash map requires a single pass over `nums` taking O(n) time. Inspecting the distinct even numbers takes at most O(n) time. The space complexity is O(n) to store counts in the hash map.
+Now go through the counts and keep the best. The numbers are no longer in sorted order, so the first one to reach the highest count may not be the smallest. The picture below shows this: 8 comes first, then 2 ties with it.
+
+<figure data-figure="choosing"></figure>
+
+A number becomes the best in two cases:
+
+- its count is higher than the best count
+- its count is equal, and the number is smaller
+
+### Why it's correct
+
+Every even number is counted in full, then compared with the best so far. A higher count always wins, and a tie always goes to the smaller number. So the order of the comparisons doesn't change the result.
+
+If nothing was counted, there was no even number, and we return `-1`. Take care with `0`: it is even, so it is counted like any other. For `[0]` the answer is 0, not `-1`.
+
+### Cost
+
+Counting reads each of the `n` numbers once, and each lookup takes constant time on average. There are at most `n` different even numbers to compare after that. So the time is O(n). The map holds one count for each different even number, so the space is O(n).

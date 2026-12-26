@@ -20,7 +20,10 @@ def visible_points(points: list[list[int]], angle: int, location: list[int]) -> 
     best = 0
     j = 0
     for i in range(n):
-        while j < i + n and doubled[j] - doubled[i] <= angle + EPS:
+        start = doubled[i]
+        edge = start + angle
+        while j < i + n and doubled[j] <= edge + EPS:
             j += 1
-        best = max(best, j - i)
+        seen = j - i
+        best = max(best, seen)
     return best + at_spot

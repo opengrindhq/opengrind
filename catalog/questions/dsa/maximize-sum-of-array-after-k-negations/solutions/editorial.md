@@ -1,33 +1,43 @@
-### Method 1: Repeated Minimum Simulation
+## Repeatedly find and negate minimum
 
-In each step, the locally optimal choice to maximize the total sum is to find the smallest number in the array and negate it. If the smallest value is negative, negating it makes it positive and increases the sum. If all numbers are non-negative, negating the smallest positive number minimizes the unavoidable loss.
+Flipping a negative number raises the sum. But all `k` flips must be used, even after the last negative is gone.
 
-A direct simulation scans all `n` elements at each of the `k` steps to find the minimum value and invert its sign.
+What does one flip do? Flipping `x` replaces it with `-x`, so the sum changes by `-2x`. Flipping -8 adds 16. Flipping 3 costs 6. So the smallest number is always the best one to flip: it gains the most, or costs the least.
 
-- **Time Complexity:** `O(k * n)` because each of the `k` operations requires a linear scan of `n` elements. At these limits this simulation is still acceptable, though sorting is faster and more direct.
-- **Space Complexity:** `O(1)` auxiliary space.
+The simplest way does just that. Scan the whole list, flip the smallest number, and repeat `k` times.
 
-### Method 2: Sort and Greedy Scan (Optimal)
+The picture below runs this on `nums = [-8, 3, -5, 6, 9]` with `k = 5`. Each step is one flip, and fills one row of the grid: a cell for every number looked at. Watch which number the last three scans find.
 
-We can handle all operations efficiently by sorting the array first:
+<figure data-figure="scan-each-flip"></figure>
 
-1. Sort `nums` in ascending order.
-2. Iterate through `nums` from left to right. Whenever `nums[i] < 0` and `k > 0`, flip `nums[i]` to positive and decrement `k`.
-3. If `k` reaches `0`, all profitable negations were used.
-4. If `k > 0` after all negative numbers have been turned positive:
-   - If `k` is even, we can negate the same element `k` times without any net effect.
-   - If `k` is odd, one negation is unavoidable. We negate the element with the smallest absolute value `min(|nums|)`, subtracting twice its value from the sum.
+The answer, 25, is right. But the last three scans all found the same number. It went down, up and down again.
 
-#### Walkthrough
+Each flip looks at all `n` numbers, so this is O(k × n) time. With 10,000 flips and 10,000 numbers, that is 100 million looks. Working on a copy of the list takes O(n) space.
 
-Consider `nums = [5, 1, 8]` with `k = 1`:
-- Sorted array: `[1, 5, 8]`.
-- There are no negative numbers, so no negatives are flipped.
-- We have `k = 1` remaining (an odd count).
-- The minimum element is `1`.
-- Total sum before negation is `1 + 5 + 8 = 14`. Negating `1` leaves `5 + (-1) + 8 = 12`.
+## Sort and flip negatives greedily
 
-#### Complexity
+The scans repeat two kinds of work, and we can skip both.
 
-- **Time Complexity:** `O(n log n)` to sort the array, followed by `O(n)` to flip negatives and compute the final sum.
-- **Space Complexity:** `O(1)` auxiliary space if sorting in place.
+**While negatives remain,** the flips go to them from smallest to largest. A number we flip up is no longer negative, so the order of the others never changes. Sorting once gives that order.
+
+**When no negative remains,** the spare flips mostly cancel. Two flips of the same number leave it as it was. So an even number of spare flips costs nothing. An odd number leaves one flip that must be spent, and the smallest number loses the least.
+
+The picture below shows the same example, sorted, with one chip for each flip. Watch the three chips left after the negatives are done.
+
+<figure data-figure="pair-off"></figure>
+
+Choosing the best flip first, and never going back on it, is called a greedy approach.
+
+### Why it's correct
+
+Suppose there are more negatives than flips. Each flip can turn up one negative at most, and we turn up the ones that gain the most. That is why the sort matters. On `nums = [-2, 4, -9, -5, 1]` with `k = 2`, flipping negatives in the order given returns 11. The answer is 17.
+
+Otherwise every negative gets turned up, so the sum is as large as it can be. If the spare flips are even in number, we keep that sum. If they are odd, no choice of flips can leave every number at zero or above, unless one of them is zero. At least one number must end up negative, and the smallest one loses the least. A zero loses nothing.
+
+### The trap
+
+The smallest number has to be found again after the flips. In the example, the sorted list started with -8, which is now 8. Flipping that first number again would cost 16 instead of 6. On `nums = [-10, 2]` with `k = 2`, this mistake returns -8, but the answer is 8.
+
+### Cost
+
+Sorting takes O(n log n) time. Turning up the negatives, finding the smallest number and adding up take O(n). The size of `k` no longer matters, because spare flips are never carried out. The sorted copy takes O(n) space.

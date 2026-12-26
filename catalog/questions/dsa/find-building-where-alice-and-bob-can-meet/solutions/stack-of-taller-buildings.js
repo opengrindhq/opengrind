@@ -5,7 +5,7 @@
  */
 function leftmostBuildingQueries(heights, queries) {
     const n = heights.length;
-    const answer = new Array(queries.length).fill(-1);
+    const answers = new Array(queries.length).fill(-1);
     // waiting[i] holds [query index, bar] for queries whose later building is i and that need a taller building after it.
     const waiting = Array.from({length: n}, () => []);
     queries.forEach(([x, y], qi) => {
@@ -14,7 +14,7 @@ function leftmostBuildingQueries(heights, queries) {
             [a, b] = [b, a];
         }
         if (a === b || heights[a] < heights[b]) {
-            answer[qi] = b;
+            answers[qi] = b;
         } else {
             waiting[b].push([qi, heights[a]]);
         }
@@ -33,9 +33,9 @@ function leftmostBuildingQueries(heights, queries) {
                     hi = mid;
                 }
             }
-            if (lo > 0) {
-                answer[qi] = recordIndex[lo - 1];
-            }
+            const p = lo;
+            const nearest = p > 0 ? recordIndex[p - 1] : -1;
+            answers[qi] = nearest;
         }
         while (negHeights.length > 0 && -negHeights[negHeights.length - 1] <= heights[i]) {
             negHeights.pop();
@@ -44,5 +44,5 @@ function leftmostBuildingQueries(heights, queries) {
         negHeights.push(-heights[i]);
         recordIndex.push(i);
     }
-    return answer;
+    return answers;
 }

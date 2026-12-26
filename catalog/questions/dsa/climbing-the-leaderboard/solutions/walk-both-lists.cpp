@@ -8,11 +8,11 @@ public:
         for (int s : leaderboard) {
             if (distinct.empty() || distinct.back() != s) distinct.push_back(s);
         }
-        int top = (int)distinct.size();
+        int above = (int)distinct.size();
         vector<int> ranks;
         for (int s : scores) {
-            while (top > 0 && distinct[top - 1] <= s) top--;
-            ranks.push_back(top + 1);
+            while (above > 0 && distinct[above - 1] <= s) above--;
+            ranks.push_back(above + 1);
         }
         return ranks;
     }

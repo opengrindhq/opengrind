@@ -1,6 +1,8 @@
-You are given `nums`, a list of lists of integers. Every inner list holds distinct positive integers.
+You are given `nums`, a list of one or more lists of positive integers. No inner list repeats a value.
 
-Return every integer that appears in all of the inner lists. Sort the result in ascending order. If no integer appears in every inner list, return an empty list.
+Return every integer that is in all of the inner lists, in ascending order. If there is none, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

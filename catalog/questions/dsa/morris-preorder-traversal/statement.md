@@ -1,6 +1,16 @@
-A binary tree is given by its `root`. Return the values of all its nodes in preorder: the node's own value first, then every value in its left subtree, then every value in its right subtree.
+You are given the `root` of a binary tree. Each node holds an integer, and has up to two children: a left one and a right one. Values can repeat.
 
-The solution must use O(1) extra space, not counting the output list. Recursion and an explicit stack are not allowed. You may change the links between nodes while you work, but restore them before you return.
+Return the values of all the nodes in preorder. For every node, that means:
+
+1. first, the node itself;
+2. then, everything in its left subtree;
+3. last, everything in its right subtree.
+
+The same order holds inside each subtree.
+
+<figure data-figure="question"></figure>
+
+Use O(1) extra space, not counting the output list. That rules out recursion and an explicit stack. You may change the links between nodes while you work, but restore them before you return.
 
 ## Constraints
 

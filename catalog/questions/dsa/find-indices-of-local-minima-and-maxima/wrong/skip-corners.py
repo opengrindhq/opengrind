@@ -1,5 +1,5 @@
 def find_extrema(arr: list[int]) -> list[list[int]]:
-    # Wrong on purpose: only inner indices are checked, so corners never count.
+    # Wrong on purpose: only inner indices are checked, so the two ends never count.
     n = len(arr)
     minima = []
     maxima = []

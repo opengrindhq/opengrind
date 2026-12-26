@@ -10,12 +10,13 @@ class Solution {
                 for (int i = 0; i < s.length(); i++) {
                     char c = s.charAt(i);
                     if (c != a && c != b) continue;
+                    int before = Math.max(run, 0);  // a run below zero is dropped, so it brings 0
                     if (c == b) {
-                        run = Math.max(run, 0) - 1;
+                        run = before - 1;
                         withB = run;
                         seenB = true;
                     } else {
-                        run = Math.max(run, 0) + 1;
+                        run = before + 1;
                         if (seenB) withB++;
                     }
                     if (seenB && withB > best) best = withB;

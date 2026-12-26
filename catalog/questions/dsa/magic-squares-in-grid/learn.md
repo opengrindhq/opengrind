@@ -1,27 +1,31 @@
 ## Pattern
 
-A fixed-size window slid over a grid, with a cheap test at each position.
+A fixed-size window, here a 3 by 3 block, tried at every place in a grid, with a small fixed test at each one.
 
 ## Key insight
 
-Nine distinct values from 1 to 9 always add to 45, so a magic square has to total 15 on every line. Checking the values first means the line sums are only a last check, not the main work.
+The numbers 1 to 9 add up to 45, and three equal rows share it. So every line of a magic square adds up to 15.
 
 ## Questions that lead there
 
-1. How many 3 by 3 blocks does a 10 by 10 grid have?
-2. What must be true of the nine values in a magic square? How many times can each one appear?
-3. If the nine values are 1 to 9, what must each line add to?
-4. Which lines of the block must be checked?
-5. What is the fastest way to test the values before adding anything up?
+1. Show `question`. What makes the green block a magic square?
+2. How would you name one block, so that a loop can go through them all?
+3. How many places can the top left corner take in a grid of 4 rows and 4 columns? And in one of 10 by 10?
+4. Is it a problem to test every one of them?
+5. The lines must share a total, but which one? Show `why-fifteen`, one stage at a time, and ask for the total of all nine numbers before you show it.
+6. If the nine numbers add up to 45, what must each row add up to? What about the columns and diagonals?
+7. Suppose all eight lines add up to 15. Is that enough? What if every cell holds a 5?
+8. How can you test in one go that nine numbers are exactly 1 to 9?
+9. Show `each-block`, then step through it. Before each step, ask whether the block will pass, and which test would stop it.
 
 ## Traps
 
-- **Ignoring the values.** Ask: "Could every line add to 15 with repeated numbers?" Let them run `all-fives`.
-- **Leaving out a diagonal.** Ask: "Are the two diagonals part of the square's rule?" Let them run `diagonal-trap`.
-- **Checking only that the values differ.** Ask: "Is every block with nine different values and equal lines a magic square here?" Let them run `range-trap`.
-- **Stopping one window short.** Ask: "How many windows does a grid of exactly three rows have?" Let them run `block-off-by-one`.
+- **Checking only the lines.** Ask: "Could every line add up to 15 with repeated numbers?" Let them run `all-fives`.
+- **Leaving out the diagonals.** Ask: "Which lines have you added up so far, and are there any more?" Let them run `diagonal-trap`.
+- **Checking only that the numbers differ.** Ask: "Which nine different numbers may a magic square use here?" Let them run `range-trap`.
+- **Stopping one corner early.** Ask: "How many blocks does a 3 by 3 grid have, and how many does your loop try?" Let them run `block-off-by-one`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and index arithmetic.
-- Checking whether a set of values is a permutation of a range.
+- Reading a cell of a grid by its row and column.
+- Nested loops, and working out where a loop must stop.

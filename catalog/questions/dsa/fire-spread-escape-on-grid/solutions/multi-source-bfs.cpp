@@ -8,6 +8,7 @@ public:
     int escapeTime(vector<vector<int>>& grid, int x, int y) {
         int n = grid.size(), m = grid[0].size();
         int never = n * m + 1;
+        // The fire time of every cell: the second it catches fire, or never.
         vector<vector<int>> fire(n, vector<int>(m, never));
         queue<pair<int, int>> q;
         for (int r = 0; r < n; r++)
@@ -29,6 +30,8 @@ public:
                 }
             }
         }
+
+        // The person's search: a cell is entered only when the arrival is before its fire time.
         vector<vector<int>> dist(n, vector<int>(m, -1));
         dist[x][y] = 0;
         queue<pair<int, int>> p;
@@ -38,12 +41,13 @@ public:
             p.pop();
             int r = cur.first, c = cur.second;
             bool onEdge = r == 0 || r == n - 1 || c == 0 || c == m - 1;
-            bool corner = (r == 0 || r == n - 1) && (c == 0 || c == m - 1);
-            if (onEdge && !corner) return dist[r][c];
+            bool isCorner = (r == 0 || r == n - 1) && (c == 0 || c == m - 1);
+            if (onEdge && !isCorner) return dist[r][c];
+            int arrival = dist[r][c] + 1;
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
-                if (nr >= 0 && nr < n && nc >= 0 && nc < m && dist[nr][nc] == -1 && dist[r][c] + 1 < fire[nr][nc]) {
-                    dist[nr][nc] = dist[r][c] + 1;
+                if (nr >= 0 && nr < n && nc >= 0 && nc < m && dist[nr][nc] == -1 && arrival < fire[nr][nc]) {
+                    dist[nr][nc] = arrival;
                     p.push({nr, nc});
                 }
             }

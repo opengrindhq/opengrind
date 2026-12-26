@@ -1,20 +1,49 @@
 ## Walk every path
 
-A path from the source ends at exactly one node, and each visit in a depth-first walk from the source is one such path. So counting the visits counts the ways. Walk every edge out of every visited node, adding one for each visit, then take the total modulo 1000000007. The number of paths can be enormous, so this is exponential: O(number of paths) time and O(V) space for the recursion.
+There is no single target here. A path from the source may stop at any node, and every one of them counts.
 
-## Pass counts along edges
+The simplest way is to walk them all. Start at the source, follow every edge out of each node, and add one each time the walk reaches a node. Each arrival is one path, and it is a different path every time.
 
-The ways to reach a node are the sum of the ways to reach each node with an edge into it, plus nothing else, since the source starts with one way. Put the nodes in an order where every node comes after all the nodes pointing into it. Give the source one way, push each node's count along its outgoing edges, and add up every node's count at the end. Nodes the source cannot reach keep zero.
+The picture below runs the second example. Watch what happens after node 3.
 
-Getting that order takes one pass over the in-degrees (Kahn's method). After that each edge is used once: O(V + E) time and O(V + E) space.
+<figure data-figure="every-walk"></figure>
 
-Walk through the first example: `n = 4`, edges 1 to 2, 1 to 3, 2 to 4, 3 to 4, source 1. The order is 1, 2, 3, 4.
+The test `middle-node-trap` catches code that adds one only where no edge leaves the node. A path that stops halfway is still a path.
 
-| Node | Ways come from | Ways |
-|---|---|---|
-| 1 | the source | 1 |
-| 2 | node 1 | 1 |
-| 3 | node 1 | 1 |
-| 4 | nodes 2 and 3 | 1 + 1 = 2 |
+<figure data-figure="ends-only"></figure>
 
-Total: 1 + 1 + 1 + 2 = 5.
+The walk takes one step for each path, so the time is the number of paths. That number can be huge. Say one path splits in two and joins again, and this happens over and over. Each time, the number of paths doubles. After 30 such splits there are over a billion. The space is O(V + E), for the lists of edges and the calls still open, where `V` is the number of nodes and `E` the number of edges.
+
+## Pass counts along edges, in order
+
+In the walk, two paths met at node 3, and both went on in exactly the same way. So we don't need the paths themselves. We only need to know how many there are at each node.
+
+A path to a node, other than the source's path with no edges, comes along one last edge. So the ways to reach a node are the ways of all the nodes pointing into it, added together. The source starts with one way.
+
+That sum is only right if every node pointing into it is finished. Going by node number can fail, because an edge may go from a larger number to a smaller one. The test `reverse-chain` catches it.
+
+So first build an order where every node comes after the nodes pointing into it. Count the edges into each node. A node with none left joins the order. Taking a node ticks off the edges that leave it.
+
+<figure data-figure="line-up"></figure>
+
+This is called a topological order, and the method is Kahn's algorithm. The graph has no cycles, so every node gets a place.
+
+Now go down the order once. Each node adds its ways to the nodes its edges point at. In the picture below, node 3 collects from both node 1 and node 2 before its turn.
+
+<figure data-figure="pass-on"></figure>
+
+### Why it is correct
+
+When a node is taken, all the nodes pointing into it were taken earlier. They have passed on their ways, so its count is final. No path is missed, and none is counted twice, because each path has just one last edge. A node the source can't reach still holds 0 and passes on nothing.
+
+Only the source may start with one way. The test `unreachable-branch` has another node with no edge into it. Starting that node with one way gives 7 instead of 3.
+
+<figure data-figure="extra-starts"></figure>
+
+That node must still be in the order. Its edge into node 6 has to be ticked off, or node 6 would wait forever.
+
+The counts double quickly, so take the remainder at every addition. In a fixed-size integer, waiting until the end is too late.
+
+### Cost
+
+Each edge is used once to build the order and once to pass on ways. That is O(V + E) time. The lists of edges, the order and the counts take O(V + E) space.

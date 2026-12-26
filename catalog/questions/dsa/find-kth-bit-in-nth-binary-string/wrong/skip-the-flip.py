@@ -1,5 +1,5 @@
 def find_kth_bit(n: int, k: int) -> str:
-    # Wrong on purpose: follow the mirror position into the left half, but never change the bit.
+    # Wrong on purpose: move to the partner in the left half, but never flip the bit.
     while n > 1:
         middle = 1 << (n - 1)
         if k == middle:

@@ -4,14 +4,14 @@ using namespace std;
 class Solution {
 public:
     int pivotInteger(int n) {
-        long long total = (long long)n * (n + 1) / 2;
-        long long root = (long long)sqrt((double)total);
-        while (root * root > total) {
+        long long grandTotal = (long long)n * (n + 1) / 2;
+        long long root = (long long)sqrt((double)grandTotal);
+        while (root * root > grandTotal) {
             root--;
         }
-        while ((root + 1) * (root + 1) <= total) {
+        while ((root + 1) * (root + 1) <= grandTotal) {
             root++;
         }
-        return root * root == total ? (int)root : -1;
+        return root * root == grandTotal ? (int)root : -1;
     }
 };

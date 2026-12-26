@@ -41,7 +41,8 @@ public:
         vector<int> db = distances(b);
         int count = 0;
         for (int v = 0; v < n; v++) {
-            if (max(da[v], db[v]) < k) count++;
+            int worst = max(da[v], db[v]); // how far v's farthest marked node is
+            if (worst < k) count++;
         }
         return count;
     }

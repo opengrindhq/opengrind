@@ -9,15 +9,16 @@ public:
     }
 
 private:
-    // Count the places along one direction where a line fits: every block so far ends before the next one starts.
+    // Count the places along one direction where a line fits: every earlier block has ended by the time the next one starts.
     int linesBetween(vector<vector<int>> blocks, int lo, int hi) {
         sort(blocks.begin(), blocks.end(),
              [lo](const vector<int>& a, const vector<int>& b) { return a[lo] < b[lo]; });
-        int furthest = blocks[0][hi];
         int places = 0;
+        int furthest = blocks[0][hi];
         for (size_t i = 1; i < blocks.size(); i++) {
-            if (blocks[i][lo] >= furthest) places++;
-            furthest = max(furthest, blocks[i][hi]);
+            int start = blocks[i][lo], reached = furthest;
+            if (start >= reached) places++;
+            furthest = max(reached, blocks[i][hi]);
         }
         return places;
     }

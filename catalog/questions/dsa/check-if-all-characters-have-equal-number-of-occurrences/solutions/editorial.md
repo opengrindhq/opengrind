@@ -1,25 +1,39 @@
-## Frequency counting with a hash map
+## Count each letter, then compare the counts
 
-To determine whether all distinct characters in `s` appear the same number of times, we need the occurrence count of each character that appears in `s`.
+The string gives us letters in any order, but the question is about their counts. So we need every count before we can say `true`.
 
-1. Count the occurrences of each character using a hash map or a frequency array of size 26.
-2. Inspect the frequencies of all characters that appeared (ignoring unused characters with count `0`).
-3. Compare every non-zero frequency to the first one encountered. If all non-zero counts are identical, return `true`; otherwise, return `false`.
+The simplest way takes one different letter at a time and reads the whole string to count it. Then it compares the counts. With 26 different letters, that is 26 readings of the string. Each reading skips over every letter but one.
 
-On the first example, with `s = "tattletale"`:
+We can count all the letters in a single reading if each letter keeps its own count. A hash map does that: it goes straight from a letter to its count, in one step on average. Read a letter, and add one to its count.
 
-We tally each character's count:
+There are at most 26 letters, so both ways take time in proportion to the string. The map saves the repeated readings: one instead of up to 26.
 
-| Character | Occurrences |
-|---|---|
-| `'t'` | 4 |
-| `'a'` | 2 |
-| `'l'` | 2 |
-| `'e'` | 2 |
+The picture below counts the second example, `s = "xyxzzy"`. Watch each letter add a box to its own row and leave the others alone.
 
-Comparing the counts, `'t'` appears 4 times while `'a'` appears 2 times (`4 != 2`). Because the frequencies are not all equal, the function returns `false`.
+<figure data-figure="count-letters"></figure>
 
-### Complexity
+Now only the counts matter, and there is no need to compare every pair. If all the counts are the same, they all equal any one of them. So take the count of the first letter as the target, and compare each count with it.
 
-- **Time:** `O(n)`, where `n` is the length of `s`. We scan the string once to populate counts and then check at most 26 frequency entries.
-- **Space:** `O(Σ) = O(1)` auxiliary space, since lowercase English letters have an alphabet size of at most `Σ = 26`.
+The next picture carries on with the same string. Watch each row turn green when it is as long as the target.
+
+<figure data-figure="check-equal"></figure>
+
+### Why it's correct
+
+If every count equals the target, all the counts equal each other, so `true` is right. If one count differs, that letter and the first letter have different counts. That alone makes the answer `false`, so the code can stop there.
+
+It doesn't matter which letter gives the target. The C++ and Java code use an array of 26 counts, so their target comes from the first letter in the alphabet that appears. The answer is the same.
+
+### Where it goes wrong
+
+It's tempting to check only the length. Equal counts mean the length divides evenly by the number of different letters. But the reverse isn't true. The picture below shows it on `s = "aabccc"`.
+
+<figure data-figure="check-uneven"></figure>
+
+An array of 26 counts holds a 0 for each letter that isn't in the string. Skip those. Compare them too, and `"xyxzzy"` returns `false`, because `a` has count 0.
+
+A string like `"aaaa"` has one different letter and one count. Nothing can differ from it, so the answer is `true`.
+
+### Cost
+
+Reading the string takes one step for each of its `n` letters. Comparing takes at most 26 more. That is O(n) time. There are never more than 26 counts to keep, however long the string is, so it is O(1) space.

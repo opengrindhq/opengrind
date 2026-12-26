@@ -10,9 +10,12 @@ def slope_extremes(points: list[list[int]]) -> list[int]:
     lo_dy, lo_dx = hi_dy, hi_dx
     for i in range(1, len(points) - 1):
         dy, dx = pair(i)
-        # dy / dx > hi_dy / hi_dx exactly when the cross products compare that way (both runs are positive).
-        if dy * hi_dx > hi_dy * dx:
+        # Stretch both slopes to one shared run: the rise of pair i there, then the rise of the largest so far.
+        hi_new, hi_old = dy * hi_dx, hi_dy * dx
+        if hi_new > hi_old:
             hi, hi_dy, hi_dx = i, dy, dx
-        if dy * lo_dx < lo_dy * dx:
+        # The same against the smallest so far. A strict test keeps the first pair on a tie.
+        lo_new, lo_old = dy * lo_dx, lo_dy * dx
+        if lo_new < lo_old:
             lo, lo_dy, lo_dx = i, dy, dx
     return [hi, lo]

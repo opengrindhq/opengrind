@@ -9,12 +9,13 @@ function numberOfPairs(nums1, nums2, k) {
         const t = y * k;
         if (t > top) continue;
         if (!answerFor.has(t)) {
-            // Add the tallies at t, 2t, 3t and so on: every value of nums1 that t divides.
+            // Add the slots t, 2t, 3t and so on: the only values t divides.
             let sum = 0;
             for (let m = t; m <= top; m += t) sum += count[m];
             answerFor.set(t, sum);
         }
-        total += answerFor.get(t);
+        const pairs = answerFor.get(t);
+        total += pairs;
     }
     return total;
 }

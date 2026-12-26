@@ -10,7 +10,10 @@ public:
         }
         vector<vector<int>> result(r, vector<int>(c));
         for (int index = 0; index < m * n; index++) {
-            result[index / c][index % c] = mat[index / n][index % n];
+            int i = index / n, j = index % n;
+            int row = index / c, col = index % c;
+            int value = mat[i][j];
+            result[row][col] = value;
         }
         return result;
     }

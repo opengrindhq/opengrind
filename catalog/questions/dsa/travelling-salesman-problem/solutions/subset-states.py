@@ -1,7 +1,7 @@
 def min_tour(dist: list[list[int]]) -> int:
     n = len(dist)
     full = (1 << n) - 1
-    INF = 1 << 60
+    INF = float("inf")
     best = [[INF] * n for _ in range(1 << n)]
     best[1][0] = 0
     for mask in range(1, 1 << n, 2):
@@ -16,4 +16,10 @@ def min_tour(dist: list[list[int]]) -> int:
                 cand = cost + dist[last][nxt]
                 if cand < best[nmask][nxt]:
                     best[nmask][nxt] = cand
-    return min(best[full][last] + dist[last][0] for last in range(1, n))
+    answer = INF
+    for last in range(1, n):
+        home = dist[last][0]
+        tour = best[full][last] + home
+        if tour < answer:
+            answer = tour
+    return answer

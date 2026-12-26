@@ -1,6 +1,10 @@
-A list `original` was turned into a longer list `changed`. The longer list holds every value of `original` once, and also every value of `original` doubled. Then the values were shuffled.
+Someone took a list of integers called `original` and added the double of every number in it. Then they shuffled the result. The longer list is `changed`.
 
-Given `changed`, return a list that `original` could have been. If `changed` could not have come from any list this way, return an empty list. The values in your answer may come in any order.
+<figure data-figure="question"></figure>
+
+Given `changed`, return the numbers of `original`, in any order. A number can appear more than once, and each copy in `original` adds its own double.
+
+If no list `original` could have made `changed`, return an empty list.
 
 ## Constraints
 

@@ -4,20 +4,28 @@
  * @return {number[]}
  */
 function numSmallerByFrequency(queries, words) {
-    // How many copies of the smallest letter a string has.
+    // A string's count: how many copies of its smallest letter it has.
     const smallestFrequency = (s) => {
         const smallest = [...s].sort()[0];
-        return [...s].filter((ch) => ch === smallest).length;
+        const count = [...s].filter((ch) => ch === smallest).length;
+        return count;
     };
-    // tally[k] is how many words have exactly k copies of their smallest letter. Strings are at most 10 long.
+    // tally[k] is how many words have count k. Strings are at most 10 long; slot 11 stays 0.
     const tally = new Array(12).fill(0);
-    const bigger = new Array(12).fill(0);
-    for (const w of words) {
-        tally[smallestFrequency(w)]++;
+    for (const word of words) {
+        const fWord = smallestFrequency(word);
+        tally[fWord]++;
     }
     // bigger[k] is how many words have a count greater than k.
+    const bigger = new Array(12).fill(0);
     for (let k = 10; k >= 0; k--) {
-        bigger[k] = bigger[k + 1] + tally[k + 1];
+        const above = k + 1;
+        bigger[k] = bigger[above] + tally[above];
     }
-    return queries.map((q) => bigger[smallestFrequency(q)]);
+    const answer = [];
+    for (const query of queries) {
+        const fQuery = smallestFrequency(query);
+        answer.push(bigger[fQuery]);
+    }
+    return answer;
 }

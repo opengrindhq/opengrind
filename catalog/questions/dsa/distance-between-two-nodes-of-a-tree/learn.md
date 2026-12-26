@@ -1,26 +1,33 @@
 ## Pattern
 
-Finding the shortest route between two points in a tree, where every route goes up to a meeting point and back down.
+Finding the path between two nodes of a tree: climb from both of them to the node where the two ways up meet.
 
 ## Key insight
 
-In a tree there is exactly one path between two nodes, and it goes up from each node to the lowest ancestor they share. Once you have the parent of each node, the distance is the two climbs added together.
+The path goes up from `a` to a meeting point and down to `b`. The meeting point is the lowest node above both, where a node counts as above itself. Record every parent once, and each climb only follows parents. The distance is the steps of the two climbs added together.
 
 ## Questions that lead there
 
-1. Must the path between two nodes always pass through the root? Think of two children of the same node.
-2. Given a node, how would you list the nodes between it and the root?
-3. Walk up from one node and remember what you pass. Walking up from the other node, where does it first hit something you remember?
-4. How many edges does each climb use, and how do they combine?
+1. Show `question`. Trace the path from `a` to `b` with a finger. Which way does it go first?
+2. A node only knows its children. How would you find a node's parent with no preparation? What does that cost if you do it for every step up?
+3. How could one walk over the tree save all those searches? Show `record-parents`, then step through it.
+4. Now you can climb from any node. How do you find out where the ways up from `a` and `b` meet?
+5. What should you write on each node as you climb from `a`? Show `two-climbs`, then step through it. Before the last step, ask what the distance will be.
+6. Could you just add the two depths? Show `depth-sum`, then step through it. Which edge is counted that the path never uses?
+7. On that same pair, where will the climb from `b` stop? Show `meet-lower`, then step through it.
+8. Two nodes there are marked and above `b`. Why is the first one the right one?
+9. What happens if `a` is above `b`? And if `b` is above `a`?
+10. What does it cost, in time and in space?
 
 ## Traps
 
-- **Adding the two depths.** Ask whether the path must reach the root. Let them run `same-subtree`.
-- **One node above the other.** Ask what happens when one node is the parent of the other. Let them run `parent-child`.
-- **Counting nodes instead of edges.** Ask how many edges join two nodes that are next to each other. Let them run `two-nodes`.
+- **Adding the two depths.** Ask: "Does the path have to reach the root?" Let them run `same-subtree`.
+- **Not marking a itself.** Ask: "What if a is the parent of b?" Let them run `parent-child`: without that mark, the climb from b goes past a.
+- **Counting nodes instead of edges.** Ask: "How many edges join a node and its child?" Let them run `two-nodes`.
+- **Walking the tree with recursion.** Ask: "How deep can the tree be, and how much call stack would that need?" No test catches this, so talk it through.
 
 ## Prerequisites
 
-- Binary trees, parents and children, and what the root is.
-- Breadth-first or depth-first traversal of a tree.
-- Hash maps keyed by node.
+- Reading a binary tree: root, parent, child, edge.
+- Visiting every node of a tree, one level at a time.
+- Looking up a value in a hash map.

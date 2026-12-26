@@ -1,18 +1,46 @@
 ## Try every swap
 
-If the strings are already equal, the answer is yes. Otherwise, try every pair of positions in `s1`, swap their letters, and check whether the result equals `s2`. If any swap works, the answer is yes. This is correct. With up to 100 letters there are about 5,000 pairs, and each check takes up to 100 steps: O(n³) time, O(n) space.
+One swap might make the strings equal, but we don't know which two positions to pick.
 
-## Compare the mismatched positions
+The plain way is to try them all. If the strings are already equal, return `true`. Otherwise swap each pair of positions in `s1` in turn, and compare the result with `s2`. The picture below does this for `listen` and `silent`. Watch how many pairs it takes to say no.
 
-One swap changes at most two positions. So look only at the places where the strings differ.
+<figure data-figure="every-swap"></figure>
 
-- No differences: the strings are equal, so the answer is yes.
-- One difference: a swap would have to change a second position too, so the answer is no.
-- Two differences at `i` and `j`: one swap works only if the letters cross over, meaning `s1[i]` equals `s2[j]` and `s1[j]` equals `s2[i]`.
-- Three or more: no single swap can fix them, so stop there and answer no.
+Swapping in `s1` alone is enough. If a swap in `s2` makes the strings equal, the same two positions swapped in `s1` do too.
 
-Walk through `s1 = "cat"` and `s2 = "act"`. Positions 0 and 1 differ, and 2 matches. Check the crossing: `s1[0]` is `c` and `s2[1]` is `c`, and `s1[1]` is `a` and `s2[0]` is `a`. Both hold, so the answer is yes. Swapping the first two letters of `s2` gives `cat`.
+A string of 100 letters has 4,950 pairs. Each result takes up to 100 steps to build and compare, so that is about half a million steps. In general it is O(n³) time, and O(n) space for the swapped copy. That is fast enough here, but almost all of those swaps never had a chance.
 
-Now `"listen"` and `"silent"`. Positions 0, 2 and 3 already differ, so the third difference is found at position 3 and the scan stops there. The answer is no.
+## Compare the positions that differ
 
-The scan reads each position once: O(n) time, O(1) space.
+A swap changes only the two positions it picks. So the positions where the strings differ tell us which swap to test, if any swap can work.
+
+Walk both strings together and list each position that differs. The picture below does this for `cat` and `act`. Watch the small box at the last step.
+
+<figure data-figure="crossing"></figure>
+
+With two positions on the list, only one swap is worth testing. The letters must **cross over**: the `s1` letter at each position must be the `s2` letter at the other.
+
+Counting to two is not enough. The strings `abcd` and `axcy` also differ at two positions, but their letters don't cross over. The test `not-crossed` catches a solution that only counts.
+
+<figure data-figure="no-crossing"></figure>
+
+Check both letters, not one. In `ab` and `ca` the `a` lands where it should, but the `b` doesn't.
+
+A third difference is more than one swap can fix, so the walk stops there. The picture below shows it on `listen` and `silent`, where every swap failed before.
+
+<figure data-figure="too-many"></figure>
+
+### Why it's correct
+
+Group all pairs of strings by how many positions differ.
+
+- **None:** the strings are equal, and no swap is needed. A solution that asks for two differences gets `zzzz` and `zzzz` wrong.
+- **One:** no swap can fix it. Swapping two different letters changes two positions, and swapping two equal letters changes none. Neither changes just one.
+- **Two:** any swap but one leaves a listed position wrong. We test that one.
+- **Three or more:** a swap changes at most two, so one stays wrong.
+
+Every pair of strings falls into one of these groups, so no answer is missed.
+
+### Cost
+
+The walk compares each position at most once, and the last test looks at four letters. That is O(n) time. The list never holds more than two positions, so the extra space is O(1). For 100 letters, that is at most 100 positions compared instead of half a million steps.

@@ -1,5 +1,5 @@
 def jumping_numbers(n: int) -> list[int]:
-    # Wrong on purpose: returns numbers in search order, not sorted.
+    # Wrong on purpose: follows the children at once, so the list is not in increasing order.
     result = []
 
     def visit(x):

@@ -1,8 +1,10 @@
 You are given the head of a singly linked list of integers. Number the nodes from `0`, starting at the head.
 
-A node is a *peak* if its value is strictly greater than the values of both of its neighbours. A node is a *valley* if its value is strictly less than the values of both of its neighbours. Only a node with a neighbour on each side can be a peak or a valley. Peaks and valleys together are called *turning points*.
+A node is a *peak* if its value is strictly greater than the values of both its neighbours. It is a *valley* if its value is strictly less than both. The first and last nodes have only one neighbour, so they are never either. Peaks and valleys together are called *turning points*.
 
-Find the smallest and the largest distance between two different turning points, where the distance between nodes `i` and `j` is `|i - j|`. Return them as `[minDistance, maxDistance]`.
+<figure data-figure="question"></figure>
+
+The distance between nodes `i` and `j` is `|i - j|`. Find the smallest and the largest distance between two different turning points, and return them as `[minDistance, maxDistance]`.
 
 If there are fewer than two turning points, return `[-1, -1]`.
 

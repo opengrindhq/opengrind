@@ -1,5 +1,5 @@
 def nearest_valid_point(x: int, y: int, points: list[list[int]]) -> int:
-    # Wrong on purpose: updates index on <= instead of strict <, returning largest index on ties.
+    # Wrong on purpose: moves on <= instead of <, so a tie returns the largest index.
     best_dist = float("inf")
     best_idx = -1
     for i, (px, py) in enumerate(points):

@@ -4,11 +4,11 @@
  */
 function minOperations(nums) {
     const bits = nums.slice();
-    const n = bits.length;
+    const lastStart = bits.length - 3;
     let count = 0;
-    for (let i = 0; i + 2 < n; i++) {
+    for (let i = 0; i <= lastStart; i++) {
         if (bits[i] === 0) {
-            // This window is the only one that can fix entry i, so it is forced.
+            // Every earlier window is decided, so only the one starting at i can fix entry i.
             for (let j = i; j < i + 3; j++) bits[j] ^= 1;
             count++;
         }

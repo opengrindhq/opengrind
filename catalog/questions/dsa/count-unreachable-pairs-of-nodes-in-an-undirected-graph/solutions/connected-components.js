@@ -14,11 +14,11 @@ function countPairs(n, edges) {
     for (let i = 0; i < n; i++) {
         if (!visited[i]) {
             visited[i] = 1;
-            let componentSize = 0n;
+            const group = [];
             const stack = [i];
             while (stack.length > 0) {
                 const node = stack.pop();
-                componentSize += 1n;
+                group.push(node);
                 const neighbors = adj[node];
                 for (let j = 0; j < neighbors.length; j++) {
                     const neighbor = neighbors[j];
@@ -28,8 +28,11 @@ function countPairs(n, edges) {
                     }
                 }
             }
+            const componentSize = BigInt(group.length);
             remainingNodes -= componentSize;
-            unreachablePairs += componentSize * remainingNodes;
+            // Pairs with groups found earlier were counted then, so multiply by the nodes still left.
+            const newPairs = componentSize * remainingNodes;
+            unreachablePairs += newPairs;
         }
     }
     return Number(unreachablePairs);

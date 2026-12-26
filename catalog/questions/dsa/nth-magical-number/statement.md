@@ -1,6 +1,12 @@
-A positive integer is *magical* when at least one of two given numbers divides it.
+You are given three positive integers `n`, `a` and `b`. A positive integer is *magical* when at least one of `a` and `b` divides it.
 
-You receive three values, `n`, `a` and `b`. Find the magical number that sits at position `n` when they are listed in increasing order, starting from 1. Because the answer may be huge, reduce it modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+List the magical numbers in increasing order, each one once. Find the one at position `n`, counting from 1.
+
+That number can be very large, so return its remainder when divided by `10^9 + 7`.
+
+`a` and `b` may be equal.
 
 ## Constraints
 

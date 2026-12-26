@@ -1,5 +1,5 @@
 def jumping_numbers(n: int) -> list[int]:
-    # Wrong on purpose: treats 9 and 0 as neighbours, as if the digits sat on a circle.
+    # Wrong on purpose: counts 9 and 0 as 1 apart, as if the digits sat on a circle.
     result = []
     for x in range(n + 1):
         s = str(x)

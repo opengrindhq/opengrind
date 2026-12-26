@@ -1,6 +1,10 @@
-A coach has a row of players, given as the list `skill`, where `skill[i]` is how good player `i` is. The list always has an even length. Pair every player with exactly one other player, so that each pair's combined skill is the same number.
+You are given an even number of players. `skill[i]` is the skill of player `i`. The skills come in no particular order, and several players may have the same skill.
 
-Each pair scores the product of its two skills, and the score of the whole plan is the sum of those products. Every pairing that works gives the same sum, so return that sum. If no way of pairing gives equal combined skill, return -1.
+Split all the players into teams of two so that every team has the same total skill.
+
+<figure data-figure="question"></figure>
+
+Multiply the two skills in each team, and return the sum of these products. Every split that works gives the same sum. If no split works, return `-1`.
 
 ## Constraints
 

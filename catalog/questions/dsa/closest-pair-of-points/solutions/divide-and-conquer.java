@@ -57,8 +57,10 @@ class Solution {
         for (int a = 0; a < strip.size(); a++) {
             for (int b = a + 1; b < strip.size(); b++) {
                 long dy = strip.get(b)[1] - strip.get(a)[1];
-                if (dy * dy >= best) break;
-                best = Math.min(best, dist(strip.get(a), strip.get(b)));
+                long gap = dy * dy;
+                if (gap >= best) break;
+                long d = dist(strip.get(a), strip.get(b));
+                best = Math.min(best, d);
             }
         }
         return new Res(best, merged);

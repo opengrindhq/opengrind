@@ -1,6 +1,13 @@
-A row of pieces stands in a line. Each piece is either `A` or `B`, and the row is given as the string `colors`.
+Some pieces stand in a row. Each piece is either `A` or `B`, and the row is given as the string `colors`.
 
-Alice and Bob take turns, and Alice starts. On her turn, Alice removes one piece that is `A` and has `A` on both sides. On his turn, Bob removes one piece that is `B` and has `B` on both sides. The pieces at either end of the row can never be removed. A player who has no legal removal on their turn loses.
+Alice and Bob take turns, and Alice goes first.
+
+- On her turn, Alice removes one `A` that has an `A` directly on both sides.
+- On his turn, Bob removes one `B` that has a `B` directly on both sides.
+
+The two pieces at the ends of the row can never be removed. After a removal the gap closes, so the pieces on either side become neighbours. A player who can't remove a piece on their turn loses.
+
+<figure data-figure="question"></figure>
 
 Return `true` if Alice wins when both players play as well as they can, and `false` if Bob wins.
 

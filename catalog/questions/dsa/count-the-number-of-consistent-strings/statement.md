@@ -1,6 +1,10 @@
-You are given a string `allowed` whose letters are all different, and a list of words. A word is good when every letter in it also appears in `allowed`. A word that uses even one other letter is not good.
+You are given a string `allowed`, whose letters are all different, and a list of words, `words`. A word is **good** when every one of its letters also appears in `allowed`. One letter that isn't in `allowed` is enough to make a word not good.
 
-Return how many words in the list are good. If the same word appears more than once, count it each time it appears.
+Return how many words in the list are good.
+
+<figure data-figure="question"></figure>
+
+A word may use the same letter many times, and it doesn't have to use every allowed letter. If the same word appears more than once in the list, count it each time.
 
 ## Constraints
 

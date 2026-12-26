@@ -6,34 +6,33 @@ using namespace std;
 class Solution {
 public:
     string shortestCompletingWord(string licensePlate, vector<string>& words) {
-        vector<int> need(26, 0);
+        vector<int> need(26, 0);  // how many of each letter the plate has
         for (char ch : licensePlate) {
-            char c = tolower(ch);
-            if (c >= 'a' && c <= 'z') {
-                need[c - 'a']++;
+            char letter = tolower(ch);
+            if (letter >= 'a' && letter <= 'z') {
+                need[letter - 'a']++;
             }
         }
-        string best;
-        bool found = false;
+        string best;  // empty until a word completes the plate; no word is empty
         for (const string& word : words) {
-            // Only a strictly shorter word can replace the answer, so the first word of each length wins.
-            if (found && word.size() >= best.size()) {
+            // Only a strictly shorter word can replace the best, so the first word of each length wins.
+            bool shorter = best.empty() || word.size() < best.size();
+            if (!shorter) {
                 continue;
             }
-            vector<int> have(26, 0);
-            for (char ch : word) {
-                have[ch - 'a']++;
+            vector<int> have(26, 0);  // how many of each letter this word has
+            for (char letter : word) {
+                have[letter - 'a']++;
             }
-            bool ok = true;
+            bool completes = true;
             for (int i = 0; i < 26; i++) {
                 if (have[i] < need[i]) {
-                    ok = false;
+                    completes = false;
                     break;
                 }
             }
-            if (ok) {
+            if (completes) {
                 best = word;
-                found = true;
             }
         }
         return best;

@@ -1,10 +1,15 @@
-You are given the root of a binary tree. Each node has an integer value, a left child and a right child. A missing child is null.
+You are given the `root` of a binary tree. Each node has an integer value, a left child and a right child. A missing child is null.
 
-Convert the tree into a doubly linked list in place, reusing its nodes. Each node's right pointer becomes its next pointer, and its left pointer becomes its previous pointer. The first node has no previous node, and the last node has no next node.
+Turn the tree into a doubly linked list in place: reuse the same nodes and change only their pointers.
 
-The list must visit the nodes in the order of a walk that handles the left subtree first, then the node itself, then the right subtree. Return the head of the list, which is the first node in that order. If the tree is empty, return null.
+- **Order:** a node comes after everything in its left subtree and before everything in its right subtree.
+- **Pointers:** each node's right pointer leads to the next node, and its left pointer leads to the previous one. The first node's left pointer and the last node's right pointer are null.
 
-The tree is given as a level-order list of values, where null marks a missing child. The tests read the list by starting at the returned head and following right pointers, and they fail an answer whose left pointers don't point back.
+<figure data-figure="question"></figure>
+
+Return the head of the list, which is its first node. If the tree is empty, return null.
+
+The tree is given level by level, with null for a missing child. Values may repeat. The tests read the list from the head you return, following right pointers, and check that every left pointer leads back to the node before.
 
 ## Constraints
 

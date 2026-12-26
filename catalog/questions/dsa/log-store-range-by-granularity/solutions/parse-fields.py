@@ -16,6 +16,7 @@ class LogSystem:
         lo, hi = fields(start), fields(end)
         result = []
         for i, ts in self.logs:
-            if lo <= fields(ts) <= hi:
+            key = fields(ts)
+            if lo <= key <= hi:
                 result.append(i)
         return sorted(result)

@@ -4,12 +4,13 @@ def inorder_successor(val: list[int], left: list[int], right: list[int], parent:
         root = parent[root]
     stack, cur, seen = [], root, False
     while stack or cur != -1:
+        # Go as far left as possible, keeping the nodes passed on the way for later.
         while cur != -1:
             stack.append(cur)
             cur = left[cur]
-        cur = stack.pop()
+        visited = stack.pop()
         if seen:
-            return cur
-        seen = cur == node
-        cur = right[cur]
+            return visited  # the first node visited after the given one
+        seen = visited == node
+        cur = right[visited]
     return -1

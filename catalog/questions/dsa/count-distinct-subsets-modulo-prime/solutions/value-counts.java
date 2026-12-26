@@ -4,7 +4,10 @@ class Solution {
         Map<Integer, Integer> counts = new HashMap<>();
         for (int x : arr) counts.merge(x, 1, Integer::sum);
         long ways = 1;
-        for (int c : counts.values()) ways = ways * (c + 1) % MOD;
+        for (int c : counts.values()) {
+            int options = c + 1;
+            ways = ways * options % MOD;
+        }
         return (int) ways;
     }
 }

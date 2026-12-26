@@ -1,6 +1,8 @@
-You are given two strings `s1` and `s2` with equal length. In a single move, you choose two positions of one of the strings and exchange the letters found there. Choosing the same position twice is allowed, and changes nothing.
+You are given two strings `s1` and `s2` of the same length. One swap picks two positions in one of the strings and exchanges the letters found there. The two positions may be the same, and then nothing changes.
 
-Return `true` when one such move, applied to one of the strings, is enough to make the two strings identical, or when they already are. Return `false` otherwise.
+Return `true` if the strings are already equal, or if one swap in one of them makes them equal. Return `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

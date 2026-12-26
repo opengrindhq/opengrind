@@ -1,27 +1,34 @@
 ## Pattern
 
-Compute a value for each node from the values below it, and pass what each node computes up to its parent.
+A post-order walk: each call sets its node from what its two children return, and returns a different number to its parent.
 
 ## Key insight
 
-A node needs the totals of its two sides. If the children are handled first, each total is available exactly when the parent needs it, so no subtree is added twice.
+A node needs only the total of each side. Each child can hand up its subtree's total as it returns, so no value is added twice.
 
 ## Questions that lead there
 
-1. What does a node's new value depend on: its children, or everything below it?
-2. If you change a node before reading the values under it, what do you read?
-3. How many times would each node be added if every node re-added its own subtree?
-4. What could a node give its parent so that the parent does not need to walk the subtree again?
-5. What should a leaf give its parent, and what should its own value become?
-6. In what order must the visits happen for a node's children to be ready when it needs them?
+1. Show `question`. What is on the left of the root: only node 2, or more?
+2. What does the root become? What does node 2 become, and what does a leaf become?
+3. How would you get every new value with no cleverness at all? Show `both-sides`, then step through it.
+4. Why does that method go from the top down? What would node 2 read if its children had changed before it?
+5. Which nodes were added up more than once? What would a long chain cost?
+6. Could a node add just its two children's values? Show `children-only`, then step through it. Which nodes are missed, and why are nodes 2 and 3 still right?
+7. While adding up the root's left side, which smaller totals did we pass and throw away?
+8. If each child handed you the total of its subtree, what else would you need to set your own value?
+9. So which goes before the other, a node or its children? Show `hand-up`, then step through it.
+10. What does a node become, and what does it hand up? Why are they different numbers?
+11. What should a missing child return?
 
 ## Traps
 
-- **Stopping at the children.** Ask: "Does a node's left side hold only its child, or everything below that child?" Let them run `trap-direct-children`.
-- **Ignoring the right side.** Ask: "What does a node with no left child but a right child get?" Let them run `right-only-child`.
-- **Leaves.** Ask: "What is the value of a node with no children after the change?" Let them run `single-root`.
+- **Stopping at the children.** Ask: "Does the left side of the root hold only one node?" Let them run `trap-direct-children`.
+- **Ignoring the right side.** Ask: "What does a node with a right child and no left child become?" Let them run `right-only-child`.
+- **Returning the new value.** Ask what a leaf should hand up: what it becomes, or what it held? Let them run `example-1`.
+- **Losing the original value.** Ask what is left to read once the node has been overwritten. Let them run `left-chain`.
+- **Leaving a leaf as it was.** Ask what both its sides add up to. Let them run `single-root`.
 
 ## Prerequisites
 
-- Recursion over a binary tree, with the base case for an empty node.
-- Why a return value can carry information up to the caller.
+- Recursion over a binary tree, with the empty node as the base case.
+- Returning a value from a recursive call and using it in the parent.

@@ -1,5 +1,5 @@
 def can_sort_array(nums: list[int]) -> bool:
-    # Wrong on purpose: groups by binary length instead of by set bits.
+    # Wrong on purpose: splits by the number of binary digits instead of by the count of set bits.
     result: list[int] = []
     run: list[int] = []
     run_key = None

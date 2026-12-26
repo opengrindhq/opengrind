@@ -9,32 +9,34 @@ function findClosestLeaf(root, k) {
     let target = null;
     const stack = [root];
     while (stack.length > 0) {
-        const node = stack.pop();
-        if (node.val === k) target = node;
-        for (const child of [node.left, node.right]) {
+        const current = stack.pop();
+        if (current.val === k) target = current;
+        for (const child of [current.left, current.right]) {
             if (child) {
-                parent.set(child, node);
+                parent.set(child, current);
                 stack.push(child);
             }
         }
     }
     const seen = new Set([target]);
-    let level = [target];
+    let ring = [target];
+    let edges = 0; // from the target to every node on this ring
     while (true) {
         let best = -1;
-        for (const node of level) {
+        for (const node of ring) {
             if (!node.left && !node.right && (best === -1 || node.val < best)) best = node.val;
         }
         if (best !== -1) return best;
-        const next = [];
-        for (const node of level) {
+        const outer = [];
+        for (const node of ring) {
             for (const near of [node.left, node.right, parent.get(node)]) {
                 if (near && !seen.has(near)) {
                     seen.add(near);
-                    next.push(near);
+                    outer.push(near);
                 }
             }
         }
-        level = next;
+        ring = outer;
+        edges++;
     }
 }

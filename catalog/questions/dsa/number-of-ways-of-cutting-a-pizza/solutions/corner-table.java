@@ -1,6 +1,7 @@
 class Solution {
-    private static boolean has(int[][] prefix, int r1, int c1, int r2, int c2) {
-        return prefix[r2][c2] - prefix[r1][c2] - prefix[r2][c1] + prefix[r1][c1] > 0;
+    // Apples in rows [r1, r2) and columns [c1, c2), from four boxes of prefix.
+    private static int apples(int[][] prefix, int r1, int c1, int r2, int c2) {
+        return prefix[r2][c2] - prefix[r1][c2] - prefix[r2][c1] + prefix[r1][c1];
     }
 
     public int ways(String[] pizza, int k) {
@@ -15,16 +16,20 @@ class Solution {
         // dp[p][r][c]: ways to cut the piece from row r, column c down to the bottom-right corner into p pieces.
         long[][][] dp = new long[k + 1][rows][cols];
         for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++)
-                dp[1][r][c] = has(prefix, r, c, rows, cols) ? 1 : 0;
+            for (int c = 0; c < cols; c++) {
+                int held = apples(prefix, r, c, rows, cols);
+                dp[1][r][c] = held > 0 ? 1 : 0;
+            }
         for (int p = 2; p <= k; p++)
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++) {
-                    long total = 0;
+                    long below = 0;  // ways that start with a horizontal cut
                     for (int x = r + 1; x < rows; x++)
-                        if (has(prefix, r, c, x, cols)) total += dp[p - 1][x][c];
+                        if (apples(prefix, r, c, x, cols) > 0) below += dp[p - 1][x][c];
+                    long beside = 0;  // ways that start with a vertical cut
                     for (int y = c + 1; y < cols; y++)
-                        if (has(prefix, r, c, rows, y)) total += dp[p - 1][r][y];
+                        if (apples(prefix, r, c, rows, y) > 0) beside += dp[p - 1][r][y];
+                    long total = below + beside;
                     dp[p][r][c] = total % MOD;
                 }
         return (int) dp[k][0][0];

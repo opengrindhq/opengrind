@@ -9,14 +9,14 @@ public:
         vector<int> best(n);
         for (int r = 0; r < n; r++) best[r] = mine[r][0];
         for (int c = 1; c < m; c++) {
-            vector<int> next(n);
+            vector<int> before = best;
             for (int r = 0; r < n; r++) {
-                int prev = best[r];
-                if (r > 0) prev = max(prev, best[r - 1]);
-                if (r + 1 < n) prev = max(prev, best[r + 1]);
-                next[r] = prev + mine[r][c];
+                int up = r - 1, down = r + 1;
+                int largest = before[r];
+                if (up >= 0) largest = max(largest, before[up]);
+                if (down < n) largest = max(largest, before[down]);
+                best[r] = largest + mine[r][c];
             }
-            best = next;
         }
         return *max_element(best.begin(), best.end());
     }

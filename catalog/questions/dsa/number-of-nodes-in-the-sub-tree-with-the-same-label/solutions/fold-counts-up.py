@@ -27,7 +27,6 @@ def count_sub_trees(n: int, edges: list[list[int]], labels: str) -> list[int]:
         counts[node][letter] += 1
         answer[node] = counts[node][letter]
         if parent[node] != -1:
-            above = counts[parent[node]]
-            for c in range(26):
-                above[c] += counts[node][c]
+            above = parent[node]
+            counts[above] = [had + more for had, more in zip(counts[above], counts[node])]
     return answer

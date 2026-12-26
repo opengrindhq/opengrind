@@ -1,6 +1,10 @@
-A sequence is switching when every element at an even index equals every other element at an even index, and every element at an odd index equals every other element at an odd index. Index 0 counts as even.
+An array is switching when all its values at even positions are equal, and all its values at odd positions are equal. Positions count from 0. The two values may differ or be the same.
 
-Given an array of positive integers, return the length of the longest contiguous part of it that is switching. A single element is switching, and so is any pair of elements.
+Given an array of positive integers `arr`, find the longest part of it that is switching. A part is one or more neighbouring values. A single value is switching, and so is any pair.
+
+<figure data-figure="question"></figure>
+
+Return the length of the longest switching part.
 
 ## Constraints
 

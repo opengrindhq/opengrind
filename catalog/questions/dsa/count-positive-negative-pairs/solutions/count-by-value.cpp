@@ -9,8 +9,13 @@ public:
         for (int v : arr) counts[v]++;
         long long total = 0;
         for (auto& entry : counts) {
-            int v = entry.first;
-            if (v > 0 && counts.count(-v)) total += entry.second * counts.at(-v);
+            int value = entry.first;
+            long long times = entry.second;
+            if (value > 0) {
+                long long negatives = counts.count(-value) ? counts.at(-value) : 0;
+                long long pairs = times * negatives;
+                total += pairs;
+            }
         }
         return total;
     }

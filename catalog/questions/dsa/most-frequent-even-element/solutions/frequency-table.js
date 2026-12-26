@@ -5,8 +5,10 @@
 function mostFrequentEven(nums) {
     const counts = new Map();
     for (const x of nums) {
-        if (x % 2 === 0) {
-            counts.set(x, (counts.get(x) || 0) + 1);
+        const remainder = x % 2;
+        if (remainder === 0) {
+            const count = (counts.get(x) || 0) + 1;
+            counts.set(x, count);
         }
     }
     if (counts.size === 0) {

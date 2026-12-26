@@ -5,13 +5,13 @@ function countSymmetricIntegers(low, high) {
         const len = s.length;
         if (len % 2 === 0) {
             const half = len / 2;
-            let sum1 = 0;
-            let sum2 = 0;
+            let firstSum = 0;
+            let secondSum = 0;
             for (let i = 0; i < half; i++) {
-                sum1 += Number(s[i]);
-                sum2 += Number(s[i + half]);
+                firstSum += Number(s[i]);
+                secondSum += Number(s[i + half]);
             }
-            if (sum1 === sum2) {
+            if (firstSum === secondSum) {
                 count++;
             }
         }

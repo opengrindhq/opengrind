@@ -4,7 +4,8 @@ def min_cost(flowers: list[int]) -> int:
     i = 0
     while i < len(types):
         purchases += 1
-        reach = types[i] + 4
+        bought = types[i]
+        reach = bought + 4
         while i < len(types) and types[i] <= reach:
             i += 1
     return purchases

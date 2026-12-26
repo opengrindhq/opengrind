@@ -1,21 +1,47 @@
 ## Try every possible target
 
-First check the remainders. Every cell must leave the same remainder when divided by x, because a move never changes it. If two cells differ, the answer is -1.
+All the cells must end at one value, but nobody tells you which. Some grids have no such value at all. Both questions start with what a move can't do.
 
-Otherwise, turn each cell into its step count, its value divided by x. Try every integer target between the smallest and largest step count. For each target, add up how many steps every cell needs to reach it, and keep the smallest total.
+Adding or subtracting `x` never changes a cell's remainder when you divide it by `x`. So two cells with different remainders can never meet. The picture below checks the third example, where `x` is 2.
 
-This is correct, since each total is easy to compute. But the number of targets grows with the spread of the values, and each target costs one pass over all the cells. With a wide spread and many cells, the work gets large. O(V × N) time, where V is the spread of step counts and N is the number of cells, and O(N) space.
+<figure data-figure="mismatch"></figure>
+
+When all the remainders match, they no longer matter. Divide each cell by `x` and keep only its **step count**, the number of whole steps that fit. One move changes one step count by exactly 1. The picture below splits up the fourth example, where `x` is 3.
+
+<figure data-figure="to-steps"></figure>
+
+Now pick a target step count. A cell with step count `s` needs `|s - target|` moves to reach it. So we can try every target from the smallest count to the largest, and keep the smallest total. A target outside that range is further from every cell.
+
+<figure data-figure="every-target"></figure>
+
+The best total is 12, at target 2, which is the value 8 in the grid. This is correct, but every target costs a pass over all the cells. With `V` targets and `N` cells that is O(V × N) time. With 10,000 targets and 100,000 cells, it is a billion distances. The step counts take O(N) space.
 
 ## Sort the step counts and use the middle one
 
-Keep the same remainder check. Then sort the step counts and take the middle one as the target. The total distance from every step count to the middle is the least possible, so that total is the answer.
+Look at the totals again: 18, 14, 12, 14, 16. They fall, turn once and rise. We can find the turn without adding anything up.
 
-Take the first example, `grid = [[3, 9, 6]]`, x = 3. The step counts are 1, 3, 2. Sorted, they are 1, 2, 3, and the middle is 2, which means the value 6.
+Lift the target by one. Every cell with a larger count gets one move nearer, and every other cell gets one move further. **So only the number of cells on each side matters, not how far away they are.**
 
-| Target (step count) | Value | Total steps |
-|---|---|---|
-| 1 | 3 | 0 + 2 + 1 = 3 |
-| 2 | 6 | 1 + 1 + 0 = 2 |
-| 3 | 9 | 2 + 0 + 1 = 3 |
+The picture below draws the same six cells as dots, with the target as a line across. At each step, count the dots on blue and the dots on orange.
 
-The middle target gives the smallest total, 2. Sorting costs O(N log N) time, and the sum is one more pass. O(N) space for the step counts.
+<figure data-figure="slide"></figure>
+
+The total falls while more dots are on blue, and rises once more are on orange. The turn comes at the middle dots, counting from the bottom. So sort the step counts and take the one at position `N / 2`, rounded down. This middle one is called the median. Then add up the distances to it.
+
+<figure data-figure="add-up"></figure>
+
+### Why no other target is better
+
+Move the target above the middle count. That cell and all those before it get further away, which is more than half of the cells. Move it below instead, and the middle cell and all those after it get further, which is at least half. Either way, the total can't fall.
+
+With an even number of cells there are two middle counts. Every target from one to the other gives the same total, so either will do.
+
+### Two ways to go wrong
+
+The average looks like the centre, but one far-off cell drags it away. On `[[1, 1, 1, 1, 1000]]` with `x = 1`, the average is 200 after rounding down. That costs 1,596 moves, while the target 1 costs 999.
+
+Skipping the sort fails too. Position 3 of the fourth example's unsorted counts holds 8, and that target costs 30 moves instead of 12.
+
+### Cost
+
+Sorting takes O(N log N) time, and the rest is one pass over the cells. The list of step counts takes O(N) space.

@@ -3,13 +3,15 @@ def find_closest_leaf(root, k):
     stack = [root]
     target = None
     while stack:
-        node = stack.pop()
-        if node.val == k:
-            target = node
-        stack.extend(c for c in (node.left, node.right) if c is not None)
-    level = [target]
+        current = stack.pop()
+        if current.val == k:
+            target = current
+        stack.extend(c for c in (current.left, current.right) if c is not None)
+    ring = [target]
+    edges = 0  # from the target down to every node on this ring
     while True:
-        leaves = [n.val for n in level if n.left is None and n.right is None]
+        leaves = [n.val for n in ring if n.left is None and n.right is None]
         if leaves:
             return min(leaves)
-        level = [c for n in level for c in (n.left, n.right) if c is not None]
+        ring = [c for n in ring for c in (n.left, n.right) if c is not None]
+        edges += 1

@@ -1,11 +1,49 @@
-## Build every pair
+## Visit every pair
 
-Loop over every number of the first array and every number of the second array. XOR each pair's result into one running answer. This is correct and easy to check by hand. But the number of pairs is the product of the two lengths, which can reach about 10 billion with both arrays near 100,000 numbers. That is far more steps than the time limit allows.
+The question talks about pairs, and there can be a huge number of them. The plain way visits them all. Two loops take each number of `nums1` with each number of `nums2`, and XOR every pair into one running `result`.
 
-## Count the survivors
+The picture below does this for five numbers and four numbers. Each step visits one row. Watch the last column.
 
-Take one number `a` from the first array. It is paired with every number of the second array, so it is XORed in once for each of them. XORing a value an even number of times cancels it out. An odd number of times leaves it. So `a` survives only when the second array has an odd length. The same holds for each number of the second array, which survives only when the first array has an odd length.
+<figure data-figure="every-pair"></figure>
 
-So the answer is the XOR of the first array, if the second length is odd, combined with the XOR of the second array, if the first length is odd. This takes O(n + m) time and O(1) space.
+This is correct, but the work is the product of the two lengths. With 100,000 numbers in each array, that is 10 billion pairs, far too slow. It needs only `result`, so the space is O(1).
 
-Walk through `[4, 6, 1]` and `[9]`. The pairs give 13, 15 and 8, and their XOR is 10. The formula reaches the same answer directly. The second array has length 1, which is odd, so the XOR of the first array, 4 XOR 6 XOR 1 = 3, survives. The first array has length 3, which is odd, so the 9 survives too. Then 3 XOR 9 is 10.
+The last column gives a hint, though. It goes back and forth between 0 and 5, so every row changes `result` in the same way. The row's own number seems to make no difference.
+
+## Skip the pairs
+
+XOR can be done in any order. So `(a ^ b) ^ (a ^ c)` is just `a`, `b`, `a` and `c`, all XORed together. We can stop thinking of pairs and count how many copies of each number go in.
+
+XORing a number in flips some bits of `result`. A second copy flips the same bits back, so two copies **cancel**. The picture below shows the second example, where 9 is in all three pairs.
+
+<figure data-figure="three-copies"></figure>
+
+An even number of copies cancels completely. An odd number leaves exactly one. So how many copies does each number have? A number of `nums1` meets every number of `nums2` once, so it has `len(nums2)` copies. A number of `nums2` has `len(nums1)` copies.
+
+That gives two checks. If `len(nums2)` is odd, XOR every number of `nums1` into `result`, once each. If `len(nums1)` is odd, do the same with `nums2`. No pair is ever visited.
+
+Here are the twenty pairs from the first picture again, with their copies crossed out.
+
+<figure data-figure="skip-pairs"></figure>
+
+That explains the last column earlier. In each row, the row's own number has four copies, so it cancels. Every row leaves the same `2 ^ 14 ^ 1 ^ 8`, which is 5. So `result` flips between 0 and 5.
+
+### Why it is correct
+
+Every pair adds one copy of each of its two numbers, and nothing else goes into `result`. So counting copies counts everything. The code then does what the copies would have done: it leaves a number out when they all cancel, and XORs it in once when one stays.
+
+Equal values need no special care, since each position has its own copies. If both lengths are even, everything cancels and the answer is 0. If both are odd, both arrays go in, as in the second example.
+
+### The easy slip
+
+It is tempting to judge each array by its own length. The picture below runs that code on the same two arrays. It keeps the numbers that cancel and drops the ones that stay.
+
+<figure data-figure="own-length"></figure>
+
+The short test `parity-trap` catches it too. For `[1, 2]` and `[4]` the pairs give 5 and 6, so the answer is 3. The wrong code returns 4.
+
+Another slip is to XOR all the numbers in once, with no check at all. On `[1, 1]` and `[2]` it returns 2. But 2 is in two pairs, so it cancels, and the answer is 0. The test `all-elements-trap` catches this one.
+
+### Cost
+
+Each array is read at most once, so the time is O(n + m) instead of O(n × m). For the largest arrays that is 200,000 steps instead of 10 billion. Only `result` is kept, so the space is still O(1).

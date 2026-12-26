@@ -18,12 +18,12 @@ public:
         for (int i = 0; i < n; i++) {
             if (!visited[i]) {
                 visited[i] = true;
-                long long componentSize = 0;
+                vector<int> group;
                 vector<int> stack = {i};
                 while (!stack.empty()) {
                     int node = stack.back();
                     stack.pop_back();
-                    componentSize++;
+                    group.push_back(node);
                     for (int neighbor : adj[node]) {
                         if (!visited[neighbor]) {
                             visited[neighbor] = true;
@@ -31,8 +31,11 @@ public:
                         }
                     }
                 }
+                long long componentSize = group.size();
                 remainingNodes -= componentSize;
-                unreachablePairs += componentSize * remainingNodes;
+                // Pairs with groups found earlier were counted then, so multiply by the nodes still left.
+                long long newPairs = componentSize * remainingNodes;
+                unreachablePairs += newPairs;
             }
         }
         return unreachablePairs;

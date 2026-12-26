@@ -7,9 +7,12 @@ public:
     vector<int> powerfulIntegers(int x, int y, int bound) {
         vector<int> px = powers(x, bound), py = powers(y, bound);
         set<int> found;
-        for (int a : px)
-            for (int b : py)
-                if (a + b <= bound) found.insert(a + b);
+        for (int a : px) {
+            for (int b : py) {
+                int total = a + b;
+                if (total <= bound) found.insert(total);
+            }
+        }
         return vector<int>(found.begin(), found.end());
     }
 

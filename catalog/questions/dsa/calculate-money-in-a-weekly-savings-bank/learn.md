@@ -1,26 +1,32 @@
 ## Pattern
 
-A growing sequence that resets its pattern every few steps, summed by splitting it into whole cycles and a leftover part.
+An arithmetic series, a sum of numbers that rise by the same step, that starts again every seven days. Add the full weeks in one step, then the leftover days.
 
 ## Key insight
 
-Each full week has the same shape, and only its starting value changes from one week to the next. So you can write the total of all full weeks as one formula in the number of weeks. Only the leftover days need separate handling.
+Every full week puts in exactly 7 more than the week before, because each of its seven days puts in 1 more. So the full weeks need one formula, and only the days after them need another.
 
 ## Questions that lead there
 
-1. Inside one week, how does the amount change from day to day?
-2. What is the first amount of week two, compared with week one?
-3. Does every full week have the same total, or does it change? How?
-4. How many full weeks fit into 15 days, and how many days are left?
-5. For the leftover days, what is their first amount?
+1. Show `question`. What goes in on day 9? What about day 15?
+2. For any day, which two counts tell you what it puts in?
+3. Show `day-by-day`, then step through it. Before day 8, ask what that day puts in.
+4. Show `restart`, then step through it. What did this version forget?
+5. How many steps does the loop take for 1,000 days? What if there were a billion?
+6. Show `seven-more`, one week at a time. How much more does week 2 put in than week 1? Why is it the same for week 3 and week 2?
+7. What does week 10 put in, without adding up its days?
+8. Show `sevens`, one part at a time. How many extra sevens do four full weeks have?
+9. Show `by-formula`, with only its days. How many full weeks are in 18 days, and how many days are left over?
+10. Show the rest of `by-formula`, one part at a time. What does the first leftover day put in, and how do the others climb?
 
 ## Traps
 
-- **Restarting each week at 1.** Ask what the first day of week two should put in. Let them run `restart-trap`.
-- **Forgetting the step up at the start of a week.** Ask what happens on day 8, the first day of week two. Let them run `week-boundary`.
+- **Starting every week at 1.** Ask what the first day of week 2 puts in. Let them run `restart-trap`.
+- **Never dropping back.** Ask whether day 8 puts in 8. Let them run `week-boundary`.
+- **Starting the leftover days too low.** Their first amount is the number of full weeks plus 1. Let them run `example-2`, where forgetting the 1 gives 65.
+- **Counting weeks from 1 in the loop.** Then day 1 puts in 2. Let them run `one-day`.
 
 ## Prerequisites
 
-- Summing a run of consecutive numbers.
-- Integer division and remainders, to split days into weeks and leftover days.
-- Recognising a formula that fits a repeating shape.
+- Whole-number division and remainders.
+- Adding up 0, 1, 2 and so on up to a number.

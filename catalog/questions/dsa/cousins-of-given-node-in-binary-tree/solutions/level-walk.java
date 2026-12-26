@@ -1,5 +1,6 @@
 class Solution {
     public int[] findCousins(TreeNode root, int target) {
+        // parents.get(i) is the parent of level.get(i). The root has no parent.
         List<TreeNode> level = new ArrayList<>();
         List<TreeNode> parents = new ArrayList<>();
         level.add(root);
@@ -15,6 +16,7 @@ class Solution {
             if (found >= 0) {
                 TreeNode targetParent = parents.get(found);
                 List<Integer> cousins = new ArrayList<>();
+                // The target and its sibling share targetParent. Every other node here is a cousin.
                 for (int i = 0; i < level.size(); i++) {
                     if (parents.get(i) != targetParent) {
                         cousins.add(level.get(i).val);

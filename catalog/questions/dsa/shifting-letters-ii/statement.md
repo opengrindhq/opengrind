@@ -4,6 +4,8 @@ Apply the shifts one after another, in the order given. For a shift with directi
 
 Return the string after every shift has been applied.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= s.length <= 5 * 10^4`

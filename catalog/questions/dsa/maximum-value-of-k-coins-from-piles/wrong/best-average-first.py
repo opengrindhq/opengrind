@@ -4,7 +4,7 @@ def max_value_of_coins(piles: list[list[int]], k: int) -> int:
     total = 0
     left = k
     while left > 0:
-        best = None  # (average as a fraction, stack, length)
+        best = None  # (average as a fraction, pile, length)
         for i, pile in enumerate(piles):
             run = 0
             for length in range(1, min(len(pile) - taken[i], left) + 1):

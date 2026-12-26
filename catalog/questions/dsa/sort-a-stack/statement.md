@@ -1,12 +1,23 @@
-A stack holds `N` integers. Sort it into descending order, so that the largest value is at the bottom and the smallest is on top. Reading the list from its first element to its last gives the values from largest to smallest.
+A stack holds `N` integers. Sort it into descending order, with the largest value at the bottom and the smallest on top.
 
-Change the stack in place. The function returns nothing.
+The stack is given as a list. The first element is the bottom, and the last element is the top.
 
-You may use only recursion and these four stack operations: `is_empty` checks whether the stack has no values, `push` adds a value on top, `pop` removes the top value, and `top` reads the top value without removing it. Loops of any kind, such as `while` or `for`, are not allowed. The tests check only the final stack, not which operations you used, so this rule is yours to keep.
+<figure data-figure="question"></figure>
 
-The stack may contain duplicates, zeros, and negative values. The last element of the list is the top of the stack.
+You may use only recursion and four stack operations:
+
+- `push` adds a value on top.
+- `pop` removes the top value.
+- `top` reads the top value.
+- `is_empty` says whether the stack has no values.
+
+Loops such as `for` and `while` are not allowed. The tests check only the final stack, so keeping to this rule is up to you.
+
+Change the stack in place and return nothing. In Java the stack is an array of fixed length, so treat its first values as the stack and keep track of how many there are.
+
+Values may repeat, and they may be zero or negative.
 
 ## Constraints
 
-- `1 <= N <= 100`, the number of values in the stack
+- `1 <= N <= 100`
 - `-10^9 <= stack[i] <= 10^9`

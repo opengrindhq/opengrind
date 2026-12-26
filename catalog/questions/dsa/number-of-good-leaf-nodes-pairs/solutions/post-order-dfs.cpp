@@ -24,23 +24,26 @@ private:
 
         for (int l : left_dists) {
             for (int r : right_dists) {
-                if (l + r <= distance) {
+                // length: the links on the path that joins these two leaves.
+                int length = l + r;
+                if (length <= distance) {
                     good_pairs++;
                 }
             }
         }
 
-        vector<int> next_dists;
+        // up: how far the leaves below are from the parent, without those too far to pair again.
+        vector<int> up;
         for (int d : left_dists) {
             if (d + 1 < distance) {
-                next_dists.push_back(d + 1);
+                up.push_back(d + 1);
             }
         }
         for (int d : right_dists) {
             if (d + 1 < distance) {
-                next_dists.push_back(d + 1);
+                up.push_back(d + 1);
             }
         }
-        return next_dists;
+        return up;
     }
 };

@@ -1,27 +1,33 @@
 ## Pattern
 
-Counting matching pairs by looking up a partner in a table, instead of checking every pair.
+Counting matching pairs from how many copies each value has, instead of comparing every pair.
 
 ## Key insight
 
-Two values can only make a pair when they sit exactly `k` apart. So you never need to compare values that are far apart. Count how many copies each value has, then multiply each value's count by the count of its partner.
+Two values make a pair only when they are exactly `k` apart. So every copy of `v` pairs with every copy of `v + k`, and one product counts them all. Looking only above `v` counts each pair once, from its smaller value.
 
 ## Questions that lead there
 
-1. How many pairs of positions are there for 200 values? Is checking them all too slow?
-2. For one value, which other values could make a pair with it?
-3. If the value 5 appears three times, how many pairs does it make with a 4?
-4. Is it a problem that a pair might be seen once from each end?
-5. What does a table of how often each value appears let you look up quickly?
+1. Show `question`. Which pairs of positions hold values exactly 3 apart?
+2. Show `every-pair`, then step through it. How many cells does one comparison settle?
+3. How many comparisons is that for 200 values? And for a million?
+4. Take a 5, with `k = 3`. Which larger value could it pair with?
+5. Does it matter whether the 8 comes before or after the 5?
+6. Two 5s and one 8: how many pairs? What if there were two 8s?
+7. So what do you need to know about each value before you start pairing?
+8. Show `by-value`, then step through it. Which cells does one product settle?
+9. Show `each-from-smaller`, then step through it. The 4 is in two pairs. Why does it look only at the 6?
+10. What would the total be if every value also looked `k` below?
 
 ## Traps
 
-- **Looking at neighbours only.** Ask whether a matching pair has to sit side by side. Let them run `neighbours-trap`.
-- **Requiring the larger value first.** Ask what happens when the smaller value comes first. Let them run `smaller-first-trap`.
-- **Keeping only distinct values.** Ask how many pairs a value makes when it appears three times. Let them run `repeated-values-trap`.
+- **Looking at neighbours only.** Ask: "Do the two values have to sit side by side?" Let them run `neighbours-trap`.
+- **Requiring the larger value first.** Ask: "What if the smaller value comes first in the list?" Let them run `smaller-first-trap`.
+- **Keeping each value once.** Ask: "If 5 is in the list three times, how many pairs does the 4 make?" Show the picture "Copies thrown away", then let them run `repeated-values-trap`.
 
 ## Prerequisites
 
 - Lists and a single pass over them.
-- Reading "absolute difference" as "the gap, whichever way round".
-- Basic counting: if one thing has a choices and another has b, there are a times b pairs.
+- Reading "absolute difference" as the gap between two values, whichever is larger.
+- Reading a table (a hash map) by key, and what a lookup costs.
+- Basic counting: `a` things of one kind and `b` of another make `a × b` pairs.

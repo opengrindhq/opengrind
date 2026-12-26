@@ -3,9 +3,10 @@ from collections import Counter
 
 def min_set_size(arr: list[int]) -> int:
     half = len(arr) // 2
-    # buckets[c] counts the values that appear exactly c times.
+    freq = Counter(arr)
+    # buckets[c] is how many values appear exactly c times.
     buckets = [0] * (len(arr) + 1)
-    for count in Counter(arr).values():
+    for value, count in freq.items():
         buckets[count] += 1
     removed = 0
     chosen = 0

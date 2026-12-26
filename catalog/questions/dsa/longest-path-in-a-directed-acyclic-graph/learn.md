@@ -1,27 +1,34 @@
 ## Pattern
 
-Longest route in a graph with no cycles: order the vertices, then carry a best value along each edge.
+Topological order, then one pass that keeps the longest distance to each vertex.
 
 ## Key insight
 
-With no cycles, the vertices can be lined up so every edge points forward. If you carry the best distance along the edges in that line, each vertex's value is final before anything after it is used.
+Take the vertices in an order where every edge points forward. When a vertex's turn comes, every edge into it has made its offer, so its longest distance is final. One pass is enough.
 
 ## Questions that lead there
 
-1. Pick a tiny graph with two routes from the source to one vertex. Which route's length should the answer use?
-2. If you knew the longest route to every vertex that points at v, how would you get the longest route to v?
-3. Could a vertex's value depend on one that comes later? What would that mean for the order you process vertices in?
-4. Is there an order where no later vertex feeds an earlier one, and how would you find one?
-5. Once the vertices are in that order, what do you do with each edge as you walk through them?
+1. Show `question`. How many paths lead from vertex 2 to vertex 5? Which one counts?
+2. Could you follow every path? What happens to their number when forks keep joining up again?
+3. Would a breadth-first search do? Show `first-route`, then step through it. When does vertex 5 get its distance, and what comes too late?
+4. If you knew the longest distance to vertices 2, 1 and 0, how would you get the one for vertex 5?
+5. So which vertices must vertex 5 wait for? What must be true of the order?
+6. Which vertices can go first, and which ones after them? Show `line-up`, then step through it.
+7. The source can't reach vertices 3 and 6. Why do they still need a turn?
+8. Now show `carry` and take the first step. Is vertex 5's distance of 1 final? Why not?
+9. Step on to vertex 3. What does its -1 tell you, and what should it offer?
+10. Vertex 0 offers vertex 5 a route of 2 edges. What should vertex 5 do with it?
 
 ## Traps
 
-- **Taking the shortest route.** Ask whether the farthest vertex a breadth-first search finds also has the longest route. Let them run `diamond-shortcut`.
+- **Keeping the first route found.** Ask which route reaches a vertex first in a breadth-first search. Let them run `diamond-shortcut`.
 - **Following one edge at a time.** Ask what happens when the first edge leads to a dead end. Let them run `first-edge-trap`.
+- **Passing on -1.** Ask what a vertex the source can't reach should offer its neighbours. Let them run `example-2`.
+- **Overwriting instead of keeping the larger.** Ask whether the last offer is always the best one. Let them run `example-4`.
+- **Starting the queue with the source alone.** Ask what a vertex does when it waits on one that never gets a turn. Let them run `waits-on-unreached`.
 - **Counting vertices.** Ask whether the distance counts the stops or the moves between them. Let them run `two-vertices-edge`.
-- **Forgetting the source.** Ask what the answer is when no edge leaves the source. Let them run `source-sink`.
 
 ## Prerequisites
 
-- Adjacency lists and a simple breadth-first search.
-- Counting in-degrees, and why an order with no cycles must exist.
+- Graphs given as lists of outgoing edges.
+- A queue, and a simple breadth-first search.

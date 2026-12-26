@@ -4,7 +4,7 @@ def is_self_crossing(distance: list[int]) -> bool:
     seen = {(0, 0)}
     for i, length in enumerate(distance):
         dx, dy = dirs[i % 4]
-        for _ in range(length):
+        for step in range(length):
             x += dx
             y += dy
             if (x, y) in seen:

@@ -1,27 +1,32 @@
 ## Pattern
 
-Enumerate every contiguous piece of a sequence. A piece is defined by a start and an end, so nested loops over those two positions produce all of them.
+List every run of neighbouring items with two nested loops, one over the start and one over the end.
 
 ## Key insight
 
-Each pair of positions with the start before the end gives exactly one substring, and each one is listed once per place it occupies. The output is the work, so writing it out is the answer.
+A substring is set by its start and its end, the position just after its last letter. So every pair of a start and a later end gives one substring, and the two loops visit each pair once. The answer itself is that long, so nothing can be saved.
 
 ## Questions that lead there
 
-1. How many substrings does `cab` have? List them with their start positions.
-2. What two numbers define one substring?
-3. Which loop order gives you each start with all its ends?
-4. Does a piece that spells a word already in the list belong in the answer again?
-5. Should the empty piece appear?
-6. How many substrings does a string of a million letters have?
+1. Show `question`. Write down every substring of `xyx`. How do you know none is missing?
+2. Which two numbers set one substring? What are they for `xy`?
+3. Show `every-pair` at its start. What does each blank cell stand for, and why are some cells dots?
+4. Step through the first row. What stays the same, and what moves?
+5. The first row is full. Which substrings are now surely in the list?
+6. At the last step, `x` is already in the list. Why do we add it again?
+7. Every cell is filled. Why does that mean nothing is missing and no place is listed twice?
+8. Show `lost-in-a-set` and step through it. Which cells does the set drop, and why does the task want them?
+9. How many cells does a string of `n` letters have? What does copying all those letters cost?
 
 ## Traps
 
-- **Dropping repeats.** Ask: "If the word aaa has three single letters, how many times should the single letter a appear?" Let them run `all-same-letter`.
-- **Missing the last letter.** Ask whether the last letter can end a substring when it is also the start of one. Let them run `two-letters`.
-- **Empty string.** Ask what an empty string gives, and whether an empty piece is a substring. Let them run `empty-text`.
+- **Dropping equal texts.** Ask how many times "a" belongs in the answer for "aaa". Let them run `all-same-letter`.
+- **Stopping the end too early.** Ask which end gives a substring that includes the last letter. Let them run `two-letters`.
+- **Letting the end begin at the start.** Ask what text sits between a start and an equal end. Let them run `one-letter`.
+- **Passing the end where a length is wanted.** In C++, ask what the second number given to substr means. Let them run `example-1`.
 
 ## Prerequisites
 
-- Nested loops over positions.
-- Slicing a string between two positions.
+- Positions in a string, counted from 0.
+- A loop inside another loop.
+- Copying the part of a string between two positions.

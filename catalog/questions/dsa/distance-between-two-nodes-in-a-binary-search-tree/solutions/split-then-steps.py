@@ -1,7 +1,7 @@
 def bst_distance(root, node1: int, node2: int) -> int:
     low, high = min(node1, node2), max(node1, node2)
     split = root
-    # The first node whose value lies between the two keys is where their paths part.
+    # The first node from low to high, both ends included, is where the paths from the root part.
     while not (low <= split.val <= high):
         split = split.left if split.val > high else split.right
     total = 0

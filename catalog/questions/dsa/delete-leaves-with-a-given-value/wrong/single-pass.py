@@ -5,7 +5,8 @@ def remove_leaf_nodes(root, target):
         parent, side, node = stack.pop()
         if node is None:
             continue
-        if node.left is None and node.right is None and node.val == target:
+        leaf = node.left is None and node.right is None
+        if leaf and node.val == target:
             if parent is None:
                 return None
             setattr(parent, side, None)

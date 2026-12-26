@@ -5,7 +5,8 @@ class Solution {
 public:
     int maxProductDifference(vector<int>& nums) {
         int big1 = 0, big2 = 0;
-        int small1 = 1000000000, small2 = 1000000000;
+        const int INF = 1000000000;  // above every allowed value
+        int small1 = INF, small2 = INF;
         for (int x : nums) {
             if (x > big1) {
                 big2 = big1;
@@ -20,6 +21,9 @@ public:
                 small2 = x;
             }
         }
-        return big1 * big2 - small1 * small2;
+        int bigProduct = big1 * big2;
+        int smallProduct = small1 * small2;
+        int difference = bigProduct - smallProduct;
+        return difference;
     }
 };

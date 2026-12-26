@@ -15,6 +15,8 @@ Some rules pin the answers down:
 - The order is the order the listeners were added, across `subscribe` and `once` together. It has nothing to do with the ids' values. A listener removed by `off` and added again goes to the end.
 - Events are independent. A call on one event never changes another, and two different names are two different events.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - At most `10^5` calls in total to `subscribe`, `once`, `off`, `emit` and `listener_count`.

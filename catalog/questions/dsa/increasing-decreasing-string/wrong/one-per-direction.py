@@ -1,9 +1,11 @@
 def sort_string(s):
     # Wrong on purpose: takes one smallest and one largest character at a time, never walking the letters.
     rest = sorted(s)
-    out = []
+    result = []
     while rest:
-        out.append(rest.pop(0))
+        letter = rest.pop(0)
+        result.append(letter)
         if rest:
-            out.append(rest.pop())
-    return "".join(out)
+            letter = rest.pop()
+            result.append(letter)
+    return "".join(result)

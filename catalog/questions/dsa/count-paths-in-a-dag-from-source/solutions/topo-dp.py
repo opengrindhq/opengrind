@@ -5,7 +5,7 @@ def count_paths(n: int, edges: list[list[int]], source: int) -> int:
     for a, b in edges:
         adj[a].append(b)
         indeg[b] += 1
-    # Kahn's order over the whole graph: every node comes after all nodes pointing into it.
+    # The order over the whole graph: every node comes after all the nodes pointing into it.
     order = [v for v in range(1, n + 1) if indeg[v] == 0]
     i = 0
     while i < len(order):

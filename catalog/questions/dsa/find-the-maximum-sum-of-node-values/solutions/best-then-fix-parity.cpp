@@ -23,7 +23,8 @@ public:
         if (gains % 2 == 0) {
             return total;
         }
-        // One node has to take its smaller value; the cheapest such node costs the least.
-        return total - cheapestChange;
+        // One node has to take its smaller value; the smallest gap costs the least.
+        long long answer = total - cheapestChange;
+        return answer;
     }
 };

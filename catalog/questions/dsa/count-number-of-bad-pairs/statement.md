@@ -1,6 +1,13 @@
-You are given a 0-indexed array of integers `nums`. Call a pair of positions `(i, j)` with `i < j` a bad pair when the difference between the values at those positions is not equal to the difference between the positions themselves. In other words, the pair is bad when `j - i` differs from `nums[j] - nums[i]`.
+You are given a list of integers `nums`. Every two positions `i < j` make a pair, and each pair has two gaps:
 
-Return the number of bad pairs in `nums`.
+- the position gap, `j - i`
+- the value gap, `nums[j] - nums[i]`, which can be negative
+
+A pair is **good** when its two gaps are equal, and **bad** when they differ.
+
+Return the number of bad pairs. A list with one value has no pairs, so its answer is 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

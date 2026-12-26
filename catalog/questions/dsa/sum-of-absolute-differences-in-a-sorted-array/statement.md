@@ -1,11 +1,13 @@
-You are given an integer array `nums` that is sorted in non-decreasing order.
+You are given an array of integers `nums`, sorted from smallest to largest. Values may repeat.
 
-For each position `i`, add up the absolute difference between `nums[i]` and every other value in the array, leaving out the value at position `i` itself. Build a new array `result` where `result[i]` is that total.
+For each position `i`, find the absolute difference between `nums[i]` and the value at every other position, and add them up. A value that appears several times counts once for each position it is at.
 
-Return `result`.
+Return an array `result` where `result[i]` is the total for position `i`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= nums.length <= 10^5`
 - `1 <= nums[i] <= 10^4`
-- `nums[i] <= nums[i + 1]` for every valid `i`
+- `nums[i] <= nums[i + 1]` for every `i` with a next position

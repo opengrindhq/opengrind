@@ -8,9 +8,10 @@ def sort_stack(stack: list[int]) -> None:
 
 def insert_sorted(stack: list[int], value: int) -> None:
     # The stack is sorted with its smallest value on top, so value stops above the first top that is at least as large.
-    if not stack or stack[-1] >= value:
+    fits = not stack or stack[-1] >= value
+    if fits:
         stack.append(value)
         return
-    top = stack.pop()
+    lifted = stack.pop()
     insert_sorted(stack, value)
-    stack.append(top)
+    stack.append(lifted)

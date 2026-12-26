@@ -3,12 +3,12 @@ import java.util.Set;
 
 class Solution {
     public int minimumOperations(int[] nums) {
-        Set<Integer> uniquePositives = new HashSet<>();
-        for (int x : nums) {
-            if (x > 0) {
-                uniquePositives.add(x);
+        Set<Integer> distinctPositives = new HashSet<>();
+        for (int num : nums) {
+            if (num > 0) {
+                distinctPositives.add(num);
             }
         }
-        return uniquePositives.size();
+        return distinctPositives.size();
     }
 }

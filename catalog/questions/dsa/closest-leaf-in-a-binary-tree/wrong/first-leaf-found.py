@@ -1,15 +1,15 @@
 def find_closest_leaf(root, k):
-    # Wrong on purpose: returns the first leaf the outward search reaches, not the smallest on a tie.
+    # Wrong on purpose: returns the first leaf met, not the smallest on a tie.
     parent = {}
     target = None
     stack = [root]
     while stack:
-        node = stack.pop()
-        if node.val == k:
-            target = node
-        for child in (node.left, node.right):
+        current = stack.pop()
+        if current.val == k:
+            target = current
+        for child in (current.left, current.right):
             if child is not None:
-                parent[id(child)] = node
+                parent[id(child)] = current
                 stack.append(child)
     seen = {id(target)}
     queue = [target]

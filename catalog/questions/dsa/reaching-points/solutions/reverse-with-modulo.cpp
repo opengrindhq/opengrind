@@ -8,8 +8,16 @@ public:
         }
         if (tx == sx && ty == sy) return true;
         // One coordinate is at its start: the other must be a whole number of steps above its start.
-        if (tx == sx) return ty > sy && (ty - sy) % tx == 0;
-        if (ty == sy) return tx > sx && (tx - sx) % ty == 0;
+        if (tx == sx) {
+            int gap = ty - sy;
+            int leftover = gap % tx;
+            return gap > 0 && leftover == 0;
+        }
+        if (ty == sy) {
+            int gap = tx - sx;
+            int leftover = gap % ty;
+            return gap > 0 && leftover == 0;
+        }
         return false;
     }
 };

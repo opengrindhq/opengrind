@@ -1,6 +1,6 @@
 class EventEmitter:
     def __init__(self):
-        # For each event, the listener ids in the order added, and a parallel list of once flags.
+        # For each event, the listener ids in the order added, and beside them a list of their once marks.
         self.ids = {}
         self.once_flags = {}
 
@@ -27,7 +27,7 @@ class EventEmitter:
         ids = self.ids.get(event)
         if not ids:
             return []
-        ran = list(ids)  # snapshot taken before any once listener is dropped
+        ran = list(ids)  # snapshot taken before any once listener is removed
         flags = self.once_flags[event]
         if True in flags:
             # Build the kept lists in one pass instead of deleting while walking.

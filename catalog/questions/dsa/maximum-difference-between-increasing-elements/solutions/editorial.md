@@ -1,25 +1,46 @@
-## Maintain prefix minimum
+## Check every pair
 
-We are looking for a pair `(i, j)` with `i < j` and `nums[i] < nums[j]` that maximizes `nums[j] - nums[i]`.
+The smallest number may come after the largest one. So we can't just subtract one from the other.
 
-If we fix the right index `j`, the quantity `nums[j] - nums[i]` is maximized when `nums[i]` is as small as possible among all positions `i < j`. That is, the optimal left partner for any element `nums[j]` is simply the minimum element in the prefix `nums[0 ... j - 1]`.
+The sure way is to try every pair. Take each index as the first of the pair, and every later index as the second. Keep the largest difference above zero. Start the best at -1, so that is what we return when no pair counts.
 
-As we iterate through the array from left to right, we can track `min_val`, the minimum element seen so far. For each element `x = nums[j]`:
-1. If `x > min_val`, this pair satisfies `nums[i] < nums[j]`. We calculate the candidate difference `x - min_val` and update our running maximum `best`.
-2. Otherwise, `x <= min_val`, so `x` becomes the new minimum value for subsequent elements.
+The picture below does this on the fourth example. The red line is the first number, and a later column's difference is the part above it. The grid has a cell for every pair: row is the first index, column the second. Each step fills one row.
 
-If no strictly increasing pair is found after inspecting all elements, we return `-1`.
+<figure data-figure="all-pairs"></figure>
 
-### Walkthrough
+No pair is skipped, so it is correct. But 1,000 numbers make about 500,000 pairs. That is O(n²) time and O(1) space. It passes at this size, but a list ten times longer costs a hundred times more.
 
-Consider `nums = [6, 2, 8, 3]` (Example 1):
-1. Start with `min_val = 6`, `best = -1`.
-2. Inspect `x = 2`: `2 <= 6`, so update `min_val = 2`.
-3. Inspect `x = 8`: `8 > 2`, difference is `8 - 2 = 6`. Update `best = 6`.
-4. Inspect `x = 3`: `3 > 2`, difference is `3 - 2 = 1`. `best` remains 6.
-5. Return `best = 6`.
+## One pass, keeping the smallest number so far
 
-### Complexity
+Turn the question around. Fix the second number, and ask which earlier number to pair it with. The picture below does this for one second number.
 
-- Time: O(n), where `n` is the number of elements in `nums`. We perform a single linear scan through the array with constant-time updates at each element.
-- Space: O(1), maintaining only two scalar variables.
+<figure data-figure="fixed-second"></figure>
+
+Every choice is subtracted from the same number, so the smallest earlier one leaves the most. Each second number needs one thing from the past: the smallest number before it.
+
+That is easy to keep up to date. Walk the list from the left with the smallest number so far in `min_val`. This is called a running minimum, or a prefix minimum. At each index there are two cases:
+
+- The number is larger than `min_val`. Their difference is the best one that ends here, so compare it with `best`.
+- The number is equal or smaller. Nothing before it is smaller, so no pair ends here. It becomes the new `min_val`.
+
+The picture below runs this on the fourth example. The red line is `min_val`, and the blue band is the difference measured. Brute force filled all fifteen cells of the grid. Here only three are measured, and the rest are crossed out.
+
+<figure data-figure="one-pass"></figure>
+
+### Why nothing is missed
+
+A number stops being a possible first number only when one at least as small is there to replace it. A new low replaces everything before it, for all later pairs. A larger number never replaces the low we have. So the best partner for each second number is always the one we kept.
+
+A new low must not touch `best`. On `[3, 15, 1]` the smallest number comes last, with nothing after it. The answer is 12, from the pair found before it.
+
+### When no pair counts
+
+If the numbers never rise, nothing is ever measured. The picture below walks the second example: every pair is crossed out, and `best` keeps its starting value.
+
+<figure data-figure="only-falls"></figure>
+
+That is why `best` starts at -1 and not 0. Equal numbers end the same way. On `[4, 4, 4]` no number is larger than `min_val`, so the answer is -1.
+
+### Cost
+
+Each number takes constant work, so this is O(n) time. Two numbers are kept, so it is O(1) space.

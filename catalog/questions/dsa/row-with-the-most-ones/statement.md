@@ -1,6 +1,13 @@
-Each row of the grid `mat` contains only 0s and 1s, and every row is sorted ascending: zeros first, then ones.
+You are given a grid `mat` whose cells are all 0 or 1. In every row, the zeros come first and then the ones. A row can also be all zeros or all ones.
 
-Find which row holds the largest count of ones, and report its position, counting from 0. A tie goes to the earlier row, the one with the lower index. When the grid holds no 1 anywhere, the answer is -1.
+Return the index of the row with the most ones. Rows are counted from 0.
+
+- If several rows tie for the most ones, return the smallest of their indices.
+- If the grid has no 1 at all, return -1.
+
+The picture shows the grid of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -8,3 +15,4 @@ Find which row holds the largest count of ones, and report its position, countin
 - `1 <= mat[0].length <= 100`
 - Every row has the same length.
 - `mat[i][j]` is 0 or 1.
+- Every row is sorted in ascending order.

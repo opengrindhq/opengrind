@@ -9,10 +9,12 @@ public:
         for (size_t q = 0; q < l.size(); q++) {
             vector<int> part(nums.begin() + l[q], nums.begin() + r[q] + 1);
             sort(part.begin(), part.end());
-            int gap = part[1] - part[0];
+            int first = part[1] - part[0];
             bool ok = true;
             for (size_t i = 0; i + 1 < part.size(); i++) {
-                if (part[i + 1] - part[i] != gap) {
+                int left = part[i], right = part[i + 1];
+                int gap = right - left;
+                if (gap != first) {
                     ok = false;
                     break;
                 }

@@ -1,12 +1,13 @@
 def longest_monotonic_subarray(nums: list[int]) -> int:
     best = 1
-    rising = falling = 1  # lengths of the stretches that end at the current entry
+    climb = drop = 1  # lengths of the steady climb and steady drop that end at the current value
     for i in range(1, len(nums)):
-        if nums[i] > nums[i - 1]:
-            rising, falling = rising + 1, 1
-        elif nums[i] < nums[i - 1]:
-            rising, falling = 1, falling + 1
+        before, now = nums[i - 1], nums[i]
+        if now > before:
+            climb, drop = climb + 1, 1
+        elif now < before:
+            climb, drop = 1, drop + 1
         else:
-            rising = falling = 1
-        best = max(best, rising, falling)
+            climb = drop = 1
+        best = max(best, climb, drop)
     return best

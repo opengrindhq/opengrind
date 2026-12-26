@@ -1,27 +1,32 @@
 ## Pattern
 
-Counting how often each of a small, fixed set of values appears, in one pass.
+Frequency counting: count how often each value of a small, fixed set appears, in one pass.
 
 ## Key insight
 
-The letters have a fixed order, so a letter's offset from `a` is a ready-made slot. One pass that adds one to a slot per character gives every count, and the slots nobody uses stay at zero.
+The letters have a fixed order, so the code of a letter minus the code of `a` is a ready-made slot from 0 to 25. Each letter read adds one to its own slot and to no other. One pass gives every count, and the slots nobody touches stay at 0.
 
 ## Questions that lead there
 
-1. Count the letters for one fixed letter, such as `a`. How many passes over the string would the whole alphabet need?
-2. Can one pass over the string update several counts at once?
-3. Given a character, how could you find its slot without searching?
-4. What should a slot hold for a letter that never shows up?
+1. Show `question`. How would you count just one letter, such as `s`?
+2. How would you get the counts of all the letters that way? How many passes over the string is that?
+3. Show `each-letter`, then step through it. What does the pass for a do with the b and the n's it reads? What do the grey passes find?
+4. Could one pass move several counts along at once? What would each letter need to know?
+5. The letters run in a fixed order, and so do their codes. How do you get a number from 0 to 25 out of a letter, with no searching?
+6. Show `one-pass`, then step through it. Why does a repeated letter always land on the same count?
+7. What does a slot hold for a letter that never appears? Is that the count we want?
+8. Would it be enough to mark which letters appear? Show `marked-once`, then step through it. What did the set lose?
+9. For 10,000 letters, how many letters does each way read?
 
 ## Traps
 
-- **Missing the last letter of the alphabet.** Ask: "Which letters does your loop reach?" Let them run `zebra`.
-- **Counting each letter once.** Ask what the answer should show when a letter repeats. Let them run `banana`.
-- **Counters too small for a long string.** Ask what the largest count can be, and how many values one byte can hold. Let them run `all-z`.
-- **Returning only the letters found.** The list always has 26 numbers. Let them run `two-same`.
+- **Marking each letter once.** Ask what the answer should show when a letter repeats. Let them run `banana`.
+- **Missing the last letter of the alphabet.** Ask which slots the code can reach, and which letter has the last one. Let them run `zebra`.
+- **Counts too small for a long string.** Ask what the largest count can be, and how many values one byte can hold. Let them run `all-z`.
+- **Returning only the letters found.** Ask how many numbers the answer always has. Let them run `two-same`.
 
 ## Prerequisites
 
-- Strings as sequences of characters, and reading them one at a time.
-- Character codes, and turning a letter into a number by subtracting another letter.
-- Arrays with a fixed size, indexed by number.
+- Reading a string one letter at a time.
+- Letter codes, and turning a letter into a number by subtracting the code of another letter.
+- Lists of a fixed size, read and changed by position.

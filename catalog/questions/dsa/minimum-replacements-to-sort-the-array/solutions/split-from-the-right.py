@@ -6,8 +6,10 @@ def minimum_replacement(nums: list[int]) -> int:
         if x <= limit:
             limit = x
         else:
-            # The fewest pieces that each fit under the limit, cut as evenly as possible.
+            # The fewest pieces that each fit under the limit: x / limit, rounded up.
             parts = -(-x // limit)
-            ops += parts - 1
+            cuts = parts - 1
+            ops += cuts
+            # Cut evenly, so the smallest piece is as large as it can be.
             limit = x // parts
     return ops

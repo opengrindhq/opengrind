@@ -23,9 +23,11 @@ function minTotalDistance(workers, bikes) {
         const wx = workers[k][0], wy = workers[k][1];
         for (let j = 0; j < m; j++) {
             if ((mask >> j) & 1) continue;
-            const cost = best[mask] + Math.abs(wx - bikes[j][0]) + Math.abs(wy - bikes[j][1]);
+            const distance = Math.abs(wx - bikes[j][0]) + Math.abs(wy - bikes[j][1]);
+            const cost = best[mask] + distance;
             const nxt = mask | (1 << j);
-            if (best[nxt] < 0 || cost < best[nxt]) best[nxt] = cost;
+            const kept = best[nxt] < 0 ? cost : Math.min(best[nxt], cost);
+            best[nxt] = kept;
         }
     }
     return answer;

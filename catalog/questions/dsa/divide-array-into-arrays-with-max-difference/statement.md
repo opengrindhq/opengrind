@@ -1,13 +1,14 @@
-You receive a list of numbers called `nums`, with a length divisible by 3, along with a positive whole number `k`.
+You are given a list of positive integers `nums`, whose length is a multiple of 3, and a positive integer `k`. Values may repeat.
 
-Split the values into groups of three, so that each value is used in exactly one group. A group is good when its largest value minus its smallest value is at most `k`.
+Split `nums` into groups of three, so that every item is in exactly one group. In each group, the largest value minus the smallest must be **at most `k`**.
 
-Produce groups so that every group is good. The order of the groups, and the order of the values inside a group, do not matter. If no split can make every group good, the answer is an empty list.
+Return the groups. They can be in any order, and so can the values inside a group. If more than one split works, return any of them. If no split works, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `n == nums.length`
-- `1 <= n <= 10^5`
-- `n` is a multiple of 3
+- `3 <= n <= 10^5`, and `n` is a multiple of 3
 - `1 <= nums[i] <= 10^5`
 - `1 <= k <= 10^5`

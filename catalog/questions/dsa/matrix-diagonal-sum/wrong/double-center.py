@@ -3,5 +3,8 @@ def diagonal_sum(mat: list[list[int]]) -> int:
     n = len(mat)
     total = 0
     for i in range(n):
-        total += mat[i][i] + mat[i][n - 1 - i]
+        mirror = n - 1 - i
+        first = mat[i][i]
+        second = mat[i][mirror]
+        total += first + second
     return total

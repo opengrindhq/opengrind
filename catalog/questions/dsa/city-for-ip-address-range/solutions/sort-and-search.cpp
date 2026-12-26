@@ -13,7 +13,7 @@ public:
         }
         sort(rows.begin(), rows.end());
         long long target = toNumber(ip);
-        // Find the last range whose start is not above the target.
+        // Find the last range that starts at or before the target.
         int low = 0, high = (int)rows.size() - 1, found = -1;
         while (low <= high) {
             int mid = low + (high - low) / 2;
@@ -32,15 +32,18 @@ public:
 
 private:
     long long toNumber(const string& address) {
-        long long value = 0, part = 0;
+        vector<long long> parts(1, 0);
         for (char c : address) {
             if (c == '.') {
-                value = value * 256 + part;
-                part = 0;
+                parts.push_back(0);
             } else {
-                part = part * 10 + (c - '0');
+                parts.back() = parts.back() * 10 + (c - '0');
             }
         }
-        return value * 256 + part;
+        long long value = 0;
+        for (long long part : parts) {
+            value = value * 256 + part;
+        }
+        return value;
     }
 };

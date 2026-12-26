@@ -1,8 +1,12 @@
-You get a list of whole numbers `nums` and a starting number `original`.
+You get a list of whole numbers `nums` and a starting number `original`. The current value starts at `original`.
 
-Repeat this step: if the current value is in `nums`, double it. If it is not, stop. Each doubling starts from the new value, so one value can lead to the next as long as the list keeps containing it.
+Check whether the current value is in `nums`. If it is, double it and check the new value the same way. If it is not, stop.
 
-Return the value you stop at.
+Return the current value when you stop.
+
+The numbers in `nums` can be in any order and can repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

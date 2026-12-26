@@ -5,17 +5,20 @@ function countPaths(grid) {
     for (let i = 0; i < m; i++) {
         for (let j = 0; j < n; j++) cells.push([grid[i][j], i, j]);
     }
-    cells.sort((a, b) => b[0] - a[0]);
+    // Biggest values first, so every strictly bigger neighbour is finished before its smaller neighbour.
+    cells.sort((p, q) => q[0] - p[0]);
     const steps = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-    const ways = Array.from({ length: m }, () => new Array(n).fill(0));
+    const ways = Array.from({ length: m }, () => new Array(n).fill(0)); // paths that start at each cell
     let total = 0;
     for (const [v, i, j] of cells) {
-        let count = 1;
+        // Every increasing path that goes on into a bigger neighbour.
+        let onward = 0;
         for (const [di, dj] of steps) {
-            const ni = i + di, nj = j + dj;
-            if (ni >= 0 && ni < m && nj >= 0 && nj < n && grid[ni][nj] > v) count += ways[ni][nj];
+            const a = i + di, b = j + dj;
+            if (a >= 0 && a < m && b >= 0 && b < n && grid[a][b] > v) onward += ways[a][b];
         }
-        ways[i][j] = count % MOD;
+        // The cell alone, plus all of those.
+        ways[i][j] = (1 + onward) % MOD;
         total = (total + ways[i][j]) % MOD;
     }
     return total;

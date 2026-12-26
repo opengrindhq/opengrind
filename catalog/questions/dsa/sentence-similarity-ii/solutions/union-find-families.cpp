@@ -9,21 +9,24 @@ public:
                              vector<vector<string>>& similarPairs) {
         if (sentence1.size() != sentence2.size()) return false;
         unordered_map<string, string> parent;
-        auto find = [&](string w) {
-            if (!parent.count(w)) parent[w] = w;
-            while (parent[w] != w) {
-                parent[w] = parent[parent[w]];
-                w = parent[w];
+        auto find = [&](string word) {
+            if (!parent.count(word)) parent[word] = word;  // a new word is a family of its own
+            while (parent[word] != word) {
+                parent[word] = parent[parent[word]];  // halve the path as we go
+                word = parent[word];
             }
-            return w;
+            return word;
         };
-        for (auto& p : similarPairs) {
-            string rx = find(p[0]);
-            string ry = find(p[1]);
-            parent[rx] = ry;
+        for (auto& pair : similarPairs) {
+            string rootX = find(pair[0]), rootY = find(pair[1]);
+            parent[rootX] = rootY;
         }
         for (size_t i = 0; i < sentence1.size(); i++) {
-            if (sentence1[i] != sentence2[i] && find(sentence1[i]) != find(sentence2[i])) return false;
+            string& a = sentence1[i];
+            string& b = sentence2[i];
+            if (a == b) continue;
+            string rootA = find(a), rootB = find(b);
+            if (rootA != rootB) return false;
         }
         return true;
     }

@@ -19,15 +19,14 @@ def count_sub_trees(n: int, edges: list[list[int]], labels: str) -> list[int]:
 
     answer = []
     for root in range(n):
-        # Walk down from each node, never back up through its parent, and count matching letters.
+        # List the subtree by walking down from its root, never back up through a parent.
+        subtree = [root]
         count = 0
-        stack = [root]
-        while stack:
-            node = stack.pop()
+        for node in subtree:
             if labels[node] == labels[root]:
                 count += 1
             for nxt in neighbours[node]:
                 if nxt != parent[node]:
-                    stack.append(nxt)
+                    subtree.append(nxt)
         answer.append(count)
     return answer

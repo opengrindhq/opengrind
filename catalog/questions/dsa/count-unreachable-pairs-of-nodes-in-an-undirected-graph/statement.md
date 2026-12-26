@@ -1,14 +1,14 @@
-There is a network of `n` vertices indexed `0, 1, ..., n - 1`. The bidirectional links between vertices are supplied in a list `edges`, where each entry `edges[i] = [u, v]` joins vertex `u` with vertex `v`.
+A graph has `n` nodes, numbered from `0` to `n - 1`. You are given `edges`, where each row `[u, v]` is a link between nodes `u` and `v`. Links go both ways. A node may have no links.
 
-A pair of distinct vertices `(u, v)` with `u < v` is disconnected if neither vertex can reach the other along any chain of links.
+Two different nodes are unreachable from each other when you can't walk from one to the other along links.
 
-Determine how many disconnected vertex pairs exist in the network.
+Return the number of unreachable pairs. The order inside a pair doesn't matter: nodes `0` and `2` make one pair, not two.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 10^5`
 - `0 <= edges.length <= 2 * 10^5`
-- `edges[i].length == 2`
-- `0 <= edges[i][0], edges[i][1] < n`
-- `edges[i][0] != edges[i][1]`
-- There are no repeated edges.
+- Each row is `[u, v]` with `0 <= u, v < n` and `u != v`.
+- No link is listed twice.

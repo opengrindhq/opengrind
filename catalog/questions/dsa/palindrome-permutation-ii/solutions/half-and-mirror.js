@@ -1,14 +1,16 @@
 function generatePalindromes(s) {
+    const counts = new Map();
+    for (const ch of s) counts.set(ch, (counts.get(ch) || 0) + 1);
     const half = new Map();
-    for (const ch of s) half.set(ch, (half.get(ch) || 0) + 1);
-    let odd = 0;
     let middle = "";
-    for (const [ch, k] of [...half]) {
-        if (k % 2 === 1) {
+    let odd = 0;
+    for (const [ch, count] of counts) {
+        const pairs = Math.floor(count / 2);
+        half.set(ch, pairs);
+        if (count % 2 === 1) {
             odd++;
             middle = ch;
         }
-        half.set(ch, Math.floor(k / 2));
     }
     const result = [];
     if (odd > 1) return result;
@@ -17,18 +19,18 @@ function generatePalindromes(s) {
     const left = [];
     const build = () => {
         if (left.length === target) {
-            const prefix = left.join("");
-            result.push(prefix + middle + [...prefix].reverse().join(""));
+            const right = [...left].reverse();
+            const palindrome = left.join("") + middle + right.join("");
+            result.push(palindrome);
             return;
         }
-        for (const ch of letters) {
-            const k = half.get(ch);
-            if (k === 0) continue;
-            half.set(ch, k - 1);
+        const choices = letters.filter((ch) => half.get(ch) > 0);
+        for (const ch of choices) {
+            half.set(ch, half.get(ch) - 1);
             left.push(ch);
             build();
             left.pop();
-            half.set(ch, k);
+            half.set(ch, half.get(ch) + 1);
         }
     };
     build();

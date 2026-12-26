@@ -1,6 +1,10 @@
-Here is a list of nonzero integers, `nums`. Look for the biggest positive `k` whose opposite, `-k`, also appears somewhere in the list.
+You are given a list of nonzero integers, `nums`. Find the largest positive value `k` in the list whose opposite, `-k`, is in the list too.
 
-Return `k`. If no value in the list has its opposite in the list, return `-1`.
+Return `k`. If there is no such value, return `-1`.
+
+A value may appear more than once, which doesn't change the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

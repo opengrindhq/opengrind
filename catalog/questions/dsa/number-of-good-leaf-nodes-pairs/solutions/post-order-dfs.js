@@ -14,24 +14,27 @@ function countPairs(root, distance) {
 
         for (const l of leftDists) {
             for (const r of rightDists) {
-                if (l + r <= distance) {
+                // length: the links on the path that joins these two leaves.
+                const length = l + r;
+                if (length <= distance) {
                     goodPairs++;
                 }
             }
         }
 
-        const nextDists = [];
+        // up: how far the leaves below are from the parent, without those too far to pair again.
+        const up = [];
         for (const d of leftDists) {
             if (d + 1 < distance) {
-                nextDists.push(d + 1);
+                up.push(d + 1);
             }
         }
         for (const d of rightDists) {
             if (d + 1 < distance) {
-                nextDists.push(d + 1);
+                up.push(d + 1);
             }
         }
-        return nextDists;
+        return up;
     }
 
     dfs(root);

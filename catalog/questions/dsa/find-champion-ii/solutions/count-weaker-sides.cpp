@@ -4,17 +4,17 @@ using namespace std;
 class Solution {
 public:
     int findChampion(int n, vector<vector<int>>& edges) {
-        vector<bool> weakerSide(n, false);
+        vector<bool> beaten(n, false);
         for (auto& edge : edges) {
-            weakerSide[edge[1]] = true;
+            beaten[edge[1]] = true;
         }
-        int champion = -1, count = 0;
+        int unbeaten = -1, count = 0;
         for (int team = 0; team < n; team++) {
-            if (!weakerSide[team]) {
+            if (!beaten[team]) {
                 count++;
-                champion = team;
+                unbeaten = team;
             }
         }
-        return count == 1 ? champion : -1;
+        return count == 1 ? unbeaten : -1;
     }
 };

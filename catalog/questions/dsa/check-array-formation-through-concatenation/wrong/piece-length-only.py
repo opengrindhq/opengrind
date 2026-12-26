@@ -1,5 +1,5 @@
 def can_form_array(arr, pieces):
-    # Wrong on purpose: the piece at each spot is skipped by its length, and its numbers are never compared.
+    # Wrong on purpose: the walk moves past each piece by its length, and its numbers are never compared.
     by_first = {}
     for piece in pieces:
         by_first[piece[0]] = piece

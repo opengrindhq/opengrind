@@ -1,25 +1,44 @@
 ## Try every pair of lists
 
-Take any two lists. The farthest pair of values between them is either one list's largest value against the other's smallest, or the other way round. So for each pair of lists, measure those two distances and keep the largest.
+The lowest and highest values of all could be far apart and still not count. They may sit in the same list. So the distance has to be measured between two different lists.
 
-This is correct, because the ends of a sorted list are its extremes. But with 100,000 one-value lists there are about five billion pairs, so the time is O(m^2), where m is the number of lists.
+Start with just two lists. Take any value in one of them. Every value in the other list lies between that list's two ends, so one of the ends is the farthest from it. The same holds the other way round. So the farthest pair is always one list's largest value and the other's smallest.
+
+Which list gives the largest? Either could, so try both ways. That is two sums for each pair of lists. The lists are sorted, so the ends are simply the first and last values.
+
+The picture below runs this on the fourth example. Each bar is a list, and the grid has a white cell for every pair of lists. Each step fills one row.
+
+<figure data-figure="every-pair"></figure>
+
+This is correct, because no pair is skipped. But 100,000 lists make about 5 billion pairs. With `m` lists that is O(m²) time and O(1) space, which is too slow.
 
 ## Keep the lowest and highest values seen so far
 
-Walk the lists in order and keep two numbers: the lowest value seen so far, and the highest. A new list can be compared against all earlier lists through those two numbers alone:
+Read the lists in order, and look at one new list. Brute force measures it with every list before it. Does it have to?
 
-- Its largest value against the lowest value so far gives the widest gap going down.
-- Its smallest value against the highest value so far gives the widest gap going up.
+Its largest value goes farthest against the lowest value before it. Its smallest value goes farthest against the highest value before it. The picture below draws both gaps, for a new list with four lists before it.
 
-Take the larger of the two, keep the best distance, then update the lowest and highest values with the new list. Every pair is covered, because each pair is seen when its later list arrives.
+<figure data-figure="two-numbers"></figure>
 
-The time is O(total values), since each list is read once, and the space is O(1).
+So two numbers stand in for all the earlier lists: `low`, the smallest value seen so far, and `high`, the largest. Each new list needs two sums, however many lists came before:
 
-Walk through `[[2, 8], [1, 3, 6], [0, 5]]`. Start with low 2 and high 8.
+- `up` is its largest value minus `low`.
+- `down` is `high` minus its smallest value.
 
-| List | Largest minus low | High minus smallest | Best | Then low, high |
-|---|---|---|---|---|
-| `[1, 3, 6]` | 6 minus 2 = 4 | 8 minus 1 = 7 | 7 | 1, 8 |
-| `[0, 5]` | 5 minus 1 = 4 | 8 minus 0 = 8 | 8 | 0, 8 |
+Keep the best distance, then let the new list move `low` and `high`. This is a single pass that keeps a running minimum and maximum.
 
-The answer is 8.
+The picture below runs it on the fourth example. Watch the grid: two sums now cover a whole column, one new list with every list before it.
+
+<figure data-figure="walk"></figure>
+
+### Why nothing is missed
+
+Take any two lists. One of them arrives later. At that moment `low` and `high` already include the earlier one, so its values can't beat `up` and `down`. And neither sum is ever a distance that doesn't count, because `low` and `high` come only from earlier lists.
+
+That last part depends on the order. Measure first, then update. On `[[3, 4], [0, 10]]`, updating first sets `low` to 0 from the second list. Then its own 10 is measured against its own 0, and the code returns 10. The answer is 7.
+
+Both sums matter too. On `[[1, 10], [0, 2]]`, the farthest pair is 10 and 0, which is `down`. Code that only works out `up` returns 1.
+
+### Cost
+
+There are `m` lists. Each takes two reads, two sums and a few comparisons, whatever its length. That is O(m) time. Only `low`, `high` and the best distance are kept, so it is O(1) space.

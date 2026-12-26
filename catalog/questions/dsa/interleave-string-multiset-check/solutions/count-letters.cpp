@@ -5,13 +5,15 @@ using namespace std;
 class Solution {
 public:
     string multisetCheck(string a, string b, string c) {
-        vector<int> counts(26, 0);
+        vector<int> counts(26, 0); // one count for each letter, A to Z
         string all = a + b;
         for (size_t i = 0; i < all.size(); i++) {
-            counts[all[i] - 'A']++;
+            int slot = all[i] - 'A';
+            counts[slot]++; // c must use one more of this letter
         }
         for (size_t i = 0; i < c.size(); i++) {
-            counts[c[i] - 'A']--;
+            int slot = c[i] - 'A';
+            counts[slot]--; // c uses one of this letter
         }
         for (size_t i = 0; i < counts.size(); i++) {
             if (counts[i] != 0) {

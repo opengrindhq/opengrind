@@ -2,6 +2,10 @@ A keyboard works normally for every key except `i`. Each time the faulty `i` key
 
 You are given a string `s`. Type its characters one at a time, from the first to the last, starting with an empty screen. Return the text left on the screen.
 
+The picture shows the keys of the second example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= s.length <= 100`

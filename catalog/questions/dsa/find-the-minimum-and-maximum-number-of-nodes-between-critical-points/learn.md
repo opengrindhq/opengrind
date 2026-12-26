@@ -1,27 +1,29 @@
 ## Pattern
 
-One pass over a list, with a few numbers kept about the points found so far.
+One pass over a linked list, remembering only two earlier positions.
 
 ## Key insight
 
-Any two turning points are at some positions in the list. The closest pair is always two neighbours in the list of turning points, so the smallest gap comes from consecutive points. The widest spread is the distance from the first turning point to the last one. Nothing else needs to be stored.
+For each turning point, the nearest one behind it is the last one met, and the farthest is the first one in the list. Every other turning point behind it lies between those two, so it can't give the smallest or the largest distance.
 
 ## Questions that lead there
 
-1. To decide whether one node is a turning point, which two nodes do you look at?
-2. Why does a node with an equal neighbour not count?
-3. What two numbers does the answer need, and how do they relate to the positions of the turning points?
-4. As you walk, which turning point do you need to remember, and which one can you let go of?
-5. If you know the positions of all turning points, which pair gives the smallest gap?
-6. Which pair gives the largest spread, and does it have to be next to each other?
+1. Show `question`. Which nodes are turning points, and why is neither of the two equal nodes one?
+2. Which other nodes must you look at to judge one node? Which nodes can never count?
+3. Show `spot`, then step through it. Where does the walk start and stop?
+4. Suppose you wrote down every turning point's position. How many pairs could there be in a list of 100,000 nodes?
+5. You have just reached a turning point. Which one behind it is the nearest? Which one is the farthest?
+6. What about the ones between those two? Do you need to measure them?
+7. So which positions must you remember? Show `measure`, then step through it.
+8. What should you return when the walk finds only one turning point?
 
 ## Traps
 
-- **Counting equal neighbours.** Ask: "Is a node in a flat run higher than both of its neighbours?" Let them run `plateau-trap`.
-- **Measuring only neighbouring turning points.** Ask: "Could two turning points that are not next to each other be further apart?" Let them run `spread-trap`.
+- **Letting a tie count.** Ask: "Is a node strictly higher than a neighbour with the same value?" Show the picture tie-trap, step through it, then let them run `plateau-trap`.
+- **Taking the widest gap between neighbouring turning points as the largest distance.** Ask: "Could two turning points with another between them be further apart?" Let them run `spread-trap`.
+- **Forgetting the case of one turning point.** The smallest distance was never set. Ask what the code returns then. Let them run `one-peak`.
 
 ## Prerequisites
 
 - Walking a linked list with a previous and a current node.
-- Comparing a value with both of its neighbours.
-- Keeping a running minimum.
+- Keeping the smallest value seen so far.

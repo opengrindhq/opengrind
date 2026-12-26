@@ -3,7 +3,7 @@ function distributeCandies(candies, numPeople) {
     let gift = 1;
     let person = 0;
     while (candies > 0) {
-        // The last gift is cut short when fewer candies are left than the gift size.
+        // The amount is the gift size, or the candies left if that is less.
         const amount = Math.min(gift, candies);
         result[person] += amount;
         candies -= amount;

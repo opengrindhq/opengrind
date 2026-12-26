@@ -17,5 +17,7 @@ def diameter(root):
             elif branch > second:
                 second = branch
         height[id(node)] = first
-        best = max(best, first + second)
+        # bend: the longest path whose highest node is this one.
+        bend = first + second
+        best = max(best, bend)
     return best

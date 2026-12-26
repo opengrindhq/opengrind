@@ -5,12 +5,12 @@ class Solution {
 public:
     char firstRepeated(string& s) {
         int counts[26] = {0};
-        for (char c : s) {
-            counts[c - 'a']++;
+        for (char ch : s) {
+            counts[ch - 'a']++;
         }
-        for (char c : s) {
-            if (counts[c - 'a'] >= 2) {
-                return c;
+        for (char ch : s) {
+            if (counts[ch - 'a'] >= 2) {
+                return ch;
             }
         }
         return '%';

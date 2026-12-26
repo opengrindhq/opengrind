@@ -16,7 +16,8 @@ function nthSuperUglyNumber(n, primes) {
         while (heap.size > 0 && heap.peek()[0] === value) {
             const [, j] = heap.pop();
             pointer[j]++;
-            heap.push([ugly[pointer[j]] * primes[j], j]);
+            const product = ugly[pointer[j]] * primes[j];
+            heap.push([product, j]);
         }
     }
     return ugly[n - 1];

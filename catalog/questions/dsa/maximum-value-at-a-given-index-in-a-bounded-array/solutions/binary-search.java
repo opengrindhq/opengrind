@@ -1,5 +1,6 @@
 class Solution {
-    private long getSum(long v, int n, int index) {
+    // The smallest total with v at index.
+    private long minSum(long v, int n, int index) {
         long total = v;
         long leftCount = index;
         if (v - 1 >= leftCount) {
@@ -25,7 +26,8 @@ class Solution {
         int ans = 1;
         while (lo <= hi) {
             long mid = lo + (hi - lo) / 2;
-            if (getSum(mid, n, index) <= maxSum) {
+            long needed = minSum(mid, n, index);
+            if (needed <= maxSum) {
                 ans = (int) mid;
                 lo = mid + 1;
             } else {

@@ -8,6 +8,8 @@ def word_wrap(words: list[str], width: int) -> int:
         while j < n and used + 1 + len(words[j]) <= width:
             used += 1 + len(words[j])
             j += 1
-        total += (width - used) ** 3
+        spare = width - used
+        cost = spare ** 3
+        total += cost
         i = j
     return total

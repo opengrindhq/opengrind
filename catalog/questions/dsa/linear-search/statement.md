@@ -1,6 +1,10 @@
-Given a list of integers `nums` and an integer `target`, return the index of the first position `i` where `nums[i]` equals `target`.
+You are given a list of integers `nums` and an integer `target`. Return the position of the first number in `nums` that equals `target`. Positions are counted from 0.
 
-If `target` does not appear in `nums`, return -1. Positions are counted from 0. The list may be in any order, sorted or not.
+If `target` is not in `nums`, return -1.
+
+The list can be in any order, and values may repeat. It can also be empty.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

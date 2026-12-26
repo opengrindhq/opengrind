@@ -21,7 +21,10 @@ def maximum_score(nums, k):
         hi = i
         while hi < n - 1 and score[hi + 1] <= score[i]:
             hi += 1
-        times[i] = (i - lo + 1) * (hi - i + 1)
+        starts = i - lo + 1
+        ends = hi - i + 1
+        blocks = starts * ends  # any start goes with any end
+        times[i] = blocks
 
     result = 1
     remaining = k

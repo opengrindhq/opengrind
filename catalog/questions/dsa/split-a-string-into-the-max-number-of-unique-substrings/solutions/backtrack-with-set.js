@@ -6,7 +6,8 @@ function maxUniqueSplit(s) {
     const seen = new Set();
     let best = 0;
     const extend = (start, pieces) => {
-        if (start === s.length) {
+        const left = s.length - start;  // letters still to cut
+        if (left === 0) {
             best = Math.max(best, pieces);
             return;
         }

@@ -8,14 +8,15 @@ public:
         vector<TreeNode*> level;
         if (root != nullptr) level.push_back(root);
         while (!level.empty()) {
+            // level reads left to right, so its first and last nodes are the two ends. A lone node is written once.
             result.push_back(level.front()->val);
             if (level.size() > 1) result.push_back(level.back()->val);
-            vector<TreeNode*> next;
+            vector<TreeNode*> nextLevel;
             for (TreeNode* node : level) {
-                if (node->left) next.push_back(node->left);
-                if (node->right) next.push_back(node->right);
+                if (node->left) nextLevel.push_back(node->left);
+                if (node->right) nextLevel.push_back(node->right);
             }
-            level = next;
+            level = nextLevel;
         }
         return result;
     }

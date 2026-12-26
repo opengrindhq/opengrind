@@ -1,27 +1,30 @@
 ## Pattern
 
-A simulation that becomes a single index formula once you read the grid in one order.
+Rotating an array, once the grid is read row by row as one line.
 
 ## Key insight
 
-Reading order turns the grid into one line. A shift is then just a move along that line, and moves wrap around the total cell count, not the row length.
+In reading order, the end of a row sits beside the start of the next. So a shift is one step along a line, and `k` shifts are one move of `k` places, wrapping round at the number of cells.
 
 ## Questions that lead there
 
-1. Where does the value in the last cell go after one shift?
-2. If you read the grid row by row, what does a shift do to the list of values?
-3. Which number do shifts wrap around: the row length, or the number of cells?
-4. If k is larger than the cell count, what does that tell you about the work?
-5. Once each value has a new position, how do you turn the list back into rows?
+1. Show `question`. In one shift, where does a value in the middle of a row go? The value at the end of the top row? The one in the last cell?
+2. How would you do it with no cleverness at all? Show `one-shift`, then step through it.
+3. After 3 shifts, as many as a row has cells, is the grid back as it was? After how many is it?
+4. So with `k = 8` and 6 cells, how many shifts really count?
+5. Write the values down in the order a shift moves. Show `one-line`. Where are 30 and 40 now?
+6. In that line, what does one shift do to a value? What do `k` shifts do?
+7. The value at place 4 must move 2 places, and the last place is 5. Where does it land? Show `new-places`, then step through it.
+8. How do you turn the new line back into rows?
 
 ## Traps
 
-- **Shifting rows alone.** Ask: "Where does the last value of the first row go?" Let them run `row-carry-trap`.
-- **Wrapping at the row length.** Ask: "Is a shift of a 2 by 3 grid the same as a shift of one row?" Let them run `modulo-trap`.
-- **Forgetting the single cell.** A one-cell grid never changes. Let them run `one-cell`.
+- **Shifting each row alone.** Ask: "Where does the last value of the top row go?" Let them run `row-carry-trap`.
+- **Wrapping at the row length.** Ask: "How many shifts does a value need to come back to its own cell?" Let them run `modulo-trap`.
+- **Taking off only one full round.** Ask what happens when there have been several rounds. Let them run `one-cell`.
+- **Cutting the line by the number of rows.** Each piece must be as long as a row. Let them run `one-row`.
 
 ## Prerequisites
 
-- Two-dimensional lists and their indices.
-- The modulo operator.
-- Reading a grid in row order.
+- Grids as lists of rows, and their indices.
+- The remainder operator.

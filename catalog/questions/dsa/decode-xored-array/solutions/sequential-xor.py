@@ -1,5 +1,8 @@
 def decode(encoded: list[int], first: int) -> list[int]:
-    res = [first]
+    arr = [first]
     for x in encoded:
-        res.append(res[-1] ^ x)
-    return res
+        # x is previous ^ element, so XORing it with previous leaves element.
+        previous = arr[-1]
+        element = previous ^ x
+        arr.append(element)
+    return arr

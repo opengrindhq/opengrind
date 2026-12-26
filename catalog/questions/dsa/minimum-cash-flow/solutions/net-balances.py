@@ -3,6 +3,11 @@ def min_cash_flow(money: list[list[int]]) -> int:
     balance = [0] * n
     for i in range(n):
         for j in range(n):
+            # Person i owes person j: out of one balance, into the other.
             balance[i] -= money[i][j]
             balance[j] += money[i][j]
-    return sum(b for b in balance if b > 0)
+    total = 0
+    for person in range(n):
+        if balance[person] > 0:
+            total += balance[person]
+    return total

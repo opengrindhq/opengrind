@@ -1,8 +1,12 @@
-An `m` by `n` grid holds only `1`s and `0`s. In every row, the `1`s come first and the `0`s follow. A `1` is a guard standing at a post, and a `0` is an empty post.
+An `m` by `n` grid `mat` holds only `1`s and `0`s. A `1` is a guard at a post, and a `0` is an empty post. In every row, all the `1`s come before all the `0`s.
 
-Row `i` is weaker than row `j` when row `i` has fewer guards. If both rows have the same number of guards, the row with the smaller index is the weaker one.
+A row with fewer guards is weaker. When two rows have the same number of guards, the one with the smaller index is weaker.
 
-Return the indices of the `k` weakest rows, ordered from weakest to strongest.
+Return the indices of the `k` weakest rows, from weakest to strongest. Rows are numbered from `0`.
+
+The picture shows the grid of the fourth example, where `k` is `3`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

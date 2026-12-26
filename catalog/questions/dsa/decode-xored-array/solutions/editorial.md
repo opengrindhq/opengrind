@@ -1,24 +1,40 @@
-## Sequential XOR propagation
+## Walk forward from the first element
 
-The encoding process sets `encoded[i] = arr[i] ^ arr[i + 1]`.
+Each value of `encoded` mixes two elements of the hidden array into one number. On its own, `encoded[1] = 5` could come from 1 and 4, from 0 and 5, or from many other pairs. We have to find the one pair that is really there.
 
-Because XOR is self-inverting (that is, `a ^ b = c` implies `b = a ^ c`), we can isolate `arr[i + 1]` by XORing both sides with `arr[i]`:
+One element is given: `arr[0]` is `first`. So we could guess `arr[1]`: try 0, 1, 2 and so on, until `arr[0] ^ guess` equals `encoded[0]`. Then guess `arr[2]` the same way. An element can be as large as 131,071. With 9,999 elements to find, that can take over a billion guesses.
 
-`arr[i + 1] = arr[i] ^ encoded[i]`
+We don't have to guess. Two facts about XOR give the element directly:
 
-We are given `arr[0] = first`. Knowing `arr[0]` allows us to find `arr[1] = arr[0] ^ encoded[0]`. From `arr[1]`, we can compute `arr[2] = arr[1] ^ encoded[1]`, and continue iteratively until all `n` elements are recovered.
+- A value XORed with itself is 0.
+- A value XORed with 0 stays as it is.
 
-### Walkthrough
+So if `previous ^ element = x`, XOR both sides with `previous`. The two copies of `previous` cancel, and `element = previous ^ x`. One XOR replaces up to 131,072 guesses.
 
-Consider `encoded = [2, 5, 1]` with `first = 3` (Example 1):
-1. Place the initial element: `arr = [3]`.
-2. For `encoded[0] = 2`: `arr[1] = 3 ^ 2 = 1`. Array becomes `[3, 1]`.
-3. For `encoded[1] = 5`: `arr[2] = 1 ^ 5 = 4`. Array becomes `[3, 1, 4]`.
-4. For `encoded[2] = 1`: `arr[3] = 4 ^ 1 = 5`. Array becomes `[3, 1, 4, 5]`.
+The picture below writes each value of `encoded` as one fact about two neighbours. Watch how filling in one row leaves only one empty cell in the next.
 
-All elements are uniquely reconstructed in a single pass.
+<figure data-figure="unlock"></figure>
 
-### Complexity
+The next picture shows why one XOR is enough, digit by digit. A one in the encoded value means the two neighbours differ in that column. A zero means they match.
 
-- Time: O(n), where `n` is the length of the original array (one more than `encoded`). We do one constant-time XOR operation per element.
-- Space: O(1) auxiliary space beyond the output array of length `n`.
+<figure data-figure="in-binary"></figure>
+
+### Why it's correct
+
+`arr[0]` is given, so it is right. If `arr[i]` is right, then `arr[i] ^ encoded[i]` is the only value that fits as `arr[i + 1]`. So each right element gives the next one, all the way to the end. Nothing is left to choose, so there is exactly one answer.
+
+An encoded value of 0 needs no special case. It means the two neighbours are equal, and XOR with 0 copies the element.
+
+### Two near misses
+
+The first is to XOR every encoded value with `first`. The picture below runs that mistake on the first example. The element after `first` comes out right, which hides the bug.
+
+<figure data-figure="always-first"></figure>
+
+It needs at least two encoded values to fail. On `encoded = [2, 3]` with `first = 1`, it returns `[1, 3, 2]` instead of `[1, 3, 0]`.
+
+The second is to put `first` in the answer, but start XORing from 0. On `encoded = [4, 7]` with `first = 3`, that returns `[3, 4, 3]` instead of `[3, 7, 0]`. Every element after the first is missing one XOR with 3. When `first` is 0 nothing is missing, so the bug hides there.
+
+### Cost
+
+There is one XOR for each value of `encoded`, so the time is O(n). The answer takes O(n) space, and the extra space is O(1).

@@ -1,4 +1,13 @@
 def preorder_traversal(root):
-    if root is None:
-        return []
-    return [root.val] + preorder_traversal(root.left) + preorder_traversal(root.right)
+    out = []
+
+    def visit(node):
+        if node is None:
+            return
+        value = node.val
+        out.append(value)
+        visit(node.left)
+        visit(node.right)
+
+    visit(root)
+    return out

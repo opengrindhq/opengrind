@@ -1,6 +1,10 @@
-A top-left to bottom-right diagonal in a rectangular grid starts at any cell along the first row or first column and steps down and to the right until it reaches the boundary of the grid.
+You get an `m x n` grid of integers `mat`. A diagonal starts at a cell in the first row or the first column. It steps one row down and one column to the right each time, until it leaves the grid.
 
-Given an `m x n` integer grid `mat`, sort the numbers along every top-left to bottom-right diagonal in non-decreasing order, reading each diagonal from its top-left end to its bottom-right end, and return the resulting grid.
+Sort the values on every diagonal, so that they never go down from its top-left end to its bottom-right end. Equal values stay next to each other. Every value stays on its own diagonal.
+
+<figure data-figure="question"></figure>
+
+Return the resulting grid.
 
 ## Constraints
 

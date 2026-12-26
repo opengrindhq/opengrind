@@ -6,25 +6,24 @@ def sort_transformed_array(nums: list[int], a: int, b: int, c: int) -> list[int]
     out = [0] * n
     left, right = 0, n - 1
     if a >= 0:
-        # The curve rises away from its turn, so the largest unplaced result is at an end. Fill from the back.
-        pos = n - 1
-        while left <= right:
-            if f(nums[left]) >= f(nums[right]):
-                out[pos] = f(nums[left])
-                left += 1
-            else:
-                out[pos] = f(nums[right])
-                right -= 1
-            pos -= 1
+        # A valley or a slope: nothing between the ends is above both, so place the largest result first, from the back.
+        pos, step = n - 1, -1
     else:
-        # The curve falls away from its turn, so the smallest unplaced result is at an end. Fill from the front.
-        pos = 0
-        while left <= right:
-            if f(nums[left]) <= f(nums[right]):
-                out[pos] = f(nums[left])
-                left += 1
-            else:
-                out[pos] = f(nums[right])
-                right -= 1
-            pos += 1
+        # A hill: nothing between the ends is below both, so place the smallest result first, from the front.
+        pos, step = 0, 1
+    while left <= right:
+        left_value = f(nums[left])
+        right_value = f(nums[right])
+        if a >= 0:
+            take_left = left_value >= right_value
+        else:
+            take_left = left_value <= right_value
+        if take_left:
+            value = left_value
+            left += 1
+        else:
+            value = right_value
+            right -= 1
+        out[pos] = value
+        pos += step
     return out

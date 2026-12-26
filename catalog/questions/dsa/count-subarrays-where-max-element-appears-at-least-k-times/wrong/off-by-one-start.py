@@ -7,5 +7,7 @@ def count_subarrays(nums: list[int], k: int) -> int:
         if value == top:
             positions.append(end)
         if len(positions) >= k:
-            total += positions[-k]
+            kth = positions[-k]
+            starts = kth
+            total += starts
     return total

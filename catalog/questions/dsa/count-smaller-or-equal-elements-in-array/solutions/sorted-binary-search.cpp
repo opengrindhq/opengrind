@@ -8,9 +8,20 @@ public:
         vector<int> sortedB(b);
         sort(sortedB.begin(), sortedB.end());
         vector<int> result;
-        result.reserve(a.size());
         for (int x : a) {
-            result.push_back((int)(upper_bound(sortedB.begin(), sortedB.end(), x) - sortedB.begin()));
+            // The count for x is always between lo and hi.
+            int lo = 0, hi = (int)sortedB.size();
+            while (lo < hi) {
+                int mid = (lo + hi) / 2;
+                int value = sortedB[mid];
+                if (value <= x) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            int count = lo;
+            result.push_back(count);
         }
         return result;
     }

@@ -1,2 +1,7 @@
 def sort_by_bits(arr: list[int]) -> list[int]:
-    return sorted(arr, key=lambda x: (bin(x).count("1"), x))
+    def key(x):
+        ones = bin(x).count("1")
+        return (ones, x)  # fewer 1 bits first; on a tie, the smaller value first
+
+    ranked = sorted(arr, key=key)
+    return ranked

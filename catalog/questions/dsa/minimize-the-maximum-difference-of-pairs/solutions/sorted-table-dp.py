@@ -1,14 +1,18 @@
 def minimize_max(nums: list[int], p: int) -> int:
     values = sorted(nums)
-    inf = float("inf")
-    # Each row holds, for every pair count k, the smallest widest gap using the first i sorted values.
-    two_back = [0] + [inf] * p  # the first 0 values
-    one_back = list(two_back)  # the first 1 value
+    inf = float("inf")  # too few values for that many pairs
+    # row[k] is the smallest widest gap that k pairs can have, using only the first i sorted values.
+    older = [0] + [inf] * p  # the first 0 values
+    prior = [0] + [inf] * p  # the first 1 value
     for i in range(2, len(values) + 1):
-        gap = values[i - 1] - values[i - 2]
-        row = [0] * (p + 1)
+        left = values[i - 2]
+        right = values[i - 1]
+        gap = right - left
+        row = [0] + [inf] * p
         for k in range(1, p + 1):
-            # Either the newest value stays unpaired, or it pairs with the value before it.
-            row[k] = min(one_back[k], max(two_back[k - 1], gap))
-        two_back, one_back = one_back, row
-    return one_back[p]
+            skip = prior[k]  # the newest value stays alone
+            before = older[k - 1]  # or it pairs with the value before it, on top of k - 1 pairs
+            widest = max(before, gap)
+            row[k] = min(skip, widest)
+        older, prior = prior, row
+    return prior[p]

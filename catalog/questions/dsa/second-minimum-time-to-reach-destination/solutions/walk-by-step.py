@@ -12,9 +12,10 @@ def second_minimum(n: int, edges: list[list[int]], time: int, change: int) -> in
             counts.append(k)
         reachable = {v for u in reachable for v in adj[u]}
         k += 1
+    # The lights depend only on how many roads have been crossed, so walk that many roads.
     t = 0
-    for _ in range(counts[1]):
-        if (t // change) % 2 == 1:
-            t = (t // change + 1) * change
-        t += time
+    for road in range(1, counts[1] + 1):
+        phase = t // change
+        leave = t if phase % 2 == 0 else (phase + 1) * change  # an odd phase is red: wait for green
+        t = leave + time
     return t

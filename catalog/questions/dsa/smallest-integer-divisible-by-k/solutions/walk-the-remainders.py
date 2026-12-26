@@ -1,8 +1,9 @@
 def smallest_repunit_div_by_k(k: int) -> int:
-    # Only the value modulo k matters: the next repunit is this one times 10 plus 1.
+    # Only what is left over after dividing by k is kept, never the repunit itself.
     rest = 0
     for length in range(1, k + 1):
-        rest = (rest * 10 + 1) % k
+        total = rest * 10 + 1
+        rest = total % k
         if rest == 0:
             return length
     return -1

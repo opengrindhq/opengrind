@@ -5,6 +5,8 @@ def min_cost_to_supply_water(wells, pipes):
         cheapest[a] = min(cheapest[a], cost)
         cheapest[b] = min(cheapest[b], cost)
     total = 0
-    for i, well in enumerate(wells, 1):
-        total += min(well, cheapest[i])
+    for house, well in enumerate(wells, 1):
+        pipe = cheapest[house]
+        pay = min(well, pipe)
+        total += pay
     return total

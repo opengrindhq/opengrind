@@ -1,8 +1,10 @@
-There are `n` gardens, numbered from 1 to `n`. A list of paths joins pairs of gardens: `paths[i] = [x, y]` means that gardens `x` and `y` are joined, and they are different gardens. Every garden is joined to at most three other gardens.
+There are `n` gardens, numbered from 1 to `n`. Each entry `paths[i] = [x, y]` is a path that joins gardens `x` and `y`. No garden is on more than three paths.
 
-Plant one of four flower types, numbered 1 to 4, in every garden, so that any two gardens joined by a path have different flower types. Gardens with no path between them may share a type.
+Plant one flower type in every garden. There are four types, numbered 1 to 4. Two gardens joined by a path must get different types.
 
-Return an array `answer` of length `n`, where `answer[i]` is the flower type planted in garden `i + 1`. Any valid planting is accepted. A valid planting always exists under these limits.
+<figure data-figure="question"></figure>
+
+Return an array `answer` of length `n`, where `answer[i]` is the type planted in garden `i + 1`. A valid planting always exists. If there are several, return any of them.
 
 ## Constraints
 

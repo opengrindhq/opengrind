@@ -4,7 +4,7 @@
  */
 function largestLocal(grid) {
     const n = grid.length;
-    const res = Array.from({ length: n - 2 }, () => new Array(n - 2));
+    const res = Array.from({ length: n - 2 }, () => new Array(n - 2).fill(0));
     for (let r = 0; r < n - 2; r++) {
         for (let c = 0; c < n - 2; c++) {
             let mx = 0;

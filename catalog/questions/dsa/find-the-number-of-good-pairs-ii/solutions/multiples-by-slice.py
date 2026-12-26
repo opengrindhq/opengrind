@@ -11,7 +11,8 @@ def number_of_pairs(nums1, nums2, k):
         if t > top:
             continue
         if t not in answer_for:
-            # Add the tallies at t, 2t, 3t and so on: every value of nums1 that t divides.
+            # Add the slots t, 2t, 3t and so on: the only values t divides.
             answer_for[t] = sum(count[t::t])
-        total += answer_for[t]
+        pairs = answer_for[t]
+        total += pairs
     return total

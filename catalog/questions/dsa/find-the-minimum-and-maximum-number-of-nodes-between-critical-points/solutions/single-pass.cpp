@@ -9,16 +9,21 @@ public:
         int first = -1;
         int last = -1;
         int minGap = INT_MAX;
+        int maxGap = -1;
         ListNode* prev = head;
         ListNode* cur = head->next;
         int index = 1;
         while (cur->next != nullptr) {
             ListNode* nxt = cur->next;
-            if ((cur->val > prev->val && cur->val > nxt->val) || (cur->val < prev->val && cur->val < nxt->val)) {
+            bool peak = cur->val > prev->val && cur->val > nxt->val;
+            bool valley = cur->val < prev->val && cur->val < nxt->val;
+            if (peak || valley) {
                 if (first == -1) {
                     first = index;
                 } else {
-                    minGap = min(minGap, index - last);
+                    int gap = index - last;
+                    minGap = min(minGap, gap);
+                    maxGap = index - first;
                 }
                 last = index;
             }
@@ -27,6 +32,6 @@ public:
             index++;
         }
         if (first == -1 || first == last) return {-1, -1};
-        return {minGap, last - first};
+        return {minGap, maxGap};
     }
 };

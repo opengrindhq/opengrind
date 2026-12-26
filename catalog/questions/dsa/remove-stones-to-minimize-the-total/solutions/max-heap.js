@@ -35,10 +35,11 @@ class MaxHeap {
  */
 function minStoneSum(piles, k) {
     const heap = new MaxHeap(piles);
-    for (let i = 0; i < k; i++) {
-        const top = heap.top();
-        // Removing floor(top / 2) leaves top - floor(top / 2) stones in the pile.
-        heap.replaceTop(top - Math.floor(top / 2));
+    for (let op = 0; op < k; op++) {
+        const size = heap.top();
+        const removed = Math.floor(size / 2);
+        const kept = size - removed;  // an odd pile keeps the larger part
+        heap.replaceTop(kept);
     }
     return heap.items.reduce((a, b) => a + b, 0);
 }

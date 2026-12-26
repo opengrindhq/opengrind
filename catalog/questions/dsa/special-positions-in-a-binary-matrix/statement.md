@@ -1,8 +1,10 @@
-You are given a grid `mat` with `m` rows and `n` columns. Every cell holds either a `0` or a `1`.
+You are given a grid `mat` with `m` rows and `n` columns. Every cell holds `0` or `1`.
 
-A cell is *special* when it holds a `1`, and every other cell in its row and every other cell in its column holds a `0`.
+A cell is *special* when it holds the only `1` in its row and the only `1` in its column.
 
-Return how many special cells the grid has.
+Return the number of special cells. If there are none, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

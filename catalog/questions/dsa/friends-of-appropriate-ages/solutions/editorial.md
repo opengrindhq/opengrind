@@ -1,19 +1,47 @@
 ## Check every pair of people
 
-Take each ordered pair of different people `x` and `y`. Apply the three rules: if none of them stops the request, count it. Checking all pairs is correct and simple, but with 20,000 people there are about 400 million pairs, so it is O(n^2) time and O(1) space.
+The rules compare two people, so the answer seems to need a look at every two people. With a big crowd, that is a lot of looking.
+
+Start there anyway. Take each person as the asker, with age `x`. Their limit is half of `x`, plus 7. Then go through everyone else and count the ages `y` that are above the limit and not above `x`.
+
+The third rule never changes the answer. If `y` is over 100 and `x` is under 100, then `y` is older, and the second rule has already stopped it.
+
+The picture below runs this on the first example. Each row is an asker, each column a person asked. Compare the two rows of any repeated age.
+
+<figure data-figure="every-pair"></figure>
+
+No pair is skipped, so the count is right. But 20,000 people make about 400 million pairs. That is O(n²) time and O(1) space, which is too slow.
 
 ## Count people per age, then add up allowed ages
 
-People of the same age follow the same rules. So only the number of people at each age matters. There are only 120 ages, so keep a tally for each one.
+The rows of two people aged 18 say the same thing. They have the same limit and may ask the same ages. So the answer depends only on how many people have each age, and there are just 120 ages.
 
-For each age `x` that someone has, go through the ages `y` that `x` may ask. Each person of age `x` sends a request to each person of age `y`, so the pair of ages adds `count[x] * count[y]` requests. When `x` and `y` are the same age, a person cannot ask themselves, so take one off the count.
+First, count them. The picture below keeps one tally for each age.
 
-On the first example, `ages = [20, 18, 25]`, the tallies are 18: 1, 20: 1, 25: 1.
+<figure data-figure="tally"></figure>
 
-| Asker age `x` | Allowed `y` (above `x`'s limit, not older) | Requests |
-|---|---|---|
-| 18 | none (the limit is 16, and the only age in 17 to 18 is its own, a self-pair) | 0 |
-| 20 | 18 (above 17) | 1 × 1 = 1 |
-| 25 | 20 (above 19.5), and not 18 | 1 × 1 = 1 |
+Now take one age `x` at a time, for all its people at once. If `y` is a different age that `x` may ask, every person of age `x` asks every person of age `y`. That is `count[x] × count[y]` requests in one multiplication.
 
-The total is 2. The loops cover at most 120 times 120 pairs of ages, so the time does not grow with the number of people: O(n) time to count, O(1) space.
+When `y` is the same age, each person asks everyone in the group but themselves. That is `count[x] × (count[x] - 1)`.
+
+The picture below runs it. The tinted stretch is the range of ages `x` may ask, and the grid holds the requests from one age to another. Watch the range move right as the asker gets older.
+
+<figure data-figure="by-age"></figure>
+
+One cell now stands for a whole block of the first grid. The two 20s asking the two 18s took four cells there and take one here. For 20,000 people, 400 million cells become at most 120 × 120 = 14,400.
+
+This is counting by value: keep a tally for each value when there are few values and many items.
+
+### Why nothing is missed
+
+Every request goes from one age to one age, so it lands in exactly one cell of the small grid. The cell counts all of them, since the rules read nothing but the two ages. Only a request to oneself has to come off, and that can happen only where both ages are equal.
+
+Two slips are common. The first is letting in an age exactly at the limit. On `ages = [34, 24]` the limit is 24, so the answer is 0, but that mistake returns 1.
+
+The second is taking off the self-request when the age can't ask itself at all. On `ages = [14, 14, 14]` nobody may ask anybody. Subtract inside the allowed range only, or the total falls below 0.
+
+The code rounds the limit down. An asker of 25 has a limit of 19.5, and a whole age is above 19.5 exactly when it is above 19.
+
+### Cost
+
+Counting reads each person once, which is O(n). The two loops over ages do at most 14,400 steps, however many people there are. So the time is O(n), and the 121 tallies are O(1) space.

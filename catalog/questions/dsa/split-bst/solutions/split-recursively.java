@@ -1,19 +1,25 @@
 class Solution {
     public List<TreeNode> splitBst(TreeNode root, int target) {
-        TreeNode[] parts = split(root, target);
-        return Arrays.asList(parts[0], parts[1]);
+        TreeNode[] whole = split(root, target);
+        TreeNode small = whole[0], big = whole[1];
+        return Arrays.asList(small, big);
     }
 
-    // Returns the roots of the small part and the big part of the subtree at node.
+    // Splits the subtree at node. Returns the top of its small part and of its big part.
     private TreeNode[] split(TreeNode node, int target) {
         if (node == null) return new TreeNode[]{null, null};
+        TreeNode[] parts;
         if (node.val <= target) {
-            TreeNode[] parts = split(node.right, target);
-            node.right = parts[0];
-            return new TreeNode[]{node, parts[1]};
+            TreeNode[] below = split(node.right, target);
+            TreeNode small = below[0], big = below[1];
+            node.right = small;
+            parts = new TreeNode[]{node, big};
+        } else {
+            TreeNode[] below = split(node.left, target);
+            TreeNode small = below[0], big = below[1];
+            node.left = big;
+            parts = new TreeNode[]{small, node};
         }
-        TreeNode[] parts = split(node.left, target);
-        node.left = parts[1];
-        return new TreeNode[]{parts[0], node};
+        return parts;
     }
 }

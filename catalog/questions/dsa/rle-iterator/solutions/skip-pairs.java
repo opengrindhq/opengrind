@@ -16,8 +16,13 @@ class RLEIterator {
             pair += 2;
             left = pair < encoding.length ? encoding[pair] : 0;
         }
-        if (pair >= encoding.length) return -1;
-        left -= want;
-        return encoding[pair + 1];
+        int answer;
+        if (pair >= encoding.length) {
+            answer = -1;
+        } else {
+            left -= want;
+            answer = encoding[pair + 1];
+        }
+        return answer;
     }
 }

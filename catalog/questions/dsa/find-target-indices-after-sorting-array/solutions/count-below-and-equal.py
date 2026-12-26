@@ -1,4 +1,12 @@
 def target_indices(nums: list[int], target: int) -> list[int]:
-    below = sum(1 for v in nums if v < target)
-    equal = sum(1 for v in nums if v == target)
-    return list(range(below, below + equal))
+    below = 0
+    equal = 0
+    for v in nums:
+        if v < target:
+            below += 1
+        elif v == target:
+            equal += 1
+    positions = []
+    for i in range(equal):
+        positions.append(below + i)
+    return positions

@@ -10,7 +10,8 @@ function countEqualSubsequences(arr) {
         for (let i = 0; i < c; i++) {
             power = (power * 2) % MOD;
         }
-        total = (total + power - 1 + MOD) % MOD;
+        const added = power - 1;
+        total = (total + added) % MOD;
     }
     return total;
 }

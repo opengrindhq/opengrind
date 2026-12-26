@@ -1,28 +1,32 @@
 ## Pattern
 
-Two pointers in the same direction to partition a sequence into contiguous uniform blocks.
+One pass that remembers where the current run started, and measures the run when it ends. It is a small case of two pointers moving the same way.
 
 ## Key insight
 
-A run of identical characters is defined by its start index and the first index where the character changes (or the string ends). By scanning up to index `n`, the end of the string acts as a sentinel character change, ensuring the final group is handled by the exact same logic.
+A run ends when a different letter comes, or when the string is over. If the loop goes one position past the last letter, one check handles both.
 
 ## Questions that lead there
 
-1. How do you recognize when a block of identical characters ends?
-2. What is the length of a run starting at index `i` and ending just before index `j`?
-3. What is the inclusive end index of that run?
-4. How can you handle the last group in the string without duplicating code after the loop?
-5. Does a group of size exactly 3 count as large?
+1. Show `question`. Which runs do you see, and which are large?
+2. You read the letters one at a time. At which moment do you know that a run is over?
+3. What must you remember from earlier in the run to write its pair?
+4. The run started at `start`, and the first different letter is at `i`. How long is the run? Where is its last letter?
+5. Show `walk`, then step through it until the first run ends. Was it large? Where does the next run start?
+6. What happens to a run that is too short? Step on past the letter on its own.
+7. Show `last-run-lost`, then step through it. What would have ended the last run?
+8. How could the same check end it? Go back to `walk` and look at its last step.
+9. How many steps does the loop take for `n` letters?
 
 ## Traps
 
-- **Missing the end-of-string group.** Ending the scan at index `n - 1` without checking the last run fails on `large-at-end`.
-- **Strict inequality.** Requiring length strictly greater than 3 excludes valid 3-character groups on `exact-three-chars` and `three-chars-all-equal`.
-- **Adjacent large groups.** Failing to reset the start index properly when one large group immediately follows another fails on `adjacent-large-groups`.
-- **Same letter, separate groups.** Counting a letter across the whole string, instead of per run, merges the two groups of the same letter on `same-letter-twice`.
-- **Single character inputs.** Not supporting strings with fewer than 3 characters fails on `single-char` and `two-chars`.
+- **Losing the last run.** Stopping at the last letter fails on `large-at-end`. Ask which line writes the run that reaches the end.
+- **Asking for more than three.** A run of exactly three is large. Let them run `exact-three-chars`.
+- **Ending the pair at i.** When the run ends, i is already on the next letter. Let them run `example-1`, and ask what is at the end position they wrote.
+- **Starting the next run one too late.** The letter that ends a run is the first of the next one. Moving start past it fails on `adjacent-large-groups`.
+- **Counting a letter over the whole string.** Two runs of the same letter are separate. Let them run `same-letter-twice`.
 
 ## Prerequisites
 
-- String traversal with indices.
-- Two-pointer techniques for interval tracking.
+- Reading a string by position.
+- Working out a length from two positions.

@@ -1,26 +1,31 @@
 ## Pattern
 
-Precompute heights and depths once, then answer each query from values shared along the path to the root.
+Compute every subtree's height from the leaves up, then pass each node its answer from the root down.
 
 ## Key insight
 
-After one subtree is removed, the deepest remaining node hangs off an ancestor of the removed node. So the answer for a node depends only on its ancestors, and that value can be passed down the tree once.
+A node that stays when a parent is cut also stays when only its child is cut. So a child's answer is the larger of its parent's answer and one new sum: how deep the parent still reaches, by itself or through its other side.
 
 ## Questions that lead there
 
-1. If you remove one subtree, which nodes can be the deepest ones left?
-2. Where does a remaining deepest node attach to the tree, relative to the removed node?
-3. At one ancestor, what is the deepest node that stays, if the removed side is cut away?
-4. How many queries are there, and how long is one walk from a node to the root?
-5. Can the value at an ancestor be computed once and reused by every node below it?
-6. What happens to the answer when the removed subtree holds the deepest node, and the other branch is short?
+1. Show `question`. Which nodes go, and how tall is what stays?
+2. How would you answer one query with no cleverness? Show `measure-again`, then step through it.
+3. With 10,000 queries on 100,000 nodes, how many visits is that?
+4. Pick any node that stays. Going up from it, where do you meet the path from the root to the cut node?
+5. At one ancestor, what do you need to know about its other side to say how deep it goes? What if there is no other side?
+6. Show `climb`, then step through it. For the cut at 4, which ancestor gives the answer?
+7. Compare the climbs from 7 and from 8. Which sums were done twice?
+8. If the parent already has its answer, what is left to work out for the child?
+9. Which order lets every parent go before its children? Show `hand-down`, then step through it.
+10. At node 4, why does the number from above win? At node 6, why does it lose?
 
 ## Traps
 
-- **Looking only at the parent.** Ask: "Can the deepest node hang off a higher ancestor?" Let them run `grand-branch`.
-- **Dropping the height by one.** Ask: "How long is the next branch once the deepest one is cut?" Let them run `chain-with-branch`.
+- **Looking only at the parent.** Ask: "Can a side higher up reach deeper?" Let them run `grand-branch`.
+- **Dropping the height by one.** Ask: "Once the longest side is cut, how long is the next one?" Let them run `chain-with-branch`.
+- **Leaving out the link to the other side.** The other child sits one level below the parent. Ask them to count the links by hand, then run `example-1`.
 
 ## Prerequisites
 
-- Depth and height of a binary tree, and the difference between them.
-- Breadth-first or depth-first traversal, and how a parent is visited before its children.
+- Depth and height of a node in a binary tree, and the difference between them.
+- Visiting a tree level by level, so a parent comes before its children.

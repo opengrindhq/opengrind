@@ -1,28 +1,32 @@
 ## Pattern
 
-Turn each point into an angle, then find the densest run of angles that fits in one window.
+Turn each point into a direction, put the directions in order, and slide a window over them. The list is written twice, because directions go round in a circle.
 
 ## Key insight
 
-Once the directions are sorted, a wedge is a run of neighbours. Slide its start forward and its far end only moves forward, so one pass with two indices finds the best wedge. The wedge can pass east, so the list has to repeat a full turn later.
+A best wedge can always start at a point, and in the ordered list its points are neighbours. When the start moves forward the far edge does too, so the end of the window never goes back.
 
 ## Questions that lead there
 
-1. How many wedges would you have to try if you tried one for every possible angle?
-2. If the best wedge starts at one point's direction, which other directions can it hold?
-3. When the wedge starts somewhere else, does the far end move forward or back?
-4. A wedge that is turned past east holds directions near 360 and near 0. How could a sorted list show that?
-5. Two points on the same ray: can the wedge hold both? What does that mean for counting?
+1. Show `question`. The watcher can't move. What one number about a point decides whether a wedge holds it?
+2. Which point has no such number, and what do we do with it?
+3. There is no end of ways to face. Show `turn`. What does the wedge lose when it turns until its first edge touches a point?
+4. So which starts are enough to try? Show `every-start`, then step through it.
+5. From 315 degrees on to 45 degrees, how far is the turn?
+6. How many turns is that for 100,000 points? What is measured again and again?
+7. If the directions are in order, where in the list are the points of one wedge?
+8. Show `slide`. When the start moves on, can the far edge move back?
+9. The wedge that starts at 315 degrees passes east. How can one list show it as an unbroken run? Step to the end.
 
 ## Traps
 
-- **Forgetting the wrap.** Ask: "What happens to a wedge that crosses east?" Let them run `wrap-trap`.
-- **Collapsing points on one ray.** Ask whether points in the same direction are seen together. Let them run `zero-angle-ray`.
-- **Comparing angles exactly.** Ask whether a difference that should be exactly 90 degrees comes out as 90 in floating point. Let them run `exact-right-angle`.
-- **Losing the points at the spot.** Ask what is seen when the watcher turns around. Let them run `at-location-two`.
+- **Forgetting that directions go round.** Ask: "What comes after 359 degrees?" Let them run `wrap-trap`.
+- **Keeping each direction once.** Ask whether two points in the same direction are both seen. Let them run `zero-angle-ray`.
+- **Comparing angles exactly.** Ask whether two directions 90 degrees apart always differ by 90 on a computer. Let them run `exact-right-angle`.
+- **Losing the points at the spot.** Ask which way the watcher must face to see them. Let them run `at-location-two`.
 
 ## Prerequisites
 
-- Angles and `atan2`, and comparing angles with a small tolerance.
-- Sorting and a two-pointer window over a sorted list.
-- Why a window that only moves forward is enough.
+- Angles in degrees, and `atan2` to get a point's direction.
+- Sorting, and a window with two ends that only move forward.
+- Comparing decimal numbers with a small margin.

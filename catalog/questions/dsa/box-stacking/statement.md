@@ -1,10 +1,14 @@
 You are given n box types. Box type i has a height `height[i]`, a width `width[i]` and a length `length[i]`.
 
-Any box type may be used any number of times. Each box can be turned so that any of its three faces is the base. Its height is then the side that is not part of the base.
+You have as many boxes of each type as you like, and you can turn each box any way before you place it. The two sides it lies on make its base, and the third side is its height in the stack.
 
-A box can be placed directly on top of another box only if both sides of its base are strictly smaller than the two sides of the base of the box underneath. A base may also be turned in its plane, so compare the smaller side with the smaller side and the larger side with the larger side. Each box in the stack picks its own base, so one type can appear more than once in a stack, turned differently each time.
+A box can go directly on top of another only if its base is strictly smaller on both sides: its shorter base side is less than the shorter base side of the box below, and its longer base side is less than the longer one below. Equal sides don't count as smaller.
 
-Build the stack as tall as possible, and return its total height.
+One type can appear more than once in a stack, turned a different way each time.
+
+Build the tallest stack you can, and return its total height.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

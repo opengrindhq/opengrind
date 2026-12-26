@@ -1,4 +1,4 @@
-# Wrong on purpose: stops scanning at N = 100,000 (the input size limit), so large X runs out of N first.
+# Wrong on purpose: stops scanning at N = 100,000 (the input size limit), so a large x runs out of N first.
 def first_terms(x: int) -> list[int]:
     result = []
     n = 0

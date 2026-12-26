@@ -1,5 +1,5 @@
 def find_kth_bit(n: int, k: int) -> str:
-    # Wrong on purpose: read the right half in order, not backwards.
+    # Wrong on purpose: read the right half forwards, not backwards.
     flipped = False
     while n > 1:
         middle = 1 << (n - 1)

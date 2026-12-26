@@ -1,17 +1,41 @@
-## Walk down with the two ancestors
+## Hand each node the two values above it
 
-Every node at depth two or more is the last node of exactly one triplet. Its parent and grandparent are the two nodes above it. So the answer is the number of such nodes whose sum with those two values is strictly above x.
+A triplet is three nodes in a line, one under the other. The hard part is that a node knows its children but not the nodes above it.
 
-Walk the tree once, from the root down. Each stack entry holds a node, its depth, and the values of its parent and grandparent. When you pop a node at depth two or more, add its value to the two carried values and compare the sum with x. Then push its children, passing this node's value down as their parent value, and the carried parent value down as their grandparent value.
+The slow way is to take each node in turn and search for it from the root, to find its parent and grandparent. One search can look at every node. A tree of 100,000 nodes can be a single chain, and then the searches take about 5 billion steps in all.
 
-The walk visits every node once, so it takes O(n) time. The stack holds only the nodes waiting on the way down, so the space is O(h), where h is the height of the tree. For a chain that is O(n).
+But each search only finds again what we already passed on the way down. So don't search: hand the values down.
 
-Searching for each node's ancestors from the root instead would cost O(n) per node, which is O(n squared) on a chain. The single walk avoids that.
+Start by naming a triplet by its last node. A node has one parent and one grandparent at most, so it is the last node of at most one triplet. Count the last nodes, and every triplet is counted exactly once.
 
-Walkthrough on the first example: the tree 5, 2, 8, 1, 4, null, 9 with x = 10. The nodes at depth two are 1, 4 and 9.
+Now walk the tree from the root. Each node waits on a stack with three things: its depth, its grandparent's value and its parent's value. When a node comes off, its own parent becomes the grandparent of its children, and the node itself becomes their parent. So it hands its children those two values.
 
-- Node 1 under 2 under 5: 5 + 2 + 1 = 8. Not above 10.
-- Node 4 under 2 under 5: 5 + 2 + 4 = 11. Count it.
-- Node 9 under 8 under 5: 5 + 8 + 9 = 22. Count it.
+The picture below runs this with `x = 6`. Watch the two values the 4 hands to the 5.
 
-The answer is 2.
+<figure data-figure="carry"></figure>
+
+This is a depth-first traversal that carries two values.
+
+### Why it's correct
+
+The root starts with two zeros, which stand for missing nodes. After two steps down, both have been replaced by real values. So at depth 2 or more, the two values are the node's grandparent and parent. The walk reaches every node once, so it checks every triplet once.
+
+The depth check matters, because a stand-in 0 still gives a sum. On `lone-negative`, a single node of -4 with `x = -5`, that sum is greater than `x`. Without the depth check the code returns 1. The answer is 0.
+
+The sum must be strictly greater than `x`. On `exact-threshold`, the chain 1, 2, 3 with `x = 6`, using "at least" returns 1. The answer is 0.
+
+### Two shortcuts that fail
+
+The first adds only a parent and its child. Here it is on the same tree. Watch the pair 3 and 4.
+
+<figure data-figure="pairs"></figure>
+
+The second looks for triplets only at the leaves, the nodes with no children. Watch the 3 in this chain.
+
+<figure data-figure="leaves-only"></figure>
+
+A triplet can end anywhere from depth 2 down, so every such node must be asked.
+
+### Cost
+
+Each node goes on the stack once and comes off once, with one sum. So the time is O(n), where `n` is the number of nodes. The stack holds at most about one waiting node for each level, so the space is O(h), where `h` is the height of the tree. On a single chain, recursion would go 100,000 calls deep. The explicit stack avoids that.

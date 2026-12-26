@@ -1,9 +1,13 @@
-Given an array `target` of `n` positive integers, imagine a second array that starts with `n` ones. You may repeat this move as often as you like:
+You start with an array of `n` ones. One move does this:
 
-- Find the sum `x` of all the values in the second array right now.
-- Pick any position `i` and set the value at that position to `x`.
+- Add up all the values in the array right now. Call the sum `x`.
+- Pick any one position and set its value to `x`.
 
-Return `true` if the second array can end up exactly equal to `target`, and `false` otherwise.
+You may make as many moves as you like, including none. Given an array `target` of `n` positive integers, return `true` if the moves can turn the ones into exactly `target`, position by position. Return `false` otherwise.
+
+The picture below shows the ones and the target of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -16,6 +16,7 @@ class Solution {
         tin = new int[n];
         low = new int[n];
         Arrays.fill(tin, -1);
+        Arrays.fill(low, -1);
         timer = 0;
         found = new ArrayList<>();
         visit(0, -1);
@@ -24,15 +25,16 @@ class Solution {
     }
 
     private void visit(int v, int parentEdge) {
-        tin[v] = low[v] = timer++;
+        int reach = timer++; // the smallest number this part can get back to
+        tin[v] = low[v] = reach;
         for (int[] step : adj.get(v)) {
             int to = step[0], idx = step[1];
             if (idx == parentEdge) continue;
             if (tin[to] != -1) {
-                low[v] = Math.min(low[v], tin[to]);
+                low[v] = reach = Math.min(reach, tin[to]);
             } else {
                 visit(to, idx);
-                low[v] = Math.min(low[v], low[to]);
+                low[v] = reach = Math.min(reach, low[to]);
                 if (low[to] > tin[v]) {
                     found.add(new int[] {Math.min(v, to), Math.max(v, to)});
                 }

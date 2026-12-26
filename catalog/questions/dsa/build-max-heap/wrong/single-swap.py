@@ -1,5 +1,5 @@
 def build_max_heap(arr: list[int]) -> None:
-    # Wrong on purpose: swaps once with the larger child and never sinks the moved value any further.
+    # Wrong on purpose: swaps at most once with the larger child and never checks the value again in its new place.
     n = len(arr)
     for start in range(n // 2 - 1, -1, -1):
         largest = start

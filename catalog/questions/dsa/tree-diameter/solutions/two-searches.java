@@ -6,12 +6,14 @@ class Solution {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
         }
-        int end = search(adj, 0)[0];
-        return search(adj, end)[1];
+        int end = farthest(adj, 0)[0];
+        int[] last = farthest(adj, end);
+        int far = last[0], diameter = last[1]; // a longest path runs from end to far
+        return diameter;
     }
 
     // Breadth-first search from start: the farthest node reached, and its distance.
-    private int[] search(List<List<Integer>> adj, int start) {
+    private int[] farthest(List<List<Integer>> adj, int start) {
         int n = adj.size();
         int[] dist = new int[n];
         Arrays.fill(dist, -1);

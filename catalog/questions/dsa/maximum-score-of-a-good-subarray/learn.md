@@ -1,27 +1,34 @@
 ## Pattern
 
-Fix one position and grow a range outward from it, choosing the side that keeps the best value longest.
+Two pointers that start together at `k` and move apart. Each step makes a greedy choice: take in the higher neighbour.
 
 ## Key insight
 
-The score of a window is set by its smallest value. As the window grows, that smallest value can only fall. For each possible smallest value, the best window is the widest one around `k` that stays above it, and widening toward the larger neighbour walks through all of those windows.
+A window that takes in the lower neighbour but stops before the higher one can always add the higher one. It gets longer, and its smallest value stays the same. So the higher neighbour can come first every time.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. Which windows must it try, and how many are there?
-2. For one window, which single value decides its score?
-3. If you add a value to the window, what can happen to that smallest value?
-4. Imagine you could only ever add one neighbour. Which one would you add first, and why?
-5. When one side runs out, what is left to do?
+1. Show `question`. Which two things decide a window's score?
+2. How would you find the best good window with no cleverness? Show `every-window`, then step through it.
+3. How many good windows can there be for 100,000 values?
+4. When a window takes in one more value, what can happen to its smallest value? Can it ever go up?
+5. Show `two-neighbours` up to the window. Which two values could it take in next?
+6. Take in only the lower one. What is the smallest value now?
+7. Now add the higher one as well. What happens to the smallest value, and to the score? Show the last part.
+8. So which windows can you rule out without measuring them?
+9. Where do you start, and what do you do at each step? Show `widen`, then step through it.
+10. The score drops from 8 to 6 on the way. Why not stop there?
+11. What if one side runs out, or the two neighbours are equal?
 
 ## Traps
 
-- **Always widening left first.** Ask: "What's on the right side? Does it ever get a turn?" Let them run `left-first-trap`.
-- **Stopping at the first dip.** Ask whether a smaller value always ends the search. Let them run `stop-dip-trap`.
-- **Forgetting the last step.** Ask whether the score after the final addition has been counted. Let them run `limit-pair`.
+- **Finishing the left side first.** Ask: "What's on the right side, and is it higher?" Let them run `left-first-trap`.
+- **Stopping at the first drop.** Ask whether a lower value can lead to a much longer window. Let them run `stop-dip-trap`.
+- **Measuring before growing, never after.** The last window goes uncounted. Let them run `limit-pair`.
+- **Stopping when one side runs out.** The other side may still have values to take. Let them run `flat-six`.
 
 ## Prerequisites
 
-- Arrays with indices and ranges.
-- Running minimum and maximum while scanning.
-- Comparing two options by a simple local rule and why that rule is safe.
+- Arrays and index ranges.
+- Keeping a smallest value up to date as values arrive.
+- Saying why a greedy step is safe, at least informally.

@@ -1,24 +1,43 @@
 ## Group by diagonal difference, sort each, write back
 
-Moving one step down and to the right from cell `(r, c)` reaches `(r + 1, c + 1)`. The row and column each increase by 1, so their difference `(r + 1) - (c + 1) = r - c` remains constant. This means every diagonal is uniquely indexed by the integer key `k = r - c`.
+The grid is stored in rows, but the values we must sort lie along slanted lines. The hard part is knowing which cells belong together.
 
-We can solve the problem in three steps:
-1. Traverse the matrix and group elements by key `r - c` into separate lists.
-2. Sort each list in descending order so that the smallest values sit at the end.
-3. Traverse the matrix in row-major order again, popping the last element from the list corresponding to `r - c` and placing it into `(r, c)`.
+The plain way never finds that out. Compare each cell with the one a step down and to the right, and swap the two if they are out of order. Go over the whole grid again and again until nothing moves. On a long diagonal a value may move up only one place per pass. So this can take about `min(m, n)` passes, or O(m · n · min(m, n)) time. Sorting a whole diagonal at once is quicker, if we can collect it.
 
-Walk through the first example, where `mat = [[3, 6, 2], [9, 1, 8], [4, 7, 5]]`:
+### One number names each diagonal
 
-- `r - c = 2`: cell `(2, 0)` with value `4`, sorted to `[4]`.
-- `r - c = 1`: cells `(1, 0)` and `(2, 1)` with values `[9, 7]`, sorted to `[7, 9]`.
-- `r - c = 0`: cells `(0, 0)`, `(1, 1)`, and `(2, 2)` with values `[3, 1, 5]`, sorted to `[1, 3, 5]`.
-- `r - c = -1`: cells `(0, 1)` and `(1, 2)` with values `[6, 8]`, sorted to `[6, 8]`.
-- `r - c = -2`: cell `(0, 2)` with value `2`, sorted to `[2]`.
+A step down a diagonal goes from `(r, c)` to `(r + 1, c + 1)`. Both numbers grow by 1, so `r - c` doesn't change. Step onto the next diagonal and `r - c` changes by 1. So `r - c` is the same for all cells of one diagonal, and different for any other.
 
-Writing each sorted sequence back into its diagonal yields:
-`[[1, 6, 2], [7, 3, 8], [4, 9, 5]]`.
+That makes it a good key, the name we look a list up by. Go through the grid once, and add each value to the list for its `r - c`. The picture below does this for the first example. Watch the longest diagonal: its three cells are far apart in row order, yet all give 0.
 
-### Complexity
+<figure data-figure="collect"></figure>
 
-- **Time Complexity:** An `m x n` grid has `m + n - 1` diagonals, each of length at most `min(m, n)`. Sorting a diagonal of length `L` takes `O(L log L)` time. Summed across all diagonals, the total sorting time is `O(m * n * log(min(m, n)))`. The grouping and reassembly passes each take `O(m * n)`.
-- **Space Complexity:** Storing all `m * n` values in lists requires `O(m * n)` auxiliary space.
+This is a hash map from `r - c` to a list. The number can be negative, which is fine for a hash map key.
+
+### Sort each list on its own
+
+Diagonals don't affect each other, so each list can be sorted alone. We sort from largest to smallest. The smallest value is then last, and taking the last item off a list is quick.
+
+<figure data-figure="order-lists"></figure>
+
+The Java code sorts smallest first instead, and keeps a position in each list. The cells get the same values.
+
+### Hand the values back
+
+Go through the grid row by row again. Each cell works out its `r - c`, and takes the smallest value left in that list. No search is needed.
+
+<figure data-figure="hand-out"></figure>
+
+### Why it's correct
+
+A list holds exactly the values of one diagonal, so no value changes diagonal. Row by row, we always reach the upper cell of a diagonal before the lower ones. The upper cell therefore takes a value no larger than the later ones.
+
+The near miss is `r + c`. That sum stays the same going down and to the **left**, so it groups the diagonals that lean the other way. The picture below tries it on a small grid.
+
+<figure data-figure="wrong-way"></figure>
+
+### Cost
+
+Filling the lists and handing the values back each visit every cell once, for O(m · n). A diagonal has at most `min(m, n)` cells, so sorting all the lists takes O(m · n · log(min(m, n))) time. That is the total.
+
+The lists hold every value once, so the extra space is O(m · n).

@@ -1,28 +1,51 @@
 ## Raise the error, catch it at the edge
 
-Write the checker the way a test library would. `to_be` raises an error with the message "Not Equal" when the values differ, and returns true otherwise. `not_to_be` raises "Equal" when they match. A thin outer class calls each check, catches the error and hands back its message, or `"true"` when nothing was raised.
+The comparison is easy. What takes care is the reply: what each method says when its check fails.
 
-It is correct because each check raises exactly when it fails, with its own message, and the outer layer turns that into the reply the tests read. Catch only the error the check raises, so a real bug is not reported as a failed check.
+Start with how a test library does it. A failed check raises an error that carries a message. So a small inner checker holds the value, compares, and raises "Not Equal" or "Equal" when its check fails. When the check passes, it returns `True`.
 
-Each call is one comparison: `O(1)` time per call and `O(1)` space.
+This question wants text back, not an error. So a thin outer class calls the inner checker and catches the error. It hands back the error's message, or `"true"` when nothing was raised.
 
-## Hold the value, compare strictly
+The picture below follows two calls of the first example. Watch the red line: the error stops at the outer class.
 
-The constructor stores `val`. `to_be(other)` returns `"true"` when `other` equals the stored value, and `"Not Equal"` otherwise. `not_to_be(other)` returns `"true"` when they differ, and `"Equal"` otherwise. No call changes the stored value, so every call is judged on its own.
+<figure data-figure="raise-path"></figure>
 
-It is correct because the two methods test opposite conditions, and each failure message says what was found: `to_be` fails on different values, `not_to_be` fails on equal ones. Compare the values themselves. In Python, `is` compares object identity, and two equal large integers can be different objects.
+### Why it's correct
 
-`O(1)` time per call and `O(1)` space.
+The inner checker raises exactly when a check fails, and each method raises its own message. The outer class changes nothing on the way: it passes on the message it caught.
 
-## Walkthrough of Example 1
+Catch only the kind of error the inner checker raises. Catching every kind would report a real bug as a failed check.
 
-The checker holds 7.
+### Cost
 
-| Call | Check | Result |
-|---|---|---|
-| `to_be(7)` | 7 equals 7, the check holds | `"true"` |
-| `to_be(3)` | 7 differs from 3, the check fails | `"Not Equal"` |
-| `not_to_be(3)` | 7 differs from 3, the check holds | `"true"` |
-| `not_to_be(7)` | 7 equals 7, the check fails | `"Equal"` |
+Each call makes one comparison, so it takes O(1) time. The checker holds one number, so it takes O(1) space. The extra work is in the code: two classes, and an error that is raised only to be turned back into text.
 
-The stored 7 never changes, so the same value is used in all four calls.
+## Hold the value, reply with text
+
+The caller wants text, so the method can return the message itself. That removes the error and the second class. It does not lower the cost, which was already constant. It leaves less code to get wrong.
+
+The constructor stores `val`, and no call changes it. Each method makes one comparison. It returns `"true"` when the check passes and its own message when it fails.
+
+The picture below plays all four calls of the first example. The table holds a reply for each case. Watch which cell each call lands in.
+
+<figure data-figure="four-cases"></figure>
+
+### Why it's correct
+
+Two integers are either the same or different, and there are two methods. That makes four cases, and the table shows all of them. The methods are opposites, so in each column one passes and the other fails.
+
+A failure message says what was found. `to_be` fails only when the values differ, so it says "Not Equal". `not_to_be` fails only when they are the same, so it says "Equal".
+
+It is tempting to name each message after its method instead. The picture below runs that version on the test `trap-messages-not-swapped`.
+
+<figure data-figure="swapped"></figure>
+
+Three more slips break it:
+
+- **Returning `"false"`.** A failed check must reply with its message. The test `trap-to-be-fails` holds 15 and asks about 16.
+- **Copying the message too.** Copy `to_be`, flip the comparison, and "Not Equal" may stay behind. The test `trap-not-to-be-fails` holds 9 and asks about 9.
+- **Comparing with Python's `is`.** It asks whether two names point at one object, not whether two numbers are equal. Small numbers are shared, so it seems to work. Two equal large numbers can be separate objects, as in the test `trap-big-equal-values`.
+
+### Cost
+
+Each call is one comparison, so it takes O(1) time. The checker holds one number however many calls arrive, so it takes O(1) space.

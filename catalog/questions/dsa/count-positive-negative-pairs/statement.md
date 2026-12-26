@@ -1,8 +1,10 @@
-You are given a list of nonzero integers. Count the pairs of positions `i` and `j`, with `i` different from `j`, where `arr[i]` is the negative of `arr[j]`.
+You are given a list `arr` of nonzero integers. Count the pairs of positions `i` and `j`, with `i` different from `j`, where `arr[i]` is the negative of `arr[j]`.
 
-Each pair is counted once, so the pair at positions 0 and 2 is the same as the pair at positions 2 and 0. Repeated values count separately: every copy of a value pairs with every copy of its negative.
+<figure data-figure="question"></figure>
 
-Return the number of such pairs. The answer can be large, so it may not fit in a 32-bit integer.
+Each pair is counted once, so positions 0 and 1 make the same pair as positions 1 and 0. Values can repeat. The same values at other positions make another pair, and one position can be in several pairs.
+
+Return the number of pairs, or 0 if there are none. The answer can be too large for a 32-bit integer.
 
 ## Constraints
 

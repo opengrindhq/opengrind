@@ -1,8 +1,10 @@
-You are given two rectangles on a flat plane. Their sides are parallel to the axes. Each rectangle is given by its bottom-left corner and its top-right corner, so the first rectangle is `(ax1, ay1)` to `(ax2, ay2)` and the second is `(bx1, by1)` to `(bx2, by2)`.
+You are given two rectangles on a plane. Their sides are parallel to the axes. The first has its bottom-left corner at `(ax1, ay1)` and its top-right corner at `(ax2, ay2)`. The second runs from `(bx1, by1)` to `(bx2, by2)` in the same way.
 
-Return the size of the region covered by at least one of the two rectangles. A part of the plane covered by both rectangles counts once.
+<figure data-figure="question"></figure>
 
-A rectangle whose corners coincide has area zero. Rectangles that only touch along an edge or at a corner share no area.
+Return the total area covered by the two rectangles together. A part covered by both counts once.
+
+A rectangle can have zero width or zero height, and then its area is zero. Rectangles that only touch along an edge or at a corner share no area.
 
 ## Constraints
 

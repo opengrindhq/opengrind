@@ -3,7 +3,8 @@ def count_confusing_numbers(n: int) -> int:
     count = 0
     for x in range(1, n + 1):
         text = str(x)
-        if all(c in rotate for c in text):
+        can_turn = all(c in rotate for c in text)
+        if can_turn:
             turned = int("".join(rotate[c] for c in reversed(text)))
             if turned != x:
                 count += 1

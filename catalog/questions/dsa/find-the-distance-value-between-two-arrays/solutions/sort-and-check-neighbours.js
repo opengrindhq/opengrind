@@ -12,11 +12,18 @@ function findTheDistanceValue(arr1, arr2, d) {
     const ordered = [...arr2].sort((a, b) => a - b);
     let count = 0;
     for (const x of arr1) {
+        // The first entry at or above x. pos is the length when there is none.
         const pos = lowerBound(ordered, x);
         let clear = true;
-        // The two entries around the insertion point are the only candidates for being close.
-        if (pos < ordered.length && ordered[pos] - x <= d) clear = false;
-        if (pos > 0 && x - ordered[pos - 1] <= d) clear = false;
+        // Only the entry on each side of x can be the nearest one.
+        if (pos < ordered.length) {
+            const gapAbove = ordered[pos] - x;
+            if (gapAbove <= d) clear = false;
+        }
+        if (pos > 0) {
+            const gapBelow = x - ordered[pos - 1];
+            if (gapBelow <= d) clear = false;
+        }
         if (clear) count++;
     }
     return count;

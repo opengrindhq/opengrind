@@ -1,4 +1,10 @@
 def sort_sentence(s: str) -> str:
-    # Wrong on purpose: the tokens are sorted as text, so the letters decide the order before the digits do.
-    words = sorted(s.split(" "))
-    return " ".join(word[:-1] for word in words)
+    words = s.split(" ")
+    # Wrong on purpose: the words are sorted as text, so the letters decide the order before the digits do.
+    ordered = sorted(words)
+    answer = []
+    for i in range(len(ordered)):
+        word = ordered[i]
+        letters = word[:-1]
+        answer.append(letters)
+    return " ".join(answer)

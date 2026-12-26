@@ -1,17 +1,52 @@
 ## Walk the list on every call
 
-Keep the values in a singly linked list. The bottom of the stack is the first node, and the top is the last node. Push walks to the end and adds a node. Top and pop walk to the end too, and pop stops one node short so it can cut the last node off. Size counts the nodes.
+A stack gives back the newest value first. A linked list has two ends, so the hard part is choosing which end holds the newest value.
 
-This is correct and easy to follow. Each operation walks past every value in the stack, so it takes time proportional to the stack size. Over a hundred thousand calls the walks add up to far too much. Time is O(n) per operation, and space is O(n).
+The natural start is to add each new value at the end of the list. The object keeps only `head`, the name for the first node. The last node is then the top of the stack.
 
-## Push and pop at the front
+The picture below runs the first example, one call per step. Watch the brace: it marks the nodes each call walks over.
 
-Keep one pointer to the first node, and let that node hold the top value. Push creates a node that points at the current first node, then moves the pointer to the new node. Pop moves the pointer to the next node, and only when the stack is not empty. Top reads the first node, or returns -1 if there is none. A counter tracks the size, so size does not need a walk.
+<figure data-figure="walk-end"></figure>
 
-Each operation changes only the pointer and the counter, so each takes constant time. Space is O(n) for the nodes.
+The answers are right. But the only way to the last node is from `head`, one link at a time. So `push`, `top` and `pop` pass the whole stack, and `size` counts it node by node.
 
-## Walk through example 1
+With `n` values on the stack, that is O(n) time for each of these calls. Pushing 50,000 values takes over a billion steps. The question asks for constant time, which means the same work however many values there are. The nodes take O(n) space.
 
-Take the calls push 3, push 7, top, pop, top, size, is_empty.
+## Keep the top one step away
 
-Push 3 makes the first node hold 3. Push 7 makes a new first node that holds 7 and points at the 3. Top reads 7. Pop moves the pointer to the node holding 3, and the count drops to 1. Top now reads 3, size reads 1, and is_empty is false.
+One node never needs a walk: the first one, because `head` is already on it. So let the first node be the top.
+
+- `push` makes a node that links to the old first node. Then `head` moves onto the new one.
+- `pop` moves `head` along one link, to the next node.
+- `top` reads the node `head` is on.
+- `size` reads `count`, a number that goes up on a push and down on a pop.
+
+The picture below runs the same calls. Watch where `head` goes at each push and pop.
+
+<figure data-figure="one-step"></figure>
+
+### Why it's correct
+
+The links from `head` always pass the values from newest to oldest. A push puts the newest value in front and changes nothing behind it. A pop takes the newest away, and what is left is the list as it was before that value came. So the first node is always the top.
+
+### An empty stack
+
+With no node, `head` is on nothing. A pop must check for that and leave both `head` and `count` alone. The picture below runs the second example, which pops an empty stack.
+
+<figure data-figure="empty-stack"></figure>
+
+If the count went down anyway, `size` would answer -2 on `pop-an-empty-stack`, where 0 is right. Also ask whether there is a node, not whether the value is 0. A pushed 0 is a value like any other.
+
+### Two near misses
+
+The first keeps a second name, `tail`, for the last node. A push there needs no walk, and neither does a pop at `head`. Every call is fast, but the picture below shows what goes wrong on `trap-fifo`.
+
+<figure data-figure="two-ends"></figure>
+
+That is a queue: the oldest value leaves first. A stack must add and remove at the same end. That end can't be `tail`, because a pop there needs the node before it, and no link leads back.
+
+The second keeps a copy of the last pushed value for `top` to return. Push 4, push 9, then pop. The copy still says 9, but the top is 4. The test `trap-stale-top` catches it. The node at `head` is always up to date, so read that.
+
+### Cost
+
+Each call changes or reads `head`, `count` and at most one node, so it takes O(1) time. The stack holds one node for each value, which is O(n) space.

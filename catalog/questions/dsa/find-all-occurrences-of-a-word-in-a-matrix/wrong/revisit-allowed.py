@@ -1,5 +1,5 @@
 def count_occurrences(matrix, word):
-    # Wrong on purpose: a walk never remembers which cells it has used, so it can step back onto one.
+    # Wrong on purpose: a path never remembers which cells it has used, so it can step back onto one.
     rows, cols = len(matrix), len(matrix[0])
 
     def walk(r, c, k):

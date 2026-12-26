@@ -1,19 +1,20 @@
 class Solution {
     public int minCostToSupplyWater(int[] wells, int[][] pipes) {
         int n = wells.length;
-        // House 0 is the imaginary source: an option from it to a house is that house's well.
+        // Node 0 is an imaginary source. A well at a house is a line from the source to it.
         List<int[]> options = new ArrayList<>();
-        for (int i = 0; i < n; i++) options.add(new int[]{wells[i], 0, i + 1});
-        for (int[] p : pipes) options.add(new int[]{p[2], p[0], p[1]});
-        options.sort((a, b) -> Integer.compare(a[0], b[0]));
+        for (int house = 1; house <= n; house++) options.add(new int[]{0, house, wells[house - 1]});
+        for (int[] pipe : pipes) options.add(pipe);
+        options.sort((x, y) -> Integer.compare(x[2], y[2]));
         int[] parent = new int[n + 1];
-        for (int i = 0; i <= n; i++) parent[i] = i;
+        for (int node = 0; node <= n; node++) parent[node] = node;
         int total = 0;
         for (int[] option : options) {
-            int a = find(parent, option[1]), b = find(parent, option[2]);
-            if (a != b) {
-                parent[a] = b;
-                total += option[0];
+            int a = option[0], b = option[1], cost = option[2];
+            int rootA = find(parent, a), rootB = find(parent, b);
+            if (rootA != rootB) {
+                parent[rootA] = rootB;
+                total += cost;
             }
         }
         return total;

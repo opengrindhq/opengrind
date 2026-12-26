@@ -1,6 +1,6 @@
 function validPartition(nums) {
   const n = nums.length;
-  // can[i] is true when the first i elements split into good pieces.
+  // can[i] is true when the first i values can be cut into good pieces.
   const can = new Array(n + 1).fill(false);
   can[0] = true;
   for (let end = 2; end <= n; end++) {

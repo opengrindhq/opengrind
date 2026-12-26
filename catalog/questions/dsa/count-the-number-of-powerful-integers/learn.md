@@ -1,28 +1,34 @@
 ## Pattern
 
-Counting numbers with a fixed ending and a limit on every digit, by counting the part in front of the ending.
+Digit DP: count numbers up to a limit one place at a time. Here the ending is fixed, so only the part in front is counted.
 
 ## Key insight
 
-A powerful number is some leading part followed by `s`. Counting leading parts below a bound is a left-to-right count: at each position, every smaller allowed digit starts a family of parts, and the positions after it are free.
+A powerful number is a leading part followed by `s`. Walk the largest leading part that fits. A smaller allowed digit at one place leaves every later place free, so a whole block is counted with one multiplication.
 
 ## Questions that lead there
 
-1. Write one powerful number as two pieces. What is the second piece, and what is the first?
-2. How many powerful numbers are there up to a bound? Can you list them for a bound like 1000?
-3. Can you count the leading parts up to a bound without listing them? Start with the first digit.
-4. If a digit is smaller than the bound's digit in that position, how many numbers come out of that choice?
-5. What happens when a digit of the bound is above the limit?
-6. How do you handle the lower end of the range?
+1. Show `question`. Can you name two powerful numbers in this range?
+2. How would you count them with no cleverness? How many numbers does that test when `finish` is 10¹⁵?
+3. Show `leading-parts`, one number taken apart, then every number with that ending. What changes from one to the next, and what never does?
+4. Show the next group. Why does the right ending not make a number powerful? Then show the last group. Which ones are outside the range?
+5. What is the largest leading part that keeps the number at most `finish`? How do you get it with one division?
+6. Show `walk` and step to the first place. If the first digit is smaller there, do you still have to compare the next one?
+7. How many choices does each free place have? What if two places were free, or three?
+8. Step on. Which leading parts are still open after each place? What is left when every place has matched?
+9. Which counted numbers are below `start`? How can the same count take them away? Step to the end.
+10. What if a digit is above the limit? Show `stop` and step through it.
 
 ## Traps
 
-- **Ignoring the limit on the other digits.** Ask: "Must every digit be small, or only the ending?" Let them run `one-digit-limit`.
-- **Leaving out finish.** Ask whether the last number of the range can be powerful. Let them run `single-number`.
-- **Forgetting the lower end.** Ask which counted numbers lie below start. Let them run `low-start`.
+- **Checking only the ending.** The limit holds for every digit, also in front. Let them run `one-digit-limit`.
+- **Stopping short of finish.** Both ends of the range count. Let them run `single-number`.
+- **Keeping the numbers below start.** They were counted on the way up to finish. Let them run `low-start`.
+- **Forgetting the largest leading part itself.** When every place matches, one more number counts. Let them run `example-2`.
+- **Going on past a digit above the limit.** No allowed leading part matches there any more. Let them run `one-digit-limit`.
 
 ## Prerequisites
 
-- Place value, and what it means for a number to end in some digits.
-- Counting with products: each free position multiplies the choices.
-- Scanning a number's digits from left to right.
+- Place value: what it means for a number to end in some digits.
+- Multiplying choices: two free places with 6 choices each give 6 × 6.
+- Reading a number's digits from left to right.

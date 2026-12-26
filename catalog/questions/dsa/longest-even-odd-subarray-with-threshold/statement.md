@@ -1,10 +1,14 @@
-You are given a list of whole numbers `nums` and a cap `threshold`. Look for the longest stretch of neighbouring positions, from `l` to `r`, that meets three rules:
+You are given a list of positive integers `nums` and a cap `threshold`. A stretch is a block of one or more neighbouring numbers that meets three rules:
 
-- The number at `l` is even.
-- Each pair of neighbours in the stretch differs in parity: one is even and the other is odd.
-- Every number in the stretch is at most `threshold`.
+- Its first number is even.
+- Each pair of neighbours in it has one even and one odd number.
+- Every number in it is at most `threshold`.
 
-Return the number of positions in the longest such stretch. Return `0` if no stretch meets the rules.
+<figure data-figure="question"></figure>
+
+Return the length of the longest stretch. Return `0` if there is none.
+
+A single even number at most `threshold` is a stretch of length 1.
 
 ## Constraints
 

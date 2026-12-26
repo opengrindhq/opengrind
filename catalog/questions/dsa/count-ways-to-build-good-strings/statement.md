@@ -1,8 +1,15 @@
-You have four integers: `zero`, `one`, `low` and `high`. Start with an empty binary string. Any number of times, you may append a block. A block is either `zero` copies of the character `0`, or `one` copies of the character `1`. Blocks can be chosen in any order and can repeat.
+You start with an empty string and build it up by adding blocks to its end. There are two kinds of block:
 
-A good string is any string you can build this way whose length is between `low` and `high`, inclusive.
+- a zero block, which is `zero` copies of the character `0`;
+- a one block, which is `one` copies of the character `1`.
 
-Return how many different good strings there are. The answer can be large, so return it modulo `10^9 + 7`.
+You can add blocks in any order, and use each kind as many times as you like.
+
+A good string is one you can build this way whose length is between `low` and `high`, both included.
+
+<figure data-figure="question"></figure>
+
+Return how many different good strings there are, or 0 if there are none. The count can be huge, so return it modulo `10^9 + 7`.
 
 ## Constraints
 

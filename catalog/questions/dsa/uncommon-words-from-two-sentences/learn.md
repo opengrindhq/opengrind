@@ -1,26 +1,31 @@
 ## Pattern
 
-Tally items across everything you were given, then keep the ones with a tally of exactly one.
+Count how often each item appears across everything you were given. Then answer the question from the counts.
 
 ## Key insight
 
-A word is uncommon when its total count over both sentences is one. That single total handles words shared by both sentences and words repeated inside one sentence.
+A word is uncommon when its count over both sentences together is one. That single number covers a word shared by the two sentences and a word repeated inside one, so neither needs a rule of its own.
 
 ## Questions that lead there
 
-1. Which words in s1 could possibly be uncommon?
-2. If a word is in both sentences, can it be uncommon?
-3. If a word appears twice in s1, can it be uncommon?
-4. What single number about each word decides the answer?
-5. How would you get that number for every word in both sentences at once?
+1. Show `question`. Which words appear exactly once here, and what rules out each of the others?
+2. How would you check one word by hand? What would that cost for every word of two long sentences?
+3. What if you handle one sentence at a time and keep the words that are there once? Show `each-alone`, then step through it. What went wrong with `star`, and why not with `sun`?
+4. The rule speaks of the two sentences together. So what should you count over?
+5. What could you write down while reading the words once, so you never search for a copy again?
+6. Show `count-both`, then step through it. `sun` and `star` both reach two. Does it matter which sentence the copies came from?
+7. A word has a count of one halfway through. Can you keep it already?
+8. Show `keep-ones`, then step through it. Why can no uncommon word be missed, and why is none returned twice?
+9. How much work is one pass over the words, and what does the map hold when no word repeats?
 
 ## Traps
 
-- **Only one sentence.** Ask: "A word that appears only in s2. Is it uncommon?" Let them run `only-first-trap`.
-- **Shared words.** Ask: "A word that appears once in each sentence. Is it uncommon?" Let them run `one-sided-trap`.
-- **Repeats.** Ask: "A word that appears twice in s1 and not at all in s2. Should it be in the answer?" Let them run `repeated-in-one`.
+- **Judging each sentence on its own.** Ask: "A word that is once in each sentence. How many copies is that?" Let them run `one-sided-trap`.
+- **Turning each sentence into a set.** Ask what a set knows about how often a word appears. Let them run `repeated-in-one`.
+- **Looking only at the first sentence's words.** Ask: "Can a word that is only in s2 be uncommon?" Let them run `only-first-trap`.
+- **Searching the text for a word.** Ask whether the word cat is in the word concatenate. Let them run `substring-trap`.
 
 ## Prerequisites
 
 - Splitting a string into words.
-- Counting items with a dictionary or map.
+- A map from a word to a number, and what a lookup in it costs.

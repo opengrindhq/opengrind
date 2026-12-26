@@ -1,6 +1,10 @@
-Find every whole number that has exactly `n` digits and in which each pair of neighbouring digits is exactly `k` apart. Return the numbers in any order.
+You are given two integers, `n` and `k`. Return every number with exactly `n` digits in which each digit is exactly `k` away from the digit before it. The next digit may be larger or smaller.
 
-A number never starts with a zero, so the first digit is 1 to 9. A zero can still appear later on, as long as the digits around it are `k` apart.
+The first digit can't be 0. A 0 may appear anywhere after that.
+
+Return each number once, in any order. There is always at least one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

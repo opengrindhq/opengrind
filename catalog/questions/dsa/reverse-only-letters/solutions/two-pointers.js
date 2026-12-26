@@ -3,12 +3,14 @@ function reverseOnlyLetters(s) {
     const isLetter = c => /[A-Za-z]/.test(c);
     let left = 0, right = chars.length - 1;
     while (left < right) {
-        if (!isLetter(chars[left])) {
+        const first = chars[left], last = chars[right];
+        if (!isLetter(first)) {
             left++;
-        } else if (!isLetter(chars[right])) {
+        } else if (!isLetter(last)) {
             right--;
         } else {
-            [chars[left], chars[right]] = [chars[right], chars[left]];
+            chars[left] = last;
+            chars[right] = first;
             left++;
             right--;
         }

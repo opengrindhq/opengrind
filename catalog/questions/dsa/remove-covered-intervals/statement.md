@@ -1,8 +1,12 @@
-You are given a list `intervals`, where `intervals[i] = [l, r]` stands for the range from `l` up to `r`. An interval `[a, b]` is covered by another interval `[c, d]` when `c <= a` and `b <= d`, meaning it lies entirely inside it.
+You are given a list `intervals`. Each `intervals[i] = [l, r]` stands for the range from `l` to `r`.
 
-Remove every interval that is covered by some other interval in the list. Return how many intervals are left.
+An interval `[a, b]` is **covered** by a different interval `[c, d]` when `c <= a` and `b <= d`. It lies entirely inside the other one, and the two may share an end.
 
-No two intervals in the list are the same.
+<figure data-figure="question"></figure>
+
+Remove every interval that is covered by another interval in the list. Return how many intervals are left.
+
+The intervals come in any order, and no two of them are the same.
 
 ## Constraints
 

@@ -19,8 +19,10 @@ private:
     int score(const vector<int>& pins) {
         int total = 0;
         for (int i = 0; i < (int)pins.size(); i++) {
+            int x = pins[i];
             bool strikeRecent = (i >= 1 && pins[i - 1] == 10) || (i >= 2 && pins[i - 2] == 10);
-            total += strikeRecent ? 2 * pins[i] : pins[i];
+            int turnScore = strikeRecent ? 2 * x : x;
+            total += turnScore;
         }
         return total;
     }

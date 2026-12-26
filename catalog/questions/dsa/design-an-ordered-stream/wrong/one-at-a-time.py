@@ -1,5 +1,5 @@
 class OrderedStream:
-    # Wrong on purpose: releases only the single value that is next, never the run queued behind it.
+    # Wrong on purpose: hands out only the value for next_id, and never the run waiting behind it.
     def __init__(self, n):
         self.next_id = 1
 

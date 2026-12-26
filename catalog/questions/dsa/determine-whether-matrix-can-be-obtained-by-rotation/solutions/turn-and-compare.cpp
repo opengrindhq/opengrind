@@ -8,13 +8,15 @@ public:
         vector<vector<int>> current = mat;
         for (int turn = 0; turn < 4; turn++) {
             if (current == target) return true;
-            vector<vector<int>> next(n, vector<int>(n));
+            vector<vector<int>> turned(n, vector<int>(n));
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
-                    next[i][j] = current[n - 1 - j][i];
+                    // Row i of the turned grid is column i of the old one, read from the bottom up.
+                    int source = n - 1 - j;
+                    turned[i][j] = current[source][i];
                 }
             }
-            current = next;
+            current = turned;
         }
         return false;
     }

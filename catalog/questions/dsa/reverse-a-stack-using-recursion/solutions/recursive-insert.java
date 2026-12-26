@@ -17,8 +17,8 @@ class Solution {
             stack[0] = value;
             return;
         }
-        int top = stack[size - 1];
+        int above = stack[size - 1];
         insertAtBottom(stack, size - 1, value);
-        stack[size] = top;
+        stack[size] = above;
     }
 }

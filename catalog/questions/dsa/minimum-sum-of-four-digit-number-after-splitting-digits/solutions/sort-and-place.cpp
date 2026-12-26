@@ -8,8 +8,14 @@ public:
         string digits = to_string(num);
         sort(digits.begin(), digits.end());
         // The two smallest digits take the tens places and the two largest take the units places.
-        int tens = (digits[0] - '0') + (digits[1] - '0');
-        int units = (digits[2] - '0') + (digits[3] - '0');
-        return tens * 10 + units;
+        int tens = add(digits[0], digits[1]);
+        int units = add(digits[2], digits[3]);
+        int total = tens * 10 + units;
+        return total;
+    }
+
+private:
+    int add(char a, char b) {
+        return (a - '0') + (b - '0');
     }
 };

@@ -8,23 +8,26 @@ public:
         int n = arr.size();
         const long long NONE = -1000000000000000000LL;
         vector<int> left(n, -1), right(n, n);
-        vector<int> open;
+        vector<int> stack;
         for (int i = 0; i < n; i++) {
-            while (!open.empty() && arr[open.back()] >= arr[i]) {
-                right[open.back()] = i;
-                open.pop_back();
+            while (!stack.empty() && arr[stack.back()] >= arr[i]) {
+                right[stack.back()] = i;
+                stack.pop_back();
             }
-            left[i] = open.empty() ? -1 : open.back();
-            open.push_back(i);
+            left[i] = stack.empty() ? -1 : stack.back();
+            stack.push_back(i);
         }
         vector<long long> best(n + 2, NONE);
         for (int i = 0; i < n; i++) {
-            int span = right[i] - left[i] - 1;
+            int first = left[i] + 1;
+            int last = right[i] - 1;
+            int span = last - first + 1;
             best[span] = max(best[span], (long long)arr[i]);
         }
-        for (int k = n - 1; k >= 1; k--) best[k] = max(best[k], best[k + 1]);
-        vector<int> out;
-        for (int k = 1; k <= n; k++) out.push_back((int)best[k]);
-        return out;
+        for (int k = n - 1; k >= 1; k--) {
+            long long longer = best[k + 1];
+            best[k] = max(best[k], longer);
+        }
+        return vector<int>(best.begin() + 1, best.begin() + n + 1);
     }
 };

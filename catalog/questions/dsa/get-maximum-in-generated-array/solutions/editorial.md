@@ -1,13 +1,44 @@
 ## Work out each value on its own
 
-To find the value at index `k`, follow the rules back. An even index copies the value at half its index. An odd index adds the values at `(k - 1) / 2` and `(k + 1) / 2`. Each step halves the index, so the chain of calls is only about log₂ k deep.
+The rules tell you where a value comes from, but not what it is. To know the value at index 9, you first need the values at indexes 4 and 5.
 
-An odd index makes two calls, though, and each of those can branch again. One value can take up to about `k` steps to work out. Doing that for every index from 0 to `n` is O(n²) time in the worst case, and O(log n) space for the recursion. At 100 that is a few thousand steps, so this is fine for the limits.
+The simplest way is to ask for them. A function `value(k)` calls itself for the one or two smaller indexes the rule names. It stops at indexes 0 and 1, whose values are given. Do that for every index up to `n`, and keep the largest result.
 
-## Fill the list in order
+The picture below does this for `n = 5`. Watch index 2: every orange box is index 2, worked out from scratch.
 
-Each value depends only on smaller indexes. So fill the list from index 2 up to `n`, in order. Each entry is one lookup and one addition. Keep the largest value seen so far, and return it at the end.
+<figure data-figure="calls"></figure>
 
-This is O(n) time and O(n) space.
+This is correct, because every sum follows the rules. But no value is kept, so small indexes come back again and again. For `n = 100` it makes 2,448 calls to work out 101 values.
 
-Take `n = 9`. Index 2 copies index 1, so it is 1. Index 3 adds indexes 1 and 2: 2. Index 4 copies index 2: 1. Index 5 adds indexes 2 and 3: 3. Index 6 copies index 3: 2. Index 7 adds indexes 3 and 4: 3. Index 8 copies index 4: 1. Index 9 adds indexes 4 and 5: 1 + 3 = 4. The largest value is 4.
+One value at index `k` takes fewer than `2k` calls, and there are `n` indexes. So the time is at most O(n²). The true growth is a little slower, near n^1.6. Each call moves to about half the index, so only O(log n) calls wait at once.
+
+## Work out each value once, left to right
+
+From index 2 on, a rule only ever reads values to its left. So go from left to right and store each value in a list. Whatever the next index needs is already there.
+
+An even index `k` copies the value at `half = k // 2`. An odd index adds the values at `half` and `after = half + 1`, the two indexes on either side of half of `k`. Each new value is compared with `best`, the largest so far.
+
+The picture below walks the first example, `n = 9`. Watch the arrows: they always start at a box that is already filled.
+
+<figure data-figure="in-order"></figure>
+
+Storing each answer so that later ones can read it is called dynamic programming.
+
+### Why it's correct
+
+The furthest index a rule reads is `after`. The first odd index is 3, and it reads index 2. For larger `k` the gap only grows, so `after` is always less than `k`. Every read finds a finished value, so every new value is right.
+
+`best` starts at 1, the largest of the two given values. It is then compared with every index up to and including `n`, so it can't miss the largest.
+
+### The traps
+
+- **Doubling at an odd index.** The two values an odd index adds are equal at index 3, but not at index 5. The picture below shows this on `n = 6`.
+
+<figure data-figure="doubled"></figure>
+
+- **Stopping one short.** The loop must reach `n` itself. For `n = 11` the largest value, 5, sits at index 11. A loop that ends at 10 returns 4.
+- **Forgetting `n = 0`.** The list is then just `[0]`. There is no index 1 to set, and the answer is 0, so return early.
+
+### Cost
+
+Each index takes at most two reads, one addition and one comparison. That is O(n) time. The list takes O(n) space. For `n = 100` the loop runs 99 times.

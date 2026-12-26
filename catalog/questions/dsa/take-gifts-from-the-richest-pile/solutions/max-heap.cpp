@@ -6,11 +6,12 @@ using namespace std;
 class Solution {
 public:
     long long pickGifts(vector<int>& gifts, int k) {
-        priority_queue<long long> heap(gifts.begin(), gifts.end());
-        for (int step = 0; step < k; step++) {
-            long long top = heap.top();
+        priority_queue<int> heap(gifts.begin(), gifts.end());  // the biggest pile is on top
+        for (int second = 0; second < k; second++) {
+            int before = heap.top();
+            int after = (int)sqrt((double)before);
             heap.pop();
-            heap.push((long long)sqrt((double)top));
+            heap.push(after);
         }
         long long total = 0;
         while (!heap.empty()) {

@@ -10,7 +10,11 @@ public:
         long long total = 0;
         for (int end = 0; end < (int)nums.size(); end++) {
             if (nums[end] == top) positions.push_back(end);
-            if ((int)positions.size() >= k) total += positions[positions.size() - k] + 1;
+            if ((int)positions.size() >= k) {
+                int kth = positions[positions.size() - k];
+                int starts = kth + 1;
+                total += starts;
+            }
         }
         return total;
     }

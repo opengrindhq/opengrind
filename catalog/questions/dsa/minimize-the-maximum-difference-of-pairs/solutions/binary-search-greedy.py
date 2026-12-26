@@ -1,23 +1,22 @@
 def minimize_max(nums: list[int], p: int) -> int:
     values = sorted(nums)
-
-    def enough_pairs(limit: int) -> bool:
-        # Pair each value with the next one whenever their gap fits; this makes as many pairs as possible.
+    low, high = 0, values[-1] - values[0]
+    while low < high:
+        limit = (low + high) // 2
+        # Pair each value with the next one whenever their gap fits. No other choice makes more pairs.
         pairs = 0
         i = 0
         while i + 1 < len(values):
-            if values[i + 1] - values[i] <= limit:
+            left = values[i]
+            right = values[i + 1]
+            gap = right - left
+            if gap <= limit:
                 pairs += 1
-                i += 2
+                i += 2  # both values are used
             else:
                 i += 1
-        return pairs >= p
-
-    low, high = 0, values[-1] - values[0]
-    while low < high:
-        middle = (low + high) // 2
-        if enough_pairs(middle):
-            high = middle
+        if pairs >= p:
+            high = limit  # every bigger limit works too; this one may still be the smallest
         else:
-            low = middle + 1
+            low = limit + 1  # too small, so every smaller limit is too
     return low

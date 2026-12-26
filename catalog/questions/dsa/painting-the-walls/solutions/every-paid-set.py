@@ -2,6 +2,7 @@ def paint_walls(cost, time):
     n = len(cost)
     best = None
     for chosen in range(1, 1 << n):
+        # Bit i of chosen says whether the paid painter takes wall i.
         paid = 0
         covered = 0
         for i in range(n):

@@ -1,27 +1,31 @@
 MOD = 10**9 + 7
 
 
-def subtree_sum(top: TreeNode) -> int:
+def piece_total(top: TreeNode) -> int:
     total = 0
     stack = [top]
     while stack:
         node = stack.pop()
         total += node.val
-        for child in (node.left, node.right):
-            if child is not None:
-                stack.append(child)
+        if node.left:
+            stack.append(node.left)
+        if node.right:
+            stack.append(node.right)
     return total
 
 
 def max_product(root: TreeNode) -> int:
-    whole = subtree_sum(root)
+    whole = piece_total(root)
     best = 0
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        for child in (node.left, node.right):
-            if child is not None:
-                stack.append(child)
-                part = subtree_sum(child)
-                best = max(best, part * (whole - part))
+    waiting = [root]
+    while waiting:
+        above = waiting.pop()
+        for below in (above.left, above.right):
+            if below is not None:
+                waiting.append(below)
+                # Cut the edge above this node, and walk everything under the cut from scratch.
+                piece = piece_total(below)
+                rest = whole - piece
+                product = piece * rest
+                best = max(best, product)
     return best % MOD

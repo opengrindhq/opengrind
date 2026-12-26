@@ -1,10 +1,17 @@
-Two sentences are given as arrays of words, `sentence1` and `sentence2`. `similar_pairs` lists pairs of words that count as similar. Each pair is `[x, y]`. Words are compared exactly, so `Cat` and `cat` are different words.
+You are given two sentences as arrays of words, `sentence1` and `sentence2`. You are also given `similar_pairs`, a list of pairs of words that count as similar.
 
-Two sentences are similar when they have the same number of words and, at each position, the two words are either identical or form a similar pair. A pair works in either order.
+Two sentences are similar when both of these hold:
 
-Similarity does not chain. If `a` is similar to `b`, and `b` is similar to `c`, that does not make `a` similar to `c`.
+- They have the same number of words.
+- At each position, the two words are identical or form a listed pair. The pair `[x, y]` counts in either order.
+
+Similarity does not chain. If `[a, b]` and `[b, c]` are listed, `a` and `c` are not similar unless they are listed as a pair too.
+
+Upper and lower case letters are different, so `Cat` and `cat` are different words.
 
 Return `true` if the sentences are similar, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

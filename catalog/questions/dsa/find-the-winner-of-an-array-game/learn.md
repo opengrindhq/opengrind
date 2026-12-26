@@ -1,26 +1,30 @@
 ## Pattern
 
-Tracking the running leader and streak across a streaming sequence without full simulation.
+One pass that keeps the largest number so far and a count that restarts when it changes.
 
 ## Key insight
 
-You do not need to rotate elements or use a queue. The contest can be simulated in a single linear pass: maintain the current leader and count consecutive wins. If a challenger exceeds the leader, the challenger becomes the new leader with a streak of 1. If no element reaches `k` consecutive wins before the end of the array, the maximum element is guaranteed to be at the front and will win every future round.
+Losers go behind everyone who hasn't played, so challengers come in the order of the list. A number that has lost can never win again, because later champions are only larger. So keep just the champion and its streak. If the list ends before anyone has `k` wins, the champion is the largest number and wins the game.
 
 ## Questions that lead there
 
-1. What happens if you simulate each round by popping from the front and appending to the back?
-2. If the current winner stays at the front, do the defeated elements ever get a chance to beat that winner later?
-3. Once the largest value in the entire array reaches index 0, can any number ever defeat it?
-4. If `k` is larger than the number of elements, how many rounds do you actually need to check before the winner is certain?
+1. How would you play the game exactly as the rules say? Show `rounds`, then step through it.
+2. Look at the bottom row of `rounds`. In what order do the challengers come? Why?
+3. A number has just lost. Can it win a round later?
+4. So what do you need to remember between rounds? Show `walk`, then step through it.
+5. A challenger beats the champion. What is its streak now?
+6. The list is over and nobody has `k` wins. Who is the champion, and what happens in the next round? Show the last step of `walk`.
+7. Is the answer always the largest number? Show `early-stop`, then step through it.
+8. How does the work change when `k` is a billion?
 
 ## Traps
 
-- **Prematurely counting a win before any match.** Initializing streak to 1 awards the first element a win without playing. Ask: "Has the first element won any game before round 1 begins?" Let them run `trap-k-equals-one`.
-- **Failing to return the overall maximum when the loop ends.** Returning -1 if no element achieves k wins in the first pass misses that the current leader is the array's maximum. Let them run `trap-no-streak-in-pass`.
-
-- **Starting the challenger's streak at 0.** A challenger that just beat the champion has already won one round, so its streak is 1; starting at 0 makes the answer come out late. Let them run `streak-resets-several-times`.
+- **Giving the first number a win before it plays.** Ask: "How many rounds has the first number won before round 1?" Let them run `trap-k-equals-one`.
+- **Starting a new champion at 0.** Ask: "Which round did it just win?" Let them run `streak-resets-several-times`.
+- **Returning -1 when the list ends.** Ask: "Is the game over just because everyone has played?" Let them run `trap-no-streak-in-pass`.
+- **Always returning the largest number.** Ask whether the largest number always gets to play. Let them run `winner-before-max`.
 
 ## Prerequisites
 
-- Linear array traversal.
-- Tracking running maxima and state counters.
+- Walking through an array once.
+- Keeping the largest value seen so far.

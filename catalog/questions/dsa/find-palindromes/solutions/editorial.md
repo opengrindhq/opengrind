@@ -1,13 +1,44 @@
 ## Check every number
 
-Test each integer from 1 to N: turn it into text, compare it with its reverse, and keep the matches. This is correct, and the list comes out sorted for free. But N can be a billion, so this means a billion checks: `O(N log N)` time and `O(P)` space for the output, where P is the number of palindromes. The answer itself has only about 110,000 values, so most of that work is wasted.
+It is easy to tell whether a number is a palindrome. What's hard is that `n` can be a billion, and palindromes are rare.
 
-## Mirror the first half
+The simplest way tests them all. Go from 1 to `n`, compare each number's digits with the same digits reversed, and keep the matches. The list comes out in order for free.
 
-A palindrome is decided by its first half. Take a digit length, say 3. Its first half is the first two digits, and the last digit copies the first. Each digit length from 1 up to the digits of N gets its own group, and the groups are visited shortest first.
+The picture below does this for `n = 121`, with ten numbers in each row. Watch how many green numbers each row gets.
 
-Within one length, a bigger first half gives a bigger palindrome. So walk the first halves in increasing order, build each palindrome by mirroring the first half (the middle digit of an odd length is not repeated), and stop the length when a value passes N. Every value appended is already in order, so no sort is needed.
+<figure data-figure="every-number"></figure>
 
-Walkthrough with N = 121. Length 1 gives 1 to 9. Length 2 gives 11, 22, and so on up to 99. Length 3 starts with first halves 10, 11 and 12, which mirror to 101, 111 and 121. The first half 13 gives 131, above 121, so that length stops. The answer has 21 values.
+That is `n` tests, each reading up to log n digits: O(n log n) time. The list needs O(P) space, where P is the number of palindromes in it. For a billion, the answer holds only about 110,000 numbers, so almost every test is wasted.
 
-Cost: the work is one step per palindrome found, plus one stop per length. With P palindromes in the answer, that is `O(P log N)` time and `O(P)` space for the output. Far fewer steps than a billion checks.
+## Build only the palindromes
+
+From 10 on, each row had exactly one winner, and the digits the row shares told us which. So we don't need to search for palindromes. We can build them.
+
+The second half of a palindrome is its first half read backwards. Once the number of digits is fixed, the first half is all there is to choose. With an odd number of digits, the first half includes the middle digit, which is not copied.
+
+<figure data-figure="first-half"></figure>
+
+So take the digit lengths from 1 up to the length of `n`. Within a length, count up through the first halves and mirror each one: copy its digits after it in reverse order, leaving out a middle one. When a number passes `n`, stop that length.
+
+<figure data-figure="by-length"></figure>
+
+### Why nothing is missed
+
+- **Every palindrome is built once.** It has one length and one first half, and we visit every such pair in range.
+- **The list is already in order.** A longer number is always bigger. Within a length, a bigger first half makes a bigger number, so there is nothing to sort.
+- **Stopping is safe.** Once one number passes `n`, every later one of that length is bigger still.
+
+### Details that catch people
+
+- **Odd lengths count too.** Joining a half to its own reverse only makes numbers with an even number of digits. With `n = 101`, that misses 101.
+- **Don't copy the middle digit.** The first half 12 makes 121 with three digits, and 1221 only with four.
+- **A length may give nothing.** With `n = 100`, the first number of length 3 is 101. It is already past `n`, so we stop at once.
+- **Compare numbers, not text.** As text, "99" comes after "100", because 9 is above 1. The picture below takes the same three lengths and compares text, with `n = 100`.
+
+<figure data-figure="text-compare"></figure>
+
+### Cost
+
+We build each of the P palindromes in the answer, plus at most one number that is too big, in the last length. Each takes work for its digits, so this is O(P log n) time. The list takes O(P) space.
+
+For a billion, that is about 110,000 numbers built instead of a billion tested.

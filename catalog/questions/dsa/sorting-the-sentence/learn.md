@@ -1,26 +1,32 @@
 ## Pattern
 
-Each item carries its own place as a number. Use that number to put the item where it belongs, then clean the item up.
+Direct placement: each item carries its own place as a number, so write it there instead of sorting.
 
 ## Key insight
 
-The digits are the positions from 1 to n, and each one is used once. So every word has exactly one right place, and you can put it there without comparing it to any other word.
+The digits are the places from 1 to the number of words, and each is used once. So each word has one slot of its own, and you can write it there without comparing it to any other word.
 
 ## Questions that lead there
 
-1. Which part of each word tells you where it goes?
-2. Are the digits unique? What does that say about how many places there are?
-3. If every word has its own place, how many places do you need?
-4. What do you do with a word once you know its place?
-5. Could you also get the order right by sorting the words? What would the sort use as its key?
+1. Show `question`. Which part of a word tells you where it goes?
+2. How could you put the words in order with a sort? What should the sort compare?
+3. What if you sort the whole words instead? Show `letters-first`, then step through it.
+4. Now sort by the last character only. Show `sort-then-cut`, then step through it. What do you notice about each digit and the place under it?
+5. Could two words ever want the same place? Could a place stay empty?
+6. So what did the sort tell you that the digits hadn't?
+7. If you had one empty slot for each word, what would you do with the first word you read?
+8. Digit 1 belongs in which slot, if slots count from 0? Show `place`, then step through it.
+9. What is left to do once every slot is full?
 
 ## Traps
 
 - **Sorting the whole word.** Ask: "Which part of the word decides its place?" Let them run `alphabet-trap`.
-- **Mixed case.** Ask how a plain text sort orders an uppercase letter against a lowercase one. Let them run `upper-first-trap`.
-- **Leaving the digit in.** Ask what the output should look like. Let them run `typical-three`.
+- **Trusting an example with a capital.** The wrong sort can pass when the capital belongs first. Let them run `upper-first-trap`, where it belongs second.
+- **Off by one.** Using the digit itself as the slot number runs past the end. Let them run `single-letter`.
+- **Leaving the digit on.** Ask what the output should look like. Let them run `typical-three`.
 
 ## Prerequisites
 
-- Splitting a string on spaces.
-- Either sorting a list by a key, or using a list as a set of numbered places.
+- Splitting a string on spaces, and joining words back together.
+- Lists, and writing to a position counted from 0.
+- Sorting a list by a chosen key.

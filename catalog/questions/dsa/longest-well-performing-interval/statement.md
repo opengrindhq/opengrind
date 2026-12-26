@@ -1,8 +1,10 @@
-A manager logs the hours each employee works per day, as the list `hours`, one value per day. A day counts as tiring when the hours are above 8. Every other day is restful.
+You are given a list of integers `hours`, where `hours[i]` is the number of hours worked on one day. The days are in order.
 
-A stretch of consecutive days is called an interval. An interval is good (also called well-performing) when its tiring days outnumber its restful days.
+A day is tiring if it has more than 8 hours. An interval is one or more days in a row. It is well-performing, or good for short, if it has more tiring days than days that are not tiring.
 
-Give back the number of days in the longest good interval, or `0` if no interval is good.
+<figure data-figure="question"></figure>
+
+Return the number of days in the longest good interval. If there is none, return 0.
 
 ## Constraints
 

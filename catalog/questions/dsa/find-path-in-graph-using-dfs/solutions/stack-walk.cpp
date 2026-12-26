@@ -18,9 +18,9 @@ public:
         while (!route.empty()) {
             int v = route.back().first;
             if (v == target) {
-                vector<int> path;
-                for (int i = (int)route.size() - 1; i >= 0; i--) path.push_back(route[i].first);
-                return path;
+                vector<int> answer;
+                for (int i = (int)route.size() - 1; i >= 0; i--) answer.push_back(route[i].first);
+                return answer;
             }
             int tried = route.back().second;
             if (tried < (int)adj[v].size()) {

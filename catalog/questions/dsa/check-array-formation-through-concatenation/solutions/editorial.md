@@ -1,21 +1,49 @@
 ## Try every order of the pieces
 
-Join the pieces in one order, compare the result with `arr`, and try the next order if it does not match. Stop with true at the first match. This is correct, but with `k` pieces there are `k!` orders, so it becomes hopeless once there are more than a handful of pieces. It takes O(k! · n) time and O(n) space.
+The pieces come in any order, and nothing says which goes first. The plainest answer is to try them all.
 
-## Look up each piece by its first number
+Join the pieces in one order and compare the result with `arr`. If they are equal, return `true`. If no order works, return `false`. The picture below tries orders for `arr = [8, 9, 10, 11]` until one fits.
 
-Every number is distinct. So the first number of a piece tells you where that piece can go: it must sit where that number sits in `arr`. Map each piece's first number to the piece, then walk `arr` from the start.
+<figure data-figure="every-order"></figure>
 
-At each position, look up the piece that begins with the number there. If none exists, the answer is false. Otherwise check that the piece's numbers match `arr` from that position, then jump past the piece. If every number of `arr` is covered, the answer is true.
+It is correct, because the order we need is one of those we try. But `k` pieces have `k!` orders: 6 for three pieces, and over 3.6 million for ten. Each order also joins and compares all `n` numbers. That is O(k! · n) time, and O(n) space for the joined list, when the orders are made by swapping pieces in place. The Python and JavaScript versions copy lists of pieces instead. That adds up to O(k²) steps for each order, and O(k²) space.
 
-The walk never has to back up, because each position has at most one candidate piece.
+Look at order two again. `[10, 11]` was already wrong at the front, and we still joined the rest behind it.
 
-On the third example, `arr = [8, 9, 10, 11]` with pieces `[10, 11]`, `[8]` and `[9]`. The map is `8 → [8]`, `9 → [9]`, `10 → [10, 11]`:
+## One walk with a map
 
-| Position | Number in arr | Piece found | Matches? | Next position |
-|---|---|---|---|---|
-| 0 | 8 | [8] | yes | 1 |
-| 1 | 9 | [9] | yes | 2 |
-| 2 | 10 | [10, 11] | yes, with 11 at position 3 | 4 |
+The first number of `arr` must come from the front of some piece. No number repeats, so at most one piece starts with it. That piece has to go first, and there is nothing to choose.
 
-Position 4 is past the end, so the answer is true. The map takes O(k) time to build, and the walk touches each number of `arr` once, so the total is O(n) time and O(n) space.
+The same holds after each piece we place. The next one must begin right behind it, and again at most one piece can.
+
+### Find the piece in one step
+
+We need to find a piece by the number it starts with. A hash map stores a value under a key and finds it again in one lookup. So file each piece under its first number.
+
+The picture below does this for `arr = [5, 6, 7]` and the pieces `[6, 5]` and `[7]`. Watch what the finished map has for the 5.
+
+<figure data-figure="map"></figure>
+
+These pieces hold the same numbers as `arr`, yet the answer is `false`. So sorting both sides and comparing them is not enough. It ignores the order inside a piece.
+
+### Walk along arr
+
+Start at position 0. Look up the number there. If the map has no piece for it, return `false`. If it has one, compare the piece's numbers with `arr` from this position on. Any difference means `false`. If all are equal, move past the piece and repeat.
+
+<figure data-figure="walk"></figure>
+
+### Compare every number
+
+The lookup only proves that the piece's first number is right. The picture below runs a version that stops there, on `arr = [9, 8, 4]` with the pieces `[9]` and `[8, 6]`.
+
+<figure data-figure="length-only"></figure>
+
+The correct code compares `[8, 6]` with `[8, 4]` and returns `false`.
+
+### Why it is correct
+
+At every position at most one piece can go, so each step is forced. If a step fails, no other order could have done better. If the walk reaches the end, the pieces placed spell out `arr`. No piece is left over either, because all the lengths add up to the length of `arr`. And no piece is used twice, since its first number appears only once in `arr`.
+
+### Cost
+
+Filling the map takes one step for each piece. The walk then compares each number of `arr` at most once. That is O(n) time on average, for `n` numbers. The map has one entry for each piece, and there are at most `n` pieces, so the space is O(n).

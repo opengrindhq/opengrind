@@ -1,8 +1,10 @@
 You are given a string `s` of lowercase English letters and an integer `k`. Count the substrings of `s` that contain exactly `k` different letters.
 
+<figure data-figure="question"></figure>
+
 A substring is a run of consecutive characters from `s`. Two substrings count as different if they start or end at different positions, even when their letters match.
 
-Return that count as a single integer. The answer can be larger than a 32-bit integer.
+Return the count, or 0 when no substring has `k` different letters. The answer can be larger than a 32-bit integer.
 
 ## Constraints
 

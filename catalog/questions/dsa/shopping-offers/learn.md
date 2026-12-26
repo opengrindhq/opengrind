@@ -1,28 +1,33 @@
 ## Pattern
 
-A choice made again and again over a shrinking basket, where the same smaller basket can come up many ways. Search the choices, and cache each basket's answer.
+A choice made again and again over a shrinking basket, where the same smaller basket comes up in many ways. Search every choice, and remember each basket's answer (memoization).
 
 ## Key insight
 
-The cheapest way to finish a basket depends only on what is still needed. Two different routes that leave the same leftover basket have the same best finish, so the answer for each leftover basket is worked out once.
+The least cost to finish a basket depends only on what is still needed, not on what was bought before. So each leftover basket is worked out once, and read from then on.
 
 ## Questions that lead there
 
-1. What is the cheapest total if no bundle is used at all?
-2. After you use a bundle, what is left to buy? Is that the same kind of problem?
-3. How many different leftover baskets can there be?
-4. What do you need to store, so a basket you have already finished is not finished again?
-5. Can a bundle ever be used when it holds more than you need? What does the rule say?
+1. Show `question`. What does everything cost if you buy it one piece at a time?
+2. Can you use both bundles here? What stops you?
+3. If no bundle is safe to pick first, what do you have to try?
+4. After you take one bundle, what question is left?
+5. Show `tries` and step through it. At each step, what does the bundle cost, and what does the blue basket cost? When is buying one piece at a time still the best?
+6. Which two boxes ask the same question? Did the route to them change the answer?
+7. How many different baskets can there be if 2 and 5 pieces are needed?
+8. What would you store, and under what key, so that no basket is worked out twice?
+9. Show `boxes` and step through it. What happens when a basket comes back, and why is that safe?
 
 ## Traps
 
-- **Taking the biggest saving.** Ask whether that bundle might use up pieces a pair of smaller bundles would cover for less. Let them run `trap-best-saving`.
-- **Letting a bundle overbuy.** The customer never takes extra pieces. Let them run `trap-overbuy`.
-- **Using each bundle once.** The statement lets a bundle be bought again and again. Let them run `trap-once-only`.
-- **Forgetting to price the leftovers.** When no bundle fits, every piece is bought singly. Let them run `no-offer-fits`.
+- **Taking the biggest saving.** Ask whether that bundle uses up pieces that other bundles cover for less. Let them run `trap-best-saving`.
+- **Taking a bundle with extra pieces.** Every count in the bundle must still be needed. Let them run `trap-overbuy`.
+- **Using each bundle once.** A bundle can be bought again and again. Let them run `trap-once-only`.
+- **Forgetting the pieces no bundle covers.** They are bought one at a time. Let them run `no-offer-fits`.
+- **A key that only counts the pieces left.** Two baskets with the same number of pieces can cost different amounts. Let them run `example-1`.
 
 ## Prerequisites
 
-- Recursion over a choice, and what a base case is.
-- Memoisation: caching a function's answer by its arguments.
-- Tuples or strings as dictionary keys, since lists can't be keys in Python.
+- Recursion over a choice, and what ends it.
+- Memoization: keeping a function's answers by its arguments.
+- Tuples or strings as dictionary keys, since a Python list can't be one.

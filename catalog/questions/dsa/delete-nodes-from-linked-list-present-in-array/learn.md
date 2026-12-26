@@ -1,27 +1,30 @@
 ## Pattern
 
-Walk a linked list and remove the nodes that match a set of values, using a pointer to the last node you kept.
+A dummy node in front of a linked list, and one walk that removes nodes by changing links, with a hash set to decide which ones go.
 
 ## Key insight
 
-A removal only needs the last kept node to point past the removed one. A set of the values makes each check fast. A dummy node in front of the head turns "remove the head" into the same case as every other removal.
+A set of the values in nums makes each check one lookup. Removing a node means linking the last kept node past it. So remember that node as tail, and move tail only when a node stays. An extra node in front makes the head an ordinary case.
 
 ## Questions that lead there
 
-1. For one node, what decides whether it stays?
-2. How quickly can you check whether a value is in nums? What would make it quicker?
-3. When you remove a node, which pointer has to change?
-4. What is different about removing the first node?
-5. After a removal, which node do you check next?
-6. Why does a dummy node in front of the head help?
+1. Show `question`. For one node, what decides whether it stays?
+2. If you search nums again for every node, how much work is that on two long inputs? What would make each check quick?
+3. To take a node out, whose link has to change?
+4. The node just before may have been removed too. So which node do you need to remember?
+5. Which node of the list has no node before it? How could you give it one? Show `walk` at its start.
+6. Step through `walk`. When does tail move, and when does it stay?
+7. After a removal, has the next node been checked? Show `skipped-node`, then step through it.
+8. When the walk ends, why is head the wrong thing to return?
 
 ## Traps
 
-- **Forgetting the head.** Ask: "What happens if the first node's value is in nums?" Let them run `remove-head`.
-- **Skipping the next node.** Ask: "After a removal, which node has been checked, and which has not?" Let them run `adjacent-removals`.
-- **Repeated values.** Ask whether a value in nums that appears twice changes the answer. Let them run `repeated-values-in-nums`.
+- **Never checking the head.** Ask what happens if the first node's value is in nums. Let them run `remove-head`.
+- **Jumping over the next node.** Ask which nodes have been checked right after a removal. Let them run `adjacent-removals`.
+- **Returning head.** Ask what head still names after the first node has gone. Let them run `single-drop`.
 
 ## Prerequisites
 
-- Linked lists: following `next` pointers and relinking them.
-- Hash sets for constant-time membership checks.
+- Linked lists: a node holds a value and a link to the next node.
+- Removing a node by linking the one before it to the one after it.
+- Hash sets: checking whether a value is there in constant time on average.

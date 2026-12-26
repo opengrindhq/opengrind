@@ -1,25 +1,33 @@
 ## Pattern
 
-Replace a comparison of two segments with a comparison of two running values. Then count the pairs of matching running values, and multiply each pair by the number of ways the middle can be chosen.
+A running XOR from the front of the array, with two notes for each value of it: how many cuts had it, and what those cut numbers add up to.
 
 ## Key insight
 
-XOR cancels itself. Two parts have equal XOR exactly when the running XOR at the two outer ends is equal. The middle cut can go anywhere between the ends, so every matching pair counts several triples.
+A part's XOR comes from the two cuts around it, and both parts share the middle cut, so it cancels. The parts are equal exactly when the two outer cuts hold the same running XOR. Every cut between them is then a valid middle, so one matching pair counts several triples.
 
 ## Questions that lead there
 
-1. If you XOR both sides of an equation with the same value, what happens to that value?
-2. Can you get the XOR of a segment from two running values? Which two?
-3. Once the outer ends are fixed, does the middle cut matter for the equal-XOR test?
-4. For two matching ends, how many places can the middle cut go?
-5. When a value has appeared many times before, how can you add all its pairs without checking each one?
+1. Show `question`. What is the XOR of each part here? Does this triple count?
+2. How would you count them all with no cleverness? Show `every-triple`, then step through it.
+3. Look at the full grid. What do you notice about each row?
+4. What does any value XORed with itself give?
+5. A cut holds the XOR of everything before it. How do two cuts give the XOR of the part between them? Show `cut-lookups`, then step through it.
+6. Write both parts as cuts. Which cut is in both? Show `middle-cancels`, then step through it.
+7. So what must be true of the two outer cuts? Does the middle cut matter?
+8. If a start at cut 1 matches an end at cut 5, how many middle cuts are there?
+9. If two starts match the same end, how can you add up their middles without visiting each start?
+10. What two notes do you need to keep for each running XOR? Show `matching-cuts`, then step through it.
 
 ## Traps
 
-- **One split per pair.** Ask: "For two matching ends, how many places can the middle cut go?" Let them run `trap-pairs-only`.
-- **Only the closest partner.** Ask: "If a value has appeared three times, how many earlier partners does the last one have?" Let them run `trap-latest-only`.
+- **One triple per matching pair.** Ask: "The outer cuts match. How many places can the middle cut go?" Let them run `trap-pairs-only`.
+- **Only the nearest match.** Ask: "If two earlier cuts hold the same running XOR as this one, how many starts are there?" Let them run `trap-latest-only`.
+- **Counting the end cut as a middle.** Ask whether the second part would still have a value in it. Let them run `two-equal`.
+- **Leaving out cut 0.** Ask which cut a part starting at the first value begins from. Let them run `example-2`.
 
 ## Prerequisites
 
-- XOR and its properties: a value XORed with itself is 0.
-- Running totals of a sequence, and counting with a hash map.
+- XOR of two numbers, and why a number XORed with itself is 0.
+- Arrays and a single pass over them.
+- A hash map from a key to a number.

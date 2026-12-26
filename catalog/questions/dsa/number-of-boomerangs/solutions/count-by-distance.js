@@ -11,10 +11,12 @@ function numberOfBoomerangs(points) {
             const d = dx * dx + dy * dy;
             groups.set(d, (groups.get(d) || 0) + 1);
         }
-        // Each group of m equally distant points gives m * (m - 1) ordered pairs.
+        // A group of m equally distant points gives m * (m - 1) ordered pairs.
+        let pairs = 0;
         for (const m of groups.values()) {
-            total += m * (m - 1);
+            pairs += m * (m - 1);
         }
+        total += pairs;
     }
     return total;
 }

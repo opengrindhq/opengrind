@@ -1,9 +1,11 @@
 function getNoZeroIntegers(n) {
-    const zeroFree = (x) => !String(x).includes('0');
+    const zeroFree = (digits) => !digits.includes('0');
     for (let a = 1; a < n; a++) {
         const b = n - a;
-        if (zeroFree(a) && zeroFree(b)) return [a, b];
+        const aDigits = String(a);
+        const bDigits = String(b);
+        if (zeroFree(aDigits) && zeroFree(bDigits)) return [a, b];
     }
-    // Unreachable for the constraints: every n in range has a zero-free split.
+    // Never reached: every n from 2 up has a zero-free split.
     return [0, 0];
 }

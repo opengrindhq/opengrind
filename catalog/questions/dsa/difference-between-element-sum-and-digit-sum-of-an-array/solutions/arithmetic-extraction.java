@@ -6,7 +6,8 @@ class Solution {
             elemSum += x;
             int val = x;
             while (val > 0) {
-                digitSum += val % 10;
+                int digit = val % 10;
+                digitSum += digit;
                 val /= 10;
             }
         }

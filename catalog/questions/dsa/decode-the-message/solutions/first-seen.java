@@ -2,16 +2,16 @@ class Solution {
     public String decodeMessage(String key, String message) {
         char[] plainOf = new char[128];
         char next = 'a';
-        for (char ch : key.toCharArray()) {
-            // Only the first appearance of a letter sets its place. Spaces take no place.
-            if (ch != ' ' && plainOf[ch] == 0) {
-                plainOf[ch] = next++;
+        for (char keyCh : key.toCharArray()) {
+            // Only the first appearance of a letter gets a plain letter. Repeats and spaces get none.
+            if (keyCh != ' ' && plainOf[keyCh] == 0) {
+                plainOf[keyCh] = next++;
             }
         }
-        StringBuilder out = new StringBuilder();
+        StringBuilder decoded = new StringBuilder();
         for (char ch : message.toCharArray()) {
-            out.append(ch == ' ' ? ch : plainOf[ch]);
+            decoded.append(ch == ' ' ? ch : plainOf[ch]);
         }
-        return out.toString();
+        return decoded.toString();
     }
 }

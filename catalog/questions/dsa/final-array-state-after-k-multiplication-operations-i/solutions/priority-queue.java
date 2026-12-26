@@ -1,23 +1,25 @@
 class Solution {
     public int[] getFinalState(int[] nums, int k, int multiplier) {
-        PriorityQueue<long[]> pq = new PriorityQueue<>((a, b) -> {
+        PriorityQueue<long[]> heap = new PriorityQueue<>((a, b) -> {  // pairs compare by number, then by index
             if (a[0] != b[0]) {
                 return Long.compare(a[0], b[0]);
             }
             return Long.compare(a[1], b[1]);
         });
         for (int i = 0; i < nums.length; i++) {
-            pq.offer(new long[]{nums[i], i});
+            heap.offer(new long[]{nums[i], i});
         }
-        for (int step = 0; step < k; step++) {
-            long[] top = pq.poll();
-            top[0] *= multiplier;
-            pq.offer(top);
+        for (int op = 0; op < k; op++) {
+            long[] top = heap.poll();
+            long val = top[0];
+            long idx = top[1];
+            long grown = val * multiplier;
+            heap.offer(new long[]{grown, idx});
         }
         int[] res = new int[nums.length];
-        while (!pq.isEmpty()) {
-            long[] cur = pq.poll();
-            res[(int) cur[1]] = (int) cur[0];
+        while (!heap.isEmpty()) {
+            long[] top = heap.poll();
+            res[(int) top[1]] = (int) top[0];
         }
         return res;
     }

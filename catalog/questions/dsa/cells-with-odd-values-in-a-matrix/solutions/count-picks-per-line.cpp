@@ -9,10 +9,13 @@ public:
             rowPicks[pick[0]]++;
             colPicks[pick[1]]++;
         }
-        int oddRows = 0, oddCols = 0;
+        int oddRows = 0;
         for (int p : rowPicks) oddRows += p % 2;
+        int evenRows = m - oddRows;
+        int oddCols = 0;
         for (int p : colPicks) oddCols += p % 2;
-        // A cell's value is its row count plus its column count, so it is odd when exactly one of them is odd.
-        return oddRows * (n - oddCols) + (m - oddRows) * oddCols;
+        int evenCols = n - oddCols;
+        // A cell's value is its row's picks plus its column's picks, so it is odd when exactly one of the two is odd.
+        return oddRows * evenCols + evenRows * oddCols;
     }
 };

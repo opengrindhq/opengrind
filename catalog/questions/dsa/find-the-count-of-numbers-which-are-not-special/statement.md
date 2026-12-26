@@ -1,8 +1,10 @@
-Call the proper divisors of a positive integer `x` every positive divisor of `x` other than `x`.
+A **proper divisor** of a positive integer `x` is a positive divisor of `x` other than `x` itself.
 
-A number is special when it has exactly two proper divisors. Four is special, because its proper divisors are one and two. Six is not, because its proper divisors are one, two and three.
+A number is **special** when it has exactly two proper divisors. 4 is special, because its proper divisors are 1 and 2. 6 is not, because its proper divisors are 1, 2 and 3.
 
-You get two positive integers, `l` and `r`. Report how many values from `l` through `r`, inclusive, are not special.
+You are given two positive integers, `l` and `r`. Return how many numbers from `l` to `r`, both included, are **not** special.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

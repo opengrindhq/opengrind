@@ -1,8 +1,15 @@
-Piles of gifts sit in a row. The array `gifts` holds the number of gifts in each pile.
+You have some piles of gifts. `gifts[i]` is the number of gifts in pile `i`, and piles can be the same size.
 
-Each second, one move happens. The richest pile is the one with the greatest count. When two or more piles share that greatest count, either of them may be chosen. The chosen pile's count is replaced by the floor of its square root, and the gifts it loses are taken away.
+Each second, do this:
 
-Return the total number of gifts left in all piles after `k` seconds.
+1. Pick the biggest pile. If several piles tie for the biggest, pick any of them.
+2. Replace its size with the square root of that size, rounded down. The rest of its gifts are taken away.
+
+A pile can be picked more than once. Return the total number of gifts left in all the piles after `k` seconds.
+
+The picture below shows the piles of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

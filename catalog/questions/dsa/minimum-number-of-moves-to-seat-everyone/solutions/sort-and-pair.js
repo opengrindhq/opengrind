@@ -4,11 +4,13 @@
  * @return {number}
  */
 function minMovesToSeat(seats, students) {
-    const s = [...seats].sort((a, b) => a - b);
-    const t = [...students].sort((a, b) => a - b);
-    let moves = 0;
-    for (let i = 0; i < s.length; i++) {
-        moves += Math.abs(s[i] - t[i]);
+    const seatLine = [...seats].sort((a, b) => a - b);
+    const studentLine = [...students].sort((a, b) => a - b);
+    let total = 0;
+    for (let i = 0; i < seatLine.length; i++) {
+        const student = studentLine[i], seat = seatLine[i];
+        const walk = Math.abs(student - seat);
+        total += walk;
     }
-    return moves;
+    return total;
 }

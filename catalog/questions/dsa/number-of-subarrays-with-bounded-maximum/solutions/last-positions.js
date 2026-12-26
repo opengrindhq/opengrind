@@ -3,7 +3,8 @@ function numSubarrayBoundedMax(nums, left, right) {
   for (let i = 0; i < nums.length; i++) {
     if (nums[i] > right) lastBlocker = i;
     else if (nums[i] >= left) lastInside = i;
-    total += Math.max(0, lastInside - lastBlocker);
+    const starts = Math.max(0, lastInside - lastBlocker);
+    total += starts;
   }
   return total;
 }

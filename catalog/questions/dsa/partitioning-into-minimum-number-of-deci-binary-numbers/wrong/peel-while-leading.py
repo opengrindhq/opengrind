@@ -3,6 +3,7 @@ def min_partitions(n):
     digits = [int(c) for c in n]
     rounds = 0
     while digits[0] > 0:
-        digits = [d - 1 if d > 0 else 0 for d in digits]
+        piece = [1 if d > 0 else 0 for d in digits]
+        digits = [d - p for d, p in zip(digits, piece)]
         rounds += 1
     return rounds

@@ -1,4 +1,8 @@
 def bitwise_complement(n: int) -> int:
-    # Wrong on purpose: no special case for zero, so zero's empty run gives 0 instead of 1.
-    mask = (1 << n.bit_length()) - 1
-    return n ^ mask
+    # Wrong on purpose: no special case for 0, so its run of ones is empty and the answer is 0 instead of 1.
+    power = 1
+    while power <= n:
+        power *= 2
+    mask = power - 1
+    answer = n ^ mask
+    return answer

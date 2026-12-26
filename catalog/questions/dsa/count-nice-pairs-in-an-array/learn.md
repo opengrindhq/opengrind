@@ -1,27 +1,32 @@
 ## Pattern
 
-Pairs of positions that must agree on something. Rearrange the condition until each side depends on one position only, then count matches.
+Pairs of positions tied by an equation. Rearrange it until each side is about one position only, then count equal values with a hash map.
 
 ## Key insight
 
-The condition can be rewritten so that each position contributes one value on its own side. Positions then form a nice pair exactly when those values are equal, and the pairs can be counted from group sizes.
+Take both reversals away from both sides of the condition. Each side is then one number's difference from its own reversal. So a pair is nice exactly when the two differences are equal, and group sizes give the count.
 
 ## Questions that lead there
 
-1. How many position pairs are there in an array of 100,000 values?
-2. Write the condition with every term that uses `i` on the left and every term that uses `j` on the right. What does the equation say?
-3. Which single value could each position be summarised by?
-4. If two positions share that value, how many nice pairs does a group of size `c` give?
-5. Why does a sum with the reversal not work the same way?
+1. Show `question`. Pick two of the numbers. How would you check whether they are nice together?
+2. How would you count the nice pairs with no cleverness at all? Show `test-pairs`, then step through it.
+3. How many cells does one test settle? How many cells are there for 100,000 numbers?
+4. Write down the condition. Which terms are about `i`, and which are about `j`?
+5. Can you move the terms so that each side is about one position only? What is left on each side?
+6. So what one value would you work out for each number? Show `one-key`, then step through it.
+7. Compare its green cells with the ones from testing every pair. Why are they the same?
+8. Three numbers share a difference. How many nice pairs do they make? What about a group of one?
+9. So what do you need to know about each group? Show `group-pairs`, then step through it.
 
 ## Traps
 
-- **Using the sum with the reversal.** Ask what the condition looks like once it is rearranged. Let them run `sum-key-trap`.
-- **Forgetting the modulo.** Ask how many pairs a hundred thousand equal values make. Let them run `all-same-large`.
-- **Counting ordered pairs.** Ask whether the pair (i, j) and the pair (j, i) are both counted. Let them run `two-equal`.
+- **Adding the reversal instead of subtracting it.** Ask: "Which sign does each reversal have once it has moved?" Let them run `sum-key-trap`.
+- **Dropping the sign of the difference.** Ask: "Are 13 and 31 nice together? Check both sums." Let them run `example-3`.
+- **Counting each pair twice.** Ask: "Two equal numbers: how many pairs with the earlier position first?" Let them run `two-equal`.
+- **Forgetting the modulo.** Ask: "How many pairs do a hundred thousand equal numbers make?" Let them run `all-same-large`.
 
 ## Prerequisites
 
-- Hash maps for counting.
-- Simple arithmetic on digits.
-- Counting pairs from group sizes, and reducing modulo a prime.
+- Reversing the digits of a number.
+- Moving terms from one side of an equation to the other.
+- Counting how often each value appears with a hash map.

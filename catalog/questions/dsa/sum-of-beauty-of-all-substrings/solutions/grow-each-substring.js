@@ -8,15 +8,17 @@ function beautySum(s) {
     for (let start = 0; start < n; start++) {
         const counts = new Array(26).fill(0);
         for (let end = start; end < n; end++) {
-            counts[s.charCodeAt(end) - 97]++;
-            let hi = 0, lo = Infinity;
+            const letter = s[end];
+            counts[letter.charCodeAt(0) - 97]++;
+            let most = 0, least = Infinity;
             for (const c of counts) {
                 if (c > 0) {
-                    hi = Math.max(hi, c);
-                    lo = Math.min(lo, c);
+                    most = Math.max(most, c);
+                    least = Math.min(least, c);
                 }
             }
-            total += hi - lo;
+            const beauty = most - least;
+            total += beauty;
         }
     }
     return total;

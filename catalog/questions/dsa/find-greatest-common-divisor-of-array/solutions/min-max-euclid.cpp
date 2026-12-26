@@ -8,9 +8,9 @@ public:
         int a = *min_element(nums.begin(), nums.end());
         int b = *max_element(nums.begin(), nums.end());
         while (b != 0) {
-            int t = a % b;
+            int left = a % b;
             a = b;
-            b = t;
+            b = left;
         }
         return a;
     }

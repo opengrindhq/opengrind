@@ -2,10 +2,10 @@ def build_avl(values: list[int]):
     heights = {}
 
     def height(node):
-        return heights[id(node)] if node is not None else 0
+        return heights[node] if node is not None else 0
 
     def update(node):
-        heights[id(node)] = 1 + max(height(node.left), height(node.right))
+        heights[node] = 1 + max(height(node.left), height(node.right))
 
     def rotate_right(y):
         x = y.left
@@ -26,7 +26,7 @@ def build_avl(values: list[int]):
     def insert(node, value):
         if node is None:
             leaf = TreeNode(value, None, None)
-            heights[id(leaf)] = 1
+            heights[leaf] = 1
             return leaf
         if value < node.val:
             node.left = insert(node.left, value)

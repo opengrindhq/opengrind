@@ -1,8 +1,10 @@
-Each entry of the 2D array `pairs` is a one-way link. Entry `i` is `[start_i, end_i]`, a link that leads from `start_i` to `end_i`.
+You are given a list `pairs`. Entry `i` is `[start_i, end_i]`: a pair that starts at one number and ends at another. A pair can't be turned around.
 
-A line of links is valid when each link after the first begins at the number where the link before it stopped: `end_(i-1) == start_i`, for every position `i` after the first.
+Put the pairs in a line so that each pair after the first starts at the number where the one before it ended. In other words, `end_(i-1) == start_i` for every position `i` after the first.
 
-Return any valid line that uses every link exactly once. The inputs are generated so that at least one valid line exists.
+<figure data-figure="question"></figure>
+
+Return the pairs in such an order, using every pair exactly once. At least one valid order exists. If there are several, return any of them.
 
 ## Constraints
 
@@ -11,4 +13,4 @@ Return any valid line that uses every link exactly once. The inputs are generate
 - `0 <= start_i, end_i <= 10^9`
 - `start_i != end_i`
 - No two pairs are exactly the same.
-- At least one valid line of the pairs exists.
+- At least one valid order of the pairs exists.

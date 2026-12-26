@@ -1,3 +1,5 @@
+import java.util.*;
+
 class Solution {
     public long minTour(int[][] dist) {
         int n = dist.length;
@@ -19,8 +21,11 @@ class Solution {
             }
         }
         long answer = INF;
-        for (int last = 1; last < n; last++)
-            answer = Math.min(answer, best[full][last] + dist[last][0]);
+        for (int last = 1; last < n; last++) {
+            long home = dist[last][0];
+            long tour = best[full][last] + home;
+            if (tour < answer) answer = tour;
+        }
         return answer;
     }
 }

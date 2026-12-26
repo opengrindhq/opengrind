@@ -1,27 +1,33 @@
 ## Pattern
 
-Count how often each value appears, then ask one question about all the counts together.
+Count how many times each value appears, then ask one question about all the counts together: their greatest common divisor.
 
 ## Key insight
 
-Every group has the same size, and that size must divide every count. The biggest size that divides all the counts is their greatest common divisor. If that number is at least 2, the deck can be split. Checking that one number is enough, because any valid size divides it.
+A group size works only when it divides every count. The biggest size that divides them all settles the question: if it is at least 2 it works, and if it is 1 nothing does. Cutting the bigger count by the smaller and keeping the leftover finds it, because the smaller pair shares exactly the same sizes.
 
 ## Questions that lead there
 
-1. What does one group look like? How many cards does each group have, and what must they all show?
-2. Take one number that shows up six times. Which group sizes can split those six cards?
-3. Now add a second number that shows up nine times. Which sizes split both?
-4. Is there a single biggest size that splits every count? How would you find it?
-5. What if that biggest size is one?
+1. Show `question`. Does the order of the cards matter? What do you need to know about each number?
+2. A number has 6 cards. Which group sizes use all of them?
+3. Another number has 9 cards. Which sizes work for both?
+4. How would you find a size with no cleverness at all? Show `every-size`, then step through it.
+5. When a deck has no size that works, how many sizes does that try?
+6. If you knew the biggest size that divides every count, what would it tell you? What if it is 1?
+7. Show `cut-down` and step to where 6 is cut off 9. A size divides both 9 and 6. Must it divide the 3 left over?
+8. And if a size divides 6 and 3, does it divide 9? So what can you do with the pair 9 and 6?
+9. Step to the end. When nothing is left over, which number is the answer for the pair?
+10. Can two counts both be at least 2 and still share no size? Show `only-ones`, then step through it.
+11. What would you do with a third count?
 
 ## Traps
 
 - **Assuming pairs.** Ask: "Must every group be two cards?" Let them run `three-of-each`.
-- **Only checking the smallest count.** Ask whether the smallest count has to divide the others. Let them run `uneven-counts`.
-- **Forgetting the minimum size.** Ask what a deck of one card should give. Let them run `lone-card`.
-- **Zero as a number.** Ask whether the number 0 needs any special treatment. Let them run `value-ceiling`.
+- **Only checking that the smallest count is at least 2.** Ask whether two counts that are big enough always share a size. Let them run `uneven-counts`.
+- **Using the smallest count as the group size.** Ask whether a smaller size could work when that one doesn't. Let them run `example-4`.
+- **Allowing groups of one card.** Ask what a deck of one card should give. Let them run `lone-card`.
 
 ## Prerequisites
 
-- Counting with a map or table.
-- Greatest common divisor, and the Euclidean method to compute it.
+- Counting values with a hash map.
+- Division with a remainder.

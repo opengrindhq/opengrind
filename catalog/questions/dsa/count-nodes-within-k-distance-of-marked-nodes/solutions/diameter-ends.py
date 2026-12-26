@@ -24,4 +24,9 @@ def count_within_k(n, edges, k, marked):
     da = distances(a)
     b = max(marked, key=lambda m: da[m])
     db = distances(b)
-    return sum(1 for v in range(n) if max(da[v], db[v]) < k)
+    count = 0
+    for v in range(n):
+        worst = max(da[v], db[v])  # how far v's farthest marked node is
+        if worst < k:
+            count += 1
+    return count

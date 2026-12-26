@@ -1,26 +1,33 @@
 ## Pattern
 
-Two searches in a row: one from every burning cell at once to get fire times, then one from the person that respects those times.
+Two breadth-first searches in a row: one from every burning cell at once for the fire times, then one from the person that respects them.
 
 ## Key insight
 
-The fire's timing does not depend on the person, so it can be worked out first. The person then only needs to arrive strictly before each cell burns, and the first time a cell is reached is the earliest it can be reached.
+The fire doesn't depend on the person, so every fire time can be worked out first. The person then enters a cell only when the arrival is smaller than its fire time. The first escape cell to come off the person's queue is the quickest one.
 
 ## Questions that lead there
 
-1. Which cells does the fire reach first? How would you measure how long it takes?
-2. If you know each cell's fire time, what must be true for the person to step onto it?
-3. Does waiting ever help the person? What happens to the fire while they wait?
-4. If you searched from one burning cell only, would you miss any? How could you start from all of them together?
-5. When the first escape cell comes off the queue, why can't a later one be faster?
+1. Show `question`. The person could go up or down. Which way works, and why?
+2. What one number about a cell tells you whether the person can enter it?
+3. How would you find that number for one cell, with no cleverness? Show `scan`, then step through it.
+4. What does that cost when a whole row of a 400 by 400 grid is burning?
+5. Does the fire change when the person moves? So when can the fire times be worked out?
+6. Suppose the fire spread from one burning cell only. Which cells would get the wrong fire time? So what should be in the queue at the start?
+7. Show `spread`, then step through it. Why is the first fire time a cell gets never too late?
+8. Now move the person. What must be true of the arrival and the fire time? Show `walk`, then step through it.
+9. Would it ever help to reach a cell later? What does the fire do in the meantime?
+10. What if the arrival and the fire time are equal? Show `same-second`, then step through it.
+11. When the first escape cell comes off the queue, why can't another one be quicker?
 
 ## Traps
 
 - **Ignoring the spread.** Ask whether the fire stays where it started. Let them run `ignored-fire-trap`.
-- **Stepping in as it lights.** Ask what a cell burning at second d means for arriving at second d. Let them run `burn-at-arrival`.
-- **Counting corners.** Ask which edge cells the statement leaves out. Let them run `all-corners`.
+- **Stepping in as the fire arrives.** Ask who gets the cell when the arrival equals the fire time. Let them run `burn-at-arrival`.
+- **Counting corners.** Ask which edge cells are not escape cells. Let them run `all-corners`.
+- **Checking every burning cell each time.** It gives the right answers, but in Python it runs out of time. Let them run `fire-wall-row`.
 
 ## Prerequisites
 
+- A queue: cells join at the back and leave from the front.
 - Breadth-first search on a grid.
-- Shortest paths on an unweighted grid.

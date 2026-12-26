@@ -8,9 +8,9 @@ class BSTIterator:
             while node:
                 stack.append(node)
                 node = node.left
-            node = stack.pop()
-            self.values.append(node.val)
-            node = node.right
+            current = stack.pop()
+            self.values.append(current.val)
+            node = current.right
         self.pos = -1
 
     def has_next(self):

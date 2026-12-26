@@ -10,12 +10,13 @@ public:
         int left = 0, best = 0;
         for (int right = 0; right < (int)nums.size(); right++) {
             counts[nums[right]]++;
-            // Only the value just added can be over k, so shrink until it is back to k.
+            // Only the value just added can be over k, so drop from the left until it is back to k.
             while (counts[nums[right]] > k) {
                 counts[nums[left]]--;
                 left++;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }

@@ -8,7 +8,8 @@ public:
         answer.reserve(nums.size());
         int remainder = 0;
         for (int bit : nums) {
-            remainder = (remainder * 2 + bit) % 5;
+            int total = remainder * 2 + bit;
+            remainder = total % 5;
             answer.push_back(remainder == 0);
         }
         return answer;

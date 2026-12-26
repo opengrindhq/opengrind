@@ -1,6 +1,8 @@
-Given a list of words, return the first word that reads the same forwards and backwards. A word of one letter counts. Check the words in the order they appear.
+Given a list of words, return the first word that reads the same forwards and backwards. First means earliest in the list. A word of one letter counts.
 
 If no word reads the same both ways, return an empty string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

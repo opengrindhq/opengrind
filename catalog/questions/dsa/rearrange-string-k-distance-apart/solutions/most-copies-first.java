@@ -1,23 +1,24 @@
 class Solution {
     public String rearrangeString(String s, int k) {
         if (k <= 1) return s;
-        int[] count = new int[26];
-        for (char ch : s.toCharArray()) count[ch - 'a']++;
-        // Each entry is {copies left, letter}: most copies first, then the smaller letter.
+        int[] left = new int[26];  // copies of each letter still to place
+        for (int i = 0; i < s.length(); i++) left[s.charAt(i) - 'a']++;
+        // The heap holds the letters that may go next, as {copies left, letter}, most copies left first.
         PriorityQueue<int[]> heap = new PriorityQueue<>((x, y) -> x[0] != y[0] ? y[0] - x[0] : x[1] - y[1]);
         for (int c = 0; c < 26; c++) {
-            if (count[c] > 0) heap.offer(new int[]{count[c], c});
+            if (left[c] > 0) heap.offer(new int[]{left[c], c});
         }
-        // Letters just placed, each with the copies it has left, waiting until k - 1 others go in.
-        ArrayDeque<int[]> cooling = new ArrayDeque<>();
+        // The letters placed last, waiting until k - 1 others have gone in after them.
+        ArrayDeque<Integer> cooling = new ArrayDeque<>();
         StringBuilder out = new StringBuilder();
         while (!heap.isEmpty()) {
-            int[] top = heap.poll();
-            out.append((char) ('a' + top[1]));
-            cooling.offer(new int[]{top[0] - 1, top[1]});
+            int ch = heap.poll()[1];
+            out.append((char) ('a' + ch));
+            left[ch]--;
+            cooling.offer(ch);
             if (cooling.size() == k) {
-                int[] released = cooling.poll();
-                if (released[0] > 0) heap.offer(released);
+                int back = cooling.poll();  // its wait is over
+                if (left[back] > 0) heap.offer(new int[]{left[back], back});
             }
         }
         return out.length() == s.length() ? out.toString() : "";

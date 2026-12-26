@@ -18,5 +18,5 @@ def valid_arrangement(pairs: list[list[int]]) -> list[list[int]]:
             stack.append(leaving[v].pop())
         else:
             route.append(stack.pop())
-    route.reverse()
-    return [[route[i], route[i + 1]] for i in range(len(route) - 1)]
+    line = route[::-1]
+    return [[line[i], line[i + 1]] for i in range(len(line) - 1)]

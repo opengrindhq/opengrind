@@ -1,6 +1,10 @@
-You have a row of coins placed in a line. Each coin shows heads (1) or tails (0). You may flip every coin in one run of neighbouring coins, or flip nothing at all. Flipping a coin turns heads into tails and tails into heads.
+You have a row of coins, `arr`. A coin shows heads (`1`) or tails (`0`).
 
-Return the largest number of coins showing heads that you can get with at most one flip.
+A run is one or more coins that sit next to each other. You may pick one run and flip every coin in it: heads become tails, and tails become heads. You may also flip nothing.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of heads the row can show afterwards.
 
 ## Constraints
 

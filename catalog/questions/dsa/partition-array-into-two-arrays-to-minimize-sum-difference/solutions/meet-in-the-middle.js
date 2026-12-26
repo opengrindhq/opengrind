@@ -9,7 +9,8 @@ function minimumDifference(nums) {
     for (const a of left[k]) {
       const t = total - 2 * a;
       // The gap for a partner sum b is |t - 2b|, so the candidates sit around t / 2.
-      const i = lowerBound(partners, Math.ceil(t / 2));
+      const need = Math.ceil(t / 2);
+      const i = lowerBound(partners, need);
       for (let j = i - 1; j <= i; j++) {
         if (j >= 0 && j < partners.length) {
           const gap = Math.abs(t - 2 * partners[j]);

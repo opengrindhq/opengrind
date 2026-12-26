@@ -1,6 +1,10 @@
-Given a string `s`, find the longest piece of text that appears at least twice in `s`. The two copies may overlap, so in `aaa` the piece `aa` counts as appearing twice.
+You are given a string `s`. A **substring** is a run of letters that sit side by side in `s`.
 
-Return the length of that piece. If no piece appears twice, return `0`.
+Return the length of the longest substring that appears at least twice in `s`. The two copies must start at different positions, but they may overlap: in `aaa`, the substring `aa` appears twice.
+
+If no substring appears twice, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

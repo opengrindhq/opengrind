@@ -13,13 +13,14 @@ public:
 
 private:
     void insertSorted(vector<int>& stack, int value) {
-        if (stack.empty() || stack.back() >= value) {
+        bool fits = stack.empty() || stack.back() >= value;
+        if (fits) {
             stack.push_back(value);
             return;
         }
-        int top = stack.back();
+        int lifted = stack.back();
         stack.pop_back();
         insertSorted(stack, value);
-        stack.push_back(top);
+        stack.push_back(lifted);
     }
 };

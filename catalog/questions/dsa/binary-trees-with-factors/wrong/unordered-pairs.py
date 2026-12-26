@@ -2,7 +2,7 @@ MOD = 1_000_000_007
 
 
 def num_factored_binary_trees(arr: list[int]) -> int:
-    # Wrong on purpose: counts each pair of factors once, so the left and right order is never told apart.
+    # Wrong on purpose: counts each pair of children once, so the left and right order is never told apart.
     values = sorted(arr)
     ways = {}
     for x in values:
@@ -11,7 +11,9 @@ def num_factored_binary_trees(arr: list[int]) -> int:
             if a >= x:
                 break
             b = x // a
-            if x % a == 0 and b in ways and a <= b:
-                total += ways[a] * ways[b]
+            rest = x % a
+            if rest == 0 and b in ways and a <= b:
+                left_ways, right_ways = ways[a], ways[b]
+                total += left_ways * right_ways
         ways[x] = total % MOD
     return sum(ways.values()) % MOD

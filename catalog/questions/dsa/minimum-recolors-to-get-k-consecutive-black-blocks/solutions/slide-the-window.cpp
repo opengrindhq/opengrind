@@ -12,8 +12,10 @@ public:
         }
         int best = whites;
         for (int i = k; i < n; i++) {
-            if (blocks[i] == 'W') whites++;
-            if (blocks[i - k] == 'W') whites--;
+            char entering = blocks[i];
+            char leaving = blocks[i - k];
+            if (entering == 'W') whites++;
+            if (leaving == 'W') whites--;
             best = min(best, whites);
         }
         return best;

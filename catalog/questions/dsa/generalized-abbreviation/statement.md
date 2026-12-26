@@ -1,8 +1,10 @@
-A word can be shortened by replacing some of its letters with numbers. You may pick any number of runs in the word. A run is one or more letters in a row. Each picked run is replaced, as a whole, by its length written in digits. Letters that are not picked stay as they are.
+You can shorten a word by replacing runs of its letters with numbers. A run is one or more letters in a row. Each run you pick is replaced by its length, and every other letter stays as it is.
 
-Two picked runs must never touch. A letter must stay between them, or their digits would run together into one number.
+You may pick any number of runs, including none. Two picked runs may never touch: at least one kept letter must stand between them.
 
-Return every shortened form of `word`, including `word` itself with nothing replaced. The forms may be returned in any order.
+Return every form you can make from `word`, including `word` itself. The forms may be returned in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

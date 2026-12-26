@@ -1,12 +1,12 @@
-A string `s` of lowercase English letters can be partitioned into consecutive blocks of identical characters.
+You are given a string `s` of lowercase English letters. A **run** is a stretch of equal letters next to each other that can't be made longer on either side. For example, `baaaab` has three runs: `b`, `aaaa` and `b`.
 
-Each block is represented by an inclusive interval `[start, end]`, where `start` and `end` are the 0-indexed first and last positions of the block in `s`.
+A run is **large** if it has `3` or more letters.
 
-A block is considered large if its length is `3` or more characters (that is, `end - start + 1 >= 3`).
+Return a list with one pair `[start, end]` for each large run, where `start` and `end` are the positions of its first and last letters. Positions count from `0`. List the pairs from left to right. If no run is large, return an empty list.
 
-Return a list of the intervals for all large blocks, ordered by their start index. Blocks never overlap, so no two intervals share a position. If no block is large, return an empty list.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= len(s) <= 1000`
-- `s` consists of lowercase English letters only
+- `s` has lowercase English letters only

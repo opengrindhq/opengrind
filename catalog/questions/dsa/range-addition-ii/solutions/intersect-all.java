@@ -2,12 +2,14 @@ class Solution {
     public int maxCount(int m, int n, int[][] ops) {
         int minR = m;
         int minC = n;
+        // A cell is in every operation when its row number is less than every a and its column number less than every b.
         for (int[] op : ops) {
-            if (op[0] < minR) {
-                minR = op[0];
+            int a = op[0], b = op[1];
+            if (a < minR) {
+                minR = a;
             }
-            if (op[1] < minC) {
-                minC = op[1];
+            if (b < minC) {
+                minC = b;
             }
         }
         return minR * minC;

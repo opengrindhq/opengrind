@@ -1,8 +1,12 @@
-There is an undirected tree with `n` nodes, labelled from `0` to `n - 1`. It has `n - 1` edges. Edge `i` is given as `edges[i] = [a, b]`, which joins nodes `a` and `b`.
+There is a tree with `n` nodes, labelled from `0` to `n - 1`: there is a path between any two nodes, and there are no cycles. Each entry of `edges` is a pair `[a, b]`, an edge that joins nodes `a` and `b`. You can walk along an edge in both directions.
 
-Some nodes are restricted. A walk may never step onto a restricted node. Node 0 is never restricted.
+The nodes listed in `restricted` are blocked. You may never step onto a blocked node, not even to pass through it. Node 0 is never blocked.
 
-Return how many nodes can be reached from node 0 without stepping onto a restricted node. Node 0 counts itself.
+Return the number of nodes you can reach from node 0, counting node 0 itself.
+
+<figure data-figure="question"></figure>
+
+In the picture, which shows the fourth example, nodes 2 and 5 are blocked.
 
 ## Constraints
 

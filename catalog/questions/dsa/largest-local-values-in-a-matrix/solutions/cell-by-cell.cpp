@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -12,7 +11,10 @@ public:
                 int mx = 0;
                 for (int dr = 0; dr < 3; dr++) {
                     for (int dc = 0; dc < 3; dc++) {
-                        mx = max(mx, grid[r + dr][c + dc]);
+                        int val = grid[r + dr][c + dc];
+                        if (val > mx) {
+                            mx = val;
+                        }
                     }
                 }
                 res[r][c] = mx;

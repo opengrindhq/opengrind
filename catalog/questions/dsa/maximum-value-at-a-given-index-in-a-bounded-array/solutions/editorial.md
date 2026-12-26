@@ -1,26 +1,55 @@
 ## Linear search on the peak value
 
-To maximize `nums[index] = v`, we want the sum of the remaining array elements to be as small as possible. Since adjacent values can differ by at most 1 and each element must be at least 1, the optimal structure decreases by 1 in each step moving away from `index` until it hits 1, remaining 1 for any remaining cells.
+We want one value as large as possible, but it can't stand alone. Its neighbours must be nearly as large, and theirs too, and all of them use up `max_sum`.
 
-For a chosen peak `v`, the left and right contributions can be computed directly in `O(1)` time using arithmetic progression sums. A linear search starts at `v = 1` and increments `v` until the minimum required sum exceeds `max_sum`.
+So turn the question round. Fix the value at `index` and call it the peak, `v`. What is the smallest total a row with that peak can have? If even that is over `max_sum`, the peak is too high. If not, that row is a valid answer.
 
-While each check takes `O(1)` time, `v` can be as large as `max_sum` (up to `10^9`). Sequentially testing every value requires `O(max_sum)` time, which will time out. Space is `O(1)`.
+The picture below builds the row for a peak of 4.
+
+<figure data-figure="cheapest-row"></figure>
+
+On each side the values fall by 1 at every step. If they reach 1 before the end, they stay at 1.
+
+We don't need to add these values one by one. The picture below adds up a whole slope at once.
+
+<figure data-figure="one-slope"></figure>
+
+A side with `c` places is one of two cases:
+
+- **The slope reaches the end.** It holds `v - 1` down to `v - c`, so it adds up to `c × ((v - 1) + (v - c)) ÷ 2`.
+- **The slope reaches 1 early.** The slope `v - 1` down to 1 adds up to `v × (v - 1) ÷ 2`. Each place left over adds 1.
+
+The peak and its two sides give the total in constant time. The simplest search tries peaks 2, 3, 4 and so on, until one costs too much. The picture below runs it on the fourth example.
+
+<figure data-figure="raise-peak"></figure>
+
+It is correct, because no peak is skipped. But the answer can be as large as `max_sum`, which is a billion when `n` is 1. That is O(max_sum) time and O(1) space, which is too slow.
 
 ## Binary search on the peak value
 
-Because the minimum required sum strictly increases as the peak value `v` increases, the feasibility condition `min_sum(v) <= max_sum` is monotonic. This makes binary search ideal.
+Raising the peak never lowers any other value in the cheapest row, and the peak itself grows. So a higher peak always costs more. That makes one try settle many peaks:
 
-The search range is `[1, max_sum]`. For a candidate midpoint `v`:
-1. At `index`, the element contributes `v`.
-2. To the left (`L = index` elements):
-   - If `v - 1 >= L`, the values form an arithmetic sequence from `v - 1` down to `v - L`.
-   - If `v - 1 < L`, the values decrease from `v - 1` down to 1, and the remaining `L - (v - 1)` positions are all padded with 1.
-3. Compute the right side (`R = n - 1 - index` elements) symmetrically.
-4. If the total sum is at most `max_sum`, search higher (`lo = mid + 1`); otherwise, search lower (`hi = mid - 1`).
+- **It costs too much.** Every higher peak costs even more, so all of those are out too.
+- **It fits.** No lower peak can be the largest, so those are out.
 
-Walkthrough on `n = 3, index = 1, max_sum = 7`:
-- For `v = 3`: left has 1 element of value 2, right has 1 element of value 2. Total sum is `3 + 2 + 2 = 7 <= 7`, so `v = 3` is feasible.
-- For `v = 4`: left has 1 element of value 3, right has 1 element of value 3. Total sum is `4 + 3 + 3 = 10 > 7`, which is too large.
-- The maximum valid peak is 3.
+So try the middle peak of those left. Either way, about half of them go. This is called binary search on the answer.
 
-The binary search runs in `O(log(max_sum))` time and `O(1)` auxiliary space.
+The picture below runs it on the same example. Watch how many peaks each try crosses out.
+
+<figure data-figure="halve-peaks"></figure>
+
+### Why nothing is missed
+
+A peak leaves the search for one of three reasons. It costs too much, a higher peak is known to fit, or it is saved in `ans` as the best so far. The largest peak that fits can only leave by being saved, and nothing replaces it after that.
+
+### Three traps
+
+**Forgetting the ones.** After a slope reaches 1, the places left still cost 1 each. With `n = 10`, `index = 0` and `max_sum = 19`, leaving them out gives 5. The answer is 4.
+
+**Letting values reach 0.** With `n = 5`, `index = 2` and `max_sum = 5`, every value must be 1. A slope that runs on to 0 makes a peak of 2 look affordable.
+
+**Overflow.** The products in the slope sums can pass 10^17. The C++ and Java code use 64-bit integers, and the JavaScript code uses `BigInt`.
+
+### Cost
+
+Each try takes constant time and removes about half of the peaks. That is O(log(max_sum)) time: at most 30 tries for a billion peaks. Only a few numbers are stored, so it is O(1) space.

@@ -1,26 +1,31 @@
 ## Pattern
 
-A shortest-path search that keeps more than one answer per place, then a simulation that turns a count into a time.
+Breadth-first search that keeps two different road counts for each place, then a short walk through the lights that turns a count into minutes.
 
 ## Key insight
 
-The lights only care how many roads you have crossed. So the time is a function of the road count alone, and the job is to find the second road count that reaches the destination.
+All the lights change together, so the time depends only on how many roads you cross. The second smallest time is the time of the second smallest road count.
 
 ## Questions that lead there
 
-1. Does the time depend on which roads you took, or only on how many?
-2. What is the fewest roads that reach the last intersection?
-3. Can a route reach it one road longer, or does it always take two more?
-4. If two routes tie at the same count, is that a new count?
-5. Once you know the count, how do you turn it into minutes?
+1. Show `question`. Two walks cross the same number of roads, but different ones. Can they arrive at different minutes?
+2. Can a walk with one more road ever arrive earlier? So what can we count instead of minutes?
+3. How would you find every road count that reaches the end, with no cleverness? Show `every-place`, then step through it.
+4. In a row of 10,000 intersections, how many rows would that fill, and how much work is each?
+5. Suppose a walk reaches a place at its third smallest count. Could it still give the second smallest count at the end?
+6. So what is enough to keep for each place? Show `two-counts`, then step through it.
+7. Pause where two arrivals reach intersection 4 with the same count. Is the later one a second count?
+8. Intersection 4 got its second count one road above its fewest. Which roads made that possible? When would it be two above?
+9. You have the count. How do you tell from the minute whether the light is red? Show `lights`, then step through it.
 
 ## Traps
 
-- **Counting a tie as a second answer.** Let them run `diamond-tie`.
-- **Assuming the next count is two roads longer.** Ask them what an odd loop of roads does to the count. Let them run `odd-cycle`.
-- **Forgetting the red light at each intersection.** Ask what happens if they arrive at a red light and leave at once. Let them run `row-of-six`.
+- **Counting a tie as the second count.** Ask whether the second smallest time may equal the smallest. Let them run `diamond-tie`.
+- **Assuming the second count is always two more.** Ask what a loop of three roads does to the count. Let them run `odd-cycle`.
+- **Leaving on a red light.** Ask what minute it is when they reach the third intersection, and what colour the light is. Let them run `row-of-six`.
+- **Waiting at the last intersection.** The time is the minute you arrive there, whatever its light shows. Let them run `limits-short`.
 
 ## Prerequisites
 
 - Breadth-first search and its queue.
-- Integer division and remainders for the light cycle.
+- Whole-number division and remainders, for the light's phases.

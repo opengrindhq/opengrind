@@ -1,25 +1,31 @@
 ## Pattern
 
-Keep a running value and update it from the previous one, instead of recomputing it from scratch.
+A recurrence: work out each value from the one before it, instead of adding everything up again.
 
 ## Key insight
 
-One rotation changes every weight by one, except for the element that wraps around. So the next value is the old value, plus the sum of all values, minus n times the element that moved. Each rotation then costs constant work.
+One rotation gives every element one more index, except the last, which goes back to index 0. So add the sum of the list, then take away n copies of the element that moved.
 
 ## Questions that lead there
 
-1. Write the value after one rotation in terms of the value before. Which elements change weight?
-2. How much does the weight of an ordinary element change in one rotation? What does that add up to over all of them?
-3. Which single element is different, and what is its weight before and after?
-4. What does the update look like once you combine the two effects?
-5. Do you need to keep every value, or only the largest one seen so far?
+1. Show `question`. What is the total before any rotation, and after one?
+2. How would you find the largest total with no cleverness? Show `every-rotation`, then step through it.
+3. How much work is that for 100,000 elements?
+4. Compare two neighbouring rows. Which value jumped, and what happened to the index of each other value?
+5. Show `one-rotation` with its first row of indices. If every value slid one index right, how much would the total grow? Show the raised row.
+6. Which value is now in the wrong place? How many copies of it must go? Show the last row.
+7. Which position in the original list does the element that moves in rotation k come from?
+8. Step through `carry-total`. Before each step, ask which column will be crossed out and what the new total is.
+9. Do you need to keep every total, or only the largest so far?
 
 ## Traps
 
-- **Stopping after the first rotation.** Ask: "If one rotation gives a smaller value, can a later one be bigger again?" Let them run `dip-then-rise`.
-- **Dropping the factor n.** Ask what the moved element's weight drops by. Let them run `two-values`.
+- **Taking away one copy, not n.** Ask how many times the moved element is counted just before it goes to the front. Let them run `two-values`.
+- **Taking the moved element from the wrong end.** The k-th one to move is k places from the end, not from the front. Let them run `two-values`.
+- **Stopping at the first drop.** Ask: "If one rotation gives a smaller total, can a later one still be larger?" Let them run `dip-then-rise`.
+- **Starting the best at zero.** Ask what the answer is when every total is negative. Let them run `negatives-all`.
 
 ## Prerequisites
 
-- Weighted sums and how an index changes when an array is rotated.
-- Reading a formula as a change from one step to the next.
+- Indices that count from 0, and what one rotation of a list does.
+- Adding up a list in one pass.

@@ -1,26 +1,29 @@
 ## Pattern
 
-Read a list in fixed-size chunks, where each chunk says what to do with the next one.
+Walk a list in pairs, and build the answer by adding to its end.
 
 ## Key insight
 
-The pairs already come in the order the answer needs. Walk them once, and write each pair's copies as you reach it.
+The pairs come in the same order as their copies in the answer. When we reach a pair, everything before it is already written, so its copies go at the end.
 
 ## Questions that lead there
 
-1. Which number in each pair is the count, and which is the value? How do you know?
-2. Take the first pair. What does the answer look like after it?
-3. Now take the second pair. Where do its copies go?
-4. If two pairs share a value, do their copies merge into one block? Why or why not?
-5. How many numbers does the answer have, compared with the list?
+1. Show `question`. In each pair, which number is the count and which is the value?
+2. How many numbers will the answer have? Which numbers of the list tell you that?
+3. Suppose we want only the number at position 5 of the answer. How could you find it from the pairs?
+4. Doing that for every position reads the first pairs again and again. What do we already know when we reach a pair in order?
+5. Show `expand`, then step through it. Before each step, ask at which position the new copies start.
+6. At the second step, could a later pair still move these copies? Why not?
+7. If the same value is in two pairs, do their copies belong together? Show `merge-equal`, step to the third step, and ask what the totals no longer say.
 
 ## Traps
 
-- **Merging equal values.** Ask: "If a value shows up in two pairs, where does each group of copies go?" Let them run `repeat-value-trap`.
-- **Sorting the answer.** Ask whether the statement asks for any particular order. Let them run `typical-mix`.
-- **Swapping the roles.** Ask which number is the count in a pair. Let them run `swap-roles-trap`.
+- **Adding up the copies of each value.** Ask where the copies of the last pair went. Let them run `repeat-value-trap`: the 3 comes out last instead of second.
+- **Sorting the answer.** Ask what the statement says about order. Let them run `typical-mix`: the 9 moves behind the 8s.
+- **Swapping the count and the value.** Ask which number of a pair comes first. Let them run `swap-roles-trap`: the 4 comes out first instead of last.
+- **Moving on by one number instead of one pair.** Then a value is read as the next count. Let them run `example-1`: it writes extra 1s, or stops with an index error at the last number.
 
 ## Prerequisites
 
-- Indexing a list by position, and stepping through it with a loop.
-- Building a list by appending to it.
+- Reading a list by position, with a loop.
+- Adding to the end of a list.

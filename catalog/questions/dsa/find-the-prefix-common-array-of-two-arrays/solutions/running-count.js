@@ -14,12 +14,14 @@ function findThePrefixCommonArray(a, b) {
         const y = b[i];
         inA[x] = true;
         inB[y] = true;
+        let added = 0;
         if (x === y) {
-            common++;
+            added++;
         } else {
-            if (inB[x]) common++;
-            if (inA[y]) common++;
+            if (inB[x]) added++;
+            if (inA[y]) added++;
         }
+        common += added;
         result.push(common);
     }
     return result;

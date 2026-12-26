@@ -1,13 +1,13 @@
-A bug starts at spot 0 on a straight line of numbered spots. Its home is at spot `x`.
+A bug starts at spot 0 on a line of numbered spots. Its home is spot `x`. It moves only by jumping:
 
-Every move is one of two jumps:
+- A forward jump moves it exactly `a` spots up the line.
+- A backward jump moves it exactly `b` spots down the line.
 
-- A forward jump of exactly `a` spots.
-- A backward jump of exactly `b` spots.
+<figure data-figure="question"></figure>
 
-Two more rules apply. The bug can't make two backward jumps in a row. And it can't land on any spot listed in `forbidden`. It may jump past its home, but it can't go below spot 0.
+It can't make two backward jumps in a row. It can't land on a spot listed in `forbidden`, though it may jump over one. It can't go below spot 0, but it may go past its home.
 
-Return the fewest jumps that land the bug on `x`, or `-1` if no sequence of jumps does.
+Return the fewest jumps that land the bug on `x`, or `-1` if it can't get there. If `x` is 0, the bug is already home, so the answer is 0.
 
 ## Constraints
 

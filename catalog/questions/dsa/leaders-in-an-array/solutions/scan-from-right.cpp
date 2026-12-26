@@ -6,13 +6,13 @@ class Solution {
 public:
     vector<int> leaders(vector<int>& nums) {
         vector<int> result;
-        bool any = false;
-        int best = 0;
+        bool passedAny = false;
+        int maxRight = 0;
         for (int i = (int)nums.size() - 1; i >= 0; i--) {
-            if (!any || nums[i] > best) {
+            if (!passedAny || nums[i] > maxRight) {
                 result.push_back(nums[i]);
-                best = nums[i];
-                any = true;
+                maxRight = nums[i];
+                passedAny = true;
             }
         }
         reverse(result.begin(), result.end());

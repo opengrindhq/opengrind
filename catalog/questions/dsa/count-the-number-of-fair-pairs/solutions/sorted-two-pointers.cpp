@@ -7,7 +7,9 @@ public:
     long long countFairPairs(vector<int>& nums, int lower, int upper) {
         vector<int> values(nums);
         sort(values.begin(), values.end());
-        return atMost(values, upper) - atMost(values, (long long)lower - 1);
+        long long upToUpper = atMost(values, upper);
+        long long belowLower = atMost(values, (long long)lower - 1);
+        return upToUpper - belowLower;
     }
 
 private:
@@ -16,8 +18,11 @@ private:
         long long total = 0;
         int lo = 0, hi = (int)values.size() - 1;
         while (lo < hi) {
-            if ((long long)values[lo] + values[hi] <= limit) {
-                total += hi - lo;
+            int partners = hi - lo;  // every position after lo, up to hi
+            long long pairSum = (long long)values[lo] + values[hi];
+            if (pairSum <= limit) {
+                // Within the limit with the largest partner, so within it with every partner.
+                total += partners;
                 lo++;
             } else {
                 hi--;

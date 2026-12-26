@@ -14,8 +14,13 @@ function numSubseq(nums, target) {
     let count = 0;
     let left = 0, right = n - 1;
     while (left <= right) {
-        if (a[left] + a[right] <= target) {
-            count = (count + power[right - left]) % MOD;
+        const smallest = a[left];
+        const largest = a[right];
+        const ends = smallest + largest;
+        if (ends <= target) {
+            const span = right - left;
+            const added = power[span];
+            count = (count + added) % MOD;
             left++;
         } else {
             right--;

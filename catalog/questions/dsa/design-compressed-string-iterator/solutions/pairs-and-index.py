@@ -1,6 +1,6 @@
 class StringIterator:
     def __init__(self, compressed_string):
-        self.pairs = []  # [letter, copies left] for each run, in order
+        self.runs = []  # [letter, copies left] for each run, in order
         i = 0
         n = len(compressed_string)
         while i < n:
@@ -9,20 +9,22 @@ class StringIterator:
             start = i
             while i < n and compressed_string[i].isdigit():
                 i += 1
-            self.pairs.append([letter, int(compressed_string[start:i])])
-        self.index = 0  # the run we are in
+            count = int(compressed_string[start:i])
+            self.runs.append([letter, count])
+        self.index = 0  # the current run
 
-    def _skip_empty(self):
-        while self.index < len(self.pairs) and self.pairs[self.index][1] == 0:
+    def _pass_used_up(self):
+        while self.index < len(self.runs) and self.runs[self.index][1] == 0:
             self.index += 1
 
     def next(self):
-        self._skip_empty()
-        if self.index == len(self.pairs):
+        self._pass_used_up()
+        if self.index == len(self.runs):
             return " "
-        self.pairs[self.index][1] -= 1
-        return self.pairs[self.index][0]
+        run = self.runs[self.index]
+        run[1] -= 1
+        return run[0]
 
     def has_next(self):
-        self._skip_empty()
-        return self.index < len(self.pairs)
+        self._pass_used_up()
+        return self.index < len(self.runs)

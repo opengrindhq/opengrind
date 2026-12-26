@@ -1,25 +1,32 @@
 ## Pattern
 
-Turn a family of sums into a question about factors. A run of consecutive numbers has a simple formula, and that formula, once doubled, becomes a product of two numbers that must split in a particular way.
+Counting with number theory: match each thing you want to count with a divisor, then count the divisors from the prime factors.
 
 ## Key insight
 
-A run of `L` numbers starting at `a` adds up to `L·a + L(L−1)/2`. Doubled, that is `2n = L × (2a + L − 1)`. The two factors differ by `2a − 1`, which is odd, so one factor is even and one is odd. Each way to split `2n` this way gives exactly one run, and the odd factor must divide `n`. So the count is the number of odd divisors of `n`.
+A run and its upside-down copy make a shape of `length × (first + last)` squares, which is always `2n`. The gap between the two sides is always odd, so one side is odd and the other even. The odd side divides `n`, and each odd divisor of `n` gives exactly one run back. So the answer is the number of odd divisors of `n`.
 
 ## Questions that lead there
 
-1. Write the sum of `L` consecutive numbers starting at `a` as a formula.
-2. What does that formula become when you multiply it by two?
-3. Why must the two factors have different parity?
-4. Given an odd factor of `2n`, how many runs does it give?
-5. Which divisors of `n` are the odd ones, and how would you count them quickly?
+1. Show `question`. Can you find another way to reach 6?
+2. How would you find every way with no shortcut? Show `trying-starts`, then step through it. Why can't it miss one?
+3. How much work is that when `n` is a billion?
+4. Show the first stage of `run-rows`. What shape do you get if you fit an upside-down copy against the run? How wide is each row?
+5. How many squares does the shape hold? Can its two sides both be even? Step through the rest of `run-rows`.
+6. Now go backwards. Show the first stage of `splits`. Which rows can't be a run, and why?
+7. Take the row 3 and 12. Which run does it give? Step through the rest of `splits`.
+8. What do the odd numbers in the surviving rows have in common?
+9. How can you count those without listing them? Show `take-primes`, then step through it.
+10. What if a prime is still left when the search stops? Show `choices`, then step through it.
 
 ## Traps
 
-- **Counting every divisor of n.** Ask: "Does an even divisor of n always give a run?" Let them run `billion`.
-- **Trying only runs up to the square root of n in length.** Ask how long a run can be before its sum passes n. Let them run `twenty-one`.
+- **Counting every divisor of n.** Ask whether an even divisor can be the odd side of a split. Show the picture evens-too, then step through it. Let them run `billion`.
+- **Trying lengths only up to the square root of n.** Ask how long a run can be before its sum passes n. Show the picture three-lengths, then step through it. Let them run `twenty-one`.
+- **Forgetting the last prime.** Ask what is left of 21 when the search stops, and what that does to the count. Let them run `twenty-one`.
+- **Trying every start.** It is right on small numbers, but too slow near a billion. Let them run `prime-near-limit`.
 
 ## Prerequisites
 
-- The sum of consecutive whole numbers, and the formula for it.
-- Factoring a number into primes, and counting its divisors from the exponents.
+- Odd and even numbers, divisors, and the remainder operator.
+- Splitting a number into primes by trying divisors up to its square root.

@@ -7,11 +7,12 @@ public:
     long long maxKelements(vector<int>& nums, int k) {
         priority_queue<int> heap(nums.begin(), nums.end());
         long long score = 0;
-        for (int i = 0; i < k; i++) {
-            int top = heap.top();
+        for (int move = 0; move < k; move++) {
+            int largest = heap.top();
             heap.pop();
-            score += top;
-            heap.push((top + 2) / 3);
+            score += largest;
+            int reduced = (largest + 2) / 3;  // a third, rounded up
+            heap.push(reduced);
         }
         return score;
     }

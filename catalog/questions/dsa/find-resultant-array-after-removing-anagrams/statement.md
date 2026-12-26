@@ -1,11 +1,13 @@
-You are given a list `words` of lowercase words. Two words are anagrams when one can be made from the other by rearranging all of its letters, so they need the same letters the same number of times. A word is an anagram of an identical copy of itself.
+You are given a list of words, `words`. Two words are anagrams when they use the same letters, each the same number of times, in any order. Two equal words are anagrams too.
 
-Sweep through the list and throw out any word that is an anagram of the word sitting directly before it in the current list. Each throw-out can change what sits next to what, so keep sweeping until no word is left that matches its predecessor.
+Remove any word that is an anagram of the word directly before it. A removal gives the next word a new word before it. Keep going until no word is an anagram of the word directly before it.
 
-Return the list of words that survive, in their original order.
+Return the words that are left, in their original order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= words.length <= 100`
 - `1 <= words[i].length <= 10`
-- Each `words[i]` contains only lowercase English letters.
+- `words[i]` has only lowercase English letters.

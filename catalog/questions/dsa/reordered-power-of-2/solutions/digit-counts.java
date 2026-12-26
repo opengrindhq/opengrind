@@ -2,7 +2,9 @@ class Solution {
     public boolean reorderedPowerOf2(int n) {
         int[] wanted = digitCounts(n);
         for (int exponent = 0; exponent < 40; exponent++) {
-            if (Arrays.equals(digitCounts(1L << exponent), wanted)) return true;
+            long power = 1L << exponent;
+            int[] counts = digitCounts(power);
+            if (Arrays.equals(counts, wanted)) return true;
         }
         return false;
     }
@@ -10,7 +12,8 @@ class Solution {
     private int[] digitCounts(long value) {
         int[] counts = new int[10];
         while (value > 0) {
-            counts[(int) (value % 10)]++;
+            int digit = (int) (value % 10);
+            counts[digit]++;
             value /= 10;
         }
         return counts;

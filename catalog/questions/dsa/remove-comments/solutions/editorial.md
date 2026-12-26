@@ -1,21 +1,43 @@
 ## Scan once with a flag
 
-Walk through the text once, character by character. Keep two things: a flag that says whether you are inside a block comment, and the line you are building.
+Taking a comment out of one line is easy. The trouble is that a block comment can hide a line break, so two source lines become one output line.
 
-- Outside a block comment, `//` ends the scan of that source line, and `/*` sets the flag. Any other character goes into the line being built.
-- Inside a block comment, the only thing that matters is `*/`. Once it appears, the flag clears and the scan goes on. Everything else is skipped.
-- At the end of each source line, if the flag is off, the line being built is finished. Add it to the answer if it has any characters, then start a new one. If the flag is on, keep building. The text after the break joins the text before it.
+The simplest idea is to clean each line on its own. Read it from the left, drop what the comments cover, and output what remains. The picture below runs that on the fourth example. Watch the `c` in line 1.
 
-Each character is looked at once, so the time is O(L), where L is the total length of the input. The answer takes O(L) space.
+<figure data-figure="each-line-alone"></figure>
 
-On the first example, `x = 1 // set x`, `y = 2 /* two`, `   and three */ z = 4`, `// nothing here`, `w = x + y`:
+It goes wrong at the first line break. Line 0 ends inside a block, but line 1 is read as plain code. Its `//` should mean nothing, yet it takes the rest of the line, `c` included.
 
-| Source line | Flag at start | What is kept | Flag at end | Output |
-|---|---|---|---|---|
-| `x = 1 // set x` | off | `x = 1 ` | off | `x = 1 ` |
-| `y = 2 /* two` | off | `y = 2 ` | on | held, not yet output |
-| `   and three */ z = 4` | on | ` z = 4` joins the held text | off | `y = 2  z = 4` |
-| `// nothing here` | off | nothing | off | dropped, empty |
-| `w = x + y` | off | `w = x + y` | off | `w = x + y` |
+So a line can't be read without knowing how the line before it ended. Two things must live longer than one source line:
 
-The answer is `["x = 1 ", "y = 2  z = 4", "w = x + y"]`.
+- `in_block`, a flag that says whether we are inside a block comment.
+- `current`, the output line being built.
+
+With those two, one scan is enough. At each position, look at the next two characters:
+
+- **Inside a block,** only `*/` counts. It ends the block, and we step past both characters. For anything else, skip one character.
+- **Outside a block,** `//` ends this source line and `/*` opens a block. Any other character joins `current`.
+
+At the end of a source line, check the flag. If it is off, the output line is finished: add it to the answer unless it is empty, and start a new one. If it is on, keep `current` for the next source line.
+
+The picture below runs this on the same example. Watch `current` at the end of line 0: it still holds `a`, and `c` joins it in line 1.
+
+<figure data-figure="scan"></figure>
+
+### Why it's correct
+
+The scan goes from left to right, so it always meets the comment that starts first. While that comment is open, no other marker is looked for. That is the rule in the question.
+
+An output line ends only at a line break that no block hides. The flag tells us exactly that at each source line's end.
+
+### Three easy mistakes
+
+- **Stepping one character past `/*`.** Then the `*` is read again, and `/*/` closes the comment it just opened. The second example, which starts with `/*/`, catches this.
+- **Skipping two characters at a time inside a block.** That can jump over the `*` of the real `*/`. In the first example, the block then never closes.
+- **Dropping lines of spaces.** Only an empty line is dropped. A line that holds only spaces stays.
+
+### Cost
+
+Let L be the total number of characters, counting each line's end as one. The scan never moves back, and each step does a fixed amount of work. So the time is O(L). `current` and the answer hold at most the characters we keep, so the space is O(L).
+
+This way of reading, where a little remembered state decides what the next character means, is called a state machine. Here it has two states: inside a block, and outside.

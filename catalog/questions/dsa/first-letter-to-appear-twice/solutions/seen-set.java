@@ -2,11 +2,11 @@ class Solution {
     public char repeatedCharacter(String s) {
         boolean[] seen = new boolean[26];
         for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (seen[c - 'a']) {
-                return c;
+            char ch = s.charAt(i);
+            if (seen[ch - 'a']) {
+                return ch;
             }
-            seen[c - 'a'] = true;
+            seen[ch - 'a'] = true;
         }
         return ' ';
     }

@@ -3,26 +3,30 @@ function sortTransformedArray(nums, a, b, c) {
     const n = nums.length;
     const out = new Array(n);
     let left = 0, right = n - 1;
+    let pos, step;
     if (a >= 0) {
-        // The curve rises away from its turn, so the largest unplaced result is at an end. Fill from the back.
-        let pos = n - 1;
-        while (left <= right) {
-            if (f(nums[left]) >= f(nums[right])) {
-                out[pos--] = f(nums[left++]);
-            } else {
-                out[pos--] = f(nums[right--]);
-            }
-        }
+        // A valley or a slope: nothing between the ends is above both, so place the largest result first, from the back.
+        pos = n - 1;
+        step = -1;
     } else {
-        // The curve falls away from its turn, so the smallest unplaced result is at an end. Fill from the front.
-        let pos = 0;
-        while (left <= right) {
-            if (f(nums[left]) <= f(nums[right])) {
-                out[pos++] = f(nums[left++]);
-            } else {
-                out[pos++] = f(nums[right--]);
-            }
+        // A hill: nothing between the ends is below both, so place the smallest result first, from the front.
+        pos = 0;
+        step = 1;
+    }
+    while (left <= right) {
+        const leftValue = f(nums[left]);
+        const rightValue = f(nums[right]);
+        const takeLeft = a >= 0 ? leftValue >= rightValue : leftValue <= rightValue;
+        let value;
+        if (takeLeft) {
+            value = leftValue;
+            left++;
+        } else {
+            value = rightValue;
+            right--;
         }
+        out[pos] = value;
+        pos += step;
     }
     return out;
 }

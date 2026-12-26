@@ -6,20 +6,26 @@ class Solution {
 public:
     int countNicePairs(vector<int>& nums) {
         const long long MOD = 1000000007LL;
-        unordered_map<long long, long long> counts;
+        // Only positions with equal keys, nums[i] - rev(nums[i]), pair up.
+        vector<long long> keys;
         for (long long x : nums) {
-            // Digit reversal of x, leading zeros dropped.
-            long long r = 0, t = x;
-            while (t > 0) {
-                r = r * 10 + t % 10;
-                t /= 10;
+            // Read the digits from the back, so leading zeros never appear.
+            long long reversedX = 0, rest = x;
+            while (rest > 0) {
+                reversedX = reversedX * 10 + rest % 10;
+                rest /= 10;
             }
-            counts[x - r]++;
+            long long key = x - reversedX;
+            keys.push_back(key);
         }
+
+        unordered_map<long long, long long> counts;
+        for (long long key : keys) counts[key]++;
         long long total = 0;
         for (auto& entry : counts) {
-            long long c = entry.second;
-            total = (total + c * (c - 1) / 2) % MOD;
+            long long size = entry.second;
+            long long pairs = size * (size - 1) / 2;
+            total = (total + pairs) % MOD;
         }
         return (int)total;
     }

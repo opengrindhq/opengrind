@@ -1,5 +1,5 @@
 def is_idempotent(matrix: list[list[int]]) -> bool:
-    # Wrong on purpose: the inner loop stops at the first zero entry instead of skipping it.
+    # Wrong on purpose: the row stops at the first 0, so the numbers after it never add their terms.
     n = len(matrix)
     for i in range(n):
         row = [0] * n

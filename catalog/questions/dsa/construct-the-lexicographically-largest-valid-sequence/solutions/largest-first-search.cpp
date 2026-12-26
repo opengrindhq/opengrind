@@ -12,7 +12,7 @@ public:
     }
 
 private:
-    // Fill from pos onward; true once every spot is filled.
+    // Fill from pos onward; true once every position is filled.
     bool place(int pos, int n, vector<int>& seq, vector<bool>& used) {
         int size = seq.size();
         if (pos == size) return true;

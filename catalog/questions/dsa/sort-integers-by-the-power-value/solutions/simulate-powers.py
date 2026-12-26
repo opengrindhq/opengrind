@@ -6,5 +6,9 @@ def get_kth(lo, hi, k):
             steps += 1
         return steps
 
-    values = sorted(range(lo, hi + 1), key=lambda x: (power(x), x))
-    return values[k - 1]
+    items = []  # (power, number)
+    for x in range(lo, hi + 1):
+        steps = power(x)
+        items.append((steps, x))
+    items.sort()  # by power, then by number
+    return items[k - 1][1]

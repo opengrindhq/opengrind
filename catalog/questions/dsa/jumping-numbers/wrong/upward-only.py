@@ -2,7 +2,7 @@ from collections import deque
 
 
 def jumping_numbers(n: int) -> list[int]:
-    # Wrong on purpose: only ever steps up by one digit.
+    # Wrong on purpose: only ever adds the child whose new digit is one higher.
     result = []
     queue = deque(range(10))
     while queue:

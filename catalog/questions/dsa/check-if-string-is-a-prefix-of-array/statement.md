@@ -1,6 +1,8 @@
-You are given a target string `s` and a list of words. Build a candidate by taking words from the front of the list, one after another, with no gap between them. If some candidate built this way, using at least one word, matches `s` exactly, then `s` counts as a leading piece of the list.
+You are given a target string `s` and a list of strings `words`. Return `true` if `s` is exactly the first `k` words of the list joined in order, with nothing between them, for some `k` of at least 1. Otherwise return `false`.
 
-Return true when `s` is a leading piece of the list, and false otherwise.
+Each word you use must be used whole. Words after the first `k` don't matter.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

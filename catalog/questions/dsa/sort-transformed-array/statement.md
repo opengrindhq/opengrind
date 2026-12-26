@@ -1,4 +1,10 @@
-You get a sorted array `nums` of integers, and three integers `a`, `b` and `c`. Apply the function `f(x) = a * x * x + b * x + c` to every value in `nums`. Return the results sorted in ascending order.
+You get a list of integers, `nums`, in ascending order, and three integers `a`, `b` and `c`. The numbers in `nums` can be negative, and they can repeat.
+
+Apply `f(x) = a * x * x + b * x + c` to every number in `nums`. Return all the results in ascending order. If two results are equal, keep both.
+
+<figure data-figure="question"></figure>
+
+Aim for O(n) time.
 
 ## Constraints
 

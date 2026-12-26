@@ -6,7 +6,8 @@ def maximum_subarray_sum(nums: list[int], k: int) -> int:
     for x in nums:
         for partner in (x - k, x + k):
             if partner in first:
-                total = prefix + x - first[partner]
+                before = first[partner]
+                total = prefix + x - before
                 if best is None or total > best:
                     best = total
         if x not in first:

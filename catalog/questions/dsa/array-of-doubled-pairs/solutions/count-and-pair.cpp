@@ -11,11 +11,15 @@ public:
         for (int x : arr) count[x]++;
         vector<int> values;
         for (auto &entry : count) values.push_back(entry.first);
+        // Smallest size first: no value left is small enough to have this one as its double.
         sort(values.begin(), values.end(), [](int a, int b) { return abs(a) < abs(b); });
         for (int value : values) {
-            if (count[value] == 0) continue;
-            if (count[2 * value] < count[value]) return false;
-            count[2 * value] -= count[value];
+            int copies = count[value];
+            if (copies == 0) continue;
+            int twice = 2 * value;
+            int doubles = count[twice];
+            if (doubles < copies) return false;
+            count[twice] = doubles - copies;
             count[value] = 0;
         }
         return true;

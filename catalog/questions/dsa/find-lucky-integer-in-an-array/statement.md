@@ -1,8 +1,10 @@
-You are given an array of integers `arr`. A value is lucky when the number of times it appears in the array is exactly equal to the value itself.
+You are given an array of integers `arr`. A value in it is lucky when it appears exactly as many times as the value itself. For example, 3 is lucky only when the array holds exactly three 3s.
 
-Return the largest lucky value in the array. If no value is lucky, return -1.
+<figure data-figure="question"></figure>
+
+Return the largest lucky value. If no value is lucky, return -1.
 
 ## Constraints
 
-- 1 <= arr.length <= 500
-- 1 <= arr[i] <= 500
+- `1 <= arr.length <= 500`
+- `1 <= arr[i] <= 500`

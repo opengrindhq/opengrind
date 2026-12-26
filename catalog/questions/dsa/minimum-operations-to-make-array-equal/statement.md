@@ -1,10 +1,10 @@
-A row of `n` boxes holds odd numbers. Box `i`, counting from 0, starts with `2 * i + 1`, so the row begins 1, 3, 5, and so on.
+There are `n` boxes in a row. Box `i`, counting from 0, starts with `2 * i + 1` units, so the row begins 1, 3, 5, and so on.
 
-In one move, pick two boxes, `x` and `y`. Take one unit out of box `x` and put it into box `y`. The total across all boxes never changes.
+In one move, you pick any two boxes, take one unit out of one and put it into the other.
 
-The aim is to make every box hold the same number. The task is always possible.
+<figure data-figure="question"></figure>
 
-Return the fewest moves that leave all `n` boxes equal.
+Return the fewest moves that leave the same number of units in all `n` boxes. This is always possible, and it takes 0 moves when `n` is 1.
 
 ## Constraints
 

@@ -9,7 +9,8 @@ public:
         for (int x : nums) {
             map<int, int> grown = ways;
             for (auto [value, count] : ways) {
-                grown[value | x] += count;
+                int merged = value | x;
+                grown[merged] += count;
             }
             grown[x] += 1;
             ways = grown;

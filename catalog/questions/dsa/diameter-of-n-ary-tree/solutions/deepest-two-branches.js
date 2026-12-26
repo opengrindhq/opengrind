@@ -21,7 +21,9 @@ function diameter(root) {
             }
         }
         height.set(node, first);
-        best = Math.max(best, first + second);
+        // bend: the longest path whose highest node is this one.
+        const bend = first + second;
+        best = Math.max(best, bend);
     }
     return best;
 }

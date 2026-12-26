@@ -1,26 +1,33 @@
 ## Pattern
 
-Walk the tree one level at a time, and read only the two ends of each level.
+Visit a tree level by level, holding each level as a list in left-to-right order, and read what you need from that list.
 
 ## Key insight
 
-Nodes on one level are the same distance from the root. If you keep each level as a list in left-to-right order, the far left and far right nodes are simply its first and last entries.
+Every node below the root is a child of a node one level up. So if one level is in order, gathering its children in that order gives the next level in order. The leftmost and rightmost nodes are then the first and last entries of each list.
 
 ## Questions that lead there
 
-1. Which nodes count as being on the same level?
-2. If you knew the nodes of one level, in order, which ones would you need?
-3. How could you get the nodes of the next level from the nodes of this one?
-4. In what order do the children come out if you go through the parents from left to right?
-5. What should happen when a level has only one node?
+1. Show `question`, the tree first. Which nodes are on the same level? Which two stand at the ends of level 3, and do they share a parent?
+2. Suppose you walk the whole tree again for every level. On a chain of 100,000 nodes, how many visits is that? What work is repeated?
+3. If you hold every node of one level, left to right, which ones do you write?
+4. Where are the nodes of the next level? In what order must you gather them so the new list is in order too?
+5. Show `levels`, then step through it. Why do the children of 2 go in before the children of 9?
+6. When a level holds one node, what must happen, and how can the code tell?
+7. Show `equal-values`, then step through it. The first level comes out right. Why does the second go wrong?
+8. Show `smallest-largest`, then step through it. What does this version look at, and what should it look at?
+9. How many nodes are held at once, and which shape of tree makes that largest?
 
 ## Traps
 
-- **Printing the corner twice.** Ask what a tree with one node should give back, and what a level with one node should give back. Let them run `single-node`.
-- **Using the smallest and largest values.** Ask whether a position in the tree is the same thing as a value. Let them run `reversed-pair`.
-- **Skipping the second corner when the two values match.** Ask whether two corners with the same number are the same node. Let them run `zero-values`.
+- **Writing a lone node twice.** Ask: "Which node is first in a list of one, and which is last?" Let them run `single-node`, and then `negative-chain`, where every level holds one node.
+- **Comparing the two values.** Ask: "Are the two ends the same node, or do they just hold the same number?" Let them run `zero-values`.
+- **Taking the smallest and largest values.** Ask: "Must the node on the left hold the smaller value?" Let them run `reversed-pair`.
+- **Gathering the right child first.** Ask: "Which end does the first entry of your list stand for now?" Let them run `two-children`, where it gives `[1, 3, 2]`.
+- **Empty trees.** Ask what the answer is with no nodes. Let them run `example-3`.
 
 ## Prerequisites
 
-- Binary trees and their left and right children.
-- Keeping a list while walking a structure.
+- Binary trees: a node, its left and right children, and its level.
+- Building one list while going through another.
+- Reading a tree written as a list from the top down, with `null` for a missing child.

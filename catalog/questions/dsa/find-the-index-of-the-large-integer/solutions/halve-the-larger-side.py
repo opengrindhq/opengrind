@@ -10,7 +10,7 @@ def find_large_index(reader):
             else:
                 lo = left_end + 1
         else:
-            # The middle position is left out, so the two halves are the same size.
+            # The middle cell is left out, so the two sides are the same length.
             mid = lo + half
             c = reader.compare_sub(lo, mid - 1, mid + 1, hi)
             if c == 0:

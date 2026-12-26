@@ -5,7 +5,7 @@ def quarters(node):
 
 
 def logical_or(tree1, tree2):
-    # Wrong on purpose: combines the quarters but never merges four equal leaves.
+    # Wrong on purpose: pairs the quarters but never replaces four matching leaves with one.
     if tree1.is_leaf and tree1.val:
         return tree1
     if tree2.is_leaf and tree2.val:

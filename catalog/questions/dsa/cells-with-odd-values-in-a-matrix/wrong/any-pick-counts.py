@@ -1,5 +1,5 @@
 def odd_cells(m: int, n: int, indices: list[list[int]]) -> int:
-    # Wrong on purpose: treats every row or column with at least one pick as odd.
+    # Wrong on purpose: calls every row or column with at least one pick odd.
     row_picks = [0] * m
     col_picks = [0] * n
     for r, c in indices:

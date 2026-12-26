@@ -10,9 +10,9 @@ class BSTIterator {
                 stack.push(node);
                 node = node.left;
             }
-            node = stack.pop();
-            values.add(node.val);
-            node = node.right;
+            TreeNode current = stack.pop();
+            values.add(current.val);
+            node = current.right;
         }
     }
 

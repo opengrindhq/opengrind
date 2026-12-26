@@ -10,8 +10,10 @@ function minimumRecolors(blocks, k) {
     }
     let best = whites;
     for (let i = k; i < blocks.length; i++) {
-        if (blocks[i] === "W") whites++;
-        if (blocks[i - k] === "W") whites--;
+        const entering = blocks[i];
+        const leaving = blocks[i - k];
+        if (entering === "W") whites++;
+        if (leaving === "W") whites--;
         best = Math.min(best, whites);
     }
     return best;

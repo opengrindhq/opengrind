@@ -11,21 +11,24 @@ class BSTIterator:
             while node:
                 stack.append(node)
                 node = node.left
-            node = stack.pop()
-            out.append(node.val)
-            node = node.right
+            current = stack.pop()
+            out.append(current.val)
+            node = current.right
         return out
 
     def has_next(self):
-        return self.pos + 1 < len(self._values())
+        values = self._values()
+        return self.pos + 1 < len(values)
 
     def next(self):
         self.pos += 1
-        return self._values()[self.pos]
+        values = self._values()
+        return values[self.pos]
 
     def has_prev(self):
         return self.pos >= 1
 
     def prev(self):
         self.pos -= 1
-        return self._values()[self.pos]
+        values = self._values()
+        return values[self.pos]

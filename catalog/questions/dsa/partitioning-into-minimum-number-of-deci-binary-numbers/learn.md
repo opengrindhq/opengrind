@@ -1,25 +1,30 @@
 ## Pattern
 
-Find the one position that sets the pace, then show that the same count is always enough.
+Greedy: find the one digit that needs the most numbers, then show that every other digit fits into those same numbers.
 
 ## Key insight
 
-A deci-binary number puts at most a one in any place. So a place holding digit d needs at least d numbers. The largest digit sets the count, and that many numbers can always be built.
+A deci-binary number adds at most 1 to any place, so a digit `d` needs at least `d` numbers. Those numbers have room for every smaller digit too. So the largest digit is the answer.
 
 ## Questions that lead there
 
-1. How many deci-binary numbers does a single digit 7 need?
-2. Can one deci-binary number add two to the same place? Why not?
-3. Two places hold 3 and 5. What does that say about how many numbers you need?
-4. If you use k numbers, how can you split the digits among them so each place gets exactly its digit?
-5. Which place decides the answer, and does the leading digit matter?
+1. Show `question`. How many deci-binary numbers does a single digit 7 need? Why can't one number add 2 to a place?
+2. If you take one deci-binary number away from `3052`, what is the most it can take from each digit?
+3. What happens if you do that again and again? Show `peel`, then step through it.
+4. Which digit was the last to run out? How many rounds did it take part in?
+5. Could we stop when the first digit runs out? Show `stop-early`, then step through it.
+6. Now look at one digit at a time. If we already have three numbers, does a 2 need a new one? Does a 5?
+7. Show `scan`, then step through it. When does a green cell appear?
+8. So what must the code remember as it reads the digits?
+9. Could fewer numbers work, with a carry helping out? What would a place have to add up to for a carry?
 
 ## Traps
 
-- **Stopping when the leading digit runs out.** Ask: "Does the first digit decide the count, or is a bigger digit further along?" Let them run `leading-small`.
-- **Counting the places that hold the largest digit.** Ask: "If the largest digit appears twice, does it need two numbers?" Let them run `repeated-top`.
+- **Stopping when the first digit runs out.** Ask: "Is a bigger digit further along?" Let them run `leading-small`.
+- **Counting the places that hold the largest digit.** Ask: "Can one number put a 1 in both places?" Let them run `repeated-top`.
+- **Adding up the digits.** Ask: "Does each place need numbers of its own?" Let them run `example-1`.
 
 ## Prerequisites
 
 - Reading a number as a string of digits.
-- Reasoning about how many numbers a single place needs.
+- Column addition, and when a carry happens.

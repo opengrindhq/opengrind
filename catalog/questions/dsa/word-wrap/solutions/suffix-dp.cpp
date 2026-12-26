@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <string>
 #include <vector>
 using namespace std;
@@ -7,21 +6,23 @@ class Solution {
 public:
     int wordWrap(vector<string>& words, int width) {
         int n = words.size();
-        // best[i] is the least cost for the words from i to the end.
-        vector<long long> best(n + 1, 0);
+        // best[i] is the least cost for the words from i to the end. -1 means not filled yet.
+        vector<int> best(n + 1, -1);
+        best[n] = 0;
         for (int start = n - 1; start >= 0; start--) {
-            long long bestHere = -1;
-            int used = -1;
+            int used = 0;  // the line's length so far
             for (int end = start; end < n; end++) {
-                used += (int)words[end].size() + 1;
-                if (used > width) break;
-                long long spare = width - used;
-                long long cost = spare * spare * spare;
-                long long candidate = cost + best[end + 1];
-                if (bestHere < 0 || candidate < bestHere) bestHere = candidate;
+                if (end > start) used++;  // the space before this word
+                used += (int)words[end].size();
+                int spare = width - used;
+                if (spare < 0) break;  // adding more words only makes the line longer
+                int cost = spare * spare * spare;
+                int tail = end + 1;
+                int after = best[tail];
+                int total = cost + after;
+                if (best[start] < 0 || total < best[start]) best[start] = total;
             }
-            best[start] = bestHere;
         }
-        return (int)best[0];
+        return best[0];
     }
 };

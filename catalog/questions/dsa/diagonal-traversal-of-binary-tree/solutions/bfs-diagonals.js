@@ -11,10 +11,10 @@ function diagonalTraversal(root) {
         if (node.left) queue.push([node.left, diagonal + 1]);
         if (node.right) queue.push([node.right, diagonal]);
     }
-    const keys = [...buckets.keys()].sort((a, b) => a - b);
+    const numbers = [...buckets.keys()].sort((a, b) => a - b);
     const result = [];
-    for (const key of keys) {
-        for (const value of buckets.get(key)) result.push(value);
+    for (const number of numbers) {
+        for (const value of buckets.get(number)) result.push(value);
     }
     return result;
 }

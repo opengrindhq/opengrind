@@ -1,6 +1,10 @@
-A player stands before several stacks of coins. Each stack is given as a list of coin values, from the top coin down to the bottom coin. The player may take only the top coin of a stack. Once it is taken, the coin beneath it becomes that stack's top.
+You have several piles of coins. `piles[i]` lists the values of one pile's coins, from the top coin down to the bottom one.
 
-The player takes exactly `k` coins altogether, from any stacks, in any order. Return the largest total value the player can hold after taking `k` coins.
+You may only take the coin on top of a pile. Once it is taken, the coin under it becomes the top.
+
+<figure data-figure="question"></figure>
+
+Take exactly `k` coins in total, from any piles and in any order. Return the largest total value the `k` coins can have.
 
 ## Constraints
 

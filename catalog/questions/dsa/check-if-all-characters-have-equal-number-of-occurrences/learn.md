@@ -1,24 +1,30 @@
 ## Pattern
 
-Frequency counting using a hash map or direct-access alphabet table.
+Count each letter in one reading, then compare the counts and forget the letters.
 
 ## Key insight
 
-Since we only care about characters that actually appear in the string, we count the occurrence of every character and verify that all non-zero counts are identical. Lowercase English characters allow using a fixed-size 26-element array for `O(1)` extra space.
+If all the counts are the same, they all equal any one of them. So one letter's count is the target, and each other count is compared with it once. No two other letters need comparing.
 
 ## Questions that lead there
 
-1. How do you find the frequency of each character in a string?
-2. What should you do with characters from the alphabet that never appear in the string?
-3. If all frequencies are identical, what is the size of the set of frequencies?
-4. How does a single unique character behave?
+1. Show `question`. How many times does each letter appear? What is the answer?
+2. How would you count one letter with no cleverness at all? How many times would you read the string if all 26 letters appear?
+3. Read the string only once. What must you keep so each letter can add to its own count? Show `count-letters`, then step through it.
+4. Once the counts are done, does the order of the letters still matter?
+5. How can you tell that all the counts are the same without comparing every pair? Show `check-equal`, then step through it.
+6. Does it matter which letter gives the target?
+7. If the length divides evenly by the number of different letters, must the counts be the same? Show `check-uneven`, then step through it.
+8. Why can the check stop at the first count that differs?
 
 ## Traps
 
-- **Divisibility shortcut:** A string length divisible by the number of unique characters does not imply equal frequencies, as in `divisible-length-trap`.
-- **Assuming at least two distinct characters:** A string with only one character repeated satisfies the condition that all characters have equal counts, as caught in `all-same-character-trap`.
+- **Checking only the length.** Ask what an even division tells you, and what it leaves open. Let them run `divisible-length-trap`.
+- **Asking for at least two different letters.** Ask which count could differ when there is only one. Let them run `all-same-character-trap`.
+- **Comparing letters that don't appear.** With an array of 26 counts, ask what the count is for the letter a in "xyxzzy". Let them run `example-2`.
+- **Comparing only the first two counts.** Ask what happens when a third letter differs. Let them run `one-char-off`.
 
 ## Prerequisites
 
-- Hash maps or character counting arrays.
-- Iterating over map values or non-zero array elements.
+- Reading and updating a map from a key to a number.
+- Going through all the counts in a map or an array.

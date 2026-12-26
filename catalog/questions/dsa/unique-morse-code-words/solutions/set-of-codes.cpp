@@ -13,7 +13,8 @@ public:
         for (const string& word : words) {
             string code;
             for (char ch : word) {
-                code += morse[ch - 'a'];
+                const string& piece = morse[ch - 'a'];
+                code += piece;
             }
             seen.insert(code);
         }

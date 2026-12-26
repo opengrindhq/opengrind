@@ -1,8 +1,13 @@
-You get three whole numbers, `start`, `finish` and `limit`, and a string `s` of digits that stands for a positive whole number.
+You get three positive integers, `start`, `finish` and `limit`, and a string `s` that holds the digits of a positive integer.
 
-A number `x` is called powerful when it ends with `s`, meaning `s` is a suffix of `x` (`s` itself qualifies, with nothing in front), and every digit of `x` is at most `limit`.
+A positive integer `x` is powerful when both of these hold:
 
-Return how many powerful numbers lie in the range from `start` to `finish`, both included.
+- `x` ends with `s`. The number `s` itself, with nothing in front, ends with `s` too.
+- Every digit of `x` is at most `limit`, not only the digits of `s`.
+
+Return how many powerful integers there are from `start` to `finish`, both included.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

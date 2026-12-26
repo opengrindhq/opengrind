@@ -8,11 +8,13 @@ def can_change(start: str, target: str) -> bool:
             j += 1
         if i == n or j == n:
             return i == n and j == n
-        if start[i] != target[j]:
+        piece = start[i]
+        if piece != target[j]:
             return False
-        if start[i] == "L" and i < j:
+        # An L can only move left and an R can only move right.
+        if piece == "L" and i < j:
             return False
-        if start[i] == "R" and i > j:
+        if piece == "R" and i > j:
             return False
         i += 1
         j += 1

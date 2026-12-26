@@ -1,8 +1,10 @@
-There are `n` children standing in a queue. Child `i` has happiness `happiness[i]`. You want to choose `k` of them, one per turn, over `k` turns.
+There are `n` children. Child `i` has happiness `happiness[i]`, and two children can have the same happiness. You pick `k` of them, one per turn, in any order you like.
 
-On each turn you pick one child who has not been picked yet. The picked child's happiness is what you collect for that child. Then every child who is still not picked loses 1 happiness. A child's happiness never drops below 0, so a child at 0 stays at 0.
+On each turn, pick one child who has not been picked yet and collect that child's happiness as it is now. Then every child who has not been picked loses 1 happiness. A child at 0 stays at 0.
 
-Return the largest total happiness you can collect from the `k` picks.
+Return the largest total happiness you can collect in `k` turns. The total may not fit in a 32-bit integer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

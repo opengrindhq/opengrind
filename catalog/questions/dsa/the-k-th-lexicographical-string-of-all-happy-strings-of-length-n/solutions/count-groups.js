@@ -4,23 +4,19 @@
  * @return {string}
  */
 function getHappyString(n, k) {
-    // Each first letter starts a group of 2^(n-1) valid strings.
+    // Three choices for the first letter, then two at each later place.
     const total = 3 * 2 ** (n - 1);
     if (k > total) return "";
-    let idx = k - 1;
-    const block = 2 ** (n - 1);
-    const first = "abc"[Math.floor(idx / block)];
-    idx %= block;
-    let result = first;
-    let prev = first;
-    for (let remaining = n - 2; remaining >= 0; remaining--) {
-        // After the first letter, each position has two allowed letters, and 2^remaining strings under each.
-        const size = 2 ** remaining;
-        const choices = [..."abc"].filter(c => c !== prev);
-        const next = choices[Math.floor(idx / size)];
-        idx %= size;
-        result += next;
-        prev = next;
+    let skip = k - 1;  // strings that come before the answer
+    const result = [];
+    let prev = "";
+    for (let remaining = n - 1; remaining >= 0; remaining--) {
+        const size = 2 ** remaining;  // strings under each letter allowed here
+        const choices = [..."abc"].filter(c => c !== prev);  // all three at the first place, two after it
+        const group = Math.floor(skip / size);  // whole blocks to pass
+        skip %= size;  // what is left to skip inside the next block
+        prev = choices[group];
+        result.push(prev);
     }
-    return result;
+    return result.join("");
 }

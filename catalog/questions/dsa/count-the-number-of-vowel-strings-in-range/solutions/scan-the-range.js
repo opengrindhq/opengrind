@@ -9,7 +9,10 @@ function vowelStrings(words, left, right) {
     let count = 0;
     for (let i = left; i <= right; i++) {
         const word = words[i];
-        if (vowels.includes(word[0]) && vowels.includes(word[word.length - 1])) {
+        // A one-letter word gives the same letter twice.
+        const first = word[0];
+        const last = word[word.length - 1];
+        if (vowels.includes(first) && vowels.includes(last)) {
             count++;
         }
     }

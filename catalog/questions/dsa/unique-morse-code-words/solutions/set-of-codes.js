@@ -10,7 +10,8 @@ function uniqueMorseRepresentations(words) {
     for (const word of words) {
         let code = "";
         for (const ch of word) {
-            code += morse[ch.charCodeAt(0) - 97];
+            const piece = morse[ch.charCodeAt(0) - 97];
+            code += piece;
         }
         seen.add(code);
     }

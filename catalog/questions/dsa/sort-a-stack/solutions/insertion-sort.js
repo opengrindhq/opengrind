@@ -6,11 +6,12 @@ function sortStack(stack) {
 }
 
 function insertSorted(stack, value) {
-    if (stack.length === 0 || stack[stack.length - 1] >= value) {
+    const fits = stack.length === 0 || stack[stack.length - 1] >= value;
+    if (fits) {
         stack.push(value);
         return;
     }
-    const top = stack.pop();
+    const lifted = stack.pop();
     insertSorted(stack, value);
-    stack.push(top);
+    stack.push(lifted);
 }

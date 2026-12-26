@@ -5,16 +5,19 @@ class Solution {
         int[] result = new int[a.length];
         for (int i = 0; i < a.length; i++) {
             int x = a[i];
+            // The count for x is always between lo and hi.
             int lo = 0, hi = sortedB.length;
             while (lo < hi) {
                 int mid = (lo + hi) >>> 1;
-                if (sortedB[mid] <= x) {
+                int value = sortedB[mid];
+                if (value <= x) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
                 }
             }
-            result[i] = lo;
+            int count = lo;
+            result[i] = count;
         }
         return result;
     }

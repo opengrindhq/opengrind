@@ -1,8 +1,10 @@
-Count the whole numbers from 0 up to `n`, inclusive, whose binary form never has two 1s side by side. Write each number in binary without leading zeros. Zero counts, because it has no 1s at all.
+Count the integers from 0 to `n`, both included, whose binary form has no two 1s side by side. Write each number without leading zeros.
 
-For example, 3 is `11` in binary, so it does not count, and 4 is `100`, so it does.
+<figure data-figure="question"></figure>
 
-Given `n`, return how many numbers in the range `[0, n]` qualify.
+For example, 4 is `100` in binary, so it counts. 3 is `11`, so it does not. 0 counts, because it has no 1s at all.
+
+Return how many of these numbers there are.
 
 ## Constraints
 

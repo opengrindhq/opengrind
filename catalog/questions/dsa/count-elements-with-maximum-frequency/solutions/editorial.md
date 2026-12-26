@@ -1,23 +1,42 @@
-## Recount for every position
+## Scan the list for every position
 
-Take each position in turn and scan the whole list to count how many times its value appears. Keep the highest of those counts. Then count the positions whose own count equals that highest one.
+A value belongs in the answer only if no other value appears more often. So we can't judge any value alone. We need the counts of all of them.
 
-Each value that reaches the top count has one position for every occurrence, so the number of matching positions is exactly the total the question asks for. The method is correct, but for each position it scans the whole list again. That is O(n²) time and O(n) space for the list of counts. With at most 100 numbers that is only about ten thousand steps, so this is fine here.
+The simplest way takes each position in turn and scans the whole list for copies of its value. That gives one count per position. Take the highest, then count the positions that have it.
 
-## Tally once, then add the top counts
+The picture below walks the first example, `[5, 5, 9, 9, 9, 2, 2]`. Watch how often a scan finds what an earlier one already found.
 
-Walk the list once and keep a count for every value in a map. Then take the largest count. Every value whose count equals that largest one adds its full count to the answer.
+<figure data-figure="scan-each-position"></figure>
 
-On the first example, `nums = [5, 5, 9, 9, 9, 2, 2]`:
+This is correct, because a value has one position for each of its copies. Counting positions therefore counts every copy.
 
-| Value | Count |
-|---|---|
-| 5 | 2 |
-| 9 | 3 |
-| 2 | 2 |
+For `n` numbers it makes `n` scans of `n` boxes, which is O(n²) time. The list of counts takes O(n) space. With at most 100 numbers that is about 10,000 checks, so it passes here. It would not on a list of a million.
 
-The largest count is 3. Only 9 reaches it, so the answer is 3.
+## Count every value once, then add the top counts
 
-If two values tie at the top, both add their counts. The second example, `[7, 7, 8, 8]`, has two values with a count of 2, so the answer is 2 + 2 = 4.
+The scan for the second 5 learns nothing new. If we remember each value's count, every box needs to be read only once.
 
-This takes O(n) time, one pass to build the counts and one pass over them, and O(n) space for the map.
+A hash map does that. It stores a count under each value, and reaches it in one step on average. Read the list, and add 1 to the count of each number.
+
+The picture below counts `[1, 1, 2, 2, 3, 3, 4]`. Watch the rows grow, and ask when it is safe to say which is the longest.
+
+<figure data-figure="count-once"></figure>
+
+It is safe only after the last box, since any later copy could make a row longer. Now take the top count and go through the rows once more.
+
+<figure data-figure="add-top"></figure>
+
+### Why it is correct
+
+After one reading, each count is exact, because every box added 1 to one count. The top count is the largest of them. A value with that count has that many elements in the list, so its count is what it adds. Different values never share a box, so nothing is added twice.
+
+When every value appears once, the top count is 1 and the answer is the length of the list. The same code handles that.
+
+Two near-misses each forget part of the total:
+
+- **Returning the top count.** On `[1, 1, 2, 2, 3, 3, 4]` it gives 2. Three values reach that count, so the answer is 6.
+- **Counting the values that reach the top count.** On `[2, 2, 2, 2, 5, 5]` it gives 1, for the value 2. That value has four copies, so the answer is 4.
+
+### Cost
+
+Reading the list takes `n` steps. Finding the top count and adding take at most `n` steps each, one for each different value. That is O(n) time on average. The map holds up to `n` counts, so it takes O(n) space.

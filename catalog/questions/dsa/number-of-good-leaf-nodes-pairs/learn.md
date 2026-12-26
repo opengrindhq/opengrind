@@ -1,25 +1,32 @@
 ## Pattern
 
-Post-order tree traversal aggregating subtree properties at their lowest common ancestor.
+Post-order depth-first search on a tree. Children hand up a short summary, and each node combines the two sides.
 
 ## Key insight
 
-The shortest path connecting any pair of leaves consists of edges going up to their lowest common ancestor and down to the other leaf. A node acting as this ancestor can combine leaf distances from its left and right subtrees in O(distance²) time, avoiding repeated global searches.
+The path between two leaves turns at one node, their lowest common ancestor. Its length is one leaf's distance to that node plus the other's. So a node only needs the leaf distances from its left and its right.
 
 ## Questions that lead there
 
-1. Where do the paths from two leaves in different subtrees intersect?
-2. If you know the distances from a node to all leaves in its left subtree and right subtree, how quickly can you count valid leaf pairs that cross through this node?
-3. What distance information does this node need to pass to its parent?
-4. What is the maximum distance worth preserving as you move up the tree?
+1. Show `question`. Which pairs of leaves are close enough, and which are too far?
+2. How would you find the leaves near one leaf? What must you know about each node to walk up?
+3. Show `from-each-leaf`, then step through it. Why is the total halved at the end?
+4. Which nodes were walked more than once?
+5. Show `turning-node` up to the path. Where does the path stop climbing? Then show the highest node.
+6. If you stand at that node, what do you need to know about each leaf to get the length?
+7. So what should a child hand to its parent? What does a leaf hand up?
+8. What changes in those numbers on the way to the next parent?
+9. Show `hand-up`, then step through it. At node 30, why can leaves 80 and 90 be dropped?
+10. Why is no pair counted twice?
 
 ## Traps
 
-- **Off-by-one on boundary distance.** The problem allows shortest paths of length at most distance (inclusive), so using a strict inequality misses pairs that exactly match the threshold. Check `exact-distance-trap`.
-- **Assuming leaves must share an immediate parent.** Pairs of leaves can be cousins separated by multiple levels as long as their total distance is within the limit. Check `cousin-leaves-trap`.
-- **Distance limit of 1.** Because two distinct leaves are at least 2 edges apart (1 edge up to parent, 1 edge down to sibling), distance 1 can never yield any pairs. Check `distance-one-limit`.
+- **Counting only sums below the limit.** A path of exactly the limit is good. Let them run `exact-distance-trap`.
+- **Pairing only leaves with the same parent.** Ask where two leaves with different parents meet. Let them run `cousin-leaves-trap`.
+- **Forgetting the link to the parent.** Handing the distances up unchanged makes far leaves look close. Let them run `example-2`.
+- **Treating a missing child as a leaf.** An empty side has no leaf, so it hands up an empty list. Let them run `two-nodes-left`.
 
 ## Prerequisites
 
-- Binary tree traversals (post-order DFS).
-- Graph representations and tree properties (lowest common ancestor).
+- Recursion on a binary tree, and what a call returns to its parent.
+- Breadth-first search, for the first approach.

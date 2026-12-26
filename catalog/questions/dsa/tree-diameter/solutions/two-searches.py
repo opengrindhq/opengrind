@@ -23,5 +23,5 @@ def tree_diameter(n, edges):
         return far, dist[far]
 
     end, _ = farthest(0)
-    _, diameter = farthest(end)
+    far, diameter = farthest(end)  # a longest path runs from end to far
     return diameter

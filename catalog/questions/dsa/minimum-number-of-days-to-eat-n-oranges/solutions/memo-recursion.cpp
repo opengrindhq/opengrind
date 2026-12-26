@@ -5,17 +5,26 @@ using namespace std;
 class Solution {
 public:
     int minDays(int n) {
-        unordered_map<int, int> memo;
-        memo[0] = 0;
-        memo[1] = 1;
-        return days(n, memo);
+        // Every pile reached from n is n divided by some product of 2s and 3s, rounded down: a few hundred at most.
+        memo = {{0, 0}, {1, 1}};
+        int result = days(n);
+        return result;
     }
 
-    // Eat the leftover oranges one at a time, then take the half or the two thirds, and count that day.
-    int days(int pile, unordered_map<int, int>& memo) {
+private:
+    unordered_map<int, int> memo;
+
+    int days(int pile) {
         auto found = memo.find(pile);
         if (found != memo.end()) return found->second;
-        int best = 1 + min(pile % 2 + days(pile / 2, memo), pile % 3 + days(pile / 3, memo));
+        int best = pile;  // one orange a day always works
+        for (int parts = 2; parts <= 3; parts++) {
+            int extra = pile % parts;  // eaten one a day, so the rest splits evenly
+            int kept = pile / parts;   // what the bite leaves: a half or a third
+            int after = days(kept);
+            int total = extra + 1 + after;
+            best = min(best, total);
+        }
         memo[pile] = best;
         return best;
     }

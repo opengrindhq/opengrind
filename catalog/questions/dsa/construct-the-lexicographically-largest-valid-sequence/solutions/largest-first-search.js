@@ -7,7 +7,7 @@ function constructDistancedSequence(n) {
     const seq = new Array(size).fill(0);
     const used = new Array(n + 1).fill(false);
 
-    // Fill from pos onward; true once every spot is filled.
+    // Fill from pos onward; true once every position is filled.
     const place = (pos) => {
         if (pos === size) return true;
         if (seq[pos] !== 0) return place(pos + 1);

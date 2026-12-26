@@ -5,7 +5,7 @@
  * @return {number[]}
  */
 function getFinalState(nums, k, multiplier) {
-    const heap = [];
+    const heap = [];  // pairs compare by number, then by index
 
     function push(item) {
         heap.push(item);
@@ -53,7 +53,8 @@ function getFinalState(nums, k, multiplier) {
     }
     for (let op = 0; op < k; op++) {
         const [val, idx] = pop();
-        push([val * multiplier, idx]);
+        const grown = val * multiplier;
+        push([grown, idx]);
     }
     const res = new Array(nums.length);
     while (heap.length > 0) {

@@ -1,10 +1,15 @@
-There are several chips placed at whole-number positions along a number line, with the position of the `i`-th chip given by `position[i]`. Multiple chips may occupy the exact same position.
+Some chips sit on a number line. The `i`-th chip is at position `position[i]`, and several chips may share a position.
 
-You want to shift all chips so that they end up on one shared position. Shifting a single chip works as follows:
-- Moving a chip two units to the left or right (`+2` or `-2`) costs `0`.
-- Moving a chip one unit to the left or right (`+1` or `-1`) costs `1`.
+You can move any chip, as many times as you like. Each move is one of these:
 
-Calculate the minimum total cost required to bring every chip to the same position.
+- Move a chip by 2, left or right. This costs `0`.
+- Move a chip by 1, left or right. This costs `1`.
+
+Return the smallest total cost to bring all the chips to one position. You choose which position.
+
+The picture below shows the chips of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

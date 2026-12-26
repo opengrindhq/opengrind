@@ -1,25 +1,34 @@
 ## Pattern
 
-Choose where each line ends, working from the end of the list so each choice depends only on what comes after.
+One-dimensional dynamic programming: cut a row into pieces by trying every first piece, with the boxes filled from the end.
 
 ## Key insight
 
-Once the cheapest cost for the words after a break is known, a line that starts before that break adds only its own cost. So each start point can be priced from the start points after it.
+Every arrangement starts with some first line. The words after it are the same question with fewer words, and their least cost is already worked out. So add the line's unused space cubed to that, for every first line that fits, and keep the smallest total.
 
 ## Questions that lead there
 
-1. How many ways are there to cut 300 words into consecutive lines? Is trying each one a good plan?
-2. Suppose you know the cheapest cost for the words after some break. What does one more line cost you?
-3. Which start points need which others? Can you price the start at word 0 before the start at word 5?
-4. Where can you begin, and what is the cost of having no words left?
-5. Does the last line need any special treatment?
+1. Show `question`. How much of the line do "see" and "a" take together? What does that line cost?
+2. The order is fixed. So what is left to choose?
+3. What would you try first? If they pack each line full, show `fill-up`, then step through it.
+4. The total was 126. Which word would you move to get 66, and why does that help?
+5. How many ways are there to split `n` words into lines? What work do those splits repeat?
+6. Look only at the first line. Which word must it start with? Which words could it end on?
+7. Once you pick its last word, what do you need to know about the words after it?
+8. Which box can you fill with no other box to help? So in which order do you fill them?
+9. Show `first-line`, then step through box 2 and box 1. Where does each number in the sum come from?
+10. At box 0, the full line costs nothing and still loses. What did it leave behind?
+11. Why can we stop as soon as the line is too long?
 
 ## Traps
 
-- **Packing every line as full as possible.** Ask whether a shorter first line could leave a much better next line. Let them run `greedy-trap`.
-- **Forgetting the space between words.** Ask how much room is left on a line holding two words of length two, once the space between them is counted. Let them run `spacing-trap`.
+- **Packing every line full.** Ask: "What does the next line look like after that?" Let them run `greedy-trap`.
+- **Forgetting the space between words.** Ask how long a line with "aa" and "bb" is. Let them run `spacing-trap`.
+- **Making the last line free.** Here every line pays, the last one too. Let them run `decreasing-widths`.
+- **Stopping when the total stops improving.** A longer line may still win, so stop only when the words don't fit. Let them run `tight-fit`.
+- **Stopping when the line is exactly full.** A line may use its whole width. Let them run `hello-world`.
 
 ## Prerequisites
 
-- Filling a table entry by entry, from the end back to the start.
-- Counting a line's length with one space per word.
+- Arrays and nested loops.
+- Keeping answers to smaller questions and building on them.

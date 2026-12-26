@@ -13,5 +13,6 @@ def nth_super_ugly_number(n: int, primes: list[int]) -> int:
         while heap and heap[0][0] == value:
             _, j = heapq.heappop(heap)
             pointer[j] += 1
-            heapq.heappush(heap, (ugly[pointer[j]] * primes[j], j))
+            product = ugly[pointer[j]] * primes[j]
+            heapq.heappush(heap, (product, j))
     return ugly[n - 1]

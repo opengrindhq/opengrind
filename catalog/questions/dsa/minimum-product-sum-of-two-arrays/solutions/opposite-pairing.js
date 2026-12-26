@@ -9,7 +9,8 @@ function minProductSum(a, b) {
     const largeFirst = [...b].sort((x, y) => y - x);
     let total = 0;
     for (let i = 0; i < smallFirst.length; i++) {
-        total += smallFirst[i] * largeFirst[i];
+        const product = smallFirst[i] * largeFirst[i];
+        total += product;
     }
     return total;
 }

@@ -1,27 +1,32 @@
 ## Pattern
 
-Compare each item with the one before it, and treat matching items as one run. Keep one item per run.
+Compare each word with the last word kept, and treat neighbouring words that match as one run. Keep the first word of each run.
 
 ## Key insight
 
-Anagrams are the same word in a different order, so each word has one shared form. Turn every word into that form, and two anagrams look the same. A change of form marks the start of a new run.
+A removed word has the same letters as the word kept before it, so removing it never changes a later comparison. One pass is enough. Sorting a word's letters gives it a key that all its anagrams share, so a word starts a new run exactly when its key differs from the last key.
 
 ## Questions that lead there
 
-1. Which words does a removal depend on: only the word before it, or any earlier word?
-2. When one word is removed, what is the word before the next one?
-3. What is the same about two words that are anagrams?
-4. Can you change each word into a form that is equal for all its anagrams?
-5. With that form, how many comparisons does one pass need?
+1. Show `question`. Why does eat go, and why does nap stay?
+2. How would you do it with no cleverness at all, sweeping the list again after each removal?
+3. Once eat is removed, which word is directly before ate? Could the answer for ate have changed?
+4. So how many passes over the list do you need?
+5. Two words are anagrams. What is the same about them, and what is different?
+6. What could you do to tea and to eat so that both come out as the same string?
+7. Show `runs`, then step through it. Which words give a new last key?
+8. Why is the first word of a run never removed?
+9. What if an anagram of the word is further back? Show `far-back`, then step through it.
+10. What if you always compare with the first word? Show `first-only`, then step through it. Which step goes wrong?
 
 ## Traps
 
-- **Checking against every earlier word.** Ask what happens to a word whose anagram is far back. Let them run `far-apart`.
-- **Always comparing with the first word.** Ask which word a new run should be checked against. Let them run `second-group`.
-- **Comparing which letters appear, not how many times.** Ask whether aaaa and aaa are anagrams. Let them run `repeated-letters`.
-- **Treating a run of equal words as special.** Ask what happens to two equal words in a row, then to the same word again after another word. Let them run `stacked-runs`.
+- **Removing a word because of an anagram further back.** Ask which word is directly before ba in ab, cd, ba. Let them run `far-apart`.
+- **Always comparing with the first word.** Ask which word dc should be compared with. Let them run `second-group`.
+- **Comparing which letters appear, not how many of each.** Ask whether aaaa and aaa are anagrams. Let them run `repeated-letters`.
+- **Removing from the list while stepping through it by position.** Ask which word moves into the gap, and whether the loop ever reads it. Let them run `example-1`.
 
 ## Prerequisites
 
-- Sorting the characters of a string.
+- Sorting the letters of a string.
 - Walking a list while remembering one earlier value.

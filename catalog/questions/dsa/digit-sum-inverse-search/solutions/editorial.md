@@ -1,11 +1,41 @@
 ## Check every number below n
 
-The simplest method tries every `x` from 1 up to `n - 1`, adds the digit sum of `x`, and keeps the values that equal `n`. If none are kept, the answer is -1. This is correct for every input, since it checks every candidate. But `n` can be near a trillion, so the loop has a trillion steps. Time is O(n log n).
+It is easy to go from `x` to its total, which is `x` plus its digit sum. This question asks for the way back, and no simple formula gives it.
+
+So we try numbers. A digit sum is at least 1, so `x` must be smaller than `n`. The brute force checks every `x` from 1 to `n - 1` and keeps those whose total is `n`. We say such an `x` lands on `n`.
+
+This never misses an answer, but `n` can be a trillion. That means a trillion numbers to check, with up to 12 digits to add for each. The time is O(n log n), because the digit count grows like log `n`. The extra space is O(1), besides the answers.
+
+Binary search doesn't help, because totals don't always grow with `x`. The total of 209 is 220, but the total of 210 is only 213.
 
 ## Check only the window just below n
 
-Any answer `x` satisfies `n - x` equal to its digit sum. A digit sum is at most 9 for each digit, and `x` has no more digits than `n`. So `n - x` is at most `9 * digits(n)`. For `n` up to a trillion, that is at most 117, so the only candidates are the numbers from `n - 9 * digits(n)` up to `n - 1`.
+If `x` lands on `n`, then `n - x` is exactly the digit sum of `x`. Call this distance the gap. A digit sum is small, so the gap is small too.
 
-Take `n = 103`, which has 3 digits. The window is 76 to 102. Checking those: 92 has digit sum 11, and 92 + 11 = 103. The number 101 has digit sum 2, and 101 + 2 = 103. Both are kept, and no others in the window work, so the answer is `[92, 101]`.
+How big can it be? Since `x` is smaller than `n`, it has no more digits than `n`. Each digit is at most 9. So the gap is at most 9 × the digit count of `n`, and only the numbers that close to `n` need checking. That range is our window.
 
-Each candidate costs about 13 digit steps, and there are at most 117 candidates, so the time is O((log n)^2). The space is only the list of answers.
+The picture below runs the second example, `n = 101`. Watch the grey cells: those are the numbers we never check.
+
+<figure data-figure="window"></figure>
+
+Only 27 numbers were checked in place of 100. For a trillion, which has 13 digits, the window holds 117.
+
+### Why it's correct
+
+An `x` below the window is further from `n` than any digit sum can reach, so its total stops short of `n`. Skipping it loses nothing. Every `x` inside the window is checked by the rule itself. We go through them in increasing order, so the answers come out sorted.
+
+### The mistakes to avoid
+
+**A window of nine numbers.** One digit is at most 9, but a digit sum can be far bigger. The picture below makes this mistake on `n = 218`.
+
+<figure data-figure="nine-below"></figure>
+
+**Stopping at the first answer.** Two numbers can have the same total. For `n = 103`, both 92 and 101 land. Code that stops early returns only 92.
+
+**Starting below 1.** For `n = 2`, the window would start at 2 - 9 = -7. Only positive numbers count, and Python code that splits "-7" into digits crashes on the minus sign. So we start at 1 instead.
+
+**Returning an empty list.** For `n = 1`, there is nothing to check, so no `x` lands. The answer must then be `[-1]`.
+
+### Cost
+
+Let `d` be the digit count of `n`. The window holds at most 9 × `d` numbers, and each has at most `d` digits to add. So the time is O(d²), which is the same as O((log n)²). For a trillion, that is about 1,500 small steps. The extra space is O(1), besides the answers.

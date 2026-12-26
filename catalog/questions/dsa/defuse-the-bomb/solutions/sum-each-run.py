@@ -3,9 +3,10 @@ def decrypt(code: list[int], k: int) -> list[int]:
     result = []
     for i in range(n):
         if k == 0:
-            result.append(0)
+            total = 0
         elif k > 0:
-            result.append(sum(code[(i + j) % n] for j in range(1, k + 1)))
+            total = sum(code[(i + j) % n] for j in range(1, k + 1))
         else:
-            result.append(sum(code[(i - j) % n] for j in range(1, -k + 1)))
+            total = sum(code[(i - j) % n] for j in range(1, -k + 1))
+        result.append(total)
     return result

@@ -1,8 +1,10 @@
-A string `s` is made only of the letters `a`, `b` and `c`, and you are given a non-negative integer `k`.
+You are given a string `s` made only of the letters `a`, `b` and `c`, and an integer `k` that is 0 or more.
 
-In one minute you may take the leftmost character still in the string, or the rightmost one. A taken character joins your collection and leaves the string.
+In one minute you take the first or the last letter of the string. It is yours to keep, and the string gets one letter shorter.
 
-Return the smallest number of minutes needed to own at least `k` copies of each of `a`, `b` and `c`. If no sequence of moves collects that many, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the fewest minutes needed to own at least `k` of each of `a`, `b` and `c`. If that can't be done, return `-1`.
 
 ## Constraints
 

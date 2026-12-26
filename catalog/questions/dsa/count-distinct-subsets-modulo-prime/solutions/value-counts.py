@@ -4,5 +4,6 @@ def count_distinct_subsets(arr):
         counts[x] = counts.get(x, 0) + 1
     ways = 1
     for c in counts.values():
-        ways = ways * (c + 1) % 1_000_000_007
+        options = c + 1
+        ways = ways * options % 1_000_000_007
     return ways

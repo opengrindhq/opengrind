@@ -1,6 +1,8 @@
-A pangram is a text in which all twenty-six English letters show up at least once.
+A pangram is a sentence that uses every letter of the English alphabet, from `a` to `z`, at least once.
 
-You get a string made only of lowercase English letters. Return true if it is a pangram, and false otherwise.
+You are given a string `sentence` of lowercase English letters, with no spaces. Return `true` if it is a pangram, and `false` otherwise. Letters can repeat, and they can come in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

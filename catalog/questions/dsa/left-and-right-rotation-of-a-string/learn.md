@@ -1,24 +1,31 @@
 ## Pattern
 
-Index arithmetic on a string, where a position past the end wraps around to the start.
+A rotation is one cut and one swap: cut the text into two pieces and join them the other way round.
 
 ## Key insight
 
-Rotating by a full length does nothing, so only the remainder of D after dividing by the length counts. A right rotation by some amount is the left rotation by the length minus that amount, so one cut point drives both answers.
+After `n` moves every letter has moved once and the text is back. So only the moves left over after the full turns count: `k = d % n`. A left rotation by `k` moves the first `k` letters behind the rest, all at once. A right rotation brings the last `k` letters to the front. So it is the same swap with the cut at `n - k`.
 
 ## Questions that lead there
 
-1. What does a left rotation by one letter do to the first letter?
-2. If you rotate by the full length, what does the string look like?
-3. So how much of D really matters?
-4. Where does the cut fall for the right rotation, and how far is that from the cut for the left one?
+1. Show `question`. What does one left move do to the text? Do two by hand.
+2. What would it cost to make all `d` moves, if the text and `d` are both 100,000?
+3. Show `full-turn` and step to the fourth move. What has happened to the text, and why?
+4. Finish `full-turn`. So how many of the `d` moves really count?
+5. Look back at the row for move 3. Which letters are at the end, and in what order? Could you put them there in one go?
+6. Show `two-cuts` and step to the left rotation. Where is the cut?
+7. For the right rotation, which letters must come first? How many letters stand before them? Then finish `two-cuts`.
+8. What do the two pieces look like when no moves are left over?
+9. What if you cut at d without taking the full turns off? Guess first, then step through `cut-past-end`.
+10. What if both rotations use the cut at `k`? Guess first, then step through `same-cut-twice`.
 
 ## Traps
 
-- **Same cut both ways.** Ask which letter comes first after a right rotation. Let them run `right-direction-trap`.
-- **D bigger than the string.** Ask what the cut does when it lands past the end. Let them run `wide-gap-trap`.
+- **Cutting at d itself.** Ask: "The text has 6 letters and d is 100,000. What is in each piece?" Let them run `wide-gap-trap`.
+- **The same cut for both rotations.** Ask: "Which letter comes first after a right rotation by 2 of abcdef?" Let them run `right-direction-trap`.
+- **Testing the right rotation only where both rotations are equal.** Ask: "Can a test pass even with the wrong cut?" `two-letters` does: half of its length is left over.
 
 ## Prerequisites
 
-- Reading strings by index, and taking a part of a string.
-- Remainders with the division operator.
+- Taking a piece of a string by position, and joining two strings.
+- The remainder of a division.

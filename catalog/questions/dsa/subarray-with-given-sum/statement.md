@@ -1,8 +1,10 @@
-Given an array `nums` of integers and an integer `target`, find a run of consecutive values in `nums` that is not empty and whose values add up to `target`.
+You get a list of integers `nums` and an integer `target`. A run is one or more values that sit next to each other in the list. Find a run whose values add up to exactly `target`.
 
-Return the positions of that run as `[start, end]`, counting from 0, where both positions are included. If several runs work, any one of them is accepted. If no run works, return `[-1, -1]`.
+Return its first and last positions as `[start, end]`, counting from 0. If several runs work, return any one of them. If no run works, return `[-1, -1]`.
 
-Values can be negative, so a run that overshoots the target can still be followed by a run that hits it.
+Both the values and `target` can be negative.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

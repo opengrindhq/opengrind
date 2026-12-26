@@ -6,6 +6,9 @@ def longest_square_streak(nums: list[int]) -> int:
     for size in range(2, len(nums) + 1):
         for picked in combinations(nums, size):
             values = sorted(picked)
-            if all(values[k + 1] == values[k] ** 2 for k in range(len(values) - 1)):
+            # What each value after the first has to be.
+            squares = [value * value for value in values[:-1]]
+            works = values[1:] == squares
+            if works:
                 best = max(best, size)
     return best

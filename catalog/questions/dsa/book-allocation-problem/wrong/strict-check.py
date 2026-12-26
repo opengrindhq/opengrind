@@ -7,17 +7,20 @@ def book_allocation(pages: list[int], students: int) -> int:
         count = 1
         load = 0
         for p in pages:
-            if load + p > limit:
+            grown = load + p
+            if grown > limit:
                 count += 1
                 load = p
             else:
-                load += p
+                load = grown
         return count
 
-    lo, hi = max(pages), sum(pages)
+    total = sum(pages)
+    lo, hi = max(pages), total
     while lo < hi:
         mid = lo + (hi - lo) // 2
-        if students_needed(mid) < students:
+        needed = students_needed(mid)
+        if needed < students:
             hi = mid
         else:
             lo = mid + 1

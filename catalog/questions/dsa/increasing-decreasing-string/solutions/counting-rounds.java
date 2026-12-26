@@ -6,13 +6,15 @@ class Solution {
         while (result.length() < s.length()) {
             for (int i = 0; i < 26; i++) {
                 if (counts[i] > 0) {
-                    result.append((char) ('a' + i));
+                    char letter = (char) ('a' + i);
+                    result.append(letter);
                     counts[i]--;
                 }
             }
             for (int i = 25; i >= 0; i--) {
                 if (counts[i] > 0) {
-                    result.append((char) ('a' + i));
+                    char letter = (char) ('a' + i);
+                    result.append(letter);
                     counts[i]--;
                 }
             }

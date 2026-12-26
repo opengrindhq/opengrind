@@ -1,5 +1,6 @@
 def build_array(nums: list[int]) -> list[int]:
-    # Wrong on purpose: writes each answer back into nums, so later reads see changed values.
+    # Wrong on purpose: writes each answer into nums, so later reads can find a changed value.
     for i in range(len(nums)):
-        nums[i] = nums[nums[i]]
+        named = nums[i]
+        nums[i] = nums[named]
     return nums

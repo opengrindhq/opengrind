@@ -1,15 +1,23 @@
-A binary search tree has `n` nodes, numbered from `0` to `n - 1`. Every value is different. For every node, all values in its left subtree are smaller and all values in its right subtree are bigger.
+A binary search tree has `n` nodes, numbered from `0` to `n - 1`. All values are different. For every node, the values in its left subtree are smaller, and the values in its right subtree are bigger.
 
-Each node knows its value, its two children and its parent. They are given as four arrays: `val[i]` is node `i`'s value, `left[i]` and `right[i]` are the numbers of its children, and `parent[i]` is the number of its parent. A missing child, and the root's parent, is `-1`.
+The tree is given as four arrays:
 
-You don't get the root. You get one node, `node`. Return the number of the node holding the next larger value in the tree: the node that comes right after `node` in sorted order. If `node` holds the largest value, return `-1`.
+- `val[i]` is the value of node `i`.
+- `left[i]` and `right[i]` are the numbers of its children.
+- `parent[i]` is the number of its parent.
 
-Work from `node` along its links. The tests check only the number you return.
+A `-1` means there is no such node: a missing child, or the root's parent.
+
+You are also given `node`, the number of one node. You are not told which node is the root. Return the number of the node that holds the next larger value: the smallest value in the tree that is bigger than `val[node]`. If `node` holds the largest value, return `-1`.
+
+The picture shows the tree of the first example, with each node's value and number. The shaded one is `node`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 10^5`, where `n` is the length of each array.
 - `-2^31 <= val[i] <= 2^31 - 1`, and all values are different.
-- The links form one valid binary search tree, and `left`, `right` and `parent` agree with each other.
-- Node numbers are in no particular order: they say nothing about where a node sits or what it holds.
+- The arrays describe one valid binary search tree, and `left`, `right` and `parent` agree with each other.
+- The node numbers are in no particular order.
 - `0 <= node < n`.

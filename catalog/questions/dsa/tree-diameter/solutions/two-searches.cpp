@@ -11,13 +11,14 @@ public:
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        int end = search(adj, 0).first;
-        return search(adj, end).second;
+        int end = farthest(adj, 0).first;
+        auto [far, diameter] = farthest(adj, end);  // a longest path runs from end to far
+        return diameter;
     }
 
 private:
     // Breadth-first search from start: the farthest node reached, and its distance.
-    pair<int, int> search(const vector<vector<int>>& adj, int start) {
+    pair<int, int> farthest(const vector<vector<int>>& adj, int start) {
         int n = adj.size();
         vector<int> dist(n, -1);
         dist[start] = 0;

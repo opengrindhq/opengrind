@@ -1,5 +1,9 @@
 def min_product_sum(a: list[int], b: list[int]) -> int:
-    # Only which values meet matters, so b's values can be paired in sorted order without changing b.
+    # Only which values meet matters, so work on sorted copies and leave b as given.
     small_first = sorted(a)
     large_first = sorted(b, reverse=True)
-    return sum(x * y for x, y in zip(small_first, large_first))
+    total = 0
+    for i in range(len(small_first)):
+        product = small_first[i] * large_first[i]
+        total += product
+    return total

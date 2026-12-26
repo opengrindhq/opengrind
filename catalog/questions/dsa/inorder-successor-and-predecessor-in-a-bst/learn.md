@@ -1,26 +1,30 @@
 ## Pattern
 
-One search down the tree from the root to the key, keeping the nearest value seen on each side.
+Search a binary search tree for the key, and keep the nearest value passed on each side.
 
 ## Key insight
 
-Going left past a node means that node is bigger than the key, so it may be the successor. Going right means it is smaller, so it may be the predecessor. The last such node on the path is the answer, unless the key has a subtree on that side. A subtree holds values closer to the key, so it wins.
+A node bigger than the key is a candidate for the successor, and a smaller one is a candidate for the predecessor. Each new candidate is nearer than the last one on its side. Values below the key are nearer than any candidate, so they win when they exist.
 
 ## Questions that lead there
 
-1. In sorted order, what sits just below the key? Where could that value be in the tree?
-2. If the key has a left child, which values are below it? Can you find the largest one quickly?
-3. If the key has no left child, which node on the path from the root could be the predecessor?
-4. When you go left at a node, is that node bigger or smaller than the key?
-5. Which node on the path is the last one where you turned right? What does that tell you?
-6. What do you do with the key's right subtree when you want the successor?
+1. Show `question`. In sorted order, which values sit beside the key?
+2. How could you list all the values in sorted order? How many nodes would that visit to find two values?
+3. Start at the root instead. It is bigger than the key. Which of the two answers could it be?
+4. Can anything on its right be nearer to the key? So which way do you go?
+5. Show `two-candidates`, then step through it. Why does 6 replace 10 with no comparison?
+6. What if the key has nodes below it? Show `below-key`, then step through it. Why does its right side lie between the key and 10?
+7. Which value on the key's left side is the nearest, and how do you reach it?
+8. What goes wrong if you remember only the last node you left? Show `only-the-parent`, then step through it.
+9. What do you return when a side has no candidate and nothing below the key?
 
 ## Traps
 
-- **Looking only inside the key's own subtrees.** Ask: "If the key is a leaf, where is its neighbour?" Let them run `leaf-key-trap`.
-- **Checking only the parent.** Ask: "Can the neighbour sit above the parent?" Let them run `ancestor-trap`.
+- **Looking only below the key.** Ask: "If the key is a leaf, where are its neighbours?" Let them run `leaf-key-trap`.
+- **Remembering only the parent.** Ask: "Can a neighbour sit above the parent?" Let them run `ancestor-trap`.
+- **Taking the key's own child.** Ask: "Can something on that child's other side be nearer?" Let them run `centre-root`.
 
 ## Prerequisites
 
-- Binary trees and their left and right children.
-- The ordering rule of a binary search tree.
+- The order of a binary search tree: smaller on the left, larger on the right.
+- Walking down a tree with a loop.

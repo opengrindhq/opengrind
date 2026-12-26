@@ -1,15 +1,47 @@
 ## Scan every starting value
 
-The entries we keep must be different, and they must fit in a run of `n` consecutive whole numbers, where `n` is the length of `nums`. So for any run, the kept entries are the distinct values inside it. Each entry that is not kept is changed, and a changed entry can always be set to the missing number of the run.
+You can change any element to anything, so the changes are easy. The hard part is choosing which elements to leave alone.
 
-Pick each distinct value as the smallest number of the run. Count the distinct values from there up to that value plus `n - 1`, and keep the largest count. The answer is `n` minus that count.
+Say `nums` has `n` elements. The finished list is `n` consecutive numbers. Call that a run. An element can stay if its value is inside the run, and only one copy of each value can stay.
 
-Each start needs a full pass over the array, so with `d` distinct values this is O(n × d), which is O(n²) in the worst case. At 100,000 entries that is far too slow.
+Every other element must change. The run has `n` places, so the elements left over always match the missing numbers. The picture below shows it on the fourth example, with the run from 4 to 11.
+
+<figure data-figure="keep-and-fill"></figure>
+
+So the answer is `n` minus the most different values one run can hold.
+
+Which runs must we try? If a run starts below its first kept value, slide it up to that value. It loses nothing. So it is enough to start a run at each value in the list.
+
+For a start `low`, the run ends at `low + n - 1`. Scan all the different values and count the ones inside. Each step of the picture below tries one start.
+
+<figure data-figure="every-start"></figure>
+
+With 100,000 different values, that is 10 billion checks. The time is O(n²), and the set of values takes O(n) space.
 
 ## Sort the distinct values and slide a window
 
-Sort the distinct values. The run that keeps the most values always starts at one of them, and it covers a range of values from the first kept value to the last. So slide a window over the sorted values: a window `[left, right)` is valid while its last value minus its first value is at most `n - 1`.
+Look at the blue boxes in that grid. The run from 1 already held 4, 5 and 8. The run from 4 checked all three again.
 
-Move `left` one step at a time. `right` only ever moves forward, because a window that starts later can reach at least as far. The largest window seen is the most values that can stay, and the answer is `n` minus that. Sorting costs O(n log n), and the sliding pass is O(n), so the time is O(n log n). The space is O(n) for the sorted values.
+There was no need. When the run moves up, its end moves up too. **A value that fitted the last run, and isn't below the new start, still fits.**
 
-Take the first example, `[1, 2, 2, 3]`. The distinct sorted values are 1, 2 and 3, and `n - 1` is 3. Starting at 1, the window reaches 3, since 3 - 1 = 2 is at most 3. That keeps three values, so the answer is 4 - 3 = 1: change one of the 2s to 4.
+So sort the different values. The ones inside a run now sit side by side, from place `left` up to just before place `right`. For each `left`, move `right` forward while its value is at most `high`, the run's last number. The count inside is `right - left`. This is a sliding window.
+
+The picture below runs it on the same list. Watch the grey boxes, which carry over, and the crossed-out ones, which are never checked.
+
+<figure data-figure="slide"></figure>
+
+The brute force made 49 checks here. The window makes 10.
+
+### Why nothing is missed
+
+Each value gets its turn as the start. The values on its left are too small. The value at `right` is too big, and sorting means every later one is bigger still. So `right - left` is the exact count for that start.
+
+### The traps
+
+**Counting repeats.** On `[1, 1, 1, 1, 5]`, a window over the sorted list with its repeats holds all five elements and returns 0. Only one of the 1s can stay, so the answer is 3. Remove the repeats first, but keep `n` as the length of the original list.
+
+**A run that is one too long.** Four consecutive numbers starting at 1 end at 4, not 5. On `[1, 2, 4, 5]`, using `low + n` as the end returns 0. The answer is 1.
+
+### Cost
+
+Sorting takes O(n log n) time. After that, `left` and `right` each move forward at most `n` times, so the slide is O(n). The total is O(n log n). The sorted copy takes O(n) space.

@@ -9,7 +9,7 @@ public:
             values.push_back(k);
             values.push_back(-k);
         }
-        // An odd count needs a zero: it is its own value, so it adds nothing to the total.
+        // An odd n leaves one place. Zero adds nothing to the total, and no pair contains it.
         if (n % 2 == 1) {
             values.push_back(0);
         }

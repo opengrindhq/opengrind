@@ -20,13 +20,13 @@ public:
         vector<long long> best(m, 0);
         long long ans = 0;
         for (int i = 0; i < m; i++) {
-            long long top = 0;
+            long long under = 0;
             for (int j = 0; j < i; j++) {
                 // Item j can hold item i only if both of its base sides are strictly larger.
                 if (items[j][0] > items[i][0] && items[j][1] > items[i][1])
-                    top = max(top, best[j]);
+                    under = max(under, best[j]);
             }
-            best[i] = top + items[i][2];
+            best[i] = under + items[i][2];
             ans = max(ans, best[i]);
         }
         return (int)ans;

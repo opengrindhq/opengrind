@@ -10,10 +10,11 @@ def get_length_of_optimal_compression(s: str, k: int) -> int:
     best = [[0] * (k + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for left in range(k + 1):
+            drop = best[i + 1][left - 1] if left > 0 else INF
+            keep = INF
             if n - i <= left:
                 best[i][left] = 0
                 continue
-            result = best[i + 1][left - 1] if left > 0 else INF
             same = diff = 0
             for j in range(i, n):
                 if s[j] == s[i]:
@@ -22,6 +23,11 @@ def get_length_of_optimal_compression(s: str, k: int) -> int:
                     diff += 1
                     if diff > left:
                         break
-                result = min(result, encoded(same) + best[j + 1][left - diff])
-            best[i][left] = result
+                run_cost = encoded(same)
+                rest = best[j + 1][left - diff]
+                # On a tie, take the longer run. The rest starts at `after` with `spare` deletions left.
+                if run_cost + rest <= keep:
+                    keep = run_cost + rest
+                    after, spare = j + 1, left - diff
+            best[i][left] = min(drop, keep)
     return best[0][k]

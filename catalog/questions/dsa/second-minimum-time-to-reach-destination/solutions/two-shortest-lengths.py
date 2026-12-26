@@ -21,10 +21,10 @@ def second_minimum(n: int, edges: list[list[int]], time: int, change: int) -> in
             elif second[v] == -1 and nd > first[v]:
                 second[v] = nd
                 queue.append((v, nd))
-    # The lights depend only on how many roads have been crossed, so simulate that many departures.
+    # The lights depend only on how many roads have been crossed, so walk that many roads.
     t = 0
-    for _ in range(second[n]):
-        if (t // change) % 2 == 1:
-            t = (t // change + 1) * change
-        t += time
+    for road in range(1, second[n] + 1):
+        phase = t // change
+        leave = t if phase % 2 == 0 else (phase + 1) * change  # an odd phase is red: wait for green
+        t = leave + time
     return t

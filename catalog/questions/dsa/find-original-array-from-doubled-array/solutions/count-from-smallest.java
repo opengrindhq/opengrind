@@ -9,13 +9,15 @@ class Solution {
             if (need == 0) continue;
             if (value == 0) {
                 if (need % 2 == 1) return new int[0];
-                for (int i = 0; i < need / 2; i++) original.add(0);
+                int pairs = need / 2;
+                for (int i = 0; i < pairs; i++) original.add(0);
                 count.put(0, 0);
                 continue;
             }
-            int partner = count.getOrDefault(2 * value, 0);
-            if (partner < need) return new int[0];
-            count.put(2 * value, partner - need);
+            int partner = 2 * value;
+            int available = count.getOrDefault(partner, 0);
+            if (available < need) return new int[0];
+            count.put(partner, available - need);
             for (int i = 0; i < need; i++) original.add(value);
             count.put(value, 0);
         }

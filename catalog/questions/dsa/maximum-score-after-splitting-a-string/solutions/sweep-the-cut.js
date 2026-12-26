@@ -3,15 +3,20 @@
  * @return {number}
  */
 function maxScore(s) {
-    let onesRight = 0;
-    for (const c of s) {
-        if (c === "1") onesRight++;
+    const n = s.length;
+    let totalOnes = 0;
+    for (const ch of s) {
+        if (ch === "1") totalOnes++;
     }
-    let zerosLeft = 0, best = 0;
-    for (let k = 0; k + 1 < s.length; k++) {
-        if (s[k] === "0") zerosLeft++;
+    let zerosLeft = 0;
+    let onesRight = totalOnes; // before the first cut, every character is on the right
+    let best = 0;
+    for (let cut = 1; cut < n; cut++) { // stops while the right part still holds a character
+        const c = s[cut - 1]; // the character the cut passes: it moves from the right part to the left
+        if (c === "0") zerosLeft++;
         else onesRight--;
-        best = Math.max(best, zerosLeft + onesRight);
+        const score = zerosLeft + onesRight;
+        best = Math.max(best, score);
     }
     return best;
 }

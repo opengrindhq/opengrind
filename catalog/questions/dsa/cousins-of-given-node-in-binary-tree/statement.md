@@ -2,6 +2,8 @@ You are given the root of a binary tree. Every node holds a different whole numb
 
 Two nodes are cousins when they are at the same depth but have different parents. The root is at depth `0`, its children at depth `1`, and so on.
 
+<figure data-figure="question"></figure>
+
 Return the values of all cousins of the node holding `target`, sorted in increasing order. If that node has no cousins, return an empty list.
 
 ## Constraints
