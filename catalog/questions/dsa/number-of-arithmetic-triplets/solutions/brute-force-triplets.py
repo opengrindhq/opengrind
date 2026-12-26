@@ -3,7 +3,8 @@ def arithmetic_triplets(nums: list[int], diff: int) -> int:
     count = 0
     for i in range(n):
         for j in range(i + 1, n):
-            if nums[j] - nums[i] == diff:
+            gap = nums[j] - nums[i]
+            if gap == diff:
                 for k in range(j + 1, n):
                     if nums[k] - nums[j] == diff:
                         count += 1

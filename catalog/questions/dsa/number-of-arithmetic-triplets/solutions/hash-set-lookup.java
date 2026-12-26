@@ -6,7 +6,9 @@ class Solution {
         }
         int count = 0;
         for (int x : nums) {
-            if (seen.contains(x + diff) && seen.contains(x + 2 * diff)) {
+            int middle = x + diff;
+            int third = x + 2 * diff;
+            if (seen.contains(middle) && seen.contains(third)) {
                 count++;
             }
         }
