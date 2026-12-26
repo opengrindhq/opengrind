@@ -1,5 +1,5 @@
 def nth_term(n, a, r):
-    # Wrong on purpose: a zero ratio is treated as an all-zero progression.
+    # Wrong on purpose: with a zero ratio, term 1 is still a, not zero.
     MOD = 10**9 + 7
     if r == 0:
         return 0
