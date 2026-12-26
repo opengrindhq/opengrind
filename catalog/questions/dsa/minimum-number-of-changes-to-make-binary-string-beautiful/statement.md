@@ -1,15 +1,20 @@
-You are given a binary string `s` of even length.
+You are given a string `s` of `0`s and `1`s. Its length is even.
 
-A binary string is called beautiful if it can be split into one or more non-overlapping substrings such that:
-- Every substring has an even length.
-- Every character within a single substring is identical (all `'0'`s or all `'1'`s).
+A string is beautiful if you can cut it into one or more pieces so that:
 
-You may flip any character in `s` between `'0'` and `'1'`.
+- every piece has an even length, and
+- all the characters in a piece are the same, all `0`s or all `1`s.
 
-Find the minimum number of character flips needed to make `s` beautiful.
+The pieces follow each other and use every character once. Different pieces may hold different digits and have different lengths.
+
+One flip turns a `0` into a `1`, or a `1` into a `0`. You may flip any characters you like.
+
+<figure data-figure="question"></figure>
+
+Return the smallest number of flips that makes `s` beautiful. Return `0` if it already is.
 
 ## Constraints
 
 - `2 <= s.length <= 10^5`
-- `s` has an even length.
-- `s[i]` is either `'0'` or `'1'`.
+- `s.length` is even.
+- `s[i]` is either `0` or `1`.
