@@ -6,10 +6,13 @@ function minimumLines(stockPrices) {
     const [x0, y0] = points[i - 2];
     const [x1, y1] = points[i - 1];
     const [x2, y2] = points[i];
-    // Products can pass 2^53, so compare them as BigInt.
-    const left = BigInt(y1 - y0) * BigInt(x2 - x1);
-    const right = BigInt(y2 - y1) * BigInt(x1 - x0);
-    if (left !== right) lines++;
+    const riseBefore = y1 - y0, runBefore = x1 - x0;
+    const riseNow = y2 - y1, runNow = x2 - x1;
+    // Repeat each step until both cover the same days. They share a line only if they rise equally there.
+    // The heights can pass 2^53, so work them out as BigInt.
+    const heightBefore = BigInt(riseBefore) * BigInt(runNow);
+    const heightNow = BigInt(riseNow) * BigInt(runBefore);
+    if (heightBefore !== heightNow) lines++;
   }
   return lines;
 }
