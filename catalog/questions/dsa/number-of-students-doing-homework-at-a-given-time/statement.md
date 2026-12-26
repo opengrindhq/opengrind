@@ -1,6 +1,8 @@
-Each student in a class started their homework at a minute `start_time[i]` and finished at a minute `end_time[i]`. Both the start minute and the finish minute are included in their study session.
+Each student in a class did homework in one session. Student `i` started at minute `start_time[i]` and finished at minute `end_time[i]`. They worked the whole time without a break, and both the start minute and the finish minute are part of the session.
 
-Given the arrays `start_time` and `end_time`, along with an integer `query_time`, find how many students were actively working on homework at minute `query_time`.
+You are also given a minute, `query_time`. Return how many students were working at that minute. If nobody was, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

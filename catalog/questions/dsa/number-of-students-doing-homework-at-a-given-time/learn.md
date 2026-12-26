@@ -1,24 +1,30 @@
 ## Pattern
 
-Linear scan checking independent interval containment.
+Check every item once against a two-sided condition, and count the ones that pass.
 
 ## Key insight
 
-Each student's study period is completely independent of every other student's. A student is actively doing homework at `query_time` if and only if `start_time[i] <= query_time` and `query_time <= end_time[i]`. A single pass counting how many intervals cover the query time solves the problem.
+A session has no breaks. So there are only two ways not to be working at a minute: the session is already over, or it has not begun. Two comparisons, `start <= query_time` and `query_time <= end`, rule out both. Everyone who passes is counted.
 
 ## Questions that lead there
 
-1. Does student A studying at a certain time affect whether student B is studying?
-2. If you only had one student with start time `S` and finish time `E`, how would you check whether they are working at minute `Q`?
-3. Are the boundary minutes `S` and `E` included or excluded?
-4. How can you extend this condition to all students in the list?
+1. Show `question`. Which of these students were working at the orange stripe? How did you decide?
+2. Does one student's session change the answer for another student?
+3. You could go through every minute of a session and look for `query_time`. How many checks is that for a session of 1,000 minutes?
+4. Show `outside`. In what ways can a student not be working at the stripe? Step through it to see both.
+5. Is there a third way, when a session has no breaks?
+6. So which two comparisons tell you that a student is working?
+7. Show `check-each`. Before each step, ask: does the count grow or stay?
+8. What if a session starts at exactly the minute asked about? Show `strict-ends` and step through it. Which signs have to change?
 
 ## Traps
 
-- **Strict inequality instead of inclusive:** The start and end minutes are both included in the study session. Using `<` instead of `<=` misses students who just started or are just finishing, as in `exact-start-boundary` and `exact-end-boundary`.
-- **Ignoring the start time:** Checking only that `query_time <= end_time[i]` fails for students whose session has not started yet, as in `has-not-started-trap`.
+- **Leaving out the start minute.** Ask: "If a session starts at minute 5, is the student working at minute 5?" Let them run `exact-start-boundary`.
+- **Leaving out the finish minute.** The other end counts as well. Let them run `exact-end-boundary`.
+- **Checking only the finish.** Ask what the check says about a student who has not started yet. Let them run `has-not-started-trap`.
+- **Checking only the start.** Ask what happens to a student who finished long ago. Let them run `single-inactive`.
 
 ## Prerequisites
 
-- Iterating over parallel arrays with a single loop.
-- Range inclusion checks with compound comparison.
+- Reading two lists at the same position in one loop.
+- The difference between `<` and `<=`.
