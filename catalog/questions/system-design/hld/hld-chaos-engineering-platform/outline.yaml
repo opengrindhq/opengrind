@@ -1,0 +1,676 @@
+# Chaos engineering platform: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is
+# an id in figures.yaml (map:<step> is the growing map's stage for that step).
+#
+# The thread: a fault goes on only while someone keeps saying yes. "Stop" is never a message that must
+# arrive. Steps 2, 6 and 8 are the same yes: first it only runs out, then the halt checker gives it, then a
+# person can take it away. Keep that wording the same everywhere.
+#
+# The numbers and how each is worked out are in numbers.yaml. A stop by the halt checker takes about 18 seconds
+# from the moment the delay starts, and 26 on a server that is cut off. Harm only just over the gap limit takes 39 or 47. Both assume that a server's counts reach
+# the metrics system within report_s, which is given and not ours to promise.
+outline: 1
+question: hld-chaos-engineering-platform
+
+hard: >-
+  This system breaks things on purpose, so it must be safer than what it tests.
+  Starting a fault is one command. Ending it is the hard part: the server may be
+  cut off, our own service may be down, or the program that made the fault may
+  have crashed. And a fault kept small enough to be safe is also small enough
+  to hide in the average.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing]
+  why: >-
+    The happy path is short: start a fault, wait, undo it. Everything worth
+    designing comes from what happens when a part of that path fails while the
+    fault is on. So we take one small experiment, one slow call on one server,
+    and replay it. Each time, one thing goes wrong that anyone can picture: the
+    undo message is lost, the agent crashes, the server now belongs to someone
+    else, nobody is watching. Each fix is one small rule. The fixes also build
+    on each other: the yes that runs out in step 2 is what makes the automatic
+    halt and the stop button safe later, because losing any part of the platform
+    then ends the fault instead of leaving it on. Growing by requirement would
+    list the same parts, but would hide why the simple version is dangerous.
+
+example:
+  story: >-
+    Maya works on Checkout, the service that takes orders in an online shop.
+    Checkout calls Recommendations for the "you may also like" box. Maya believes
+    that if Recommendations gets slow, Checkout gives up on it and still takes
+    orders. To find out, she makes those calls 2 seconds slow on one server,
+    checkout-7, for 10 minutes, on Tuesday at 14:00. We replay this one run,
+    breaking one thing each time. In step 7 it shows that Maya was wrong. She fixes Checkout
+    and tries again the next Tuesday.
+  small: >-
+    Why Maya is wrong: her timeout covers opening a connection, not waiting for the
+    reply. Checkout keeps its connections to Recommendations open and reuses them, so
+    the timeout never applies. Each request holds one of the server's 16 threads for about 2
+    seconds. The server can then finish 8 requests a second, but 10 arrive. One
+    in five is refused, and that shopper sees "try again".
+  values:
+    engineer: Maya
+    service: Checkout
+    slow_service: Recommendations
+    server: checkout-7
+    start: '14:00'
+    on_call: Lena
+    other_team: Omar, who owns Recommendations
+
+scope:
+  asks:
+    - you: Why break production, and not a test copy?
+      them: Teams try it in the test copy first. But only production has the real traffic, settings and customers.
+    - you: What kinds of faults?
+      them: Start with slowing or failing network calls, and stopping servers. More kinds can come later.
+    - you: How fast is "instantly", when someone presses stop?
+      them: A couple of seconds for a server we can reach. Even one we can't reach must be back to normal in about {{yes_s}}.
+    - you: What does "never beyond the approved scope" cover?
+      them: The platform never touches a server its owner didn't approve. If the harm spreads to a service that calls the approved one, the platform must see it and stop.
+    - you: How quickly must it halt on its own?
+      them: Within about {{promise_s}} when customers are badly hurt. Milder harm may take a little longer.
+    - you: Who sees the results?
+      them: Every engineering team, not only the one that ran it.
+  must:
+    - Let a team write down an experiment, get it approved, and run it now or on a schedule.
+    - Put faults only on servers their owner approved, and on no more of them than agreed.
+    - Halt on its own when customers are hurt, and at once when a person presses stop.
+    - Save what each run found, and share it with every team.
+  well:
+    - 'A person''s stop reaches every server we can talk to within about {{ask_s}}, and the rest end by themselves within {{yes_s}}.'
+    - 'An automatic halt within about {{promise_s}} when customers are badly hurt, and within about {{mild_cut_off_s}} when a gap is only just over the limit.'
+    - 'If any one part of the platform fails, the fault ends by itself. If its server''s own agent can''t end it, dead or with an undo that fails, that server stops getting shoppers.'
+  not_now:
+    - The metrics system. We read the counts that services already send.
+    - Finding weaknesses without a person's idea of what to test.
+    - Attacks. This tests failures, not security.
+
+numbers_that_matter:
+  - n: checkout_rate
+    decides: 'How many shoppers are in reach of a mistake. It is the base for the next two.'
+  - n: lost_all_minute
+    decides: 'If Maya is wrong, this is what a minute on every server costs. So we never start with every server.'
+  - n: lost_one_minute
+    decides: 'What a minute costs on one server. Small, but still people, so a fault must end in seconds and not when someone notices.'
+
+steps:
+  - id: write-it-down
+    title: Run one planned fault
+    reason:
+      kind: requirement
+      says: 'Maya wants to know if Checkout still takes orders when Recommendations is slow. Today she would log in to a server and type a command, and nobody else would know.'
+    idea: >-
+      Write the experiment down before running it, as a plan with four parts. The
+      fault: calls to Recommendations take 2 seconds longer. The target:
+      checkout-7. The time: Tuesday 14:00, for 10 minutes. And what should stay
+      true: at least {{stays_true}} of orders go through, its steady state.
+      An experiment service saves the plan in a database.
+      Then, who carries it out: a small program on the server, the agent. It keeps
+      asking the service if there is work for it. At 14:00 it hears the plan and
+      adds the delay. The first time it asks after 14:10, it is told to undo it. The
+      delay goes on Checkout's own outgoing calls, so nobody else who calls
+      Recommendations is slowed.
+    moves: [simplest-design, real-api-call]
+    cost: An agent has to run on every server we may test, with the right to change its network. It knows a fixed list of faults and never runs a command someone typed. It always does the asking, so it has no open port to send orders to.
+    leaves_open: 'It works when everything works. The undo at 14:10 is one more message, and it has to arrive.'
+    numbers: [stays_true]
+    term: steady-state
+    pictures: [map:write-it-down, plan-card]
+    ask: What does Maya have to write down before we let her slow a real server?
+    wrong:
+      - says: 'Only the fault and the server'
+        breaks: 'nobody can say whether the run went well, because nobody said what should stay true'
+      - says: 'Slow down Recommendations itself'
+        breaks: 'every service that calls Recommendations is slowed, not only Checkout'
+    exit: Why does the plan say what should stay true, and not only what to break?
+
+  - id: runs-out
+    title: Make a fault end on its own
+    reason:
+      kind: example
+      says: 'At 14:04 the network between our service and checkout-7 breaks. At 14:10 the undo never arrives. The delay stays on for as long as the network is down, and Maya can''t end it.'
+    idea: >-
+      Turn it round. The agent doesn't wait to hear "stop". It needs to keep
+      hearing "go on". Every {{ask_s}} it asks the service "may I go on?" and
+      each yes lasts {{yes_s}}. When the last yes runs out, the agent undoes the
+      fault itself, without talking to anyone. A permission that expires unless it
+      is renewed is a lease. The agent counts by its own clock, from the moment it
+      sent the question, so a slow reply can't stretch the time. Now a broken
+      network, a crashed service and a dead database all have the same result: no
+      yes, so the fault ends.
+    moves: [example-that-fails, options-with-verdicts, timeline]
+    options:
+      - try: 'Send the undo again and again until it arrives'
+        verdict: breaks
+        why: 'the server may be cut off for an hour, and shoppers are hurt for that hour'
+      - try: 'Give the agent a 10-minute timer'
+        verdict: 'works at a cost'
+        why: 'the fault does end at 14:10, but if it turns out badly at 14:04, a server we can''t reach keeps it for six more minutes'
+      - try: 'A yes that runs out after a few seconds'
+        verdict: 'our pick'
+    worked: >-
+      The agent asks at 14:04:00 and gets a yes, good until 14:04:10. The network
+      breaks at 14:04:01. The questions at :02, :04, :06 and :08 get no reply. At
+      14:04:10 the agent takes the delay away. One lost question changes nothing: {{yes_s}} is long enough for three in a row to
+      be lost.
+    cost: A short problem on our side ends good experiments too. They're started again later. That's the right way round for a system that does harm.
+    leaves_open: The agent now ends the fault by itself. So everything depends on the agent being alive.
+    numbers: [ask_s, yes_s]
+    term: lease
+    pictures: [map:runs-out, 'yes-timeline']
+    ask: The network to checkout-7 is down, and the delay is still on. How can it end without a message from us?
+    wrong:
+      - says: 'Keep sending the undo until it arrives'
+        breaks: 'the network may be down for an hour, and the delay stays all that time'
+      - says: 'Set a timer on the server for the planned 10 minutes'
+        works_at_a_cost: 'it ends in the end, but nobody can end it sooner while the server is cut off'
+    exit: Our whole platform goes down in the middle of a run. What happens on checkout-7, and why?
+
+  - id: undo-first
+    title: Undo it even when the agent dies
+    reason:
+      kind: example
+      says: 'The agent crashes at 14:02. The delay is a rule inside the server''s operating system, so it stays after the program that made it is gone. Nobody is left to count the seconds.'
+    idea: >-
+      Before the agent changes anything, it writes how to undo it in a small file
+      on the server's own disk: an undo log. Then it adds the delay. The
+      operating system's service manager, which already restarts crashed programs,
+      starts the agent again. The first thing a new agent does, before it asks for
+      work, is undo everything in the file. It never carries on with the run. An
+      agent that hangs is caught as well: it must check in with the service manager,
+      which kills and restarts it after {{hang_s}} of silence. And if no agent can come
+      back at all, or its undo fails, the platform acts from outside: a server whose agent hasn't said "gone"
+      {{confirm_s}} after its last yes is taken out of the load balancer, so no shopper reaches it, and
+      whoever is on call is told. This holds for every way a run can end.
+    moves: [example-that-fails, crash-each-point]
+    worked: >-
+      Three moves: write the undo, add the delay, and at the end remove the delay
+      and then clear the line. Crash after the first: the new agent removes a delay
+      that was never added, which does nothing. Crash after the second: it
+      removes the delay. Crash between removing and clearing: it removes it twice,
+      which does nothing. In the other order, delay first and then the file, a
+      crash in between leaves a delay that nobody knows about.
+    options:
+      - try: 'Have the agent clean up as it exits'
+        verdict: breaks
+        why: 'a crashed program runs no clean-up'
+      - try: 'Restart the whole server'
+        verdict: 'works at a cost'
+        why: 'the delay goes, but so does a working server, and a fault such as a full disk is still there after it'
+      - try: 'Write down the undo first, then add the fault'
+        verdict: 'our pick'
+    cost: Every kind of fault needs an undo that is safe to run twice. Stopping a server has no undo at all, so it gets its own rule in Go deeper. And a dead agent while our platform is down too is two failures at once, which this doesn't cover.
+    leaves_open: 'With any one part broken, the fault ends or its server stops getting shoppers. But nothing yet makes sure it starts on the right server.'
+    numbers: [hang_s, confirm_s]
+    term: undo-log
+    pictures: [map:undo-first, crash-points]
+    ask: The agent crashes while the delay is on. Who takes the delay away, and how do they know it's there?
+    wrong:
+      - says: 'The new agent asks our service what it was doing'
+        breaks: 'the server may be cut off from us, and that is when it matters most'
+      - says: 'Add the delay, then write it down'
+        breaks: 'a crash between the two leaves a delay with no record'
+    exit: Why is the undo written before the fault is added, and not after?
+
+  - id: approved
+    title: Touch only approved servers
+    reason:
+      kind: example
+      says: 'Servers come and go, so Maya''s plan now names the service, Checkout, and we look up its servers. But the list is a day old. Last night checkout-17 was handed to Payments. We''re about to slow a server that takes card payments.'
+    idea: >-
+      Let the server itself say no. The owner of a service approves a scope: which
+      service, which faults, how many servers, which hours. Nothing is approved
+      until someone says so. For each server in a run, an approval service checks
+      that scope and signs a small note: this run, this server, this service, this
+      fault, until this time. That's a signed token: anyone can check who signed
+      it, and nobody can change it. The agent adds a fault only if the token is
+      signed by the approval service, names this server, is still in time (it lasts one round), and names the service this server runs today. The agent doesn't take that last
+      part from our list. It reads it from a file that the deployment tool writes on
+      the machine when it puts a service there. The token says Checkout, that file
+      says Payments, so checkout-17 refuses. The experiment service can't sign,
+      so a bug there can't reach a server nobody approved.
+    moves: [example-that-fails, options-with-verdicts]
+    options:
+      - try: 'Check the approval when Maya saves the plan'
+        verdict: breaks
+        why: 'the servers change between saving and running'
+      - try: 'Check it in the experiment service as the run starts'
+        verdict: 'works at a cost'
+        why: 'much better, but one bug or one old list there reaches any server in the company'
+      - try: 'Check again on the server, with a token the experiment service can''t make'
+        verdict: 'our pick'
+    cost: One more service, and a signing key to guard. Teams must approve before the first run. And the scope limits what we touch, not who gets hurt by it. The next steps deal with that.
+    leaves_open: Checkout is approved, and checkout-17 refuses. But "Checkout" is still all of its servers.
+    numbers: []
+    term: signed-token
+    pictures: [map:approved, wrong-server]
+    ask: Our list of Checkout's servers is a day old, and one of them now belongs to Payments. What stops us from slowing it?
+    wrong:
+      - says: 'Refresh the list more often'
+        works_at_a_cost: 'the gap gets smaller but never closes, and a bug in our service still reaches every server'
+      - says: 'The approval was checked when the plan was saved'
+        breaks: 'the server changed hands after that'
+    exit: Who can sign a token, who checks it, and why aren't they the same service that runs the experiment?
+
+  - id: small-first
+    title: Start with one server
+    reason:
+      kind: number
+      n: lost_all_minute
+      against: lost_one_minute
+      says: 'If Maya is wrong and the delay is on every Checkout server, one minute fails {{lost_all_minute}}. On one server, it''s {{lost_one_minute}}.'
+    idea: >-
+      How much gets hurt if we're wrong is the blast radius. Start with the
+      smallest one that can teach us something, and grow it only after a good
+      result. The run goes in rounds of {{round_min}} each: 1 server, then 2, then 4, picked at
+      random from Checkout's 40. The first pick is checkout-7. The first bad round ends the run. The approval sets the
+      ceiling, here 4 servers. The approval service holds to it by counting the
+      tokens it has out for Checkout, over every team's runs, and it checks the count
+      and signs in one database transaction, so two runs can't both take the
+      last place. A server counts until its agent says the fault is gone, or until the load balancer
+      says the server is out, so a dead server can't hold a place for ever. A server
+      put out this way gets no token until its agent is back and clean.
+    moves: [breaking-number, tiny-example]
+    cost: A run takes longer. And a problem that only shows when many servers are slow at once won't show here. Going past the ceiling needs a new approval.
+    leaves_open: Someone has to look between rounds, and during them. For now it's Maya, with a graph open.
+    numbers: [lost_all_minute, lost_one_minute, round_min]
+    term: blast-radius
+    pictures: [rounds, minute-lost]
+    ask: Maya may use any of Checkout's 40 servers. How many should the first run slow?
+    wrong:
+      - says: 'All 40, or it isn''t a real test'
+        breaks: 'if she''s wrong, one order in five fails for the whole shop'
+      - says: 'None: use the test copy'
+        works_at_a_cost: 'a good first try, but it has neither the real traffic nor the real settings'
+    exit: What decides how many servers a round may use, and what lets the next round start?
+
+  - id: halt
+    title: Stop when customers are hurt
+    reason:
+      kind: example
+      says: 'Requests start to fail, and Maya is in a meeting. The yes from step 2 keeps coming, because all it means so far is that our service is up.'
+    idea: >-
+      Make the yes mean "customers are fine". A halt checker looks every {{look_s}} at
+      the share of requests that fail. It looks at Checkout and at every service that
+      calls it, here the Website, because that is where harm spreads first. This is the run's
+      watch list, and each service on it has its own limit. The shop already has a
+      line for that, a service level objective, or SLO: the share of requests that
+      must succeed. The plan sets its own limit well before that line is broken.
+      While every service on the list is under its limit, {{halt_limit}} for Checkout, the checker writes a new yes in the database,
+      good for {{yes_s}}. Over it, it writes "stopped". An agent that asks gets
+      only what is left of the checker's yes, never a fresh {{yes_s}}, so the two
+      waits don't add up. It then rides out two or three lost questions. No counts, or old ones, are treated as bad counts: no yes. The same goes for an open
+      incident, an hour the owner didn't approve, and a new version going out to
+      Checkout, whose own mistakes would look like the fault's. And if the checker itself dies, the yes runs out too.
+    moves: [example-that-fails, options-with-verdicts]
+    options:
+      - try: 'Send an alert to Maya and let her decide'
+        verdict: 'works at a cost'
+        why: 'a person takes minutes to see it, and shoppers are failing all that time'
+      - try: 'Have a checker send "stop" when the numbers are bad'
+        verdict: breaks
+        why: 'if the checker or the metrics system is down, no stop is sent, and the fault goes on unwatched'
+      - try: 'Have the checker give the yes, and give none when it can''t see'
+        verdict: 'our pick'
+    cost: When the metrics system has a bad minute, every run ends. Harm two calls away isn't on the list, unless the plan adds that service. The limits are on whole services, so they also stop a run for trouble we didn't cause. Both are fine; the result must say which it was.
+    leaves_open: We replay Maya's run on one server, and nothing stops. One order in five fails there, and the checker says yes for all 10 minutes.
+    numbers: [look_s, halt_limit, yes_s]
+    term: slo
+    pictures: [map:halt, who-says-yes]
+    ask: Nobody is watching the graph. What has to be true for an agent to get its next yes?
+    wrong:
+      - says: 'Alert Maya when the numbers go bad'
+        works_at_a_cost: 'she needs minutes to notice and act'
+      - says: 'If the metrics are missing, carry on until they''re back'
+        breaks: 'we''d be breaking production with our eyes closed'
+    exit: The metrics system stops answering in the middle of a run. What does the halt checker do, and what happens on the server?
+
+  - id: control
+    title: Find the harm the average hides
+    reason:
+      kind: number
+      n: overall_failed
+      against: halt_limit
+      says: 'checkout-7 fails {{target_failed}} of its requests, and the other 39 servers hardly any, as usual. Over all 40, that''s {{overall_failed}}, still under the {{halt_limit}} limit.'
+    idea: >-
+      Compare servers with servers. Checkout-7 has the delay; the other 39 don't. They run
+      the same code and get the same kind of traffic in the same minute. They're
+      the control group. If checkout-7 fails clearly more than they do, the fault
+      is the reason. So the checker gets a second rule: stop when the slowed
+      servers fail {{gap_limit}} more of their requests than the untouched ones, over
+      the last {{gap_window_s}}. The first rule stays. A fault can hurt every
+      server at once, for example by overloading a database they share, and then the
+      two groups look the same while the total goes up. Either rule ends the run.
+    moves: [breaking-number, compare-two-cases]
+    worked: >-
+      Replay Maya's run. checkout-7 gets 10 requests a second and fails 2 more than
+      usual. Its threads fill in the first 2 seconds, and the gap passes the limit about 9 seconds
+      after the start. Add the wait for the
+      counts, for the checker's look and for the agent's next question, and the delay
+      is gone in about {{auto_stop_s}}. If checkout-7 were cut off at that moment,
+      its yes would run out, at about {{cut_off_stop_s}}. About {{shoppers_hurt}} got "try again". Now a different day: the card company has trouble, and all 40 servers
+      fail 4%. There is no gap, so the delay isn't blamed. The first rule ends the
+      run, and the result is "couldn't tell".
+    cost: Real shoppers were turned away, about {{shoppers_hurt}}. That's the price of testing in production, and it's why the first round is one server. A gap only just over the limit takes about {{mild_stop_s}} to stop. A smaller one isn't stopped during a round. When the round ends, the whole of it is compared, and a gap over {{round_gap}} ends the run.
+    leaves_open: Maya was wrong, and she fixes the timeout. Next Tuesday no request fails. But something is wrong that no count shows.
+    numbers: [target_failed, overall_failed, halt_limit, gap_limit, gap_window_s, auto_stop_s, cut_off_stop_s, shoppers_hurt]
+    term: control-group
+    pictures: [hidden-harm, two-days, stop-seconds]
+    ask: One order in five fails on checkout-7, and Checkout's total barely moves. What should the checker compare instead?
+    wrong:
+      - says: 'Lower the limit on the total'
+        breaks: 'the total moves by half a point, which an ordinary bad minute does too, so good runs would be stopped all day'
+      - says: 'Compare checkout-7 with itself, an hour ago'
+        works_at_a_cost: 'traffic changes through the day, and a problem at the card company looks like the fault''s doing'
+      - says: 'Compare with the untouched servers and drop the limit on the total'
+        breaks: 'a fault that hurts a shared database makes both groups worse, and the gap stays small'
+    exit: Why do we need both rules, the gap and the total?
+
+  - id: stop-now
+    title: Stop when a person says so
+    reason:
+      kind: example
+      says: 'Next Tuesday at 14:26, four servers are slowed and every request succeeds. But Lena, on call, hears from shoppers: on phones, the empty "you may also like" box covers the Pay button. No count shows it.'
+    idea: >-
+      A stop button that anyone may press, with no approval. It does one thing: it
+      changes the run from "running" to "stopped" in the database. We don't have to
+      find the servers. Each agent asks within {{ask_s}} and gets a no. One that
+      can't ask ends by itself within {{yes_s}}. The change is one-way: the
+      checker may write a yes only while the run is "running", in the same update,
+      so a late yes can't bring a stopped run back. A second button stops every
+      run in the company. It's one row that is read with every yes. A switch like
+      this is called a kill switch. The page shows "gone" for a server only when its
+      agent has said so, and names the ones that haven't.
+    moves: [example-that-fails, options-with-verdicts]
+    options:
+      - try: 'Send a stop to every agent'
+        verdict: 'works at a cost'
+        why: 'it saves a second or so, but some messages are lost, so we would need the running-out yes anyway'
+      - try: 'Change one row that every agent asks about'
+        verdict: 'our pick'
+    worked: >-
+      Lena presses stop at 14:26:00. Three servers ask by 14:26:02 and undo. The
+      fourth is cut off; its last yes ends by 14:26:10. If the database is
+      down and the stop can't be saved, no new yes can be written either, so the last one runs out within {{yes_s}}. The
+      service never answers from memory. The page tells Lena her stop wasn't saved.
+    cost: >-
+      A stop must not be lost when the database fails over, so it is saved on
+      two machines before Lena sees "stopped". And stop means "do no more harm": a
+      server that was shut down still has to be replaced. A server that hasn't confirmed {{confirm_s}} after its last yes is taken out of the load balancer, as in step 3.
+    leaves_open: Lena could stop it because she knew it was running. What if two teams' runs hit the same shoppers at once?
+    numbers: [ask_s, yes_s, confirm_s]
+    term: kill-switch
+    pictures: [map:stop-now, stop-reach, run-states]
+    ask: Lena presses stop, and one of the four servers can't be reached. What does the button have to do?
+    wrong:
+      - says: 'Send an undo to each server and show "stopped"'
+        breaks: 'the cut-off server never got it, and the page says it''s fine'
+      - says: 'Ask the experiment''s owner to confirm the stop'
+        breaks: 'Maya may be away, and stopping is always the safe choice'
+    exit: What happens if the database is down at the moment Lena presses stop?
+
+  - id: safe-moment
+    title: Keep two runs apart
+    reason:
+      kind: example
+      says: 'Omar owns Recommendations. His run stops one of its servers, also on Tuesday at 14:00. Each run is safe alone. Together, Checkout has slow calls to a service that is a server short, and nobody can say which run did the harm.'
+    idea: >-
+      In the minute before a run is due, a scheduler takes locks for it and sets it running, in one transaction. A lock is a row that only one
+      run can hold. The run needs one for every service on its watch list from step 6:
+      the target and the services that call it. Maya's run locks Checkout and the Website. Omar's locks
+      Recommendations and all its callers, Checkout among them. Both need Checkout, so the second waits and
+      tries again at its next slot. All the locks of a run are taken in one transaction, or none are. They're given back when each server is clear: its agent has confirmed, or the load
+      balancer says the server is out. With the locks held, the run still
+      needs its first yes before any fault goes on, so a time in a schedule is a wish.
+      At a bad hour the yes doesn't come. After a minute the run gives its locks back, and the plan waits for its next slot.
+    moves: [example-that-fails, options-with-verdicts]
+    options:
+      - try: 'One run at a time in the whole company'
+        verdict: 'works at a cost'
+        why: 'safe and simple, and right for the first months; later, teams with nothing in common wait for each other'
+      - try: 'Lock only the target service'
+        verdict: breaks
+        why: 'Maya''s target is Checkout and Omar''s is Recommendations, so both would start'
+      - try: 'Lock the target and the services that call it'
+        verdict: 'our pick'
+    cost: It needs a list of who calls whom, and the list can be wrong. It looks one call away, so two runs further apart can still meet. Then the halt checker is what stops them. And a service that calls many others, such as the Website, is on many lists, so those runs take turns.
+    leaves_open: Maya's run found a real problem. So far, only Maya knows.
+    numbers: []
+    term: lock
+    pictures: [map:safe-moment, two-runs]
+    ask: Maya tests Checkout and Omar tests Recommendations, both at 14:00. What must the platform make sure of before it starts either?
+    wrong:
+      - says: 'They have different targets, so both can run'
+        breaks: 'Checkout calls Recommendations, so the same shoppers get both faults'
+      - says: 'Look if anything is running, then start'
+        breaks: 'both can look at the same moment, see nothing and start; looking and taking must be one move'
+    exit: Why does Omar's run wait, although Maya's never touches Recommendations?
+
+  - id: results
+    title: Share what each run found
+    reason:
+      kind: requirement
+      says: 'Four other services call Recommendations with the same kind of timeout. If only Maya learns that it doesn''t cover the reply, each of them finds out in its own outage.'
+    idea: >-
+      Work the result out from what was recorded, not from what someone remembers.
+      During the run, every start, stop and confirmation is added to the
+      run's history, which is never edited. The halt checker adds the counts
+      of both groups each time it looks, because the metrics system keeps fine
+      detail for only a few weeks. When the run ends, a report worker reads the history and gives one of three answers: held,
+      didn't hold, or couldn't tell. A run that ended because our own platform failed,
+      that saw too few requests, or that a total stopped with no gap (Checkout's or a caller's), is "couldn't tell", never a pass. The result goes on a page any team can
+      search by service or by fault, to the team's chat, and, if it didn't hold,
+      into a task for the owner. The plan then runs again every week, so if a later change breaks the timeout again, we find it within a week, on a few servers.
+    moves: [tiny-example, timeline]
+    worked: >-
+      Maya's plan, week by week. Week 1: didn't hold, halted by the checker.
+      Week 2: didn't hold, stopped by Lena, with her note about the Pay button.
+      Weeks 3 and 4: held. The page shows all four, and the two that failed say what was fixed.
+    cost: Every weekly run is a small risk taken again, and someone must own the tasks. A page of failed runs that nobody fixes is only a list.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: null
+    pictures: [map:results, result-page, week-by-week]
+    ask: Maya's run was halted after a few seconds. What should another team be able to learn from it a month later?
+    wrong:
+      - says: 'Ask Maya to write a summary'
+        works_at_a_cost: 'worth having, but it comes late, or never, and it holds only what she remembers'
+      - says: 'Link to the graphs'
+        breaks: 'the metrics system has thrown the detail away by then'
+      - says: 'It was halted, so it has no result'
+        breaks: 'the halt is the finding: Checkout didn''t hold'
+    exit: Name the three answers a run can end with, and a case that must be "couldn't tell".
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-run
+      title: The first round of a run that holds
+      lines:
+        - In the minute before 14:00 on Tuesday, the scheduler sees that Maya's run is due, takes its locks and sets it running.
+        - The experiment service asks the approval service for a token for checkout-7. It counts what is out, and signs.
+        - The agent on checkout-7 asks for work, gets the plan and the token, and checks the token against its own machine.
+        - Every {{look_s}}, the halt checker looks at the watch list and at both groups of servers, and writes a new yes.
+        - The agent writes the undo to its disk, gets its first yes, and only then adds the delay.
+        - Every {{ask_s}}, it asks again and gets what is left of the checker's yes.
+        - After {{round_min}} the token is over. The agent removes the delay and confirms, and the next round gets new tokens.
+    - id: flow-stop
+      title: A person's stop, to the last server
+      lines:
+        - Lena presses stop.
+        - The run changes to "stopped" in the database. It can't change back.
+        - Each agent that asks gets a no, removes the fault and confirms.
+        - An agent that can't ask sees its last yes run out, and removes the fault by itself.
+        - A server that hasn't confirmed {{confirm_s}} after its last yes is taken out of the load balancer.
+        - When every server is clear, one way or the other, the locks are given back and the report is written.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: stopped-servers
+    title: Faults that have no undo
+    covers: 'stopping a server: the agent asks for a yes just before, each stopped server uses up a place under the ceiling until its replacement is healthy, one at a time, and what "stop the run" can and can''t do here'
+    pictures: [one-by-one]
+  - id: network-cut
+    title: Cutting a server off on purpose
+    covers: 'a fault that blocks all network also blocks the agent''s questions, so it would end in seconds; leave the agent''s own path open, or approve one longer yes in advance, and what that gives up'
+    pictures: [open-path]
+  - id: how-sure
+    title: How sure is the comparison?
+    covers: 'why {{gap_limit}} over {{gap_window_s}}, how rarely chance alone passes it on one server''s requests, the much smaller gap the full 10 minutes can show in the result, services with little traffic, and a target the load balancer stops sending to'
+    pictures: [gap-noise]
+  - id: by-request
+    title: Slow some shoppers, not some servers
+    covers: 'marking a small share of requests and delaying only those, all along their path: a finer blast radius and test accounts first, at the cost of a library inside every service'
+    pictures: [marked-requests]
+  - id: whole-zone
+    title: Bigger experiments
+    covers: 'losing a whole data centre can''t be tested on one server: a planned day with people watching, traffic moved in shares, room checked beforehand, and why moving the traffic back is the undo'
+  - id: agent-itself
+    title: The agent is the biggest risk
+    covers: 'it runs on every server with high rights: new versions go to a few servers first, it holds only a fixed list of faults, it uses little when idle, and owners can remove it; idle agents ask slowly, every {{idle_ask_s}}, and only the few servers in a run ask every {{ask_s}} and read the row of the button that stops everything'
+  - id: test-the-stop
+    title: Testing the platform's own stop
+    covers: 'a daily run on spare servers that adds a harmless delay, then cuts the network, kills the agent and presses stop, and measures how long the delay stays; if it takes too long, no run may start'
+
+pictures:
+  - id: question
+    shows: 'Engineers break one part of a live shop on purpose, with shoppers on it'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The whole system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [write-it-down, runs-out, undo-first, approved, halt, stop-now, safe-moment, results]
+    note: >-
+      The agent asks the experiment service, one arrow all through (its words change
+      at runs-out). Checker and service meet only in the experiments database.
+      small-first and control add rules, not parts, and show the stage before.
+      The figure's id is diagram.
+  - id: full-threads
+    shows: 'One server''s 16 threads, all waiting for slow replies, and a request turned away'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: numbers
+    note: 'shows what happens if Maya is wrong; the cause, the timeout, is told only in step 7'
+  - id: plan-card
+    shows: 'Maya''s plan: the fault, the target, the time and what should stay true'
+    kind: 'hand-made card'
+    look: sketch
+    where: write-it-down
+  - id: yes-timeline
+    shows: 'Yeses on checkout-7 as the network breaks: the last one runs out and the delay ends'
+    kind: 'timeline in two stages: waiting for an undo, then a yes that runs out'
+    look: sketch
+    where: runs-out
+    stages: [waits-for-undo, runs-out]
+  - id: crash-points
+    shows: 'The agent''s moves in order, a crash after each, and what the new agent finds'
+    kind: 'strips, one per crash'
+    look: sketch
+    where: undo-first
+  - id: wrong-server
+    shows: 'checkout-7 accepts its token; checkout-17, now with Payments, refuses'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: approved
+  - id: rounds
+    shows: 'Checkout''s 40 servers: 1 slowed, then 2, then 4'
+    kind: 'hand-made grid of servers, a stage per round'
+    look: sketch
+    where: small-first
+    stages: [first, second, third]
+  - id: minute-lost
+    shows: 'Failed requests in one minute: every server against one, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: small-first
+  - id: who-says-yes
+    shows: 'From counts to checker to database to agent, with a break at each link'
+    kind: 'chain, step-through: every break ends in no yes'
+    look: sketch
+    where: halt
+  - id: hidden-harm
+    shows: 'Failed share: checkout-7, the other 39, all 40, and the limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: control
+  - id: two-days
+    shows: 'Maya''s Tuesday and the card company''s bad day, through both rules'
+    kind: 'side-by-side cases'
+    look: sketch
+    where: control
+  - id: stop-seconds
+    shows: 'From the delay starting to the delay gone, part by part'
+    kind: 'bands on a time axis'
+    look: clean
+    where: control
+    note: 'two bands: a server we can reach, and one that is cut off'
+  - id: stop-reach
+    shows: 'Lena''s stop and four servers: three ask, one is cut off'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: stop-now
+    stages: [pressed, gone]
+  - id: run-states
+    shows: 'The states of a run, with no way back from stopped'
+    kind: 'state diagram'
+    look: sketch
+    where: stop-now
+  - id: two-runs
+    shows: 'Who calls whom, and the services each run locks'
+    kind: 'hand-made call map with two outlines that overlap on Checkout'
+    look: sketch
+    where: safe-moment
+  - id: result-page
+    shows: 'The page of Maya''s first run: the answer, both groups, the history'
+    kind: 'hand-made page'
+    look: sketch
+    where: results
+  - id: week-by-week
+    shows: 'Four Tuesdays of the same plan, and how each ended'
+    kind: 'strip of four weeks'
+    look: sketch
+    where: results
+  - id: flow-run
+    shows: 'The first round of a run that holds'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-stop
+    shows: 'A person''s stop, to the last server'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: plans and runs, approvals, the undo log, results'
+    kind: tables
+    look: clean
+    where: final
+  - id: one-by-one
+    shows: 'Servers stopped one at a time, each after the last one''s replacement is healthy'
+    kind: timeline
+    look: sketch
+    where: 'go deeper'
+  - id: open-path
+    shows: 'A server cut off from everything but the agent''s own path'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: gap-noise
+    shows: 'Failed requests in the window: usual, the limit, and Maya''s run, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: marked-requests
+    shows: 'A few marked requests slowed on every server, the rest untouched'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
