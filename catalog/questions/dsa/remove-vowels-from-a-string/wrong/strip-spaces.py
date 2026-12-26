@@ -1,4 +1,9 @@
 def remove_vowels(text: str) -> str:
-    # Wrong on purpose: spaces are thrown away along with the vowels.
+    # Wrong on purpose: spaces are lost along with the vowels.
+    vowels = 'aeiouAEIOU'
     joined = ''.join(text.split())
-    return ''.join(ch for ch in joined if ch not in 'aeiouAEIOU')
+    out = []
+    for ch in joined:
+        if ch not in vowels:
+            out.append(ch)
+    return ''.join(out)
