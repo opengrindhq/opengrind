@@ -1,27 +1,32 @@
 ## Pattern
 
-A process that removes things in rounds, where each element's fate depends on the elements in front of it. Simulating the rounds is correct, but the same answer can be read off in one left-to-right pass.
+Things go in steps, and each one waits for what stands in front of it. Work out when each one goes in a single pass, with a monotonic stack, and don't replay the steps.
 
 ## Key insight
 
-An element can only be removed after the things between it and the nearest bigger value on its left have gone. So its removal round is one more than the latest removal round among those things. Once an element has been popped, its round is settled and never changes again.
+An element goes one step after the slowest element between it and the nearest bigger one on its left. With nothing in between, it goes in step 1. With nothing bigger on its left, it never goes.
 
 ## Questions that lead there
 
-1. If you simulate, how many rounds can there be for 100,000 numbers, and how much work does each one do?
-2. Pick one element. What decides when it goes? Who is its neighbour in round 1, and who is it in round 2?
-3. What happens to an element's neighbour when the element in front of it goes?
-4. Which earlier elements matter for one element, and which can be ignored?
-5. If an element sits behind several smaller values, which one's removal round sets its own?
-6. How could you keep track of the elements that are still waiting, as you move from left to right?
+1. Show `question`. Which elements go in the first step, and why those?
+2. What is the simplest way to count the steps? Show `every-step`, then step through it.
+3. In that picture, why does the 6 stay in the first three steps? What changes in the fourth?
+4. Take two huge values, then 1, 2, 3 and so on. How many elements go in each step? What does that cost for 100,000 elements?
+5. Pick one element and its nearest bigger one on the left. Can anything between them remove it?
+6. So what is it waiting for? If several elements are in between, which one decides? Show `waiting`, then step through it.
+7. What if nothing on the left is bigger?
+8. A new element arrives. Which earlier elements must it wait for, and which one stops the search?
+9. Once a new element has outlasted an earlier one, can a later element still need the earlier one? Show `stack-walk`, then step through it.
+10. There is a loop inside a loop. How many times can one element go on the stack, and come off? So is the pass quadratic?
+11. What if the element on top is equal to the new one? Show `equal-stays`. And what if you wait only for the last one off? Show `last-one-off`, and ask what the red cell means.
 
 ## Traps
 
-- **Treating an equal neighbour as a blocker.** Ask: "Is a 5 right after a 5 ever removed?" Let them run `equal-pair`.
-- **Using the last popped element.** Ask: "When several elements wait behind you, which one is the slowest?" Let them run `ladder-with-ties`.
+- **Leaving equal elements on the stack.** Ask: "Can a 5 remove the 5 after it?" Let them run `equal-pair`.
+- **Waiting for the last one off the stack.** Ask: "Three elements are in your way. Which one decides when you go?" Let them run `ladder-with-ties`.
+- **Returning the last element's step.** Ask which element goes last of all. Let them run `mixed-small`.
 
 ## Prerequisites
 
-- Arrays and a single left-to-right pass.
-- A stack and what it means to pop from it.
-- Comparing neighbours, and treating equal values with care.
+- Walking an array from left to right.
+- Using a stack: push, pop and look at the top.
