@@ -10,16 +10,25 @@ public:
         static const vector<string> months = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
         istringstream parts(date);
-        string dayPart, monthName, yearPart;
-        parts >> dayPart >> monthName >> yearPart;
-        int day = stoi(dayPart);
-        int month = 0;
+        string dayPart, monthPart, yearPart;
+        parts >> dayPart >> monthPart >> yearPart;
+        string digits = dayPart.substr(0, dayPart.size() - 2);  // the suffix is always two letters
+        int day = stoi(digits);
+        int place = 0;  // places start at 0
         for (int i = 0; i < 12; i++) {
-            if (months[i] == monthName) month = i + 1;
+            if (months[i] == monthPart) place = i;
         }
-        int year = stoi(yearPart);
-        char buffer[16];
-        snprintf(buffer, sizeof buffer, "%04d-%02d-%02d", year, month, day);
-        return buffer;
+        int month = place + 1;
+        string monthText = toText(month);
+        string dayText = toText(day);
+        string answer = yearPart + "-" + monthText + "-" + dayText;
+        return answer;
+    }
+
+private:
+    string toText(int number) {
+        char text[12];  // room for any int
+        snprintf(text, sizeof text, "%02d", number);  // a 0 in front when there is one digit
+        return text;
     }
 };
