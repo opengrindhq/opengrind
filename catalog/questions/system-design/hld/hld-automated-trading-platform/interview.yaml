@@ -1,0 +1,201 @@
+# The interviewer's notes for Automated Trading Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a platform where customers' trading rules run by themselves. A rule watches live prices and places orders, with nobody clicking. A bad one can lose a lot of money in seconds. How would you build it?
+clarifications:
+- ask: Who writes the strategies, and where do they run?
+  answer: Customers write them as small functions. We run them on our machines.
+- ask: How fast must it be?
+  answer: From a price reaching us to the order leaving us, {{budget_ms}} for 99 in 100 orders. Not microseconds.
+- ask: How many strategies are there, and how fast do prices come?
+  answer: '{{strategies}}. One busy stock can send {{hot_ticks}} when news breaks.'
+  shows: question
+- ask: What can a strategy see and send?
+  answer: What a stock last traded at, and the best prices buyers and sellers offer now. It sends orders to buy or sell, each with the worst price it takes. If nobody will trade at that price, the order waits at the exchange.
+- ask: Which limits must hold?
+  answer: The size of an order, how far its price may be from the market's, the shares held of one stock, orders a second, and the loss in a day. The customer sets them for the whole account, under a ceiling of ours. A strategy can have tighter ones of its own.
+- ask: Can a strategy sell shares it doesn't hold?
+  answer: No.
+- ask: When a strategy is stopped, do we sell what it holds?
+  answer: That's the customer's choice. Unless they say so, we keep the shares.
+- ask: How long does the exchange take to answer, and what can we ask it?
+  answer: About {{reply_ms}}. It numbers every price it sends. It keeps our id on every report, takes each order id only once, and can tell us what became of any order.
+- ask: How do connections to the exchange work?
+  answer: Each login has one connection. A new login cuts the old one, and nothing sent on the old one can arrive after that.
+- ask: How long do we keep records?
+  answer: '{{retention_years}}.'
+- ask: How many strategies does one customer run?
+  answer: Often around ten, all under the same account's limits.
+path:
+- phase: 'Scope: who writes the rules, how fast, which limits'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a rule, a check, and orders on their way'
+  minutes: 8
+  steps:
+  - one-rule
+  - gate
+  - reserve
+- phase: 'Speed and survival: fast prices, one limit, a gate that dies'
+  minutes: 12
+  steps:
+  - newest-price
+  - one-owner
+  - write-first
+- phase: 'When things go wrong: no answer, a stop, a slow loss'
+  minutes: 12
+  steps:
+  - ask-exchange
+  - stop
+  - loss-limit
+- phase: Explaining a decision, and changing a rule
+  minutes: 8
+  steps:
+  - replay
+  - deploy
+probes:
+- step: gate
+  first: Where does your check run?
+  push:
+  - The customer's code is buggy, or hostile. Can it skip that?
+  - What happens to trading when that part stops?
+  good: Puts the check in a separate service that alone holds the exchange login, with strategies in a closed box that can't reach the network. Sees that it's now a single place everything depends on.
+- step: reserve
+  first: The limit is 400 shares, and she holds none. Five buys of 100 arrive within a few milliseconds. Walk me through it.
+  push:
+  - The exchange hasn't answered any of them yet. What does your check see?
+  - She holds 400 and has a sell waiting. May she buy 100 more?
+  good: Counts held plus open buys plus the new order, in one step with the check, so the fifth is refused. Gives shares back on a cancel or a refusal. Never lets an open sell make room, because it may not fill.
+- step: newest-price
+  first: News breaks, and one stock sends {{hot_ticks}}. A customer's rule takes {{rule_ms}} a call. What happens?
+  push:
+  - What does the rule miss, and does that matter?
+  - The rule was slow, and its order reaches your check late. Do you still send it?
+  - A broken rule offers $200 for a $20 share. What happens?
+  good: Sees that a queue only grows, and after {{surge_s}} the price is {{lag_s}} old. Keeps one slot for each stock and overwrites it. Refuses an order whose price was replaced more than {{stale_ms}} ago, or whose worst price is too far from the best on offer.
+- step: one-owner
+  first: Ten strategies on one account order at the same moment. How long does the last one wait?
+  push:
+  - What if I let any machine take any order?
+  - Why did you split the work that way, and not by stock?
+  good: A row saved and copied takes up to {{db_check_ms}}, so the tenth can take {{last_wait_ms}}. Gives each account to one gate that counts in memory, one order at a time. By account, because the limits are on the account.
+- step: write-first
+  first: The machine holding those counts dies. What does its replacement know?
+  push:
+  - Which happens first, the record or the order? Show me the crash in between.
+  - Does that still fit in {{budget_ms}}?
+  good: Writes the order to a log on several machines before sending it, about {{log_write_ms}} at the slow end, and adds up the whole way to about {{path_ms}}. If the log can't take a record, buys and sells stop, but a cancel may go.
+- step: ask-exchange
+  first: Your record says an order passed, and nothing says what happened to it. Now what?
+  push:
+  - The exchange says it never saw it. Are you sure it won't turn up?
+  - Would you send it again?
+  good: Asks the exchange by the order's id. First cuts the old connection by taking over the login, so "never seen" is final. Doesn't resend, because the price has moved. Knows trading for those accounts pauses, for about {{takeover_s}}.
+- step: stop
+  first: The customer presses stop, and the machine running her strategy doesn't answer. What happens?
+  push:
+  - Two of her orders are waiting at the exchange. What about those?
+  - When exactly does her screen say "stopped"?
+  good: Refuses at the gate first, then cancels what's open, then ends the process when it can. Says "stopped" only when the exchange has answered every cancel, since one may fill on the way. The stop is saved, so a gate that restarts still knows it.
+- step: loss-limit
+  first: A strategy buys at 20.01, sells at 19.99, and starts again. Every order passes your checks. What do you do?
+  push:
+  - She started the day with shares from yesterday. How does your sum treat them?
+  - Can the loss still go past your limit?
+  good: Works out the day's result at every fill and price, valuing shares at what they'd sell for, and taking off what the opening shares were worth. Stops the strategy past the limit. With {{loss_limit}} and {{rounds_per_s}}, that's about {{trip_after_s}}. Knows a price jump can still go past it.
+- step: replay
+  first: A customer asks why her strategy did nothing at 14:02, when the price was right. How do you answer?
+  push:
+  - Can you prove it, rather than just show her a record?
+  - What would go wrong if you ran the day's prices through her rule again?
+  good: Saves what every call was given and what it returned, even when that was nothing, along with every price. The function has no clock or random numbers of its own, and its memory is cleared after each call, so the same call gives the same answer. Knows the rule skipped some prices, so rerunning the day differs.
+- step: deploy
+  first: She has a new version of her rule. How does it go live?
+  push:
+  - How would you find a mistake in it before it costs her money?
+  - What happens to the shares and open orders of the old one?
+  good: Runs it on live prices against a pretend gate with the same limits, filling buys at the asking price and sells at the offer. Then stops the old one, waits for its cancels, and lets the new one take over the shares and the day's result, with tighter limits. Only the newest run may order.
+- step: old-one-wakes
+  first: The old checker wasn't dead, only frozen for a while. What can it do when it wakes?
+  push:
+  - A runner gets no reply, and sends the same order twice. Is it bought twice?
+  good: Each new owner of the log gets a higher number, and the log refuses a lower one. A gate that can't write can't send. Repeats are caught by run number, call number and the order's place in that call, all in the log.
+- step: control-down
+  first: The service that delivers a customer's stop has just died. What still protects her?
+  push:
+  - She presses stop right then. What does her screen say?
+  - A gate restarts, and can't find out who is stopped. What does it do?
+  good: A second copy takes over within seconds, on a database kept on several machines. Meanwhile each gate enforces the limits and stops it already has, and trips a loss limit by itself. The screen says "not stopped yet". A gate that can't read who is stopped sends nothing.
+- step: feed-stops
+  first: No price has come for a stock in five seconds. What do you make of that?
+  good: Can't tell a quiet stock from a dead feed by prices alone, so the feed sends a small message every second. After three missed, new buys are refused, and waiting buys are cancelled by default.
+- step: feed-stops
+  first: Our line to the exchange drops with orders waiting there. What now?
+  good: Has asked the exchange beforehand to cancel open orders when the connection drops, tries a second line, tells the customer what isn't known, and asks about every open order when it's back.
+- step: sizing
+  first: How many machines do the strategies need?
+  good: Sizes for every rule waking at once, not the average. Over a usual second that's {{cores_avg}}. All at once, within {{wait_ms}}, it's {{cores_burst}}.
+wrong_roads:
+- says: Check each order against the shares held
+  exposes: Several orders can pass before the first is answered, and each sees the same count.
+  shows: five-buys@gate
+- says: Queue every price for the rule
+  exposes: While the burst lasts, the rule falls further behind and trades on old prices.
+  shows: slot-or-queue@queue
+- says: Send the order, then write it down
+  exposes: A crash in between leaves a real order that no record knows of.
+  shows: gate-dies@send-first
+- says: Send an unanswered order again with the same id
+  exposes: The exchange refuses a true repeat, but if the first never arrived, this buys on a price that is seconds old.
+- says: Stop a strategy by ending its process
+  exposes: Orders waiting at the exchange can still fill, and the machine may not answer.
+- says: Replay the day's prices to explain a decision
+  exposes: The rule didn't see every price, so the rerun can decide differently.
+  shows: given-and-missed
+levels:
+  mid: Runs the rule as a function called for each price, and puts the check in a separate service that alone reaches the exchange. Counts orders with no answer yet once shown the five buys. Stops a strategy at that service, and cancels what's open.
+  senior: Finds the missing count without help. Gives each account to one gate and says why, and gives a slow rule the newest price. Writes each order down before sending it, and adds up the time. Settles an unanswered order by asking the exchange. Limits the day's loss, and records what every call was given.
+  staff: 'Closes the holes between the parts: cuts the old connection before asking, says what an old gate or run can still do, and catches a repeat. Names what each design can''t promise, such as a loss limit when the price jumps, or a pretend run. Covers a dead feed and a dropped line, and sizes for every rule waking at once.'
+rubric:
+- dimension: requirements
+  strong: Asks who writes the rules, how fast, which limits hold and at what level, and what a stop does with the shares. Finds out what the exchange can answer.
+  weak: Starts drawing with no idea of the limits, or designs an exchange.
+  level:
+    mid: Asks how fast, and which limits must hold.
+    senior: Asks whether limits are on the strategy or the account, and what a stop means.
+    staff: Also asks what the exchange promises about ids, connections and unanswered orders.
+- dimension: estimation
+  strong: 'Uses a few numbers, each to decide something: the wait for an answer, prices against the rule''s speed, ten checks on one row, and the whole way against {{budget_ms}}.'
+  weak: Opens with long arithmetic, or never adds up the time from price to order.
+  level:
+    mid: Compares the prices a second with what a slow rule takes.
+    senior: Adds up the parts from price to order, with the log's write among them.
+    staff: Sizes the runners for every rule waking at once, not for the average.
+- dimension: architecture
+  strong: Runners with closed boxes, one gate for each account that alone reaches the exchange, a log written first with a standby reading it, a control service, and a record of every call.
+  weak: Strategies that talk to the exchange themselves, or a check they can skip.
+  level:
+    mid: Separates the strategies from the check, with one way out.
+    senior: Splits gates by account, and keeps their counts in memory behind a log.
+    staff: Keeps failures apart, so one gate, runner or feed stopping has a known and small effect.
+- dimension: deepDive
+  strong: Walks an order through a crash at each point, and says what is known. Cuts the old connection before asking, and says why.
+  weak: Says "retry" or "use a timeout" for an order with no answer.
+  level:
+    mid: Sees that no answer isn't a no.
+    senior: Writes before sending, and asks the exchange about anything unanswered.
+    staff: Explains what stops an old gate or an old run from acting after it's replaced.
+- dimension: tradeoffs
+  strong: 'Names each cost: good orders refused while others wait, prices skipped, a few milliseconds for the log, seconds without trading in a takeover.'
+  weak: Claims that no limit can ever be passed and nothing is ever lost.
+  level:
+    mid: Names the extra hop the check costs.
+    senior: Says why trading stops when the log can't take a record, and what may still go.
+    staff: Says what a loss limit and a pretend run can't promise.
+- dimension: communication
+  strong: Starts from one rule and one price, and breaks the path a place at a time.
+  weak: Lists components with no order or reason.
+  level:
+    mid: Explains each part when asked.
+    senior: Names what breaks before adding a part.
+    staff: Steers to the failures that lose money, and keeps time.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the check can see at that moment, or what is known after the crash. The five buys are the heart of it. Most candidates check against the shares held, and see the problem only when they walk through five orders with no answer. Give them time to find it. Two ideas for an unanswered order both fail on their own: assuming it never left can break the limit, and sending it again can buy on an old price. Don''t say either could work. Lowering the limit to leave a margin fails too, since dozens of orders can arrive before the first answer. A shared cache in place of a gate''s own memory is a fair second choice if they say what a failover loses. For the stop, listen for the order of the parts, and for what the customer is told. A candidate who wants microseconds has changed the question; remind them of {{budget_ms}}. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
