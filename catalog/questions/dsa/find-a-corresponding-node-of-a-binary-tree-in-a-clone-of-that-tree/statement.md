@@ -1,10 +1,12 @@
 You are given two binary trees, `original` and `cloned`. The clone is a full copy of the original: it has the same shape and the same values, but its nodes are separate objects.
 
-You are also given `target`, one node of the original tree.
+You are also given `target`, one node of the original tree. The picture shows the first example.
 
-Return the node in `cloned` that matches `target`, meaning the node at the same place in the clone.
+<figure data-figure="question"></figure>
 
-Do not change either tree or the target. The answer must be a node that belongs to the clone, not a new node.
+Return the node of `cloned` that is in the same place as `target`. It must be the clone's own node, not the target and not a new node.
+
+Do not change either tree.
 
 ## Constraints
 
