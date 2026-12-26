@@ -5,7 +5,8 @@
 function numberOfPairs(nums) {
     const counts = new Map();
     for (const value of nums) {
-        counts.set(value, (counts.get(value) || 0) + 1);
+        const count = (counts.get(value) || 0) + 1;
+        counts.set(value, count);
     }
     let pairs = 0, leftover = 0;
     for (const count of counts.values()) {

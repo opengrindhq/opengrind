@@ -1,13 +1,14 @@
 class Solution {
     public int[] numberOfPairs(int[] nums) {
-        int[] count = new int[101];
+        int[] counts = new int[101];
         for (int value : nums) {
-            count[value]++;
+            int count = counts[value] + 1;
+            counts[value] = count;
         }
         int pairs = 0, leftover = 0;
-        for (int c : count) {
-            pairs += c / 2;
-            leftover += c % 2;
+        for (int count : counts) {
+            pairs += count / 2;
+            leftover += count % 2;
         }
         return new int[]{pairs, leftover};
     }
