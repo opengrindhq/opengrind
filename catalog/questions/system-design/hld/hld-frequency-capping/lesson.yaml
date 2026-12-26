@@ -1,0 +1,333 @@
+# Sam's lesson for Frequency Capping: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-count
+  frame: "Tess reads the web on her laptop. A tea company, Harbor Tea, pays for its ad, and it may be shown to her three times a day at most. Our ad servers choose the ads. We build the service that says when she has seen one often enough."
+  ask: Tess has seen Harbor Tea twice today. What must be stored, and when should it go up by one?
+  answers:
+    right:
+    - A count for this viewer, this ad and this day. It goes up when the page reports that the ad came on screen.
+    - A number per viewer and ad, added to when the ad is really seen, not when it's chosen.
+    wrong:
+    - says: Add one when the ad server chooses the ad
+      breaks: An ad low on the page that Tess never scrolls to uses up a showing the advertiser didn't get.
+    - says: Keep the count in a cookie on the site
+      breaks: The news site can't read the recipe site's cookie, so each site starts again from zero.
+    - says: Keep the time of each showing
+      breaks: Nothing needs the times yet. One number answers today's question. We'll see in the next step what a number can't do.
+  hint: The advertiser pays when the ad comes on screen. Who knows that moment, the ad server or the page?
+  beats:
+  - say: Start with one service, which we'll call the cap service. Ad servers ask it, and pages report to it. Behind it is one store. The store keeps a number under a name, its key, as Redis does.
+    board: map@one-count
+  - say: "The key is a viewer, an ad and a day. Say Tess, Harbor Tea, Thursday holds two."
+    note: 'Tess, Harbor Tea, Thursday: 2'
+  - say: "There are three acts. Check: the ad server asks how often she has seen it. Two is under three, so it may be shown."
+    board: three-acts@check
+  - say: "Show: the page gets the ad. Count: when it comes on screen, the page sends a report, and the cap service adds one."
+    board: three-acts@count
+  - say: An ad that really came on screen is an impression. It's what the advertiser pays for, so it's what we count.
+    note: 'impression: the ad was really on screen'
+  - say: For now, a day means the calendar day, and the store deletes the count at midnight.
+  - say: Notice that the check and the count are two moments, usually seconds apart. A rate limiter, which stops a client sending too many requests, checks and counts in one step. We can't, and most of what follows comes from that gap.
+    note: check ... then count
+  term: impression
+- step: keep-times
+  frame: "The first thing to go wrong is midnight. On Monday night Tess sees the ad at 23:30, 23:40 and 23:50. The count goes at midnight, and she sees it at 00:05, 00:15 and 00:25. That's six times in under an hour."
+  ask: What could we store so the limit holds over any 24 hours?
+  answers:
+    right:
+    - The time of each impression. A check counts the times in the last 24 hours.
+    - A short list of the newest times for each viewer and ad.
+    wrong:
+    - says: Start the 24 hours at the first impression, then delete the count
+      breaks: Late in that day she sees two, the count goes, and she sees three more minutes later.
+    - says: Use the viewer's own midnight
+      breaks: The burst only moves to her midnight.
+    - says: A count for each hour, adding up the last 24
+      breaks: It's off by up to an hour, since a whole hour leaves at once. It suits a limit in the hundreds. For three, we can be exact.
+  hint: What does a count forget that you'd need to know at 00:05?
+  beats:
+  - say: Here are the six times. Each day's count was fine. But a count can't say when its impressions happened.
+    board: late-night@count
+  - say: So keep the impressions themselves, as a short list of times. A check counts the times in the last 24 hours.
+    board: late-night@times
+    note: 'keep the times, not a count'
+  - say: At 00:05, all three of Monday's times are still in the last 24 hours, so another ad is shown. At 23:30 on Tuesday the first one leaves.
+  - say: A list is bigger than a number, but limits are small. A limit of three never needs more than the three newest times.
+  - say: "And nobody cleans up. The list has a time to live: a time set on stored data, after which the store deletes it by itself."
+    note: 'time to live: deleted by itself'
+  - say: It's as long as the ad's window, a day here, and each write sets it again. So the list goes once its newest time is a day old.
+    board: map@keep-times
+  term: ttl
+- step: one-record
+  frame: "We have one list for each viewer and ad. But the ad server has {{candidates}} that could fit a request. In the busiest region that makes {{lookups}}, and one store machine serves about {{node_ops}}."
+  ask: "The ad server has {{candidates}} that could go in the slot. How do we check them all without a lookup for each one?"
+  answers:
+    right:
+    - Keep one record per viewer, with every ad she has seen and its times. One read answers for all of them.
+    - Key the store by viewer, and return the ads she has seen enough of.
+    wrong:
+    - says: Choose the best ad, then check only that one
+      breaks: Not every time. When it's at its limit the ad server must choose and ask again, and its best ads are the ones most often used up.
+    - says: Add store machines until it fits
+      breaks: That's hundreds of machines, nearly all of them answering "never seen".
+      shows: lookups@per-ad
+    - says: Ask for all the lists in one batch
+      breaks: It's one message, but the store still does a lookup for each ad.
+  hint: Nearly all of those ads are ones she has never seen. How many has she seen?
+  beats:
+  - say: Turn the key around. Keep one record per viewer, under her id. It holds every ad she has seen that has a limit, with its times.
+    board: record@held
+  - say: The cap service keeps every ad's limit in memory. It reads this one record, and answers with the ads she has seen enough of. Here, that's Oak Bikes.
+    board: record@answer
+  - say: The check needs only Tess's id. So the ad server can send it while it's still finding ads that fit.
+  - say: Now it's one read for each request. That's still more than one machine serves, and we'll split the store in a few steps.
+    board: lookups@per-viewer
+  - say: Something from the last step has to change. This record holds ads with an hour, a day and a week, and it's written all the time. So one time to live can't clear out each ad's old times.
+  - say: So a check ignores times whose window is over, like Nova Phones'. And a write drops them, with any beyond the newest few the limit needs.
+    note: a write tidies the record
+  - say: The whole record goes a week after its last write, since a week is the longest window. It's about {{record_bytes}}.
+    board: map@one-record
+- step: same-id
+  frame: "A check is one read, but are the times right? Tess's 09:00 report arrives, the reply gets lost, and the page sends it again. With 12:30, her record now shows three. At 18:00 she's refused an ad she has seen twice."
+  ask: The page can't tell a lost report from a lost reply, so it sends again. How do we keep that from counting twice?
+  answers:
+    right:
+    - Give each showing an id before the ad goes out. The report carries it, and the record keeps each id once.
+    - The ad server makes an id when it chooses the ad, so a second copy lands on the first.
+    wrong:
+    - says: Tell the page not to send again
+      breaks: Then a report that really was lost is never counted, and she sees the ad too often.
+    - says: Drop a report with the same time as one we have
+      breaks: Two slots on one page can really show the ad in the same second.
+    - says: Make the id when the report arrives
+      breaks: The two copies would get two different ids, and both would count.
+  hint: What could both copies of the report carry that no other showing has?
+  beats:
+  - say: The page is right to send again. So let's make a second copy harmless.
+    board: resend@twice
+  - say: When the ad server chooses an ad, it makes an id and notes the time. It puts both in the page, and the report sends them back.
+  - say: The second copy of A finds A already there, and changes nothing.
+    board: resend@by-id
+  - say: "An id made once for one event, so that doing it twice counts once, is called an idempotency key."
+    note: 'idempotency key: one event, one id'
+  - say: The time is the ad server's, fixed once. So every copy of A says 09:00, wherever it lands.
+  - say: The ad server also signs all of it. Without that, anyone could send made-up reports and use up a rival's ad.
+    board: map@same-id
+  term: idempotency-key
+- step: reserve
+  frame: "Until a report is in, the record is behind. At 18:00 Tess opens a sports page with two slots. Both ask at the same moment, both see two, and both show Harbor Tea. That makes four."
+  ask: Both slots read "two seen" before either ad is on screen. How do we let only one of them through?
+  answers:
+    right:
+    - Reserve a place before showing the ad. The store counts and adds in one step, so only one slot gets the last place.
+    - One atomic step in the store that adds the ad's id only if there's room.
+    wrong:
+    - says: Read the record again just before showing
+      breaks: Both slots can read again before either has reported.
+    - says: Lock Tess's record until the ad is seen
+      breaks: The page may never report, and every other slot would wait on the lock.
+    - says: Let it slip, since one extra is fine
+      breaks: Pages with several slots are common, so it wouldn't be one extra now and then.
+    - says: Have one request choose for the whole page
+      breaks: Two tabs opened together still both get through. It fixes only this page.
+  hint: The gap is between the check and the count. What could you write down before the ad is shown?
+  beats:
+  - say: Here are the two slots. Both read before either has written.
+    board: two-slots@both-read
+  - say: "So write before showing. The ad server makes one more call: reserve C for Tess, if she has fewer than three. C is the id it just made."
+    note: reserve C, if fewer than three
+  - say: The store counts her impressions and reservations, and adds C if there's room. That's one step, so nothing gets in between.
+    board: two-slots@one-step
+  - say: The side slot finds Harbor Tea full. Its call named its next choices too, so it gets Elm Shoes without a second call.
+  - say: "A reservation is a place held for a short time, before the ad has been seen."
+    note: 'reservation: a place held for a while'
+  - say: If the ad is seen, the report has the same id, and the reservation becomes an impression. If it never is, the reservation stops counting after {{reserve_s}}.
+  - say: The cost is one more call for each ad, and a place that can be blocked for up to {{reserve_s}} by an ad nobody sees.
+    board: map@reserve
+  term: reservation
+- step: split-viewers
+  frame: "Everything about Tess is right now, in one store. But there's a record for every viewer of the past week. {{viewers}} at {{record_bytes}} each make {{all_records}}."
+  ask: "The records need {{all_records}} of memory, and one machine has {{node_memory}}. What do we split them by?"
+  answers:
+    right:
+    - By viewer. All of Tess's record stays in one place, so a check is one read and a reservation one step.
+    - Hash the viewer's id, and spread the groups over many machines.
+    wrong:
+    - says: Split by ad
+      breaks: A check for Tess would have to ask nearly every machine, and a popular ad's machine would take all its traffic.
+    - says: Split by the time of the impression
+      breaks: Every check needs the whole window, and every write goes to the newest machine.
+    - says: Shrink it with a Bloom filter or a Count-Min Sketch
+      breaks: Neither can let one old time leave, and a filter can only guess at a repeat, sometimes wrongly. Both can also say "seen enough" for an ad she never saw.
+    - says: Keep the records on fast disks
+      breaks: That's a fair, cheaper choice, and most reads take well under a millisecond. But under this many writes a few are far slower, and the disks wear out. And the traffic alone still needs many machines, so what do you split by?
+  hint: What does one check need to read, and what does one reservation need to change in one step?
+  beats:
+  - say: Split by viewer. A hash turns Tess's id into a number that looks random, and that number picks her group.
+    board: split@nodes
+  - say: "Each group is called a shard, and the shards are spread over the store machines. We'll call each machine a node."
+    note: 'shard: a small group of viewers'
+  - say: All of Tess is in one shard, on one node. So her check is still one read, and her reservation is still one step.
+    board: split@tess
+  - say: "{{all_records}} at {{node_memory}} a node makes {{nodes}} in each region. Memory sets that, not traffic. Each one gets less than half of what it can serve."
+  - say: The cap service keeps a small table of which node has which shard. With this many nodes, one of them stops now and then. We'll come to that.
+    board: map@split-viewers
+  term: shard
+- step: every-region
+  frame: "All of this is in one region, and our ad servers aren't. On Saturday Tess turns on her work VPN, and her traffic comes out near our US region. Her record is in Europe, {{region_trip_ms}} away and back."
+  ask: "Tess's request comes in through the US, and her record is in Europe. The check has {{check_ms}}. What do we do?"
+  answers:
+    right:
+    - Keep a copy of every record in every region, answer from the local one, and copy changes afterwards.
+    - Copy the records between regions after answering, and accept being a little behind.
+    wrong:
+    - says: Ask Europe
+      breaks: "The trip there and back is {{region_trip_ms}}, and the check has {{check_ms}}."
+      shows: trip
+    - says: Reserve in every region before showing the ad
+      breaks: Each reservation waits for the same long trip, and one region down stops them all.
+    - says: Keep each viewer only in the region they usually use
+      breaks: A viewer who moves starts blind there. And when a region stops, its viewers' records go with it. It does save a lot of memory.
+  hint: If the answer can't travel in time, what has to be there already?
+  beats:
+  - say: Here's the time we have, beside the trip. Asking is out.
+    board: trip
+  - say: So every region keeps every viewer's record, and answers from its own copy.
+    board: map@every-region
+  - say: When Tess's record changes in Europe, we save it there and answer the page. Only then do we send the changed record to the others. A record carries the time of its last change, and the later one wins.
+  - say: "Answering first and copying afterwards is called asynchronous replication."
+    note: 'asynchronous: answer first, copy after'
+  - say: "It has a cost. A region hears about another's impressions about {{copy_s}} late. Until then it can fill places that are already taken."
+  - say: Each region also pays for all {{all_records}}. We accept that, because no check ever waits for another region.
+  term: async-replication
+- step: merge-copies
+  frame: "For {{copy_s}}, two regions can both change Tess's record. At 14:00:00 on Saturday, Europe shows her the ad, E. A second later her VPN is on, and the US shows it too, F. Both already had D, from 10:00."
+  ask: Europe has D and E. The US has D and F. What should each send the other, so both know she's seen it three times?
+  answers:
+    right:
+    - The impression itself, with its id and time. Each side adds what's missing, and keeps every id once.
+    - E and F, not the records. Both take the union.
+    wrong:
+    - says: Send the whole record, and keep the latest
+      breaks: The US changed it last, so D and F win, and E is forgotten in both.
+      shows: two-copies@records
+    - says: Send how many each has seen, and add them
+      breaks: Both include D, so two and two make four.
+    - says: Send "add one"
+      breaks: A message sent again after a lost reply adds one again.
+    - says: Keep a count for each region, and add them up
+      breaks: Old impressions couldn't leave on time. You'd have to split each count by hour as well. It does merge safely.
+  hint: Every impression already has an id. What can you do with a set of ids that you can't do with a count?
+  beats:
+  - say: So far, the latest record wins. Here's what that does. E is gone from both copies. At 19:00 she'd see the ad a fourth time.
+    board: two-copies@records
+  - say: So send the impression, not the record. Europe sends E, the US sends F, and each keeps every id once. Both end with D, E and F.
+    board: two-copies@union
+    note: send E, not "two"
+  - say: The order doesn't matter, and a copy that arrives twice changes nothing.
+  - say: "Data that can change in two places and always merge to the same result is called a CRDT."
+    note: 'CRDT: copies that always merge'
+  - say: "An impression mustn't get lost on the way, so it travels on a log: a list on disk that only grows. Kafka is a common one. Each region has its own, kept on several machines."
+  - say: The cap service adds the impression to its log, and only then answers the page. If it crashes first, the page sends again.
+    board: flow-report@hop-3
+  - say: Each region has its own writers. They read every region's log, and add what they find to their own store. At home, the reservation covers that short wait.
+    board: map@merge-copies
+  - say: "A writer notes how far it has read only after the store has the impression. If it stops, another takes over from that note after {{notice_s}}. It may add a few again, which does no harm."
+  - say: "Two regions can still pass the limit together inside those {{copy_s}}. The merge makes sure the next check knows."
+  term: crdt
+- step: same-person
+  frame: "Tess's laptop is counted right now, wherever it connects. On Saturday evening it's at its limit. At 20:00 she opens a game on her phone. The phone has its own id and an empty record, so Harbor Tea starts again, with G."
+  ask: Tess signs in on her phone, and now we know both devices are hers. What happens to the two records?
+  answers:
+    right:
+    - Join them under Tess, keeping every impression once. From then on both devices use her record.
+    - Take the union of the two by id, and look the person up on each request.
+    wrong:
+    - says: Keep the fuller record and drop the other
+      breaks: What she saw on the other device is forgotten.
+    - says: Read both records on every check
+      breaks: A reservation is no longer one step in one place, and each check needs a read for each device.
+    - says: Guess from the home network that they're one person
+      breaks: A wrong guess joins two people, and hides ads from one who never saw them.
+  hint: You've just joined two copies of one record without counting twice. What's different here?
+  beats:
+  - say: Two devices, two records, one person.
+    board: two-devices@apart
+  - say: "When she signs in, the account service links both ids to her. That table, from device to person, is called an identity graph."
+    note: 'identity graph: device to person'
+  - say: The ad server already looks a viewer up to choose ads. That lookup now returns the person's id, so there's no extra call.
+  - say: The new link goes on the log. Each region's writer adds the phone's impressions to Tess's record, by id. D, E and F meet G.
+    board: two-devices@joined
+  - say: A late report may still name the phone. The writer looks up the link before it writes, and joins the two once more a minute later. Joining twice does no harm.
+    board: map@same-person
+  - say: Only people who sign in get one limit. And on a shared tablet, one person's impressions use up another's.
+  term: identity-graph
+- step: no-answer
+  frame: "Every step so far could read the record. At noon on Sunday, the node with Tess's record stops. Her page is loading, and the check has no answer."
+  ask: The store doesn't answer, and the page is waiting. Do we show Harbor Tea or not?
+  answers:
+    right:
+    - Show it, for most ads. An extra impression costs less than an empty slot. Skip ads whose advertiser asked for that.
+    - Go on after a short wait, as if she were under the limit, but leave out the strict ones.
+    wrong:
+    - says: Don't show any ad we can't check
+      breaks: Nearly every ad has a limit, so the slots go empty for everyone on that node.
+    - says: Try again until it answers
+      breaks: The node may be gone for minutes, and the page has milliseconds.
+    - says: Ask another region
+      breaks: "The trip alone is {{region_trip_ms}}, far past the time we have."
+    - says: Show all of them
+      breaks: A few advertisers would rather miss a showing than risk one too many. They need a rule of their own.
+  hint: Which costs more, one impression too many, or an empty slot for every viewer on that node?
+  beats:
+  - say: "First, the wait. Each call gets {{call_ms}}, once. Then we go on without it."
+  - say: No answer isn't the same as "she has seen nothing". So it's a reply of its own, and the ad server has a rule for it.
+    board: no-answer@known
+  - say: "For most ads, go ahead as if she were under the limit. That's called fail open."
+    note: 'fail open: no answer, so show it'
+  - say: A few advertisers would rather miss a showing. They mark their ad strict, and without an answer it's skipped. That's fail closed, for that ad alone. It's skipped too if the writers are more than {{reserve_s}} behind.
+    board: no-answer@silent
+  - say: Reports still go on the log. So whatever Tess sees now is counted later.
+  - say: Until her record is back, she can see Harbor Tea on every page. That's the price, and it lasts minutes.
+    board: map@no-answer
+  term: fail-open
+- step: refill
+  frame: "The node will be replaced. We keep a few spare nodes, running and empty, and one of them takes over. To it, Tess has never seen an ad. The same goes for {{node_viewers}}."
+  ask: A new, empty node takes over Tess's shard. It can answer in a millisecond. Should it?
+  answers:
+    right:
+    - No. It would say "never seen", which looks like a real answer. It must fill up first, and say "not ready" until then.
+    - Not until it has copied the records from another region and caught up with the logs.
+    wrong:
+    - says: Yes, an answer is better than none
+      breaks: It says she has seen nothing, so even strict ads are shown to people at their limit.
+    - says: Rebuild it only from the logs
+      breaks: Reading a week of impressions takes far longer than copying the records. It does get there.
+    - says: Keep a second copy of every node in the region
+      breaks: That doubles the memory in every region. It does bring a node back in seconds, so it's a fair choice if you can pay.
+  hint: What does the ad server do with "no answer", and what does it do with "she has seen nothing"?
+  beats:
+  - say: An empty node is worse than a silent one. Silence sets off our rule. "Never seen" sounds fine, and a weekly limit would stay wrong for up to a week.
+    note: empty is worse than silent
+  - say: "Who notices? A coordinator, a small service on several machines. Every node sends it a heartbeat each second. After {{notice_s}} of silence, it gives the shards to a spare."
+    board: refill-time@stop
+  - say: The spare copies the records from the US, which has them all. That copy says how far it had read in each log, and the spare reads on from there.
+    board: refill-time@fill
+  - say: "Reading a log again from an earlier place, to redo what was missed, is called replaying the log. An overlap does no harm, because every impression has an id."
+    note: replay the log
+  - say: "Until it's full, it answers \"not ready\". From the last heartbeat, that's about {{refill_min}}."
+    board: refill-time@ready
+  - say: Tess's record comes back with E, F and G. The logs add H, shown at 12:02 while the node was away. She's one over, and the next check knows it.
+  - say: And if the old node was only cut off? It can't reach the coordinator, so it stops answering by itself. Later it joins as an empty spare.
+    board: map@refill
+  term: log-replay
+recap:
+- say: "Here's the whole system. We walked one ad from the check to the count, then broke each act."
+  board: map
+- say: A check reads one record, on one node, close by. A reservation holds the place.
+  board: flow-check
+- say: Then the page reports, and the impression goes on the log. Every region reads it, and keeps each id once.
+  board: flow-report
+- say: When there's no answer, most ads are shown and strict ones are skipped. And a new node fills up before it answers.
+- say: "If you remember one thing, make it this: keep the impressions themselves, each with an id and a time. Repeats, regions, devices and a new node are then all the same merge."
