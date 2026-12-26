@@ -1,0 +1,208 @@
+# The interviewer's notes for the charging network, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the backend for a network of electric car charging stations, spread over a country. A driver
+  finds a station with a free stall, plugs in, starts the charge from a phone, and is billed for the energy. Operators
+  need to see which stalls are working. Where would you start?
+clarifications:
+- ask: How large is the network?
+  answer: '{{stations}}, with about ten stalls each. So {{stalls}}.'
+  shows: question
+- ask: How often does a stall report?
+  answer: 'Every {{report_every}}: its status, its power and its meter. It also reports at once when its status changes.'
+- ask: How is a stall connected?
+  answer: Over a mobile network. The signal drops now and then, for seconds or for many minutes.
+- ask: If a stall loses its signal during a charge, does the charge stop?
+  answer: No. The car keeps charging, and the driver should still pay the right amount.
+- ask: Can a stall store anything itself?
+  answer: Yes. It has a small computer, a little storage that survives a power cut, and a meter.
+- ask: What does the meter show?
+  answer: The total energy the stall has ever given out, in kWh, like the one in a house.
+- ask: Can a driver reserve a stall?
+  answer: Not in this version. But the station we suggest should very likely have one free when they arrive.
+- ask: What does a driver pay, and when?
+  answer: A fixed price per kWh, shown before they start, charged to a saved card once the charge has ended.
+- ask: How many searches do we get?
+  answer: About {{peak_searches}} at the busiest time.
+- ask: How many charges are there?
+  answer: About {{sessions_per_stall}} on a stall each day, of about {{charge_minutes}} each. The busiest time is about four times the average.
+- ask: How quickly must a dead stall leave the search results?
+  answer: Within {{quiet_after}} is fine.
+- ask: What if we can't know the exact energy?
+  answer: Then bill too little, never too much.
+path:
+- phase: Scope, and the two rates
+  minutes: 5
+  steps: []
+- phase: Stations near a driver, and stalls that report
+  minutes: 8
+  steps:
+  - nearby
+  - connect
+- phase: Live status, silent stalls and drivers on the way
+  minutes: 11
+  steps:
+  - readings
+  - silent
+  - arrive
+- phase: 'One charge: start, energy, stop and bill'
+  minutes: 16
+  steps:
+  - start
+  - one-start
+  - meter
+  - stop
+  - bill
+- phase: What operators see
+  minutes: 5
+  steps:
+  - faults
+probes:
+- step: nearby
+  first: A driver opens the app. How do you find the stations near her?
+  push:
+  - A station is 500 metres away, but your lookup misses it. How could that happen?
+  good: Indexes each station by a cell of the map, and reads the driver's cell and its neighbours, because a near station can sit just over an edge. Says that measuring every distance is {{scan_checks}}, nearly all wasted.
+- step: connect
+  first: How does a stall's status reach your servers?
+  push:
+  - And how would a message from you reach the stall?
+  - How many stalls would you let one server hold?
+  good: The stall opens a connection and keeps it open, because it has no public address. Limits how many stalls one server holds, {{gateway_max}} for example, and has room for a crash during a restart.
+- step: readings
+  first: Every reading is a write. What does that do to your database?
+  push:
+  - What do you lose if that part restarts?
+  good: Works out {{readings_rate}} against about {{db_writes}}. Keeps only the latest reading of each stall, in memory, and says that the stalls fill it again within {{report_every}}.
+- step: silent
+  first: A stall loses power. The last thing it told you was "free". What does the next driver see?
+  push:
+  - Why that long, and not half of it?
+  - Whose clock are you using?
+  good: Treats a stall as offline when nothing has been heard for about {{quiet_after}}, by the server's clock. Weighs good stalls that blink against drivers sent to dead ones. Says that offline doesn't mean stopped.
+- step: arrive
+  first: A station has one free stall and it's ten minutes away. Do you suggest it?
+  push:
+  - Five drivers near that station search in the same minute. What does each one see?
+  good: Counts the drivers already sent there, puts first the stations that should have a stall left on arrival, and drops a trip that ends or never arrives. Calls it an estimate.
+- step: start
+  first: The driver taps Start. Take me from the tap to the power coming on.
+  push:
+  - The stall never answers. What does the driver see, and what does the stall do?
+  - The answer comes a moment after you've given up. What now?
+  - You got the stall's answer, but yours to the stall is lost. What does the driver pay?
+  good: The charge begins only on the stall's word. Both sides give up after a set time, about {{start_wait}}, so the power doesn't stay on for a charge that was called off. One conditional update decides who wins. A regular check fails starts that got no answer, so a crash leaves none stuck. If only the server's answer to the stall is lost, the stall switches off and says why later, and there's no bill.
+- step: one-start
+  first: The driver's phone sends Start twice. What stops a second charge?
+  push:
+  - And a different driver who enters the wrong stall number?
+  good: The phone makes up the id and repeats it, and the table refuses a second row with it. A second rule allows one open charge on a stall. Doesn't check first and insert later.
+- step: meter
+  first: You miss three minutes of readings in the middle of a charge. Is the bill wrong?
+  push:
+  - What exactly is in each message from the stall?
+  good: The stall sends its meter's total, so the next one includes the gap. The bill is the end less the start, and it's checked against what the stall could have given.
+- step: stop
+  first: She unplugs while the stall has no signal. How does the charge end?
+  push:
+  - When may the stall stop sending?
+  - The stall is wrecked and never comes back. What do you bill?
+  good: The stall saves the stop first, and sends it until it's answered. The answer comes only after the save. For a stall that never returns, or was replaced, ends the charge after about {{close_after}} on the last meter reading saved in the database, which bills too little.
+- step: bill
+  first: Your call to charge the card times out. What do you do?
+  push:
+  - Your own billing process crashes right after the call. Same answer?
+  - The card is refused, and the driver gives you another one. What do you send now?
+  good: The bill is saved in the same transaction that ends the charge. After a timeout or a crash the request is sent again with the same key, and the provider charges once for it. A new card after a clear no is a new attempt with a new key, as the old key would repeat the no. Looks the payment up once the provider may have forgotten the key.
+- step: faults
+  first: An operator's screen shows 31 stalls offline. What should it tell her?
+  push:
+  - They're spread over the whole country. What do you suspect?
+  good: Groups the quiet stalls by station, by mobile network and by server, and raises one alert for each fault. Waits a few minutes first. Starts from the list of stalls, so that a stall with no entry isn't missed, and stops while the live store is down. For a server that's up but passes nothing on, restarts it.
+- step: our-side
+  first: One of the servers that hold the connections crashes. What happens to its stalls?
+  push:
+  - They all try to come back in the same second. Is that fine?
+  good: They notice when a reading gets no answer within about {{ping_wait}}, wait a random time, and connect to the others, which have room. That's {{back_after}} at worst, inside the {{quiet_after}}. That's {{reconnect_rate}}. Charges carry on.
+- step: says-free
+  first: A stall reports free all day, and nobody manages to charge there. How would you know?
+  good: Counts failed starts by different drivers, hides the stall and tells an operator, and brings it back after one that works.
+- step: hold
+  first: The driver's card turns out to have no money on it. When do you find out?
+  good: Sets an amount aside before the start, with its own id, takes what was used at the end and frees the rest. An unpaid bill blocks the next start.
+- step: keep-readings
+  first: Operators now also want each stall's power for the last month. What changes?
+  good: The readings have two readers now, so they go through a durable stream. One reader keeps the live view, and one writes files in batches. The slow one can't hold up the live one.
+- step: nightly-check
+  first: How would you find out that you've billed someone wrongly?
+  good: Compares the stalls' own stop records, the charges in the database and the card provider's list each night, and says what each mismatch means.
+wrong_roads:
+- says: Write every reading to the main database
+  exposes: It gets {{readings_rate}}, and one database takes about {{db_writes}}. Each one is replaced {{report_every}} later.
+  shows: load
+- says: Suggest the closest station with a free stall
+  exposes: Every driver nearby is sent to the same last stall.
+  shows: on-the-way@free-now
+- says: The charge begins when we save it, or when we send the start
+  exposes: The stall may never have switched on, and the driver is billed for nothing.
+- says: End the charge when the stall goes offline
+  exposes: The car may still be charging. In the example, 20 of 25 kWh came after the signal first dropped.
+- says: Add up the energy of each reading
+  exposes: A missing reading makes the bill too small, and a repeated one makes it too big.
+  shows: meter-gap@added-up
+- says: Try the card again after a timeout, with nothing to mark it as a repeat
+  exposes: If the first call went through, the driver pays twice.
+levels:
+  mid: Finds stations through an index on the map, keeps live status out of the main database, and marks a silent stall offline. Runs a charge through clear states, and avoids a double start and a double payment once pushed.
+  senior: Has the stall call in, and says why. Lets only the stall's word begin or end a charge, and handles the late stop, the repeated stop and the payment that times out without help. Bills from the meter's total. Counts the drivers on the way.
+  staff: 'Separates messages that may be lost from those that may not, and builds the design on it. Closes every case with no answer: the stall that charges on, the stall that never returns, the crash between two saves. Groups faults by what they share, and plans for a crashed server, a bad card and a nightly check of the money.'
+rubric:
+- dimension: requirements
+  strong: Asks how stalls connect, what happens to a charge without a signal, when the driver pays, and what operators need.
+  weak: Designs a map search and a payment, and never asks what a stall does when it can't reach us.
+  level:
+    mid: Asks for the size of the network and how often stalls report.
+    senior: Asks what happens to a running charge when the signal drops.
+    staff: Also asks which way to be wrong when the energy isn't known.
+- dimension: estimation
+  strong: Works out the readings a second and the charges a second, and uses the gap between them to split the storage.
+  weak: Lists sizes that decide nothing, or treats readings and charges as one load.
+  level:
+    mid: Compares the readings a second with what one database writes.
+    senior: Shows that charges are few enough for one database with transactions.
+    staff: Checks that the servers left after a crash can take its stalls.
+- dimension: architecture
+  strong: Servers that hold the stalls' connections, a live store in memory, one database for charges and bills, and a separate worker for payments.
+  weak: One database for everything, or a queue between every two boxes with no reason given.
+  level:
+    mid: Keeps live status apart from charges and bills.
+    senior: Sends starts and stops on their own path, straight to where they're saved.
+    staff: Says what each store holds, and what happens when it's lost.
+- dimension: deepDive
+  strong: Takes a start, a stop and a payment through every lost and repeated message, and says what each side does.
+  weak: Says "retry" without saying what makes the retry safe.
+  level:
+    mid: Makes a repeated start harmless once shown the case.
+    senior: Has the stall save its stop and send it until it's answered.
+    staff: Also closes the stall that never comes back, and the power that stays on after a failed start.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a dead stall offered for a while, a late bill, a bill that''s a little too small.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of waiting before a stall counts as offline.
+    senior: Weighs an estimate of free stalls against real reservations.
+    staff: Chooses which way to fail with money, and says why.
+- dimension: communication
+  strong: Follows one charge from the search to the receipt, and adds a part where it gets stuck.
+  weak: Draws every box first, and can't say what each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads through the charge, and names each failure before fixing it.
+    staff: Keeps time, and steers toward the late stop and the bill.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the stall knows at that moment, and what we know. Listen
+  for who decides that a charge began or ended: many candidates let the server decide, and then can''t explain a stall that
+  loses its signal. A candidate who ends the charge when the stall goes quiet should be asked what the car is doing. Two
+  answers for a missing signal at the start both fail: calling it started, and leaving the power on for good. For the live
+  status, a stream such as Kafka isn''t wrong, but ask who else reads it; one overwritten entry per stall is enough here.
+  Splitting the readings over several databases also works at a cost, so ask what the disk writes buy. Real reservations
+  are out of scope, so bring the candidate back to an estimate. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and leave most of the time for the charge itself.'

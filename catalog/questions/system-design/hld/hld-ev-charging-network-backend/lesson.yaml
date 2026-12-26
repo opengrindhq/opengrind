@@ -1,0 +1,337 @@
+# Sam's lesson for the charging network: one entry per outline step, in its order, for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: nearby
+  frame: We're building the backend for a network of charging stations. We'll follow one driver, Meera, through
+    one charge. It's 9:58, her battery is low, and she asks the app for a charger near her.
+  ask: We have {{stations}} in a table. How does a search find the ones near Meera without reading them all?
+  answers:
+    right:
+    - Lay a grid over the map, save each station's cell in an indexed column, and read her cell and the eight around it.
+    - Use a geohash or another map index, and look up only the cells near her.
+    wrong:
+    - says: Look only in the cell Meera is in
+      breaks: It misses Harbour, her closest station, which is just over the edge in the next cell.
+      shows: cells@codes
+    - says: Compare her place with every station
+      breaks: That's wasteful more than wrong. It's {{scan_checks}}, and nearly all of them are for stations hours away.
+    - says: Put an index on latitude
+      breaks: It returns a strip right across the country, not the stations near her.
+  hint: Imagine a paper map with a grid printed on it. Which squares would you look in?
+  beats:
+  - say: One server and one database are enough to begin. The database has a row for each station, with its name and its place.
+    board: map@nearby
+  - say: Here's Meera, and a few stations. Measuring the distance to every station in the country would work. But at {{peak_searches}}, that's {{scan_checks}}, nearly all for stations hours away.
+    board: cells@places
+  - say: So lay a grid over the map, with cells a few tens of kilometres across. Work out each station's cell once, and save it in a column with an index. An index lets a database find rows without reading them all.
+    board: cells@codes
+    note: each station's cell, saved and indexed
+  - say: The usual way to name these cells is a geohash, a short text code for a cell of the map. Meera is in u0mk.
+    note: 'geohash: a code for a map cell'
+  - say: Harbour is the closest station, but it's just over the edge, in the next cell. So a search always reads her cell and the eight around it.
+    board: cells@nine
+    note: her cell and the eight around it
+  - say: The search works out the real distance to those few, and returns the closest ten. In empty country, where nine cells hold too few, it also reads the sixteen around those.
+  - say: That finds stations. It doesn't know if any stall there is free.
+  term: geohash
+- step: connect
+  frame: Meera needs a free stall. And only the stall knows if a car is plugged into it.
+  ask: The stall sits on a mobile network. How do we learn its status, and how could we send it a Start later?
+  answers:
+    right:
+    - The stall opens a connection to us and keeps it open, so both sides can send at any time.
+    - Use a WebSocket, opened by the stall.
+    wrong:
+    - says: Our server asks every stall every few seconds
+      breaks: We can't reach it. A device on a mobile network has no public address, just like your phone.
+      shows: dial-in@call
+    - says: The stall sends a web request each time
+      breaks: A Start gets stuck. We can only answer a request, so it would wait until the stall next asks.
+  hint: Your phone has no public address either. So who has to call first?
+  beats:
+  - say: A stall is a small computer with a plug, a meter and a mobile connection. We can't call it, because it has no public address.
+    board: dial-in@call
+  - say: But it can call us. When it switches on, it opens a connection to one of our servers, proves who it is, and keeps the connection open.
+    board: dial-in@open
+    note: the stall calls us
+  - say: 'A WebSocket is such a connection: it stays open, and either side can send on it at any time. So later, a Start can go back the same way.'
+    note: 'WebSocket: stays open, both ways'
+  - say: The servers that hold these connections are gateways. A stall sends its status, its power and its meter every {{report_every}}, and at once when a car plugs in or leaves.
+    board: map@connect
+  - say: When a stall connects, its gateway writes its own name on the stall's row in the database. That's how we'll find the stall later. For now, it writes every reading there too.
+  - say: One big machine could hold them all. But then one crash silences the country. So we put at most {{gateway_max}} on each. For {{stalls}}, that's ten.
+  - say: We run {{gateways}}. Then one can crash while another restarts, and the rest are still within the limit.
+    note: '{{gateways}}: ten, and two spare'
+  term: websocket
+- step: readings
+  frame: The stalls talk to us now, and every reading is a write to the database.
+  ask: One database takes {{db_writes}}, and {{readings_rate}} arrive. Which of them do we need to keep, and where?
+  answers:
+    right:
+    - Only the latest reading of each stall, in memory. The database keeps what rarely changes.
+    - Keep the latest status in something like Redis, overwritten each time.
+    wrong:
+    - says: Add read replicas
+      breaks: The writes stay. Every reading would still be written, on every copy.
+    - says: Split the stalls over more databases
+      breaks: You'd pay for a safe disk write each time, for a value that's replaced {{report_every}} later. It would fit, but we don't need it.
+    - says: Write to the database only when the status changes
+      breaks: The live screen goes stale. Power and meter change in every reading of a charge, and drivers watch them.
+    - says: Put the readings on a queue such as Kafka
+      breaks: The database behind it still can't write them all. A queue helps when several readers want every reading, and here one store wants the newest. Go deeper shows when that changes.
+  hint: Who here ever asks how a stall was an hour ago?
+  beats:
+  - say: Here are the two rates, and what one database writes, to scale.
+    board: load@database
+  - say: Look at what a reading is for. Search wants to know how a stall is now. Nobody asks how it was an hour ago. So keep only the latest one.
+    note: keep only the latest
+  - say: 'Put it in an in-memory store, such as Redis: a database that keeps its data in memory. A write never waits for a disk. We''ll call ours the live store.'
+    board: map@readings
+    note: 'in-memory store: fast, forgets on restart'
+  - say: There's one entry for each stall. Here's Stall 7's. It says free, then car plugged in, then charging. Each reading writes over the last.
+    board: live-entry
+  - say: The main database keeps what rarely changes, such as stations, stalls and prices. Each search server copies the stations into its own memory every few minutes.
+  - say: A search now takes the closest {{search_takes}}, reads their stalls from the live store in one call, and shows the closest ten with a free one.
+  - say: That's {{live_reads}}, three times the writes. So the live store has copies on other machines, updated as it changes, and searches read those.
+  - say: What if the live store restarts? It's empty, so one of its copies takes over. And if they're all gone, every stall that can reach us fills its entry again within {{report_every}}.
+  - say: So it holds the last thing each stall said. But what if a stall can't speak?
+  term: in-memory-store
+- step: silent
+  frame: At 9:54, Stall 2 at Harbour loses power. The last thing it said was "free".
+  ask: Stall 2 lost power four minutes ago, and its entry still says "free". How can search know better?
+  answers:
+    right:
+    - Save when we last heard each stall, and treat it as offline after a while.
+    - Stamp each reading with our own time. If it's too old, don't offer the stall.
+    wrong:
+    - says: Wait for its connection to close
+      breaks: It may not close for many minutes. A stall that loses power never says goodbye.
+    - says: Call it offline after one missed reading
+      breaks: Good stalls would blink in and out of the map, because mobile signals dip often.
+    - says: Let the stall send the time from its own clock
+      breaks: A stall's clock can be wrong. Then a dead stall looks fresh, or a good one looks dead.
+  hint: A healthy stall speaks every {{report_every}}. What do you hear from a dead one?
+  beats:
+  - say: A dead stall can't tell us it's dead. What we can notice is the silence.
+    board: last-heard@quiet
+  - say: 'Every reading also says "I''m still here". A message sent regularly to show that the sender is still there is a heartbeat.'
+    note: 'heartbeat: I''m still here'
+  - say: So the gateway stamps every reading with the time it arrived, by our clock. The entry now says what the stall said, and when we heard it.
+    board: map@silent
+  - say: If we last heard a stall more than {{quiet_after}} ago, it's offline, and search doesn't offer it. Stall 2 drops out at 9:54:30.
+    board: last-heard@hidden
+    note: 'silent for {{quiet_after}}: offline'
+  - say: Why {{quiet_after}}? It's six readings missed in a row. Shorter, and good stalls blink. Longer, and more drivers go to dead stalls.
+  - say: One warning. Offline only means that we can't hear it. It may still be charging a car.
+    note: offline isn't stopped
+  term: heartbeat
+- step: arrive
+  frame: Meera sees what's free at 9:58, but she'll arrive a quarter of an hour later. Harbour is closest, with one free stall. We've just sent two other drivers there.
+  ask: Harbour is closest and has one free stall, right now. Is that where we send Meera?
+  answers:
+    right:
+    - No. Two drivers are due there before her. Count the drivers on the way, and send her to Mill Road.
+    - Put first the stations that should have a stall left when she arrives.
+    wrong:
+    - says: Yes, its reading is only seconds old
+      breaks: Two drivers get there before her. The reading is right now, and wrong when she arrives.
+      shows: on-the-way@free-now
+    - says: Reserve the stall for her
+      breaks: It stands empty while she drives, and others are turned away. They also told us that there are no reservations in this version.
+  hint: What do we know about that stall that the stall itself doesn't?
+  beats:
+  - say: Here are the two stations. Harbour has one free stall. Mill Road has four.
+    board: on-the-way@free-now
+  - say: The stall can't know who's coming. But we do. When a driver taps Navigate, a trip service saves a trip. It holds the driver, the station and when they're due.
+    board: map@arrive
+    note: 'a trip: who, where, when due'
+  - say: Two drivers are due at Harbour before Meera, so none is left for her. At Mill Road, four free less one due leaves three.
+    board: on-the-way@on-the-way
+    note: free now, less those due first
+  - say: Stations with a stall left go first, closest first. So Mill Road beats Harbour, though it's five minutes further.
+  - say: The app asks again every minute while she drives. That also saves her trip again, so trips come back if the live store restarts.
+  - say: When a driver starts a charge, their trip ends, or they'd count twice. Any other trip is dropped ten minutes after it was due.
+  - say: It's an estimate, not a promise. We don't see drivers who come without the app.
+- step: start
+  frame: It's 10:15. Meera has reached Mill Road and plugged into Stall 7. She taps Start on her phone. But the power is switched on by the stall.
+  ask: Meera taps Start. When is it true that her charge has begun?
+  answers:
+    right:
+    - Only when the stall says it has started, with its meter reading.
+    - When the stall confirms. Until then the session is only starting.
+    wrong:
+    - says: When we save the session
+      breaks: The stall may never get the start, and she'd be billed for nothing.
+    - says: When we've sent the start to the stall
+      breaks: Sent isn't switched on. The cable may be loose, or the signal gone.
+  hint: Who switches the power on? And who else could know that it worked?
+  beats:
+  - say: 'Each charge gets a row in the main database, a session, always in one named state. A state machine is a short list of states, and the moves allowed between them.'
+    board: session-states@start
+    note: 'state machine: states and allowed moves'
+  - say: Meera's tap makes it "starting", and nothing more. Only the stall's word makes it "charging". A session service looks after these rows.
+    board: map@start
+  - say: At the busiest time there are only {{peak_sessions}}. One database holds them easily.
+  - say: The start goes through the gateway named on the stall's row. The stall locks the cable, switches on, and reports "started", with its meter at 4210. We answer "go on".
+    board: start-flow
+  - say: Now, silence. If {{start_wait}} pass with no word from the stall, the session is "failed", and the app tells Meera it costs nothing. The session service looks for such rows every second, so even a crash can't leave one stuck.
+    note: 'no word in {{start_wait}}: failed'
+  - say: The stall has a rule too. It sends "started" again every few seconds until we answer. If no answer has come after {{start_wait}}, it switches off. So half a kWh at most is on us.
+    board: start-cut
+    note: 'no answer in {{start_wait}}: power off'
+  - say: Once it has our answer, it doesn't need us any more. It keeps charging, signal or not.
+  - say: What if "started" reached us, and only our "go on" was lost? The session says "charging", and the stall has switched off. It saves why it stopped, and tells us once it can. That session is "failed" too, with no bill, and the app says so.
+  - say: What if "started" arrives just as we give up? Both moves say "only if it's still starting", so only one can win. If we gave up first, we answer "stop".
+  term: state-machine
+- step: one-start
+  frame: The start worked, but our answer to Meera's phone was lost. So her phone sends Start again. A minute later Leo, another driver, at Stall 1, types a 7 by mistake.
+  ask: Meera's phone sends Start twice, because the first answer was lost. How do we end up with one session?
+  answers:
+    right:
+    - The phone makes up an id for the session and sends it with every retry. The database refuses a second row with it.
+    - Two unique rules, one on the session's id and one that allows one open session per stall.
+    wrong:
+    - says: Turn the button grey after a tap
+      breaks: The phone's own retry isn't a tap, and neither is Leo's mistake.
+    - says: Check for an open session first, then insert
+      breaks: Two requests can both check before either one inserts.
+    - says: Take a lock on the stall in a lock service
+      breaks: That's one more system to run, and its locks can run out while a charge goes on. The database can keep the rule by itself.
+  hint: How could the database tell a retry from a new request?
+  beats:
+  - say: Checking first and inserting after leaves a gap. The check and the insert have to be one step, and a database can do that.
+  - say: At the first tap, Meera's phone makes up a random id, s-41. It sends the same id with every retry. Here's her first request. The answer is lost.
+    board: two-taps@first
+  - say: The id is the row's primary key, so the retry can't add a second row. She gets s-41 back. An id like that is an idempotency key. It makes a repeat harmless.
+    board: two-taps@again
+    note: 'idempotency key: a repeat changes nothing'
+  - say: Leo's request has its own id, so that rule lets it through. A second rule stops him. A unique index allows one open session on a stall.
+    board: two-taps@leo
+    note: one open session per stall
+  - say: If Meera's app comes back with a new id, the open session is her own, so she gets it back.
+  - say: What if Leo had typed 7 before Meera tapped? He'd have paid for the energy in her car. So the stall shows a new four-digit code when a car plugs in, and the app asks for it.
+  - say: The cost is that a session which never closes would block its stall for good. Every open session needs a way to end.
+  term: idempotency-key
+- step: meter
+  frame: Now the charge is running. At 10:20 Stall 7's signal drops, and it comes back at 10:23. The car kept charging, and those three minutes of readings never reached us.
+  ask: Three minutes of readings are lost. How can Meera's bill still be right?
+  answers:
+    right:
+    - Send the meter's total, not the energy of each reading. The next total includes what we missed.
+    - Subtract the meter at the start from the meter at the end.
+    wrong:
+    - says: Guess the gap from the power before it
+      breaks: It's a guess on a bill. A car's power changes as it fills, so some drivers would pay too much.
+    - says: Have the stall send every missed reading later
+      breaks: One that's lost or added twice still changes the bill. It can work, but one total does the same job.
+  hint: Think of the meter in your house. If nobody reads it for a month, is your bill wrong?
+  beats:
+  - say: Suppose each reading held only the energy of its own five seconds. By 10:20 we'd have added up 5 kWh. Then three minutes are missing, and 3 kWh with them.
+    board: meter-gap@added-up
+  - say: 'So never add up small amounts. The stall has a meter that only counts up. Have it send the total. That''s a cumulative counter: a total, sent whole each time.'
+    note: 'cumulative counter: send the total'
+  - say: Now we hear 4215 at 10:20, and 4218 at 10:23. The missing 3 kWh are inside the second number.
+    board: meter-gap@totals
+  - say: So the energy is one subtraction, the meter at the end less the meter at the start. The readings between are only for Meera's screen.
+    note: end less start
+  - say: Everything now rests on two readings. So before billing we check that the energy isn't negative, or more than the stall could give. A bill that fails waits for a person.
+  - say: The first reading came with "started". The last one exists only when she unplugs.
+  term: cumulative-counter
+- step: stop
+  frame: At 10:38 the signal drops again. At 10:40 Meera taps Stop, and it can't reach the stall. She presses the button on the stall instead, unplugs, and drives off.
+  ask: Meera unplugs while Stall 7 has no signal. How do we find out, and when?
+  answers:
+    right:
+    - The stall saves a stop record on its own storage, and sends it again and again until we answer.
+    - When the signal comes back. The stall keeps the record until we've saved it.
+    wrong:
+    - says: End the session when the stall goes offline
+      breaks: The car may well be charging. At 10:20 the stall went quiet, and 20 of her 25 kWh came after that.
+    - says: Bill from the last reading we got
+      breaks: We'd lose energy on every dropped signal. It's never too much, so we keep it for a stall that never comes back.
+    - says: Have Meera's phone tell us
+      breaks: Her phone doesn't know the meter. And a stop that comes only from the driver could be sent while the car still charges.
+  hint: The stall knows, and can't speak right now. What should it do with what it knows?
+  beats:
+  - say: Usually her Stop goes the way her Start did, from the phone to the stall. Either way, only the stall ends a charge, because only the stall knows that it ended.
+    board: late-stop@gap
+  - say: A lost reading costs nothing. A lost stop is a lost bill. So at 10:40 the stall saves a stop record on its own storage, with both meter readings.
+    board: map@stop
+    note: save first, then send
+  - say: Then it sends the record, again and again. At 10:52 the signal is back, and it arrives. The session becomes "ended", with 4235.
+    board: late-stop@record
+  - say: We answer only once that's saved on the main database and on the copy that takes over if it fails. Then the stall stops sending.
+    board: session-states@stop
+  - say: 'If our answer is lost, the record comes twice, and we just answer again. That''s at-least-once delivery: sent until it''s answered.'
+    note: 'at-least-once: sent until answered'
+  - say: What if a truck destroys the stall? Then no record comes. So once every {{save_every}} we copy each open session's meter reading to its row. That's {{meter_saves}}, easy for the database.
+  - say: After {{close_after}} of silence, a check ends the session on that saved reading. The same goes for a new stall in its place, which talks but doesn't know the session. For Meera that's 4233. We'd bill 23 kWh, not 25. Too little, never too much.
+    note: 'silent {{close_after}}: end on our saved reading'
+  term: at-least-once
+- step: bill
+  frame: The session has ended, with 25 kWh on it. That's $10.00. We ask the card provider, the company that charges cards for us, and the call times out.
+  ask: Our call to the card provider timed out. It may or may not have charged Meera. What now?
+  answers:
+    right:
+    - Send the same request again with the same key, made from the session's id. The provider charges once for a key.
+    - Make the retry safe with an idempotency key, and retry until there's a clear answer.
+    wrong:
+    - says: Try again
+      breaks: If the first call went through, she pays twice. Something has to tell the provider that it's the same charge.
+      shows: charge-once@lost
+    - says: Don't try again, to be safe
+      breaks: If the first call was lost, nobody ever pays. And we don't know which it was.
+  hint: Meera's phone had this same problem with us, two steps before the meter. What did it send?
+  beats:
+  - say: First, there must be exactly one bill. The transaction that ends the session also inserts its bill row. A transaction is a group of changes that all happen, or none do.
+    note: session ended and bill, together
+  - say: 'Saving the next piece of work in the same transaction as the change that caused it is a transactional outbox.'
+    board: map@bill
+    note: 'transactional outbox: work saved with the change'
+  - say: Billing workers read the unpaid bills. Each one claims several, and makes many card calls at once, because a call can take a second. Here one asks for $10.00, and the answer is lost.
+    board: charge-once@lost
+  - say: It sent a key, s-41-1. That's the session's id and the number of the attempt. So it can send the same request again. The provider charges once for a key, and repeats its first answer.
+    board: charge-once@again
+    note: the same key, one charge
+  - say: The bill is paid, and that's the last state. If the answer is a clear no, the bill stays open, and the app asks for another card. That's attempt two, with its own key, because the old key would only repeat the no. A timeout never starts a new attempt.
+    board: session-states@bill
+  - say: One limit. The provider remembers a key for a day or so. If a bill is still unclear by then, we look the payment up instead of asking again.
+  term: transactional-outbox
+- step: faults
+  frame: Meera has her receipt. Now meet Ines, who runs the repairs. At 11:00 a mobile mast, a tower that carries the phone signal, fails near Mill Road, and three whole stations go quiet. With the dead stall at Harbour, she sees 31 offline stalls.
+  ask: 31 stalls are offline this morning. How does Ines know where to send the van?
+  answers:
+    right:
+    - Look at which stalls went quiet together. A whole area on one mobile network is the network's fault, and one stall alone is its own.
+    - Group the alerts by station, by network and by gateway, and send one for each group.
+    wrong:
+    - says: Send an alert for each one
+      breaks: The one broken stall is lost among 30 that will come back by themselves.
+      shows: quiet-stalls@alone
+    - says: Alert the moment a stall goes offline
+      breaks: She'd hear about signals that are back within a minute or two, all day long.
+  hint: Would 30 stalls break in the same minute? What else do they share?
+  beats:
+  - say: Here are the quiet stalls. One of ten at Harbour, and all ten at each of the other three.
+    board: quiet-stalls@alone
+  - say: Thirty stalls don't break in the same minute. They share a mobile mast. So that's one fault, and Stall 2 is another.
+    board: quiet-stalls@grouped
+  - say: Things that fail together, because they depend on one part, are a failure domain. Here it's a station's power, a mobile mast, or one of our gateways.
+    note: 'failure domain: they fail together'
+  - say: A fault check goes down the database's list of stalls and looks each one up in the live store. An old entry, or none at all, means offline. If the live store itself is down, the check stops until it has filled again.
+    board: map@faults
+  - say: When most of a group is offline, it raises one alert for the group. Every other stall gets its own. So Ines gets two alerts, not 31.
+    note: one alert per fault
+  - say: And if the quiet stalls are all over the country, but every row names Gateway 3? Then the fault is ours. It's up, but stuck. The check restarts it at once, and its stalls connect elsewhere.
+  - say: Search hides a stall after {{quiet_after}}. Ines hears only after {{alert_after}}, because most signals come back by themselves.
+  - say: When a group comes back, any stall that's still quiet gets its own alert. So a stall that broke at the same moment isn't forgotten.
+  term: failure-domain
+recap:
+- say: Here's the whole system. We followed one charge, and added a part wherever Meera got stuck.
+  board: map
+- say: Finding a stall used the readings. They're kept only in memory, and a lost one doesn't matter, because the next one replaces it.
+  board: flow-find
+- say: The charge itself is different. A start may get lost, and then nobody pays. But the stall sends "started" and its stop record until we answer, and we save the bill together with the end of the session.
+  board: flow-charge
+- say: Nothing can happen twice, either. One id makes one session and one bill. And each try at the card has its own key.
+- say: If you remember one thing, make it this. Only the stall knows what happened, so nothing is true until the stall says it.

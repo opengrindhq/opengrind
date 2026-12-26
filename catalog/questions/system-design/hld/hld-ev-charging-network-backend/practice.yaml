@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the backend for a country's network of electric car charging stations. Drivers find a station with a free
+  stall, start and stop a charge from their phone, and pay once for the energy. There are {{stalls}}, each reporting every
+  {{report_every}} over a mobile network that drops. Operators need to see what's broken.
+plan:
+- part: 'Scope: size, reports, what happens without a signal'
+  minutes: 5
+- part: Stations near a driver, and stalls that report
+  minutes: 8
+- part: Live status, silent stalls, drivers on the way
+  minutes: 11
+- part: 'One charge: start, energy, stop, bill'
+  minutes: 16
+- part: What operators see
+  minutes: 5
+checkpoints:
+- id: over-the-edge
+  case: Harbour is Meera's closest station, but it's in the next cell of your map. Does her search find it?
+  passes: Yes. A search reads her cell and the eight around it.
+  steps:
+  - nearby
+  hints:
+  - Where in her cell is Meera?
+  - A near station can be just over an edge.
+  - Read the driver's cell and its eight neighbours, then measure the real distances.
+- id: who-calls
+  case: You want to send Stall 7 a Start. It's on a mobile network. How does your message get there?
+  passes: Over a connection that the stall opened earlier and keeps open.
+  steps:
+  - connect
+  hints:
+  - Could you call a phone's browser from a server?
+  - The stall can reach you, so it has to connect first.
+  - Have the stall open one connection and keep it open. A Start goes back on it.
+- id: reading-load
+  case: '{{readings_rate}} arrive. Where does each one go?'
+  passes: Into an in-memory store, one entry per stall, overwritten each time. The main database sees none of them.
+  steps:
+  - readings
+  hints:
+  - How many writes a second does one database take?
+  - A reading is out of date after {{report_every}}.
+  - Keep only the latest reading of each stall, in memory.
+- id: store-restart
+  case: Your store of live statuses restarts, and it's empty. What do drivers see, and for how long?
+  passes: Almost nothing free for a few seconds, or a copy takes over. Every stall that can reach us soon fills its entry again.
+  steps:
+  - readings
+  - faults
+  hints:
+  - Where does the data in it come from?
+  - Every stall reports again within {{report_every}}.
+  - Let the stalls fill it. And treat a stall with no entry as offline, not as free.
+- id: dead-but-free
+  case: Stall 2 lost power at 9:54, and its last word was "free". Does a search at 9:58 offer it?
+  passes: No. It hasn't been heard for {{quiet_after}}, so it's offline.
+  steps:
+  - silent
+  hints:
+  - What do you hear from a dead stall?
+  - Save when you last heard each one, by your own clock.
+  - Call a stall offline after about six missed readings, whatever its status says.
+- id: last-stall
+  case: Harbour has one free stall, and two drivers are already on their way there. Meera searches. What comes first?
+  passes: Mill Road, where three should be left when she arrives.
+  steps:
+  - arrive
+  hints:
+  - Will the stall still be free in twelve minutes?
+  - You know who you've sent there.
+  - Take the free stalls less the drivers due before her. Stations with one left go first, closest first.
+- id: silent-start
+  case: The stall gets the Start, switches on, and loses its signal at once. What does Meera see, and how much energy is lost?
+  passes: She's told it failed and costs nothing. The stall gets no answer and switches off within {{start_wait}}, so it's half a kWh at most. If only your answer was lost, the stall says so later, and she still pays nothing.
+  steps:
+  - start
+  hints:
+  - Who's waiting for whom here?
+  - Both sides need a time after which they give up.
+  - The session fails with no word from the stall. The stall switches off with no answer from you.
+- id: two-taps
+  case: Meera's phone sends Start twice, 50 milliseconds apart, to two different servers. How many sessions are there?
+  passes: One. Both requests carry the id her phone made up, and the table holds one row with it.
+  steps:
+  - one-start
+  hints:
+  - Can two servers both see "no session yet"?
+  - The check and the insert must be one step.
+  - Make the phone's id the primary key, so the second insert is refused.
+- id: wrong-stall
+  case: Leo types a 7 while Meera is charging at Stall 7. What does he see? And if he'd typed it before she tapped Start?
+  passes: He's told the stall is in use, because it may have only one open session. Before her tap, the code on Stall 7's screen stops him.
+  steps:
+  - one-start
+  hints:
+  - His request has its own id, so that check lets it through.
+  - Allow only one open session on a stall.
+  - Add a unique rule on the stall for open sessions, and ask for a code that only shows at the stall.
+- id: missing-minutes
+  case: Three minutes of readings are lost while Meera charges. Is her bill still 25 kWh?
+  passes: Yes. The stall sends its meter's total, so the bill is the last total less the first.
+  steps:
+  - meter
+  hints:
+  - What does each message hold, an amount or a total?
+  - The next total already includes the gap.
+  - Send the total, and subtract the first from the last.
+- id: late-unplug
+  case: Meera unplugs at 10:40 with no signal, and it comes back at 10:52. When does her session end, and with what reading?
+  passes: At 10:52, with 4235, which the stall saved at 10:40. The record is sent until it's answered.
+  steps:
+  - stop
+  hints:
+  - Who knows what happened at 10:40?
+  - The stall has storage of its own.
+  - Save the stop on the stall first, then send it until the server answers that it's saved.
+- id: never-returns
+  case: A truck destroys Stall 7 in the middle of a charge. Does the session ever end, and what do you bill?
+  passes: Yes. After {{close_after}} of silence, a check ends it on the last meter reading copied to the database. The bill is too small, never too big.
+  steps:
+  - stop
+  hints:
+  - No stop record will ever come.
+  - Which meter reading do you still have, somewhere that survives a restart?
+  - Copy each open session's reading to its row now and then, and end on that copy after a long silence.
+- id: card-timeout
+  case: You ask for $10.00 and the call times out. Then your billing process crashes. How often does Meera pay?
+  passes: Once. The bill row is still unpaid, so the same request goes out again with the same key, and the provider charges once for it. Only a clear no, and a new card, gets a new key.
+  steps:
+  - bill
+  hints:
+  - After a restart, how do you know there's work left?
+  - Save the bill in the same transaction that ends the session.
+  - Send a key made from the session's id and the attempt's number, and keep it after a timeout. The provider charges once for a key.
+- id: thirty-one
+  case: 31 stalls go quiet. One is broken, and 30 share a mobile mast. How many alerts are there?
+  passes: Two. One names the broken stall, and one names the area and its mobile network.
+  steps:
+  - faults
+  hints:
+  - Would 30 stalls break in the same minute?
+  - Look at what the quiet ones share.
+  - Group them by station, by network and by gateway, and send one alert for each group.
+- id: gateway-crash
+  case: One of your gateways crashes. Do its {{gateway_lost}} vanish from the map?
+  passes: Mostly not. A reading gets no answer within {{ping_wait}}, they wait a random time of up to {{reconnect_spread}}, and connect again. That's {{back_after}} at worst, and search hides them after {{quiet_after}}.
+  steps:
+  - our-side
+  hints:
+  - How does a stall find out that its gateway is gone?
+  - What if they all come back in the same second?
+  - Notice quickly, wait a random time, then connect to another gateway that has room.
+self_check:
+  mid:
+  - I found near stations with an index on map cells, and read the neighbours too.
+  - I kept the readings out of the main database.
+  - I marked a silent stall offline after a set time.
+  - I gave each charge a row with clear states.
+  senior:
+  - I let only the stall's word begin and end a charge.
+  - I made a repeated start, stop and payment harmless, and said how.
+  - I billed from the meter's total, not from single readings.
+  - I counted the drivers already on their way.
+  - I had the stall save its stop and send it until it's answered.
+  staff:
+  - I ended the session of a stall that never comes back, on a reading that survives a restart.
+  - I made sure that the power goes off after a start that failed.
+  - I grouped quiet stalls by what they share.
+  - I sized the gateways for a crash during a restart, and spread out the reconnects.
+  - I had a way to check the money every night.
+variants:
+- id: battery-swap
+  title: Swapping batteries instead of charging
+  change: Drivers swap an empty battery for a full one. What does a station report now, and what do you bill?
+- id: price-by-hour
+  title: A price that changes every hour
+  change: The price per kWh changes each hour, even during a charge. Which meter readings do you need now, and can you still lose one?
+- id: shared-power
+  title: One power limit for a whole station
+  change: A station can't run all its stalls at full power. Who shares the power out, and what happens when the station has no signal?
