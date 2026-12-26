@@ -1,5 +1,5 @@
 def can_merge(trees):
-    # Wrong on purpose: checks that every node is reached, but never checks the order.
+    # Wrong on purpose: checks that every node is reached, but never compares the values.
     root_of = {t.val: i for i, t in enumerate(trees)}
     attached, attachments, total = {}, [], 0
     for t in trees:

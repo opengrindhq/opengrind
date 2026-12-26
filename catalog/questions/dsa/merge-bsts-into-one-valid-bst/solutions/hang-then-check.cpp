@@ -23,7 +23,8 @@ public:
                 if (!node->left && !node->right && node != trees[i]) {
                     unordered_map<int, int>::iterator it = rootOf.find(node->val);
                     if (it != rootOf.end()) {
-                        attachments.push_back(make_pair(node, it->second));
+                        int match = it->second;
+                        attachments.push_back(make_pair(node, match));
                         attached[node->val]++;
                     }
                 }

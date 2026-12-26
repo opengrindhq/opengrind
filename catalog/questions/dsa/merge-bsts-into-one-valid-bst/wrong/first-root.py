@@ -1,5 +1,5 @@
 def can_merge(trees):
-    # Wrong on purpose: treats the first tree as the final root, whatever the hanging says.
+    # Wrong on purpose: takes the first tree in the list as the top tree.
     root_of = {t.val: i for i, t in enumerate(trees)}
     attachments = []
     for t in trees:
