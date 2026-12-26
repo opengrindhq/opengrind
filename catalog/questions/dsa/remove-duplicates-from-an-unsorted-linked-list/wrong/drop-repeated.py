@@ -1,5 +1,5 @@
 def remove_duplicates(head):
-    # Wrong on purpose: drops every node whose value repeats anywhere, including the first copy.
+    # Wrong on purpose: removes every node whose value appears more than once, including the first one.
     counts = {}
     cur = head
     while cur:
