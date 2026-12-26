@@ -15,7 +15,8 @@ function smallestKDistinctWindow(values, k) {
                 counts.set(values[left], counts.get(values[left]) - 1);
                 left++;
             }
-            if (best === null || right - left < best[1] - best[0]) best = [left, right];
+            const length = right - left + 1;
+            if (best === null || length < best[1] - best[0] + 1) best = [left, right];
         }
     }
     return best === null ? [-1, -1] : best;

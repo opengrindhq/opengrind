@@ -15,7 +15,8 @@ class Solution {
                     counts.merge(values[left], -1, Integer::sum);
                     left++;
                 }
-                if (best == null || right - left < best[1] - best[0]) best = new int[]{left, right};
+                int length = right - left + 1;
+                if (best == null || length < best[1] - best[0] + 1) best = new int[]{left, right};
             }
         }
         return best == null ? new int[]{-1, -1} : best;

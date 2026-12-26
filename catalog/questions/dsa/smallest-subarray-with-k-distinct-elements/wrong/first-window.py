@@ -1,5 +1,5 @@
 def smallest_k_distinct_window(values, k):
-    # Wrong on purpose: returns the first part that holds k distinct values, without shortening it.
+    # Wrong on purpose: returns the first part that holds k different values, without trimming it.
     counts = {}
     left = 0
     for right, x in enumerate(values):
