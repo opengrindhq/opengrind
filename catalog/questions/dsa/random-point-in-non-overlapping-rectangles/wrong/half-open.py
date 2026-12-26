@@ -10,8 +10,11 @@ class Solution:
 
     def pick(self):
         r = random.randrange(self.total)
+        offset = r
         for (a, b, x, y), size in zip(self.rects, self.sizes):
-            if r < size:
+            if offset < size:
                 width = x - a
-                return [a + r % width, b + r // width]
-            r -= size
+                across = offset % width
+                up = offset // width
+                return [a + across, b + up]
+            offset -= size

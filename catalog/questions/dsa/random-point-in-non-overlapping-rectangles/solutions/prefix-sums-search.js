@@ -29,6 +29,8 @@ class Solution {
         const [a, b, x, y] = this.rects[lo];
         const offset = r - (lo > 0 ? this.totals[lo - 1] : 0);
         const width = x - a + 1;
-        return [a + (offset % width), b + Math.floor(offset / width)];
+        const across = offset % width;
+        const up = Math.floor(offset / width);
+        return [a + across, b + up];
     }
 }

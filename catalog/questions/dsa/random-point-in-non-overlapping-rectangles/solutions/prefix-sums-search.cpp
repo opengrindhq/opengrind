@@ -21,7 +21,9 @@ public:
         const vector<int>& rect = rects[i];
         long long offset = r - (i > 0 ? totals[i - 1] : 0);
         long long width = rect[2] - rect[0] + 1;
-        return {rect[0] + (int)(offset % width), rect[1] + (int)(offset / width)};
+        int across = offset % width;
+        int up = offset / width;
+        return {rect[0] + across, rect[1] + up};
     }
 
 private:

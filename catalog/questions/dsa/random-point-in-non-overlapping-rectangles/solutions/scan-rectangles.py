@@ -8,8 +8,12 @@ class Solution:
 
     def pick(self):
         r = random.randrange(self.total)
+        offset = r  # how far past the start of this rectangle's numbers r is
         for a, b, x, y in self.rects:
             width, height = x - a + 1, y - b + 1
-            if r < width * height:
-                return [a + r % width, b + r // width]
-            r -= width * height
+            size = width * height
+            if offset < size:
+                across = offset % width
+                up = offset // width
+                return [a + across, b + up]
+            offset -= size

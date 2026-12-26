@@ -25,6 +25,8 @@ class Solution {
         int[] rect = rects[lo];
         long offset = r - (lo > 0 ? totals[lo - 1] : 0);
         long width = rect[2] - rect[0] + 1;
-        return new int[] {rect[0] + (int) (offset % width), rect[1] + (int) (offset / width)};
+        int across = (int) (offset % width);
+        int up = (int) (offset / width);
+        return new int[] {rect[0] + across, rect[1] + up};
     }
 }
