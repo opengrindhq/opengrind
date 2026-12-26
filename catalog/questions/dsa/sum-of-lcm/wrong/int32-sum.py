@@ -11,5 +11,8 @@ def sum_of_lcm(n: int) -> int:
     # Wrong on purpose: the running total is kept in a 32-bit signed integer.
     total = 0
     for i in range(1, n + 1):
-        total = wrap32(total + i * (n // gcd(i, n)))
+        g = gcd(i, n)
+        rest = n // g
+        multiple = i * rest
+        total = wrap32(total + multiple)
     return total

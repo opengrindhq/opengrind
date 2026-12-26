@@ -19,12 +19,16 @@ def coprime_sum(m: int) -> int:
 
 
 def sum_of_lcm(n: int) -> int:
-    # Wrong on purpose: when n is a perfect square, its square root divisor is counted twice.
+    # Wrong on purpose: when n is a perfect square, the square root's group is added twice.
     total = 0
     d = 1
     while d * d <= n:
-        if n % d == 0:
-            total += coprime_sum(d)
-            total += coprime_sum(n // d)
+        remainder = n % d
+        if remainder == 0:
+            other = n // d
+            d_sum = coprime_sum(d)
+            total += d_sum
+            other_sum = coprime_sum(other)
+            total += other_sum
         d += 1
     return total * n
