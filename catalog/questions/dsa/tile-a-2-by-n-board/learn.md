@@ -1,26 +1,35 @@
 ## Pattern
 
-Counting with a recurrence: the answer for a board depends on the answers for smaller boards. When the board is very long, the recurrence is raised to a power instead of run step by step.
+Count arrangements by how they end. Each ending leaves a smaller board, whose count is already known. When the board is too long to go column by column, join blocks that double in width.
 
 ## Key insight
 
-The last column is covered either by one vertical domino or by two stacked horizontal dominoes. Each choice leaves a smaller board, so the count for `n` columns is the sum of the counts for `n - 1` and `n - 2`. Stepping that rule `n` times is the same as raising a fixed 2 by 2 matrix to the power `n`, which can be done in about 50 squarings.
+The last column holds a vertical domino or ends a horizontal pair. So each count is the sum of the two counts before it. To go faster, cut the board anywhere: either nothing crosses the cut, or exactly one horizontal pair does. Four counts for a block are enough to join it to another, so a block can double in width on every pass.
 
 ## Questions that lead there
 
-1. How can the last column be covered, and what is left after each choice?
-2. What are the counts for one, two and three columns? Do they follow a rule?
-3. Which earlier counts does a new count depend on?
-4. If the board were 10^15 columns long, how many steps would a loop need?
-5. How many times does a number have to be doubled to reach a large power?
-6. What must you do with each product before storing it, so the numbers stay small?
+1. Show `question`. What are all the coverings of a board two columns wide? And three?
+2. What can cover the last column? If a horizontal domino covers its top square, what must cover the one below? Show `last-column` one stage at a time.
+3. What is left when you take the ending off? How many coverings does that part have?
+4. How many coverings does a board with no columns have, and why isn't it zero? Show `one-more-column`, then step through it.
+5. How many counts do you need to keep?
+6. How long would this loop take on 10^15 columns?
+7. Suppose you know the counts for two halves of a board. What can cross the cut between them? Show `cut-in-half`.
+8. What must you know about a block when a pair has taken one of its end columns? Show `four-counts`.
+9. If you can join a block to a copy of itself, how many passes reach 10^15 columns?
+10. Which blocks make up five columns? Show `doubling`, then step through it.
 
 ## Traps
 
-- **Splitting into two-column blocks.** Ask whether every covering of three columns is made of two-column blocks. Let them run `three-columns`.
-- **Forgetting the modulus.** Ask how big the count gets, and what the question asks for when the count is larger than the modulus. Let them run `modulo-reached`.
+- **Covering two-column blocks on their own.** Ask if every covering of three columns is made that way. Let them run `three-columns`: it gives 2, not 3. Then show the picture of what two-column blocks leave out.
+- **Zero for a board with no columns.** Ask what is left after a horizontal pair on two columns. Let them run `example-1`: it gives 1, not 2.
+- **Forgetting the remainder.** Ask how big the count gets. Let them run `modulo-reached`: the count is 1134903170, so the answer is 134903163.
+- **Counting only what doesn't cross the cut.** Ask what lies across the middle in the last stage of the picture of the board cut in half. Let them run `example-2`: it gives 1, not 8.
+- **Products in 32 bits.** Ask how large a product of two remainders can be. Let them run `sixty-columns`.
+- **Reading the number beside the answer.** Ask what the top right number of the table counts. Let them run `example-1`: it gives 1, not 2.
 
 ## Prerequisites
 
-- Recurrences and dynamic programming over a row of states.
-- Binary powers and repeated doubling.
+- A loop that carries two values from one pass to the next.
+- Taking a remainder after each sum or product to keep numbers small.
+- Writing a number as a sum of 1, 2, 4, 8 and so on.
