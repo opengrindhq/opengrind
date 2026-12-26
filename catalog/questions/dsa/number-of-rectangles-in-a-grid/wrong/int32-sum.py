@@ -1,5 +1,5 @@
 def count_rectangles(rows: int, cols: int) -> int:
-    # Wrong on purpose: adds one placement count per height into a running total kept as a signed 32-bit integer.
+    # Wrong on purpose: adds the rectangles of each height into a running total kept as a signed 32-bit integer.
     vertical = (cols + 1) * cols // 2
     total = 0
     for h in range(1, rows + 1):
