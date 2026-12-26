@@ -1,26 +1,32 @@
 ## Pattern
 
-A sorted list of ranges, with one range cut out of it.
+Intervals: one pass over a sorted list, comparing each interval with one fixed range.
 
 ## Key insight
 
-Each interval loses at most a left part and a right part, and the rest stays. Checking each interval against the removed range on its own is enough, because the order never changes.
+What stays of an interval lies before the removed range or after it. So each interval leaves at most two pieces, and one comparison finds each of them.
 
 ## Questions that lead there
 
-1. Can an interval ever be split into more than two pieces by one removed range?
-2. If an interval starts before the removed range, which part of it is outside the range?
-3. What should happen to an interval that sits entirely inside the removed range?
-4. If the removed range only touches an interval at one point, is anything cut?
-5. Do the pieces you keep come out in the right order without sorting? Why?
+1. Show `question`. Which black bars does the red bar overlap, and what stays of each?
+2. How would you do it with no cleverness at all, in steps of length 1? How many steps could one interval need?
+3. Show `split`, but only its first stage. Where can a part of the black bar survive? Is there a third place?
+4. When is there a left piece? Which two places could it end at, and which one comes first?
+5. When is there a right piece, and where does it start? Step through the rest of `split`.
+6. Show `walk`. Before each step, which pieces will the interval leave?
+7. What happens to both checks when the interval lies inside the removed range?
+8. If the removed range only touches an interval at one point, is anything cut?
+9. A shortcut: drop every interval that overlaps. Show `drop-whole` and step through it. What does it lose?
+10. Do the pieces come out in order without sorting? Why?
 
 ## Traps
 
-- **Dropping whole intervals.** Ask: "Does an interval that overlaps the removed range have anything left outside it?" Let them run `cut-many-from-ends`.
-- **Keeping the whole interval.** Ask what happens to the part inside the removed range. Let them run `single-interval-inside`.
-- **Touching ends.** Ask whether a point is a piece with length. Let them run `touching-end`.
+- **Dropping an interval whole.** Ask: "Does an interval that overlaps the removed range have anything outside it?" Let them run `cut-many-from-ends`, then show the picture of the wrong rule.
+- **Stopping after the left piece.** Ask whether one interval can leave two pieces. Let them run `single-interval-inside`.
+- **Keeping a piece of length zero.** With `<=` in place of `<`, equal ends give a piece that starts and ends at the same number. Let them run `exact-cover`.
+- **Forgetting the interval's own end.** Ask where the left piece ends when the whole interval lies before the removed range. Let them run `single-interval-apart`.
 
 ## Prerequisites
 
-- Comparing numbers and taking a minimum or a maximum of two values.
-- Reading a list of intervals in one pass.
+- The smaller and the larger of two numbers, with min and max.
+- Reading a list of pairs in one loop.
