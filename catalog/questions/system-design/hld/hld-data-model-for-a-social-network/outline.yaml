@@ -1,0 +1,734 @@
+# Data Model for a Social Network: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number is an
+# id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-data-model-for-a-social-network
+
+hard: >-
+  Every fact is asked for from more than one side: whose friend is Leo, and who
+  are Leo's friends; who liked this photo, and did I like it? Each screen wants
+  its rows side by side in its own order, so some facts are stored twice, and the
+  copies must agree. And a few people have so many
+  friends that reading a whole list on every visit is wasted work, and sending it
+  to a phone is slow.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure]
+  why: >-
+    A data model is only right or wrong for the screens it serves, so the story
+    goes one screen at a time: a page, its posts, a friend list, a like, a chat.
+    Each screen is one lookup, and each lookup decides one thing about the rows:
+    what a row is, and what order it's kept in. A newcomer can check every step by
+    eye, on a handful of rows. One question carries through: can this screen read
+    one short stretch of rows, already in order? The problem in the question (the
+    friends Leo shares with Nina, who has {{big_friends}}) is paid off in step 6,
+    by the key chosen in step 3 and the stored counts of step 5. Then size arrives,
+    and the same keys say how to split the tables over machines. Three parts at the
+    end, the second friend row, the home lists and the analysts' copy, all come
+    from one mechanism, so the design ends smaller than it looks.
+
+example:
+  story: >-
+    Leo is friends with Ana, Ben, Maya and Nina. Nina is a DJ who says yes to
+    everyone, so she has {{big_friends}} friends. We follow Leo through one
+    evening in the app. He opens Maya's page, scrolls Nina's friends, likes
+    Nina's photo, sees which friends they share, chats with Maya about Friday,
+    and removes Ben. Then he opens home. Each tap is a screen, and each screen is
+    a lookup our tables must answer.
+  small: >-
+    The question asks the problem to keep in mind. Leo opens Nina's page, and it
+    says "You both know Ana and Maya". Leo's other friends are Ana, Ben and Maya.
+    Nina has {{big_friends}}. How many of her rows must we look for to
+    find those two names? Step 6 answers it: three. We start from Leo's short list and ask of each name
+    whether Nina has a row for it. Ana yes, Ben no, Maya yes.
+  values:
+    person: Leo
+    friends: [Ana, Ben, Maya, Nina]
+    big_person: Nina
+    shared: [Ana, Maya]
+    removed: Ben
+    photo: "Nina's rooftop photo"
+    chat: 'Leo and Maya, about Friday'
+
+scope:
+  asks:
+    - you: Which screens must be quick?
+      them: A person's page and posts, a friend list, likes on a post, the friends two people share, a chat, the inbox, and home.
+    - you: How many friends can one person have?
+      them: 'Most have about {{avg_friends}}. A few have {{big_friends}}.'
+    - you: Do both people have to agree to be friends?
+      them: Yes. If Leo is Maya's friend, Maya is Leo's.
+    - you: Who may see a post?
+      them: The author's friends, and nobody else.
+    - you: How fresh must a screen be?
+      them: What you did yourself shows at once. What others did can take a few seconds.
+    - you: What do the analysts ask?
+      them: Totals over everyone, by day or country. An hour old is fine. They never need the text of a message.
+  must:
+    - Keep profiles, friendships, posts, likes and direct messages, and how they link.
+    - Answer each of the app's screens with its own quick lookup.
+    - Treat a person with {{big_friends}} friends as normal, not as a special case that times out.
+    - Let analysts ask about everyone without slowing the app.
+  well:
+    - '{{dau}} open the app each day.'
+    - Each screen's data is ready in well under a second.
+    - A friend who has been removed can't open new pages of your posts.
+  not_now:
+    - Storing the image files. A post holds only a link to its photo.
+    - Ranking home by interest. Home is newest first.
+    - Pushing a message to a phone the moment it's sent.
+    - Full-text search over posts.
+
+numbers_that_matter:
+  - n: reads_per_change
+    decides: 'Rows are read far more often than they change, so a little extra work at each change is worth it if it shortens a read.'
+  - n: big_friends
+    decides: 'A lookup that reads a whole friend list is fine for most people and wrong for Nina.'
+  - n: chats_per_year
+    decides: 'The messages alone outgrow one machine, so the tables will have to be split.'
+
+steps:
+  - id: plain-tables
+    title: Write each fact down once
+    reason:
+      kind: requirement
+      says: 'Leo opens Maya''s page. It shows her name and photo, and what she has posted.'
+    idea: >-
+      Three tables in one database: people, friendships and posts. One row holds
+      one fact. Maya's row holds her name, her photo link and her
+      country. A post's row holds its
+      text, its time and Maya's id, not her name. The ids are the links between
+      tables. The top of Maya's page is one row, found by her id. When she changes
+      her photo, one row changes, and every screen that follows her id shows the
+      new one.
+    worked: >-
+      Maya's row: her id, "Maya", a photo link, Spain. Two post rows carry her id. One
+      friendship row carries hers and Leo's. Maya changes her photo: we change one
+      row, and her old posts show the new photo too.
+    moves: [simplest-design, real-sql]
+    cost: A screen may have to gather rows from several tables.
+    leaves_open: The top of the page is one row. Her posts are mixed in with everyone else's.
+    numbers: []
+    term: normalized
+    pictures: [map:plain-tables, tables]
+    ask: What's the least we must write down so Leo can open Maya's page?
+    wrong:
+      - says: 'Keep a list of friends inside each person''s row'
+        works_at_a_cost: 'Nina''s one row grows to thousands of ids, and each new friend rewrites it'
+      - says: 'Copy Maya''s name and photo onto each of her posts'
+        works_at_a_cost: 'she changes her photo, and every old post shows the old one until all of them are rewritten'
+    exit: Why does a post hold Maya's id and not her name?
+
+  - id: newest-posts
+    title: Find one person's newest posts
+    reason:
+      kind: example
+      says: >-
+        Posts sit in the order everyone wrote them. Maya's last three are
+        scattered among millions of others, so finding them reads the whole table.
+    idea: >-
+      Keep an index, a second copy of a few columns held in sorted order with a
+      pointer to the full row. Sort it by author, then newest first. Now Maya's
+      posts lie side by side. The database jumps to her first entry, reads the
+      next twenty, and stops. That's the test for every screen from here on: can
+      it read one short stretch of rows, already in the order it shows them?
+    worked: >-
+      Five posts in the order written: Ben, Maya, Ana, Maya, Ben. Sorted by
+      author then newest first: Ana; Ben, Ben; Maya, Maya. Maya's page is the last
+      stretch, newest at its front.
+    moves: [tiny-example, real-sql]
+    cost: 'Every new post now also updates the index. We read {{reads_per_change}} for each one we change, so it pays.'
+    leaves_open: Next Leo opens his own friend list. A friendship has two people in it. Which one do we sort by?
+    numbers: [reads_per_change]
+    term: composite-index
+    pictures: [map:newest-posts, 'post-shelf:scattered', 'post-shelf:sorted']
+    ask: Maya's posts are scattered through everyone's. How do we keep them so her newest twenty are one quick read?
+    wrong:
+      - says: 'Sort by time only'
+        breaks: 'it gives everyone''s newest, and we''d still pick through strangers'' posts for Maya''s'
+      - says: 'Sort by author only'
+        works_at_a_cost: 'it finds all of Maya''s posts, then has to sort years of them to show twenty'
+    exit: Why is the index sorted by author first, and time second?
+
+  - id: both-sides
+    title: List friends from either side
+    reason:
+      kind: example
+      says: >-
+        Maya asked Leo to be friends, so the row says "Maya, Leo". Sorted by the
+        first name, it's under Maya. Leo opens his friend list, and she isn't there.
+    idea: >-
+      Store each friendship as two rows, one from each side: "Leo, Maya" and
+      "Maya, Leo". The key, the columns that name a row and keep the table sorted,
+      is the person, then the friend. All of Leo's friends now lie in one stretch,
+      and so do Maya's. Because a key can appear only once, two people can't be
+      friends twice. Both rows are written in one transaction, so either both
+      exist or neither does.
+    worked: >-
+      Leo's stretch reads Ana, Ben, Maya, Nina. Maya's holds Leo among hers. Leo's
+      friend list is one stretch. And when he opens Maya's page, one row says whether he
+      may see her posts: "Maya, Leo".
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'One row per friendship, with an index on each column'
+        verdict: 'works at a cost'
+        why: 'every friend list reads two stretches and merges them, for a fact that hardly ever changes'
+      - try: 'Two rows, one from each side'
+        verdict: 'our pick'
+    cost: Twice the rows, and every change to a friendship must change both.
+    leaves_open: Leo has four friends. Nina's stretch is {{big_friends}} rows long, and her friend list tries to show it all.
+    numbers: [big_friends]
+    term: adjacency-list
+    pictures: [map:both-sides, 'friend-rows:one-row', 'friend-rows:two-rows']
+    ask: The friendship row says "Maya, Leo". How does Leo's friend list find Maya?
+    wrong:
+      - says: 'Look for Leo in either column'
+        works_at_a_cost: 'with an index on each column it works, but every friend list reads two stretches and merges them'
+      - says: 'A graph database'
+        works_at_a_cost: 'it stores the same two-sided links for us, but it''s a second system to run, and our screens go only one or two friends deep'
+    exit: Why is one friendship two rows, and what keeps the two from disagreeing?
+
+  - id: friend-pages
+    title: Open a list of thousands of friends
+    reason:
+      kind: number
+      n: full_list_s
+      says: >-
+        Nina's friend list is {{big_friends}} names and photo links. Sending them
+        all to a phone takes {{full_list_s}}, to fill a screen that shows ten.
+    idea: >-
+      Send a page of {{page_size}}. The list shows the newest friends first, so the friend
+      rows get an index in that order: person, then the date they became friends,
+      then the friend's id to settle ties. With each page the phone gets a cursor,
+      the date and id of the last row it was sent. For the next page it hands the
+      cursor back, and the database jumps to that spot and reads the next
+      {{page_size}}. The first page and the last cost the same. The names come
+      from the people table, asked for in one batch.
+    worked: >-
+      Pages of three, to keep it small. Nina's newest friends are Zoe, Raj and
+      Kim. The cursor points at Kim. Meanwhile Tom becomes her friend and lands at
+      the top. The next page starts after Kim: Lou, Mia, Ned. With "skip three" it
+      would start at Kim, who'd show twice.
+    moves: [breaking-number, wrong-answer-failing, real-sql]
+    cost: Nobody can jump straight to page forty. And one more index to keep.
+    leaves_open: Nina's friends don't only fill lists. Thousands of them like her photos.
+    numbers: [big_friends, full_list_s, page_size]
+    term: cursor
+    pictures: [map:friend-pages, 'friend-cursor:skip', 'friend-cursor:after']
+    ask: Leo opens Nina's friend list. What do we send his phone, and how does it ask for more?
+    wrong:
+      - says: 'Skip the rows already shown, and take the next ones'
+        works_at_a_cost: 'the last page reads and throws away nearly all of Nina''s rows, and one new friend makes a name show twice'
+      - says: 'Limit everyone to a few thousand friends'
+        breaks: 'the task says some people have tens of thousands'
+    exit: How does the phone ask for the next page, and why does a new friend not disturb it?
+
+  - id: like-count
+    title: Show a like count without counting
+    reason:
+      kind: number
+      n: nina_likes
+      says: >-
+        Nina's rooftop photo has {{nina_likes}}. If each of her
+        friends sees the photo once, counting its rows for each of them reads
+        {{nina_count_reads}}, to show one number.
+    idea: >-
+      A like is a row whose key is the post, then the person. So "did Leo like
+      this?" is one row, and Leo can't like it twice. Beside the likes, keep a
+      count for each post. In one transaction, add the like row, and only if it's
+      new, add one to the count, or start it at one. The count could always be worked out from the
+      rows; we store it because it's read far more often than it changes. Storing
+      the same fact again to make reads quick is denormalization. The second
+      friend row was the same trade. A person's row gets a friend count the same
+      way.
+    worked: >-
+      Leo's signal is weak and he taps the heart twice. The first tap adds his row,
+      and the count goes up by one. The second finds his row already there, so the
+      count stays. If he takes the like back, his row goes, and the count drops by
+      one only because a row really went.
+    moves: [breaking-number, tiny-example, real-sql]
+    cost: Every like changes two rows, and all the likes of one post take turns on one count.
+    leaves_open: Under Nina's photo and on her page, Leo also wants to see which of his own friends are there.
+    numbers: [nina_likes, nina_count_reads]
+    term: denormalization
+    pictures: [map:like-count, double-tap]
+    ask: How do we show how many people liked Nina's photo, when Leo may tap twice?
+    wrong:
+      - says: 'Add one to a number on the post at every tap'
+        breaks: 'Leo''s second tap counts again, and we can''t tell him whether he liked it'
+      - says: 'Count the rows, and remember the answer for a minute'
+        works_at_a_cost: 'each post is still counted in full every minute someone looks, and Leo doesn''t see his own like'
+    exit: Leo taps twice. Why does the count go up only once?
+
+  - id: shorter-list
+    title: Find the friends Leo and Nina share
+    reason:
+      kind: number
+      n: both_lists
+      against: avg_friends
+      says: >-
+        Reading both friend lists and comparing them takes {{both_lists}} for an
+        ordinary visitor. Every visitor to Nina's page would pay that, to see a
+        name or two.
+    idea: >-
+      Reading two long lists once is quick. Doing it on every visit is the waste. So
+      start from the shorter list; the stored friend counts say which it is. Read
+      Leo's friends, and for each one look up a single row: does Nina have a row
+      for Ana? The key is the person then the friend, so each check jumps
+      straight to one row, or finds nothing there. The work now follows the shorter list, not the longer one. For an ordinary
+      visitor that's {{short_work}} instead of {{both_lists}}. The same move answers "which of my friends
+      liked this?". For a photo with thousands of likes, check Leo's friends
+      against the like rows. For a photo with five, check the five against Leo's
+      friends.
+    worked: >-
+      The problem from the start. Apart from Nina, Leo's friends are Ana, Ben and
+      Maya. "Nina, Ana" is there. "Nina, Ben" isn't. "Nina, Maya" is. Three checks,
+      two shared friends, and Nina's other rows are never read.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Read both lists and compare'
+        verdict: 'works at a cost'
+        why: '{{both_lists}} on every visit to Nina''s page'
+      - try: 'Store the shared friends of every two people'
+        verdict: breaks
+        why: 'there are far more pairs of people than friendships, and one new friend changes the answer for hundreds of pairs'
+      - try: 'Check each name on the shorter list against the longer'
+        verdict: 'our pick'
+    cost: >-
+      It helps only when one list is short. Two people who both have thousands of
+      friends still take thousands of checks; Go deeper handles them.
+    leaves_open: Pages, posts and likes are seen by many. A chat belongs to two people.
+    numbers: [both_lists, short_work, big_friends]
+    term: point-lookup
+    pictures: ['shared-friends:answer', rows-read]
+    ask: Leo has three other friends, and Nina has {{big_friends}}. How do we find the ones they share without reading her list?
+    wrong:
+      - says: 'Read both lists and compare them'
+        works_at_a_cost: 'every visit to Nina''s page reads all her friend rows to show two names'
+      - says: 'Work out the shared friends of every pair ahead of time'
+        breaks: 'there are far more pairs than friendships, nearly all never looked at, and each new friend changes hundreds'
+    exit: How many rows of Nina's do we look for, and what decides that?
+
+  - id: chats
+    title: Give each chat a record of its own
+    reason:
+      kind: example
+      says: >-
+        Leo writes "Friday?" and Maya answers "Yes, at 7". If a message holds only
+        a sender and a receiver, his line lies in one stretch and hers in another.
+        Their chat is in neither.
+    idea: >-
+      Make the chat a record with its own id. A message's key is the chat, then a
+      number that goes up by one with each message, given out by the chat's row.
+      The whole chat is one stretch, and both phones show one order. To list
+      Leo's chats, each person in a chat has an inbox row, kept under that person
+      as friend rows are. It carries a copy of the last message's time and first
+      words, and the last number that person has read. Those rows, latest
+      first, are Leo's inbox.
+    worked: >-
+      Leo's "Friday?" is message 1 and Maya's "Yes, at 7" is message 2, side by
+      side. Leo's inbox row now says "Yes, at 7" and moves to the top of his
+      inbox. He has read up to 1, so one is unread.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Sender and receiver on each message, with an index for each direction'
+        verdict: 'works at a cost'
+        why: 'each open merges two stretches, and a third person never fits'
+      - try: 'A full copy of each message for each person'
+        verdict: 'works at a cost'
+        why: 'the largest table we have doubles, and taking a message back must find every copy'
+      - try: 'One chat record, its messages numbered, a inbox row for each person'
+        verdict: 'our pick'
+    cost: Every message also updates each member's inbox row.
+    leaves_open: Every screen is a short stretch now. But it all sits in one database, and messages never stop piling up.
+    numbers: []
+    term: sequence-number
+    pictures: [map:chats, 'thread:mixed', 'thread:one-chat', inbox]
+    ask: Leo and Maya write to each other. How do we store the messages so their chat is one stretch?
+    wrong:
+      - says: 'A row per message with a sender and a receiver'
+        works_at_a_cost: 'the chat is two stretches to merge on every open, and a third person never fits'
+      - says: 'Order the messages by the phones'' clocks'
+        breaks: 'if Maya''s clock runs slow, her answer sits above Leo''s question'
+    exit: What does a message's key hold, and which rows make up Leo's inbox?
+
+  - id: split
+    title: Split the tables over many machines
+    reason:
+      kind: number
+      n: chats_per_year
+      against: machine_storage
+      says: 'A year of messages takes {{chats_per_year}}. We let one machine hold {{machine_storage}}, and next year adds as much again.'
+    idea: >-
+      Cut each table into shards, one part per machine, by the id its lookup
+      starts with. That id is the shard key, and a hash of it picks the machine.
+      People, friend rows, posts and inbox rows go by person, so everything under
+      Leo sits together. Likes and their counts go by post. Messages go by chat.
+      Every stretch we built stays whole on one machine. A post's id starts
+      with its author's id, so a post asked for by id alone leads to its machine. Each machine also has two copies. A change is confirmed only once a copy has it
+      too, so when a machine dies, the copy that's furthest along takes over and nothing confirmed is lost.
+    worked: >-
+      Go back over the screens. Leo's friend list: his machine. Friends shared with
+      Nina: read Leo's list on his machine, then send the names to Nina's as one
+      batch. A like and its count: both under the post, so still one transaction.
+      A chat's messages: one machine. But the inbox rows they
+      update are on the members' machines, which one transaction no longer covers.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by time, this year on one machine and last year on another'
+        verdict: 'works at a cost'
+        why: 'nearly every read and write lands on the newest machine'
+      - try: 'Split likes by the person who liked'
+        verdict: 'works at a cost'
+        why: 'one photo''s likes and its count end up on different machines'
+      - try: 'Split each table by the id its lookup starts with'
+        verdict: 'our pick'
+    cost: >-
+      The names on a friend page now come from many machines, asked side by side.
+      And a copy can be a moment behind, so just after Leo changes something, his
+      own reads go to the main machine.
+    leaves_open: >-
+      Leo's friend row for Ben is on Leo's machine. Ben's row for Leo is on Ben's. One transaction no longer covers both.
+      It doesn't cover a message and its inbox rows either.
+    numbers: [chats_per_year, machine_storage]
+    term: shard-key
+    pictures: [map:split, storage, split-keys]
+    ask: The messages outgrow one machine. How do we split each table so its screen still reads one stretch?
+    wrong:
+      - says: 'Give each table its own machine'
+        breaks: 'the messages alone are more than one machine holds'
+      - says: 'Split every table by person'
+        works_at_a_cost: 'a photo''s likes scatter over every machine, so its count must be gathered or kept somewhere else'
+    exit: Why do likes go by post when friend rows go by person?
+
+  - id: agree
+    title: Keep two copies on two machines in step
+    reason:
+      kind: example
+      says: >-
+        Leo removes Ben. We change Leo's row, and the service dies before it
+        changes Ben's. Ben's list still shows Leo, and nobody is left to fix it.
+    idea: >-
+      Change one row and let the other follow. Leo's machine marks his row ended
+      and answers him. A database already writes every change to a log on disk
+      before it counts as done. A copy worker reads that log and changes Ben's row
+      too, trying again until it works. If the worker dies, another carries on
+      from the last change it finished. Each change to a friendship carries a
+      higher version. A row takes a change with a higher version; on equal versions it takes only
+      ended, and only if it doesn't say that yet. Anything else writes nothing, so a
+      repeat is harmless, no count moves, and nothing is copied back again. Lists and
+      checks count only rows that say friends. Until the copy lands, who may see what? We check the author's side: when
+      Ben opens Leo's post, we look for the row under Leo, which has already ended.
+      Leo may still open Ben's for that moment, which we accept: Ben hasn't hidden
+      anything from him. Inbox rows follow a new message the same way, with the
+      message's number as the version. The sender's own row can't wait: the service
+      updates it before it answers, and the worker's repeat changes nothing.
+    worked: >-
+      Leo's row for Ben goes to version 2, ended. The worker sees it in the log and
+      sets Ben's row for Leo to version 2, ended. The worker dies before noting it
+      was done, and the next one sends the same change. Ben's row already has
+      version 2, so nothing happens.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'The service writes both rows, and retries the second'
+        verdict: breaks
+        why: 'the service can die between the two, and the retry dies with it'
+      - try: 'One transaction across both machines'
+        verdict: 'works at a cost'
+        why: 'both must be up, and each keeps its row locked while it waits for the other'
+      - try: 'Commit one row, and copy the change from the machine''s own log'
+        verdict: 'our pick'
+    cost: Ben's list may show Leo a moment longer, usually under a second. If Ben's machine is down, it stays until a copy takes over.
+    leaves_open: Home needs the newest posts of all Leo's friends, and those friends now live on different machines.
+    numbers: []
+    term: change-data-capture
+    pictures: [map:agree, 'half-done:stuck', 'half-done:copied']
+    ask: Leo removes Ben, and their two rows are on two machines. How do both get changed if something dies halfway?
+    wrong:
+      - says: 'Write both rows from the service, and retry if one fails'
+        breaks: 'the service itself can die in between, and then nobody retries'
+      - says: 'One transaction across both machines'
+        works_at_a_cost: 'if Ben''s machine is down, Leo can''t remove him'
+    exit: Ben's row hasn't changed yet. Why can't he open Leo's posts?
+
+  - id: home
+    title: Open home with one read
+    reason:
+      kind: number
+      n: pull_reads
+      against: push_writes
+      says: >-
+        Looking up each friend's new posts at every open adds up to
+        {{pull_reads}}. Copying each new post's id to the author's friends is
+        {{push_writes}}, and loading twenty posts at each open is {{home_loads}}. And
+        when Nina opens home, she'd look up {{big_friends}} friends.
+    idea: >-
+      Get home ready before it's opened. Each person has a home list, rows sorted
+      newest first and split by the person who reads it. When Maya posts, a home worker
+      sees it in the log, goes through Maya's friend rows a page at a time, and adds the post's id to each friend's home list. Home
+      workers are apart from the copy workers, so Nina's post never holds up a
+      removed friend. One worker writes {{copy_rate}}, so
+      the evening peak takes {{home_workers}}. Leo's home is then
+      one stretch. Its twenty posts are loaded by id from their authors' machines.
+      The author's friend rows are on the same machine, so each post is checked
+      there as it's loaded: an ended friendship or a deleted post is left out. A
+      home list keeps the newest {{home_length}}; further back, we ask the
+      friends' machines.
+    worked: >-
+      Maya posts, and the worker adds one row for Leo and one for each other
+      friend. Nina posts, and it's {{big_friends}} rows. One worker
+      writes them in {{nina_fanout_s}}, in small pieces, so Maya's post isn't stuck
+      behind Nina's. A worker that restarts may repeat a piece. The home row's key is the
+      reader, the time and the post, so a second add changes nothing.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Look up every friend''s new posts at each open'
+        verdict: 'works at a cost'
+        why: '{{pull_reads}} and a merge at each open, and Nina''s own home looks up {{big_friends}} friends'
+      - try: 'Copy posts to friends'' lists, but fetch Nina''s at each open'
+        verdict: 'works at a cost'
+        why: 'a second path to build and test; it pays when an account has millions of readers, not thousands'
+      - try: 'Copy each new post''s id to every friend''s home list'
+        verdict: 'our pick'
+    cost: One more row for every friend of every author, and a post reaches friends' homes a few seconds late.
+    leaves_open: Every screen of the app is quick. The analysts ask about everyone at once.
+    numbers: [pull_reads, push_writes, home_loads, big_friends, copy_rate, home_workers, nina_fanout_s, home_length]
+    term: fan-out-on-write
+    pictures: [map:home, home-work, home-copy]
+    ask: Leo's friends are spread over all the machines. How does home open with one read?
+    wrong:
+      - says: 'Look up each friend''s newest posts when home opens'
+        works_at_a_cost: 'it''s {{pull_reads}} and a merge at each open, and Nina''s home alone looks up {{big_friends}} friends'
+      - says: 'Copy the whole post into each friend''s list'
+        works_at_a_cost: 'an edit or a delete must then find every copy'
+    exit: What does one post by Nina cost, and why is that fine here?
+
+  - id: analytics
+    title: Let analysts ask about everyone
+    reason:
+      kind: number
+      n: month_likes
+      says: >-
+        "Likes by country last month" counts {{month_likes}}. Our likes are kept by
+        post, not by time, so finding them reads every like ever stored, then looks up
+        each liker's country. Leo waits for the same disks.
+    idea: >-
+      Give the analysts their own copy, laid out for their questions. A loader
+      reads the same logs the workers do, and writes the changes to a column
+      store: a database that keeps each column's values together, split by day. The
+      question reads two columns of one month and skips the rest. The app's
+      machines do no work for it beyond being read once. The loader adds the
+      person's country to each like as it's written, so the question needs no join.
+      It finds the country in its own copy of the people table, fed by the same logs.
+      It leaves out the text of messages. The logs keep a few days of changes; after a
+      longer stop, the loader starts again from a fresh copy of the tables.
+    worked: >-
+      A like's row has a post, a person, a time and a country. By rows, adding up
+      likes by country reads all four for every like. By columns, it reads the day
+      and the country, and nothing else.
+    moves: [breaking-number, options-with-verdicts, real-sql]
+    options:
+      - try: 'Run the questions at night on the app''s copies'
+        verdict: breaks
+        why: 'answers are up to a day old, and we agreed an hour; each question also reads whole rows on every machine'
+      - try: 'A separate store, fed from the change logs, kept by column'
+        verdict: 'our pick'
+    cost: A second store to run, some minutes behind the app. A deleted account must be removed there too.
+    leaves_open: Nothing. This is the final design.
+    numbers: [month_likes]
+    term: column-store
+    pictures: [map:analytics, 'by-column:rows', 'by-column:columns']
+    ask: An analyst wants last month's likes by country. Why not ask the app's tables, and what do we do instead?
+    wrong:
+      - says: 'Add the day and country to each like, with an index'
+        works_at_a_cost: 'every like pays for it, and each new question wants another index on the app''s tables'
+      - says: 'Run it on the app''s spare copies at night'
+        breaks: 'answers are up to a day old, and we agreed an hour'
+    exit: Why do analysts get their own copy, and how does it stay up to date?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-post
+      title: Nina posts a photo
+      lines:
+        - Nina's app sends the post to the social service.
+        - The service saves one post row on Nina's machine, and answers her.
+        - The machine's change log now holds the new post.
+        - A home worker reads it from the log, and goes through Nina's friend rows a page at a time.
+        - It adds the post's id to each friend's home list, Leo's among them, and trims each list to {{home_length}}.
+    - id: flow-open
+      title: Leo opens home and likes a photo
+      lines:
+        - Leo's app asks for home. The service reads the first stretch of his home list.
+        - It loads those posts from their authors' machines, which each post's id names, and they check that Leo is still a friend.
+        - It asks for the names, and for each post's like count and Leo's own like, all side by side.
+        - Leo taps the heart. The service adds his like row and moves the count, in one transaction on that post's machine.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: requests
+    title: 'Requests, blocking, and both acting at once'
+    covers: 'a friend request as two rows in a waiting state that says who asked; two requests that cross make a friendship; blocking; Leo takes back his request as Ben accepts: both rows reach version 2, and on a tie "ended" wins, so both sides settle the same; why an ended row is kept for a while; a new friend''s recent posts added to home'
+    pictures: [request-tie]
+  - id: names
+    title: 'Names on a friend row: copy or look up?'
+    covers: 'names loaded by id in a batch; finding "Raj" among thousands of friends wants the name in the key, so a sorted copy of it; what a rename then costs for Leo and for Nina'
+  - id: caching
+    title: 'Where does a cache help?'
+    covers: 'names, counts and first pages kept in memory; a change carries its version, so an old value never replaces a newer one; who may see a post is always read from the author''s main machine, never from the cache; when the cache is empty'
+  - id: big-lists
+    title: 'What else grows with Nina'
+    covers: 'two people who both have thousands of friends: read both sorted lists side by side, save the answer for a day; "people you may know" worked out each night in the analysts'' store; a burst of likes on one photo against what one count row takes, and splitting the count when that fails'
+    pictures: [like-burst]
+  - id: machines
+    title: 'How many machines, and adding one'
+    covers: 'machines from two years of messages, likes and posts; row reads at the evening peak over those machines; many small buckets, so a new machine takes whole buckets; a busy page read from the copies'
+    pictures: [buckets]
+  - id: inbox-more
+    title: 'Starting a chat once, and group chats'
+    covers: 'Leo and Maya both start a chat at the same moment: a chat id made of their two ids in a fixed order allows only one; a resent message carries an id from the phone, so it''s stored once; a group adds inbox rows, and what a large group costs'
+  - id: delete-account
+    title: 'Deleting an account'
+    covers: 'finding everything Leo left: his own machine holds his posts, friend rows and chats; his likes lie under other people''s posts, so a second like row kept under the person finds them; in small pieces that can restart; the analysts'' copy and the backups'
+    pictures: [left-behind]
+  - id: which-database
+    title: 'Which database, and why not a graph one?'
+    covers: 'the same keys on a relational database and on a wide-column store, and what each lacks; when a graph database earns its place: questions three or more friends deep, asked live'
+
+pictures:
+  - id: question
+    shows: 'Leo and an analyst ask; the stored records are the unknown; screens and totals come out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The app, the service and each kind of record, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [plain-tables, newest-posts, both-sides, friend-pages, like-count, chats, split, agree, home, analytics]
+    note: 'each kind of record is one store box, all tables of one database until split, where the notes change to split by person, by post, by chat; an index changes a store''s note; shorter-list adds nothing, so it shows the stage before'
+  - id: shared-friends
+    shows: 'Leo''s three names beside Nina''s very long shelf: the problem, then three checks'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, shorter-list]
+    stages: [problem, answer]
+  - id: tables
+    shows: 'People, friendships and posts, with Maya''s and Leo''s rows'
+    kind: 'tables with example rows'
+    look: clean
+    where: plain-tables
+  - id: post-shelf
+    shows: 'Five posts as cards on a shelf, in the order written, then sorted by author and time'
+    kind: 'cards on a shelf, two stages'
+    look: sketch
+    where: newest-posts
+    stages: [scattered, sorted]
+  - id: friend-rows
+    shows: 'Leo''s and Maya''s stretches: one row for the friendship, then one on each side'
+    kind: 'two short stacks of cards, two stages'
+    look: sketch
+    where: both-sides
+    stages: [one-row, two-rows]
+  - id: friend-cursor
+    shows: 'Nina''s list as Tom joins the top: where the next page starts, by skipping and by cursor'
+    kind: 'strip of names with a marker, two stages'
+    look: sketch
+    where: friend-pages
+    stages: [skip, after]
+  - id: double-tap
+    shows: 'Leo taps the heart twice: the like rows and the count after each tap'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: like-count
+  - id: rows-read
+    shows: 'Rows looked at for one visit: both lists against the shorter one, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: shorter-list
+  - id: thread
+    shows: 'Leo''s and Maya''s messages: in two stretches, then in one chat, numbered'
+    kind: 'message bubbles in stacks, two stages'
+    look: sketch
+    where: chats
+    stages: [mixed, one-chat]
+  - id: inbox
+    shows: 'Leo''s inbox on his phone beside the inbox rows it reads'
+    kind: 'mock screen beside rows'
+    look: sketch
+    where: chats
+  - id: storage
+    shows: 'A year of messages against what one machine holds, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split
+  - id: split-keys
+    shows: 'Leo''s, Nina''s and Ben''s rows, a photo''s likes and a chat, each whole on one machine'
+    kind: 'cards sorted into machines'
+    look: sketch
+    where: split
+  - id: half-done
+    shows: 'Leo removes Ben: the two rows on two machines after a crash, then with the log and the worker'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: agree
+    stages: [stuck, copied]
+  - id: home-work
+    shows: 'A day''s work for home: looking up every friend at each open, against copying at each post and loading twenty, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: home
+  - id: home-copy
+    shows: 'Maya''s post into a few home lists, and Nina''s cut into pieces beside it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: home
+  - id: by-column
+    shows: 'Four likes stored row by row, then column by column, with what the question reads lit'
+    kind: 'grid of cells, two stages'
+    look: sketch
+    where: analytics
+    stages: [rows, columns]
+  - id: flow-post
+    shows: 'Nina posts a photo'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Leo opens home and likes a photo'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'The tables: the order each is kept in, what it is split by, and what it answers'
+    kind: tables
+    look: clean
+    where: final
+  - id: request-tie
+    shows: 'Leo takes back a request as Ben accepts: the two rows, crossing, then settled'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: like-burst
+    shows: 'Likes a second on Nina''s photo in its first minute against what one count row takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: buckets
+    shows: 'A new machine taking whole buckets from the others'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: left-behind
+    shows: 'Where Leo''s rows lie: on his machine, on his friends'' and under other people''s posts'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'

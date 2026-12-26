@@ -1,0 +1,257 @@
+# The interviewer's notes for the social network's records, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the stored records behind a social network. People have profiles and friends, they
+  post, they like posts, and they send each other messages. The app reads these records all day, and an
+  analytics team asks questions about them too. What would you store, and how would each screen find it?
+clarifications:
+- ask: Which screens must be quick?
+  answer: A person's page and posts, a friend list, likes on a post, the friends two people share, a chat,
+    the inbox, and home. Each in well under a second.
+- ask: How many friends can one person have?
+  answer: Most have about {{avg_friends}}. A few have {{big_friends}}.
+- ask: Do both people have to agree to be friends?
+  answer: Yes. If Leo is Maya's friend, Maya is Leo's.
+- ask: Who may see a post?
+  answer: The author's friends, and nobody else. Someone who has been removed can't open new pages of it.
+- ask: How fresh must a screen be?
+  answer: What you did yourself shows at once. What others did can take a few seconds.
+- ask: How is home ordered?
+  answer: Newest first, from your friends. No ranking by interest.
+- ask: What do the analysts ask?
+  answer: Totals over everyone, by day or country. An hour old is fine. They never need the text of a message.
+- ask: How many people use it?
+  answer: '{{dau}} open the app each day.'
+  shows: question
+- ask: How many posts, likes and messages are there?
+  answer: About {{posts_per_day}}, {{likes_per_day}} and {{msgs_per_day}} a day.
+- ask: How big is a message, and what does one machine hold?
+  answer: Take {{message_bytes}} for a message with its place in the table, and {{machine_storage}} for a
+    machine with room to spare.
+- ask: Do we store the photos?
+  answer: No. A post holds a link to its photo.
+- ask: Do we need group chats, or a push to the phone when a message arrives?
+  answer: Start with two people. Leave pushing to phones out.
+path:
+- phase: Scope, and the screens to serve
+  minutes: 5
+  steps: []
+- phase: 'First tables: people, posts and friendships'
+  minutes: 9
+  steps:
+  - plain-tables
+  - newest-posts
+  - both-sides
+- phase: 'A person with a very long friend list'
+  minutes: 11
+  steps:
+  - friend-pages
+  - like-count
+  - shorter-list
+- phase: 'Messages, and more than one machine'
+  minutes: 12
+  steps:
+  - chats
+  - split
+  - agree
+- phase: Home, and the analysts
+  minutes: 8
+  steps:
+  - home
+  - analytics
+probes:
+- step: plain-tables
+  first: Leo opens Maya's page. Which rows do you read?
+  push:
+  - She changes her photo. What has to change?
+  good: Reads one row for her profile and finds her posts by her id. Posts hold her id, not her name or photo,
+    so a new photo changes one row.
+- step: newest-posts
+  first: How do you find Maya's twenty newest posts?
+  push:
+  - Which column does the order start with, and why that one?
+  good: Keeps posts sorted by author, then newest first, so hers are one stretch. Can say why time first,
+    or author alone, does more work.
+- step: both-sides
+  first: Show me the friendship record. How does each of the two people find it?
+  push:
+  - What stops one side from existing without the other?
+  - Two people press "add friend" at the same time. What do you end up with?
+  good: Stores a row on each side, keyed by person then friend, both in one transaction while they share a
+    database. The key can't repeat, so there's one friendship.
+- step: friend-pages
+  first: Someone has {{big_friends}} friends. What does the app get when I open their list?
+  push:
+  - A new friend is added while I'm scrolling. What do I see on the next page?
+  - How long does the last page take, compared with the first?
+  good: Sends {{page_size}} or so at a time, newest first, and continues from the last row sent rather than
+    by a count of rows to skip. A new friend moves nothing, and every page costs the same.
+- step: like-count
+  first: A photo has {{nina_likes}}. How do you show that number?
+  push:
+  - Someone with a weak signal taps the heart twice. What happens to the number?
+  - Thousands of people like it in the same minute. Is that a problem?
+  good: Keeps a row per post and person, and a stored count that moves only when a row is really added or
+    removed, in one transaction. A minute's burst is {{like_burst}}, and one row takes about {{row_updates}},
+    so one count is enough. A count split into parts is for photos liked by millions.
+- step: shorter-list
+  first: Leo has four friends and Nina has {{big_friends}}. Show the friends they share.
+  push:
+  - How many of Nina's rows did you look at?
+  - Now show which of Leo's friends liked her photo.
+  good: Checks each name on the shorter list against the longer one by key, so the work follows the shorter
+    list. Uses the same move for likes, from whichever side is shorter.
+- step: chats
+  first: Leo and Maya write to each other. What does opening the chat read?
+  push:
+  - Their phones' clocks disagree. What order do the messages show in?
+  - How do you list all of Leo's chats, with the latest first?
+  good: Gives the chat its own id, keys messages by the chat and a number the chat gives out, and keeps
+    a row for each person in the chat with the last message and how far they've read.
+- step: split
+  first: A year of messages is {{chats_per_year}}, and a machine holds {{machine_storage}}. What do you do?
+  push:
+  - Where do the likes of one photo live? And given only a link to a post, how do you find its machine?
+  - Go back over your screens. Which ones now touch more than one machine?
+  - A machine dies. What's lost?
+  good: 'Splits each table by the id its lookup starts with: people, friendships and posts by person, likes by
+    post, messages by chat. Finds a post''s machine from its id, for example because
+    the id carries the author''s. Sees that two sides of a friendship, and a message and its inbox rows, now
+    sit on different machines. A write is confirmed once a second copy has it, so nothing confirmed is lost.'
+- step: agree
+  first: Leo removes Ben. Their two rows are on different machines, and your service dies halfway. What now?
+  push:
+  - Can Ben still open Leo's posts in the meantime?
+  - Your fix runs twice. What happens to Ben's friend count?
+  - Leo sends a message. When does his own inbox show it?
+  good: Changes one side and lets a worker bring the other along from a durable record, retried until done.
+    With versions, a repeat writes nothing, so the count stays and no change is copied back and forth. Permission
+    is read from the author's side, so Ben is out at once. The sender's own inbox row is updated before he gets his answer.
+- step: home
+  first: Leo opens home. His friends' posts are on many machines. How do you fill the screen?
+  push:
+  - What does one post by Nina cost you?
+  - Ben was removed a minute ago. Does his home still show Leo's posts?
+  good: Compares about {{pull_reads}} for looking up friends at each open with {{push_writes}} for copying ids,
+    plus loading the posts shown. Keeps ids in a list per reader. Nina's post is {{big_friends}} rows, about
+    {{nina_fanout_s}} for one worker, in pieces. Each post is checked again when it's loaded.
+- step: analytics
+  first: An analyst wants last month's likes by country. Which tables answer that?
+  push:
+  - Where does the country come from?
+  - How old is the answer, and what tells you if it gets older?
+  good: Sees the app's tables would read every like ever stored. Feeds a separate store from the changes, laid
+    out by column and by day, with the country added on the way in and no message text. Watches how far behind
+    it is.
+- step: requests
+  first: Leo takes back a friend request at the very moment Ben accepts it. Are they friends?
+  push:
+  - Now they ask each other at the same moment, on two machines. What does each of them see?
+  good: Has one rule both sides apply the same way, such as "on equal versions, ended wins", so both rows end
+    up the same whichever change arrives first. A waiting row says who asked, so two requests that cross make
+    a friendship. A waiting row opens no pages.
+- step: caching
+  first: This is nearly all reads. Would you put anything in memory in front of the tables?
+  push:
+  - What would you never answer from it?
+  good: Keeps names, counts and first pages in memory, with versions so an old value can't replace a newer one.
+    Never decides who may see a post from it. Sizes the tables to cope when it's empty.
+- step: big-lists
+  first: Two people both have {{big_friends}} friends. What does your shared-friends lookup do now?
+  good: Reads the two sorted lists side by side instead of thousands of single checks, and saves the answer for
+    a while.
+- step: machines
+  first: You need one more machine. Which rows move?
+  good: Hashes ids into many small buckets, so whole buckets move and the rest stay. Copies a bucket while it's
+    still served, then switches.
+- step: delete-account
+  first: Leo deletes his account. How do you find everything he left?
+  push:
+  - Where are the likes he gave?
+  good: His own rows lie under his id. His friends' rows are found from his friend list, and his likes from a
+    second copy kept by the person who liked. Runs in pieces that can restart, and covers the analysts' copy
+    and backups.
+wrong_roads:
+- says: Keep each person's friends as a list inside their row
+  exposes: One row grows to thousands of ids, and every new friend rewrites it. It can't be read a page at
+    a time.
+- says: One friendship row, searched by either column
+  exposes: Each friend list reads two stretches and merges them. It works at this size, so ask what it costs once
+    the tables are split over machines.
+  shows: friend-rows@one-row
+- says: Page through a list by skipping the rows already shown
+  exposes: A new friend makes a name show twice, and deep pages read thousands of rows to throw away.
+  shows: friend-cursor@skip
+- says: Messages with only a sender and a receiver
+  exposes: One chat lies in two stretches, and a third person never fits.
+  shows: thread@mixed
+- says: The service writes both friendship rows, and retries if one fails
+  exposes: The service can die between the two, and then nobody retries.
+  shows: half-done@stuck
+- says: Let the analysts query the app's tables, or their copies, at night
+  exposes: The answer is up to a day old, and an hour was agreed.
+levels:
+  mid: Lays out the tables with ids as links, sorts posts by author and time, and stores likes so a double tap
+    counts once. Sends friends a page at a time. Splits the tables once shown they're too big, with help on
+    which id to use.
+  senior: Picks every key from the screen that reads it, without a push. Stores each friendship from both sides,
+    finds shared friends from the shorter list, and splits each table by the id its lookup starts with. Sees that
+    the two sides can now disagree, and has a worker bring the second along.
+  staff: 'Shows that repeats, crossing changes and crashes all leave both sides the same, and says who may see
+    what in the meantime. Compares filling home on read and on write with numbers. Feeds the inbox, home and the
+    analysts from one stream of changes, and covers adding machines, caches and deleting an account.'
+rubric:
+- dimension: requirements
+  strong: Lists the screens before the tables. Asks how long a friend list can be, who may see a post, how fresh
+    each screen must be, and what analysts ask.
+  weak: Draws tables at once, and never asks which lookups they must serve.
+  level:
+    mid: Names the main screens, and asks how many friends a person can have.
+    senior: Asks who may see a post and how fresh a screen must be, and ties each to a design choice.
+    staff: Also separates what you did yourself from what others did, and asks what analysts must not see.
+- dimension: estimation
+  strong: 'Does a sum only where it decides something: a year of messages against one machine, filling home on
+    read against on write.'
+  weak: Sizes everything up front, or splits the tables without saying what is too big.
+  level:
+    mid: Works out a year of messages once asked.
+    senior: Compares it with one machine unasked, and says when the split is needed.
+    staff: Compares both ways of filling home, and sizes the workers for the evening peak.
+- dimension: architecture
+  strong: 'Tables with keys that match the screens: posts by author and time, friendships from both sides, likes
+    by post and person, messages by chat and number, inbox and home by reader.'
+  weak: Entities and links with no keys or order, so no screen's read can be judged.
+  level:
+    mid: Gets the tables and links right, and adds sorted lookups when pushed.
+    senior: Gives every table a key and a reason, and splits each by the same id.
+    staff: Adds home and the analysts' copy as followers of the same changes, not as new systems.
+- dimension: deepDive
+  strong: Shows what happens when the two sides of a friendship are on two machines and something dies, repeats
+    or crosses.
+  weak: Says "write both" or "use a transaction", with nothing about failure.
+  level:
+    mid: Sees that one side can be left behind once shown a crash.
+    senior: Finds the crash alone, and fixes it with a durable record and a worker.
+    staff: Makes repeats and crossing changes harmless, and keeps a removed friend out at once.
+- dimension: tradeoffs
+  strong: 'Says what each second copy costs: a write for the index, two rows a friendship, a home row per reader,
+    a store that runs minutes behind.'
+  weak: Copies data freely, and never says what keeps the copies the same.
+  level:
+    mid: Names the cost of an index or a stored count once asked.
+    senior: Weighs each copy by how often it's read against how often it changes.
+    staff: Names a cost for every choice unasked, and says at what size they'd choose differently.
+- dimension: communication
+  strong: Goes one screen at a time, and shows a few example rows for each.
+  weak: Lists tables with no example, and can't say which screen each is for.
+  level:
+    mid: Explains which screen a table serves when asked.
+    senior: Leads screen by screen, and says what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'This is a question about records, so keep asking for keys, order and example rows. Don''t let it turn into
+  boxes and services. Never hand over a fix. When a candidate is stuck, pick one screen and ask which rows it
+  reads. The good answers above are for judging, not for saying. A candidate who keeps one friendship row with
+  two sorted lookups isn''t wrong at this size. Ask what happens to it once the tables are split. A graph database is
+  fine if they say what it buys for screens one or two friends deep. Filling home on read also works; ask for the
+  sum, and what Nina''s own home would cost. Don''t reveal that the two sides of a friendship can disagree: ask them to
+  go back over their screens after the split, and see if they find it. Judge by what the candidate reached alone. A step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
