@@ -1,13 +1,51 @@
-## Check the parity of each bit
+## Check the parity of each place
 
-Go through the bit positions one at a time. For a position, count how many elements have that bit set. The XOR of the array has that bit set exactly when the count is odd. If that parity differs from the same bit of k, one flip on any element settles the position. Add one for each such position.
+There are many flips to choose from: any bit of any element. With 100,000 elements of 20 bits, one operation already has 2 million choices. Trying them all, several flips deep, is hopeless.
 
-Values are at most 10^6, so 20 bit positions cover them all. Time is O(20 n), space is O(1).
+So look at what a flip does. Call the XOR of the whole array its total. Take one place, such as the 4s place. The total has a 1 there when an odd number of elements do. Whether a count is odd or even is called its parity.
 
-## XOR everything with k and count the set bits
+The picture below uses `nums = [9, 4, 4]` and `k = 7`. Watch the total each time one bit is flipped.
 
-Start from k and XOR in every element. What remains, call it d, shows the positions where the array and the target disagree. Flipping one bit of one element changes exactly one bit of the array's XOR, and it can be any bit we choose. So each set bit of d needs one flip, and no flip can settle two of them. The answer is the number of set bits in d.
+<figure data-figure="flips"></figure>
 
-Take the first example, `nums = [7, 2, 5]` with k = 4. Start from 4. XOR in 7 to get 3, XOR in 2 to get 1, and XOR in 5 to get 4. The result 4 has one set bit, so the answer is 1. The array itself XORs to 0, and 0 differs from 4 in exactly one bit, the one worth 4.
+One flip adds or removes a single 1 in one place. That swaps odd and even there, and touches no other place. It works in any element, even in a leading zero.
 
-Time is O(n) for the XOR and O(1) for counting the bits of a number under 2^20. Space is O(1).
+So we don't need to choose flips at all. We only need to count the places where the total and `k` disagree. The next picture does that for one place at a time.
+
+<figure data-figure="each-place"></figure>
+
+In code, `(x >> bit) & 1` reads one bit of `x`. The values and `k` are at most 1,000,000, so 20 places cover them all.
+
+### Why it is correct
+
+A place that disagrees must be flipped at least once, and one flip changes only one place. So we can't use fewer flips than there are such places. One flip fixes each of them, so we never need more.
+
+If the total already equals `k`, nothing disagrees and the answer is 0.
+
+### Cost
+
+Each of the 20 places reads the whole array. That is 20 × n steps, about 2 million for the longest array. The 20 doesn't grow with n, so this is O(n) time, with O(1) space.
+
+## XOR into k, then count the 1s
+
+The first approach reads the array 20 times, once per place. One XOR works on every place at the same time, so a single pass is enough.
+
+XOR gives a 1 exactly where two bits disagree. So `k ^ total` marks every place that needs a flip. We don't have to build the total first, because the order of XOR doesn't matter. Start `diff` at `k` and XOR each element into it.
+
+The picture below runs this on the same array. Watch the two 4s: the second one undoes the first.
+
+<figure data-figure="one-pass"></figure>
+
+The number of 1s in the last `diff` is the answer.
+
+### Three mistakes
+
+Counting the 1s of `k` alone ignores the array. On `[6]` with `k = 6` it returns 2, but the answer is 0. The test `already-equal` catches it.
+
+Counting the 1s of the total alone aims at 0 instead of `k`. On our array it returns 2, but the answer is 3. The test `popcount-of-xor-not-x` catches it.
+
+Returning 1 whenever the total isn't `k` assumes that one flip fixes everything. On `[5, 0]` with `k = 0` two places disagree, so the answer is 2. The test `two-bits-off` catches it.
+
+### Cost
+
+One pass over the array is O(n) time. Counting the 1s of `diff` looks at 20 bits at most. We keep one number, so the space is O(1). Both approaches are O(n), but this one reads the array once instead of 20 times.
