@@ -10,7 +10,8 @@ def diagonal_prime(nums):
     n = len(nums)
     best = 0
     for i in range(n):
-        for v in (nums[i][i], nums[i][n - 1 - i]):
+        for col in (i, n - 1 - i):
+            v = nums[i][col]
             if v > best and is_prime(v):
                 best = v
     return best

@@ -1,27 +1,32 @@
 ## Pattern
 
-Filtering a set of candidates with a yes-or-no test. Collect the candidates the problem allows, test each one, and keep the best one that passes.
+Go straight to the cells that count, check each value for being prime, and keep the best one. The check is trial division: try small divisors in turn, and stop once `d × d` is more than the value.
 
 ## Key insight
 
-The diagonals hold only about 600 values for a 300 by 300 grid, and each value can be tested for primality in about 2,000 steps at most. A divisor larger than the square root always has a smaller partner, so the search can stop once it passes that root.
+Divisors come in pairs that multiply to the value. The smaller one of a pair is never above the square root. So if no number from 2 up to the root divides the value, it is prime. Near 4 million, that is about 2,000 tries, not 4 million.
 
 ## Questions that lead there
 
-1. How many cells lie on the two diagonals of a 300 by 300 grid? Do you need to read the rest?
-2. What is a prime, and what is the quickest way to show a number is not prime?
-3. If a number has a divisor, how small can the smaller partner of that divisor be?
-4. For a value near 4 million, how far do you have to search before you can stop?
-5. Once you have a prime, which values can you skip?
+1. Show `question`. In row `i`, which column is on the main diagonal, and which is on the other diagonal?
+2. How many cells is that in a grid of 300 rows? Do we need to read the rest?
+3. Once we have a prime, which values can we skip without checking? Show `walk`, then step through it.
+4. Why does it do no harm to read the middle cell twice?
+5. How would you check that 11 is prime with no cleverness at all? Show `try-all`, then step through it.
+6. How many tries would a prime near 4 million take that way?
+7. If 2 divides 10, what other divisor do you know now, without trying it? If both numbers of a pair were large, what would their product be? So how large can the smaller one be?
+8. So when can the search stop? Show `stop-early`, then step through it. At the end, ask why no orange number can divide 11.
+9. Where does the search stop for 9? Show `searches`, then step through it.
+10. What does the search do with 1? Show `one-called-prime`, then step through it.
 
 ## Traps
 
-- **Only the main diagonal.** Ask: "Does the other diagonal hold any numbers?" Let them run `anti-wins`.
-- **Calling 1 prime.** Ask: "Is 1 prime? What should the answer be when there are no primes at all?" Let them run `one-is-not-prime`.
-- **Stopping one step early.** Ask: "Is 25 prime? Which divisor shows it is not?" A search that stops before the root itself accepts squares of primes. Let them run `prime-squares`.
+- **Only the main diagonal.** Ask: "Which cells lie on the other diagonal?" Let them run `anti-wins`.
+- **Calling 1 prime.** Ask: "How many divisors does the search try for 1?" Let them run `one-is-not-prime`.
+- **Stopping one short.** Ask: "Which number shows that 25 is not prime?" A search that stops just before the root calls it prime. Let them run `prime-squares`.
 
 ## Prerequisites
 
-- Grids and their two diagonals.
-- Remainders and divisibility.
-- Why a divisor search only needs to go up to the square root.
+- Reading a grid by row and column numbers that start at 0.
+- Loops with an early return, and the remainder operator.
+- What a square root is.
