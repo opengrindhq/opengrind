@@ -6,6 +6,8 @@ Otherwise, find the longest prefix of the query that is also the start of at lea
 
 Dictionary words are distinct. Matching is case-sensitive, so `A` and `a` are different letters. The order of the returned words does not matter.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= dictionary.length <= 10^5`
