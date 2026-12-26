@@ -1,0 +1,691 @@
+# Code Deployment System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The numbers the steps lean on are in numbers.yaml: every one is an assumption or a sum of them.
+outline: 1
+question: hld-code-deployment-system
+
+hard: >-
+  Copying files to servers is easy. The hard part is that a rollout is always
+  half done: for most of an hour or more, some servers run the new release and
+  some the old. Users must not notice, the system must know exactly which
+  server runs what, and it must be able to stop or go back from any point,
+  even when a server, a controller or the link to a whole region is gone.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    A deployment is a loop over servers, and anyone can write that loop. What
+    makes this question hard is stopping it halfway. So the story starts from
+    the loop, a script that takes one release from server to server, and asks at
+    each step what the world looks like when it stops there: halfway through one
+    server, through a fleet, through a user's visit, through a crash, through a
+    bad release, and through a region that is cut off. Each answer adds one part.
+    A newcomer can picture six servers with three updated, and that picture is
+    the problem in the question; it is paid off in step 5. We follow one release
+    of one service all the way, so the reader always knows what is moving.
+    Numbers come in only three times: one at a time is too slow, copying takes
+    longer than switching, and a careful undo must still be quick.
+
+example:
+  story: >-
+    Meera's team runs Cart, the service behind a shop's cart and checkout
+    pages. Its servers run release 41. Release 42 adds a gift note. We follow
+    42 from Meera's script on six servers to a rollout over
+    {{cart_servers}} in {{regions}}. Asha is shopping the whole time, and must
+    never notice. In later steps we suppose 42 has a fault, a different one
+    each time, and see how far it gets.
+  small: >-
+    The problem to keep in mind, set in the question. Cart has six servers.
+    Meera's script updates them in order. Her laptop dies during the fourth. Servers 1,
+    2 and 3 run release 42. Server 4 has half of 42's files. Servers 5 and 6
+    run 41. Which release is Cart on, and who finishes the job? Nothing wrote it
+    down, so nobody can say. Step 5 pays it off: a record holds each server's target,
+    and each server works towards its own, so the rollout carries on
+    from server 4.
+  values:
+    engineer: Meera
+    shopper: Asha
+    service: Cart
+    old_release: 41
+    new_release: 42
+    servers: ['Server 1', 'Server 2', 'Server 3', 'Server 4', 'Server 5', 'Server 6']
+    regions: [Mumbai, Frankfurt, Singapore, Virginia, 'São Paulo']
+
+scope:
+  asks:
+    - you: What do we receive, and is it already tested?
+      them: 'One finished package per release, code and settings together. It never changes once built. It passed its tests, but it can still be bad.'
+    - you: How many servers, and how are they split?
+      them: '{{fleet_servers}} for all services. The largest service, Cart, has {{cart_servers}}, split evenly over {{regions}}. Each region serves its own shoppers, from its own database.'
+    - you: May two releases of a service run at the same time?
+      them: 'Yes, if no user can tell.'
+    - you: How much of a service can be out at once?
+      them: 'At the evening peak a region needs {{peak_need_share}} of its servers. Rollouts run at any hour.'
+    - you: How fast must a bad release be gone?
+      them: 'Once its failures show, within a few minutes when only a few servers have it, and within about a quarter of an hour at worst. Without waiting for a person.'
+    - you: What does Cart's database allow?
+      them: 'Up to {{conn_limit}} in each region. A server on release 41 opens up to {{old_conns}}, as load needs them.'
+    - you: What if a region loses contact with the others?
+      them: 'It keeps serving its shoppers. It must never be stuck on a release it knows is bad.'
+  must:
+    - Roll a finished release out to every server of a service, in a safe order.
+    - Keep users from ever seeing a half-updated service.
+    - Say exactly which release each server runs, and when we last heard so.
+    - Stop when health is unclear, and go back by itself when it is bad.
+    - Keep one rollout consistent across regions, even when a region is cut off.
+  well:
+    - '{{fleet_servers}} in {{regions}}, with many services shipping at once, many times a day.'
+    - Every region keeps enough servers for its peak during a rollout.
+    - Once its failures show, a bad release is gone within a quarter of an hour at worst.
+  not_now:
+    - Building and testing the release, and who may approve it.
+    - Buying, adding and removing servers.
+    - Turning features on for some users and not others, as an experiment.
+
+numbers_that_matter:
+  - n: checkins_rate
+    decides: 'Every server reports in every few seconds, and that is still a small load. One small service and one database can follow the whole fleet, so load is not the hard part.'
+  - n: one_by_one_days
+    decides: 'One server at a time is safe and far too slow, so servers change in batches, and the size of a batch becomes a decision.'
+  - n: copy_batch_min
+    decides: 'Copying a package to a batch takes longer than switching to it, so the copying has to happen earlier.'
+
+steps:
+  - id: one-script
+    title: Put release 42 on every server
+    reason:
+      kind: requirement
+      says: 'Cart runs release 41 on six servers. Meera has release 42 ready, and wants it on all six.'
+    idea: >-
+      A script with a list of servers. For each one, it copies release 42 from the
+      package store over the old files, and restarts Cart. A package store is a
+      file store that keeps every release ever built. For six servers late at
+      night, this works, and plenty of teams start here.
+    moves: [simplest-design]
+    cost: While a server restarts, it answers nobody.
+    leaves_open: The script is always in the middle of something. Look at one server first.
+    numbers: []
+    term: null
+    pictures: [map:one-script]
+    ask: Cart runs on six servers. What's the simplest way to move them all from release 41 to 42?
+    wrong:
+      - says: 'Log in to each server and copy the files by hand'
+        works_at_a_cost: 'it is the same loop, run by a person who can skip a server or mistype a step'
+    exit: What are the two things the script does to each server?
+
+  - id: out-of-traffic
+    title: Change a server while nobody is using it
+    reason:
+      kind: example
+      says: 'Asha presses "Pay" on Server 1. At that moment the script restarts it. Her request is cut off, and the next shopper gets a page from half-copied files.'
+    idea: >-
+      Shoppers reach Cart through a load balancer, which shares requests out over
+      the servers. So first ask it to send Server 1 nothing new. Give the
+      requests already there up to {{drain_s}} to finish. Then change the files, restart, and
+      ask Cart on that server a test question, its health check. Only when it
+      answers correctly does it take shoppers again. If it never does, it stays
+      out, and the script stops there.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Server 1, in order. No new requests. Asha's payment finishes. Files
+      change. Cart restarts on 42. The health check passes. Requests come back.
+      Asha's next click went to Server 2 the whole time, so she saw nothing.
+    cost: >-
+      The server is out for about {{switch_min}}, plus the copy. A request that
+      runs longer than the wait is still cut off, so long uploads need to be safe to
+      send again.
+    leaves_open: One server is now safe to change. Cart really has {{cart_servers}}.
+    numbers: [drain_s, switch_min, cart_servers]
+    term: connection-draining
+    pictures: [map:out-of-traffic, one-server]
+    ask: Asha is paying on Server 1 when its turn comes. How do we change Server 1 without her noticing?
+    wrong:
+      - says: 'Restart it quickly, and let her browser try again'
+        breaks: 'her payment may already have gone through, so sending it again could charge her twice'
+      - says: 'Put a "back soon" page up while we update'
+        works_at_a_cost: 'honest, but Cart would be closed many times a day'
+    exit: Why does a server wait before it restarts, and what lets it back in?
+
+  - id: batches
+    title: Change many servers without running short
+    reason:
+      kind: number
+      n: one_by_one_days
+      says: 'Cart has {{cart_servers}}. One at a time, {{switch_min}} each, takes {{one_by_one_days}}. The team ships many times a day.'
+    idea: >-
+      Change a batch at once. The size comes from the spare servers. At the
+      evening peak, a region needs {{peak_need_share}} of its servers. So we may
+      take out a tenth, {{region_batch}} of its {{region_servers}}, and still
+      hold another tenth for machines that break. Every region changes a tenth
+      at a time, side by side. The next batch starts only when this one is back
+      and healthy.
+    moves: [breaking-number, options-with-verdicts, deciding-number]
+    options:
+      - try: 'All servers at once'
+        verdict: breaks
+        why: 'Cart is down until they come back'
+      - try: 'One at a time'
+        verdict: breaks
+        why: 'the next release is ready long before this one is out'
+      - try: 'A tenth of each region at a time'
+        verdict: 'our pick'
+    cost: >-
+      Ten batches take {{rolling_min}} before any copying. And a fifth of Cart's
+      servers are extra, half for rollouts and half for breakdowns.
+    leaves_open: For all of that time, some servers run 41 and some run 42.
+    numbers: [cart_servers, switch_min, one_by_one_days, peak_need_share, region_servers, region_batch, rolling_min]
+    term: rolling-update
+    pictures: [map:batches, spare-servers]
+    ask: One server at a time takes {{one_by_one_days}}. How many can we change at once?
+    wrong:
+      - says: 'Half, so it takes only two rounds'
+        breaks: 'at the evening peak, half a region''s servers can''t carry its shoppers'
+      - says: 'A fifth, since a region needs only {{peak_need_share}}'
+        works_at_a_cost: 'one broken machine during a batch, at the peak, and the region is short'
+    exit: How do the spare servers decide the size of a batch?
+
+  - id: side-by-side
+    title: Let releases 41 and 42 serve together
+    reason:
+      kind: example
+      says: 'Asha''s cart page came from a server on 42, so it has a gift note box. She types "Happy birthday" and saves. The save reaches a server on 41, which knows no gift notes, and drops it.'
+    idea: >-
+      We can't avoid the mix, so we make it harmless. Two releases that meet must
+      understand each other, in both directions. So a change ships in two moves.
+      First, add the database column, and roll out a 42 that can read and save a
+      gift note but doesn't show the box. A feature flag, a setting servers read
+      while running, keeps the box hidden. When no server runs 41 any more, turn the flag on.
+      Now every server that gets a note knows what to do with it. Old things are removed
+      the same way, later, when nothing uses them.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Keep each shopper on the same server'
+        verdict: breaks
+        why: 'her server gets its turn too, and all servers in a region share one database'
+      - try: 'A second full set of servers on 42, then move all traffic at once'
+        verdict: 'works at a cost'
+        why: 'twice the servers during a rollout, and pages already open from 41 still send their requests to 42'
+      - try: 'Add first, show it later'
+        verdict: 'our pick'
+    cost: >-
+      A change to what releases say to each other, or store, takes two moves instead of one. The
+      deployment system can't check this for the team: it can only run a test of
+      41 and 42 together before the rollout starts.
+    leaves_open: The flag waits until no server runs 41. How would we know?
+    numbers: []
+    term: expand-and-contract
+    pictures: [map:side-by-side, 'gift-note:dropped', 'gift-note:hidden', 'gift-note:shown']
+    ask: Halfway through, Asha's page comes from release 42 and her save goes to 41. How do we stop her losing the note?
+    wrong:
+      - says: 'Keep her on one server'
+        breaks: 'that server is updated too, and the note has to be read by every server'
+      - says: 'Finish the rollout faster'
+        breaks: 'the mix gets shorter, and she can still land in it'
+    exit: Why does the gift note box stay hidden until the last server has left 41?
+
+  - id: targets
+    title: Write down where every server should be
+    reason:
+      kind: example
+      says: 'The problem from the start: Meera''s laptop dies during Server 4. Three servers run 42, one has half of its files, two run 41. The plan was only in the script, and the script is gone.'
+    idea: >-
+      Keep the plan in a database: for each server, the release it should run,
+      its target. A small program on every server, the agent, asks every
+      {{check_in_s}} "what should I run?" and does the work of step 2
+      itself. A controller moves the rollout on by changing the targets of the
+      next batch. Nothing depends on one program living to the end. If an agent
+      or the controller restarts, it reads the target and carries on. A switch
+      has a time limit, {{switch_limit_min}}. A server that misses it, or fails its
+      health check, stays out of traffic and uses up a place in the tenth. After
+      {{fail_limit}} of them in one region, the rollout stops and Meera is told.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    worked: >-
+      Meera's six servers again. Targets: 42 for Servers 1 to 4, and still 41 for
+      5 and 6. The controller dies. Server 4's agent sees half of 42's files and a
+      target of 42, so it starts its copy again and finishes. A new controller
+      reads the same rows, sees 1 to 4 done, and sets Server 5's target to 42.
+    options:
+      - try: 'Run the script on a server that is backed up'
+        verdict: breaks
+        why: 'it can still die halfway, and only it knows where it was'
+      - try: 'The controller logs in to each server and gives orders'
+        verdict: 'works at a cost'
+        why: 'a server that is off misses its order, so someone must keep track and send it again'
+      - try: 'Record targets, and let each server ask'
+        verdict: 'our pick'
+    cost: >-
+      A server hears of a change up to {{check_in_s}} late. A second controller
+      stands by, and takes over when the first goes quiet. It takes the next
+      controller number, kept in the database. Every write counts only if that
+      number and the rollout's revision are still the ones the writer knows. So an
+      old controller that was only slow, and wakes up again, is refused. Answers to
+      agents carry both numbers, and an agent ignores lower ones than it has heard.
+    leaves_open: The agent says "done", and the record says 42. Is that what the server runs an hour later?
+    numbers: [check_in_s, switch_limit_min, fail_limit]
+    term: desired-state
+    pictures: ['six-servers:targets', map:targets, target-loop]
+    ask: Meera's laptop dies during Server 4. What should have existed so that the rollout simply carries on?
+    wrong:
+      - says: 'Start the script again from Server 1'
+        works_at_a_cost: 'fine if every action is safe to repeat, but someone has to notice, and until then nobody knows what runs where'
+      - says: 'Have the script write a log'
+        breaks: 'a log says what was tried, not what each server should run, and nothing acts on it'
+    exit: Why can a new controller carry on where the dead one stopped?
+
+  - id: reports
+    title: Know what every server really runs
+    reason:
+      kind: example
+      says: 'Server 5 said "done" at 10:20. At 10:40 its disk fails, and it comes back from an old copy, running release 39. The record still says 42, so the gift note box goes on.'
+    idea: >-
+      "Done" is about the past. So with every check-in, the agent reads which
+      package the running program was started from, and sends that package's
+      digest, a fingerprint worked out from its contents. Keep it beside the
+      target, with the time. Three states follow: matches, differs, and unknown,
+      for a server quiet for {{quiet_s}}. Unknown never counts as 42. A rollout is
+      finished, and a flag may go on, only when every server matches or has been
+      removed from the service. Broken and unknown servers also count towards the
+      tenth that may be out, so the next batch is smaller while some are missing.
+      And a server that
+      starts up asks for its target before it takes any shoppers. If nobody
+      answers, it uses the last target it saved on its own disk.
+    moves: [wrong-answer-failing, tiny-example, real-sql]
+    worked: >-
+      At 10:40 Server 5 goes quiet. Half a minute later the list shows it as
+      unknown, last seen on 42. It starts from the old copy, on 39. Its agent
+      asks, hears 42, switches, and passes the health check. Only then does the
+      load balancer send it shoppers.
+    cost: >-
+      {{checkins_rate}} from the whole fleet. Nearly all of them say "no change", so
+      they update memory, not the database. "Exact" means exact as of the last
+      check-in. And a quiet agent isn't a broken server: the load balancer's own
+      health check decides who gets shoppers, or an outage of our system would
+      empty the whole service.
+    leaves_open: We know what runs where. But each server left traffic to copy a gigabyte first.
+    numbers: [quiet_s, checkins_rate]
+    term: digest
+    pictures: [map:reports, 'six-servers:reports', 'six-servers:back']
+    ask: Server 5 told us "done" twenty minutes ago. What could make that wrong now, and how would we find out?
+    wrong:
+      - says: 'Trust the target: we told it to run 42'
+        breaks: 'the target is what we want; a restart, a failed disk or a person can change what runs'
+      - says: 'Count a quiet server as fine until it says otherwise'
+        breaks: 'the flag goes on while a server nobody can see still runs an old release'
+    exit: What are a server's three states, and why isn't unknown the same as done?
+
+  - id: fetch-ahead
+    title: Copy the package before the switch
+    reason:
+      kind: number
+      n: copy_batch_min
+      against: switch_min
+      says: 'One batch pulls {{batch_copies}} of a {{package_gb}} package from one store. That takes {{copy_batch_min}}, more than the switch itself, with the servers out of traffic. The rollout grows from {{rolling_min}} to {{slow_rolling_min}}.'
+    idea: >-
+      Do the slow part while the server still serves. Each agent downloads
+      release 42 into its own folder, beside 41's, and checks its digest. The running
+      release doesn't change. A symlink, a name on disk that points at a
+      folder, says which release is current. To switch, take the server out,
+      point the name at 42's folder, and restart. The name points at one folder
+      or the other, never at half of each. And 41 is still there, one move away.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More package stores, so a batch copies faster'
+        verdict: 'works at a cost'
+        why: 'the copy gets shorter, but servers still sit out of traffic for it, and go back just as slowly'
+      - try: 'Copy ahead, then switch in one move'
+        verdict: 'our pick'
+    cost: >-
+      Room for two or three releases on every disk. All of Cart's copies take
+      {{copy_all_min}} from one store, in the background, and are wasted if 42 turns
+      out bad. A server whose copy isn't ready is skipped until it is.
+    leaves_open: Rollouts are now quick. That is just as true of a bad release.
+    numbers: [batch_copies, package_gb, copy_batch_min, rolling_min, slow_rolling_min, copy_all_min]
+    term: symlink
+    pictures: [folders, 'batch-time:copy-inside', 'batch-time:copy-ahead', map:fetch-ahead]
+    ask: Copying takes longer than restarting, and servers are out of traffic for both. What can we move out of that time?
+    wrong:
+      - says: 'Make the batches smaller'
+        breaks: 'each server is out for less time, but there are more batches, and the same copies come out of the same store'
+      - says: 'Copy over the old files early, and restart later'
+        breaks: 'the running release reads its own files as it works, and would find a mix'
+    exit: What is left to do once a server is out of traffic, and why is going back just as quick?
+
+  - id: canary
+    title: Try release 42 on a few servers first
+    reason:
+      kind: example
+      says: 'Suppose 42 starts well and passes the health check, but fails one request in 200, where 41 fails one in 1,000. Twenty minutes later it is on every server.'
+    idea: >-
+      Real requests find what a health check can't. Put 42 on {{canary_servers}} in
+      one region, Mumbai, and wait. Their shoppers are real. Compare them with
+      {{canary_servers}} that stay on 41, restarted at the same moment, so both sides
+      start equally cold. A health gate reads both sides' failures and
+      response times, and gives one of three answers. Clearly worse: go
+      back at once. Too little to tell, or servers unknown: wait, but for {{wait_limit_min}} at
+      most. Then stop, and tell Meera. As good, after {{watch_min}}: go on.
+    moves: [deciding-number, options-with-verdicts]
+    why_enough: >-
+      At a busy hour, a server gets {{server_rate}}. So in {{watch_min}} the
+      {{canary_servers}} get {{canary_requests}}. A release as good
+      as 41 fails about {{normal_fails}} of them. This one fails about
+      {{bad_fails}}. That gap isn't luck. A fault that hits one request in a
+      million would not show here, and a small service, or a quiet hour, must wait longer to see
+      as many requests.
+    options:
+      - try: 'Compare with yesterday''s failures'
+        verdict: breaks
+        why: 'a sale or a slow database today makes a good release look bad'
+      - try: 'Compare with all of the servers on 41'
+        verdict: 'works at a cost'
+        why: 'they have been running for days with full memory caches, so a freshly started 42 looks slower than it is'
+      - try: 'Compare with as many servers on 41, restarted together'
+        verdict: 'our pick'
+    cost: >-
+      Every release waits {{watch_min}} longer, good or bad. And shoppers do meet
+      a bad one: while it is on trial, one request in twenty in Mumbai reaches it, and
+      one in a hundred over all of Cart.
+    leaves_open: Some faults take longer than {{watch_min}} to show.
+    numbers: [canary_servers, watch_min, wait_limit_min, server_rate, canary_requests, normal_fails, bad_fails]
+    term: canary
+    pictures: [map:canary, canary-fails, gate-answers]
+    ask: Release 42 passes its health check, but fails one request in 200. How do we find out before every server has it?
+    wrong:
+      - says: 'Write a better health check'
+        breaks: 'a test question can''t cover what thousands of real shoppers do'
+      - says: 'Watch the whole service''s failures as the batches go out'
+        works_at_a_cost: 'the first batches are too few to move the average, so more servers get 42 before anyone sees it'
+    exit: Why compare the first few servers with others that were restarted at the same moment?
+
+  - id: go-back
+    title: Go back without waiting for a person
+    reason:
+      kind: example
+      says: 'Suppose 42 slowly fills its memory, and fails after forty minutes. It passed its trial at ten. By the time the first servers fail, every server runs 42.'
+    idea: >-
+      Going back is an ordinary rollout with an old release: set the targets to 41.
+      But it skips what makes a rollout slow. 41 is already on every disk, and
+      already known to work, so there is no copy, no trial and no watching between batches. And it may
+      take out a fifth of a region at once, twice the usual batch: at a tenth,
+      going back takes {{undo_tenth_min}}, past the quarter of an hour we promised. A fifth
+      is all the spare servers there are, so broken and unknown ones come out of it. The health
+      gate watches for as long as the rollout is open, and starts this by itself.
+      It tells Meera afterwards.
+    moves: [deciding-number, options-with-verdicts]
+    worked: >-
+      The time, added up. The gate needs {{detect_min}} of bad readings, so one
+      blip doesn't undo a good release. Then five rounds: agents hear
+      within {{check_in_s}}, and switch in {{switch_min}}. With 42 on every server and none broken,
+      {{undo_worst_min}}. Caught on the first {{canary_servers}}, it is one round:
+      {{undo_canary_min}}.
+    options:
+      - try: 'Fix the fault and ship release 43'
+        verdict: breaks
+        why: 'finding, building and trying a fix takes hours, and shoppers wait'
+      - try: 'Keep 41 running beside 42 on every server, ready to take over'
+        verdict: 'works at a cost'
+        why: 'going back takes seconds, but every server needs memory for two'
+      - try: 'Set the targets back, a fifth at a time'
+        verdict: 'our pick'
+    cost: >-
+      For a few minutes we spend the spare servers we keep for breakdowns. We
+      choose that, because a bad release is the bigger problem. The gate will
+      sometimes undo a good release when something else broke. That costs a second try.
+    leaves_open: Only the servers that got 42 first gave us warning. Some faults appear only once most servers have it.
+    numbers: [undo_tenth_min, detect_min, check_in_s, switch_min, undo_worst_min, undo_canary_min]
+    term: rollback
+    pictures: [undo-time, map:go-back]
+    ask: Every server runs 42 when the first ones start to fail. What is the fastest safe way back, and what can we skip?
+    wrong:
+      - says: 'Roll 41 out the way we rolled 42 out, with a trial first'
+        works_at_a_cost: 'safe, but it spends the watching time on a release that already ran for days'
+      - says: 'Restart every server on 41 at once'
+        breaks: 'the bad release becomes a full outage'
+      - says: 'Page Meera and let her decide'
+        works_at_a_cost: 'she needs minutes to wake up and read; the way back is safe, so it needn''t wait'
+    exit: Which parts of a rollout can a rollback skip, and why?
+
+  - id: regions
+    title: Finish one region before the next
+    reason:
+      kind: example
+      says: 'Suppose a server on 42 opens up to {{new_conns}} when it is busy, where 41 opened {{old_conns}}. Past half of a region''s servers, its database is full, and all five regions get there at the same moment.'
+    idea: >-
+      A trial on a few servers can't show a fault that needs hundreds. So use a whole
+      region as the next trial. Mumbai finishes, and is watched for
+      {{watch_min}}. Then Frankfurt. Then the other three together. The batches
+      stay as they were, a tenth of a region at a time. What goes wrong at
+      full size while Mumbai is watched goes wrong in one region, and the others still run 41.
+      When any region goes back, the rollout is called back, and every region returns
+      to 41, finished ones too.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Mumbai has {{region_servers}}. Busy and all on 41, they hold {{old_region_conns}}, and
+      each server on 42 adds one. At {{full_at}} on 42, the database's
+      {{conn_limit}} are all taken. Right after its restart a server needs only one, and
+      there is still room, so it passes its health check. Later, at the busiest moment, the
+      next connection is refused, whichever release asks. Now both sides fail, and comparing them
+      shows little. So the gate also has fixed limits: past one, in a region that is
+      mid-rollout, it goes back. The first round off 42 already frees connections.
+    cost: >-
+      Once the copies are in place, the whole rollout takes {{rollout_min}}. So Cart
+      can take about {{rollouts_a_day}} a day, one after another. That is still many times
+      a day, but no longer any number. For that time regions run different
+      releases. A shopper's data stays in her region, but anything regions do send each other
+      follows step 4's rule. A quiet hour hides a fault that needs a busy one. So
+      the gate also reads the connections and memory each server uses, a release known to
+      change them waits for Mumbai's evening peak, and the gate watches until the rollout closes.
+    leaves_open: One controller now runs all five regions. What if it can't reach one of them?
+    numbers: [new_conns, old_conns, region_servers, old_region_conns, full_at, conn_limit, rollout_min, rollouts_a_day]
+    term: blast-radius
+    pictures: [connections, waves, map:regions]
+    ask: A fault shows only when half of a region's servers run 42. Which order of servers keeps most shoppers away from it?
+    wrong:
+      - says: 'A bigger trial, say a tenth of the servers'
+        breaks: 'the fault needs half a region'
+      - says: 'All regions together, so they stay the same'
+        breaks: 'they fail together too, and no region is left on a release that works'
+    exit: What does a whole region show that twenty servers can't?
+
+  - id: cut-off
+    title: Let a cut-off region go back, not forward
+    reason:
+      kind: example
+      says: 'Frankfurt is halfway when its link to the rest breaks. A minute later Meera calls 42 back, because its receipts show the wrong tax. Frankfurt can''t hear that.'
+    idea: >-
+      Give each region its own controller, record and package store. The main
+      controller keeps the plan for all regions, and lends each region
+      permission to go forward: a lease, a permission that runs out after
+      {{permission_s}} unless it is renewed. Going back needs no permission. So
+      Frankfurt, cut off, stops handing out 42 within a minute. Its own
+      health gate can still take it back to 41, and so can a person on call
+      there. When the link returns, it reads the plan, sees that this rollout was
+      called back, and goes back. "Called back" is a mark on the rollout that either
+      side can add and nobody can take off. Only a new rollout moves forward again.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Carry on with the last order'
+        verdict: breaks
+        why: 'it spreads a release that was called back'
+      - try: 'Freeze until the link returns'
+        verdict: 'works at a cost'
+        why: 'safe for the plan, but a region that is failing can''t help itself'
+      - try: 'Permission to go forward, freedom to go back'
+        verdict: 'our pick'
+    cost: >-
+      Until the link returns or someone acts there, Frankfurt's shoppers on 42 still see the
+      wrong tax: its own gate sees no failures. And a short break in the link
+      stops a good rollout. A region that went back by itself stays on 41 until
+      a new rollout reaches it.
+    leaves_open: Nothing. This is the final design.
+    numbers: [permission_s]
+    term: lease
+    pictures: [link-lost, map:cut-off]
+    ask: Frankfurt is halfway to 42 and can't reach anyone. What may it decide by itself?
+    wrong:
+      - says: 'Finish the rollout, so that at least the region is on one release'
+        breaks: 'the mix is harmless, but 42 may have been called back since'
+      - says: 'Go straight back to 41 whenever the link breaks'
+        works_at_a_cost: 'every break in a link undoes a good release, and moves servers for nothing'
+    exit: Why does going forward need permission, when going back doesn't?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-forward
+      title: Release 42 goes out
+      lines:
+        - Meera asks for release 42. The main controller opens a rollout, if Cart has none open.
+        - Every region's package store gets a copy, and each agent downloads it beside 41.
+        - Mumbai's controller sets the first few servers' targets to 42, and their agents switch.
+        - The health gate compares them with servers on 41, and says go on.
+        - Mumbai's controller moves a tenth of its servers at a time, and each agent reports the digest it runs.
+        - Mumbai is watched. Then the main controller lets Frankfurt go, and then the other three.
+        - Every server reports 42. The rollout closes, and Meera turns the gift note flag on.
+    - id: flow-back
+      title: A region goes back
+      lines:
+        - Halfway through Mumbai, requests start to fail, and the health gate says go back.
+        - Mumbai's controller stops the batches and sets targets back to 41, a fifth of its servers at a time.
+        - Their agents ask and hear 41. They leave traffic, point the name at 41's folder and restart.
+        - The health check passes and they serve again. The next fifth follows.
+        - The main controller marks the rollout as called back. No region may go on, and any other with servers on 42 goes back too.
+        - Every server reports 41, and Meera gets the readings that decided it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: two-at-once
+    title: 'Two rollouts at once, and an urgent fix'
+    covers: 'one open rollout per service, taken with one conditional write; what happens to release 43 when 42 is halfway; which waits an urgent fix may skip and the minutes that leaves, and why the first few servers is never one of them; services that depend on each other, and which goes first'
+  - id: no-way-back
+    title: 'When going back is not safe'
+    covers: 'data that 42 wrote and 41 must read; dropping a column only after the last release that uses it can no longer be wanted; marking a release that must only go forward; turning the flag off first, and pages still open with the box'
+    pictures: [column-life]
+  - id: health-gate
+    title: 'How the health gate decides'
+    covers: 'why a bad answer needs two minutes and a good one ten; services with few requests; watching orders placed as well as errors; what to compare with once a region has no server left on 41; what it does when the readings stop'
+  - id: many-copies
+    title: 'Getting one package to thousands of servers'
+    covers: 'one copy across each long link, then local copies; servers passing pieces to each other when the package is large; checking the digest on arrival; signed packages, since an agent runs whatever it is told'
+    pictures: [package-tree]
+  - id: deployer-down
+    title: 'When the deployment system itself is down'
+    covers: 'services keep serving; what a restarted controller waits for before it judges anyone quiet; servers that start or are added mid-rollout and which release they get; losing the main region and its record; an old main controller that wakes up; how the system updates its own agents'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'a second full set of servers with one traffic switch; replacing servers with new machine images; containers under an orchestrator such as Kubernetes, and what it gives you of this design and what it does not'
+
+pictures:
+  - id: question
+    shows: 'Release 42 on its way over a fleet of servers while Asha shops'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: six-servers
+    shows: 'Cart''s six servers: what runs where when the script dies, then targets, then reports'
+    kind: 'row of servers and a small table, four stages'
+    look: sketch
+    where: [question, targets, reports]
+    stages: [stopped, targets, reports, back]
+    note: 'the question shows only the stopped stage; targets adds the "should run" row; reports adds "runs" and an unknown server; back shows it on 39'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-script, out-of-traffic, batches, side-by-side, targets, reports, fetch-ahead, canary, go-back, regions, cut-off]
+    note: 'the script leaves at targets, when the controller, its record and the agents come; the flags box comes at side-by-side; the server list at reports; metrics and the health gate at canary; go-back changes the gate''s arrow; the main and regional controllers split at cut-off. It draws one region; the final text says each region has its own copy. No arrow pairs between the same two boxes.'
+  - id: one-server
+    shows: 'Server 1 leaves traffic, changes and comes back, while Asha pays'
+    kind: 'numbered sequence'
+    look: sketch
+    where: out-of-traffic
+  - id: spare-servers
+    shows: 'A region''s servers: needed at the peak, one batch out, spare'
+    kind: 'bar to scale'
+    look: clean
+    where: batches
+  - id: gift-note
+    shows: 'A gift note sent from a page of 42 to a server on 41, then the box hidden, then shown'
+    kind: 'side by side, three stages'
+    look: sketch
+    where: side-by-side
+    stages: [dropped, hidden, shown]
+  - id: target-loop
+    shows: 'An agent asks, compares and acts'
+    kind: 'loop, animated'
+    look: sketch
+    where: targets
+  - id: folders
+    shows: 'Two release folders on one disk, and the name that points at one'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: fetch-ahead
+  - id: batch-time
+    shows: 'One batch''s time out of traffic, copying inside it and ahead of it'
+    kind: 'bands on a time axis, to scale'
+    look: clean
+    where: fetch-ahead
+    stages: [copy-inside, copy-ahead]
+  - id: canary-fails
+    shows: 'Failed requests in ten minutes on the two groups of servers'
+    kind: 'bar chart to scale'
+    look: clean
+    where: canary
+  - id: gate-answers
+    shows: 'The gate''s three answers, each with a case'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: canary
+  - id: undo-time
+    shows: 'The way back, minute by minute, at worst and from the first servers'
+    kind: 'bands on a time axis'
+    look: clean
+    where: go-back
+  - id: connections
+    shows: 'Mumbai''s database connections as more servers run 42, against the limit'
+    kind: 'chart, to scale'
+    look: clean
+    where: regions
+  - id: waves
+    shows: 'The rollout''s order over five regions, with the watching time'
+    kind: 'bands on a time axis'
+    look: clean
+    where: regions
+  - id: link-lost
+    shows: 'Frankfurt loses its link, its permission runs out, and the link returns'
+    kind: 'numbered timeline'
+    look: sketch
+    where: cut-off
+  - id: flow-forward
+    shows: 'Release 42 goes out'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-back
+    shows: 'A region goes back'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: column-life
+    shows: 'A column''s life: added, used, unused, dropped, and where going back is safe'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: package-tree
+    shows: 'One package going to each region''s store, then to its servers'
+    kind: 'tree, animated'
+    look: sketch
+    where: 'go deeper'
