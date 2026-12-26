@@ -1,5 +1,5 @@
 def minimum_subarray_length(nums, k):
-    # Wrong on purpose: adds the numbers instead of OR-ing them.
+    # Wrong on purpose: adds the values instead of OR-ing them.
     best = -1
     n = len(nums)
     for start in range(n):

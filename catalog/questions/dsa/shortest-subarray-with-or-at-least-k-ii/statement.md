@@ -1,6 +1,8 @@
-You get a list `nums` of non-negative integers and a number `k`.
+You get a list `nums` of non-negative integers and an integer `k`.
 
-Call a run of neighbouring entries good when the bitwise OR of its entries is at least `k`. A single entry counts as a run. Find the length of the shortest good run. If no run is good, return `-1`.
+A run is one or more neighbouring values of `nums`. Call a run good when the bitwise OR of its values is at least `k`. Return the length of the shortest good run. If no run is good, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
