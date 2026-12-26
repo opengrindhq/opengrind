@@ -1,10 +1,12 @@
-You are provided a string `s` made entirely of characters `'a'` and `'b'`.
+You are given a string `s` made only of the letters `'a'` and `'b'`.
 
-Each turn lets you pick one non-empty subsequence of the current string that is a palindrome and remove it; the remaining characters keep their order and form the string for the next turn.
+In one turn, you remove one non-empty subsequence of the current string that is a palindrome. The letters left keep their order and form the string for the next turn.
 
-Compute the minimum number of turns needed to reduce `s` to an empty string.
+Return the smallest number of turns that empties `s`.
 
-A subsequence is derived by omitting characters without modifying the order of what remains. A palindrome reads the same backwards and forwards.
+<figure data-figure="question"></figure>
+
+A subsequence is what remains after crossing out any number of letters, possibly none, without changing the order of the rest. A palindrome reads the same forwards and backwards.
 
 ## Constraints
 
