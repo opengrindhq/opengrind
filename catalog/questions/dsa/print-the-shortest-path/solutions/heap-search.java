@@ -14,14 +14,16 @@ class Solution {
         heap.add(new long[] {0, 1});
         while (!heap.isEmpty()) {
             long[] top = heap.poll();
+            long dist = top[0];
             int town = (int) top[1];
-            if (top[0] > best[town]) continue;
+            if (dist > best[town]) continue;
             for (int[] road : graph[town]) {
                 int nxt = road[0];
-                if (top[0] + road[1] < best[nxt]) {
-                    best[nxt] = top[0] + road[1];
+                long arrival = dist + road[1];
+                if (arrival < best[nxt]) {
+                    best[nxt] = arrival;
                     cameFrom[nxt] = town;
-                    heap.add(new long[] {best[nxt], nxt});
+                    heap.add(new long[] {arrival, nxt});
                 }
             }
         }

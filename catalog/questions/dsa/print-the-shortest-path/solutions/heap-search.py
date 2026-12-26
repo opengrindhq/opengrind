@@ -15,10 +15,11 @@ def shortest_route(n, edges):
         if dist > best[town]:
             continue
         for nxt, w in graph[town]:
-            if best[nxt] is None or dist + w < best[nxt]:
-                best[nxt] = dist + w
+            arrival = dist + w
+            if best[nxt] is None or arrival < best[nxt]:
+                best[nxt] = arrival
                 came_from[nxt] = town
-                heapq.heappush(heap, (best[nxt], nxt))
+                heapq.heappush(heap, (arrival, nxt))
     if best[n] is None:
         return [-1]
     route = [n]
