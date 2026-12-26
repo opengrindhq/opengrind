@@ -1,5 +1,5 @@
 def missing_integer(nums: list[int]) -> int:
-    # Wrong on purpose: steps up past the sum once, then stops, even when the next value is in the list too.
+    # Wrong on purpose: goes up from the sum only once, even when the next number is in the list too.
     total = nums[0]
     for i in range(1, len(nums)):
         if nums[i] != nums[i - 1] + 1:

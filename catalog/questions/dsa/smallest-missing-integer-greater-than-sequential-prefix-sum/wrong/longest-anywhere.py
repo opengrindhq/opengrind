@@ -1,5 +1,5 @@
 def missing_integer(nums: list[int]) -> int:
-    # Wrong on purpose: uses the longest climbing run anywhere in the list, not the one at the start.
+    # Wrong on purpose: keeps the longest run anywhere in the list, not the stretch at the front.
     best_len, best_sum = 0, 0
     for i in range(len(nums)):
         length, total = 1, nums[i]
