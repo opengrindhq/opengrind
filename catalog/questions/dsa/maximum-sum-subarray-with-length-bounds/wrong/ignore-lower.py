@@ -1,5 +1,5 @@
 def max_sum_with_length_bounds(profit: list[int], low: int, high: int) -> int:
-    # Wrong on purpose: the lower limit is ignored, so runs of any length up to high count.
+    # Wrong on purpose: the lower limit is ignored, so runs of 1 to high days count.
     n = len(profit)
     prefix = [0] * (n + 1)
     for k in range(n):
