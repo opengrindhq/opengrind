@@ -1,0 +1,730 @@
+# Data Versioning: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an id in
+# figures.yaml (map:<step> is the growing map's stage; <figure>:<group> is a staged figure's group).
+#
+# Numbers, all assumptions or worked out from them (numbers.yaml computes them):
+#   given: rows 50 million, row_bytes 200, saves_per_day 1,000, rows_per_save 20, chunk_bytes 16 KB, entry_bytes 50
+#   table_bytes = rows x row_bytes                              = 10 GB
+#   copies_per_day = table_bytes x saves_per_day                = 10 TB a day
+#   rows_per_chunk = chunk_bytes / row_bytes                    = 80 on average
+#   long_chunk_bytes = 2 x chunk_bytes                          = 32 KB: chunks vary in size, and a changed row is
+#                      likelier to sit in a long one, so the chunk it rewrites is about twice the average
+#   save_chunk_bytes = rows_per_save x long_chunk_bytes         = about 640 KB, the rows spread over the table
+#   list_bytes = (table_bytes / chunk_bytes = 625,000 chunks) x 50 = about 31 MB
+#   entry_bytes = a 32-byte name and the last key under it (names print as 64 letters and digits)
+#   tree_save_bytes = as much again for the lowest list pieces, and all of the small lists above = about 1.4 MB
+#   year_bytes = tree_save_bytes x saves_per_day x 365          = about 500 GB a year
+#
+# The short ids (2fdb, ee03, ...) are the first four characters of real SHA-256 names of the eight-row
+# tables below. Say once that real ids are 64 characters, shortened here. Always quote them in YAML.
+# A chunk's text is its rows ("Chair 90", newline, "Desk 200"). A list piece's text is one line for each child,
+# "to <last key> <full name>". A commit's text is "root <name>", "parent <id>" for each parent, who, day, message.
+outline: 1
+question: hld-data-versioning
+
+hard: >-
+  Keeping old copies is the easy part. The hard part is that many people edit at
+  once. When two teams' edits come together, the system must tell a real clash
+  from a harmless difference, and it can't do that by comparing their two
+  tables. It must never settle a clash by quietly dropping one side. And all this
+  has to be cheap for a table far too big to copy at every save.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-requirement, one-hard-idea]
+  why: >-
+    The question is about two people editing one table, so it opens on that: Mira
+    and Tom both change the price of a Lamp, and Mira's price is gone with no
+    word to anyone. A newcomer sees the fault at once. A version number on each
+    row would stop the lost edit, and the story says so. It leaves two gaps: the
+    old price is still overwritten, and nobody can prepare two weeks of edits
+    apart. So we keep versions. Steps 2 to 6 grow by requirement, from a full copy per save to a small, named
+    record of each. Steps 7 to 9 then return to Mira and Tom, and the Lamp finally
+    gets a proper answer. The one hard idea is the three-way merge, taught slowly on
+    two rows. Steps 10 and 11 close the two gaps that good answers often leave: a
+    clash no single row shows, and two merges that finish together. All of it uses
+    one table of eight rows, small enough to draw whole.
+
+example:
+  story: >-
+    A furniture shop keeps one price table. Mira works in Costs and raises prices
+    when suppliers do. Tom works in Promotions and is preparing a spring sale. Both
+    change the price of a Lamp, now 40: Mira to 44, Tom to 36. Before that, on Tuesday, Mira
+    moved a Mug from 12 to 14, and a customer still holds Monday's quote. Later Leo,
+    in Catalogue, lands a one-row fix while Tom's merge is still open.
+  small: >-
+    Eight rows, in key order: Chair 90, Desk 200, Lamp 40, Mug 12, Rug 60, Set 260
+    (one desk and one chair, sold together), Shelf 75, Vase 30. Two rows to a chunk, so four chunks. Tuesday: Mug 14. Mira's
+    branch: Lamp 44, Set 280, Shelf 80. Tom's branch: Chair 70, Lamp 36, Rug 50. Merged, once people have decided: Chair 70, Desk 200, Lamp
+    36, Mug 14, Rug 50, Set 265, Shelf 80, Vase 30. Leo's fix: Vase 32.
+  values:
+    people: ['Mira, Costs', 'Tom, Promotions', 'Leo, Catalogue']
+    branches: ['main', 'costs', 'spring', 'fixes']
+    monday: '2fdb'
+    tuesday: 'ee03, parent 2fdb'
+    mira_thursday: '0a22, parent ee03, on costs; then main moves to it'
+    tom_friday: '35b1, parent ee03, on spring'
+    tom_merge: 'd06d, parents 0a22 and 35b1'
+    leo_fix: 'c7de, parent 0a22, reaches main while Tom''s merge is open'
+    second_merge: '2de1, parents c7de and d06d'
+    next_week: 'f773, parent 0a22, on costs: Desk 210; merged into main as 663c, parents 2de1 and f773'
+    monday_chunks: '42d3 (Chair, Desk), 796d (Lamp, Mug), 3197 (Rug, Set), de0b (Shelf, Vase)'
+    monday_tree: 'root 4be1 over b12c and 45c1'
+    tuesday_tree: 'root c12a over 359d and 45c1; the new chunk is ba1b (Lamp 40, Mug 14)'
+    quote: '10 mugs: 120 on Monday, 140 if worked out again on Friday'
+
+scope:
+  asks:
+    - you: How big is the table, and how much does a save change?
+      them: '{{rows}}, about {{table_bytes}}. A save changes a few rows, about {{rows_per_save}}.'
+    - you: What does "exactly" mean for a past version?
+      them: The same rows with the same values, however long ago. And a report must be able to say which version it used.
+    - you: Does every row have a key that never changes?
+      them: Yes, an item code. We'll use the item's name in examples.
+    - you: May the system settle a clash between two teams by itself?
+      them: No. It shows both values, and a person decides.
+    - you: Do teams see each other's edits as they type?
+      them: No. A team sees another's edits only when someone brings them in on purpose.
+    - you: Does the price table stand alone?
+      them: Start with one table. Later, several may need to change together.
+  must:
+    - Record every save, with who made it, when and why.
+    - Give back any past version exactly.
+    - Let each team work without seeing, or being changed by, another team's unfinished edits.
+    - Combine two teams' edits, and show every clash to a person.
+  well:
+    - 'A table of {{table_bytes}}, and {{saves_per_day}}, most of them small.'
+    - A save costs about as much as what it changed, not as much as the table.
+    - 'Correct before fast: a merge may take minutes, or wait a day for a person.'
+  not_now:
+    - Two people typing in the same cell, live.
+    - Fast sums and charts over the prices. Those read a finished version.
+    - Working out what the prices should be.
+
+numbers_that_matter:
+  - n: table_bytes
+    decides: 'We can''t copy the whole table at every save, or read all of it to see what changed.'
+  - n: saves_per_day
+    decides: 'What each save writes adds up. It is a small rate for a database, so one can order every save.'
+  - n: rows_per_save
+    decides: 'Nearly all of the table is the same from one version to the next, so versions should share it.'
+
+steps:
+  - id: one-table
+    title: Share one price table
+    reason:
+      kind: requirement
+      says: 'Several teams read and change the same prices.'
+    idea: >-
+      One database table, a row per item, behind a price service. An analyst opens
+      the prices, edits, and presses Save. The service writes the changed rows in
+      place. Then run the opening day through it. Mira and Tom both open the table
+      while the Lamp is 40. Mira saves 44. Tom, still looking at 40, saves 36. The
+      table did what it was told, and Mira's edit is gone. This is a lost update.
+    moves: [simplest-design, numbered-flow]
+    cost: A save destroys what was there before.
+    leaves_open: >-
+      Two faults. Nobody was told that two people changed the Lamp. And the old price is
+      gone, so nobody can look back. A version number on each row would fix the first: Tom's save
+      is refused, because the Lamp has moved on since he opened it. But the old price is still
+      overwritten, and nobody can prepare two weeks of prices apart from the others. So we keep versions.
+    numbers: []
+    term: lost-update
+    pictures: [map:one-table]
+    ask: What's the simplest way for several teams to share and edit one price table?
+    wrong:
+      - says: 'Email a spreadsheet around'
+        breaks: 'each team soon has its own table, and nobody knows which one is right'
+      - says: 'Lock the table while someone edits'
+        works_at_a_cost: 'no edit is lost, but Tom''s sale takes days to prepare, and nobody else could change a price until he finished'
+      - says: 'Give each row a version number, and refuse a save made from an old one'
+        works_at_a_cost: 'Tom''s save is refused, so no edit is lost in silence. But Mira''s save still destroys the old price, and nobody can prepare edits for two weeks'
+    exit: Mira saved 44 and Tom saved 36. Why does nothing in the table show that two people changed the Lamp?
+
+  - id: full-copy
+    title: Reproduce Monday's prices
+    reason:
+      kind: example
+      says: >-
+        On Monday a customer was quoted 120 for 10 mugs, at 12 each. On Tuesday the
+        Mug went to 14. On Friday the customer asks how we got 120, and the same sum
+        now gives 140.
+    idea: >-
+      Never change a version once it's saved. A save writes a whole new copy of the
+      table to a new file, and marks that file as the latest. Monday's file still says 12, so Monday's quote can be worked
+      out again. Such a copy, fixed forever, is a snapshot. Getting an old version back is just reading its file.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Restore last night''s backup'
+        verdict: breaks
+        why: 'a price saved at 10:00 and changed at 15:00 is in no backup'
+      - try: 'Write a full new copy at every save'
+        verdict: 'our pick'
+        why: 'the simplest thing that is exact, though every save writes the whole table'
+    cost: 'Every save writes the whole table again: {{table_bytes}} to change a few rows.'
+    leaves_open: 'At {{saves_per_day}}, the copies pile up fast.'
+    numbers: [table_bytes, saves_per_day]
+    term: snapshot
+    pictures: [map:full-copy, monday-quote]
+    ask: The Mug was 12 on Monday and is 14 now. What must we stop doing, so Monday's quote can be worked out again?
+    wrong:
+      - says: 'Use the nightly backups'
+        breaks: 'they hold one version a day, and miss every version saved and replaced between two nights'
+      - says: 'Keep a log of who changed what, beside the table'
+        works_at_a_cost: 'it can work if every change is in it, but the table and the log must never disagree, and an old version has to be worked out by undoing changes'
+    exit: Why can Monday's quote be worked out again once a save never changes an old file?
+
+  - id: chunks
+    title: Store only what changed
+    reason:
+      kind: number
+      n: copies_per_day
+      against: save_chunk_bytes
+      says: 'Full copies come to {{copies_per_day}} a day, and nearly every row in them is the same as before.'
+    idea: >-
+      Sort the rows by key and cut the table into chunks, each a run of neighbouring
+      rows, about {{chunk_bytes}}. A version is now a short file: the list of its
+      chunks, in order. A save writes new chunks only where a row changed, and a new
+      list. The list points at the old chunks for everything else. Old chunks are
+      never touched, so Monday's list still gives Monday's table. This is
+      copy-on-write. A chunk ends where a row's key says so, not after a count of rows, so a new
+      item rarely changes more than the chunk it falls in. (How, in Go deeper.)
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep one full copy and every change since, and replay them'
+        verdict: 'works at a cost'
+        why: 'the smallest to store; but getting a version back means a replay, and so does comparing two'
+      - try: 'Keep every old row in the table, with the times it was valid'
+        verdict: 'works at a cost'
+        why: 'a good answer for one line of history; when each team needs its own, every row must also say whose lines it is in'
+      - try: 'Share unchanged chunks between versions'
+        verdict: 'our pick'
+        why: 'every version is read the same way, old or new, on any team''s line'
+    worked: >-
+      Monday is four chunks: Chair and Desk, Lamp and Mug, Rug and Set, Shelf and
+      Vase. On Tuesday the Mug goes to 14. We write one new chunk, Lamp 40 and Mug
+      14, and a new list. The other three are shared.
+    cost: >-
+      One changed row rewrites its whole chunk. Chunks vary in size, and a changed row is likelier
+      to sit in a long one, so a save of {{rows_per_save}} spread over the table writes about
+      {{save_chunk_bytes}}. And reading a version now means many small reads instead of one big one.
+    leaves_open: >-
+      One chunk now serves hundreds of versions. If anything ever changes that
+      chunk, it changes all of them.
+    numbers: [copies_per_day, chunk_bytes, save_chunk_bytes, rows_per_save]
+    term: copy-on-write
+    pictures: [map:chunks, 'shared-chunks:chunks']
+    ask: Tuesday's table differs from Monday's by one row. How can we keep both without storing the table twice?
+    wrong:
+      - says: 'Compress the copies'
+        breaks: 'each copy gets a few times smaller, but every save still reads and writes the whole table'
+      - says: 'Store just the changed rows and replay them'
+        works_at_a_cost: 'it''s the smallest to store, but an old version must be rebuilt from the last full copy, and comparing two versions means rebuilding both'
+      - says: 'Cut the table after every {{rows_per_chunk}}'
+        breaks: 'one new item near the top pushes every later row along, so every later chunk changes'
+    exit: Tuesday changed one mug. What was written, and what do Monday and Tuesday share?
+
+  - id: hash-names
+    title: Name each piece by its content
+    reason:
+      kind: example
+      says: >-
+        Someone runs a clean-up script that rewrites chunk 2 in place, with the Mug at 13.
+        Every version that shares chunk 2 now says 13. Monday's quote gives 130, and
+        nothing shows that anything happened.
+    idea: >-
+      Stop numbering the chunks. Run each chunk's bytes through a hash function, such as SHA-256, which
+      turns any content into a short fixed-length name. Change one digit and the name
+      comes out completely different. Store the chunk under that name. Do the same
+      to the list: its content is the chunks' names, so its own name covers every
+      row. When we read a piece, we hash it again; if the result isn't its name, the piece is
+      damaged, and we say so instead of returning it. There is no "change this chunk" any
+      more, because different content has a different name. This is
+      content addressing. It also stores equal chunks once, and makes writing the same chunk twice harmless.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The chunk "Lamp 40, Mug 12" is named 796d (shortened from 64 characters). With
+      Mug 14 it is ba1b. A script that writes 13 into 796d is caught at the next read, because
+      the content no longer hashes to 796d.
+    cost: >-
+      A hash for every piece written or read, which is quick beside fetching it. And a hash only detects damage.
+      Repairing it takes a good copy, so the store still keeps replicas and a backup.
+    leaves_open: >-
+      The list. It now holds a name for every chunk, and it's written whole at every save.
+    numbers: []
+    term: content-addressing
+    pictures: [map:hash-names, tampered]
+    ask: One chunk serves hundreds of versions. How would we know if somebody had changed it?
+    wrong:
+      - says: 'Make the files read-only'
+        breaks: 'a permission can be lifted and a disk can still go bad, and neither leaves a sign in Monday''s version'
+      - says: 'Number the chunks and store a checksum beside each'
+        works_at_a_cost: 'it catches a bad disk, but not a script that rewrites the chunk and its checksum together; a name held in the list catches that. And the same chunk saved twice gets two numbers'
+    exit: Why can't a chunk be changed in place without the next reader noticing?
+
+  - id: hash-tree
+    title: Stop rewriting the whole list
+    reason:
+      kind: number
+      n: list_bytes
+      against: save_chunk_bytes
+      says: >-
+        The list of chunk names is {{list_bytes}}. A save writes it all again, to go with about
+        {{save_chunk_bytes}} of changed chunks. It would work, but the list would be
+        nearly all of what we store.
+    idea: >-
+      Do to the list what we did to the table. Cut it into pieces by key, so a new chunk
+      changes only the piece it falls in. Name each piece by its content, and put a smaller list of
+      those on top, until one piece is left, the root. Each entry holds a name and the last key
+      under it, so one row is found from the root down. This is a Merkle tree. A changed row changes
+      its chunk, the list pieces above it, and the root, and the rest keep their names. So the
+      root's name stands for the whole table. The tree also gives us something for free: what
+      changed between two versions. Start at both roots and go down only where the names differ.
+      Equal names mean equal rows, so everything under them is skipped. This is a diff.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Monday's root is 4be1, over b12c and 45c1. Tuesday's is c12a, over 359d and 45c1.
+      The right side has the same name, 45c1, so four rows are skipped unread. On the left, 42d3
+      is in both, and only 796d and ba1b differ. Open those two: Lamp is the same,
+      Mug went from 12 to 14.
+    cost: >-
+      Finding one row takes a few reads, from the root down. A save writes list pieces too: about
+      {{tree_save_bytes}} in all, for {{rows_per_save}} spread over the table. A year of saves comes to about
+      {{year_bytes}}, against {{copies_per_day}} a day for full copies.
+    leaves_open: A root says what the table held. It doesn't say who changed it, or when, or what came before.
+    numbers: [list_bytes, save_chunk_bytes, tree_save_bytes, rows_per_save, year_bytes, copies_per_day]
+    term: merkle-tree
+    pictures: [map:hash-tree, 'two-trees:compare', save-size]
+    ask: A one-row fix writes one new chunk, and then the whole list of names again. How can we write less of the list?
+    wrong:
+      - says: 'Use bigger chunks, so the list is shorter'
+        works_at_a_cost: 'the list shrinks, but every changed row now rewrites a bigger chunk'
+      - says: 'Keep only what changed in the list'
+        works_at_a_cost: 'saves are small, but reading a version means going back through every earlier list'
+    exit: How does the tree find the one changed Mug without reading the other rows?
+
+  - id: commits
+    title: Record who changed what, and why
+    reason:
+      kind: requirement
+      says: 'Finance asks who raised the Mug, when, and why. A root can''t answer.'
+    idea: >-
+      Each save also writes a commit: a small record with the root's name, the commit
+      it was built on (its parent), who, when, and a one-line reason. A commit is named by its hash like
+      everything else, and that name is the version's id. Follow the parents back and
+      you have the full history. To get a version back, read its commit, then its
+      root, then the pieces below, checking each name. A report writes down the
+      commit id it used. "The latest prices" is a different table every day; an id is always the same one.
+      Who last changed the Mug? Walk back through the parents, comparing the Mug in each commit with its
+      parent; one tree walk each. A price that hasn't changed for a year makes that a long walk,
+      so an index keeps, for each item, the commits that changed it. (At a merge, step 8 says which parent to follow.) It can be rebuilt from the commits.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Commit ee03: root c12a, parent 2fdb, Mira, Tuesday, "Mug now 14". Monday's quote was worked out
+      from 2fdb. On Friday we open 2fdb, reach the Mug at 12, and get 120 again.
+    cost: >-
+      A report that keeps only a date gets whichever version was latest at that moment, if we can still tell.
+      So the reports have to change too, and save the id.
+    leaves_open: >-
+      There's still one line of history. Tom's sale takes two weeks to prepare, and
+      half-finished sale prices would be the latest for everyone.
+    numbers: []
+    term: commit
+    pictures: [map:commits, commit-record, 'history:commits']
+    ask: A root names the table's content. What else must we write down at each save?
+    wrong:
+      - says: 'Use the root''s name as the version''s id'
+        breaks: 'put the Mug back to 12 and the root is Monday''s again, so two different saves would share one id'
+      - says: 'Number the versions 1, 2, 3'
+        works_at_a_cost: 'easy to say, but a number proves nothing about the content; keep it as a label beside the id'
+    exit: Why should a report store a commit id and not "the latest prices"?
+
+  - id: branches
+    title: Keep each team's edits apart
+    reason:
+      kind: requirement
+      says: >-
+        Tom needs two weeks to prepare the spring sale, and Mira is raising prices in the
+        same days. Neither may see or change the other's unfinished prices.
+    idea: >-
+      A branch is a name that points at one commit. `main` is the branch with the prices
+      everyone uses. On Wednesday Tom starts `spring` and Mira starts `costs`, both
+      at Tuesday's commit. Starting a branch writes one small row, and copies no prices. A
+      save on `spring` makes a commit whose parent is the one `spring` pointed at, then moves `spring` to
+      it. `main` and `costs` don't move, so nobody on them sees anything. The team
+      still shares every unchanged chunk with everyone.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Give each team its own copy of the table'
+        verdict: 'works at a cost'
+        why: 'the disk is affordable, but a plain copy forgets which version it was made from, and we need that to combine them'
+      - try: 'Add a team column to every row'
+        verdict: 'works at a cost'
+        why: 'every query must remember to filter by team; one that forgets shows Tom''s half-done prices to everyone'
+      - try: 'A named pointer to a commit'
+        verdict: 'our pick'
+    cost: >-
+      A branch left alone falls behind `main`. The longer it lives, the more there is to sort
+      out when it comes back. So a team with a long job brings `main`'s changes into its branch now and then.
+    leaves_open: >-
+      Both teams finish. `main` hasn't moved since Mira began, so it simply moves up to
+      her commit. Tom's branch doesn't have her edits, and `main` doesn't have his.
+    numbers: []
+    term: branch
+    pictures: [map:branches, 'history:branches']
+    ask: Tom needs two weeks of edits that nobody else sees. What's the least we have to store to start?
+    wrong:
+      - says: 'Copy the whole table for Tom'
+        works_at_a_cost: 'it keeps the teams apart, but a plain copy doesn''t remember which version it began from'
+      - says: 'Hide Tom''s rows until the sale starts'
+        works_at_a_cost: 'every reader must know the rule, and one that doesn''t shows unfinished prices'
+    exit: Why does starting a branch cost almost nothing, however big the table is?
+
+  - id: three-way
+    title: Combine two teams' edits
+    reason:
+      kind: example
+      says: >-
+        `main` says Rug 60 and Shelf 80. Tom's branch says Rug 50 and Shelf 75. Three more rows
+        differ, but start with these two. Which side changed the Rug, and which the Shelf? The two tables alone can't say.
+    idea: >-
+      Look at a third table: the last commit both sides share, the merge base. We find it by
+      following parents back from both. Here it's Tuesday's, ee03. Now each row has three
+      values. If only one side moved away from the base, take that side. This is a
+      three-way merge. The tree makes it quick: diff the base against each side, and look
+      only at rows that changed. Once every row is settled, the result is saved as a commit with two parents, so
+      the next merge starts from here and doesn't ask the same questions again.
+      To find who last changed a row, follow the parent with the same value at a merge; if neither has it, the merge decided it.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Take the newer table'
+        verdict: breaks
+        why: 'Tom''s Friday table has the Shelf at 75, so Mira''s 80 is undone, though Tom never touched it'
+      - try: 'Compare the two tables row by row'
+        verdict: breaks
+        why: 'it shows that a row differs, not who changed it'
+      - try: 'Compare both with the version they started from'
+        verdict: 'our pick'
+    worked: >-
+      Rug: base 60, main 60, spring 50. Only Tom changed it, so 50. Shelf: base 75, main 80, spring
+      75. Only Mira changed it, so 80. A row with the same value in all three is never even read.
+    cost: >-
+      A walk back to find the base, and two tree diffs. That grows with how far the two
+      branches have drifted, not with the table.
+    leaves_open: One row is left, the Lamp. Both sides changed it.
+    numbers: []
+    term: three-way-merge
+    pictures: [map:three-way, 'three-tables:base', 'history:three-way']
+    ask: '`main` has the Rug at 60 and Tom''s branch has it at 50. How do we know which is the new price?'
+    wrong:
+      - says: 'Take whichever was saved last'
+        breaks: 'Tom saved last with the Shelf at 75, so Mira''s 80 would be undone by someone who never touched it'
+      - says: 'Ask a person about every row that differs'
+        works_at_a_cost: 'nothing is lost, but most rows have only one side''s change, and people stop reading a long list'
+    exit: What does the merge base tell us that the two tables can't?
+
+  - id: conflicts
+    title: Stop when both changed the same row
+    reason:
+      kind: example
+      says: 'The Lamp was 40 in the base. `main` now says 44 and Tom''s branch says 36. The rule from the last step has no answer.'
+    idea: >-
+      Don't pick one. This is a merge conflict, and the merge stops and says so. It saves
+      the open conflict: the row, the base value, both new values, and who changed each and why.
+      `main` stays where it is, so everyone keeps seeing the old prices. Tom and Mira see
+      40, 44 and 36 side by side, and one of them decides. They agree on 36 for the sale.
+      The merge commit records the choice and who made it, and 44 is still in Mira's
+      commit. We compare whole rows, not cells: a price and its currency are two cells that only make sense
+      together.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let the later save win'
+        verdict: breaks
+        why: 'this is the opening fault again: one price goes, and nobody is told'
+      - try: 'A conflict only when both changed the same cell'
+        verdict: 'works at a cost'
+        why: 'fewer questions, but if a row also holds a currency, one side''s new price can land beside the other side''s new currency'
+      - try: 'A conflict when both changed the same row differently'
+        verdict: 'our pick'
+        why: 'asks a little too often, and hides nothing'
+    worked: >-
+      Four cases. One side changed the row: take it. Both made the same change: take it. Both changed
+      it differently: conflict, and two sides adding the same item at different prices is the same case.
+      One deleted the row and the other edited it: conflict.
+    cost: >-
+      A merge can wait hours for a person. And some conflicts are false alarms: two people changed different cells of a row, and both were right.
+    leaves_open: Every row now has an answer. Is the table as a whole still right?
+    numbers: []
+    term: merge-conflict
+    pictures: [map:conflicts, lamp-conflict, row-cases]
+    ask: 'The Lamp was 40. Mira made it 44 and Tom made it 36. What should the merge do?'
+    wrong:
+      - says: 'Apply Tom''s changes on top of main'
+        breaks: 'the Lamp becomes 36, and Mira is never told that her 44 went'
+      - says: 'Costs always wins'
+        works_at_a_cost: 'fine if both teams agreed to it first and each use is recorded; otherwise Tom''s sale price goes without a word'
+      - says: 'Take the average'
+        breaks: 'it gives 40, a price neither team asked for'
+    exit: What does `main` show while a conflict is waiting, and what is saved about it?
+
+  - id: rules
+    title: Catch a clash no single row shows
+    reason:
+      kind: example
+      says: >-
+        A Set is a desk and a chair, and must cost less than the two bought apart. Mira
+        raised the Set to 280: apart they cost 290, fine. Tom cut the Chair to 70: apart
+        they cost 270 and his Set is 260, fine. Merged, the Set is 280 and the two apart cost 270.
+    idea: >-
+      No row was changed by both, so the merge saw no conflict, and the table is still wrong.
+      This is a semantic conflict. So write down what must always hold, as checks over the
+      table: every Set costs less than its parts, no price is below zero. Run them on
+      the merged version before `main` moves. If one fails, the merge stops
+      just as it does for a conflict, and shows the rows involved. Tom and Mira settle on 265 for the Set.
+      Then every move of `main` runs the checks first, however it happens. So nobody
+      saves on `main` directly: a one-row fix, or an undo, starts on a branch and is merged too.
+      The checks read only the rows that changed and the rows tied to them, here a Set and its parts. The check
+      worker fetches those through the tree into a small in-memory SQL database, and runs the checks there.
+    moves: [wrong-answer-failing, real-sql]
+    cost: >-
+      Checks find only what somebody wrote down. So a person also reads the merge's list of
+      changes before it goes in. Every new fault of this kind should end as a new check.
+    leaves_open: >-
+      The merge is ready. It began an hour ago, from the `main` of an hour ago.
+    numbers: []
+    term: semantic-conflict
+    pictures: [map:rules, set-price]
+    ask: No row was changed by both teams, and still the merged table is wrong. How do we catch that before anyone uses it?
+    wrong:
+      - says: 'Check each team''s branch before merging'
+        breaks: 'both branches pass; the fault exists only in the merged table'
+      - says: 'If there is no conflict, it''s safe'
+        breaks: 'the Set at 280 is dearer than the desk and chair at 270, and no row was changed twice'
+    exit: Why must the checks run on the merged version, and not only on each branch?
+
+  - id: swap
+    title: Two merges finish at once
+    reason:
+      kind: example
+      says: >-
+        While Tom and Mira talked, Leo's one-row fix went in: `main` now has the Vase at 32. Tom's merge was built on
+        the `main` before that, with the Vase at 30. If we now point `main` at Tom's
+        merge, Leo's fix is gone, and nobody is told.
+    idea: >-
+      Move a branch only if it still points where we started. The database does the check and the
+      move as one step, a compare-and-swap: set `main` to Tom's merge where `main` is still Mira's commit. It
+      isn't, so nothing moves, and Tom's merge isn't lost: it's a commit, and `spring` moves to it. The service
+      merges again, the new `main` with Tom's finished merge. The base is now Mira's commit, only the Vase differs on
+      Leo's side, so there is no new conflict and nobody is asked about the Lamp twice. The checks run again, and
+      this time the swap goes through. Every save uses the same step, so two people saving on one branch
+      can't overwrite each other either.
+    moves: [wrong-answer-failing, real-sql, numbered-flow]
+    options:
+      - try: 'Lock `main` until the merge is done'
+        verdict: 'works at a cost'
+        why: 'nothing is lost, but a merge can wait a day for a person, and everyone else waits with it'
+      - try: 'Read `main`, compare, then write it'
+        verdict: breaks
+        why: 'another merge can land between the read and the write'
+      - try: 'Compare and move in one database step'
+        verdict: 'our pick'
+    worked: >-
+      `main` is at c7de (Leo). Tom asks to move it from 0a22 to d06d: refused. Merge c7de with d06d,
+      base 0a22: Vase 32 from Leo, the rest from Tom. That's 2de1, with parents c7de and d06d. Move
+      `main` from c7de to 2de1: done.
+    cost: >-
+      The slower merge does its work twice. If `main` is busy, a merge could keep losing, so
+      merges into one branch wait in a queue for this last step, and people's decisions are made before it. A merge that needs a person again leaves the queue, and joins it later.
+    leaves_open: 'Nothing. This is the final design.'
+    numbers: []
+    term: compare-and-swap
+    pictures: [map:swap, 'history:swap']
+    ask: Tom's merge took an hour, and `main` has moved since it began. What happens if we just point `main` at his result?
+    wrong:
+      - says: 'Point main at Tom''s merge; Leo''s commit is still stored'
+        breaks: 'Leo''s commit is still there, but nothing on main leads to it, so the Vase is back at 30 and Leo isn''t told'
+      - says: 'Lock main while Tom works'
+        works_at_a_cost: 'nothing is lost, but every team waits for as long as Tom and Mira talk'
+      - says: 'Start Tom''s merge again from nothing'
+        works_at_a_cost: 'it''s correct, but Tom and Mira must settle the Lamp and the Set again each time main moves'
+    exit: Why must checking where `main` points and moving it be one step?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-save
+      title: One save on a branch
+      lines:
+        - Next week Mira changes the Desk to 210 on `costs` and presses Save. The save says which commit she started from.
+        - The price service writes the new chunk, the new list pieces above it and the new root to the chunk store.
+        - It writes the commit, with its root, parent, author, time and reason.
+        - Last, it moves `costs` to that commit, only if `costs` still points where she started. Until this moment, nobody can see the save.
+        - If `costs` has moved, the save is kept and merged like any other branch.
+    - id: flow-merge
+      title: A merge into main
+      lines:
+        - Mira asks to merge `costs` into `main`. The merge worker follows parents back to the merge base.
+        - It walks the trees from the base to each side, and lists the rows each side changed.
+        - A row changed on one side is taken. Here that's the Desk, so there is no conflict to show.
+        - It writes the merged pieces and a commit with two parents.
+        - The checks run on that commit.
+        - The database moves `main` to it, only if `main` hasn't moved. If it has, the worker merges again.
+    - id: flow-rebuild
+      title: Monday's prices, on request
+      lines:
+        - The quote holds a commit id, 2fdb.
+        - The price service reads that commit and finds its root.
+        - It follows the names from the root down, and fetches only the pieces it needs.
+        - It hashes each piece and compares the result with its name. A piece that doesn't match is fetched from another copy, and the read fails with an error if none matches.
+        - The Mug is 12, and the quote comes to 120.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: cut-points
+    title: 'Where to cut the chunks'
+    covers: 'end a chunk after a row whose key''s hash divides by {{rows_per_chunk}}, so a new or removed item changes its own chunk (at times splitting it, or joining two); a maximum number of rows for a long run, where later cuts can shift until the next key cut; list pieces end the same way, at a rarer key; the same rows always give the same root, whatever order they were edited in'
+    pictures: [cut-rows]
+  - id: half-save
+    title: 'A save or merge that dies halfway'
+    covers: 'pieces first, the commit next, the pointer last, so a crash leaves only unused pieces; a retry after a lost reply looks for its own commit in the branch''s history; a merge worker''s lease; branch pointers copied to a standby before we answer, since losing the last write there would undo a merge'
+    pictures: [half-save]
+  - id: clean-up
+    title: 'Delete old pieces, and data that must go'
+    covers: 'every commit is kept, so only pieces no commit reaches can go: from saves and merges that died halfway; look at pieces over a day old; the race with a save that reuses one, and refreshing its age; why a value that must be erased by law changes every later id, so personal data stays out or is encrypted with a key we can destroy'
+    pictures: [clean-up]
+  - id: undo
+    title: 'Undo a merge that was wrong'
+    covers: 'a new commit that puts the old rows back, never a pointer moved back over other people''s work; why merging the same branch again then brings nothing, and how to bring its edits back'
+  - id: two-bases
+    title: 'When two branches share two bases'
+    covers: 'branches that merged each other both ways have two last shared commits; picking one can hide or invent a conflict; merge the two bases first, and ask a person when they clash'
+    pictures: [two-bases]
+  - id: columns
+    title: 'When the columns change, or there are several tables'
+    covers: 'the column list is a piece under the root, so an old version is read with its old columns; a new column needs no rewrite; one side drops a column the other edits; a commit that holds one root per table'
+  - id: whole-table
+    title: 'When every row is changed, or read'
+    covers: 'a rise of a few percent on every row writes every chunk, as much as one full copy, and every row Tom changed becomes a conflict; settle those as a group with one recorded rule, and land the rise early; a full read is hundreds of thousands of pieces, so read side by side and keep an export per commit id, which never goes stale'
+  - id: other-ways
+    title: 'Other ways to keep versions'
+    covers: 'rows with valid-from and valid-to times, and a change log with a full copy now and then: when each is the better answer (one line of history, no branches), and what our design pays for branches and quick comparison'
+
+# Shared notes for the pictures: values from figures' givens; ids of four characters, in quotes.
+pictures:
+  - id: question
+    shows: 'The Lamp at 40; Mira saves 44, then Tom saves 36'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, full-copy, chunks, hash-names, hash-tree, commits, branches, three-way, conflicts, rules, swap]
+    note: 'full-copy swaps the table for version files; chunks swaps those for a chunk store (a key-value store); the next two change its note. commits adds a small database, which then gains branches and open conflicts. three-way adds the merge worker, rules the checks; swap changes the label on the arrow to the database'
+  - id: monday-quote
+    shows: 'Monday''s file and Tuesday''s file, and the quote worked out from each'
+    kind: 'two small tables with a sum under each'
+    look: sketch
+    where: full-copy
+  - id: shared-chunks
+    shows: 'Monday''s list and Tuesday''s list, pointing at five chunks'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: chunks
+    stages: [monday, chunks]
+  - id: tampered
+    shows: 'A chunk changed in place: by number, then by name'
+    kind: 'side by side, two stages'
+    look: sketch
+    where: hash-names
+    stages: [by-number, by-hash]
+  - id: two-trees
+    shows: 'Monday''s tree and Tuesday''s tree, then the walk down where names differ'
+    kind: 'two trees, stepped'
+    look: sketch
+    where: hash-tree
+    stages: [trees, compare]
+  - id: save-size
+    shows: 'What one save writes: the changed chunks alone, with the whole list, with a tree'
+    kind: 'bar chart to scale'
+    look: clean
+    where: hash-tree
+  - id: commit-record
+    shows: 'Tuesday''s commit, field by field, and the root it points at'
+    kind: 'one record, drawn as a card'
+    look: sketch
+    where: commits
+  - id: history
+    shows: 'The commits and the branch names that point at them'
+    kind: 'graph of commits, grown over four steps'
+    look: sketch
+    where: [commits, branches, three-way, swap]
+    stages: [commits, branches, three-way, swap]
+    note: 'arrows go from a commit to its parent. main moves from ee03 to 0a22 at three-way, before the merge d06d, whose two parents make the line a graph (a DAG, in interviews); at swap main is at c7de, then 2de1'
+  - id: three-tables
+    shows: 'Rug and Shelf: two tables, then with the base beside them'
+    kind: 'rows side by side, two stages'
+    look: sketch
+    where: three-way
+    stages: [two, base]
+  - id: lamp-conflict
+    shows: 'The Lamp''s open conflict: 40, 44 and 36, and who changed it'
+    kind: 'hand-made card'
+    look: sketch
+    where: conflicts
+  - id: row-cases
+    shows: 'What a merge does with a row, case by case'
+    kind: table
+    look: clean
+    where: conflicts
+  - id: set-price
+    shows: 'The Set against a desk and a chair: Mira''s, Tom''s, and merged'
+    kind: 'three pairs of bars to scale'
+    look: sketch
+    where: rules
+  - id: flow-save
+    shows: 'One save on a branch'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-merge
+    shows: 'A merge into main'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-rebuild
+    shows: 'Monday''s prices, on request'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: cut-rows
+    shows: 'A new item, Bench: cut by counting rows, and cut by key'
+    kind: 'rows of chunks, before and after'
+    look: sketch
+    where: 'go deeper'
+  - id: half-save
+    shows: 'A save that stops before the branch moves'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: clean-up
+    shows: 'Which pieces a commit still reaches'
+    kind: 'graph with the unreached pieces faded'
+    look: sketch
+    where: 'go deeper'
+  - id: two-bases
+    shows: 'Two branches that merged each other, and their two shared commits'
+    kind: 'graph of commits'
+    look: sketch
+    where: 'go deeper'
