@@ -1,19 +1,48 @@
 ## List every sum and sort
 
-Write down the sum of every contiguous piece. For `n` elements there are `n * (n + 1) / 2` of them. Sort the list, add up positions `left` to `right`, and take the result modulo 10^9 + 7.
+Two wanted sums can sit side by side in the sorted list and come from opposite ends of the array. So nothing in the array says which pieces fill positions `left` to `right`.
 
-This is correct for any input. But with 1000 elements it stores about half a million sums and sorts them, which is O(n² log n) time and O(n²) space.
+The direct way makes every sum. Fix where a piece starts, then extend it one element at a time. Each new sum is the last one plus one element. Sort the list and add up the wanted positions.
 
-## Count how many sums equal each value
+The picture below does this for `[2, 1, 3]`, with positions 2 to 4 wanted.
 
-Every element is at most 100, so any sum is at most 100 × 1000 = 100,000. That is small enough to count instead of store.
+<figure data-figure="list-and-sort"></figure>
 
-1. Make a counting array `count`, where `count[v]` is how many contiguous pieces sum to `v`.
-2. Walk the values from smallest to largest, keeping `seen`, the number of sums passed so far. A value with count `c` fills positions `seen + 1` to `seen + c` in the sorted list.
-3. Add `v` times the number of those positions that lie between `left` and `right`. Then move `seen` past this value.
+Positions count from 1, but the code's list starts at index 0. So position `left` is `sums[left - 1]`.
 
-Why it works: all sums equal to `v` sit together in the sorted list, so each value owns one block of positions. Only the part of the block inside the window contributes.
+An array of `n` elements has n(n + 1)/2 pieces. For 1,000 elements that is 500,500 sums to store and sort, which is O(n² log n) time and O(n²) space.
 
-On the example `nums = [1, 3, 2, 1]` with `left = 3` and `right = 7`, the counts are: 1 appears twice, 2 once, 3 twice, 4 once, 5 once, 6 twice, 7 once. Value 1 fills positions 1 and 2, outside the window. Value 2 fills position 3, so it adds 2. Value 3 fills 4 and 5, adding 6. Value 4 fills 6, adding 4. Value 5 fills 7, adding 5. The total is 2 + 6 + 4 + 5 = 17.
+## Find each value's positions without sorting
 
-Complexity: O(n²) to fill the counts, plus O(S) to walk them, where S is the sum of all elements, at most 100,000. The count array takes O(S) space.
+Look at the sorted list again. Equal sums stand side by side, and the sort's only job is to line them up. We can do that without a list.
+
+No sum is larger than the sum of the whole array, which is at most 1,000 × 100 = 100,000. So keep one counter for each value up to that. Make the same pieces, but only count their sums.
+
+<figure data-figure="tally"></figure>
+
+**The counters say exactly which positions each value fills.** Suppose `seen` sums are smaller than `v`, and `c` sums equal `v`. Then `v` fills a block of positions, from `seen + 1` to `seen + c`.
+
+Walk the values from smallest to largest. For each one, work out its block and keep the part between `left` and `right`. Add `v` once for every position in that part. The picture below draws the sorted list only to compare. Watch each block land on its own sums.
+
+<figure data-figure="walk"></figure>
+
+### Why it is correct
+
+When the walk reaches `v`, every smaller value has been counted and no larger one has. So the block starts right after `seen`, just where the sort would put it. Each piece raised one counter by one, so the blocks cover every position once.
+
+A block can also stick out of the wanted positions. The part that counts starts at the block's start or `left`, whichever is later. It ends at the block's end or `right`, whichever is earlier. If that start is past that end, the block adds nothing.
+
+Skipping this cut is the usual slip. On `[1, 1, 1]` with positions 2 to 5 wanted, the value 1 fills positions 1 to 3. Only two of those are wanted. Adding all three gives 7, not 6.
+
+<figure data-figure="whole-block"></figure>
+
+Two more slips:
+
+- **Dropping repeated sums.** Every piece has its own position. For `[1, 1]` with positions 1 to 2, the answer is 1 + 1 = 2. A set of sums gives 1 + 2 = 3.
+- **Forgetting the modulo.** With 1,000 elements of 100 and every position wanted, the total is 16,716,700,000. Positions and counts are never reduced, only the total.
+
+### Cost
+
+Making the sums still takes O(n²) time, so that part is no faster. The walk takes one step per value, up to S, the sum of the array. That is O(n² + S) time, with no sort.
+
+The counters take O(S) space: at most 100,001 of them, in place of 500,500 stored sums. This works because the elements are small. If they could reach a billion, there would be too many values to count.

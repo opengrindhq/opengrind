@@ -1,8 +1,10 @@
-You are given an array `nums` of `n` positive integers. Take every non-empty contiguous piece of `nums` and add up its elements. That gives `n * (n + 1) / 2` sums, one per piece, and repeats count separately.
+You are given an array `nums` of `n` positive integers. Take every non-empty contiguous piece of `nums` (a subarray) and add up its elements. That gives `n * (n + 1) / 2` sums, one per piece. Pieces with equal sums each keep a place of their own.
 
-Put all of those sums in order from smallest to largest.
+Put all of those sums in order from smallest to largest. Positions in this sorted list count from 1.
 
-Given `left` and `right` (positions counted from 1), return the total of the sums at positions `left` through `right`, inclusive, in that ordered list. Since the total can be very large, return it modulo 10^9 + 7.
+Given `left` and `right`, return the total of the sums at positions `left` to `right`, both included. The total can be very large, so return it modulo 10^9 + 7.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
