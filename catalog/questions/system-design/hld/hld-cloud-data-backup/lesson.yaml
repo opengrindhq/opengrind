@@ -1,0 +1,427 @@
+# Sam's lesson for Cloud Data Backup: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: full-copy
+  frame: Marlow Dental runs its clinics on one machine, called Frontdesk. Nora looks after it. If it's lost
+    today, she needs all of it as it was last night. Let's start with the simplest thing that works.
+  ask: Frontdesk may be lost any day. What's the simplest thing we can do each night so that Nora can get
+    it back?
+  answers:
+    right:
+    - Copy everything on it to somewhere that isn't Marlow, every night, and keep each night on its own.
+    - A full backup every night, off-site, with one folder a night.
+    wrong:
+    - says: Copy it to a second disk in the same machine
+      breaks: Whatever takes Frontdesk, a fire or an attacker, takes the second disk too.
+    - says: Keep a live replica of the database
+      breaks: A deletion or an attack reaches the replica within seconds, and it holds no older night.
+    - says: Send only what changed each day
+      breaks: Not yet. Until one full copy exists somewhere, a change has nothing to be laid over. We'll come to
+        it when the full copy gets too slow.
+  hint: If the whole building burned down tonight, where would the copy have to be?
+  beats:
+  - say: Put an agent on Frontdesk. That's a small program of ours that runs there. At ten each night it
+      reads every disk Marlow picked at setup, and sends it to our backup server, in another city.
+    board: map@full-copy
+    note: 'agent: our program on their machine'
+  - say: The server saves the copy in object storage, a store for files, each under a name. S3 is one. The name
+      says whose it is, which machine, and which night.
+  - say: 'So each night is a restore point: a moment in the past that we can bring a machine back to.'
+    note: 'restore point: a moment to go back to'
+  - say: To restore Monday, read Monday's folder and nothing else. After {{keep_days}}, delete the folder.
+  - say: Nothing we build later will be this easy to restore. Keep that in mind as the thing to match.
+  term: restore-point
+- step: one-moment
+  frame: Every night sends everything, and we'll get to that. First, a nearer problem. Marlow's bookings
+    database is still taking payments while we copy it.
+  ask: Ravi books and pays while we're halfway through copying the database. What's wrong with our copy, and
+    how do we get a good one without closing Marlow?
+  answers:
+    right:
+    - The copy has his payment but not his appointment. Freeze a view of the disks at one moment, and copy
+      the view.
+    - It mixes two moments. Take a snapshot first, then copy from the snapshot while writes go on.
+    wrong:
+    - says: Read the changed parts again at the end
+      breaks: More changes land while those are read, so the last pass is never at one moment either.
+    - says: Stop the database while we copy
+      breaks: Marlow would be closed for as long as the copy takes, every night.
+    - says: Have the database export all its rows
+      breaks: That costs hours to export and hours to reload for a big one, and it covers nothing else on the
+        machine.
+  hint: What if the disks could hold still for the copy, while the clinic keeps writing somewhere else?
+  beats:
+  - say: The agent reads the page of appointments at ten past ten. Ravi books and pays at eleven. Then it reads
+      the page of payments. So our copy has his payment, and no appointment.
+    board: frozen@torn
+  - say: That copy matches no moment that ever existed.
+  - say: 'So freeze first, then copy. The agent asks for a snapshot: a view of the disks as they were at one
+      moment. It takes about a second, and new writes go on as usual.'
+    board: frozen@snapshot
+    note: 'snapshot: the disks at one moment'
+  - say: How can both be true? Before a block, a small stretch of disk, is overwritten, the old one is kept aside
+      for the view. The agent copies the view, then lets it go.
+  - say: Freeze all the disks at the same moment. A database keeps a log, a running record of its changes, often
+      on another disk. With both from one moment, it starts from our copy as it would after a power cut.
+    board: map@one-moment
+  - say: The cost is some spare disk for the old blocks. If that runs out, the view is lost, and the backup
+      fails and says so.
+  term: snapshot
+- step: changed-only
+  frame: Now the copy is right. But sending all of Frontdesk takes {{full_send_h}}.
+  ask: Sending all of Frontdesk takes {{full_send_h}}, and the night has {{night_h}}. What do we send instead?
+  answers:
+    right:
+    - Only what changed since the last good night.
+    - Cut the disks into pieces, and send only the pieces that were written since last time.
+    wrong:
+    - says: Compress it
+      breaks: Most of Frontdesk is X-ray images, which are compressed already.
+    - says: Copy it at weekends only
+      breaks: A loss on Friday then costs a week of bookings. We promised at most a day.
+    - says: Buy a faster line
+      breaks: Marlow would pay for it to send the same bytes every night.
+    - says: Compare fingerprints and send only what the server lacks
+      breaks: That needs the agent to read every byte, every night. Hold on to it, though. It saves us when the
+        cheaper way fails, two steps from now.
+  hint: How much of Frontdesk do you think is different from yesterday?
+  beats:
+  - say: Here they are, to scale. All of Frontdesk, against the night.
+    board: send-time@night
+  - say: Cut each disk into chunks of {{chunk_bytes}}. In a day, only about {{changed_bytes}} of them change.
+      Sending that takes {{changed_send_min}}.
+    board: send-time@changes
+    note: 'incremental: only what changed'
+  - say: How does the agent know which? The host, the bigger machine Frontdesk runs on, can keep a change tracker.
+      That's a map with a mark for each chunk that was written. Each snapshot starts a fresh map.
+    board: map@changed-only
+  - say: An old map is thrown away only when a night that used it has finished. So a night that dies halfway
+      loses no marks. If the tracker lost its map, the agent sends everything.
+    note: marks reach back to the last finished night
+  - say: Try it on a tiny disk of four chunks. Friday saves all four. Saturday saves only B2, Sunday only C2,
+      Monday only B3.
+    board: nights@changes
+  - say: To restore Monday, lay down Friday, then each night's changes over it, in order.
+    board: nights@chain
+  - say: The first night is still a full copy, and it can't fit. It holds one snapshot until it's done, about
+      {{first_nights}}. It needs spare disk all that time, and nothing can be restored until it ends.
+  term: incremental-backup
+- step: full-list
+  frame: Four nights are easy to replay. But in August, that Friday is past its {{keep_days}} and should go. Every
+    later night is a change laid over it.
+  ask: Ninety nights lean on one full copy that's about to expire. How can each night be restored alone, without
+    sending it all again?
+  answers:
+    right:
+    - Save each chunk once, and save a full list for each night that says which chunk belongs where.
+    - Give every night its own complete list of chunks. Nights share chunks, but no night needs another night.
+    wrong:
+    - says: Never delete the first full copy
+      breaks: Then every later night must be kept too, and each restore replays all of them.
+    - says: Start again with a full copy each week
+      breaks: That brings back the copy that doesn't fit in a night, every week.
+    - says: Fold the oldest night into the full copy
+      breaks: That rewrites, every night, the one copy all the others stand on. And the newest night still has the
+        longest replay.
+  hint: For Monday, you need to know one thing for each of the four places on the disk. What is it?
+  beats:
+  - say: Save each chunk once. Then save a full list each night. For every place on the disk, it says which chunk
+      belongs there. The list is called a manifest.
+    board: nights@lists
+    note: 'manifest: which chunk goes where'
+  - say: The agent still sends only the changes. The server copies the last finished night's manifest, swaps in
+      tonight's chunks, and saves it as tonight's.
+    board: map@full-list
+  - say: So Monday's says A1, B3, C2, D1. Fetch those four, in any order, and Monday is back.
+  - say: Now count. Full copies keep sixteen chunks. The chain keeps seven, but reads all seven for Monday. The
+      lists keep seven, and read four.
+    board: kept-and-read
+  - say: And when Friday's list goes, only B1 can go with it. Every other chunk is on a later list.
+  - say: For Frontdesk, the full {{keep_days}} take {{kept_bytes}}. As full copies, they'd take {{kept_full_bytes}}.
+  - say: 'There''s a cost. A1 is now on every list. If that one chunk goes bad, it''s bad for every night. So the
+      storage keeps spare pieces of it, and we check it when we read it.'
+  term: manifest
+- step: same-bytes
+  frame: We trust the change tracker to say what's new. On Monday, Marlow moves Frontdesk to a new host. Hardly a byte
+    changes. But the tracker on the new host starts from nothing.
+  ask: The change tracker forgot everything, so all of Frontdesk looks new. How do we avoid sending bytes we already
+    hold?
+  answers:
+    right:
+    - Name each chunk by a hash of its bytes, ask the server which names it lacks, and send only those.
+    - Compare fingerprints first. Send a chunk only if the server doesn't have one with that fingerprint.
+    wrong:
+    - says: Compare the size and the date of each file
+      breaks: A database changes inside a file that keeps its size. And a copied file can carry an old date.
+    - says: Send it all, and let the server drop the repeats
+      breaks: It saves our disk, but not the night. All of Frontdesk still crosses the line.
+    - says: Share the chunks between all our customers too
+      breaks: Hold that thought. It's the very next question, and it isn't free.
+  hint: Could the agent describe a chunk in a few bytes, so the server can say "I have that one"?
+  beats:
+  - say: Give each chunk a name made from its bytes. A hash is a short fingerprint. Change one byte, and it changes.
+      With a strong one, two different chunks sharing a name is far less likely than a disk error.
+    note: a chunk's name is its hash
+  - say: The agent sends the names first. The server looks each one up in the chunk index, a table from a chunk's name
+      to where it's stored.
+    board: ask-first@ask
+  - say: Three are there. Only B3 is missing, so only B3 is sent.
+    board: ask-first@send
+  - say: Storing the same bytes once, however often they turn up, is called deduplication.
+    board: map@same-bytes
+    note: 'deduplication: the same bytes, once'
+  - say: So on the new host, the agent reads all of Frontdesk from its own disk in {{reread_h}}, and sends {{names_total}}
+      of names. Almost no chunk follows.
+  - say: The server works out each name again from the bytes that arrive. A chunk damaged on the way doesn't match, so
+      it's refused and sent again.
+  term: deduplication
+- step: own-key
+  frame: Chunks are now shared between Marlow's nights and Marlow's machines. Brightwater, a law firm, is another customer.
+    It runs the same system files.
+  ask: Marlow and Brightwater hold thousands of identical system files. Should we store those once for both?
+  answers:
+    right:
+    - No. Share inside one customer only, with a separate index, folder and key for each.
+    - No. One wrong row could return another company's data. Keep them apart, and encrypt each with its own key.
+    wrong:
+    - says: Yes, the chunks are identical, so nothing leaks
+      breaks: Skipping an upload tells Marlow that someone else has that exact file. And one bad row in the index
+        can return bytes that aren't identical at all.
+    - says: Put the customer's id on each row and check it in the code
+      breaks: Alone, it takes one missed check to leak. It's needed, but the key still holds when the code is wrong.
+    - says: Run a separate system for each customer
+      breaks: Every customer would pay for machines that sit idle all day.
+  hint: Imagine one wrong row in a table everybody shares. What could Marlow's restore return?
+  beats:
+  - say: Share chunks inside one customer, never between two. Each customer gets their own part of the index, their own
+      folder and their own key. The server encrypts each chunk before it's stored.
+    board: map@own-key
+    note: a folder and a key for each customer
+  - say: Who's asking? A backup takes the customer from the agent's certificate, an identity we gave it at setup. A restore
+      takes it from the account Nora signed in to. Neither takes it from what the request says.
+  - say: Now suppose a bug in the index hands Marlow's restore one of Brightwater's chunks.
+    board: wrong-key@wrong
+  - say: Authenticated encryption refuses to open data with the wrong key, or with a changed byte. So the restore stops with
+      an error, and shows nothing of Brightwater's.
+    board: wrong-key@stops
+    note: wrong key, no data
+  - say: That covers a wrong chunk, not a wrong pass. So the piece of code that hands out passes is small, and tested hardest.
+  - say: Two costs. We store common software once for each customer, about {{common_share}} of all we protect. And whoever
+      loses a key loses every backup under it, so the key service keeps copies.
+  term: authenticated-encryption
+- step: seal
+  frame: Chunks now land safely. Tonight, Frontdesk restarts at six minutes past ten, with half of the night's chunks sent.
+  ask: Frontdesk restarts with half of tonight's chunks sent. What should Nora see, and what should the agent do next?
+  answers:
+    right:
+    - She sees only last night. The agent takes a new snapshot and runs again, and the chunks already sent are skipped.
+    - Nothing of tonight shows until all of it is stored, then one write makes it count.
+    wrong:
+    - says: Show the night as it fills up, with a percentage
+      breaks: A half-sent night looks like something she can restore, on the worst day to find out it isn't.
+    - says: Delete the half that was sent and start again
+      breaks: Those chunks would be sent twice, and some may already be shared with other nights.
+    - says: Carry on from where it stopped, with the old snapshot
+      breaks: The restart lost the old view. Carrying on would mix two moments, which is the torn copy again.
+  hint: What must be true before a night is safe to pick?
+  beats:
+  - say: Each night's run has a row in a catalog, our database of nights. The row starts as running.
+    board: map@seal
+  - say: Chunks first, manifest last. The server builds the manifest from the last complete one, and checks that tonight's new
+      chunks are stored. Then one write changes the row to complete.
+    note: chunks, then the list, then one write
+  - say: One write that makes a whole piece of work count, or none of it, is an atomic commit. Before it, no restore can pick
+      the night. After it, the night never changes.
+    note: atomic commit
+  - say: After the restart, the agent freezes a new view and starts again. It reads every mark since the last complete night, the
+      dead run's included. Chunks already sent are found in the index and skipped.
+    board: half-night
+  - say: Only a machine's newest run may finish. An old agent that wakes up late is refused.
+  - say: The cost is litter. A dead run leaves chunks that no manifest names.
+  term: atomic-commit
+- step: expire
+  frame: Dead runs leave chunks nobody needs, and so do expired nights. In August, that Friday passes its {{keep_days}}, and its manifest
+    goes.
+  ask: Friday's manifest has expired. How do we know which of its chunks can go, while tonight's backup is running?
+  answers:
+    right:
+    - Read all the live manifests, mark what they name, and free the rest, but only after a wait that protects running backups.
+    - Free chunks that no manifest names and that nobody has asked about for longer than a backup can run.
+    wrong:
+    - says: Delete every chunk that was stored on Friday
+      breaks: A1 and D1 were stored on Friday, and Monday still needs both.
+      shows: nights@expired
+    - says: Delete whatever no manifest names, right away
+      breaks: A backup still running has no manifest yet. Chunks it was told we have would vanish under it.
+      shows: freed-too-soon@lost
+    - says: Count the lists that name each chunk, and free it at zero
+      breaks: One count that ends up too low deletes data a night still needs. And each night would change millions of
+        counts.
+  hint: Tonight's backup has just been told "we have B1", so it won't send it. Which list says that B1 is needed?
+  beats:
+  - say: Friday's list goes. Only B1 is on no list now.
+    board: nights@expired
+  - say: 'A sweeper, a job that runs once a week for each customer, deletes the manifests of expired nights. Then it reads all the
+      manifests that are left, and marks every chunk they
+      name. What has no mark isn''t needed. That''s garbage collection.'
+    board: map@expire
+    note: 'garbage collection: free what no list names'
+  - say: But that same night, someone puts the old file back. The agent asks for B1, hears "we have it", and doesn't send it.
+      Then the sweeper deletes B1.
+    board: freed-too-soon@lost
+  - say: So the answer leaves a trace. "We have it" puts today's date on the chunk's row. A chunk that has just been stored gets a date too.
+    board: freed-too-soon@dated
+  - say: The sweeper frees a chunk only if no manifest names it, and its date is more than {{claim_days}} older than the start of the
+      sweep. The date is checked in the same write that takes the row out.
+    note: on no list, and not used lately
+  - say: A run that isn't complete within {{run_limit_days}} is refused. So no run can outlive its dates.
+  - say: One night never expires by age, a machine's newest. If its agent went quiet months ago, that may be the only copy left.
+  term: garbage-collection
+- step: lock
+  frame: So one job of ours may delete backups. Who else can? Before locking Frontdesk's files, the attacker found Nora's password. Backups
+    are why victims don't pay, so he goes for them.
+  ask: The attacker has Nora's password and presses delete on every backup. What stops him?
+  answers:
+    right:
+    - The storage does. Every night has a lock with an end date, and nobody can delete it before then, not even us.
+    - Backups that can't be changed or deleted by anyone until their time is up.
+    wrong:
+    - says: Only let administrators delete
+      breaks: Nora is the administrator, and he has her password.
+    - says: Ask for a code from her phone before a delete
+      breaks: It stops him, but not a bug, or someone on our own staff. Worth having, and not enough alone.
+    - says: Keep deleted backups in a bin for a week
+      breaks: It saves the day only if someone notices within the week.
+    - says: Back up the backups to a second account
+      breaks: That doubles the storage, and it helps only if nothing he holds can delete there.
+  hint: Any person who's allowed to delete can be impersonated. So who should be allowed?
+  beats:
+  - say: He signs in as Nora and presses delete.
+    board: stolen-login@pressed
+  - say: So take the right to delete away from everyone, for a time. The storage puts a lock with an end date on every manifest and every
+      chunk. Until then it refuses, whoever asks. Not Nora, not our own sweeper.
+    board: stolen-login@refused
+    note: 'immutable backup: no delete before a date'
+  - say: Each night is locked for {{keep_days}}, with every chunk it names. Monday still uses chunks from Friday, so the server moves
+      those locks later before it marks Monday complete. An end date can move later, never earlier.
+  - say: Four side doors. Destroying Marlow's key would ruin every night, so the key service refuses while any lock under it runs. A
+      shorter keeping time counts only for nights to come.
+    note: the key, the settings, the restore
+  - say: He could also switch the backups off. So a setting that would back up less rings Nora's phone, and waits a week. And a restore
+      asks for a code from that phone.
+  - say: Moving every lock every night is too much work. So we set each a month too long, {{lock_days}}, and the sweeper moves it about once a
+      month.
+    board: map@lock
+  - say: One lock a chunk would still be about {{moves_monthly}} a night. So we store {{pack_chunks}} to a file, called a pack, with one lock on the
+      pack.
+  - say: The other cost is space. A dead chunk's bytes stay until their lock ends. That turns Frontdesk's {{kept_bytes}} into as much as
+      {{kept_locked_bytes}}, and packs add to it.
+  - say: And mistakes are locked in too. Back up the wrong disk, and you pay for it until the lock ends.
+  term: immutable-backup
+- step: mount
+  frame: It's Tuesday, two in the afternoon. Monday night is complete, and still there. All of Frontdesk takes {{full_send_h}} to come
+    back down Marlow's line.
+  ask: Marlow must be working within {{back_h}}, and the data takes {{full_send_h}} to arrive. How can both be true?
+  answers:
+    right:
+    - Start the machine in our cloud, on a disk whose chunks are fetched when they're read.
+    - Don't download it first. Run it next to the backups, and let the rest of the data follow.
+    wrong:
+    - says: Fetch the chunks in parallel
+      breaks: Storage can send faster, but Marlow's line is already full.
+      shows: back-open@download
+    - says: Keep a copy of every machine ready to start
+      breaks: It costs a second full disk for each machine, idle nearly every day.
+    - says: Post Marlow a disk
+      breaks: That's still a day or more, and we promised {{back_h}}.
+  hint: Does Frontdesk need every old X-ray before the clinic can take its first booking?
+  beats:
+  - say: Start Frontdesk in our cloud, on a disk that isn't there yet. A restore server shows a new machine a disk of the right size.
+    board: map@mount
+  - say: When the machine reads a block, the server finds its place in Monday's manifest, fetches that chunk, opens it with Marlow's key,
+      checks it and hands it over.
+    board: one-read
+    note: fetch each chunk when it's read
+  - say: What the machine writes goes to a new disk beside it. So Monday's backup never changes. The rest of Monday is copied in behind.
+  - say: We assume Frontdesk reads {{first_share}} of its disk before the clinics can work. That's {{first_chunks}}. One after
+      another, they take {{first_open_min}}.
+    board: back-open@start-here
+  - say: How soon a customer must be working again is their recovery time objective, or RTO. Ours is {{back_h}} for a vital machine.
+    note: 'RTO: how soon it must work again'
+  - say: One lost file works the same way. Open the night as a disk, and copy the file out.
+  - say: The costs are a slow first read of anything, spare machines kept for bad days, and a copy back down the line later.
+  term: rto
+- step: test-restore
+  frame: It worked on Tuesday. Could Nora have known, on Monday? In March, someone moved the database's log to a new disk, and nobody
+    added that disk to the backup. The night was marked complete.
+  ask: Every chunk of the March backup is stored and matches its name. What could still stop it from being restored?
+  answers:
+    right:
+    - Something the machine needs was never backed up. The only way to know is to restore it and see if it works.
+    - The database may not start. Test it by restoring it for real, somewhere safe.
+    wrong:
+    - says: Nothing, the checksums all match
+      breaks: They prove we kept what we were sent, not that we were sent all the machine needs. The log on the new disk was never in it.
+    - says: Add every new disk to the backup by itself
+      breaks: That closes this gap, but not the next one that nobody thought of. Worth doing all the same.
+    - says: Ask customers to try a restore now and then
+      breaks: Most never do, until the day they have to.
+  hint: Look at the two columns. What does the database need that isn't on the right?
+  beats:
+  - say: Here's Frontdesk in March, and the night we kept.
+    board: missing-disk@complete
+  - say: 'So restore it before anyone needs it. A tester opens the night just as a real restore would, in a sandbox: a sealed place for
+      tests, cut off from the internet and from Marlow.'
+    board: map@test-restore
+    note: 'sandbox: sealed off from everything real'
+  - say: It starts the system, then the database. Then it asks one thing we already know. When was the newest booking made? The agent noted
+      that time just before it froze the disks.
+  - say: If the answer is older, or there's none, the test fails. In March it fails that same night, and Nora adds the disk.
+    board: missing-disk@tested
+  - say: A test takes about {{test_min}} for an average machine, much smaller than Frontdesk. Testing all {{machines}} every night would keep
+      {{nightly_sandboxes}} busy around the clock.
+  - say: Once a week takes {{weekly_sandboxes}}, plus spares. We also test on any night a machine's disks or system change.
+    note: weekly, and after any change
+  - say: A passed test speaks for that night, not the six after it. It shows the machine starts and answers, not that every file is good.
+  term: sandbox
+- step: silence
+  frame: A backup that fails its test tells us. In April, a system update stops the agent on Frontdesk. There's no backup, and no error either.
+  ask: The agent on Frontdesk has died, so it sends no backup and no error. How does Nora find out?
+  answers:
+    right:
+    - Our side expects a complete night by morning, and rings her when it isn't there.
+    - Alert on the missing success, from our side, not on an error from the agent.
+    wrong:
+    - says: Have the agent send an alert when a backup fails
+      breaks: The agent is what died, so nobody is left to send it.
+    - says: Show a green tick until something goes wrong
+      breaks: The tick stays green for as long as nobody hears anything, which is exactly this case.
+  hint: Who still knows that a backup was due last night?
+  beats:
+  - say: The program that would report the error is the one that's dead.
+    board: quiet-agent@quiet
+  - say: So don't wait to hear about failures. Expect successes. Each morning at six, a checker looks through the catalog for machines with no
+      complete night, and calls them late.
+    board: map@silence
+  - say: An alarm that rings when an expected sign doesn't come is a dead man's switch. It rings Nora's phone, not a mailbox on Frontdesk.
+    board: quiet-agent@rings
+    note: 'dead man''s switch: ring on silence'
+  - say: A machine still on its first copy isn't late. It shows how far it has got, and the day it should be done.
+  - say: Nora sees two dates for each machine. The last complete night was all sent and stored. The last tested night was started, and it
+      worked. We never show just "OK".
+    board: two-dates
+    note: last complete, last tested
+  - say: The checker can die quietly too. So we use a second system, outside ours. It expects a sign from the checker every morning.
+  term: dead-mans-switch
+recap:
+- say: Here's the whole system. We started with a full copy every night, the easiest kind to restore, and tried to keep it that easy.
+  board: map
+- say: A night is a frozen view, only the marked chunks, a check of names, and a full list. One write makes it count.
+  board: flow-night
+- say: Each customer has their own folder and key. A sweeper frees what no list names, after a wait. And the storage refuses every delete until
+    a date.
+- say: On Tuesday, the machine starts in our cloud, and each chunk comes when it's read.
+  board: flow-restore
+- say: We test each machine every week, and we ring when a night goes missing.
+  board: two-dates
+- say: If you remember one thing, make it this. A backup is only worth its restore, so judge every choice by that click on Tuesday.

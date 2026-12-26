@@ -1,0 +1,200 @@
+# The interviewer's notes for Cloud Data Backup, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a backup service for businesses. Every night it copies their files, databases and virtual machines somewhere else, and they
+  can go back to any night of the past {{keep_days}}. One customer, a dental clinic, has a machine called Frontdesk. One afternoon an attacker locks
+  every file on it. The clinic asks for last night back. How would you build this?
+clarifications:
+- ask: What do we back up?
+  answer: Folders of files, databases and whole virtual machines. The customer picks which.
+- ask: How often, and how far back can they go?
+  answer: Once a night, inside a window of {{night_h}}. Any night of the past {{keep_days}} can be restored, whole or one file at a time.
+  shows: question
+- ask: How much recent work may a customer lose?
+  answer: Up to a day. We may come back to that.
+- ask: How big is a machine, and how fast is the line?
+  answer: A big one holds {{machine_bytes}}, behind a line of {{line_rate}}. An average one holds {{avg_machine_bytes}}.
+- ask: How much changes in a day?
+  answer: About {{change_share}} of it.
+- ask: How soon must a lost machine be working again?
+  answer: Within {{back_h}}, if the customer marked it as vital. Frontdesk is marked.
+- ask: How many customers and machines?
+  answer: '{{customers}}, with {{machines}} between them.'
+- ask: May two customers share one stored copy of the same file?
+  answer: You decide. But neither may ever get, or learn of, the other's data.
+- ask: Who might attack us?
+  answer: Assume someone gets hold of a customer's own password.
+- ask: Can the customer's machine be stopped while we copy?
+  answer: No. The clinic takes bookings late into the evening.
+- ask: Do we need a second copy in another region of ours?
+  answer: Not today.
+path:
+- phase: Scope, and what a restore must do
+  minutes: 5
+  steps: []
+- phase: 'The nightly copy: a full one, one moment, less to send, each night alone'
+  minutes: 12
+  steps: [full-copy, one-moment, changed-only, full-list]
+- phase: Repeats, other customers, and when a night counts
+  minutes: 10
+  steps: [same-bytes, own-key, seal]
+- phase: 'Deleting: the kind we want, and the kind we don''t'
+  minutes: 10
+  steps: [expire, lock]
+- phase: Restoring fast, and knowing it will work
+  minutes: 8
+  steps: [mount, test-restore, silence]
+probes:
+- step: one-moment
+  first: The clinic's database is taking bookings while you copy it. What do you end up with?
+  push:
+  - The database keeps its data on one disk and its log on another. Does that change anything?
+  - What does your way cost the machine while the copy runs?
+  good: Sees that reading over an hour mixes moments. Freezes a view of all the disks at once, copies the view while writes go on, and says the database then starts
+    as after a power cut. Names the spare disk, and that the backup fails out loud if it runs out.
+- step: changed-only
+  first: How long does one night take for Frontdesk?
+  push:
+  - How does your program know what to send?
+  - Last night's run died halfway. What does tonight's run send?
+  good: 'Works out {{full_send_h}} against {{night_h}}, and sends only what changed, {{changed_send_min}} for {{changed_bytes}}. Keeps the marks since the last night that
+    finished, so a dead run loses none. Says the first copy takes about {{first_nights}} and can''t be restored until it ends.'
+- step: full-list
+  first: It's August, and the first night is past its {{keep_days}}. Can you delete it?
+  push:
+  - How many pieces do you read to bring back the newest night?
+  - What do all your nights together cost, against full copies?
+  good: Sees that later nights stand on the first one. Saves a full list for each night over shared chunks, so any night is restored alone and any night can expire. Knows it
+    keeps {{kept_bytes}}, not {{kept_full_bytes}}, and that a shared chunk needs more care.
+- step: same-bytes
+  first: The machine moves to a new host tonight, and nothing remembers what changed. What gets sent?
+  push:
+  - How sure can you be that you already hold a piece, without seeing its bytes?
+  good: Names chunks by a strong hash, asks which are missing, and sends only those. The reread takes {{reread_h}} of disk, not {{full_send_h}} of line. Says a clash is far less likely
+    than a disk error, and rechecks each name when the chunk arrives.
+- step: own-key
+  first: Two customers have the same file. Do you store it once?
+  push:
+  - Your lookup has a bug, and it returns the other company's chunk. What does the customer see?
+  - Where does a restore get the customer's id from?
+  good: Shares only inside one customer, with an index part, a folder and a key for each. A chunk under the wrong key won't open, so the restore stops with an error. Takes the customer from
+    the signed-in account. Notes that a wrongly issued key would get past this, and that sharing also reveals who has a file.
+- step: seal
+  first: Frontdesk restarts six minutes into the night. What's in the customer's list of backups?
+  push:
+  - What exactly turns a night into one they can pick?
+  - The old program wakes up an hour later and tries to finish. What happens?
+  good: Only last night shows. Chunks go first, then the night's list, then one write marks it complete. The next run freezes a new view, skips what was already sent, and an older run is refused.
+- step: expire
+  first: How do you get disk space back when nights expire?
+  push:
+  - A backup is running while you do that. What could go wrong?
+  - What about a machine that hasn't been backed up for four months?
+  good: Reads the live lists, and frees what none of them names. Protects running backups by dating each chunk when it is stored and at each "we have it", waiting longer than a run may last, and checking the date in the same write as the
+    delete. Keeps a machine's newest complete night however old it is.
+- step: lock
+  first: The attacker has the customer's password, and wants the backups gone. Walk me through what he can do.
+  push:
+  - Could someone on your own staff do it instead?
+  - Is there any way to ruin a backup without deleting it?
+  good: The storage itself refuses to delete before an end date, whoever asks, and the date only moves later. Closes the key, which can't be destroyed while a lock under it runs, and the settings, which change
+    only later nights and ring her phone. Says that mistakes are locked in too, and that a dead chunk now stays for {{lock_days}}, up to {{kept_locked_bytes}} for Frontdesk.
+- step: mount
+  first: The customer clicks restore at two in the afternoon. When can the clinic work again?
+  push:
+  - Their line can't go any faster. What else can you change?
+  - Where do the new bookings go while the old data is still arriving?
+  good: Sees {{full_send_h}} against {{back_h}}. Starts the machine in our cloud on a disk whose chunks are fetched when read, about {{first_open_min}} even one at a time if it needs {{first_share}} of the disk. Writes go beside the
+    backup, never into it. Plans the move back.
+- step: test-restore
+  first: Every checksum matches. Will it restore?
+  push:
+  - How often can you afford to find out?
+  - What would you check, once it's running?
+  good: Knows checksums prove only that we kept what we were sent. Starts the machine cut off from the world, and asks the database for something known, such as the newest booking noted at backup time. Works out {{nightly_sandboxes}}
+    for every night against {{weekly_sandboxes}} for once a week, at {{test_min}} a test, plus spares and tests after a change.
+- step: silence
+  first: The program on the customer's machine has stopped. How does the customer find out?
+  push:
+  - And if the thing that watches stops too?
+  good: Our side expects a complete night by morning and rings when there's none. Shows two dates, last complete and last tested, never just "OK". Has something outside the system watch the watcher.
+- step: tracker-wrong
+  first: The change marks miss one write. What do your checks say?
+  good: They all pass, and the backup is wrong. Rereads every chunk about once a month and compares names, then stops trusting that tracker and says which nights may be hurt.
+- step: where-to-cut
+  first: How big does your table of chunks get?
+  good: About {{total_rows}} for everyone, {{index_bytes}}. Splits it by customer, since no chunk is shared between two, which gives an average of {{customer_index}} each. Weighs smaller chunks against more rows.
+- step: less-than-a-day
+  first: The clinic now wants to lose minutes of work, not a day. What changes?
+  good: Sends the database's log every few minutes and replays it over the last night, up to a chosen minute. Knows the log must have no gap, and takes more frequent snapshots for files and whole machines.
+wrong_roads:
+- says: Copy everything every night, and stop there
+  exposes: 'It is the easiest to restore, but it takes {{full_send_h}} in a night of {{night_h}}.'
+  shows: send-time
+- says: Keep one full copy and replay every night's changes
+  exposes: No night can be restored alone, and the first can never expire.
+  shows: nights@chain
+- says: Store identical files once for all customers
+  exposes: One bad row returns another company's data, and a skipped upload tells who else has a file.
+- says: Delete whatever no list names, as soon as a night expires
+  exposes: A backup still running has no list yet, so chunks it was promised disappear.
+  shows: freed-too-soon@lost
+- says: Protect the backups with administrator rights
+  exposes: The attacker is signed in as the administrator.
+  shows: stolen-login@pressed
+- says: Download the machine as fast as possible
+  exposes: The line is the limit. It takes {{full_send_h}}, and the promise is {{back_h}}.
+  shows: back-open@download
+levels:
+  mid: Copies off-site every night from one frozen moment, and sends only what changed. Reaches a full list per night once asked how the first night expires. Marks a night complete only when it is all stored, and keeps each
+    customer's data under its own key.
+  senior: Gets to full lists over shared chunks without a push, and says what each restore reads. Sees that freeing chunks can hurt a running backup, and fixes it. Stops a stolen password with locks in the storage. Starts the machine before its data
+    arrives, because the line is too slow.
+  staff: 'Designs from the restore backwards. Tests that backups start, and sizes the machines that takes. Alerts on a missing success. Closes the side doors: the key, the settings, the staff. Names the cost of locks, and what happens when the change marks
+    are wrong or the index is lost.'
+rubric:
+- dimension: requirements
+  strong: Asks what is copied, how far back, how much work may be lost and how soon a machine must work again. Asks who might attack.
+  weak: Designs an upload service, and never asks about the restore.
+  level:
+    mid: Asks how often, how far back and how big.
+    senior: Asks how soon a machine must be working, and lets that shape the design.
+    staff: Also asks who might attack, and what customers are told about each night.
+- dimension: estimation
+  strong: 'Does a sum where it decides something: the full copy against the night, the download against the promise, the tests against the fleet.'
+  weak: Opens with long arithmetic that decides nothing, or never sees that the copy doesn't fit.
+  level:
+    mid: Works out that a full copy doesn't fit in the night.
+    senior: Sizes what all the nights cost together, and the download against the promise.
+    staff: Sizes the test machines and the work of moving locks, and changes the design because of them.
+- dimension: architecture
+  strong: An agent, a backup server, an index of names, a list per night over shared chunks, a catalog, locked storage, and a restore server that shows a night as a disk.
+  weak: A folder per night, with no answer for size, expiry or a half-finished run.
+  level:
+    mid: Reaches frozen copies, changes only, and a list per night with help.
+    senior: Separates chunks, lists and the catalog, and says which write makes a night count.
+    staff: Adds testing, the morning check and the split by customer, each tied to a need.
+- dimension: deepDive
+  strong: Explains why any night can be restored alone, why a running backup survives a cleanup, and why nobody can delete early.
+  weak: Says "deduplicate" or "encrypt" without saying what breaks.
+  level:
+    mid: Explains how a night is put back together.
+    senior: Finds the race between a running backup and the cleanup, and closes it.
+    staff: Finds the ways around the locks, and the backup that is complete and still wrong.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a shared chunk is one point of damage, locks keep mistakes, separate customers store some bytes twice, a weekly test speaks for one night.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of sending only changes.
+    senior: Weighs sharing between customers against the risk, and picks one with a reason.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with the full copy, names what breaks it, and keeps coming back to the restore.
+  weak: Lists parts, and can't say what each one is for.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Listen for the restore. Most candidates design a good way in, and only think about getting data out when asked. If ten minutes pass without a word on it, ask what the clinic does on the day of the attack. Never hand over a fix, and never name the
+  part you are testing for. When a candidate is stuck, ask a smaller question about the clinic, such as what the list should show after the restart. A chain of changes with a weekly full copy is a real design: ask when the weekly copy fits, and what expires when. Two
+  ideas both fail for August: deleting the first night breaks every later one, and never deleting anything grows forever. Counting how many lists name each chunk can work, so ask what one wrong count does. A code from a phone before a delete helps, but it
+  doesn''t stop our own staff or a bug. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so testing and silence get asked.'

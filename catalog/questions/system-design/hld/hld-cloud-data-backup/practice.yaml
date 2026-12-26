@@ -1,0 +1,146 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a nightly backup service for businesses. It copies files, databases and virtual machines off-site, and restores any night of the past {{keep_days}}. A big machine
+  holds {{machine_bytes}} behind a line of {{line_rate}}, and must be working again within {{back_h}}. No customer may ever get another's data, and customers must know which
+  backups work.
+plan:
+- part: 'Scope: what, how often, how far back, how soon'
+  minutes: 5
+- part: A nightly copy that is right, small, and restored alone
+  minutes: 12
+- part: Repeats, other customers, and when a night counts
+  minutes: 10
+- part: Freeing space, and stopping a thief
+  minutes: 10
+- part: A fast restore, and proof that it works
+  minutes: 8
+checkpoints:
+- id: torn-copy
+  case: You read the appointments at 22:10 and the payments at 23:40. Ravi books and pays at 23:00. What's in your copy?
+  passes: Neither his appointment nor his payment, because the copy is made from a view frozen at one moment.
+  steps: [one-moment]
+  hints:
+  - Which of the two did you read before he paid?
+  - The copy must match one moment, however long it takes to read.
+  - Freeze a view of all the disks first, then copy the view while writes go on.
+- id: fits-the-night
+  case: Frontdesk holds {{machine_bytes}}, and the night has {{night_h}}. Does your backup finish?
+  passes: Yes. After the first copy, only the changed chunks are sent, about {{changed_bytes}}, in {{changed_send_min}}.
+  steps: [changed-only]
+  hints:
+  - How long does the whole machine take on that line?
+  - About {{change_share}} of it changes in a day.
+  - Cut the disks into chunks, mark the ones that are written, and send only those.
+- id: dead-run
+  case: Last night's run died halfway. Does tonight's backup still hold what changed yesterday?
+  passes: Yes. The marks are kept until a night is complete, so tonight's run sends both days' changes.
+  steps: [changed-only, seal]
+  hints:
+  - When does your design forget what changed?
+  - Changes that were marked but never sent must not be lost.
+  - Keep the marks since the last complete night, not since the last attempt.
+- id: first-night-expires
+  case: It's August, and Friday 8 May has expired. Delete it. Can Monday 11 May still be restored?
+  passes: Yes. Monday has its own full list, and only chunks on no list are freed.
+  steps: [full-list, expire]
+  hints:
+  - What does Monday need from Friday?
+  - Nights may share chunks, but no night should need another night.
+  - Save a full list for each night, and let the lists share chunks.
+- id: new-host
+  case: The machine moves to a new host, and the change marks are gone. How many bytes cross the line?
+  passes: Mostly names, {{names_total}} of them. The agent rereads the disks, and only missing chunks follow.
+  steps: [same-bytes]
+  hints:
+  - The server already holds nearly every chunk.
+  - Could the agent ask before it sends?
+  - Name each chunk by its hash, ask which names are missing, and send only those.
+- id: wrong-chunk
+  case: A bug hands Marlow's restore a chunk that belongs to Brightwater. What does Nora see?
+  passes: An error, and none of Brightwater's data. The chunk doesn't open with Marlow's key.
+  steps: [own-key]
+  hints:
+  - Assume your lookup code is wrong. What's left to stop the leak?
+  - Each customer's chunks can be locked away from the others.
+  - Encrypt each chunk with its customer's own key, in a way that refuses the wrong one.
+- id: half-a-night
+  case: Frontdesk restarts with half of tonight's chunks sent. Nora opens her list. What's the newest night she can pick?
+  passes: Last night. Tonight shows only after everything is stored and one write marks it complete.
+  steps: [seal]
+  hints:
+  - Would she want to find out during a restore that a night is half there?
+  - Store the pieces first, and decide last.
+  - Save the chunks, then the list, then mark the night complete in one write.
+- id: asked-while-freeing
+  case: A running backup hears "we have B1" just before your cleanup deletes B1. Is tonight's backup whole?
+  passes: Yes. The answer dated B1, so the cleanup leaves it alone.
+  steps: [expire, sweep-race]
+  hints:
+  - Tonight's list doesn't exist yet. How would the cleanup know?
+  - The answer itself can leave a trace.
+  - Date the chunk when you store it and when you say "we have it", and free only what is on no list and hasn't been used for longer than a run can last.
+- id: stolen-password
+  case: Someone with Nora's password deletes every backup, then sets the keeping time to one day. What's left?
+  passes: Every night. The storage refuses until each lock ends, and the new setting counts only for later nights.
+  steps: [lock]
+  hints:
+  - He can do whatever Nora can do.
+  - So Nora shouldn't be able to do it either, for a time.
+  - Put a lock with an end date on each night, held by the storage, that nobody can shorten.
+- id: key-destroyed
+  case: Someone asks the key service to destroy Marlow's key. What happens to Monday night?
+  passes: Nothing. The request is refused while any lock under that key is still running.
+  steps: [lock, who-holds-keys]
+  hints:
+  - What good is a chunk that nobody can open?
+  - A key needs the same protection as the chunks under it.
+  - Refuse to destroy a key until the last lock under it has ended.
+- id: two-in-the-afternoon
+  case: Nora clicks restore at 14:00. The line needs {{full_send_h}}. Is the clinic working by the evening?
+  passes: Yes. The machine starts in our cloud, and each chunk is fetched when it's read.
+  steps: [mount]
+  hints:
+  - Which part of the disk does the clinic need first?
+  - The machine doesn't have to run at Marlow.
+  - Start it next to the backups, on a disk that fetches each chunk on its first read.
+- id: complete-but-broken
+  case: The database's log moved to a disk nobody added to the backup. Every chunk is stored. When does Nora find out?
+  passes: That night. A test starts the machine in a sandbox, and the database doesn't come up.
+  steps: [test-restore]
+  hints:
+  - What do matching checksums prove, and what don't they?
+  - The only proof of a restore is a restore.
+  - Start each machine in a sandbox once a week, and after any change to its disks, and ask its database something you know.
+- id: dead-agent
+  case: The agent stops in April and sends nothing at all. Who tells Nora, and when?
+  passes: Our side does, the next morning, because the complete night it expected isn't there.
+  steps: [silence]
+  hints:
+  - Who's left to send an error?
+  - Your side knows that a backup was due.
+  - Each morning, look for machines with no complete night, and ring about those.
+self_check:
+  mid:
+  - I copied from one frozen moment, not from disks that were changing.
+  - I showed that a full copy doesn't fit in the night, and sent only changes.
+  - I kept each customer's chunks under their own key.
+  - I marked a night complete only when all of it was stored.
+  senior:
+  - Any night can be restored alone, and any night can expire.
+  - I freed chunks without hurting a backup that was running.
+  - Nobody can delete a night early, not even us.
+  - I started the machine before its data had arrived.
+  staff:
+  - I tested that backups start, and sized how often I can.
+  - I rang on a missing success, and watched the watcher.
+  - I closed the ways around the locks, such as the key and the settings.
+  - I said what happens when the change marks are wrong.
+variants:
+- id: minutes-not-a-day
+  title: Lose minutes, not a day
+  change: A customer now accepts losing at most five minutes of bookings. What do you send between nights, and how do you restore to a chosen minute?
+- id: laptops
+  title: A company's laptops
+  change: Back up thousands of laptops that sleep, travel and share most of their files. When do they send, and what counts as late?
+- id: customer-key
+  title: The customer holds the key
+  change: A law firm won't let you hold its key, so its agent must encrypt. What can your server still check, and what can you no longer promise?
